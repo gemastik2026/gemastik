@@ -1,0 +1,172 @@
+import { expect, test, type Page } from "@playwright/test";
+
+async function expectInitialOverlayFits(page: Page) {
+  const body = page.locator(".gov-agent-dialog__body");
+  const topicCards = page.locator(".topic-card");
+
+  await expect(page.getByRole("heading", { name: "Halo!" })).toBeVisible();
+  await expect(topicCards).toHaveCount(6);
+  for (let index = 0; index < 6; index += 1) {
+    await expect(topicCards.nth(index)).toBeVisible();
+    await expect(topicCards.nth(index)).toBeInViewport();
+  }
+  await expect(page.locator(".gov-agent-composer")).toBeVisible();
+  await expect(page.locator(".gov-agent-dialog__footer")).toBeVisible();
+
+  const bodyOverflow = await body.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }));
+  expect(bodyOverflow.scrollHeight).toBeLessThanOrEqual(
+    bodyOverflow.clientHeight + 1,
+  );
+}
+
+test("desktop Gov-Agent journey and floating trigger", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+
+  await page.goto("/");
+  await expect(page).toHaveTitle(/Pemkab Bojonegoro/);
+  await expect(page.getByRole("heading", { name: "PEMKAB BOJONEGORO" })).toBeVisible();
+  const hero = page.getByTestId("official-hero");
+  const chatEntry = page.getByRole("button", {
+    name: /ceritakan kebutuhan anda kepada gov-agent/i,
+  });
+  await expect(hero).toContainText("PEMKAB BOJONEGORO");
+  await expect(chatEntry).toBeVisible();
+  expect(
+    await chatEntry.evaluate(
+      (element) => element.closest("[data-testid='official-hero']") !== null,
+    ),
+  ).toBe(true);
+  const chatEntryBox = await chatEntry.boundingBox();
+  expect(chatEntryBox).not.toBeNull();
+  expect(chatEntryBox?.width).toBeLessThanOrEqual(640);
+  await expect(page.locator("[data-nextjs-dialog-overlay]")).toHaveCount(0);
+  await page.screenshot({ path: "/tmp/gemastik-gov-agent-desktop.png" });
+
+  await page
+    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+  const desktopMascotViewport = dialog.locator(
+    ".gov-agent-welcome__mascot-viewport",
+  );
+  await expect(desktopMascotViewport).toBeVisible();
+  await expect(desktopMascotViewport).toHaveCSS("overflow", "hidden");
+  await expect(desktopMascotViewport).toHaveCSS("width", "208px");
+  await expect(desktopMascotViewport).toHaveCSS("height", "152px");
+  await page.waitForTimeout(350);
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box?.width).toBeGreaterThanOrEqual(1440 * 0.83);
+  expect(box?.width).toBeLessThanOrEqual(1440 * 0.93);
+  expect(box?.height).toBeGreaterThanOrEqual(1000 * 0.81);
+  expect(box?.height).toBeLessThanOrEqual(1000 * 0.91);
+  await expectInitialOverlayFits(page);
+  await page.screenshot({ path: "/tmp/gemastik-gov-agent-dialog.png" });
+
+  await page.getByRole("button", { name: /persyaratan ktp/i }).click();
+  await expect(page.getByText(/layanan Dukcapil/i)).toBeVisible();
+  const input = page.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await input.fill("Bagaimana cara membayar PBB?");
+  await page.getByRole("button", { name: /kirim pesan/i }).click();
+  await expect(page.getByText(/pajak daerah atau PBB/i)).toBeVisible();
+
+  const dialogBody = page.locator(".gov-agent-dialog__body");
+  const conversationMessages = page.locator(".conversation__messages");
+  const bodyOverflow = await dialogBody.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }));
+  const messageOverflow = await conversationMessages.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }));
+
+  expect(bodyOverflow.scrollHeight).toBeLessThanOrEqual(
+    bodyOverflow.clientHeight + 1,
+  );
+  expect(messageOverflow.scrollHeight).toBeGreaterThan(
+    messageOverflow.clientHeight,
+  );
+  await expect(page.locator(".gov-agent-composer")).toBeVisible();
+  await expect(page.locator(".gov-agent-dialog__footer")).toBeVisible();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await page.locator(".service-promise").scrollIntoViewIfNeeded();
+  const floating = page.getByRole("button", { name: /buka bantuan gov-agent/i });
+  await expect(floating).toBeVisible();
+  await page.waitForTimeout(350);
+  await page.screenshot({ path: "/tmp/gemastik-gov-agent-floating.png" });
+  await floating.click();
+  await expect(dialog).toBeVisible();
+  expect(consoleErrors).toEqual([]);
+});
+
+test("short laptop shows the complete initial overlay without scrolling", async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
+    .click();
+
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(350);
+  const box = await dialog.boundingBox();
+
+  expect(box).not.toBeNull();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1366);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(768);
+  await expectInitialOverlayFits(page);
+});
+
+test("mobile layout stays inside the viewport", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-chromium");
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "PEMKAB BOJONEGORO" })).toBeVisible();
+  await page
+    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
+    .click();
+
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+  const mobileMascotViewport = dialog.locator(
+    ".gov-agent-welcome__mascot-viewport",
+  );
+  await expect(mobileMascotViewport).toBeHidden();
+  await expect(mobileMascotViewport).toHaveCSS("overflow", "hidden");
+  await expect(mobileMascotViewport).toHaveCSS("display", "none");
+  await expect(mobileMascotViewport).toHaveCSS("width", "110px");
+  await expect(mobileMascotViewport).toHaveCSS("height", "82px");
+  await page.waitForTimeout(350);
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
+  await expectInitialOverlayFits(page);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+  ).toBe(true);
+  await page.screenshot({ path: "/tmp/gemastik-gov-agent-mobile.png" });
+  expect(consoleErrors).toEqual([]);
+});
