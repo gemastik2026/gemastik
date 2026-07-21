@@ -1,0 +1,147 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
+import type { Database } from "@/lib/supabase/database.types";
+import { runSandbox } from "@/lib/sandbox/orchestrator";
+import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+
+const suite = integrationEnabled ? describe : describe.skip;
+vi.mock("server-only", () => ({}));
+const tag = crypto.randomUUID();
+const password = "Task16-development-only-42!";
+const emails = [`task16-a-${tag}@example.invalid`, `task16-b-${tag}@example.invalid`, `task16-platform-${tag}@example.invalid`];
+
+suite("hosted security boundaries", () => {
+  const admin = integrationEnabled ? adminClient() : null;
+  const userIds: string[] = [];
+  const institutionIds: string[] = [];
+  let agentId = "";
+  let versionId = "";
+  let connectionId = "";
+  let storagePath = "";
+
+  beforeAll(async () => {
+    for (const email of emails) {
+      const result = await admin!.auth.admin.createUser({ email, password, email_confirm: true });
+      if (result.error) throw result.error;
+      userIds.push(result.data.user.id);
+    }
+    const platform = await admin!.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[2]);
+    if (platform.error) throw platform.error;
+    const institutions = await admin!.from("institutions").insert([
+      { name: `Task16 A ${tag}`, slug: `task16-a-${tag}`, created_by: userIds[2] },
+      { name: `Task16 B ${tag}`, slug: `task16-b-${tag}`, created_by: userIds[2] },
+    ]).select("id");
+    if (institutions.error) throw institutions.error;
+    institutionIds.push(...institutions.data.map((row) => row.id));
+    const members = await admin!.from("institution_members").insert([
+      { institution_id: institutionIds[0], user_id: userIds[0] },
+      { institution_id: institutionIds[1], user_id: userIds[1] },
+    ]);
+    if (members.error) throw members.error;
+    const invitation = await admin!.from("invitations").insert({
+      institution_id: institutionIds[0], email: `task16-invited-${tag}@example.invalid`,
+      invited_by: userIds[2], expires_at: new Date(Date.now() + 3_600_000).toISOString(),
+    });
+    if (invitation.error) throw invitation.error;
+    const agent = await admin!.from("agents").insert({ institution_id: institutionIds[0], name: `Task16 Agent ${tag}`, created_by: userIds[0], updated_by: userIds[0] }).select("id").single();
+    if (agent.error) throw agent.error;
+    agentId = agent.data.id;
+    const version = await admin!.from("agent_versions").insert({ institution_id: institutionIds[0], agent_id: agentId, version_number: 1, published_by: userIds[0], snapshot: { tag } }).select("id").single();
+    if (version.error) throw version.error;
+    versionId = version.data.id;
+    const connection = await admin!.from("mcp_connections").insert({ institution_id: institutionIds[0], name: `Task16 MCP ${tag}`, endpoint: "http://127.0.0.1:3100/mcp", reference_adapter: true, auth_type: "none", created_by: userIds[0] }).select("id").single();
+    if (connection.error) throw connection.error;
+    connectionId = connection.data.id;
+    storagePath = `${institutionIds[0]}/${tag}/boundary.txt`;
+    const upload = await admin!.storage.from("knowledge-files").upload(storagePath, new Blob([tag], { type: "text/plain" }));
+    if (upload.error) throw upload.error;
+  });
+
+  afterAll(async () => {
+    if (storagePath) await admin!.storage.from("knowledge-files").remove([storagePath]);
+    for (const id of institutionIds) await admin!.from("institutions").delete().eq("id", id);
+    for (const id of userIds) await admin!.auth.admin.deleteUser(id);
+  });
+
+  it("does not expose encrypted MCP credential columns to a publishable client", async () => {
+    const tenant = await authenticatedClient(emails[0], password);
+    const response = await tenant.from("mcp_connections").select("encrypted_credential,credential_iv,credential_tag").eq("id", connectionId);
+    expect(response.error?.message).toMatch(/permission|column/i);
+    expect(response.data).toBeNull();
+  });
+
+  it("prevents tenant mutation of immutable versions and audit events", async () => {
+    const tenant = await authenticatedClient(emails[0], password);
+    const insertAudit = await tenant.from("audit_events").insert({ institution_id: institutionIds[0], actor_id: userIds[0], action: "task16.probe", object_type: "agent", object_id: tag, result: "success" });
+    const updateVersion = await tenant.from("agent_versions").update({ snapshot: { changed: true } }).eq("id", versionId);
+    const deleteVersion = await tenant.from("agent_versions").delete().eq("id", versionId);
+    expect(insertAudit.error).not.toBeNull();
+    expect(updateVersion.error).not.toBeNull();
+    expect(deleteVersion.error).not.toBeNull();
+  });
+
+  it("gives platform admins metadata but no tenant detail", async () => {
+    const platform = await authenticatedClient(emails[2], password);
+    const [institutions, members, invitations, details] = await Promise.all([
+      platform.from("institutions").select("id"),
+      platform.from("institution_members").select("id"),
+      platform.from("invitations").select("id,email,status").eq("institution_id", institutionIds[0]),
+      Promise.all(["agents", "knowledge_sources", "knowledge_chunks", "mcp_connections", "mcp_tools", "sandbox_runs", "agent_versions", "audit_events"].map((table) => platform.from(table as "agents").select("id"))),
+    ]);
+    expect(institutions.error).toBeNull();
+    expect(members.error).toBeNull();
+    expect(invitations.error).toBeNull();
+    expect(institutions.data?.length).toBeGreaterThanOrEqual(2);
+    expect(members.data?.length).toBeGreaterThanOrEqual(2);
+    expect(invitations.data).toEqual([expect.objectContaining({ email: `task16-invited-${tag}@example.invalid`, status: "pending" })]);
+    for (const result of details) {
+      expect(result.error).toBeNull();
+      expect(result.data).toEqual([]);
+    }
+  });
+
+  it("blocks tenant reads immediately after deactivation without deleting rows", async () => {
+    await admin!.from("institutions").update({ status: "inactive", deactivated_at: new Date().toISOString() }).eq("id", institutionIds[0]);
+    const tenant = await authenticatedClient(emails[0], password);
+    expect((await tenant.from("agents").select("id").eq("id", agentId)).data).toEqual([]);
+    expect((await admin!.from("agents").select("id").eq("id", agentId).single()).data?.id).toBe(agentId);
+    vi.stubEnv("APP_URL", "http://127.0.0.1:3000");
+    vi.stubEnv("SANDBOX_MUTATION_KEY_BASE64", Buffer.alloc(32, 16).toString("base64"));
+    await expect(runSandbox({
+      actorId: userIds[0], institutionId: institutionIds[0], agentId,
+      target: "draft", input: "Execution must be denied before reaching Ollama.",
+    })).rejects.toThrow("SANDBOX_ACTOR_SCOPE_MISMATCH");
+    await admin!.from("institutions").update({ status: "active", deactivated_at: null }).eq("id", institutionIds[0]);
+  });
+
+  it("keeps worker and publication RPCs unavailable to anon and authenticated roles", async () => {
+    const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+    const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+    const anon = createClient<Database>(url, key, { auth: { persistSession: false } });
+    const tenant = await authenticatedClient(emails[0], password);
+    for (const client of [anon, tenant]) {
+      expect((await client.rpc("claim_knowledge_job", { worker_id: "task16", lease_seconds: 30 })).error).not.toBeNull();
+      expect((await client.rpc("publish_agent", { target_agent_id: agentId, target_institution_id: institutionIds[0], expected_lock_version: 1, actor_id: userIds[0], snapshot: { tag } })).error).not.toBeNull();
+    }
+  });
+
+  it("keeps signed Storage access private, short-lived, and tenant scoped", async () => {
+    const tenantA = await authenticatedClient(emails[0], password);
+    const tenantB = await authenticatedClient(emails[1], password);
+    const own = await tenantA.storage.from("knowledge-files").createSignedUrl(storagePath, 60);
+    const cross = await tenantB.storage.from("knowledge-files").createSignedUrl(storagePath, 60);
+    expect(own.data?.signedUrl).toMatch(/token=/);
+    const token = new URL(own.data!.signedUrl).searchParams.get("token")!;
+    const payload = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")) as { exp: number; iat?: number };
+    const issuedAt = payload.iat ?? Math.floor(Date.now() / 1000);
+    expect(payload.exp - issuedAt).toBeGreaterThanOrEqual(55);
+    expect(payload.exp - issuedAt).toBeLessThanOrEqual(65);
+    expect(payload.exp).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 65);
+    expect(cross.error).not.toBeNull();
+  });
+
+  it("sanitizes representative credential, file, and tool payload metadata", () => {
+    expect(sanitizeAuditMetadata({ password: "x", accessToken: "x", filePayload: "x", tool_payload: "x", safe: tag, nested: { authorization: "x", count: 1 } })).toEqual({ safe: tag, nested: { count: 1 } });
+  });
+});

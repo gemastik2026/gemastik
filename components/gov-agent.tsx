@@ -8,14 +8,9 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  createUserMessage,
-  getSimulatedReply,
-  type ChatMessage,
-  type TopicId,
-} from "@/lib/gov-agent";
+import { processTurn } from "@/app/actions/gov-agent";
 import { FloatingAgent } from "./floating-agent";
-import { GovAgentDialog } from "./gov-agent-dialog";
+import { GovAgentProvider } from "./gov-agent/provider";
 
 type GovAgentRenderProps = {
   openAgent: (trigger?: HTMLElement | null) => void;
@@ -28,13 +23,10 @@ type GovAgentProps = {
 
 export function GovAgent({ children }: GovAgentProps) {
   const [isOpen, setIsOpen] = useState(false);
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
-  const [isTyping, setIsTyping] = useState(false);
   const [hasPassedChat, setHasPassedChat] = useState(false);
   const [isFloatingTooltipVisible, setIsFloatingTooltipVisible] = useState(true);
   const heroChatRef = useRef<HTMLButtonElement>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
-  const replyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const openAgent = useCallback((trigger?: HTMLElement | null) => {
     lastTriggerRef.current =
@@ -43,33 +35,9 @@ export function GovAgent({ children }: GovAgentProps) {
   }, []);
 
   const closeAgent = useCallback(() => {
-    if (replyTimerRef.current) {
-      clearTimeout(replyTimerRef.current);
-      replyTimerRef.current = null;
-      setIsTyping(false);
-    }
     lastTriggerRef.current?.focus();
     setIsOpen(false);
   }, []);
-
-  const sendMessage = useCallback(
-    (text: string, topicId?: TopicId) => {
-      const normalized = text.trim();
-      if (!normalized || isTyping) return;
-
-      setMessages((current) => [...current, createUserMessage(normalized)]);
-      setIsTyping(true);
-      replyTimerRef.current = setTimeout(() => {
-        setMessages((current) => [
-          ...current,
-          getSimulatedReply(normalized, topicId),
-        ]);
-        setIsTyping(false);
-        replyTimerRef.current = null;
-      }, 420);
-    },
-    [isTyping],
-  );
 
   useEffect(() => {
     const trigger = heroChatRef.current;
@@ -107,15 +75,12 @@ export function GovAgent({ children }: GovAgentProps) {
     };
   }, [isOpen]);
 
-  useEffect(
-    () => () => {
-      if (replyTimerRef.current) clearTimeout(replyTimerRef.current);
-    },
-    [],
-  );
-
   return (
-    <>
+    <GovAgentProvider
+      processTurn={processTurn}
+      isOpen={isOpen}
+      onClose={closeAgent}
+    >
       {children({ openAgent, heroChatRef })}
       {hasPassedChat && !isOpen ? (
         <FloatingAgent
@@ -124,14 +89,6 @@ export function GovAgent({ children }: GovAgentProps) {
           onDismissTooltip={() => setIsFloatingTooltipVisible(false)}
         />
       ) : null}
-      {isOpen ? (
-        <GovAgentDialog
-          messages={messages}
-          isTyping={isTyping}
-          onClose={closeAgent}
-          onSend={sendMessage}
-        />
-      ) : null}
-    </>
+    </GovAgentProvider>
   );
 }

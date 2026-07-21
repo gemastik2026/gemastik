@@ -1,0 +1,6 @@
+{
+  "id": "ppid-production",
+  "name": "PPID Bojonegoro",
+  "url": "http://localhost:8001/mcp",
+  "type": "streamable-http"
+}

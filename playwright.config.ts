@@ -1,13 +1,24 @@
 import { defineConfig } from "@playwright/test";
+import { loadEnv } from "vite";
+
+const localEnv = loadEnv("test", process.cwd(), "");
+for (const [key, value] of Object.entries(localEnv)) {
+  if (process.env[key] === undefined) process.env[key] = value;
+}
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  timeout: 600_000,
   fullyParallel: false,
   workers: 1,
   reporter: "line",
   use: {
     baseURL: "http://localhost:3000",
+    actionTimeout: 15_000,
+    navigationTimeout: 30_000,
     trace: "retain-on-failure",
+    screenshot: "only-on-failure",
+    video: "retain-on-failure",
   },
   projects: [
     {
