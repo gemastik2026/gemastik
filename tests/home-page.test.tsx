@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import Home from "@/app/page";
 
 class IntersectionObserverStub implements IntersectionObserver {
+  readonly scrollMargin = "0px";
   readonly root = null;
   readonly rootMargin = "0px";
   readonly thresholds = [0];

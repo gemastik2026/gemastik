@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from "vitest";
+import { createPlatformHealthService } from "@/lib/health/service";
+
+const actor = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "platform@example.go.id",
+  displayName: null,
+  globalRole: "platform_admin" as const,
+  disabled: false,
+  memberships: [],
+};
+
+describe("platform health service", () => {
+  it("authorizes before checking and projects metadata-only health", async () => {
+    const authorize = vi.fn();
+    const service = createPlatformHealthService({
+      authorize,
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 12, endpoint: "secret" }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: ["qwen3:14b"], prompt: "private" }),
+      checkKnowledge: vi.fn().mockResolvedValue({
+        lastJobAt: "2026-07-19T10:00:00.000Z",
+        counts: { pending: 2, failed: 1 },
+        content: "private",
+      }),
+      checkMcp: vi.fn().mockResolvedValue({
+        counts: { healthy: 3, unhealthy: 1, unknown: 0 },
+        credential: "private",
+      }),
+    });
+
+    const health = await service(actor);
+
+    expect(authorize).toHaveBeenCalledWith(actor);
+    expect(health).toMatchObject({
+      checkedAt: "2026-07-19T10:10:00.000Z",
+      supabase: { status: "healthy", latencyMs: 12 },
+      knowledgeWorker: { status: "stale", counts: { pending: 2, failed: 1 } },
+      mcp: { status: "degraded", counts: { healthy: 3, unhealthy: 1, unknown: 0 } },
+    });
+    expect(JSON.stringify(health)).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
+  });
+
+  it("isolates failed checks and exposes only a safe error code", async () => {
+    const service = createPlatformHealthService({
+      authorize: vi.fn(),
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockRejectedValue(Object.assign(new Error("token private"), { code: "DB_DOWN" })),
+      checkAi: vi.fn().mockRejectedValue(new Error("prompt private")),
+      checkKnowledge: vi.fn().mockRejectedValue(new Error("content private")),
+      checkMcp: vi.fn().mockRejectedValue(new Error("endpoint private")),
+    });
+
+    const health = await service(actor);
+    expect(health.supabase).toEqual({ status: "unavailable", latencyMs: expect.any(Number), code: "DB_DOWN" });
+    expect(health.knowledgeWorker).toEqual({ status: "failing", lastJobAt: null, counts: {} });
+    expect(health.mcp).toEqual({ status: "unknown", counts: {} });
+    expect(JSON.stringify(health)).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
+  });
+
+  it("reports an old pending job stale despite unrelated recent completed activity", async () => {
+    const service = createPlatformHealthService({
+      authorize: vi.fn(),
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 1 }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: [] }),
+      checkKnowledge: vi.fn().mockResolvedValue({
+        lastJobAt: "2026-07-19T10:09:59.000Z",
+        oldestPendingActivityAt: "2026-07-19T10:00:00.000Z",
+        counts: { pending: 1, completed: 1 },
+      }),
+      checkMcp: vi.fn().mockResolvedValue({ counts: { healthy: 1, unhealthy: 0, unknown: 0 } }),
+    });
+
+    expect((await service(actor)).knowledgeWorker.status).toBe("stale");
+  });
+});

@@ -1,0 +1,229 @@
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+import { expect, type Page } from "@playwright/test";
+import type { Database } from "@/lib/supabase/database.types";
+
+const PASSWORD = "Task16-development-only-42!";
+const execFileAsync = promisify(execFile);
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type PlatformFixture = Awaited<ReturnType<typeof createPlatformFixture>>;
+
+export async function withPlatformFixture<T>(run: (fixture: PlatformFixture) => Promise<T>, create = createPlatformFixture) {
+  const fixture = await create();
+  let journeyError: unknown;
+  try { return await run(fixture); }
+  catch (error) { journeyError = error; throw error; }
+  finally {
+    try { await fixture.cleanup(); }
+    catch (cleanupError) {
+      if (journeyError instanceof Error) {
+        Object.defineProperty(journeyError, "cause", {
+          configurable: true,
+          value: new AggregateError([cleanupError], "Fixture cleanup also failed"),
+        });
+      } else throw cleanupError;
+    }
+  }
+}
+
+export function validateSupabaseApiTarget(input: { ref: string; apiUrl: string }) {
+  const fail = () => { throw new Error("Supabase cleanup target validation failed."); };
+  if (!/^[a-z0-9]{20}$/.test(input.ref)) fail();
+  let api: URL;
+  try { api = new URL(input.apiUrl); } catch { return fail(); }
+  if (api.protocol !== "https:" || api.hostname !== `${input.ref}.supabase.co`) fail();
+}
+
+export function validateSupabaseTargets(input: { ref: string; apiUrl: string; databaseUrl: string }) {
+  const fail = () => { throw new Error("Supabase cleanup target validation failed."); };
+  validateSupabaseApiTarget(input);
+  let database: URL;
+  try { database = new URL(input.databaseUrl); } catch { return fail(); }
+  if (!new Set(["postgres:", "postgresql:"]).has(database.protocol) || database.pathname !== "/postgres") fail();
+  const direct = database.hostname === `db.${input.ref}.supabase.co` && database.username === "postgres";
+  const officialPooler = /^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.pooler\.supabase\.com$/.test(database.hostname);
+  const sharedPooler = officialPooler && database.username === `postgres.${input.ref}`;
+  if ((!direct && !sharedPooler) || !new Set(["5432", "6543"]).has(database.port)) fail();
+}
+
+type StorageResult<T> = Promise<{ data: T | null; error: Error | null }>;
+type FixtureStorage = { from(bucket: string): {
+  list(path: string, options: { limit: number; offset: number; sortBy: { column: string; order: string } }): StorageResult<Array<{ name: string; id?: string | null }>>;
+  remove(paths: string[]): StorageResult<unknown[]>;
+} };
+
+export async function removeFixtureStorageObjects(storage: FixtureStorage, institutionIds: string[]) {
+  const bucket = storage.from("knowledge-files");
+  async function filesBelow(prefix: string): Promise<string[]> {
+    const files: string[] = [];
+    for (let offset = 0; ; offset += 100) {
+      const result = await bucket.list(prefix, { limit: 100, offset, sortBy: { column: "name", order: "asc" } });
+      if (result.error) throw result.error;
+      const entries = result.data ?? [];
+      for (const entry of entries) {
+        const path = `${prefix}/${entry.name}`;
+        if (entry.id) files.push(path); else files.push(...await filesBelow(path));
+      }
+      if (entries.length < 100) break;
+    }
+    return files;
+  }
+  for (const id of institutionIds) {
+    if (!UUID.test(id)) throw new Error("Refusing Storage cleanup for an invalid institution UUID.");
+    const files = await filesBelow(id);
+    for (let offset = 0; offset < files.length; offset += 100) {
+      const removed = await bucket.remove(files.slice(offset, offset + 100));
+      if (removed.error) throw removed.error;
+    }
+    if ((await filesBelow(id)).length) throw new Error("Storage cleanup verification failed.");
+  }
+}
+
+export function platformE2EEnabled() {
+  const cleanupReady = (
+    process.env.RUN_PLATFORM_E2E_CLEANUP === "true"
+    && Boolean(process.env.SUPABASE_DB_URL)
+  ) || process.env.RUN_PLATFORM_E2E_OPERATOR_CLEANUP === "true";
+  return process.env.RUN_PLATFORM_E2E === "true" &&
+    process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true" &&
+    Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL) &&
+    Boolean(process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) &&
+    Boolean(process.env.SUPABASE_SECRET_KEY) &&
+    Boolean(process.env.SUPABASE_TEST_PROJECT_REF) && cleanupReady;
+}
+
+function requireConfirmedTarget() {
+  if (!platformE2EEnabled()) {
+    throw new Error("Platform E2E requires explicit run, cleanup, confirmed-target flags and development Supabase credentials.");
+  }
+  const ref = process.env.SUPABASE_TEST_PROJECT_REF!;
+  const apiUrl = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  validateSupabaseApiTarget({ ref, apiUrl });
+  if (process.env.RUN_PLATFORM_E2E_CLEANUP === "true" && process.env.SUPABASE_DB_URL) {
+    validateSupabaseTargets({ ref, apiUrl, databaseUrl: process.env.SUPABASE_DB_URL });
+  }
+}
+
+async function cleanupDatabase(institutionIds: string[]) {
+  if (!institutionIds.length) return;
+  validateSupabaseTargets({ ref: process.env.SUPABASE_TEST_PROJECT_REF!, apiUrl: process.env.NEXT_PUBLIC_SUPABASE_URL!, databaseUrl: process.env.SUPABASE_DB_URL! });
+  if (!institutionIds.every((id) => UUID.test(id))) throw new Error("Refusing cleanup for an invalid institution UUID.");
+  const ids = institutionIds.map((id) => `'${id}'::uuid`).join(",");
+  const sql = `begin;
+alter table public.audit_events disable trigger audit_events_reject_mutation;
+alter table public.agent_versions disable trigger agent_versions_reject_mutation;
+delete from public.audit_events where institution_id = any(array[${ids}]);
+update public.agents set active_version_id = null, status = 'draft' where institution_id = any(array[${ids}]);
+delete from public.agent_versions where institution_id = any(array[${ids}]);
+alter table public.agent_versions enable trigger agent_versions_reject_mutation;
+alter table public.audit_events enable trigger audit_events_reject_mutation;
+delete from storage.objects where (storage.foldername(name))[1] = any(array[${ids}]::text[]);
+delete from public.institutions where id = any(array[${ids}]);
+do $$ begin if exists(select 1 from public.institutions where id = any(array[${ids}])) then raise exception 'institution cleanup incomplete'; end if;
+if exists(select 1 from storage.objects where (storage.foldername(name))[1] = any(array[${ids}]::text[])) then raise exception 'storage cleanup incomplete'; end if; end $$;
+commit;`;
+  await execFileAsync("psql", [process.env.SUPABASE_DB_URL!, "--set", "ON_ERROR_STOP=1", "--command", sql]);
+}
+
+export async function createPlatformFixture() {
+  requireConfirmedTarget();
+  const tag = crypto.randomUUID();
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
+  const publishableKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
+  const admin = createClient<Database>(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
+  const userIds: string[] = [];
+  const institutionIds: string[] = [];
+  const filesDirectory = await mkdtemp(path.join(tmpdir(), `gov-agent-${tag}-`));
+  const files = {
+    txt: path.join(filesDirectory, "layanan.txt"),
+    markdown: path.join(filesDirectory, "layanan.md"),
+    pdf: path.join(filesDirectory, "layanan.pdf"),
+  };
+  await Promise.all([
+    writeFile(files.txt, `Layanan Task 16 ${tag}\nSyarat: identitas warga.`),
+    writeFile(files.markdown, `# Layanan Task 16\n\nReferensi ${tag}.`),
+    writeFile(files.pdf, `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 58>>stream\nBT /F1 12 Tf 20 100 Td (Layanan publik Task 16 ${tag}) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF`),
+  ]);
+
+  const emails = {
+    platform: `task16-platform-${tag}@example.com`,
+    tenantA: `task16-tenant-a-${tag}@example.com`,
+    tenantB: `task16-tenant-b-${tag}@example.com`,
+  };
+  // The platform actor is the only initial product fixture. Tenant users,
+  // institutions, memberships, and all domain state are created by the journey.
+  const created = await admin.auth.admin.createUser({ email: emails.platform, password: PASSWORD, email_confirm: true });
+  if (created.error) throw created.error;
+  userIds.push(created.data.user.id);
+  const role = await admin.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[0]);
+  if (role.error) throw role.error;
+  async function browserClient(email: string): Promise<SupabaseClient<Database>> {
+    const client = createClient<Database>(url, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
+    const result = await client.auth.signInWithPassword({ email, password: PASSWORD });
+    if (result.error) throw result.error;
+    return client;
+  }
+
+  return {
+    tag, admin, emails, password: PASSWORD, userIds, institutionIds,
+    slugs: { tenantA: `task16-a-${tag}`, tenantB: `task16-b-${tag}` },
+    files,
+    browserClient,
+    async bridgeInvitation(invitationId: string, email: string) {
+      const users = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+      if (users.error) throw users.error;
+      const user = users.data.users.find((candidate) => candidate.email === email);
+      if (!user) throw new Error("Invited Auth user was not created");
+      if (!userIds.includes(user.id)) userIds.push(user.id);
+      const updated = await admin.auth.admin.updateUserById(user.id, { password: PASSWORD, email_confirm: true });
+      if (updated.error) throw updated.error;
+      const client = await browserClient(email);
+      const accepted = await client.rpc("accept_invitation", { invitation_id: invitationId });
+      if (accepted.error) throw accepted.error;
+      return user.id;
+    },
+    async cleanup() {
+      try {
+        await removeFixtureStorageObjects(admin.storage, institutionIds);
+        if (process.env.RUN_PLATFORM_E2E_CLEANUP === "true" && process.env.SUPABASE_DB_URL) {
+          await cleanupDatabase(institutionIds);
+          for (const id of userIds) {
+            if (!UUID.test(id)) throw new Error("Refusing cleanup for an invalid user UUID.");
+            const deleted = await admin.auth.admin.deleteUser(id);
+            if (deleted.error) throw deleted.error;
+          }
+          const remaining = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
+          if (remaining.error) throw remaining.error;
+          if (remaining.data.users.some(({ id }) => userIds.includes(id))) throw new Error("Auth cleanup incomplete.");
+        } else {
+          console.warn(JSON.stringify({
+            event: "PLATFORM_E2E_OPERATOR_CLEANUP_REQUIRED",
+            projectRef: process.env.SUPABASE_TEST_PROJECT_REF,
+            tag,
+            institutionIds,
+            userIds,
+          }));
+        }
+      } finally { await rm(filesDirectory, { recursive: true, force: true }); }
+    },
+  };
+}
+
+export async function login(page: Page, email: string, password = PASSWORD) {
+  await page.goto("/login");
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Masuk" }).click();
+  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+}
+
+export async function waitForSourceStatus(page: Page, title: string, expected = "Siap") {
+  const source = page.getByText(title, { exact: true }).first()
+    .locator("xpath=ancestor::*[self::tr or @data-slot='card'][1]");
+  await expect(source, `Source ${title} did not reach ${expected}; visible state: ${await source.textContent().catch(() => "not rendered")}`).toContainText(new RegExp(expected, "i"), { timeout: 60_000 });
+}

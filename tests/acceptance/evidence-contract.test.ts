@@ -1,0 +1,94 @@
+import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+import { describe, expect, it } from "vitest";
+
+interface GateResult {
+  id: string;
+  command: string;
+  status: "passed" | "failed";
+  startedAt: string;
+  finishedAt: string;
+  skippedTests: number;
+}
+
+interface MvpRunEvidence {
+  generatedAt: string;
+  govAgentImplementationSha: string;
+  ppidSha: string;
+  gates: GateResult[];
+}
+
+interface AcceptanceRow {
+  id: string;
+  criterion: string;
+  owner: string;
+  testIds: string[];
+  requiredGates: string[];
+  status: string;
+}
+
+function parseMatrix(evidencePath?: string): AcceptanceRow[] {
+  const content = fs.readFileSync(
+    evidencePath ?? process.env.MVP_MATRIX_PATH ?? "docs/quality/gov-agent-mvp-acceptance.md",
+    "utf8",
+  );
+
+  const lines = content.split("\n");
+  const rows: AcceptanceRow[] = [];
+  let inTable = false;
+
+  for (const line of lines) {
+    if (line.startsWith("| ID |")) {
+      inTable = true;
+      continue;
+    }
+    if (line.startsWith("| ---")) continue;
+    if (line.startsWith("|") && inTable) {
+      const cells = line.split("|").slice(1, -1).map((c) => c.trim());
+      if (cells.length >= 6 && cells[0].startsWith("AC-")) {
+        rows.push({
+          id: cells[0],
+          criterion: cells[1],
+          owner: cells[2],
+          testIds: cells[3].split(",").map((t) => t.trim()).filter(Boolean),
+          requiredGates: cells[4].split(",").map((g) => g.trim()).filter(Boolean),
+          status: cells[5],
+        });
+      }
+    }
+  }
+
+  return rows;
+}
+
+it("accepts passed AC only when every required gate ran without skips", () => {
+  const evidencePath = process.env.MVP_EVIDENCE_PATH ?? "docs/quality/gov-agent-mvp-run.json";
+  const evidence: MvpRunEvidence = JSON.parse(fs.readFileSync(evidencePath, "utf8"));
+  expect(evidence.govAgentImplementationSha).toMatch(/^[0-9a-f]{40}$/);
+  expect(evidence.ppidSha).toMatch(/^[0-9a-f]{40}$/);
+  const evidenceCommit = execFileSync(
+    "git",
+    ["log", "-1", "--format=%H", "--", "docs/quality/gov-agent-mvp-run.json"],
+    { encoding: "utf8" },
+  ).trim();
+  const expectedGovAgentSha = process.env.MVP_EXPECTED_GOV_AGENT_SHA ?? execFileSync(
+    "git",
+    ["rev-parse", `${evidenceCommit}^`],
+    { encoding: "utf8" },
+  ).trim();
+  expect(evidence.govAgentImplementationSha).toBe(expectedGovAgentSha);
+  expect(evidence.ppidSha).toBe(execFileSync(
+    "git",
+    ["-C", process.env.PPID_REPO_PATH ?? "/home/faishal/ppid", "rev-parse", "HEAD"],
+    { encoding: "utf8" },
+  ).trim());
+  for (const gate of evidence.gates) {
+    expect(gate.status).toBe("passed");
+    expect(gate.skippedTests).toBe(0);
+  }
+  for (const row of parseMatrix().filter((row) => row.status === "passed")) {
+    expect(row.owner).not.toBe("");
+    expect(row.testIds).not.toEqual([]);
+    expect(row.requiredGates.every((id) => evidence.gates.some((gate) => gate.id === id && gate.status === "passed"))).toBe(true);
+  }
+});
