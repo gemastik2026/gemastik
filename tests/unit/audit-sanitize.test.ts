@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from "vitest";
+import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
+import { createTenantAuditReader, parseAuditFilters, toAuditListItem } from "@/lib/audit/service";
+
+const tenantActor = {
+  id: "00000000-0000-4000-8000-000000000010",
+  email: "admin@example.go.id",
+  displayName: "Admin",
+  globalRole: null,
+  disabled: false,
+  memberships: [{ institutionId: "guard-institution", institutionSlug: "ppid", institutionName: "PPID", institutionStatus: "active" as const, membershipStatus: "active" as const, role: "institution_admin" }],
+};
+
+describe("tenant audit reader", () => {
+  it("removes forbidden metadata recursively", () => {
+    expect(sanitizeAuditMetadata({ safe: { token: "secret", state: "draft" }, list: [{ content: "private", count: 1 }] }))
+      .toEqual({ safe: { state: "draft" }, list: [{ count: 1 }] });
+  });
+  it("always derives institution scope from the authorized membership", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [], nextCursor: null });
+    const reader = createTenantAuditReader({ query });
+
+    await reader(tenantActor, "ppid", { action: "agent.updated" });
+
+    expect(query).toHaveBeenCalledWith(expect.objectContaining({ institutionId: "guard-institution", action: "agent.updated" }));
+  });
+
+  it("rejects a platform admin even when they hold an active tenant membership", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [], nextCursor: null });
+    const reader = createTenantAuditReader({ query });
+
+    await expect(reader({ ...tenantActor, globalRole: "platform_admin" }, "ppid", {}))
+      .rejects.toThrow("institution_admin required");
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("rejects a membership without the institution-admin capability", async () => {
+    const query = vi.fn().mockResolvedValue({ rows: [], nextCursor: null });
+    const reader = createTenantAuditReader({ query });
+
+    await expect(reader({ ...tenantActor, memberships: [{ ...tenantActor.memberships[0], role: "viewer" }] }, "ppid", {}))
+      .rejects.toThrow("institution_admin required");
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("parses all supported filters and caps limit at 100", () => {
+    expect(parseAuditFilters({
+      actor: "00000000-0000-4000-8000-000000000010",
+      action: "agent.updated",
+      object: "agent",
+      result: "success",
+      start: "2026-07-18T00:00:00.000Z",
+      end: "2026-07-19T00:00:00.000Z",
+      cursor: "2026-07-19T00:00:00.000Z|42",
+      limit: "500",
+    })).toMatchObject({ action: "agent.updated", object: "agent", result: "success", limit: 100 });
+  });
+
+  it.each(["not-a-date|42", "2026-07-19T00:00:00.000Z|x", "2026-07-19T00:00:00.000Z|42,or(id.gt.0)", "|42"])("rejects malformed cursor %s", (cursor) => {
+    expect(() => parseAuditFilters({ cursor })).toThrow();
+  });
+
+  it("retains events without an actor profile and falls back to actor ID", () => {
+    const event = toAuditListItem({
+      id: 1,
+      actor_id: tenantActor.id,
+      action: "agent.updated",
+      object_type: "agent",
+      object_id: "agent-1",
+      result: "success",
+      created_at: "2026-07-19T00:00:00.000Z",
+      metadata: {},
+      profiles: null,
+    });
+    expect(event).toMatchObject({ actorName: tenantActor.id, actorEmail: tenantActor.id });
+  });
+});

@@ -11,7 +11,46 @@ async function expectInitialOverlayFits(page: Page) {
     await expect(topicCards.nth(index)).toBeInViewport();
   }
   await expect(page.locator(".gov-agent-composer")).toBeVisible();
-  await expect(page.locator(".gov-agent-dialog__footer")).toBeVisible();
+  await expect(page.locator(".gov-agent-dialog__footer")).toHaveCount(0);
+  await expect(
+    page.getByText(/percakapan aman dan data anda dilindungi/i),
+  ).toHaveCount(0);
+
+  const centering = await body.evaluate((element) => {
+    const welcome = element.querySelector<HTMLElement>(".gov-agent-welcome");
+    const topics = element.querySelector<HTMLElement>(".gov-agent-topics");
+    const composer = element.querySelector<HTMLElement>(".gov-agent-composer");
+    if (!welcome || !topics || !composer) {
+      throw new Error("Overlay regions missing");
+    }
+
+    const style = getComputedStyle(element);
+    const bodyBox = element.getBoundingClientRect();
+    const welcomeBox = welcome.getBoundingClientRect();
+    const topicsBox = topics.getBoundingClientRect();
+    const composerBox = composer.getBoundingClientRect();
+    return {
+      above: welcomeBox.top - bodyBox.top - Number.parseFloat(style.paddingTop),
+      below: composerBox.top - topicsBox.bottom,
+    };
+  });
+  expect(Math.abs(centering.above - centering.below)).toBeLessThanOrEqual(2);
+
+  const counter = await page.locator(".gov-agent-composer__count").evaluate(
+    (node) => {
+      const field = node.closest<HTMLElement>(".gov-agent-composer__field");
+      if (!field) throw new Error("Composer field missing");
+
+      const countBox = node.getBoundingClientRect();
+      const fieldBox = field.getBoundingClientRect();
+      return {
+        isBelow: countBox.top >= fieldBox.bottom,
+        rightDelta: Math.abs(countBox.right - fieldBox.right),
+      };
+    },
+  );
+  expect(counter.isBelow).toBe(true);
+  expect(counter.rightDelta).toBeLessThanOrEqual(1);
 
   const bodyOverflow = await body.evaluate((element) => ({
     clientHeight: element.clientHeight,
@@ -96,7 +135,7 @@ test("desktop Gov-Agent journey and floating trigger", async ({ page }, testInfo
     messageOverflow.clientHeight,
   );
   await expect(page.locator(".gov-agent-composer")).toBeVisible();
-  await expect(page.locator(".gov-agent-dialog__footer")).toBeVisible();
+  await expect(page.locator(".gov-agent-dialog__footer")).toHaveCount(0);
 
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();

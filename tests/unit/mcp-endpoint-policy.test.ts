@@ -1,0 +1,33 @@
+import { describe, expect, it, vi } from "vitest";
+import { validateMcpEndpoint } from "@/lib/mcp/endpoint-policy";
+
+describe("validateMcpEndpoint", () => {
+  it("only allows the explicitly configured development reference adapter loopback endpoint", async () => {
+    await expect(validateMcpEndpoint("http://127.0.0.1:3100/mcp", { nodeEnv: "production", referenceAdapter: true }))
+      .rejects.toMatchObject({ code: "MCP_LOOPBACK_FORBIDDEN" });
+    await expect(validateMcpEndpoint("http://127.0.0.1:3100/mcp", { nodeEnv: "development", referenceAdapter: false }))
+      .rejects.toMatchObject({ code: "MCP_LOOPBACK_FORBIDDEN" });
+    await expect(validateMcpEndpoint("http://127.0.0.1:3100/mcp", { nodeEnv: "development", referenceAdapter: true }))
+      .resolves.toMatchObject({ protocol: "http:" });
+  });
+
+  it("blocks hostname resolutions to reserved addresses before a handshake", async () => {
+    const dnsLookup = vi.fn().mockResolvedValue([{ address: "169.254.169.254", family: 4 }]);
+    await expect(validateMcpEndpoint("https://mcp.example.go.id/mcp", { nodeEnv: "production", referenceAdapter: false, dnsLookup }))
+      .rejects.toMatchObject({ code: "MCP_PRIVATE_ADDRESS" });
+  });
+
+  it("bounds DNS resolution by the operation deadline", async () => {
+    await expect(validateMcpEndpoint("https://mcp.example.go.id/mcp", { nodeEnv: "production", referenceAdapter: false, timeoutMs: 1, dnsLookup: () => new Promise(() => undefined) }))
+      .rejects.toMatchObject({ code: "MCP_DNS_TIMEOUT" });
+  });
+
+  it("rejects credentials, fragments, and non-default ports", async () => {
+    await expect(validateMcpEndpoint("https://user:pass@mcp.example.go.id/mcp", { nodeEnv: "production", referenceAdapter: false }))
+      .rejects.toMatchObject({ code: "MCP_URL_CREDENTIALS" });
+    await expect(validateMcpEndpoint("https://mcp.example.go.id/mcp#secret", { nodeEnv: "production", referenceAdapter: false }))
+      .rejects.toMatchObject({ code: "MCP_URL_FRAGMENT" });
+    await expect(validateMcpEndpoint("https://mcp.example.go.id:8443/mcp", { nodeEnv: "production", referenceAdapter: false }))
+      .rejects.toMatchObject({ code: "MCP_PORT_FORBIDDEN" });
+  });
+});

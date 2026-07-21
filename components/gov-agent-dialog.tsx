@@ -4,7 +4,6 @@ import Image from "next/image";
 import {
   ArrowUp,
   Hand,
-  LockKeyhole,
   MessageSquareText,
   Paperclip,
   X,
@@ -38,6 +37,7 @@ export function GovAgentDialog({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageEndRef = useRef<HTMLDivElement>(null);
   const canSend = draft.trim().length > 0 && !isTyping;
+  const hasConversation = messages.length > 0 || isTyping;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -115,59 +115,65 @@ export function GovAgentDialog({
           </button>
         </header>
 
-        <div className="gov-agent-dialog__body">
-          <section className="gov-agent-welcome" aria-labelledby="welcome-title">
-            <div className="gov-agent-welcome__copy">
-              <h3 id="welcome-title">
-                Halo! <Hand className="wave-icon" aria-hidden="true" />
-              </h3>
-              <p>
-                Saya <strong>Gov-Agent</strong>, asisten layanan publik Kabupaten
-                Bojonegoro.
-              </p>
-              <p>
-                Saya siap membantu Anda mendapatkan informasi, layanan, dan solusi
-                terbaik dengan cepat dan mudah.
-              </p>
-            </div>
-            <div className="gov-agent-welcome__mascot-viewport">
-              <Image
-                className="gov-agent-welcome__mascot"
-                src="/images/gov-agent-mascot.png"
-                alt="Mascot Gov-Agent melambaikan tangan"
-                width={1254}
-                height={1254}
-                priority
-              />
-            </div>
-          </section>
+        <div
+          className={`gov-agent-dialog__body${
+            hasConversation ? " gov-agent-dialog__body--conversation" : ""
+          }`}
+        >
+          <div className="gov-agent-dialog__intro">
+            <section className="gov-agent-welcome" aria-labelledby="welcome-title">
+              <div className="gov-agent-welcome__copy">
+                <h3 id="welcome-title">
+                  Halo! <Hand className="wave-icon" aria-hidden="true" />
+                </h3>
+                <p>
+                  Saya <strong>Gov-Agent</strong>, asisten layanan publik Kabupaten
+                  Bojonegoro.
+                </p>
+                <p>
+                  Saya siap membantu Anda mendapatkan informasi, layanan, dan solusi
+                  terbaik dengan cepat dan mudah.
+                </p>
+              </div>
+              <div className="gov-agent-welcome__mascot-viewport">
+                <Image
+                  className="gov-agent-welcome__mascot"
+                  src="/images/gov-agent-mascot.png"
+                  alt="Mascot Gov-Agent melambaikan tangan"
+                  width={1254}
+                  height={1254}
+                  priority
+                />
+              </div>
+            </section>
 
-          <section className="gov-agent-topics" aria-labelledby="topic-title">
-            <h3 id="topic-title">Coba tanyakan tentang:</h3>
-            <div className="gov-agent-topics__grid">
-              {SERVICE_TOPICS.map((topic) => (
-                <button
-                  key={topic.id}
-                  type="button"
-                  className="topic-card"
-                  disabled={isTyping}
-                  aria-label={`${topic.title}: ${topic.description}`}
-                  onClick={() => onSend(topic.prompt, topic.id)}
-                >
-                  <span className={`topic-card__icon topic-card__icon--${topic.tone}`}>
-                    <ServiceIcon icon={topic.icon} />
-                  </span>
-                  <span className="topic-card__copy">
-                    <strong>{topic.title}</strong>
-                    <small>{topic.description}</small>
-                  </span>
-                  <span aria-hidden="true" className="topic-card__arrow">›</span>
-                </button>
-              ))}
-            </div>
-          </section>
+            <section className="gov-agent-topics" aria-labelledby="topic-title">
+              <h3 id="topic-title">Coba tanyakan tentang:</h3>
+              <div className="gov-agent-topics__grid">
+                {SERVICE_TOPICS.map((topic) => (
+                  <button
+                    key={topic.id}
+                    type="button"
+                    className="topic-card"
+                    disabled={isTyping}
+                    aria-label={`${topic.title}: ${topic.description}`}
+                    onClick={() => onSend(topic.prompt, topic.id)}
+                  >
+                    <span className={`topic-card__icon topic-card__icon--${topic.tone}`}>
+                      <ServiceIcon icon={topic.icon} />
+                    </span>
+                    <span className="topic-card__copy">
+                      <strong>{topic.title}</strong>
+                      <small>{topic.description}</small>
+                    </span>
+                    <span aria-hidden="true" className="topic-card__arrow">›</span>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
 
-          {messages.length > 0 || isTyping ? (
+          {hasConversation ? (
             <section className="conversation" aria-label="Percakapan">
               <div className="conversation__messages" aria-live="polite">
                 {messages.map((message) => (
@@ -233,10 +239,6 @@ export function GovAgentDialog({
           </form>
         </div>
 
-        <footer className="gov-agent-dialog__footer">
-          <LockKeyhole aria-hidden="true" size={14} />
-          <span>Percakapan aman dan data Anda dilindungi.</span>
-        </footer>
       </div>
     </div>
   );

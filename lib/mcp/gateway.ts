@@ -1,0 +1,64 @@
+import "server-only";
+
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { McpError } from "@modelcontextprotocol/sdk/types.js";
+import { decryptCredential, credentialKeyFromEnv } from "./crypto";
+import { prepareMcpEndpoint } from "./endpoint-policy";
+import { validateToolSchema } from "./policy";
+import { sanitizeTrace } from "./sanitize";
+import type { McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth } from "./types";
+
+const HEALTH_TIMEOUT_MS = 10_000;
+const CALL_TIMEOUT_MS = 30_000;
+
+function errorMessage(error: unknown) { void error; return "MCP request failed"; }
+async function withClient<T>(connection: McpConnectionSecret, timeout: number, work: (client: Client) => Promise<T>): Promise<T> {
+  const prepared = await prepareMcpEndpoint(connection.endpoint, { nodeEnv: process.env.NODE_ENV, referenceAdapter: connection.referenceAdapter, timeoutMs: timeout });
+  const bearer = connection.authType === "bearer_token" && connection.encryptedCredential && connection.credentialIv && connection.credentialTag
+    ? decryptCredential({ ciphertext: connection.encryptedCredential, iv: connection.credentialIv, tag: connection.credentialTag }, credentialKeyFromEnv())
+    : undefined;
+  const headers = bearer ? { Authorization: `Bearer ${bearer}` } : undefined;
+  const transport = new StreamableHTTPClientTransport(prepared.endpoint, { fetch: prepared.fetch, requestInit: headers ? { headers } : undefined, reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1 } });
+  const client = new Client({ name: "gov-agent-platform", version: "0.1.0" });
+  try {
+    await client.connect(transport, { timeout });
+    return await work(client);
+  } finally { await client.close().catch(() => undefined); await prepared.close().catch(() => undefined); }
+}
+
+export async function checkMcpConnection(connection: McpConnectionSecret): Promise<McpHealth> {
+  const checkedAt = new Date().toISOString();
+  try {
+    await withClient(connection, HEALTH_TIMEOUT_MS, (client) => client.ping({ timeout: HEALTH_TIMEOUT_MS }));
+    return { status: "healthy", checkedAt, metadata: { transport: "streamable-http" } };
+  } catch (error) { return { status: "unhealthy", checkedAt, metadata: sanitizeTrace({ error: errorMessage(error) }) as Record<string, unknown> }; }
+}
+
+export async function discoverTools(connection: McpConnectionSecret): Promise<McpDiscoveredTool[]> {
+  let response;
+  try {
+    response = await withClient(connection, HEALTH_TIMEOUT_MS, (client) => client.listTools({}, { timeout: HEALTH_TIMEOUT_MS }));
+  } catch (error) { void error; throw new Error("MCP discovery failed"); }
+  if (response.tools.length > 100) throw new Error("MCP discovery returned too many tools");
+  return response.tools.map((tool) => {
+    if (!/^[a-zA-Z0-9_.:-]{1,120}$/.test(tool.name) || !validateToolSchema(tool.inputSchema) || Buffer.byteLength(JSON.stringify(tool.inputSchema), "utf8") > 32 * 1024) throw new Error("MCP discovery returned an invalid tool schema");
+    return { name: tool.name, description: (tool.description ?? "").slice(0, 2000), inputSchema: tool.inputSchema, capabilityMetadata: sanitizeTrace({ annotations: tool.annotations, execution: tool.execution, title: tool.title }) as Record<string, unknown> };
+  });
+}
+
+export async function callMcpTool(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string): Promise<McpCallResult> {
+  let dispatched = false;
+  try {
+    const result = await withClient(connection, CALL_TIMEOUT_MS, async (client) => {
+      dispatched = true;
+      return client.callTool({ name, arguments: (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>, _meta: idempotencyKey ? { idempotencyKey } : undefined }, undefined, { timeout: CALL_TIMEOUT_MS, maxTotalTimeout: CALL_TIMEOUT_MS });
+    });
+    if (result.isError) return { status: "error", error: "MCP tool rejected the request", retryable: false };
+    return { status: "success", result: sanitizeTrace(result), retryable: false };
+  } catch (error) {
+    if (error instanceof McpError) return { status: "error", error: "MCP tool rejected the request", retryable: false };
+    if (mutation && dispatched) return { status: "unknown", retryable: false, verificationHint: "Verify the external system before attempting another mutation." };
+    return { status: "error", error: errorMessage(error), retryable: !mutation && !dispatched };
+  }
+}

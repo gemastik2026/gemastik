@@ -1,0 +1,66 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { login } from "@/lib/auth/actions";
+
+export function LoginForm() {
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function submit(formData: FormData) {
+    const email = String(formData.get("email") ?? "");
+    const password = String(formData.get("password") ?? "");
+    if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) {
+      setError("Email atau password tidak valid.");
+      return;
+    }
+    startTransition(async () => {
+      const result = await login(formData);
+      setError(result?.error ?? null);
+    });
+  }
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        event.preventDefault();
+        submit(new FormData(event.currentTarget));
+      }}
+    >
+      <FieldGroup>
+        {error ? (
+          <Alert variant="destructive">
+            <AlertTitle>Login gagal</AlertTitle>
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
+        ) : null}
+        <Field data-invalid={Boolean(error)}>
+          <FieldLabel htmlFor="email">Email</FieldLabel>
+          <Input
+            aria-invalid={Boolean(error)}
+            autoComplete="email"
+            id="email"
+            name="email"
+            type="email"
+          />
+        </Field>
+        <Field data-invalid={Boolean(error)}>
+          <FieldLabel htmlFor="password">Password</FieldLabel>
+          <Input
+            aria-invalid={Boolean(error)}
+            autoComplete="current-password"
+            id="password"
+            name="password"
+            type="password"
+          />
+        </Field>
+        <Button disabled={isPending} type="submit">Masuk</Button>
+      </FieldGroup>
+    </form>
+  );
+}

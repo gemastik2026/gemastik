@@ -7,6 +7,7 @@ import { GovAgent } from "@/components/gov-agent";
 let observerCallback: IntersectionObserverCallback | undefined;
 
 class IntersectionObserverStub implements IntersectionObserver {
+  readonly scrollMargin = "0px";
   readonly root = null;
   readonly rootMargin = "0px";
   readonly thresholds = [0];
@@ -120,6 +121,34 @@ describe("Gov-Agent UI", () => {
 
     expect(screen.getByText("Bagaimana membayar PBB?")).toBeInTheDocument();
     expect(await screen.findByText(/pajak daerah atau PBB/i)).toBeInTheDocument();
+  });
+
+  it("groups the initial content and omits the security footer", async () => {
+    const user = userEvent.setup();
+    renderAgent();
+    await user.click(
+      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
+    );
+
+    const dialog = screen.getByRole("dialog", { name: /gov-agent/i });
+    const body = dialog.querySelector(".gov-agent-dialog__body");
+    const intro = dialog.querySelector(".gov-agent-dialog__intro");
+
+    expect(intro).toContainElement(
+      screen.getByRole("heading", { name: "Halo!" }).closest("section"),
+    );
+    expect(intro).toContainElement(
+      screen
+        .getByRole("heading", { name: /coba tanyakan tentang/i })
+        .closest("section"),
+    );
+    expect(body).not.toHaveClass("gov-agent-dialog__body--conversation");
+    expect(
+      screen.queryByText(/percakapan aman dan data anda dilindungi/i),
+    ).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
+    expect(body).toHaveClass("gov-agent-dialog__body--conversation");
   });
 
   it("closes from the close button and backdrop", async () => {

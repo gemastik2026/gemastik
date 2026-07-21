@@ -1,0 +1,20 @@
+import { Button } from "@/components/ui/button";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+
+type Values = Partial<Record<"actor" | "action" | "object" | "result" | "start" | "end", string>>;
+
+export function AuditFilters({ values = {} }: { values?: Values }) {
+  return (
+    <form method="get">
+      <FieldGroup className="grid gap-4 md:grid-cols-3">
+        {[{ name: "actor", label: "Aktor" }, { name: "action", label: "Aksi" }, { name: "object", label: "Objek" }, { name: "result", label: "Hasil" }].map(({ name, label }) => (
+          <Field key={name}><FieldLabel htmlFor={`audit-${name}`}>{label}</FieldLabel><Input id={`audit-${name}`} name={name} defaultValue={values[name as keyof Values]} /></Field>
+        ))}
+        <Field><FieldLabel htmlFor="audit-start">Mulai (ISO 8601)</FieldLabel><Input id="audit-start" name="start" placeholder="2026-07-19T00:00:00+07:00" defaultValue={values.start} /></Field>
+        <Field><FieldLabel htmlFor="audit-end">Selesai (ISO 8601)</FieldLabel><Input id="audit-end" name="end" placeholder="2026-07-20T00:00:00+07:00" defaultValue={values.end} /></Field>
+        <Field><Button type="submit">Terapkan filter</Button></Field>
+      </FieldGroup>
+    </form>
+  );
+}
