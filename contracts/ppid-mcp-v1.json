@@ -1,0 +1,211 @@
+{
+  "version": "1",
+  "tools": [
+    {
+      "name": "ppid.lookup_status",
+      "description": "Look up the status of an information request by ticket number or NIK. Returns maximum 1 result for ticket number, maximum 10 for NIK. Output never contains NIK.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_number": {
+            "type": "string",
+            "description": "Ticket number for the information request"
+          },
+          "nik": {
+            "type": "string",
+            "description": "Citizen NIK (16 digits). Transient - not persisted in Gov-Agent."
+          }
+        }
+      }
+    },
+    {
+      "name": "ppid.validate_information_request",
+      "description": "Validate an information request draft without saving it. Returns list of missing or invalid fields.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nama_lengkap": {
+            "type": "string"
+          },
+          "nik": {
+            "type": "string"
+          },
+          "alamat": {
+            "type": "string"
+          },
+          "pekerjaan": {
+            "type": "string"
+          },
+          "no_telpon": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "rincian_informasi": {
+            "type": "string"
+          },
+          "tujuan_penggunaan": {
+            "type": "string"
+          },
+          "cara_memperoleh": {
+            "type": "string",
+            "enum": [
+              "melihat_membaca",
+              "mendengarkan",
+              "salinan"
+            ]
+          },
+          "cara_mendapatkan_salinan": {
+            "type": "string",
+            "enum": [
+              "ambil_langsung",
+              "email",
+              "pos",
+              "kurir"
+            ]
+          }
+        },
+        "required": [
+          "nama_lengkap",
+          "nik",
+          "alamat",
+          "pekerjaan",
+          "no_telpon",
+          "email",
+          "rincian_informasi",
+          "tujuan_penggunaan",
+          "cara_memperoleh",
+          "cara_mendapatkan_salinan"
+        ]
+      }
+    },
+    {
+      "name": "ppid.create_information_request",
+      "description": "Create an information request with idempotency. Requires review and confirmation before calling. Idempotency key is server-generated.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "nama_lengkap": {
+            "type": "string"
+          },
+          "nik": {
+            "type": "string"
+          },
+          "alamat": {
+            "type": "string"
+          },
+          "pekerjaan": {
+            "type": "string"
+          },
+          "no_telpon": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "rincian_informasi": {
+            "type": "string"
+          },
+          "tujuan_penggunaan": {
+            "type": "string"
+          },
+          "cara_memperoleh": {
+            "type": "string",
+            "enum": [
+              "melihat_membaca",
+              "mendengarkan",
+              "salinan"
+            ]
+          },
+          "cara_mendapatkan_salinan": {
+            "type": "string",
+            "enum": [
+              "ambil_langsung",
+              "email",
+              "pos",
+              "kurir"
+            ]
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Server-generated idempotency key prevents duplicate submissions"
+          }
+        },
+        "required": [
+          "nama_lengkap",
+          "nik",
+          "alamat",
+          "pekerjaan",
+          "no_telpon",
+          "email",
+          "rincian_informasi",
+          "tujuan_penggunaan",
+          "cara_memperoleh",
+          "cara_mendapatkan_salinan",
+          "idempotency_key"
+        ]
+      }
+    },
+    {
+      "name": "ppid.reconcile_information_request",
+      "description": "Reconciliation read after a mutation timeout to determine actual status.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "ticket_number": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "ticket_number"
+        ]
+      }
+    }
+  ],
+  "envelope": {
+    "ok": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": true
+        },
+        "data": {
+          "type": "object"
+        }
+      }
+    },
+    "error": {
+      "type": "object",
+      "properties": {
+        "ok": {
+          "const": false
+        },
+        "error": {
+          "type": "object",
+          "properties": {
+            "code": {
+              "type": "string",
+              "enum": [
+                "INVALID_INPUT",
+                "RATE_LIMITED",
+                "POLICY_DENIED",
+                "IDEMPOTENCY_CONFLICT",
+                "TEMPORARY_FAILURE"
+              ]
+            },
+            "message": {
+              "type": "string"
+            },
+            "retryable": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    }
+  }
+}

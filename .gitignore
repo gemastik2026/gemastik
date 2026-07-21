@@ -5,3 +5,9 @@ playwright-report/
 test-results/
 .worktrees/
 *.log
+.env.local
+.data/
+.superpowers/
+situs-pemkab-original/
+tsconfig.tsbuildinfo
+docs/superpowers/plans/
