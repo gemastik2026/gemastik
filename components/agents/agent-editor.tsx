@@ -1,14 +1,17 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { useState, useTransition } from "react";
-import { useForm } from "react-hook-form";
-import { AlertCircleIcon } from "lucide-react";
-import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { useForm, FormProvider, type FieldErrors } from "react-hook-form";
+import { AlertCircleIcon, Check, Circle, LoaderCircle } from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { agentDraftSchema } from "@/lib/agents/schema";
 import type { AgentDraft } from "@/lib/agents/types";
+import type { ManagementActionResult } from "@/lib/management/action-result";
 import { IdentitySection } from "./identity-section";
 import { KnowledgeToolsSection } from "./knowledge-tools-section";
 import { ScenariosSection } from "./scenarios-section";
@@ -16,55 +19,81 @@ import { SkillsSection } from "./skills-section";
 
 type Source = { id: string; title: string; status: string };
 type Tool = { id: string; name: string; connectionName: string; active: boolean };
-type SaveResult = { lockVersion: number } | { code: "EDIT_CONFLICT"; message: string };
+type SectionId = "identity" | "skills" | "mappings" | "scenarios";
 
-export function AgentEditor({
-  initialDraft,
-  sources,
-  tools,
-  onSave,
-}: {
+const sections: Array<{ id: SectionId; label: string }> = [
+  { id: "identity", label: "Identitas" },
+  { id: "skills", label: "Skill dan fields" },
+  { id: "mappings", label: "Knowledge dan tools" },
+  { id: "scenarios", label: "Skenario" },
+];
+
+function firstError(errors: FieldErrors<AgentDraft>) {
+  if (errors.name) return { path: "name" as const, label: "Nama agent" };
+  if (errors.description) return { path: "description" as const, label: "Deskripsi" };
+  if (errors.instructions) return { path: "instructions" as const, label: "Instruksi agent" };
+  if (errors.fallbackMessage) return { path: "fallbackMessage" as const, label: "Pesan fallback" };
+  if (errors.skills) return { path: "skills.0.name" as const, label: "Skill dan fields" };
+  if (errors.scenarios) return { path: "scenarios.0.name" as const, label: "Skenario" };
+  return null;
+}
+
+export function AgentEditor({ initialDraft, sources, tools, onSave, onReload }: {
   initialDraft: AgentDraft;
   sources: Source[];
   tools: Tool[];
-  onSave: (draft: AgentDraft, expectedLockVersion: number) => Promise<SaveResult>;
+  onSave: (draft: AgentDraft, expectedLockVersion: number) => Promise<ManagementActionResult<{ lockVersion: number }>>;
+  onReload: () => Promise<AgentDraft>;
 }) {
-  const form = useForm<AgentDraft>({
-    resolver: zodResolver(agentDraftSchema),
-    defaultValues: initialDraft,
-    mode: "onSubmit",
+  const form = useForm<AgentDraft>({ resolver: zodResolver(agentDraftSchema), defaultValues: initialDraft, mode: "onSubmit", shouldFocusError: false });
+  const [section, setSection] = useState<SectionId>("identity");
+  const [outcome, setOutcome] = useState<ManagementActionResult<{ lockVersion: number }> | null>(null);
+  const [conflict, setConflict] = useState<{ local: AgentDraft; latest: AgentDraft | null } | null>(null);
+  const [pending, startTransition] = useTransition();
+  const desktop = useMediaQuery("(min-width: 1024px)");
+  useUnsavedChanges(form.formState.isDirty);
+
+  useEffect(() => {
+    if (outcome && outcome.status !== "success") {
+      const el = document.querySelector('[role="alert"][aria-label="Periksa input draft"]') as HTMLElement | null;
+      el?.focus();
+    }
+  }, [outcome]);
+
+  const invalid = (errors: FieldErrors<AgentDraft>) => {
+    setOutcome({ status: "validation", message: "Periksa input draft sebelum menyimpan." });
+    void errors;
+  };
+
+  const submit = (draft: AgentDraft) => startTransition(async () => {
+    setOutcome(null);
+    const result = await onSave(draft, draft.lockVersion);
+    setOutcome(result);
+    if (result.status === "success") {
+      form.reset({ ...draft, lockVersion: result.data.lockVersion });
+      setConflict(null);
+    } else if (result.status === "conflict") {
+      setConflict({ local: form.getValues(), latest: null });
+    }
   });
-  const [conflictMessage, setConflictMessage] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
 
-  function submit(draft: AgentDraft) {
-    setConflictMessage(null);
-    startTransition(async () => {
-      const result = await onSave(draft, draft.lockVersion);
-      if ("code" in result && result.code === "EDIT_CONFLICT") {
-        setConflictMessage(result.message);
-        return;
-      }
-      if ("lockVersion" in result) {
-        form.setValue("lockVersion", result.lockVersion, { shouldDirty: false });
-      }
-    });
-  }
+  const content: Record<SectionId, React.ReactNode> = {
+    identity: <IdentitySection />,
+    skills: <SkillsSection sources={sources} tools={tools} />,
+    mappings: <KnowledgeToolsSection sources={sources} />,
+    scenarios: <ScenariosSection />,
+  };
 
-  return <form noValidate onSubmit={form.handleSubmit(submit)} className="flex flex-col gap-6">
-    {conflictMessage ? <Alert variant="destructive"><AlertCircleIcon /><AlertTitle>Konflik penyimpanan draf</AlertTitle><AlertDescription>{conflictMessage}</AlertDescription><AlertAction><Button type="button" variant="outline" onClick={() => window.location.reload()}>Muat ulang draft</Button></AlertAction></Alert> : null}
-    <Tabs defaultValue="identitas">
-      <TabsList aria-label="Bagian konfigurasi agent">
-        <TabsTrigger value="identitas">Identitas</TabsTrigger>
-        <TabsTrigger value="keahlian">Keahlian</TabsTrigger>
-        <TabsTrigger value="pengetahuan">Pengetahuan & tool</TabsTrigger>
-        <TabsTrigger value="skenario">Skenario</TabsTrigger>
-      </TabsList>
-      <TabsContent value="identitas"><IdentitySection form={form} /></TabsContent>
-      <TabsContent value="keahlian"><SkillsSection form={form} sources={sources} tools={tools} /></TabsContent>
-      <TabsContent value="pengetahuan"><KnowledgeToolsSection form={form} sources={sources} /></TabsContent>
-      <TabsContent value="skenario"><ScenariosSection form={form} /></TabsContent>
-    </Tabs>
-    <Button disabled={isPending} type="submit">Simpan draft</Button>
-  </form>;
+  const error = firstError(form.formState.errors);
+
+  return <FormProvider {...form}>
+    <form noValidate onSubmit={form.handleSubmit(submit, invalid)} className="management-frame--wide flex flex-col gap-6">
+      {outcome && outcome.status !== "success" ? <Alert tabIndex={-1} role="alert" aria-label="Periksa input draft" variant="destructive"><AlertCircleIcon /><AlertTitle>{outcome.status === "conflict" ? "Konflik penyimpanan" : "Draft belum tersimpan"}</AlertTitle><AlertDescription>{outcome.message}</AlertDescription>{error ? <Button type="button" variant="outline" onClick={() => form.setFocus(error.path)}>{error.label}</Button> : null}{conflict && !conflict.latest ? <Button type="button" variant="outline" onClick={() => startTransition(async () => setConflict({ ...conflict, latest: await onReload() }))}>Muat versi terbaru</Button> : null}{conflict?.latest ? <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" onClick={() => { form.reset(conflict.latest!); setConflict(null); setOutcome(null); }}>Gunakan versi server</Button><Button type="button" onClick={() => { form.reset({ ...conflict.local, lockVersion: conflict.latest!.lockVersion }, { keepDefaultValues: true }); setConflict(null); setOutcome(null); }}>Terapkan ulang perubahan lokal</Button></div> : null}</Alert> : null}
+      {desktop ? <div className="grid gap-8 lg:grid-cols-[220px_minmax(0,1fr)]"><nav aria-label="Bagian editor" className="sticky top-24 self-start"><ul className="grid gap-2">{sections.map((item) => <li key={item.id}><Button type="button" className="w-full justify-start" variant={section === item.id ? "secondary" : "ghost"} onClick={() => setSection(item.id)}>{item.label}</Button></li>)}</ul></nav><section aria-label={sections.find((s) => s.id === section)!.label}>{content[section]}</section></div> : <Accordion value={[section]} onValueChange={(value) => { const next = value[value.length - 1] as SectionId | undefined; if (next) setSection(next); }}><>{sections.map((item) => <AccordionItem key={item.id} value={item.id}><AccordionTrigger>{item.label}</AccordionTrigger><AccordionContent>{content[item.id]}</AccordionContent></AccordionItem>)}</></Accordion>}
+      <div className="management-sticky-action sticky z-10 flex flex-wrap items-center justify-between gap-3 border-t border-border bg-background/95 pt-4 backdrop-blur">
+        <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm">{pending ? <><LoaderCircle aria-hidden="true" className="animate-spin" />Menyimpan</> : form.formState.isDirty ? <><Circle aria-hidden="true" />Belum disimpan</> : <><Check aria-hidden="true" />Tersimpan</>}</p>
+        <Button disabled={pending || Boolean(conflict)} type="submit">Simpan draft</Button>
+      </div>
+    </form>
+  </FormProvider>;
 }

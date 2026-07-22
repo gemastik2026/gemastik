@@ -1,17 +1,20 @@
+import { Suspense } from "react";
 import { PageHeader } from "@/components/admin/page-header";
 import { SandboxConsole } from "@/components/sandbox/sandbox-console";
 import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { agentDraftSchema } from "@/lib/agents/schema";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { resolveSandboxSelection } from "@/lib/sandbox/view-model";
 import { confirmSandboxMutationAction, runSandboxAction } from "./actions";
 
 function snapshotRecord(value: unknown) {
   return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
-export default async function SandboxPage({ params }: { params: Promise<{ institutionSlug: string }> }) {
+export default async function SandboxPage({ params, searchParams }: { params: Promise<{ institutionSlug: string }>; searchParams: Promise<{ agentId?: string; target?: string; scenarioId?: string }> }) {
   const { institutionSlug } = await params;
+  const raw = await searchParams;
   const { membership } = await requireInstitutionAdmin(institutionSlug);
   const supabase = createAdminSupabase();
   const agentsResult = await supabase.from("agents").select("id,name,active_version_id").eq("institution_id", membership.institutionId).order("name");
@@ -37,8 +40,9 @@ export default async function SandboxPage({ params }: { params: Promise<{ instit
         lockVersion: 1,
       }).scenarios.map(({ id, name, input }) => ({ id, name, input }))),
   }));
+  const initialSelection = resolveSandboxSelection(agents, raw);
   return <div className="flex flex-col gap-6">
     <PageHeader title="Sandbox agent" description="Jalankan draf atau versi aktif dengan grounding, policy tool, dan trace terstruktur." />
-    {agents.length ? <SandboxConsole agents={agents} onRun={runSandboxAction.bind(null, institutionSlug)} onConfirm={confirmSandboxMutationAction.bind(null, institutionSlug)} /> : <Empty><EmptyHeader><EmptyTitle>Belum ada agent</EmptyTitle><EmptyDescription>Buat agent terlebih dahulu sebelum menjalankan sandbox.</EmptyDescription></EmptyHeader></Empty>}
+    {agents.length ? <Suspense><SandboxConsole agents={agents} initialSelection={initialSelection} onRun={runSandboxAction.bind(null, institutionSlug)} onConfirm={confirmSandboxMutationAction.bind(null, institutionSlug)} /></Suspense> : <Empty><EmptyHeader><EmptyTitle>Belum ada agent</EmptyTitle><EmptyDescription>Buat agent terlebih dahulu sebelum menjalankan sandbox.</EmptyDescription></EmptyHeader></Empty>}
   </div>;
 }

@@ -90,7 +90,7 @@ function productionPort(): PublicationPort {
         supabase.from("knowledge_sources").select("id,is_active,status,active_revision_id").eq("institution_id", targetInstitutionId),
         supabase.from("mcp_tools").select("id,connection_id,is_active,discovery_revision").eq("institution_id", targetInstitutionId),
         supabase.from("mcp_connections").select("id,status,discovery_revision").eq("institution_id", targetInstitutionId),
-        supabase.from("agent_test_scenarios").select("id,name,input,is_required,assertions,last_run_id").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId),
+        supabase.from("agent_test_scenarios").select("id,name,input,is_required,assertions,last_run_id,sort_order").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId).order("sort_order").order("id"),
         supabase.from("sandbox_runs").select("id,scenario_id,status,target,created_at").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId),
       ]);
       const error = results.find((result) => result.error)?.error;
@@ -147,6 +147,7 @@ function productionPort(): PublicationPort {
           name: scenario.name,
           input: scenario.input,
           required: scenario.is_required,
+          sortOrder: scenario.sort_order,
           assertions: scenario.assertions as TestScenarioDraft["assertions"],
         })),
       };

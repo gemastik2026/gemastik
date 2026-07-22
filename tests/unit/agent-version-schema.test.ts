@@ -149,22 +149,22 @@ describe("parseAgentVersionSnapshot", () => {
 });
 
 describe("normalizeAgentVersionSnapshot", () => {
-  it("normalizes v1 snapshot to v2", () => {
-    const v2 = normalizeAgentVersionSnapshot(v1Snapshot);
-    expect(v2.schemaVersion).toBe(2);
-    expect(v2.model).toBe("qwen3:14b");
-    expect(v2.embeddingModel).toBe("nomic-embed-text");
+  it("normalizes v1 snapshot to v3", () => {
+    const v3 = normalizeAgentVersionSnapshot(v1Snapshot);
+    expect(v3.schemaVersion).toBe(3);
+    expect(v3.model).toBe("qwen3:14b");
+    expect(v3.embeddingModel).toBe("nomic-embed-text");
   });
 
-  it("v2 round-trip is deterministic", () => {
+  it("v3 round-trip is deterministic", () => {
     const first = normalizeAgentVersionSnapshot(v1Snapshot);
     const second = normalizeAgentVersionSnapshot(first);
     expect(second).toEqual(first);
   });
 
   it("produced snapshot has no secret-bearing keys", () => {
-    const v2 = normalizeAgentVersionSnapshot(v1Snapshot);
-    const serialized = JSON.stringify(v2);
+    const v3 = normalizeAgentVersionSnapshot(v1Snapshot);
+    const serialized = JSON.stringify(v3);
     expect(serialized).not.toMatch(/token|credential|endpoint|documentContent|vector/i);
   });
 });

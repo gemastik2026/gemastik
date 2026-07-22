@@ -133,6 +133,7 @@ suite("hosted sandbox review migration regressions", () => {
         name: "Replacement scenario",
         input: "Run replacement",
         required: true,
+        sortOrder: 1,
         assertions: { citationRequired: false, allowedToolIds: [], deniedToolIds: [], expectedStatus: "passed" },
       }],
     };

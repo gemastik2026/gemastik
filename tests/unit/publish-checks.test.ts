@@ -52,6 +52,7 @@ function validContext(): PublishCheckContext {
         name: "Jawaban bersumber",
         input: "Bagaimana mengajukan permohonan?",
         required: true,
+        sortOrder: 1,
         assertions: {
           citationRequired: true,
           allowedToolIds: [ids.tool],
@@ -234,7 +235,7 @@ describe("publication service", () => {
       institutionId: ids.institution,
       agentId: ids.agent,
       expectedLockVersion: 3,
-      snapshot: expect.objectContaining({ schemaVersion: 2, name: "Agent PPID" }),
+      snapshot: expect.objectContaining({ schemaVersion: 3, name: "Agent PPID" }),
     }));
     expect(JSON.stringify(publish.mock.calls[0][0].snapshot)).not.toMatch(/"(?:endpoint|encrypted_credential|credential_iv|credential_tag|content_text|storage_path|embedding)"\s*:/);
   });

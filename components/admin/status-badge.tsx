@@ -1,35 +1,16 @@
+import { CheckCircle2, Circle, CircleAlert, CircleHelp, Info } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
+import { projectManagementStatus } from "@/lib/management/status";
 
-const labels = {
-  active: "Aktif",
-  inactive: "Nonaktif",
-  pending: "Menunggu",
-  accepted: "Diterima",
-  expired: "Kedaluwarsa",
-  revoked: "Dicabut",
-  processing: "Diproses",
-  ready: "Siap",
-  failed: "Gagal",
-  draft: "Draft",
-  published: "Dipublikasikan",
-  passed: "Lulus",
-  healthy: "Sehat",
-  unhealthy: "Bermasalah",
-  unknown: "Tidak pasti",
-} as const;
+export type VisibleStatus = string;
 
-export type VisibleStatus = keyof typeof labels;
+const icons = { circle: Circle, info: Info, check: CheckCircle2, warning: CircleAlert, error: CircleHelp } as const;
 
-export function StatusBadge({ status }: { status: VisibleStatus }) {
-  return (
-    <Badge
-      variant={
-        status === "failed" || status === "unhealthy"
-          ? "destructive"
-          : "secondary"
-      }
-    >
-      {labels[status]}
-    </Badge>
-  );
+export function StatusBadge({ status }: { status: string }) {
+  const view = projectManagementStatus(status);
+  const Icon = icons[view.icon];
+  return <Badge variant="outline" className="management-status gap-1.5 rounded-full" data-tone={view.tone}>
+    <Icon data-testid="status-icon" aria-hidden="true" className="size-3.5" />
+    {view.label}
+  </Badge>;
 }

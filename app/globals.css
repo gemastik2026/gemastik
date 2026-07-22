@@ -1456,19 +1456,13 @@ body:has(.management-theme) {
   --secondary: #f1f2f4;
   --secondary-foreground: #101214;
   --muted: #f1f2f4;
-  --muted-foreground: #44546f;
+  --muted-foreground: #505258;
   --accent: #e9f2fe;
   --accent-foreground: #101214;
-  --destructive: #ae2a19;
+  --destructive: #ae2e24;
   --border: #dddee1;
-  --input: #dddee1;
+  --input: #b7b9be;
   --ring: #1868db;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
   --sidebar: #f7f8f9;
   --sidebar-foreground: #101214;
   --sidebar-primary: #1868db;
@@ -1649,53 +1643,86 @@ body:has(.management-theme) > :where([data-base-ui-portal], [data-sonner-toaster
 }
 
 .management-theme {
-  --management-canvas: #ffffff;
+  --management-brand: #1868db;
+  --management-brand-hover: #1558bc;
+  --management-brand-boldest: #1c2b42;
   --management-ink: #101214;
-  --management-heading: #1c2b42;
-  --management-primary: #1868db;
-  --management-primary-hover: #1558bc;
-  --management-border: #dddee1;
+  --management-ink-subtle: #505258;
+  --management-ink-subtlest: #63666b;
+  --management-canvas: #ffffff;
+  --management-hairline: #dddee1;
+  --management-input: #b7b9be;
   --management-selected: #e9f2fe;
+  --management-success: #22a06b;
+  --management-warning: #c75300;
+  --management-danger: #ae2e24;
+  --management-detail-width: 1168px;
   --management-card-radius: 20px;
+  --management-control-radius: 4px;
+  --management-section-rhythm: 64px;
+  --management-card-gap: 24px;
+  --management-content-padding: 32px;
   min-height: 100dvh;
   color: var(--management-ink);
   background: var(--management-canvas);
-  font-family: var(--font-inter), Inter, sans-serif;
+  font-weight: 400;
 }
 
 .management-theme h1,
 .management-theme h2,
-.management-theme h3 {
-  color: var(--management-heading);
+.management-theme h3,
+.management-theme h4,
+.management-theme h5,
+.management-theme h6 {
+  color: var(--management-brand-boldest);
+  font-weight: 500;
 }
 
+.management-theme :where(strong, label) { font-weight: 500; }
+
 .management-theme :focus-visible {
-  outline: 3px solid color-mix(in srgb, var(--management-primary) 35%, transparent);
+  outline: 3px solid color-mix(in srgb, var(--management-brand) 35%, transparent);
   outline-offset: 2px;
 }
+
+.management-skip-link {
+  position: fixed;
+  z-index: 100;
+  inset: 8px auto auto 8px;
+  transform: translateY(-160%);
+  border-radius: 999px;
+  padding: 10px 16px;
+  color: #ffffff;
+  background: var(--management-brand);
+}
+
+.management-skip-link:focus { transform: translateY(0); }
 
 .management-canvas {
   width: 100%;
   max-width: 1440px;
-  padding: 32px;
+  margin-inline: auto;
+  padding: var(--management-content-padding);
 }
+
+.management-frame { width: min(100%, var(--management-detail-width)); margin-inline: auto; }
+.management-frame--wide { width: 100%; }
+.management-section-flow { display: flex; flex-direction: column; gap: var(--management-section-rhythm); }
+.management-card-grid { display: grid; gap: var(--management-card-gap); }
+.management-sticky-action { bottom: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 
 .management-page-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 24px;
-  margin-bottom: 32px;
-}
-
-.management-page-header h1,
-.management-page-header p {
-  margin: 0;
+  margin-bottom: 0;
 }
 
 .management-page-header p {
+  max-width: 72ch;
   margin-top: 8px;
-  color: var(--muted-foreground);
+  color: var(--management-ink-subtle);
 }
 
 .management-mobile-header {
@@ -1703,23 +1730,62 @@ body:has(.management-theme) > :where([data-base-ui-portal], [data-sonner-toaster
   min-height: 56px;
   align-items: center;
   gap: 12px;
-  border-bottom: 1px solid var(--management-border);
+  border-bottom: 1px solid var(--management-hairline);
   padding-inline: 16px;
 }
 
 .management-theme [data-slot="card"] {
-  border-color: var(--management-border);
+  --card-spacing: var(--management-content-padding);
+  border: 1px solid var(--management-hairline);
   border-radius: var(--management-card-radius);
+  box-shadow: none;
 }
 
-.management-theme input,
-.management-theme textarea,
-.management-theme [data-slot="select-trigger"] {
-  border-radius: 4px;
+.management-theme [data-slot="card"][data-size="sm"] { --card-spacing: 16px; }
+
+.management-theme [data-slot="button"],
+body:has(.management-theme) > :where([data-base-ui-portal], [data-sonner-toaster]) [data-slot="button"] {
+  border-radius: 9999px;
+}
+
+.management-theme :where(input, textarea, [data-slot="select-trigger"]),
+body:has(.management-theme) > :where([data-base-ui-portal], [data-sonner-toaster]) :where(input, textarea, [data-slot="select-trigger"]) {
+  border-color: var(--management-input);
+  border-radius: var(--management-control-radius);
+}
+
+.management-status[data-tone="success"] { color: var(--management-success); }
+.management-status[data-tone="warning"] { color: var(--management-warning); }
+.management-status[data-tone="danger"] { color: var(--management-danger); }
+.management-status[data-tone="information"] { color: var(--management-brand); }
+
+.management-responsive-table { display: block; }
+.management-responsive-cards { display: none; }
+
+@media (max-width: 1023px) {
+  .management-canvas { padding: 24px; }
+  .management-section-flow { gap: 48px; }
 }
 
 @media (max-width: 767px) {
   .management-mobile-header { display: flex; }
-  .management-canvas { padding: 20px 16px; }
+  .management-canvas { padding: 20px 16px 96px; }
+  .management-section-flow { gap: 40px; }
+  .management-theme [data-slot="card"] { --card-spacing: 20px; }
+  .management-theme [data-slot="card"][data-size="sm"] { --card-spacing: 16px; }
   .management-page-header { flex-direction: column; }
+  .management-responsive-table { display: none; }
+  .management-responsive-cards { display: grid; gap: 16px; }
+  .management-theme :where(button, a, input, textarea, [data-slot="select-trigger"]) { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .management-theme *,
+  .management-theme *::before,
+  .management-theme *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
 }

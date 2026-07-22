@@ -81,3 +81,10 @@ export async function updatePassword(formData: FormData) {
   }
   redirect("/login?password=updated");
 }
+
+export async function logout() {
+  const supabase = await createServerSupabase();
+  const { error } = await supabase.auth.signOut();
+  if (error) throw new Error("Sesi tidak dapat diakhiri.");
+  redirect("/login?logout=success");
+}

@@ -12,6 +12,8 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
+    "test:e2e:management": "playwright test tests/e2e/management-accessibility.spec.ts tests/e2e/management-visual.spec.ts",
+    "test:e2e:visual": "playwright test tests/e2e/management-visual.spec.ts",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "verify:mvp": "tsx --env-file-if-exists=.env.local scripts/verify-mvp.mjs",
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",

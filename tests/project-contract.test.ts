@@ -68,7 +68,7 @@ describe("Next.js project contract", () => {
       "utf8",
     );
     expect(stylesheet).toContain(".official-hero");
-    expect(stylesheet).toContain("--management-primary: #1868db;");
+    expect(stylesheet).toContain("--management-brand: #1868db;");
     expect(stylesheet).toContain("--management-card-radius: 20px;");
   });
 
@@ -252,6 +252,34 @@ describe("Next.js project contract", () => {
       style.remove();
     }
   });
+});
+
+it("locks the complete management semantic token and geometry contract", () => {
+  const stylesheet = readGlobalStyles();
+  for (const declaration of [
+    "--management-brand: #1868db;",
+    "--management-brand-hover: #1558bc;",
+    "--management-brand-boldest: #1c2b42;",
+    "--management-ink: #101214;",
+    "--management-ink-subtle: #505258;",
+    "--management-ink-subtlest: #63666b;",
+    "--management-canvas: #ffffff;",
+    "--management-hairline: #dddee1;",
+    "--management-input: #b7b9be;",
+    "--management-selected: #e9f2fe;",
+    "--management-success: #22a06b;",
+    "--management-warning: #c75300;",
+    "--management-danger: #ae2e24;",
+    "--management-detail-width: 1168px;",
+    "--management-card-radius: 20px;",
+    "--management-control-radius: 4px;",
+    "--management-section-rhythm: 64px;",
+    "--management-card-gap: 24px;",
+    "--management-content-padding: 32px;",
+  ]) expect(stylesheet).toContain(declaration);
+  expect(stylesheet).toContain("@media (max-width: 767px)");
+  expect(stylesheet).toContain("min-height: 44px;");
+  expect(stylesheet).toContain("@media (prefers-reduced-motion: reduce)");
 });
 
 describe("supabase config", () => {

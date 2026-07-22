@@ -17,7 +17,7 @@ describe("tenant audit reader", () => {
       .toEqual({ safe: { state: "draft" }, list: [{ count: 1 }] });
   });
   it("always derives institution scope from the authorized membership", async () => {
-    const query = vi.fn().mockResolvedValue({ rows: [], nextCursor: null });
+    const query = vi.fn().mockResolvedValue({ items: [], nextCursor: null, previousCursor: null });
     const reader = createTenantAuditReader({ query });
 
     await reader(tenantActor, "ppid", { action: "agent.updated" });
@@ -26,7 +26,7 @@ describe("tenant audit reader", () => {
   });
 
   it("rejects a platform admin even when they hold an active tenant membership", async () => {
-    const query = vi.fn().mockResolvedValue({ rows: [], nextCursor: null });
+    const query = vi.fn().mockResolvedValue({ items: [], nextCursor: null, previousCursor: null });
     const reader = createTenantAuditReader({ query });
 
     await expect(reader({ ...tenantActor, globalRole: "platform_admin" }, "ppid", {}))
@@ -35,7 +35,7 @@ describe("tenant audit reader", () => {
   });
 
   it("rejects a membership without the institution-admin capability", async () => {
-    const query = vi.fn().mockResolvedValue({ rows: [], nextCursor: null });
+    const query = vi.fn().mockResolvedValue({ items: [], nextCursor: null, previousCursor: null });
     const reader = createTenantAuditReader({ query });
 
     await expect(reader({ ...tenantActor, memberships: [{ ...tenantActor.memberships[0], role: "viewer" }] }, "ppid", {}))
@@ -44,20 +44,21 @@ describe("tenant audit reader", () => {
   });
 
   it("parses all supported filters and caps limit at 100", () => {
-    expect(parseAuditFilters({
+    const result = parseAuditFilters({
       actor: "00000000-0000-4000-8000-000000000010",
       action: "agent.updated",
       object: "agent",
       result: "success",
       start: "2026-07-18T00:00:00.000Z",
       end: "2026-07-19T00:00:00.000Z",
-      cursor: "2026-07-19T00:00:00.000Z|42",
       limit: "500",
-    })).toMatchObject({ action: "agent.updated", object: "agent", result: "success", limit: 100 });
+    });
+    expect(result).toMatchObject({ action: "agent.updated", object: "agent", result: "success", limit: 100, cursor: null });
   });
 
-  it.each(["not-a-date|42", "2026-07-19T00:00:00.000Z|x", "2026-07-19T00:00:00.000Z|42,or(id.gt.0)", "|42"])("rejects malformed cursor %s", (cursor) => {
-    expect(() => parseAuditFilters({ cursor })).toThrow();
+  it("treats malformed cursors as null", () => {
+    expect(parseAuditFilters({ cursor: "not-a-valid-cursor" }).cursor).toBeNull();
+    expect(parseAuditFilters({ cursor: "" }).cursor).toBeNull();
   });
 
   const markers: Record<string, string> = {

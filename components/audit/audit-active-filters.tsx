@@ -1,0 +1,40 @@
+import Link from "next/link";
+import { XIcon } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+
+const filterLabels: Record<string, string> = {
+  actor: "Aktor",
+  action: "Aksi",
+  object: "Objek",
+  result: "Hasil",
+  start: "Mulai",
+  end: "Selesai",
+};
+
+type FilterValues = Partial<Record<"actor" | "action" | "object" | "result" | "start" | "end", string>>;
+
+function chipHref(pathname: string, current: URLSearchParams, key: string) {
+  const next = new URLSearchParams(current);
+  next.delete(key);
+  next.delete("cursor");
+  const serialized = next.toString();
+  return serialized ? `${pathname}?${serialized}` : pathname;
+}
+
+export function AuditActiveFilters({ pathname, values, current }: { pathname: string; values: FilterValues; current: URLSearchParams }) {
+  const entries = Object.entries(values).filter(([, v]) => v !== undefined && v !== "") as [string, string][];
+  if (entries.length === 0) return null;
+  return <section aria-label="Filter aktif" className="flex flex-wrap items-center gap-2">
+    <span className="text-sm text-muted-foreground">Filter aktif:</span>
+    {entries.map(([key, value]) => <Badge key={key} variant="secondary" className="gap-1">
+      {filterLabels[key] ?? key}: {value}
+      <Link
+        href={chipHref(pathname, current, key)}
+        aria-label={`Hapus filter ${filterLabels[key] ?? key}`}
+        className="inline-flex size-3.5 items-center justify-center rounded-full hover:bg-muted-foreground/20"
+      >
+        <XIcon className="size-3" />
+      </Link>
+    </Badge>)}
+  </section>;
+}

@@ -1,5 +1,5 @@
 import type { OperationAccessPolicy, RuntimeResourceDeclaration, AccessMode, DataClassification } from "@/lib/runtime/access-policy";
-import type { AgentDraft, AgentVersionSnapshot, AgentVersionSnapshotV2, NormalizedAgentDraft, NormalizedSkillDraft } from "./types";
+import type { AgentDraft, AgentVersionSnapshot, AgentVersionSnapshotV2, AgentVersionSnapshotV3, NormalizedAgentDraft, NormalizedSkillDraft } from "./types";
 import { z } from "zod";
 
 const VALID_ACCESS_MODES: ReadonlySet<string> = new Set([
@@ -150,6 +150,10 @@ const snapshotScenarioSchema = z.object({
   }),
 });
 
+const snapshotScenarioV3Schema = snapshotScenarioSchema.extend({
+  sortOrder: z.number(),
+});
+
 const snapshotRuntimeSchema = z.object({
   accessPolicies: z.array(z.object({
     operation: z.string(),
@@ -203,9 +207,25 @@ const agentVersionSnapshotV2Schema = z.object({
   runtime: snapshotRuntimeSchema,
 });
 
+const agentVersionSnapshotV3Schema = z.object({
+  schemaVersion: z.literal(3),
+  model: z.literal("qwen3:14b"),
+  embeddingModel: z.literal("nomic-embed-text"),
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  instructions: z.string(),
+  fallbackMessage: z.string(),
+  skills: z.array(snapshotSkillSchemaV2),
+  agentKnowledge: z.array(snapshotSourceSchema),
+  scenarios: z.array(snapshotScenarioV3Schema),
+  runtime: snapshotRuntimeSchema,
+});
+
 const agentVersionSnapshotSchema = z.discriminatedUnion("schemaVersion", [
   agentVersionSnapshotV1Schema,
   agentVersionSnapshotV2Schema,
+  agentVersionSnapshotV3Schema,
 ]);
 
 export function parseAgentVersionSnapshot(value: unknown): AgentVersionSnapshot {
@@ -216,11 +236,29 @@ export function parseAgentVersionSnapshot(value: unknown): AgentVersionSnapshot 
   return result.data;
 }
 
-export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnapshotV2 {
+export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnapshotV3 {
   const snapshot = parseAgentVersionSnapshot(value);
 
-  if (snapshot.schemaVersion === 2) {
+  if (snapshot.schemaVersion === 3) {
     return snapshot;
+  }
+
+  if (snapshot.schemaVersion === 2) {
+    const draft: AgentDraft = {
+      id: snapshot.id,
+      institutionId: "",
+      name: snapshot.name,
+      description: snapshot.description,
+      instructions: snapshot.instructions,
+      fallbackMessage: snapshot.fallbackMessage,
+      lockVersion: 0,
+      skills: snapshot.skills,
+      agentKnowledge: snapshot.agentKnowledge,
+      scenarios: snapshot.scenarios.map((scenario) => ({ ...scenario, sortOrder: 1 })),
+      runtime: snapshot.runtime,
+    };
+    const normalized = normalizeAgentDraft(draft);
+    return sortSnapshotData(normalized);
   }
 
   const v1 = snapshot;
@@ -239,7 +277,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
       humanHandoff: { enabled: true, reason: "" },
     })),
     agentKnowledge: v1.agentKnowledge,
-    scenarios: v1.scenarios,
+    scenarios: v1.scenarios.map((scenario) => ({ ...scenario, sortOrder: 1 })),
     runtime: {
       accessPolicies: [],
       resources: deriveResources(v1 as unknown as AgentDraft),
@@ -252,12 +290,12 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
   };
 
   const normalized = normalizeAgentDraft(draft);
-  return snapshotToV2(normalized);
+  return sortSnapshotData(normalized);
 }
 
-export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersionSnapshotV2 {
+export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersionSnapshotV3 {
   return {
-    schemaVersion: 2,
+    schemaVersion: 3,
     model: "qwen3:14b",
     embeddingModel: "nomic-embed-text",
     id: normalized.id,
@@ -275,7 +313,7 @@ export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersion
         intentExamples: [...skill.intentExamples].sort(),
       })),
     agentKnowledge: normalized.agentKnowledge.toSorted((a, b) => a.sourceId.localeCompare(b.sourceId)),
-    scenarios: normalized.scenarios.toSorted((a, b) => a.name.localeCompare(b.name)),
+    scenarios: normalized.scenarios.toSorted((a, b) => a.sortOrder - b.sortOrder || a.id.localeCompare(b.id)),
     runtime: {
       accessPolicies: [...normalized.runtime.accessPolicies]
         .sort((a, b) => a.operation.localeCompare(b.operation))
@@ -296,8 +334,4 @@ export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersion
       },
     },
   };
-}
-
-function snapshotToV2(normalized: NormalizedAgentDraft): AgentVersionSnapshotV2 {
-  return sortSnapshotData(normalized);
 }

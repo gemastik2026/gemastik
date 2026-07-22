@@ -7,6 +7,7 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import type { Json } from "@/lib/supabase/database.types";
 import { z } from "zod";
 import { sanitizeAuditMetadata } from "./sanitize";
+import { cursorPage, parseCursor, quotePostgrestValue, validateCursor, type CursorPage, type StableCursor } from "@/lib/management/query";
 
 type TenantAuditEvent = {
   institutionId: string;
@@ -45,10 +46,6 @@ export async function appendAuditEvent({ metadata, ...event }: AuditEventInput) 
 
 const optionalText = z.preprocess((value) => value === "" ? undefined : value, z.string().trim().max(100).optional());
 const optionalIso = z.preprocess((value) => value === "" ? undefined : value, z.string().datetime({ offset: true }).optional());
-const cursorInput = z.string().max(140).refine((value) => {
-  const [timestamp, id, extra] = value.split("|");
-  return extra === undefined && /^\d+$/.test(id ?? "") && z.iso.datetime({ offset: true }).safeParse(timestamp).success;
-}, "Cursor audit tidak valid.");
 const auditFilters = z.object({
   actor: z.preprocess((value) => value === "" ? undefined : value, z.string().uuid().optional()),
   action: optionalText,
@@ -56,15 +53,25 @@ const auditFilters = z.object({
   result: optionalText,
   start: optionalIso,
   end: optionalIso,
-  cursor: z.preprocess((value) => value === "" ? undefined : value, cursorInput.optional()),
   limit: z.coerce.number().int().positive().max(100).catch(50),
 });
 
-export type AuditFilters = z.infer<typeof auditFilters>;
-export function parseAuditFilters(input: Record<string, string | string[] | undefined>): AuditFilters {
-  const normalized = Object.fromEntries(Object.entries(input).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]));
+type ParsedFilters = z.infer<typeof auditFilters> & { cursor: StableCursor | null };
+
+export function parseAuditFilters(input: Record<string, string | string[] | undefined>): ParsedFilters {
+  const normalized = Object.fromEntries(
+    Object.entries(input).map(([key, value]) => [key, Array.isArray(value) ? value[0] : value]),
+  );
   if (normalized.limit && Number(normalized.limit) > 100) normalized.limit = "100";
-  return auditFilters.parse(normalized);
+  let cursor: StableCursor | null = null;
+  try {
+    cursor = validateCursor(parseCursor(normalized.cursor), {
+      value: z.iso.datetime({ offset: true }),
+      id: z.string().min(1).max(50),
+    });
+  } catch { cursor = null; }
+  const filters = auditFilters.parse(normalized);
+  return { ...filters, cursor };
 }
 
 export type AuditListItem = {
@@ -74,7 +81,7 @@ export type AuditListItem = {
 };
 
 type ReaderDependencies = {
-  query: (filters: AuditFilters & { institutionId: string }) => Promise<{ rows: AuditListItem[]; nextCursor: string | null }>;
+  query: (filters: ParsedFilters & { institutionId: string }) => Promise<CursorPage<AuditListItem>>;
 };
 
 export function createTenantAuditReader(dependencies: ReaderDependencies) {
@@ -112,12 +119,17 @@ export function toAuditListItem(event: AuditQueryRow): AuditListItem {
   };
 }
 
-async function queryTenantAudit(filters: AuditFilters & { institutionId: string }) {
+async function queryTenantAudit(filters: ParsedFilters & { institutionId: string }) {
   const supabase = await createServerSupabase();
+  const backwards = filters.cursor?.direction === "previous";
+
   let query = supabase.from("audit_events")
     .select("id,actor_id,action,object_type,object_id,result,created_at,metadata,profiles(display_name,email)")
     .eq("institution_id", filters.institutionId)
-    .order("created_at", { ascending: false }).order("id", { ascending: false }).limit(filters.limit + 1);
+    .order("created_at", { ascending: backwards })
+    .order("id", { ascending: backwards })
+    .limit(filters.limit + 1);
+
   if (filters.actor) query = query.eq("actor_id", filters.actor);
   if (filters.action) query = query.eq("action", filters.action);
   if (filters.object) query = query.eq("object_type", filters.object);
@@ -125,17 +137,20 @@ async function queryTenantAudit(filters: AuditFilters & { institutionId: string 
   if (filters.start) query = query.gte("created_at", filters.start);
   if (filters.end) query = query.lte("created_at", filters.end);
   if (filters.cursor) {
-    const [createdAt, id] = filters.cursor.split("|");
-    if (createdAt && id && /^\d+$/.test(id)) query = query.or(`created_at.lt.${createdAt},and(created_at.eq.${createdAt},id.lt.${id})`);
+    const operator = backwards ? "gt" : "lt";
+    const value = quotePostgrestValue(filters.cursor.value);
+    query = query.or(`created_at.${operator}.${value},and(created_at.eq.${value},id.${operator}.${filters.cursor.id})`);
   }
+
   const { data, error } = await query;
   if (error) throw new Error("Audit tidak dapat dimuat.");
-  const page = data.slice(0, filters.limit);
-  const last = page.at(-1);
-  return {
-    rows: page.map(toAuditListItem),
-    nextCursor: data.length > filters.limit && last ? `${last.created_at}|${last.id}` : null,
-  };
+
+  return cursorPage({
+    rows: data.map(toAuditListItem),
+    limit: filters.limit,
+    incoming: filters.cursor,
+    cursorFor: (row) => ({ value: row.createdAt, id: String(row.id) }),
+  });
 }
 
 export const listTenantAuditEvents = createTenantAuditReader({ query: queryTenantAudit });

@@ -5,7 +5,7 @@ import type { AiHealth } from "@/lib/ai/types";
 import { authorizePlatform } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import type { PlatformHealth } from "./types";
+import type { PlatformHealth, PlatformHealthSummary, SubsystemHealth } from "./types";
 
 type KnowledgeCheck = { lastJobAt: string | null; oldestPendingActivityAt?: string | null; counts: Record<string, number> };
 type McpCheck = { counts: Record<string, number> };
@@ -115,3 +115,56 @@ export const getPlatformHealth = createPlatformHealthService({
   checkKnowledge: defaultKnowledgeCheck,
   checkMcp: defaultMcpCheck,
 });
+
+function subsystemStatus(health: SubsystemHealth): "healthy" | "degraded" | "unhealthy" {
+  return health.status;
+}
+
+function overallFrom(subsystems: SubsystemHealth[]): "healthy" | "degraded" | "unhealthy" {
+  if (subsystems.every((s) => s.status === "healthy")) return "healthy";
+  if (subsystems.some((s) => s.status === "unhealthy")) return "unhealthy";
+  return "degraded";
+}
+
+export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthSummary {
+  const subsystems: SubsystemHealth[] = [
+    {
+      name: "Supabase",
+      status: health.supabase.status === "healthy" ? "healthy" : "unhealthy",
+      detail: health.supabase.status === "healthy"
+        ? `Latensi ${health.supabase.latencyMs} ms`
+        : `Tidak tersedia${health.supabase.code ? ` (${health.supabase.code})` : ""}`,
+    },
+    {
+      name: "AI",
+      status: health.ai.status === "healthy" ? "healthy" : "degraded",
+      detail: health.ai.status === "healthy"
+        ? `${health.ai.models.length} model tersedia`
+        : health.ai.status === "model_missing"
+          ? `${health.ai.missingModels.length} model tidak ditemukan`
+          : "Layanan tidak tersedia",
+    },
+    {
+      name: "Knowledge worker",
+      status: health.knowledgeWorker.status === "healthy" ? "healthy" : health.knowledgeWorker.status === "stale" ? "degraded" : "unhealthy",
+      detail: health.knowledgeWorker.lastJobAt
+        ? `Terakhir: ${new Date(health.knowledgeWorker.lastJobAt).toLocaleString("id-ID")}`
+        : "Belum pernah berjalan",
+    },
+    {
+      name: "MCP",
+      status: health.mcp.status === "healthy" ? "healthy" : health.mcp.status === "degraded" ? "degraded" : "unhealthy",
+      detail: health.mcp.status === "healthy"
+        ? `${health.mcp.counts.healthy ?? 0} sehat`
+        : health.mcp.status === "degraded"
+          ? `${health.mcp.counts.unhealthy ?? 0} tidak sehat`
+          : "Status tidak diketahui",
+    },
+  ];
+
+  return {
+    checkedAt: health.checkedAt,
+    overall: overallFrom(subsystems),
+    subsystems,
+  };
+}

@@ -28,6 +28,7 @@ const draft = (sourceId: string, scenarioId = ids.draftScenario) => ({
     name: `Scenario ${scenarioId}`,
     input: "Scenario input",
     required: true,
+    sortOrder: 1,
     assertions: { citationRequired: true, expectedSkillId: ids.skill, allowedToolIds: [], deniedToolIds: [], expectedStatus: "passed" as const },
   }],
 });

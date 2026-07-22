@@ -10,12 +10,15 @@ export default async function WorkspaceLayout({
   params: Promise<{ institutionSlug: string }>;
 }) {
   const { institutionSlug } = await params;
-  const { actor } = await requireInstitutionAdmin(institutionSlug);
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   return (
     <AdminShell
-      actorName={actor.displayName ?? actor.email}
-      institutionSlug={institutionSlug}
       scope="workspace"
+      actor={{ name: actor.displayName ?? actor.email, email: actor.email }}
+      institution={{ slug: membership.institutionSlug, name: membership.institutionName }}
+      workspaces={actor.memberships
+        .filter((item: { institutionStatus: string; membershipStatus: string }) => item.institutionStatus === "active" && item.membershipStatus === "active")
+        .map((item: { institutionSlug: string; institutionName: string }) => ({ slug: item.institutionSlug, name: item.institutionName }))}
     >
       {children}
     </AdminShell>

@@ -14,3 +14,15 @@ export type PlatformHealth = {
     counts: Record<string, number>;
   };
 };
+
+export type SubsystemHealth = {
+  name: string;
+  status: "healthy" | "degraded" | "unhealthy";
+  detail: string;
+};
+
+export type PlatformHealthSummary = {
+  checkedAt: string;
+  overall: "healthy" | "degraded" | "unhealthy";
+  subsystems: SubsystemHealth[];
+};

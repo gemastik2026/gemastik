@@ -105,6 +105,7 @@ export const agentDraftSchema = z.object({
     name: z.string().trim().min(1).max(200),
     input: z.string().trim().min(1).max(8_000),
     required: z.boolean(),
+    sortOrder: z.number().int().min(0).max(10_000),
     assertions: z.object({
       citationRequired: z.boolean(),
       expectedSkillId: id.optional(),

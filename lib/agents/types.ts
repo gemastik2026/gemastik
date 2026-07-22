@@ -30,6 +30,7 @@ export type TestScenarioDraft = {
   name: string;
   input: string;
   required: boolean;
+  sortOrder: number;
   assertions: {
     citationRequired: boolean;
     expectedSkillId?: string;
@@ -72,24 +73,18 @@ export type NormalizedAgentDraft = Omit<AgentDraft, "skills" | "runtime"> & {
   runtime: NonNullable<AgentDraft["runtime"]>;
 };
 
-export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime"> & {
+export type LegacyTestScenarioSnapshot = Omit<TestScenarioDraft, "sortOrder">;
+
+export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "scenarios"> & {
   schemaVersion: 1;
   model: "qwen3:14b";
   embeddingModel: "nomic-embed-text";
+  scenarios: LegacyTestScenarioSnapshot[];
 };
 
-export type AgentVersionSnapshotV2 = {
+export type AgentVersionSnapshotV2 = Omit<AgentVersionSnapshotV1, "schemaVersion" | "skills"> & {
   schemaVersion: 2;
-  model: "qwen3:14b";
-  embeddingModel: "nomic-embed-text";
-  id: string;
-  name: string;
-  description: string;
-  instructions: string;
-  fallbackMessage: string;
   skills: NormalizedSkillDraft[];
-  agentKnowledge: Array<{ sourceId: string; required: boolean }>;
-  scenarios: TestScenarioDraft[];
   runtime: {
     accessPolicies: OperationAccessPolicy[];
     resources: RuntimeResourceDeclaration[];
@@ -101,4 +96,9 @@ export type AgentVersionSnapshotV2 = {
   };
 };
 
-export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2;
+export type AgentVersionSnapshotV3 = Omit<AgentVersionSnapshotV2, "schemaVersion" | "scenarios"> & {
+  schemaVersion: 3;
+  scenarios: TestScenarioDraft[];
+};
+
+export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3;

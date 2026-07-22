@@ -1,18 +1,33 @@
-import Link from "next/link";
 import { PageHeader } from "@/components/admin/page-header";
-import { AuditFilters } from "@/components/audit/audit-filters";
-import { AuditTable } from "@/components/audit/audit-table";
-import { Button } from "@/components/ui/button";
+import { AuditWorkspace } from "@/components/audit/audit-workspace";
 import { listTenantAuditEvents, parseAuditFilters } from "@/lib/audit/service";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 
 export default async function AuditPage({ params, searchParams }: { params: Promise<{ institutionSlug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { institutionSlug } = await params;
   const raw = await searchParams;
-  const { actor } = await requireInstitutionAdmin(institutionSlug);
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const filters = parseAuditFilters(raw);
-  const result = await listTenantAuditEvents(actor, institutionSlug, raw);
-  const query = new URLSearchParams(Object.entries(raw).flatMap(([key, value]) => typeof value === "string" ? [[key, value]] : []));
-  if (result.nextCursor) query.set("cursor", result.nextCursor);
-  return <div className="flex flex-col gap-6"><PageHeader title="Audit aktivitas" description="Riwayat baca-saja tindakan administratif di workspace ini." /><AuditFilters values={filters} /><AuditTable events={result.rows} />{result.nextCursor ? <Button variant="outline" render={<Link href={`?${query}`} />}>Halaman berikutnya</Button> : null}</div>;
+  const page = await listTenantAuditEvents(actor, institutionSlug, raw);
+  const pathname = `/workspace/${institutionSlug}/audit`;
+  const current: Record<string, string | undefined> = {
+    ...(filters.actor ? { actor: filters.actor } : {}),
+    ...(filters.action ? { action: filters.action } : {}),
+    ...(filters.object ? { object: filters.object } : {}),
+    ...(filters.result ? { result: filters.result } : {}),
+    ...(filters.start ? { start: filters.start } : {}),
+    ...(filters.end ? { end: filters.end } : {}),
+  };
+  return <div className="flex flex-col gap-6">
+    <PageHeader title="Audit aktivitas" description="Riwayat baca-saja tindakan administratif di workspace ini." />
+    <AuditWorkspace
+      institutionSlug={institutionSlug}
+      filters={current}
+      events={page.items}
+      previousCursor={page.previousCursor}
+      nextCursor={page.nextCursor}
+      pathname={pathname}
+      current={current}
+    />
+  </div>;
 }

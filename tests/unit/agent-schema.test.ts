@@ -46,6 +46,7 @@ export const validDraft: AgentDraft = {
     name: "Permintaan informasi",
     input: "Bagaimana cara mengajukan permintaan informasi?",
     required: true,
+    sortOrder: 1,
     assertions: {
       citationRequired: true,
       expectedSkillId: ids.skill,

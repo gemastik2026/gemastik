@@ -118,6 +118,7 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         name: "Cek status permohonan",
         input: "Saya ingin mengecek status permohonan PPID saya",
         required: true,
+        sortOrder: 1,
         assertions: {
           citationRequired: false,
           allowedToolIds: [lookupToolId],
