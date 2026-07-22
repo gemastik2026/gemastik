@@ -1,15 +1,25 @@
-const sensitiveKey = /authorization|cookie|password|token|secret|credential|file|document|raw|binary/i;
+const sensitiveKey = /nik|authorization|cookie|password|token|secret|credential|document|file|binary|base64|raw|payload|content|prompt|transcript/i;
 const bearerValue = /\bbearer\s+[a-z0-9._~+\/-]+=*/gi;
 const jwtValue = /\beyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\b/gi;
 const assignedSecretValue = /\b(?:authorization|password|token|secret|credential)\s*[:=]\s*[^\s,;]+/gi;
+const nikPattern = /\b\d{16}\b/g;
+const pdfPattern = /%PDF-/gi;
+const systemPromptPattern = /SYSTEM-PROMPT-/gi;
+const transcriptPattern = /TRANSCRIPT-/gi;
 const MAX_DEPTH = 8, MAX_ARRAY = 50, MAX_KEYS = 100, MAX_STRING = 2000, MAX_KEY = 200, MAX_BYTES = 32 * 1024;
 type JsonSafe = null | boolean | number | string | JsonSafe[] | { [key: string]: JsonSafe };
+
+const forbiddenValue = /(^|\D)\d{16}(\D|$)|\bbearer\s+|\beyJ[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\.[a-z0-9_-]{8,}\b|%PDF-|SYSTEM-PROMPT-|TRANSCRIPT-/i;
 
 function cleanString(value: string) {
   return value
     .replace(bearerValue, "[REDACTED]")
     .replace(jwtValue, "[REDACTED]")
     .replace(assignedSecretValue, "[REDACTED]")
+    .replace(nikPattern, "[REDACTED]")
+    .replace(pdfPattern, "[REDACTED]")
+    .replace(systemPromptPattern, "[REDACTED]")
+    .replace(transcriptPattern, "[REDACTED]")
     .slice(0, MAX_STRING);
 }
 
@@ -35,4 +45,15 @@ export function sanitizeTrace(input: unknown): JsonSafe {
   const serialized = JSON.stringify(output);
   if (new TextEncoder().encode(serialized).byteLength <= MAX_BYTES) return output;
   return { trace: "[TRUNCATED]" };
+}
+
+export function assertNoSensitiveValue(value: unknown): void {
+  if (typeof value === "string" && forbiddenValue.test(value)) throw new Error("SENSITIVE_VALUE");
+  if (Array.isArray(value)) return value.forEach(assertNoSensitiveValue);
+  if (value && typeof value === "object") {
+    for (const [key, nested] of Object.entries(value)) {
+      if (sensitiveKey.test(key)) throw new Error("SENSITIVE_VALUE");
+      assertNoSensitiveValue(nested);
+    }
+  }
 }

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentDraft } from "@/lib/agents/types";
+import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -99,7 +100,7 @@ suite("hosted save_agent_draft compare-and-swap", () => {
       actor_id: adminAId,
       target_institution_id: institutionAId,
       expected_lock_version: 1,
-      draft: savedDraft,
+      draft: savedDraft as unknown as Json,
     }).retry(false);
     expect(saveError).toBeNull();
     expect(newLockVersion).toBe(2);
@@ -115,7 +116,7 @@ suite("hosted save_agent_draft compare-and-swap", () => {
       actor_id: adminBId,
       target_institution_id: institutionAId,
       expected_lock_version: 2,
-      draft: { ...savedDraft, lockVersion: 2 },
+      draft: { ...savedDraft, lockVersion: 2 } as unknown as Json,
     }).retry(false);
     expect(wrongAdminError).toMatchObject({ code: "42501", message: "INSTITUTION_ADMIN_REQUIRED" });
 
@@ -123,7 +124,7 @@ suite("hosted save_agent_draft compare-and-swap", () => {
       actor_id: adminAId,
       target_institution_id: institutionBId,
       expected_lock_version: 1,
-      draft: draftFor(agentBId, institutionBId, "Tidak boleh tersimpan"),
+      draft: draftFor(agentBId, institutionBId, "Tidak boleh tersimpan") as unknown as Json,
     }).retry(false);
     expect(wrongTenantError).toMatchObject({ code: "42501", message: "INSTITUTION_ADMIN_REQUIRED" });
   });

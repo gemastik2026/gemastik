@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { TestToolDialog } from "@/components/mcp/test-tool-dialog";
@@ -127,7 +127,10 @@ describe("TestToolDialog", () => {
     expect(screen.getByText(/Latensi: \d+(?:\.\d+)? ms/)).toBeInTheDocument();
     expect(screen.getAllByText(/\[REDACTED\]/).length).toBeGreaterThanOrEqual(2);
     expect(screen.queryByText(/rahasia-masukan|rahasia-keluaran/)).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Jalankan pengujian" })).toBeDisabled();
+    await waitFor(() => {
+      const runBtn = screen.queryByRole("button", { name: "Jalankan pengujian" });
+      expect(runBtn).toBeDisabled();
+    });
     expect(onTest).toHaveBeenCalledTimes(1);
   });
 

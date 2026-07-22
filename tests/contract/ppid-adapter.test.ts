@@ -47,6 +47,10 @@ describe("PPID reference MCP adapter", () => {
       expect(tools.tools.map((tool) => tool.name).sort()).toEqual([
         "create_test_application",
         "get_test_application_status",
+        "ppid.create_information_request",
+        "ppid.lookup_status",
+        "ppid.reconcile_information_request",
+        "ppid.validate_information_request",
         "validate_application_draft",
       ]);
       expect(tools.tools.find((tool) => tool.name === "create_test_application")?.inputSchema.properties)

@@ -1,3 +1,5 @@
+import type { OperationAccessPolicy, RuntimeResourceDeclaration } from "@/lib/runtime/access-policy";
+
 export type SkillFieldDraft = {
   id: string;
   fieldKey: string;
@@ -18,6 +20,9 @@ export type SkillDraft = {
   fields: SkillFieldDraft[];
   knowledge: Array<{ sourceId: string; required: boolean }>;
   tools: Array<{ toolId: string; required: boolean; mutation: boolean; requiresConfirmation: boolean }>;
+  intentExamples?: string[];
+  outputSchema?: Record<string, unknown>;
+  humanHandoff?: { enabled: boolean; reason: string };
 };
 
 export type TestScenarioDraft = {
@@ -45,10 +50,55 @@ export type AgentDraft = {
   skills: SkillDraft[];
   agentKnowledge: Array<{ sourceId: string; required: boolean }>;
   scenarios: TestScenarioDraft[];
+  runtime?: {
+    accessPolicies: OperationAccessPolicy[];
+    resources: RuntimeResourceDeclaration[];
+    documentPolicy: {
+      uploadMode: "disabled" | "adapter_direct" | "platform_staging";
+      maxBytes: number;
+      mimeTypes: string[];
+    };
+  };
 };
 
-export type AgentVersionSnapshot = Omit<AgentDraft, "lockVersion" | "institutionId"> & {
+export type NormalizedSkillDraft = SkillDraft & {
+  intentExamples: string[];
+  outputSchema: Record<string, unknown>;
+  humanHandoff: { enabled: boolean; reason: string };
+};
+
+export type NormalizedAgentDraft = Omit<AgentDraft, "skills" | "runtime"> & {
+  skills: NormalizedSkillDraft[];
+  runtime: NonNullable<AgentDraft["runtime"]>;
+};
+
+export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime"> & {
   schemaVersion: 1;
   model: "qwen3:14b";
   embeddingModel: "nomic-embed-text";
 };
+
+export type AgentVersionSnapshotV2 = {
+  schemaVersion: 2;
+  model: "qwen3:14b";
+  embeddingModel: "nomic-embed-text";
+  id: string;
+  name: string;
+  description: string;
+  instructions: string;
+  fallbackMessage: string;
+  skills: NormalizedSkillDraft[];
+  agentKnowledge: Array<{ sourceId: string; required: boolean }>;
+  scenarios: TestScenarioDraft[];
+  runtime: {
+    accessPolicies: OperationAccessPolicy[];
+    resources: RuntimeResourceDeclaration[];
+    documentPolicy: {
+      uploadMode: "disabled" | "adapter_direct" | "platform_staging";
+      maxBytes: number;
+      mimeTypes: string[];
+    };
+  };
+};
+
+export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2;

@@ -1,5 +1,15 @@
-import { describe, expect, it, vi } from "vitest";
-import { createInstitutionService, type InstitutionAdminPort } from "@/lib/institutions/service";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createInstitutionService, createProductionInstitutionAdminPort, type InstitutionAdminPort } from "@/lib/institutions/service";
+
+const { createAdminSupabaseMock } = vi.hoisted(() => {
+  return {
+    createAdminSupabaseMock: vi.fn(),
+  };
+});
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminSupabase: createAdminSupabaseMock,
+}));
 
 const platformActor = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -298,5 +308,65 @@ describe("institution service", () => {
 
     expect(port.memberUpdates).toEqual([{ id: "member-1", status: "inactive", institutionId }]);
     expect(port.audit.at(-1)).toMatchObject({ institutionId, result: "success" });
+  });
+});
+
+const ORIGINAL_NODE_ENV = process.env.NODE_ENV;
+const ORIGINAL_RUN_PLATFORM_E2E = process.env.RUN_PLATFORM_E2E;
+const ORIGINAL_SUPABASE_TEST_TARGET_CONFIRMED = process.env.SUPABASE_TEST_TARGET_CONFIRMED;
+const ORIGINAL_SUPABASE_AUTH_TEST_NO_EMAIL = process.env.SUPABASE_AUTH_TEST_NO_EMAIL;
+
+describe("invitation bridge", () => {
+  afterEach(() => {
+    (process.env as Record<string, string>).NODE_ENV = ORIGINAL_NODE_ENV;
+    process.env.RUN_PLATFORM_E2E = ORIGINAL_RUN_PLATFORM_E2E;
+    process.env.SUPABASE_TEST_TARGET_CONFIRMED = ORIGINAL_SUPABASE_TEST_TARGET_CONFIRMED;
+    process.env.SUPABASE_AUTH_TEST_NO_EMAIL = ORIGINAL_SUPABASE_AUTH_TEST_NO_EMAIL;
+  });
+
+  it("uses generateLink when all four bridge flags are set", async () => {
+    const env = process.env as Record<string, string>;
+    env.NODE_ENV = "development";
+    env.RUN_PLATFORM_E2E = "true";
+    env.SUPABASE_TEST_TARGET_CONFIRMED = "true";
+    env.SUPABASE_AUTH_TEST_NO_EMAIL = "true";
+
+    const generateLink = vi.fn().mockResolvedValue({ error: null });
+    const inviteUserByEmail = vi.fn();
+    createAdminSupabaseMock.mockReturnValue({
+      auth: { admin: { generateLink, inviteUserByEmail } },
+    } as never);
+
+    const port = createProductionInstitutionAdminPort();
+    await port.sendAuthInvitation({ email: "test@example.go.id", redirectTo: "https://app.example.go.id" });
+
+    expect(generateLink).toHaveBeenCalledWith({
+      type: "invite",
+      email: "test@example.go.id",
+      options: { redirectTo: "https://app.example.go.id" },
+    });
+    expect(inviteUserByEmail).not.toHaveBeenCalled();
+  });
+
+  it("falls back to inviteUserByEmail in production even with test flags set", async () => {
+    const env = process.env as Record<string, string>;
+    env.NODE_ENV = "production";
+    env.RUN_PLATFORM_E2E = "true";
+    env.SUPABASE_TEST_TARGET_CONFIRMED = "true";
+    env.SUPABASE_AUTH_TEST_NO_EMAIL = "true";
+
+    const generateLink = vi.fn().mockResolvedValue({ error: null });
+    const inviteUserByEmail = vi.fn().mockResolvedValue({ error: null });
+    createAdminSupabaseMock.mockReturnValue({
+      auth: { admin: { generateLink, inviteUserByEmail } },
+    } as never);
+
+    const port = createProductionInstitutionAdminPort();
+    await port.sendAuthInvitation({ email: "test@example.go.id", redirectTo: "https://app.example.go.id" });
+
+    expect(inviteUserByEmail).toHaveBeenCalledWith("test@example.go.id", {
+      redirectTo: "https://app.example.go.id",
+    });
+    expect(generateLink).not.toHaveBeenCalled();
   });
 });

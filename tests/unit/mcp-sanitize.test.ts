@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitizeTrace } from "@/lib/mcp/sanitize";
+import { assertNoSensitiveValue, sanitizeTrace } from "@/lib/mcp/sanitize";
 
 describe("sanitizeTrace", () => {
   it("recursively redacts secrets while retaining safe diagnostic metadata", () => {
@@ -20,6 +20,31 @@ describe("sanitizeTrace", () => {
   it("enforces its byte budget for multibyte and wide objects", () => {
     const trace = sanitizeTrace(Object.fromEntries(Array.from({ length: 500 }, (_, index) => [`k${index}`, "😀".repeat(2_000)])));
     expect(Buffer.byteLength(JSON.stringify(trace), "utf8")).toBeLessThanOrEqual(32 * 1024);
+  });
+
+  const markers: Record<string, string> = {
+    nik: "3173010101010001",
+    bearer: "Bearer contract-secret-value",
+    jwt: "eyJabcdefgh.ijklmnop.qrstuvwx",
+    document: "%PDF-1.4 PRIVATE-MARKER",
+    prompt: "SYSTEM-PROMPT-PRIVATE-MARKER",
+    transcript: "TRANSCRIPT-PRIVATE-MARKER",
+  };
+
+  it.each(Object.entries(markers))("redacts %s at any depth", (_name, marker) => {
+    expect(JSON.stringify(sanitizeTrace({ payload: { value: marker } }))).not.toContain(marker);
+  });
+
+  it("assertNoSensitiveValue throws for sensitive values", () => {
+    expect(() => assertNoSensitiveValue({ safe: { nested: ["3173010101010001"] } })).toThrow("SENSITIVE_VALUE");
+  });
+
+  it("assertNoSensitiveValue allows clean values", () => {
+    expect(() => assertNoSensitiveValue({ safe: { nested: ["clean data"] } })).not.toThrow();
+  });
+
+  it.each(Object.entries(markers))("assertNoSensitiveValue rejects %s at any depth", (_name, marker) => {
+    expect(() => assertNoSensitiveValue({ payload: { value: marker } })).toThrow("SENSITIVE_VALUE");
   });
 
   it("redacts bearer, JWT, and secret assignments inside generic string values", () => {

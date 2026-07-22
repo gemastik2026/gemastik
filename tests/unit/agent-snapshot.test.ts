@@ -20,4 +20,23 @@ describe("buildAgentSnapshot", () => {
     expect(snapshot.skills.map((skill) => skill.name)).toEqual(["Layanan umum", "Layanan PPID"]);
     expect(validDraft.skills).toHaveLength(1);
   });
+
+  it("produces schema version 2 snapshot", () => {
+    const snapshot = buildAgentSnapshot(validDraft);
+    expect(snapshot.schemaVersion).toBe(2);
+  });
+
+  it("snapshot includes v2 runtime config with safe defaults", () => {
+    const snapshot = buildAgentSnapshot(validDraft);
+
+    expect(snapshot).toHaveProperty("runtime");
+    expect(snapshot.runtime.accessPolicies).toEqual([]);
+    expect(snapshot.runtime.documentPolicy.uploadMode).toBe("disabled");
+  });
+
+  it("snapshot has no secret-bearing keys in serialized form", () => {
+    const snapshot = buildAgentSnapshot(validDraft);
+    const serialized = JSON.stringify(snapshot);
+    expect(serialized).not.toMatch(/token|credential|endpoint|documentContent|vector/i);
+  });
 });

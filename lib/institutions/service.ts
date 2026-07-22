@@ -292,7 +292,7 @@ function databaseError(error: unknown, message: string): never {
   throw new Error(message);
 }
 
-function useNoEmailInvitationBridge() {
+function shouldUseNoEmailInvitationBridge() {
   return process.env.NODE_ENV !== "production"
     && process.env.RUN_PLATFORM_E2E === "true"
     && process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true"
@@ -375,7 +375,7 @@ export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
     },
 
     async sendAuthInvitation({ email, redirectTo }) {
-      if (useNoEmailInvitationBridge()) {
+      if (shouldUseNoEmailInvitationBridge()) {
         const { error } = await supabase.auth.admin.generateLink({
           type: "invite",
           email,

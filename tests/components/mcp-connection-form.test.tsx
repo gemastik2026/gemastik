@@ -32,7 +32,8 @@ describe("ConnectionForm", () => {
     render(<ConnectionForm onSubmit={vi.fn()} />);
 
     await user.click(screen.getByRole("combobox", { name: "Autentikasi" }));
-    expect(screen.getAllByRole("option").map((option) => option.getAttribute("data-value") ?? option.textContent)).toEqual([
+    const options = await screen.findAllByRole("option");
+    expect(options.map((option) => option.getAttribute("data-value") ?? option.textContent)).toEqual([
       "none",
       "bearer_token",
     ]);

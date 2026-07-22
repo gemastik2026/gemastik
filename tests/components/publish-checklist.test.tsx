@@ -1,4 +1,4 @@
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { PublishChecklist } from "@/components/publication/publish-checklist";
@@ -54,10 +54,12 @@ describe("PublishChecklist", () => {
     const onPublish = vi.fn().mockRejectedValueOnce(new Error("failed")).mockResolvedValueOnce(undefined);
     render(<PublishChecklist agentName="Agent PPID" checks={passing} onPublish={onPublish} />);
     await user.click(screen.getByRole("button", { name: "Publikasikan draft" }));
-    await user.click(screen.getByRole("button", { name: "Konfirmasi publikasi" }));
+    const confirm = screen.getByRole("button", { name: "Konfirmasi publikasi" });
+    await user.click(confirm);
     expect(await screen.findByRole("alert")).toHaveTextContent("Draft tidak dapat dipublikasikan");
-    await user.click(screen.getByRole("button", { name: "Konfirmasi publikasi" }));
-    expect(onPublish).toHaveBeenCalledTimes(2);
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+    await waitFor(() => expect(onPublish).toHaveBeenCalledTimes(2));
   });
 });
 

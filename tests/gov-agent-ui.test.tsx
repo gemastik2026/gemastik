@@ -2,6 +2,31 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { CitizenTurnResult } from "@/lib/runtime/types";
+
+vi.mock("@/lib/gov-agent", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/gov-agent")>();
+  return {
+    ...actual,
+    processTurn: vi.fn().mockImplementation(
+      async (message: string): Promise<CitizenTurnResult> => {
+        await new Promise((r) => setTimeout(r, 100));
+        return {
+          revision: 1,
+          state: "discovering",
+          agent: { id: "agent", name: "Gov-Agent", institutionId: "inst", institutionName: "Kabupaten Bojonegoro" },
+          skill: { id: "skill", name: "Informasi" },
+          message: actual.getSimulatedReply(message).text,
+          citations: [],
+          prompt: null,
+          caseReference: null,
+          error: null,
+        };
+      },
+    ),
+  };
+});
+
 import { GovAgent } from "@/components/gov-agent";
 
 let observerCallback: IntersectionObserverCallback | undefined;

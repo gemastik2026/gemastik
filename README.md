@@ -357,6 +357,8 @@ Contoh kemampuan yang dapat disediakan adapter PPID:
 
 Agent hanya dapat menggunakan kemampuan yang telah didaftarkan dan diizinkan untuk agent tersebut. Untuk pertanyaan prosedural, agent menggunakan RAG; untuk data langsung dan tindakan, agent menggunakan MCP Adapter.
 
+Apabila MCP Adapter tidak tersedia, agent mengarahkan warga ke kanal `/cek-status` yang disediakan sistem PPID sebagai kanal alternatif untuk melihat status permohonan.
+
 Platform tidak menentukan bagaimana adapter mengakses sistem internal. Instansi dapat menggunakan API yang sudah tersedia, service layer baru, atau mekanisme lain yang aman. Yang harus konsisten adalah perilaku dan kontrak kemampuan yang terlihat oleh agent.
 
 ## Tingkat Tindakan dan Kontrol
@@ -391,7 +393,7 @@ Kebijakan tindakan dikelola pada konfigurasi agent, tetapi MCP Adapter tetap mel
 
 ## Pengalaman Produk Utama
 
-Gov-Agent terdiri dari empat pengalaman utama.
+Gov-Agent terdiri dari tiga pengalaman utama.
 
 ### 1. Portal Warga
 
@@ -401,21 +403,7 @@ Tempat warga menyampaikan kebutuhan, melanjutkan pengurusan, melihat status, mem
 
 Gov-Agent Concierge dan agent instansi membantu warga memahami layanan, mengisi data, memeriksa ringkasan, dan menjalankan tindakan yang telah dikonfirmasi.
 
-### 3. Case View
-
-Tampilan kasus yang menyatukan informasi penting bagi warga:
-
-- nomor referensi resmi;
-- instansi yang menangani;
-- status dan penjelasannya;
-- timeline;
-- dokumen;
-- pesan atau permintaan tambahan; dan
-- tindakan berikutnya.
-
-Data resmi pada Case View diambil melalui MCP Adapter.
-
-### 4. Agent Management Workspace
+### 3. Agent Management Workspace
 
 Tempat admin instansi mengelola agent tanpa harus mengubah aplikasi operasional yang digunakan petugas.
 
@@ -499,7 +487,7 @@ Sistem harus:
 | **Conversational Form** | Mengumpulkan field layanan secara bertahap |
 | **RAG-Grounded Answering** | Menjawab berdasarkan retrieval dari sumber resmi instansi dan menampilkan referensi yang relevan |
 | **Review and Consent** | Memeriksa ringkasan sebelum tindakan resmi |
-| **Case View** | Menampilkan status dan hasil dari sistem instansi |
+| **Status Lookup** | Menampilkan status dari sistem PPID melalui MCP Adapter atau kanal `/cek-status` |
 | **Warm Handoff** | Beralih agent atau petugas tanpa mengulang cerita |
 
 ### Lapisan Platform
@@ -541,11 +529,8 @@ PPID dipilih sebagai proof of concept karena alurnya relatif jelas, data permoho
 - MCP Adapter PPID;
 - knowledge resmi PPID;
 - consent dan aturan tindakan;
-- Case View untuk warga;
 - pengujian dan publikasi agent; serta
 - monitoring dasar.
-
-Apabila PPID belum memiliki sistem atau API yang siap, MCP Adapter dapat menggunakan penyimpanan referensi yang terisolasi untuk kebutuhan MVP. Penyimpanan tersebut diperlakukan sebagai bagian dari lingkungan PPID, bukan sebagai database layanan universal milik platform.
 
 ### Skill PPID
 
@@ -653,7 +638,7 @@ Kegagalan satu integrasi tidak boleh menghentikan seluruh platform.
 | --- | --- |
 | RAG tidak menemukan sumber yang memadai | Jangan mengarang jawaban; minta klarifikasi atau arahkan kepada petugas |
 | Sumber knowledge dihapus atau diganti | Proses ulang indeks agar retrieval hanya menggunakan sumber yang masih dikonfigurasi |
-| MCP Adapter tidak tersedia | Beri tahu warga dan tampilkan kanal resmi alternatif |
+| MCP Adapter tidak tersedia | Beri tahu warga dan arahkan ke kanal `/cek-status` yang disediakan PPID |
 | Tindakan tidak mendapat respons | Jangan menganggap berhasil; periksa status sebelum mencoba kembali |
 | Autentikasi gagal | Minta autentikasi ulang tanpa mengekspos informasi sensitif |
 | Data tidak konsisten | Hentikan otomatisasi dan arahkan kepada petugas |
@@ -739,7 +724,6 @@ Jumlah percakapan bukan metrik utama.
 - MCP Adapter PPID;
 - kemampuan membuat permohonan dan mengambil status;
 - nomor permohonan dari lingkungan PPID;
-- Case View untuk warga;
 - Agent Management Workspace dasar;
 - pengelolaan koneksi MCP;
 - pembatasan kemampuan dan consent;
@@ -847,7 +831,7 @@ MVP dianggap memenuhi fondasi produk apabila:
 2. **Prototype perjalanan warga** — uji alur dari cerita, jawaban berbasis sumber, hingga ringkasan dan konfirmasi.
 3. **RAG PPID** — siapkan pengelolaan sumber, retrieval terisolasi, referensi jawaban, dan fallback ketika grounding tidak memadai.
 4. **MCP Adapter PPID** — sediakan validasi, pembuatan permohonan, pelacakan status, dan sinkronisasi sumber bila diperlukan.
-5. **MVP PPID** — bangun portal, Concierge, PPID Agent, Case View, consent, RAG, dan integrasi.
+5. **MVP PPID** — bangun portal, Concierge, PPID Agent, consent, RAG, dan integrasi.
 6. **Agent Management Workspace** — tambahkan konfigurasi skill, knowledge, pengujian, versioning, dan publikasi.
 7. **Pengujian keamanan dan kegagalan** — uji isolasi knowledge, akses, prompt injection, kegagalan integrasi, dan duplikasi tindakan.
 8. **Pilot terbatas** — gunakan bersama warga dan petugas dengan monitoring.

@@ -6,16 +6,36 @@ This runbook is for the confirmed, non-production Supabase project and the isola
 
 Copy `.env.example` to `.env.local` and replace placeholders with development credentials only. Keep `.env.local`, Supabase secret keys, MCP encryption keys, sandbox encryption keys, and database URLs out of source control and terminal output. Confirm the project reference through the Supabase plugin before applying migrations or enabling hosted tests. RLS and Data API grants are separate controls: every exposed `public` table must have RLS enabled, and browser roles receive only the columns they need.
 
-Start one process in each of four terminals:
+## Start and stop the local stack
+
+The operator scripts use the Supabase hosted URL from `.env.local` and start the Next.js app, the knowledge worker, the PPID adapter, and the loopback-only Ollama SSH tunnel together. They do not start, stop, or inspect a local Supabase instance. They record only their own process IDs and logs in `.data/runtime/`.
+
+Before starting, confirm `NEXT_PUBLIC_SUPABASE_URL` in `.env.local` is the HTTPS URL of the development Supabase project. The scripts never print or modify hosted credentials.
+
+On Linux or macOS:
 
 ```bash
-npm run tunnel:ollama
-npm run adapter:ppid
-npm run worker:knowledge
-npm run dev
+./scripts/fullstack start
+./scripts/fullstack status
+./scripts/fullstack logs worker
+./scripts/fullstack stop
 ```
 
-The tunnel must expose Ollama only at the configured loopback URL. Verify `/api/tags` reports `qwen3:14b` and `nomic-embed-text`; verify a small embedding response has 768 dimensions. The PPID adapter is a loopback reference adapter containing isolated test data only. Its data file must never contain production records.
+On Windows PowerShell:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\fullstack.ps1 start
+powershell -ExecutionPolicy Bypass -File .\scripts\fullstack.ps1 status
+powershell -ExecutionPolicy Bypass -File .\scripts\fullstack.ps1 logs worker
+powershell -ExecutionPolicy Bypass -File .\scripts\fullstack.ps1 stop
+```
+
+Use `restart` after changing a runtime secret or when every local service must be recreated. `logs` without a service prints the latest entries from every application service. The tunnel must expose Ollama only at the configured loopback URL.
+
+The TypeScript reference adapter remains a local contract fixture only. MVP
+acceptance uses the FastAPI MCP Adapter in `/home/faishal/ppid`. Start or verify
+it with `npm run test:ppid-adapter`; never cite the reference fixture as
+cross-repository evidence.
 
 Bootstrap the first platform administrator by email; the command deliberately accepts no password argument:
 

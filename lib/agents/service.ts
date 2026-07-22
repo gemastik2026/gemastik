@@ -3,6 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import type { Json } from "@/lib/supabase/database.types";
 import { agentDraftSchema } from "./schema";
 import type { AgentDraft } from "./types";
 
@@ -208,7 +209,7 @@ export async function saveAgentDraft(input: SaveInput): Promise<{ lockVersion: n
         actor_id: parsed.actorId,
         target_institution_id: parsed.institutionId,
         expected_lock_version: parsed.expectedLockVersion,
-        draft: parsed.draft,
+        draft: parsed.draft as unknown as Json,
       }).retry(false);
       if (error) throw error;
       if (typeof data !== "number") throw new Error("Versi draf tidak dikembalikan.");

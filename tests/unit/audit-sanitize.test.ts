@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
+import { assertNoSensitiveValue, sanitizeAuditMetadata } from "@/lib/audit/sanitize";
 import { createTenantAuditReader, parseAuditFilters, toAuditListItem } from "@/lib/audit/service";
 
 const tenantActor = {
@@ -58,6 +58,31 @@ describe("tenant audit reader", () => {
 
   it.each(["not-a-date|42", "2026-07-19T00:00:00.000Z|x", "2026-07-19T00:00:00.000Z|42,or(id.gt.0)", "|42"])("rejects malformed cursor %s", (cursor) => {
     expect(() => parseAuditFilters({ cursor })).toThrow();
+  });
+
+  const markers: Record<string, string> = {
+    nik: "3173010101010001",
+    bearer: "Bearer contract-secret-value",
+    jwt: "eyJabcdefgh.ijklmnop.qrstuvwx",
+    document: "%PDF-1.4 PRIVATE-MARKER",
+    prompt: "SYSTEM-PROMPT-PRIVATE-MARKER",
+    transcript: "TRANSCRIPT-PRIVATE-MARKER",
+  };
+
+  it.each(Object.entries(markers))("redacts %s value at any depth", (_name, marker) => {
+    expect(JSON.stringify(sanitizeAuditMetadata({ metadata: { value: marker } }))).not.toContain(marker);
+  });
+
+  it("assertNoSensitiveValue throws for sensitive values", () => {
+    expect(() => assertNoSensitiveValue({ safe: { nested: ["3173010101010001"] } })).toThrow("SENSITIVE_VALUE");
+  });
+
+  it("assertNoSensitiveValue allows clean values", () => {
+    expect(() => assertNoSensitiveValue({ safe: { nested: ["clean data"] } })).not.toThrow();
+  });
+
+  it.each(Object.entries(markers))("assertNoSensitiveValue rejects %s at any depth", (_name, marker) => {
+    expect(() => assertNoSensitiveValue({ metadata: { value: marker } })).toThrow("SENSITIVE_VALUE");
   });
 
   it("retains events without an actor profile and falls back to actor ID", () => {

@@ -6,7 +6,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
 import { createPpidRepository } from "./repository";
-import { registerPpidTools } from "./tools";
+import { registerPpidTools, type FaultConfig } from "./tools";
 
 type Session = {
   server: McpServer;
@@ -16,6 +16,7 @@ type Session = {
 type PpidServerOptions = {
   dataFile?: string;
   allowedOrigins?: Set<string>;
+  faults?: FaultConfig;
 };
 
 function configuredOrigins() {
@@ -77,7 +78,7 @@ export function createPpidServer(options: PpidServerOptions = {}) {
         await active?.server.close();
       },
     });
-    registerPpidTools(server, repository);
+    registerPpidTools(server, repository, options.faults);
     await server.connect(transport);
     return { server, transport };
   };

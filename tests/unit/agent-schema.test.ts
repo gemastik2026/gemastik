@@ -56,6 +56,50 @@ export const validDraft: AgentDraft = {
   }],
 };
 
+describe("non-PPID schema flexibility", () => {
+  it("accepts schemas without PPID anywhere in the draft", () => {
+    const draft: AgentDraft = {
+      ...validDraft,
+      name: "Custom Application",
+      description: "A non-PPID service agent",
+      skills: [{
+        ...validDraft.skills[0],
+        name: "Custom Service",
+        description: "Handles custom requests without PPID references",
+      }],
+      runtime: {
+        accessPolicies: [{
+          operation: "custom-application",
+          mode: "public",
+          lookupKeys: [],
+          fieldSensitivity: {},
+          publicProjection: [],
+          documentVisibility: "none",
+          consentPurpose: null,
+          adapterPolicyRef: null,
+          fallback: "deny",
+        }],
+        resources: [],
+        documentPolicy: { uploadMode: "disabled", maxBytes: 0, mimeTypes: [] },
+      },
+    };
+    const result = agentDraftSchema.safeParse(draft);
+    expect(result.success).toBe(true);
+  });
+
+  it("accepts skill with arbitrary operation string (not requiring PPID)", () => {
+    const result = agentDraftSchema.safeParse({
+      ...validDraft,
+      skills: [{
+        ...validDraft.skills[0],
+        name: "Info Layanan",
+        description: "Layanan informasi publik",
+      }],
+    });
+    expect(result.success).toBe(true);
+  });
+});
+
 describe("agentDraftSchema", () => {
   it("accepts a complete structured agent draft", () => {
     expect(agentDraftSchema.safeParse(validDraft).success).toBe(true);

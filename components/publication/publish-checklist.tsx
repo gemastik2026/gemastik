@@ -28,8 +28,8 @@ export function PublishChecklist({ agentName, checks, onPublish }: PublishCheckl
   const blocked = checks.filter((check) => !check.passed);
 
   function publish() {
-    setError(null);
     startTransition(async () => {
+      setError(null);
       try {
         await onPublish();
         setOpen(false);

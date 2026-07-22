@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { operationAccessPolicySchema, runtimeResourceDeclarationSchema } from "@/lib/runtime/access-policy";
 
 const id = z.uuid();
 const fieldType = z.enum(["text", "textarea", "email", "phone", "date", "number", "select", "boolean"]);
@@ -43,6 +44,9 @@ export const skillDraftSchema = z.object({
   fields: z.array(skillFieldDraftSchema).max(100),
   knowledge: z.array(scopedSource).max(100),
   tools: z.array(scopedTool).max(100),
+  intentExamples: z.array(z.string().max(500)).max(50).optional(),
+  outputSchema: z.record(z.string(), z.unknown()).optional(),
+  humanHandoff: z.object({ enabled: z.boolean(), reason: z.string().max(500) }).optional(),
 }).superRefine((skill, context) => {
   const fieldKeys = new Set<string>();
   skill.fields.forEach((field, index) => {
@@ -61,6 +65,30 @@ export const skillDraftSchema = z.object({
   });
 });
 
+const uploadModeSchema = z.enum(["disabled", "adapter_direct", "platform_staging"]);
+
+const runtimeSchema = z.object({
+  accessPolicies: z.array(operationAccessPolicySchema).max(200),
+  resources: z.array(runtimeResourceDeclarationSchema).max(500),
+  documentPolicy: z.object({
+    uploadMode: uploadModeSchema,
+    maxBytes: z.number().int().min(0).max(1_073_741_824),
+    mimeTypes: z.array(z.string().max(100)).max(50),
+  }),
+}).superRefine((runtime, context) => {
+  const ops = new Set<string>();
+  runtime.accessPolicies.forEach((policy, index) => {
+    if (ops.has(policy.operation)) {
+      context.addIssue({
+        code: "custom",
+        path: ["accessPolicies", index, "operation"],
+        message: "Operation akses harus unik.",
+      });
+    }
+    ops.add(policy.operation);
+  });
+});
+
 export const agentDraftSchema = z.object({
   id,
   institutionId: id,
@@ -71,6 +99,7 @@ export const agentDraftSchema = z.object({
   lockVersion: z.number().int().positive(),
   skills: z.array(skillDraftSchema).min(1).max(50),
   agentKnowledge: z.array(scopedSource).max(100),
+  runtime: runtimeSchema.optional(),
   scenarios: z.array(z.object({
     id,
     name: z.string().trim().min(1).max(200),

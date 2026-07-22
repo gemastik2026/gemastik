@@ -253,3 +253,49 @@ describe("Next.js project contract", () => {
     }
   });
 });
+
+describe("supabase config", () => {
+  it("every seed sql_paths file exists when seed is enabled", () => {
+    const configPath = path.join(process.cwd(), "supabase/config.toml");
+    const config = fs.readFileSync(configPath, "utf8");
+    const lines = config.split("\n");
+
+    let inSeedSection = false;
+    let seedEnabled = false;
+    const sqlPaths: string[] = [];
+
+    for (const line of lines) {
+      if (line.startsWith("[db.seed]")) {
+        inSeedSection = true;
+        continue;
+      }
+      if (inSeedSection && line.startsWith("[") && !line.startsWith("[db.seed]")) {
+        inSeedSection = false;
+      }
+      if (inSeedSection) {
+        const enabledMatch = line.match(/enabled\s*=\s*true/);
+        if (enabledMatch) {
+          seedEnabled = true;
+        }
+        const pathsMatch = line.match(/sql_paths\s*=\s*\[(.*)\]/);
+        if (pathsMatch) {
+          const parsed = pathsMatch[1].split(",").map((p) =>
+            p.trim().replace(/['"]/g, ""),
+          );
+          sqlPaths.push(...parsed);
+        }
+      }
+    }
+
+    if (!seedEnabled) {
+      return;
+    }
+
+    for (const sqlPath of sqlPaths) {
+      if (sqlPath) {
+        const fullPath = path.join(process.cwd(), "supabase", sqlPath);
+        expect(fs.existsSync(fullPath), `Seed file not found: ${fullPath}`).toBe(true);
+      }
+    }
+  });
+});

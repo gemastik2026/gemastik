@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentDraft } from "@/lib/agents/types";
+import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -139,7 +140,7 @@ suite("hosted sandbox review migration regressions", () => {
       actor_id: userId,
       target_institution_id: institutionId,
       expected_lock_version: 1,
-      draft: replacement,
+      draft: replacement as unknown as Json,
     }).retry(false);
     expect(error).toBeNull();
     expect(data).toBe(2);

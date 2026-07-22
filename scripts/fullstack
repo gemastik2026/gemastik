@@ -1,0 +1,150 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+RUNTIME_DIR="$ROOT_DIR/.data/runtime"
+OLLAMA_TUNNEL_PORT="${OLLAMA_LOCAL_PORT:-11434}"
+SERVICES=(web worker ppid ollama)
+
+pid_file() { echo "$RUNTIME_DIR/$1.pid"; }
+log_file() { echo "$RUNTIME_DIR/$1.log"; }
+
+fingerprint() {
+  case "$1" in
+    web) echo "next" ;;
+    worker) echo "knowledge-worker.ts" ;;
+    ppid) echo "adapters/ppid/server.ts" ;;
+    ollama) echo "ssh" ;;
+  esac
+}
+
+live_owned_pid() {
+  local name="$1" file pid command
+  file="$(pid_file "$name")"; [[ -f "$file" ]] || return 1
+  pid="$(<"$file")"; [[ "$pid" =~ ^[0-9]+$ ]] || return 1
+  command="$(ps -p "$pid" -o args= 2>/dev/null || true)"
+  if [[ "$name" == "ollama" ]]; then
+    [[ "$command" == *"ssh"* && "$command" == *"127.0.0.1:${OLLAMA_TUNNEL_PORT}:127.0.0.1:11434"* && "$command" == *"ai-server"* ]]
+  else
+    [[ -n "$command" && "$command" == *"$(fingerprint "$name")"* ]]
+  fi
+}
+
+usage() {
+  echo "Usage: $0 {start|stop|restart|status|logs [web|worker|ppid|ollama]}" >&2
+  exit 1
+}
+
+validate_hosted_supabase() {
+  local url
+  url="$(sed -n 's/^NEXT_PUBLIC_SUPABASE_URL=//p' "$ROOT_DIR/.env.local" | head -n 1)"
+  if [[ ! "$url" =~ ^https://[^[:space:]]+$ ]]; then
+    echo "ERROR: NEXT_PUBLIC_SUPABASE_URL must be an HTTPS hosted Supabase URL." >&2
+    return 1
+  fi
+}
+
+ensure_prerequisites() {
+  if [[ ! -f "$ROOT_DIR/.env.local" ]]; then
+    echo "ERROR: .env.local not found. Copy .env.example to .env.local and configure." >&2
+    exit 1
+  fi
+  if ! command -v npm &>/dev/null; then echo "ERROR: npm not found" >&2; exit 1; fi
+  if ! command -v ssh &>/dev/null; then echo "ERROR: ssh not found" >&2; exit 1; fi
+  validate_hosted_supabase
+}
+
+start_service() {
+  local name="$1"; shift
+  local pid_file pid log_file
+  pid_file="$(pid_file "$name")"
+  log_file="$(log_file "$name")"
+  if live_owned_pid "$name"; then
+    echo "$name is already running ($(<"$pid_file"))"
+    return
+  fi
+  nohup "$@" >"$log_file" 2>&1 &
+  pid=$!
+  echo "$pid" > "$pid_file"
+  sleep 1
+  if live_owned_pid "$name"; then
+    echo "$name started (PID $pid)"
+  else
+    echo "ERROR: $name failed to start; inspect $log_file" >&2
+    return 1
+  fi
+}
+
+start() {
+  ensure_prerequisites
+  mkdir -p "$RUNTIME_DIR"
+  for svc in "${SERVICES[@]}"; do
+    if live_owned_pid "$svc"; then
+      echo "ERROR: $svc is already owned by this controller (PID $(<"$(pid_file "$svc")"))" >&2
+      exit 1
+    fi
+    rm -f "$(pid_file "$svc")"
+  done
+  trap 'for svc in ollama ppid worker web; do stop_service "$svc"; done' EXIT
+  start_service web "$ROOT_DIR/node_modules/.bin/next" dev
+  start_service worker "$ROOT_DIR/node_modules/.bin/tsx" --env-file-if-exists=.env.local --conditions=react-server worker/knowledge-worker.ts
+  start_service ppid "$ROOT_DIR/node_modules/.bin/tsx" --env-file-if-exists=.env.local adapters/ppid/server.ts
+  start_service ollama bash "$ROOT_DIR/scripts/ollama-tunnel.sh"
+  trap - EXIT
+}
+
+stop_service() {
+  local name="$1" file pid
+  file="$(pid_file "$name")"; [[ -f "$file" ]] || return 0
+  pid="$(<"$file")"
+  if live_owned_pid "$name"; then
+    kill -TERM "$pid"
+    for _ in {1..10}; do kill -0 "$pid" 2>/dev/null || break; sleep 1; done
+    kill -0 "$pid" 2>/dev/null && kill -KILL "$pid"
+  fi
+  rm -f "$file"
+}
+
+stop_services_in_order() {
+  for svc in ollama ppid worker web; do
+    stop_service "$svc"
+  done
+}
+
+stop() {
+  stop_services_in_order
+}
+
+status_services() {
+  for svc in "${SERVICES[@]}"; do
+    if live_owned_pid "$svc"; then
+      echo "$svc: running (PID $(<"$(pid_file "$svc")"))"
+    else
+      echo "$svc: stopped"
+    fi
+  done
+}
+
+show_logs() {
+  if [[ -n "${1:-}" ]]; then
+    tail -n 100 -f "$(log_file "$1")"
+    return
+  fi
+  for svc in "${SERVICES[@]}"; do
+    local lf
+    lf="$(log_file "$svc")"
+    if [[ -f "$lf" ]]; then
+      echo "=== $svc ==="
+      tail -n 30 "$lf"
+    fi
+  done
+}
+
+case "${1:-}" in
+  start) start ;;
+  stop) stop ;;
+  restart) stop_services_in_order; start ;;
+  status) status_services ;;
+  logs) show_logs "${2:-}" ;;
+  *) usage ;;
+esac

@@ -12,9 +12,13 @@
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
+    "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
+    "verify:mvp": "tsx --env-file-if-exists=.env.local scripts/verify-mvp.mjs",
     "verify": "npm run typecheck && npm run lint && npm test && npm run build",
     "tunnel:ollama": "./scripts/ollama-tunnel.sh",
     "bootstrap:platform-admin": "tsx --env-file-if-exists=.env.local scripts/bootstrap-platform-admin.ts",
+    "test:ppid-adapter": "npm test -- tests/contract/ppid-adapter-v2.test.ts",
+    "bootstrap:ppid-mvp": "tsx --env-file-if-exists=.env.local scripts/bootstrap-ppid-mvp.ts",
     "adapter:ppid": "tsx --env-file-if-exists=.env.local adapters/ppid/server.ts",
     "worker:knowledge": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/knowledge-worker.ts"
   },

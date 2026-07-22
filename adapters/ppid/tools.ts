@@ -2,8 +2,17 @@ import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { normalizeApplicationDraft, PpidIdempotencyConflictError, type PpidRepository } from "./repository";
-import type { ApplicationDraft } from "./types";
+import { normalizeApplicationDraft, normalizeInformationRequestDraft, PpidIdempotencyConflictError, type PpidRepository } from "./repository";
+import type { ApplicationDraft, PermohonanInfo } from "./types";
+
+export type FaultConfig = {
+  rateLimitAfter?: number;
+  unavailable?: boolean;
+  delayMs?: number;
+  malformed?: boolean;
+  mutationTimeout?: boolean;
+  inconsistentReconciliation?: boolean;
+};
 
 const draftSchema = {
   applicantName: z.string(),
@@ -25,7 +34,65 @@ function result(structuredContent: Record<string, unknown>) {
   };
 }
 
-export function registerPpidTools(server: McpServer, repository: PpidRepository) {
+function okEnvelope(data: unknown) {
+  const structuredContent = { ok: true as const, data };
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(structuredContent) }],
+    structuredContent,
+  };
+}
+
+function errorEnvelope(code: string, message: string, retryable: boolean) {
+  const structuredContent = { ok: false as const, error: { code, message, retryable } };
+  return {
+    content: [{ type: "text" as const, text: JSON.stringify(structuredContent) }],
+    isError: true as const,
+    structuredContent,
+  };
+}
+
+const infoRequestSchema = {
+  nama_lengkap: z.string(),
+  nik: z.string(),
+  alamat: z.string(),
+  pekerjaan: z.string(),
+  no_telpon: z.string(),
+  email: z.string(),
+  rincian_informasi: z.string(),
+  tujuan_penggunaan: z.string(),
+  cara_memperoleh: z.string(),
+  cara_mendapatkan_salinan: z.string(),
+};
+
+function missingFieldsInfoRequest(draft: {
+  nama_lengkap: string; nik: string; alamat: string; pekerjaan: string;
+  no_telpon: string; email: string; rincian_informasi: string;
+  tujuan_penggunaan: string; cara_memperoleh: string; cara_mendapatkan_salinan: string;
+}) {
+  return (Object.entries(draft) as Array<[string, string]>)
+    .filter(([, value]) => value.length === 0)
+    .map(([field]) => field);
+}
+
+let _faultCallCount = 0;
+
+const _faultDelay = (ms?: number) =>
+  ms ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+
+const _checkFaults = (faults?: FaultConfig): ReturnType<typeof errorEnvelope> | null => {
+  if (faults?.unavailable) {
+    return errorEnvelope("STATUS_TEMPORARILY_UNAVAILABLE", "Service temporarily unavailable", true);
+  }
+  if (faults?.rateLimitAfter) {
+    _faultCallCount++;
+    if (_faultCallCount > faults.rateLimitAfter) {
+      return errorEnvelope("RATE_LIMITED", "Rate limit exceeded", true);
+    }
+  }
+  return null;
+};
+
+export function registerPpidTools(server: McpServer, repository: PpidRepository, faults?: FaultConfig) {
   server.registerTool("validate_application_draft", {
     description: "Validate and normalize a PPID test application draft without saving it.",
     inputSchema: draftSchema,
@@ -68,6 +135,116 @@ export function registerPpidTools(server: McpServer, repository: PpidRepository)
       return result({ status: "found", applicationStatus: application.status, updatedAt: application.updatedAt });
     } catch {
       throw new McpError(ErrorCode.InternalError, "PPID adapter operation failed");
+    }
+  });
+
+  server.registerTool("ppid.validate_information_request", {
+    description: "Validate an information request draft without saving it. Returns list of missing or invalid fields.",
+    inputSchema: infoRequestSchema,
+  }, async (draft) => {
+    await _faultDelay(faults?.delayMs);
+    const faulted = _checkFaults(faults);
+    if (faulted) return faulted;
+    const normalizedDraft = normalizeInformationRequestDraft(draft);
+    const missing = missingFieldsInfoRequest(normalizedDraft);
+    const valid = missing.length === 0;
+    if (faults?.malformed) {
+      return okEnvelope({ valid, missing_fields: missing, nik: "1234567890123456" });
+    }
+    return okEnvelope({ valid, missing_fields: missing });
+  });
+
+  server.registerTool("ppid.create_information_request", {
+    description: "Create an information request with idempotency.",
+    inputSchema: { ...infoRequestSchema, idempotency_key: z.string().uuid() },
+  }, async ({ idempotency_key, ...draft }) => {
+    await _faultDelay(faults?.delayMs);
+    const faulted = _checkFaults(faults);
+    if (faulted) return faulted;
+    if (faults?.mutationTimeout) {
+      return errorEnvelope("MUTATION_RESULT_UNKNOWN", "Mutation result unknown after timeout", false);
+    }
+    const normalizedDraft = normalizeInformationRequestDraft(draft);
+    const missing = missingFieldsInfoRequest(normalizedDraft);
+    if (missing.length > 0) {
+      return okEnvelope({ status: "unknown", ticket_number: "" });
+    }
+
+    try {
+      const result = await repository.createPermohonan(normalizedDraft, idempotency_key);
+      if (faults?.inconsistentReconciliation) {
+        return okEnvelope({
+          status: result.duplicate ? "duplicate" : "submitted",
+          ticket_number: "MISMATCH-" + result.permohonan.ticket_number,
+        });
+      }
+      return okEnvelope({
+        status: result.duplicate ? "duplicate" : "submitted",
+        ticket_number: result.permohonan.ticket_number,
+      });
+    } catch (error) {
+      if (error instanceof PpidIdempotencyConflictError) {
+        return errorEnvelope("IDEMPOTENCY_CONFLICT", "Idempotency key reused with different input", false);
+      }
+      return errorEnvelope("TEMPORARY_FAILURE", "Create failed", true);
+    }
+  });
+
+  server.registerTool("ppid.lookup_status", {
+    description: "Look up the status of an information request by ticket number or NIK. Returns maximum 1 result for ticket number, maximum 10 for NIK. Output never contains NIK.",
+    inputSchema: {
+      ticket_number: z.string().optional(),
+      nik: z.string().optional(),
+    },
+  }, async ({ ticket_number, nik }) => {
+    await _faultDelay(faults?.delayMs);
+    const faulted = _checkFaults(faults);
+    if (faulted) return faulted;
+    if (!ticket_number && !nik) {
+      return errorEnvelope("INVALID_INPUT", "Either ticket_number or nik is required", false);
+    }
+    try {
+      const results = await repository.lookupStatus(ticket_number, nik);
+      if (faults?.malformed) {
+        const leaked = results.map((r: PermohonanInfo) => ({ ...r, nik: "1234567890123456" }));
+        return okEnvelope(leaked);
+      }
+      return okEnvelope(results);
+    } catch {
+      return errorEnvelope("TEMPORARY_FAILURE", "Lookup failed", true);
+    }
+  });
+
+  server.registerTool("ppid.reconcile_information_request", {
+    description: "Reconciliation read after a mutation timeout to determine actual status.",
+    inputSchema: { ticket_number: z.string() },
+  }, async ({ ticket_number }) => {
+    await _faultDelay(faults?.delayMs);
+    const faulted = _checkFaults(faults);
+    if (faulted) return faulted;
+    if (faults?.mutationTimeout) {
+      return errorEnvelope("MUTATION_RESULT_UNKNOWN", "Reconciliation cannot determine final state", false);
+    }
+    if (faults?.inconsistentReconciliation) {
+      return errorEnvelope("MUTATION_RESULT_UNKNOWN", "Reconciliation returned contradictory data", false);
+    }
+    try {
+      const record = await repository.reconcile(ticket_number);
+      const data = record ? [{
+        ticket_number: record.ticket_number,
+        rincian_informasi: record.rincian_informasi,
+        status: record.status,
+        created_at: record.created_at,
+        processed_at: record.processed_at,
+        admin_response: record.admin_response,
+        rejection_reason: record.rejection_reason,
+      }] : [];
+      if (faults?.malformed) {
+        return okEnvelope(data.map((d) => ({ ...d, nik: "1234567890123456" })));
+      }
+      return okEnvelope(data);
+    } catch {
+      return errorEnvelope("TEMPORARY_FAILURE", "Reconciliation failed", true);
     }
   });
 }
