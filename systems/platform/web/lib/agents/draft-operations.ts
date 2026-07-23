@@ -17,7 +17,7 @@ export function createField(sortOrder: number): SkillFieldDraft {
 }
 
 export function createSkill(sortOrder: number): SkillDraft {
-  return { id: freshId(), name: "Keahlian baru", description: "", instructions: "", active: true, sortOrder, fields: [], knowledge: [], tools: [] };
+  return { id: freshId(), name: "Skill baru", description: "", instructions: "", active: true, sortOrder, fields: [], knowledge: [], tools: [], packageRevisionId: null };
 }
 
 export function createScenario(sortOrder: number): TestScenarioDraft {
@@ -36,16 +36,6 @@ export function duplicateField(field: SkillFieldDraft, sortOrder: number): Skill
     label: `${field.label.slice(0, 190)} (salinan)`,
     fieldKey: `${field.fieldKey.slice(0, 102)}_salinan_${suffix}`,
     sortOrder,
-  };
-}
-
-export function duplicateSkill(skill: SkillDraft, sortOrder: number): SkillDraft {
-  return {
-    ...structuredClone(skill),
-    id: freshId(),
-    name: `${skill.name.slice(0, 110)} (salinan)`,
-    sortOrder,
-    fields: skill.fields.map((field, index) => duplicateField(field, index + 1)),
   };
 }
 
@@ -79,7 +69,7 @@ export function fieldHasConfiguration(field: SkillFieldDraft) {
 }
 
 export function skillHasConfiguration(skill: SkillDraft) {
-  return skill.name !== "Keahlian baru"
+  return skill.name !== "Skill baru"
     || Boolean(skill.description || skill.instructions || skill.fields.length || skill.knowledge.length || skill.tools.length);
 }
 

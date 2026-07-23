@@ -1,5 +1,5 @@
 import type { OperationAccessPolicy, RuntimeResourceDeclaration, AccessMode, DataClassification } from "@/lib/runtime/access-policy";
-import type { AgentDraft, AgentVersionSnapshot, AgentVersionSnapshotV2, AgentVersionSnapshotV3, NormalizedAgentDraft, NormalizedSkillDraft } from "./types";
+import type { AgentDraft, AgentVersionSnapshot, AgentVersionSnapshotV2, AgentVersionSnapshotV3, AgentVersionSnapshotV4, NormalizedAgentDraft, NormalizedSkillDraft } from "./types";
 import { z } from "zod";
 
 const VALID_ACCESS_MODES: ReadonlySet<string> = new Set([
@@ -222,10 +222,30 @@ const agentVersionSnapshotV3Schema = z.object({
   runtime: snapshotRuntimeSchema,
 });
 
+const snapshotSkillV4Schema = snapshotSkillSchemaV2.extend({
+  packageRevisionId: z.string().uuid().nullable().default(null),
+});
+
+const agentVersionSnapshotV4Schema = z.object({
+  schemaVersion: z.literal(4),
+  model: z.literal("qwen3:14b"),
+  embeddingModel: z.literal("nomic-embed-text"),
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  instructions: z.string(),
+  fallbackMessage: z.string(),
+  skills: z.array(snapshotSkillV4Schema),
+  agentKnowledge: z.array(snapshotSourceSchema),
+  scenarios: z.array(snapshotScenarioV3Schema),
+  runtime: snapshotRuntimeSchema,
+});
+
 export const agentVersionSnapshotSchema = z.discriminatedUnion("schemaVersion", [
   agentVersionSnapshotV1Schema,
   agentVersionSnapshotV2Schema,
   agentVersionSnapshotV3Schema,
+  agentVersionSnapshotV4Schema,
 ]);
 
 export function parseAgentVersionSnapshot(value: unknown): AgentVersionSnapshot {
@@ -236,11 +256,22 @@ export function parseAgentVersionSnapshot(value: unknown): AgentVersionSnapshot 
   return result.data;
 }
 
-export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnapshotV3 {
+export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnapshotV4 {
   const snapshot = parseAgentVersionSnapshot(value);
 
-  if (snapshot.schemaVersion === 3) {
+  if (snapshot.schemaVersion === 4) {
     return snapshot;
+  }
+
+  if (snapshot.schemaVersion === 3) {
+    return {
+      ...snapshot,
+      schemaVersion: 4,
+      skills: snapshot.skills.map((skill) => ({
+        ...skill,
+        packageRevisionId: null,
+      })),
+    };
   }
 
   if (snapshot.schemaVersion === 2) {
@@ -252,7 +283,10 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
       instructions: snapshot.instructions,
       fallbackMessage: snapshot.fallbackMessage,
       lockVersion: 0,
-      skills: snapshot.skills,
+      skills: snapshot.skills.map((s) => ({
+        ...s,
+        packageRevisionId: null,
+      })),
       agentKnowledge: snapshot.agentKnowledge,
       scenarios: snapshot.scenarios.map((scenario) => ({ ...scenario, sortOrder: 1 })),
       runtime: snapshot.runtime,
@@ -272,6 +306,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
     lockVersion: 0,
     skills: v1.skills.map((s) => ({
       ...s,
+      packageRevisionId: null,
       intentExamples: [],
       outputSchema: {},
       humanHandoff: { enabled: true, reason: "" },
@@ -293,9 +328,9 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
   return sortSnapshotData(normalized);
 }
 
-export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersionSnapshotV3 {
+export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersionSnapshotV4 {
   return {
-    schemaVersion: 3,
+    schemaVersion: 4,
     model: "qwen3:14b",
     embeddingModel: "nomic-embed-text",
     id: normalized.id,

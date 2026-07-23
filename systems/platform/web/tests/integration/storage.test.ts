@@ -63,3 +63,61 @@ suite("private knowledge file storage", () => {
     expect(await afterDeleteAttempt!.text()).toBe("milik tenant A");
   });
 });
+
+suite("private skill-packages storage", () => {
+  const admin = integrationEnabled ? adminClient() : null;
+  const userIds: string[] = [];
+  let institutionA = "";
+  let institutionB = "";
+  let pathA = "";
+
+  beforeAll(async () => {
+    for (const email of [emailA, emailB]) {
+      const { data, error } = await admin!.auth.admin.createUser({ email, password, email_confirm: true });
+      if (error) throw error;
+      userIds.push(data.user.id);
+    }
+    const { error: profileError } = await admin!.from("profiles").upsert([{ id: userIds[0], email: emailA }, { id: userIds[1], email: emailB }]);
+    if (profileError) throw profileError;
+    const { data: institutions, error: institutionError } = await admin!.from("institutions").insert([
+      { name: `SkillPkg Storage A ${suffix}`, slug: `skpkg-a-${suffix}`, created_by: userIds[0] },
+      { name: `SkillPkg Storage B ${suffix}`, slug: `skpkg-b-${suffix}`, created_by: userIds[1] },
+    ]).select("id");
+    if (institutionError || !institutions) throw institutionError ?? new Error("Tenant pengujian tidak dibuat.");
+    [institutionA, institutionB] = institutions.map((institution) => institution.id);
+    const { error: membershipError } = await admin!.from("institution_members").insert([
+      { institution_id: institutionA, user_id: userIds[0] }, { institution_id: institutionB, user_id: userIds[1] },
+    ]);
+    if (membershipError) throw membershipError;
+    pathA = `${institutionA}/${crypto.randomUUID()}/SKILL.md`;
+  });
+
+  afterAll(async () => {
+    if (!admin) return;
+    if (pathA) await admin.storage.from("skill-packages").remove([pathA]);
+    if (institutionA) await admin.from("institutions").delete().eq("id", institutionA);
+    if (institutionB) await admin.from("institutions").delete().eq("id", institutionB);
+    for (const userId of userIds) await admin.auth.admin.deleteUser(userId);
+  });
+
+  it("allows only the owning tenant to access its skill-packages objects", async () => {
+    const tenantA = await authenticatedClient(emailA, password);
+    const tenantB = await authenticatedClient(emailB, password);
+    const { error: uploadError } = await tenantA.storage.from("skill-packages").upload(pathA, new Blob(["# Test Skill\n"], { type: "text/markdown" }));
+    expect(uploadError).toBeNull();
+
+    const { data: downloaded, error: downloadError } = await tenantA.storage.from("skill-packages").download(pathA);
+    expect(downloadError).toBeNull();
+    expect(await downloaded!.text()).toBe("# Test Skill\n");
+
+    const { error: crossReadError } = await tenantB.storage.from("skill-packages").download(pathA);
+    expect(crossReadError).not.toBeNull();
+
+    const { error: crossDeleteError } = await tenantB.storage.from("skill-packages").remove([pathA]);
+    expect(crossDeleteError).not.toBeNull();
+
+    const { data: stillExists, error: stillExistsError } = await tenantA.storage.from("skill-packages").download(pathA);
+    expect(stillExistsError).toBeNull();
+    expect(await stillExists!.text()).toBe("# Test Skill\n");
+  });
+});

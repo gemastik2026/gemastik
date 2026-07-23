@@ -7,6 +7,10 @@ import { AlertCircleIcon, Check, Circle, LoaderCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
 import { Button } from "@/components/ui/button";
+import {
+  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
+  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { agentDraftSchema } from "@/lib/agents/schema";
@@ -38,18 +42,22 @@ function firstError(errors: FieldErrors<AgentDraft>) {
   return null;
 }
 
-export function AgentEditor({ initialDraft, sources, tools, onSave, onReload }: {
+export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, onDuplicateSkill, agentBase }: {
   initialDraft: AgentDraft;
   sources: Source[];
   tools: Tool[];
   onSave: (draft: AgentDraft, expectedLockVersion: number) => Promise<ManagementActionResult<{ lockVersion: number }>>;
   onReload: () => Promise<AgentDraft>;
+  onDuplicateSkill?: (agentId: string, sourceSkillId: string, duplicateName: string, expectedLockVersion: number) => Promise<ManagementActionResult<AgentDraft>>;
+  agentBase: string;
 }) {
   const form = useForm<AgentDraft>({ resolver: zodResolver(agentDraftSchema), defaultValues: initialDraft, mode: "onSubmit", shouldFocusError: false });
   const [section, setSection] = useState<SectionId>("identity");
   const [outcome, setOutcome] = useState<ManagementActionResult<{ lockVersion: number }> | null>(null);
   const [conflict, setConflict] = useState<{ local: AgentDraft; latest: AgentDraft | null } | null>(null);
   const [pending, startTransition] = useTransition();
+  const [pendingNav, setPendingNav] = useState<string | null>(null);
+  const [savingForNav, setSavingForNav] = useState(false);
   const desktop = useMediaQuery("(min-width: 1024px)");
   useUnsavedChanges(form.formState.isDirty);
 
@@ -77,9 +85,40 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload }: 
     }
   });
 
+  const saveAndNavigate = () => {
+    setSavingForNav(true);
+    form.handleSubmit(
+      async (draft) => {
+        const result = await onSave(draft, draft.lockVersion);
+        if (result.status === "success") {
+          window.location.href = pendingNav!;
+        } else {
+          setOutcome(result);
+          if (result.status === "conflict") {
+            setConflict({ local: form.getValues(), latest: null });
+          }
+        }
+        setSavingForNav(false);
+        setPendingNav(null);
+      },
+      () => {
+        setSavingForNav(false);
+        setPendingNav(null);
+      },
+    )();
+  };
+
+  const handleNavigateToStudio = (href: string) => {
+    if (form.formState.isDirty) {
+      setPendingNav(href);
+    } else {
+      window.location.href = href;
+    }
+  };
+
   const content: Record<SectionId, React.ReactNode> = {
     identity: <IdentitySection />,
-    skills: <SkillsSection sources={sources} tools={tools} />,
+    skills: <SkillsSection sources={sources} tools={tools} agentBase={agentBase} onNavigateToStudio={handleNavigateToStudio} />,
     mappings: <KnowledgeToolsSection sources={sources} />,
     scenarios: <ScenariosSection />,
   };
@@ -95,5 +134,25 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload }: 
         <Button disabled={pending || Boolean(conflict)} type="submit">Simpan draft</Button>
       </div>
     </form>
+
+    <AlertDialog open={Boolean(pendingNav) && !savingForNav} onOpenChange={(open) => { if (!open) setPendingNav(null); }}>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>Perubahan draft belum disimpan</AlertDialogTitle>
+          <AlertDialogDescription>
+            Draft agent memiliki perubahan yang belum disimpan. Simpan terlebih dahulu sebelum membuka Skill editor?
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel>Batal</AlertDialogCancel>
+          <AlertDialogAction variant="outline" onClick={() => { form.reset(); setPendingNav(null); window.location.href = pendingNav!; }}>
+            Buang dan buka
+          </AlertDialogAction>
+          <AlertDialogAction onClick={saveAndNavigate}>
+            Simpan lalu buka
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   </FormProvider>;
 }

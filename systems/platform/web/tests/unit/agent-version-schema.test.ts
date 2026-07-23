@@ -149,23 +149,37 @@ describe("parseAgentVersionSnapshot", () => {
 });
 
 describe("normalizeAgentVersionSnapshot", () => {
-  it("normalizes v1 snapshot to v3", () => {
-    const v3 = normalizeAgentVersionSnapshot(v1Snapshot);
-    expect(v3.schemaVersion).toBe(3);
-    expect(v3.model).toBe("qwen3:14b");
-    expect(v3.embeddingModel).toBe("nomic-embed-text");
+  it("normalizes v1 snapshot to v4", () => {
+    const v4 = normalizeAgentVersionSnapshot(v1Snapshot);
+    expect(v4.schemaVersion).toBe(4);
+    expect(v4.model).toBe("qwen3:14b");
+    expect(v4.embeddingModel).toBe("nomic-embed-text");
   });
 
-  it("v3 round-trip is deterministic", () => {
+  it("v4 round-trip is deterministic", () => {
     const first = normalizeAgentVersionSnapshot(v1Snapshot);
     const second = normalizeAgentVersionSnapshot(first);
     expect(second).toEqual(first);
   });
 
   it("produced snapshot has no secret-bearing keys", () => {
-    const v3 = normalizeAgentVersionSnapshot(v1Snapshot);
-    const serialized = JSON.stringify(v3);
+    const v4 = normalizeAgentVersionSnapshot(v1Snapshot);
+    const serialized = JSON.stringify(v4);
     expect(serialized).not.toMatch(/token|credential|endpoint|documentContent|vector/i);
+  });
+
+  it("v4 snapshot includes packageRevisionId on each skill", () => {
+    const v4 = normalizeAgentVersionSnapshot(v1Snapshot);
+    for (const skill of v4.skills) {
+      expect(skill).toHaveProperty("packageRevisionId");
+      expect(skill.packageRevisionId).toBeNull();
+    }
+  });
+
+  it("v3 round-trip is deterministic", () => {
+    const first = normalizeAgentVersionSnapshot(v1Snapshot);
+    const second = normalizeAgentVersionSnapshot(first);
+    expect(second).toEqual(first);
   });
 });
 

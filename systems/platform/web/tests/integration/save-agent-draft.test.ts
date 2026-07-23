@@ -29,6 +29,7 @@ function draftFor(agentId: string, institutionId: string, name: string): AgentDr
       fields: [],
       knowledge: [],
       tools: [],
+      packageRevisionId: null,
     }],
     agentKnowledge: [],
     scenarios: [],
@@ -127,5 +128,30 @@ suite("hosted save_agent_draft compare-and-swap", () => {
       draft: draftFor(agentBId, institutionBId, "Tidak boleh tersimpan") as unknown as Json,
     }).retry(false);
     expect(wrongTenantError).toMatchObject({ code: "42501", message: "INSTITUTION_ADMIN_REQUIRED" });
+  });
+
+  it("preserves packageRevisionId projection when saving an agent draft", async () => {
+    const revisionId = crypto.randomUUID();
+    const packageDraft = draftFor(agentAId, institutionAId, "Agent paket");
+    packageDraft.skills[0] = { ...packageDraft.skills[0], packageRevisionId: revisionId };
+    const { data: lockVersion, error: saveError } = await admin!.rpc("save_agent_draft", {
+      actor_id: adminAId,
+      target_institution_id: institutionAId,
+      expected_lock_version: 1,
+      draft: { ...packageDraft, lockVersion: 1 } as unknown as Json,
+    }).retry(false);
+    expect(saveError).toBeNull();
+    expect(lockVersion).toBeTypeOf("number");
+
+    const { data: packages, error: readError } = await admin!.from("skill_packages")
+      .select("skill_id,active_revision_id")
+      .eq("agent_id", agentAId)
+      .eq("institution_id", institutionAId);
+    expect(readError).toBeNull();
+    expect(packages).not.toBeNull();
+    expect(packages!.length).toBeGreaterThanOrEqual(1);
+    const pkg = packages!.find((p) => p.skill_id === packageDraft.skills[0].id);
+    expect(pkg).toBeDefined();
+    expect(pkg!.active_revision_id).toBe(revisionId);
   });
 });
