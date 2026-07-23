@@ -1,0 +1,184 @@
+import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
+import { PpidClient } from "../../src/servers/ppid/client.js";
+import { createMockPpidFetch } from "./helpers/ppid-api.js";
+
+const validDraft = {
+  nama_lengkap: "Budi Santoso",
+  nik: "1234567890123456",
+  alamat: "Jl. Merdeka No. 1",
+  pekerjaan: "Pegawai Swasta",
+  no_telpon: "081234567890",
+  email: "budi@example.com",
+  rincian_informasi: "Data anggaran tahun 2024",
+  tujuan_penggunaan: "Penelitian akademik",
+  cara_memperoleh: "salinan" as const,
+  cara_mendapatkan_salinan: "email" as const,
+};
+
+const TOKEN = "test-integration-token-with-at-least-32-chars";
+const BASE_URL = "http://ppid-api:8000";
+
+describe("PpidClient e2e vs mock PPID API", () => {
+  let client: PpidClient;
+  let mockFetch: ReturnType<typeof createMockPpidFetch>;
+
+  beforeEach(() => {
+    mockFetch = createMockPpidFetch(TOKEN);
+    vi.stubGlobal("fetch", mockFetch);
+    client = new PpidClient({ baseUrl: BASE_URL, token: TOKEN });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  describe("validate", () => {
+    it("passes with valid draft", async () => {
+      const result = await client.validate(validDraft, new AbortController().signal);
+      expect(result.valid).toBe(true);
+      expect(result.missing_fields).toEqual([]);
+    });
+
+    it("returns missing_fields for incomplete draft", async () => {
+      const incomplete = { ...validDraft, nama_lengkap: "", nik: "" };
+      const result = await client.validate(incomplete, new AbortController().signal);
+      expect(result.valid).toBe(false);
+      expect(result.missing_fields).toContain("nama_lengkap");
+      expect(result.missing_fields).toContain("nik");
+    });
+
+    it("maps non-ok validate response to INVALID_INPUT", async () => {
+      const badFetch = createMockPpidFetch("unused", async () => ({
+        status: 422,
+        body: { error: "validation failed" },
+      }));
+      vi.stubGlobal("fetch", badFetch);
+      const brokenClient = new PpidClient({ baseUrl: BASE_URL, token: "unused" });
+      await expect(
+        brokenClient.validate(validDraft, new AbortController().signal),
+      ).rejects.toMatchObject({ code: "INVALID_INPUT", retryable: false });
+    });
+  });
+
+  describe("create", () => {
+    it("creates a request and returns ticket", async () => {
+      const idempotencyKey = crypto.randomUUID();
+      const result = await client.create(
+        { ...validDraft, idempotency_key: idempotencyKey },
+        new AbortController().signal,
+      );
+      expect(result.status).toBe("submitted");
+      expect(result.ticket_number).toMatch(/^PPID-/);
+    });
+
+    it("duplicate replay returns duplicate status", async () => {
+      const result = await client.create(
+        { ...validDraft, idempotency_key: "dup-key" },
+        new AbortController().signal,
+      );
+      expect(result.status).toBe("duplicate");
+      expect(result.ticket_number).toBe("PPID-DUP-001");
+    });
+
+    it("conflict with different hash returns error", async () => {
+      await expect(
+        client.create(
+          { ...validDraft, idempotency_key: "conflict-key" },
+          new AbortController().signal,
+        ),
+      ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", retryable: false });
+    });
+
+    it("conflict mismatch returns error", async () => {
+      await expect(
+        client.create(
+          { ...validDraft, idempotency_key: "conflict-mismatch-key" },
+          new AbortController().signal,
+        ),
+      ).rejects.toMatchObject({ code: "IDEMPOTENCY_CONFLICT", retryable: false });
+    });
+  });
+
+  describe("lookup", () => {
+    it("lookup by ticket returns status", async () => {
+      const result = await client.lookup(
+        { ticket_number: "PPID-001" },
+        new AbortController().signal,
+      );
+      expect(result).toHaveLength(1);
+      expect(result[0].ticket_number).toBe("PPID-001");
+      expect(result[0].rincian_informasi).toBeDefined();
+      expect(result[0].status).toBeDefined();
+    });
+
+    it("lookup by NIK returns status (NIK capped at 10)", async () => {
+      const result = await client.lookup(
+        { nik: "1234567890123456" },
+        new AbortController().signal,
+      );
+      expect(result).toHaveLength(1);
+      expect(result[0].ticket_number).toBeDefined();
+    });
+
+    it("unknown ticket returns not found", async () => {
+      await expect(
+        client.lookup({ ticket_number: "UNKNOWN-TICKET" }, new AbortController().signal),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", retryable: false });
+    });
+  });
+
+  describe("reconcile", () => {
+    it("reconciles a previously submitted idempotent request", async () => {
+      const result = await client.reconcile(
+        { idempotency_key: crypto.randomUUID() },
+        new AbortController().signal,
+      );
+      expect(result).toHaveLength(1);
+      expect(result[0].ticket_number).toBe("PPID-RECONCILE-001");
+    });
+
+    it("returns not found for missing idempotency key", async () => {
+      await expect(
+        client.reconcile({ idempotency_key: "missing-key" }, new AbortController().signal),
+      ).rejects.toMatchObject({ code: "NOT_FOUND", retryable: false });
+    });
+  });
+
+  describe("authentication", () => {
+    it("returns auth error with wrong token", async () => {
+      const badClient = new PpidClient({ baseUrl: BASE_URL, token: "wrong-token" });
+      await expect(
+        badClient.validate(validDraft, new AbortController().signal),
+      ).rejects.toMatchObject({ code: "AUTHENTICATION_FAILED", retryable: false });
+    });
+  });
+
+  describe("temporary failure", () => {
+    it("maps 503 to TEMPORARY_FAILURE on validate", async () => {
+      const badFetch = createMockPpidFetch("unused", async () => ({
+        status: 503,
+        body: { error: "unavailable" },
+      }));
+      vi.stubGlobal("fetch", badFetch);
+      const brokenClient = new PpidClient({ baseUrl: BASE_URL, token: "unused" });
+      await expect(
+        brokenClient.validate(validDraft, new AbortController().signal),
+      ).rejects.toMatchObject({ code: "TEMPORARY_FAILURE", retryable: true });
+    });
+  });
+
+  describe("ready", () => {
+    it("returns true when upstream is healthy", async () => {
+      const ready = await client.ready(new AbortController().signal);
+      expect(ready).toBe(true);
+    });
+
+    it("returns false when upstream is unhealthy", async () => {
+      const badFetch = async () => { throw new Error("connection refused"); };
+      vi.stubGlobal("fetch", badFetch);
+      const brokenClient = new PpidClient({ baseUrl: BASE_URL, token: TOKEN });
+      const ready = await brokenClient.ready(new AbortController().signal);
+      expect(ready).toBe(false);
+    });
+  });
+});

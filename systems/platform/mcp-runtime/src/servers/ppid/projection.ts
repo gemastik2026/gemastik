@@ -1,0 +1,28 @@
+import type { SafeStatus } from "./client.js";
+
+const FORBIDDEN_FIELDS = ["nik", "alamat", "email", "no_telpon", "file_url", "credential", "password", "token"];
+
+export function assertSafeOutput(obj: unknown, path = "$"): void {
+  if (obj === null || obj === undefined) return;
+  if (typeof obj === "object") {
+    const record = obj as Record<string, unknown>;
+    for (const key of Object.keys(record)) {
+      if (FORBIDDEN_FIELDS.includes(key)) {
+        throw new Error(`SAFETY: forbidden field '${key}' at ${path}`);
+      }
+      assertSafeOutput(record[key], `${path}.${key}`);
+    }
+  }
+}
+
+export function projectSafeStatus(raw: SafeStatus): SafeStatus {
+  return {
+    ticket_number: raw.ticket_number,
+    rincian_informasi: raw.rincian_informasi,
+    status: raw.status,
+    created_at: raw.created_at,
+    processed_at: raw.processed_at,
+    admin_response: raw.admin_response,
+    rejection_reason: raw.rejection_reason,
+  };
+}

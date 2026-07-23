@@ -1,0 +1,34 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+db.sqlite3
+
+# Node.js
+node_modules/
+.next/
+npm-debug.log
+yarn-error.log
+
+# Docker
+docker-compose.override.yml
+
+# Uploaded applicant documents (sensitive; never commit)
+backend/uploads/*
+!backend/uploads/.gitkeep
+
+# One-off legacy migration staging, reports, and backups
+legacy-migration-*/
+migration-output/
+migration-reports/
+*.migration-backup
+
+# Environment
+.env
+.env.dev
+.env*.local
+.env.prod
+
+# IDEs
+.vscode/
+.idea/

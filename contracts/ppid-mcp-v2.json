@@ -1,0 +1,216 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "version": "2",
+  "maxRequestBytes": 65536,
+  "maxResponseBytes": 65536,
+  "tools": [
+    {
+      "name": "ppid.validate_information_request",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/draft" },
+      "outputSchema": { "$ref": "#/$defs/validationEnvelope" }
+    },
+    {
+      "name": "ppid.create_information_request",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/createInput" },
+      "outputSchema": { "$ref": "#/$defs/createEnvelope" }
+    },
+    {
+      "name": "ppid.lookup_status",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/lookup" },
+      "outputSchema": { "$ref": "#/$defs/statusEnvelope" }
+    },
+    {
+      "name": "ppid.reconcile_information_request",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/reconcile" },
+      "outputSchema": { "$ref": "#/$defs/statusEnvelope" }
+    }
+  ],
+  "$defs": {
+    "draft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nama_lengkap", "nik", "alamat", "pekerjaan", "no_telpon", "email", "rincian_informasi", "tujuan_penggunaan", "cara_memperoleh", "cara_mendapatkan_salinan"],
+      "properties": {
+        "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+        "alamat": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "pekerjaan": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "no_telpon": { "type": "string", "pattern": "^[0-9]{8,15}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "rincian_informasi": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "tujuan_penggunaan": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
+        "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] }
+      }
+    },
+    "lookup": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_number"],
+          "properties": { "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["nik"],
+          "properties": { "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true } }
+        }
+      ]
+    },
+    "reconcile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idempotency_key"],
+      "properties": { "idempotency_key": { "type": "string", "format": "uuid" } }
+    },
+    "validation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["valid", "missing_fields"],
+      "properties": {
+        "valid": { "type": "boolean" },
+        "missing_fields": { "type": "array", "maxItems": 10, "items": { "type": "string" } }
+      }
+    },
+    "safeStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_number", "rincian_informasi", "status", "created_at", "processed_at", "admin_response", "rejection_reason"],
+      "properties": {
+        "ticket_number": { "type": "string" },
+        "rincian_informasi": { "type": "string" },
+        "status": { "type": "string" },
+        "created_at": { "type": "string", "format": "date-time" },
+        "processed_at": { "type": ["string", "null"], "format": "date-time" },
+        "admin_response": { "type": ["string", "null"] },
+        "rejection_reason": { "type": ["string", "null"] }
+      }
+    },
+    "statusList": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "$ref": "#/$defs/safeStatus" }
+    },
+    "createInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nama_lengkap", "nik", "alamat", "pekerjaan", "no_telpon", "email", "rincian_informasi", "tujuan_penggunaan", "cara_memperoleh", "cara_mendapatkan_salinan", "idempotency_key"],
+      "properties": {
+        "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+        "alamat": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "pekerjaan": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "no_telpon": { "type": "string", "pattern": "^[0-9]{8,15}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "rincian_informasi": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "tujuan_penggunaan": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
+        "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] },
+        "idempotency_key": { "type": "string", "format": "uuid" }
+      }
+    },
+    "createResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status", "ticket_number"],
+      "properties": {
+        "status": { "enum": ["submitted", "duplicate", "unknown"] },
+        "ticket_number": { "type": "string" }
+      }
+    },
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "message", "retryable"],
+      "properties": {
+        "code": {
+          "enum": [
+            "INVALID_INPUT",
+            "AUTHENTICATION_FAILED",
+            "RATE_LIMITED",
+            "IDEMPOTENCY_CONFLICT",
+            "NOT_FOUND",
+            "TEMPORARY_FAILURE",
+            "MUTATION_RESULT_UNKNOWN",
+            "RECONCILIATION_INCONSISTENT",
+            "UPSTREAM_CONTRACT_INVALID"
+          ]
+        },
+        "message": { "type": "string", "maxLength": 500 },
+        "retryable": { "type": "boolean" }
+      }
+    },
+    "validationEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/validation" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "createEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/createResult" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "statusEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/statusList" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    }
+  }
+}

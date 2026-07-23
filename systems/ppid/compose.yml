@@ -1,0 +1,56 @@
+name: ppid
+
+services:
+  ppid-api:
+    build:
+      context: ../..
+      dockerfile: systems/ppid/api/Dockerfile
+      target: production
+    restart: unless-stopped
+    environment:
+      POSTGRES_HOST: ${POSTGRES_HOST:?Set Supabase database or session-pooler host}
+      POSTGRES_PORT: ${POSTGRES_PORT:-5432}
+      POSTGRES_DB: ${POSTGRES_DB:-postgres}
+      POSTGRES_USER: ${POSTGRES_USER:?Set Supabase database user}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set Supabase database password}
+      DATABASE_SSLMODE: ${DATABASE_SSLMODE:-require}
+      DATABASE_POOL_SIZE: ${DATABASE_POOL_SIZE:-5}
+      DATABASE_MAX_OVERFLOW: ${DATABASE_MAX_OVERFLOW:-5}
+      DATABASE_POOL_TIMEOUT_SECONDS: ${DATABASE_POOL_TIMEOUT_SECONDS:-30}
+      DATABASE_POOL_RECYCLE_SECONDS: ${DATABASE_POOL_RECYCLE_SECONDS:-1800}
+      DATABASE_CONNECT_TIMEOUT_SECONDS: ${DATABASE_CONNECT_TIMEOUT_SECONDS:-10}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY (minimum 32 characters)}
+      ENVIRONMENT: production
+      ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-30}
+      CORS_ORIGINS: ${CORS_ORIGINS:?Set CORS_ORIGINS}
+      COOKIE_SECURE: "true"
+      COOKIE_SAMESITE: strict
+      COOKIE_DOMAIN: ${COOKIE_DOMAIN:-}
+      FIRST_ADMIN_USERNAME: ${FIRST_ADMIN_USERNAME:-}
+      FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-}
+      UPLOAD_DIR: /app/uploads
+      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN:-}
+      PPID_INTEGRATION_RATE_PER_MINUTE: ${PPID_INTEGRATION_RATE_PER_MINUTE:-60}
+    volumes:
+      - ppid_uploads:/app/uploads
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    stop_grace_period: 30s
+
+  ppid-web:
+    build:
+      context: ../..
+      dockerfile: systems/ppid/web/Dockerfile
+      target: production
+    restart: unless-stopped
+    ports:
+      - "${PPID_WEB_PORT:-8080}:8080"
+    depends_on:
+      ppid-api:
+        condition: service_healthy
+
+volumes:
+  ppid_uploads:

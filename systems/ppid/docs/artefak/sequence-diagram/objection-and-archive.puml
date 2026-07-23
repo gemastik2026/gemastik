@@ -1,0 +1,34 @@
+@startuml
+title Keberatan Informasi dan Arsip Transparansi
+actor Pemohon
+actor Masyarakat
+actor "Admin PPID" as Admin
+participant "React/Nginx" as UI
+participant FastAPI as API
+database "Supabase PostgreSQL" as DB
+collections "Private Upload Volume" as Files
+
+Pemohon -> UI : isi keberatan + pernyataan + pendukung opsional
+UI -> API : POST /api/public/keberatan (multipart)
+API -> API : validasi field, jenis UU KIP, dan file maksimal 10 MiB
+API -> DB : cocokkan nomor permohonan + nama + email
+alt Referensi cocok dan belum ada keberatan
+  API -> Files : simpan pendukung secara privat (opsional)
+  API -> DB : simpan keberatan pending
+  API --> Pemohon : nomor registrasi keberatan
+else Tidak cocok atau duplikat
+  API --> Pemohon : respons generik
+end
+
+Admin -> API : buka detail keberatan (cookie admin)
+API -> DB : baca data dan metadata pendukung
+Admin -> API : POST tanggapan tertulis
+API -> DB : status responded + waktu + admin pemroses
+API --> Admin : tanggapan tersimpan
+
+Masyarakat -> UI : cari + keputusan + tahun + halaman
+UI -> API : GET /api/public/data-permohonan
+API -> DB : baca approved/rejected sesuai filter
+API -> API : bentuk DTO arsip tanpa data pribadi/dokumen
+API --> Masyarakat : daftar berhalaman yang aman
+@enduml
