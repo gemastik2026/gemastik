@@ -1,0 +1,70 @@
+@startuml
+title Model Data Portal Layanan PPID
+class User {
+  +id: int
+  +username: varchar(100)
+  +hashed_password: varchar(255)
+  +created_at: timestamptz
+}
+class PermohonanInformasi {
+  +id: int
+  +ticket_number: varchar(50)
+  +nik: varchar(16)
+  +nama_lengkap: varchar
+  +alamat: text
+  +no_telpon: varchar
+  +email: varchar
+  +rincian_informasi: text
+  +tujuan_penggunaan: text
+  +status: pending|approved|rejected
+  +admin_response: text?
+  +rejection_reason: text?
+  +processed_at: timestamptz?
+  +created_at: timestamptz
+  +updated_at: timestamptz
+}
+class BerkasDokumen {
+  +id: int
+  +jenis_berkas: ktp|tor|result
+  +nama_file_asli: varchar(255)
+  +storage_path: varchar(1024)
+  +tipe_mime: varchar(255)
+  +ukuran_file: bigint
+  +uploaded_at: timestamptz
+}
+
+class KeberatanInformasi {
+  +id: int
+  +ticket_number: varchar(50)
+  +permohonan_id: int
+  +nomor_permohonan: varchar(50)
+  +nama_lengkap: varchar
+  +alamat: text
+  +no_telpon: varchar
+  +email: varchar
+  +jenis_keberatan: 7 pilihan UU KIP
+  +alasan_keberatan: text
+  +kasus_posisi: text
+  +pernyataan_disetujui: true
+  +status: pending|responded
+  +admin_response: text?
+  +processed_at: timestamptz?
+  +created_at: timestamptz
+  +updated_at: timestamptz
+}
+
+class BerkasKeberatan {
+  +id: int
+  +nama_file_asli: varchar(255)
+  +storage_path: varchar(1024)
+  +tipe_mime: varchar(255)
+  +ukuran_file: bigint
+  +uploaded_at: timestamptz
+}
+
+User "0..1" <-- "0..*" PermohonanInformasi : diproses oleh
+PermohonanInformasi "1" *-- "0..3" BerkasDokumen
+PermohonanInformasi "1" <-- "0..1" KeberatanInformasi : dikeberatkan
+User "0..1" <-- "0..*" KeberatanInformasi : ditanggapi oleh
+KeberatanInformasi "1" *-- "0..1" BerkasKeberatan
+@enduml

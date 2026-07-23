@@ -1,0 +1,29 @@
+services:
+  ppid-api:
+    build:
+      target: development
+    environment:
+      ENVIRONMENT: development
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8000}
+      COOKIE_SECURE: "false"
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./api:/app
+      - ppid_uploads_dev:/app/uploads
+
+  ppid-web:
+    build:
+      target: development
+    ports: !override
+      - "5173:5173"
+    environment:
+      VITE_API_PROXY_TARGET: http://ppid-api:8000
+    volumes:
+      - ./web:/app/systems/ppid/web
+      - ppid_web_node_modules:/app/systems/ppid/web/node_modules
+
+volumes:
+  ppid_uploads_dev:
+  ppid_web_node_modules:

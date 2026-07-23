@@ -1,0 +1,14 @@
+alembic==1.17.1
+bcrypt==4.0.1
+email-validator==2.3.0
+fastapi==0.121.0
+passlib==1.7.4
+psycopg[binary]==3.2.12
+pydantic-settings==2.12.0
+python-dotenv==1.2.1
+python-jose[cryptography]==3.5.0
+python-multipart==0.0.20
+SQLAlchemy==2.0.44
+sqlmodel==0.0.27
+tzdata==2026.3
+uvicorn[standard]==0.38.0

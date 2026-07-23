@@ -1,0 +1,30 @@
+@startuml
+left to right direction
+actor Masyarakat
+actor "Admin PPID" as Admin
+rectangle "Portal PPID" {
+  usecase "Mengajukan Permohonan Informasi" as UC1
+  usecase "Mengecek Status dan Hasil" as UC2
+  usecase "Mengajukan Keberatan Informasi" as UC3
+  usecase "Melihat Data Permohonan Selesai" as UC4
+  usecase "Mencari dan Memfilter Arsip" as UC5
+  usecase "Login / Logout" as UC6
+  usecase "Melihat Dashboard" as UC7
+  usecase "Memproses Permohonan" as UC8
+  usecase "Mengunduh KTP / ToR" as UC9
+  usecase "Menanggapi Keberatan" as UC10
+  usecase "Mengunduh Berkas Pendukung" as UC11
+}
+Masyarakat --> UC1
+Masyarakat --> UC2
+Masyarakat --> UC3
+Masyarakat --> UC4
+Masyarakat --> UC5
+UC4 .> UC5 : <<include>>
+Admin --> UC6
+Admin --> UC7
+Admin --> UC8
+Admin --> UC9
+Admin --> UC10
+Admin --> UC11
+@enduml

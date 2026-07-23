@@ -1,0 +1,5 @@
+name: gemastik
+
+include:
+  - path: systems/platform/compose.yml
+  - path: systems/ppid/compose.yml
