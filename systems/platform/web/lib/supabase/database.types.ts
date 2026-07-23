@@ -1516,6 +1516,345 @@ export type Database = {
           },
         ]
       }
+      skill_package_cleanup_jobs: {
+        Row: {
+          actor_id: string
+          attempt_count: number
+          available_at: string
+          completed_at: string | null
+          created_at: string
+          id: string
+          institution_id: string
+          last_error: string | null
+          object_keys: Json
+          reason: string
+        }
+        Insert: {
+          actor_id: string
+          attempt_count?: number
+          available_at?: string
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          institution_id: string
+          last_error?: string | null
+          object_keys?: Json
+          reason: string
+        }
+        Update: {
+          actor_id?: string
+          attempt_count?: number
+          available_at?: string
+          completed_at?: string | null
+          created_at?: string
+          id?: string
+          institution_id?: string
+          last_error?: string | null
+          object_keys?: Json
+          reason?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_package_cleanup_jobs_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_package_cleanup_jobs_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      skill_package_files: {
+        Row: {
+          byte_size: number
+          checksum: string
+          created_at: string
+          id: string
+          institution_id: string
+          is_text: boolean
+          mime_type: string
+          path: string
+          revision_id: string
+          storage_key: string
+        }
+        Insert: {
+          byte_size: number
+          checksum: string
+          created_at?: string
+          id?: string
+          institution_id: string
+          is_text?: boolean
+          mime_type: string
+          path: string
+          revision_id: string
+          storage_key: string
+        }
+        Update: {
+          byte_size?: number
+          checksum?: string
+          created_at?: string
+          id?: string
+          institution_id?: string
+          is_text?: boolean
+          mime_type?: string
+          path?: string
+          revision_id?: string
+          storage_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_package_files_revision_id_institution_id_fkey"
+            columns: ["revision_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "skill_package_revisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      skill_package_revisions: {
+        Row: {
+          created_at: string
+          created_by: string
+          entrypoint: string
+          id: string
+          institution_id: string
+          model_name: string | null
+          package_id: string
+          root_checksum: string
+          source: string
+          spec_flavor: string | null
+          validation_status: string
+          warnings: Json
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          entrypoint: string
+          id?: string
+          institution_id: string
+          model_name?: string | null
+          package_id: string
+          root_checksum: string
+          source: string
+          spec_flavor?: string | null
+          validation_status?: string
+          warnings?: Json
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          entrypoint?: string
+          id?: string
+          institution_id?: string
+          model_name?: string | null
+          package_id?: string
+          root_checksum?: string
+          source?: string
+          spec_flavor?: string | null
+          validation_status?: string
+          warnings?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_package_revisions_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_package_revisions_package_id_institution_id_fkey"
+            columns: ["package_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "skill_packages"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      skill_package_upload_files: {
+        Row: {
+          byte_size: number
+          checksum: string
+          created_at: string
+          id: string
+          is_text: boolean
+          mime_type: string
+          path: string
+          storage_key: string
+          upload_id: string
+        }
+        Insert: {
+          byte_size: number
+          checksum: string
+          created_at?: string
+          id?: string
+          is_text?: boolean
+          mime_type: string
+          path: string
+          storage_key: string
+          upload_id: string
+        }
+        Update: {
+          byte_size?: number
+          checksum?: string
+          created_at?: string
+          id?: string
+          is_text?: boolean
+          mime_type?: string
+          path?: string
+          storage_key?: string
+          upload_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_package_upload_files_upload_id_fkey"
+            columns: ["upload_id"]
+            isOneToOne: false
+            referencedRelation: "skill_package_uploads"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      skill_package_uploads: {
+        Row: {
+          actor_id: string
+          agent_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          institution_id: string
+          revision_id: string | null
+          skill_id: string | null
+        }
+        Insert: {
+          actor_id: string
+          agent_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          institution_id: string
+          revision_id?: string | null
+          skill_id?: string | null
+        }
+        Update: {
+          actor_id?: string
+          agent_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          institution_id?: string
+          revision_id?: string | null
+          skill_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_package_uploads_actor_id_fkey"
+            columns: ["actor_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_package_uploads_agent_id_institution_id_fkey"
+            columns: ["agent_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "skill_package_uploads_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      skill_packages: {
+        Row: {
+          active_revision_id: string | null
+          agent_id: string
+          created_at: string
+          created_by: string
+          id: string
+          institution_id: string
+          skill_id: string
+          updated_at: string
+          updated_by: string
+        }
+        Insert: {
+          active_revision_id?: string | null
+          agent_id: string
+          created_at?: string
+          created_by: string
+          id?: string
+          institution_id: string
+          skill_id: string
+          updated_at?: string
+          updated_by: string
+        }
+        Update: {
+          active_revision_id?: string | null
+          agent_id?: string
+          created_at?: string
+          created_by?: string
+          id?: string
+          institution_id?: string
+          skill_id?: string
+          updated_at?: string
+          updated_by?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_packages_active_revision_fk"
+            columns: ["active_revision_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "skill_package_revisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "skill_packages_agent_id_institution_id_fkey"
+            columns: ["agent_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "skill_packages_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_packages_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_packages_skill_id_institution_id_fkey"
+            columns: ["skill_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "skills"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "skill_packages_updated_by_fkey"
+            columns: ["updated_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       skills: {
         Row: {
           agent_id: string
@@ -1526,6 +1865,9 @@ export type Database = {
           instructions: string
           is_active: boolean
           name: string
+          package_id: string | null
+          package_revision_id: string | null
+          package_root_checksum: string | null
           sort_order: number
           updated_at: string
         }
@@ -1538,6 +1880,9 @@ export type Database = {
           instructions?: string
           is_active?: boolean
           name: string
+          package_id?: string | null
+          package_revision_id?: string | null
+          package_root_checksum?: string | null
           sort_order?: number
           updated_at?: string
         }
@@ -1550,6 +1895,9 @@ export type Database = {
           instructions?: string
           is_active?: boolean
           name?: string
+          package_id?: string | null
+          package_revision_id?: string | null
+          package_root_checksum?: string | null
           sort_order?: number
           updated_at?: string
         }
@@ -1804,6 +2152,73 @@ export type Database = {
           target_version_id: string
         }
         Returns: string
+      }
+      claim_skill_package_cleanup_jobs: {
+        Args: {
+          max_count?: number
+        }
+        Returns: {
+          actor_id: string
+          attempt_count: number
+          available_at: string
+          completed_at: string | null
+          created_at: string
+          id: string
+          institution_id: string
+          last_error: string | null
+          object_keys: Json
+          reason: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "skill_package_cleanup_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      cleanup_expired_skill_package_uploads: {
+        Args: Record<string, never>
+        Returns: number
+      }
+      commit_skill_package_revision: {
+        Args: {
+          actor_id: string
+          expected_lock_version: number
+          skill_description?: string
+          skill_name: string
+          target_agent_id: string
+          target_institution_id: string
+          upload_id: string
+        }
+        Returns: {
+          lock_version: number
+          package_id: string
+          revision_id: string
+          skill_id: string
+        }[]
+      }
+      duplicate_skill_with_package: {
+        Args: {
+          actor_id: string
+          expected_lock_version: number
+          new_skill_name: string
+          source_skill_id: string
+          target_agent_id: string
+          target_institution_id: string
+        }
+        Returns: {
+          lock_version: number
+          package_id: string
+          revision_id: string
+          skill_id: string
+        }[]
+      }
+      replace_skill_package_upload_files: {
+        Args: {
+          files: Json
+          target_upload_id: string
+        }
+        Returns: undefined
       }
       save_agent_draft: {
         Args: {

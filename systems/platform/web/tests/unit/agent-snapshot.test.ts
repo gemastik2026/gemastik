@@ -21,9 +21,9 @@ describe("buildAgentSnapshot", () => {
     expect(validDraft.skills).toHaveLength(1);
   });
 
-  it("produces schema version 3 snapshot", () => {
+  it("produces schema version 4 snapshot", () => {
     const snapshot = buildAgentSnapshot(validDraft);
-    expect(snapshot.schemaVersion).toBe(3);
+    expect(snapshot.schemaVersion).toBe(4);
   });
 
   it("snapshot includes v2 runtime config with safe defaults", () => {

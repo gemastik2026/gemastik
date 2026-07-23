@@ -1,3 +1,5 @@
+export const GENERATION_MODEL = "qwen3:14b" as const;
+export const EMBEDDING_MODEL = "nomic-embed-text" as const;
 export const EMBEDDING_DIMENSIONS = 768 as const;
 
 export type GenerateRequest = {
@@ -5,6 +7,14 @@ export type GenerateRequest = {
   system?: string;
   format?: object;
   signal?: AbortSignal;
+};
+
+export type GenerateResult = {
+  text: string;
+  thinking?: string;
+  totalDurationNs: number;
+  promptTokens: number;
+  completionTokens: number;
 };
 
 export type AiHealth =
