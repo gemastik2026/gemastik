@@ -81,7 +81,8 @@ describe("fixture Storage cleanup", () => {
     const list = vi.fn()
       .mockResolvedValueOnce({ data: [{ name: "source", id: null }], error: null })
       .mockResolvedValueOnce({ data: [{ name: "document.pdf", id: "object-id" }], error: null })
-      .mockResolvedValueOnce({ data: [], error: null });
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValue({ data: [], error: null });
     const remove = vi.fn().mockResolvedValue({ data: [{ name: `${institutionId}/source/document.pdf` }], error: null });
     const client = storage(list, remove);
     await removeFixtureStorageObjects(client, [institutionId]);
@@ -94,7 +95,8 @@ describe("fixture Storage cleanup", () => {
     const list = vi.fn()
       .mockResolvedValueOnce({ data: firstPage, error: null })
       .mockResolvedValueOnce({ data: [{ name: "file-100.txt", id: "object-100" }], error: null })
-      .mockResolvedValueOnce({ data: [], error: null });
+      .mockResolvedValueOnce({ data: [], error: null })
+      .mockResolvedValue({ data: [], error: null });
     const remove = vi.fn().mockResolvedValue({ data: [], error: null });
     await removeFixtureStorageObjects(storage(list, remove), [institutionId]);
     expect(list).toHaveBeenNthCalledWith(2, institutionId, { limit: 100, offset: 100, sortBy: { column: "name", order: "asc" } });

@@ -35,10 +35,18 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: "npm run dev -- --hostname 127.0.0.1",
-    url: "http://localhost:3000",
-    reuseExistingServer: true,
-    timeout: 120_000,
-  },
+  webServer: [
+    {
+      command: "npm run dev -- --hostname 127.0.0.1",
+      url: "http://localhost:3000",
+      reuseExistingServer: true,
+      timeout: 120_000,
+    },
+    {
+      command: "tsx tests/e2e/helpers/skill-generator-server.ts",
+      port: 11435,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+  ],
 });

@@ -92,10 +92,11 @@ function productionPort(): PublicationPort {
         supabase.from("mcp_connections").select("id,status,discovery_revision").eq("institution_id", targetInstitutionId),
         supabase.from("agent_test_scenarios").select("id,name,input,is_required,assertions,last_run_id,sort_order").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId).order("sort_order").order("id"),
         supabase.from("sandbox_runs").select("id,scenario_id,status,target,created_at").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId),
+        supabase.from("skill_packages").select("skill_id,active_revision_id").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId),
       ]);
       const error = results.find((result) => result.error)?.error;
       if (error) throw error;
-      const [agentResult, skillsResult, fieldsResult, scopesResult, mappingsResult, sourcesResult, toolsResult, connectionsResult, scenariosResult, runsResult] = results;
+      const [agentResult, skillsResult, fieldsResult, scopesResult, mappingsResult, sourcesResult, toolsResult, connectionsResult, scenariosResult, runsResult, packagesResult] = results;
       const agent = agentResult.data;
       if (!agent || Array.isArray(agent)) throw new Error("Agent tidak ditemukan pada instansi ini.");
       const skills = skillsResult.data ?? [];
@@ -109,6 +110,7 @@ function productionPort(): PublicationPort {
       for (const scope of scopes) if (scope.skill_id) scopesBySkill.set(scope.skill_id, [...(scopesBySkill.get(scope.skill_id) ?? []), scope]);
       const mappingsBySkill = new Map<string, typeof mappings>();
       for (const mapping of mappings) mappingsBySkill.set(mapping.skill_id, [...(mappingsBySkill.get(mapping.skill_id) ?? []), mapping]);
+      const packageBySkill = new Map((packagesResult.data ?? []).map((row) => [row.skill_id, row.active_revision_id]));
       const draft: AgentDraft = {
         id: agent.id,
         institutionId: agent.institution_id,
@@ -140,6 +142,7 @@ function productionPort(): PublicationPort {
             mutation: mapping.is_mutation,
             requiresConfirmation: mapping.requires_confirmation,
           })),
+          packageRevisionId: packageBySkill.get(skill.id) ?? null,
         })),
         agentKnowledge: scopes.filter((scope) => scope.skill_id === null).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),
         scenarios: (scenariosResult.data ?? []).map((scenario) => ({

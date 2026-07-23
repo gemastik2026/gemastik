@@ -78,6 +78,7 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         ],
         outputSchema: {},
         humanHandoff: { enabled: true, reason: "Laporan tidak ditemukan" },
+        packageRevisionId: null,
       },
       {
         id: skillPermohonanId,
@@ -190,6 +191,7 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         ],
         outputSchema: {},
         humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
+        packageRevisionId: null,
       },
     ],
     agentKnowledge: [],

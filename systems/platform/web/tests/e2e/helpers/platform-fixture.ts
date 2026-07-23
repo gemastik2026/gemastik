@@ -57,8 +57,25 @@ type FixtureStorage = { from(bucket: string): {
   remove(paths: string[]): StorageResult<unknown[]>;
 } };
 
-export async function removeFixtureStorageObjects(storage: FixtureStorage, institutionIds: string[]) {
-  const bucket = storage.from("knowledge-files");
+export async function createSkillArchive(files: Array<{ path: string; text: string }>) {
+  const { default: yazl } = await import("yazl");
+  const archive = new yazl.ZipFile();
+  for (const file of files) {
+    archive.addBuffer(Buffer.from(file.text, "utf8"), file.path, {
+      mtime: new Date("1980-01-01T00:00:00.000Z"),
+      mode: 0o100644,
+      compress: true,
+    });
+  }
+  archive.end({ forceZip64Format: false, comment: "" });
+  const chunks: Buffer[] = [];
+  archive.outputStream.on("data", (chunk: Buffer) => chunks.push(chunk));
+  await new Promise<void>((resolve) => archive.outputStream.on("end", resolve));
+  return Buffer.concat(chunks);
+}
+
+async function removeBucketObjects(storage: FixtureStorage, bucketName: string, institutionIds: string[]) {
+  const bucket = storage.from(bucketName);
   async function filesBelow(prefix: string): Promise<string[]> {
     const files: string[] = [];
     for (let offset = 0; ; offset += 100) {
@@ -82,6 +99,11 @@ export async function removeFixtureStorageObjects(storage: FixtureStorage, insti
     }
     if ((await filesBelow(id)).length) throw new Error("Storage cleanup verification failed.");
   }
+}
+
+export async function removeFixtureStorageObjects(storage: FixtureStorage, institutionIds: string[]) {
+  await removeBucketObjects(storage, "knowledge-files", institutionIds);
+  await removeBucketObjects(storage, "skill-packages", institutionIds);
 }
 
 export function platformE2EEnabled() {

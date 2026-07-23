@@ -9,6 +9,8 @@ import { saveAgentDraft, getAgentEditorData } from "@/lib/agents/service";
 import type { AgentDraft } from "@/lib/agents/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { createSupabaseSkillRepository } from "@/lib/skills/repository";
+import { createSkillRevisionService } from "@/lib/skills/service";
 
 export async function saveAgentAction(
   institutionSlug: string,
@@ -45,6 +47,40 @@ export async function loadLatestAgentAction(institutionSlug: string, agentId: st
   const data = await getAgentEditorData(membership.institutionId, z.string().uuid().parse(agentId));
   if (!data.draft) throw new Error("Agent tidak ditemukan di instansi ini.");
   return data.draft;
+}
+
+export async function duplicateSkillWithPackageAction(
+  institutionSlug: string,
+  agentId: string,
+  sourceSkillId: string,
+  duplicateName: string,
+  expectedLockVersion: number,
+): Promise<ManagementActionResult<AgentDraft>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const service = createSkillRevisionService(repository);
+
+  try {
+    const result = await service.duplicate({
+      actorId: actor.id,
+      institutionId: membership.institutionId,
+      agentId,
+      sourceSkillId,
+      expectedLockVersion,
+      duplicateName,
+    });
+
+    const fresh = await getAgentEditorData(membership.institutionId, agentId);
+    if (!fresh.draft) throw new Error("Draft agent tidak ditemukan setelah duplikasi.");
+
+    revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
+    return managementSuccess("Skill berhasil diduplikasi.", fresh.draft);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "EDIT_CONFLICT") {
+      return managementFailure("conflict", "Gagal menduplikasi karena perubahan bersamaan.");
+    }
+    return managementFailure("unavailable", "Skill tidak dapat diduplikasi.");
+  }
 }
 
 export async function createAgentAction(institutionSlug: string) {

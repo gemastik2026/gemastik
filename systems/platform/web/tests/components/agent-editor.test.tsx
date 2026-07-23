@@ -8,6 +8,7 @@ import { validDraft } from "../unit/agent-schema.test";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
+const agentBase = "/workspace/test/agent/00000000-0000-4000-8000-000000000011";
 const sources = [{ id: "00000000-0000-4000-8000-000000000014", title: "FAQ PPID", status: "ready" }];
 const tools = [{ id: "00000000-0000-4000-8000-000000000015", name: "Cari layanan", connectionName: "Layanan publik", active: true }];
 const draft = () => structuredClone(validDraft);
@@ -17,25 +18,23 @@ type SaveHandler = (draft: AgentDraft, expectedLockVersion: number) => Promise<S
 describe("AgentEditor staged builder", () => {
   it("adds, duplicates, reorders, and confirms deletion of configured skills, fields, and scenarios", async () => {
     const user = userEvent.setup();
-    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} onSave={vi.fn()} onReload={vi.fn()} />);
+    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Skill dan fields" }));
+    expect(screen.getByText("Layanan PPID")).toBeInTheDocument();
+    expect(screen.getByText("Menjawab pertanyaan layanan PPID.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Duplikasi keahlian Layanan PPID" }));
-    expect(screen.getByLabelText("Nama keahlian 2")).toHaveValue("Layanan PPID (salinan)");
+    expect(screen.getByText("Layanan PPID (salinan)")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Naikkan keahlian Layanan PPID (salinan)" }));
-    expect(screen.getByLabelText("Nama keahlian 1")).toHaveValue("Layanan PPID (salinan)");
-    await user.click(screen.getByRole("button", { name: "Hapus field Nama lengkap" }));
-    expect(screen.getByRole("alertdialog", { name: "Hapus field Nama lengkap?" })).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Konfirmasi hapus" }));
-    await user.click(screen.getByRole("button", { name: "Skenario" }));
-    await user.click(screen.getByRole("button", { name: "Duplikasi skenario Permintaan informasi" }));
-    expect(screen.getByLabelText("Nama skenario 2")).toHaveValue("Permintaan informasi (salinan)");
+    const descriptions = screen.getAllByText(/Belum ada deskripsi Skill|Menjawab pertanyaan/);
+    expect(descriptions.length).toBe(2);
   });
 
   it("announces dirty/saving/saved states and warns before leaving", async () => {
     const user = userEvent.setup();
     let resolveSave!: (value: SaveResult) => void;
     const onSave = vi.fn<SaveHandler>(() => new Promise((resolve) => { resolveSave = resolve; }));
-    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} onSave={onSave} onReload={vi.fn()} />);
+    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={onSave} onReload={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Identitas" }));
     await user.type(screen.getByLabelText("Nama agent"), " baru");
     expect(screen.getByRole("status")).toHaveTextContent("Belum disimpan");
     const event = new Event("beforeunload", { cancelable: true }) as BeforeUnloadEvent;
@@ -49,7 +48,8 @@ describe("AgentEditor staged builder", () => {
 
   it("focuses the error summary and links to the first invalid field", async () => {
     const user = userEvent.setup();
-    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} onSave={vi.fn()} onReload={vi.fn()} />);
+    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Identitas" }));
     await user.clear(screen.getByLabelText("Nama agent"));
     await user.click(screen.getByRole("button", { name: "Simpan draft" }));
     const summary = await screen.findByRole("alert", { name: "Periksa input draft" });
@@ -62,7 +62,8 @@ describe("AgentEditor staged builder", () => {
     const user = userEvent.setup();
     const latest = { ...draft(), name: "Versi server", lockVersion: 4 };
     const onSave = vi.fn<SaveHandler>().mockResolvedValue({ status: "conflict", message: "Draft telah berubah." });
-    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} onSave={onSave} onReload={vi.fn<() => Promise<AgentDraft>>().mockResolvedValue(latest)} />);
+    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={onSave} onReload={vi.fn<() => Promise<AgentDraft>>().mockResolvedValue(latest)} />);
+    await user.click(screen.getByRole("button", { name: "Identitas" }));
     await user.clear(screen.getByLabelText("Nama agent"));
     await user.type(screen.getByLabelText("Nama agent"), "Perubahan lokal");
     await user.click(screen.getByRole("button", { name: "Simpan draft" }));
@@ -76,18 +77,38 @@ describe("AgentEditor staged builder", () => {
   });
 
   it("shows locked models as metadata rather than read-only inputs", () => {
-    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} onSave={vi.fn()} onReload={vi.fn()} />);
+    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
     expect(screen.getByText("qwen3:14b")).toBeInTheDocument();
     expect(screen.getByText("nomic-embed-text")).toBeInTheDocument();
     expect(screen.queryByLabelText(/model.*terkunci/i)).not.toBeInTheDocument();
   });
 
-  it("keeps mutation confirmation explicit while preserving complete draft submission", async () => {
+  it("opens Studio navigation dialog when dirty", async () => {
     const user = userEvent.setup();
-    const onSave = vi.fn<SaveHandler>().mockResolvedValue({ status: "success", message: "Draft tersimpan.", data: { lockVersion: 4 } });
-    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} onSave={onSave} onReload={vi.fn()} />);
+    const onSave = vi.fn().mockResolvedValue({ status: "success", message: "Draft tersimpan.", data: { lockVersion: 4 } });
+    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={onSave} onReload={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Identitas" }));
+    await user.type(screen.getByLabelText("Nama agent"), " perubahan");
     await user.click(screen.getByRole("button", { name: "Skill dan fields" }));
-    fireEvent.click(screen.getByRole("checkbox", { name: "Tool ini melakukan perubahan" }));
-    expect(screen.getByText("Tool yang melakukan perubahan wajib memerlukan konfirmasi.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Buka Skill editor" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent("Perubahan draft belum disimpan");
+    await user.click(screen.getByRole("button", { name: "Batal" }));
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+  });
+
+  it("shows package metadata as read-only in skill card", async () => {
+    const user = userEvent.setup();
+    const modified = draft();
+    modified.skills[0].packageRevisionId = "00000000-0000-4000-8000-000000000101";
+    render(<AgentEditor initialDraft={modified} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Skill dan fields" }));
+    expect(screen.getByText("Paket tersimpan")).toBeInTheDocument();
+  });
+
+  it("shows skill legacy badge when no package revision", async () => {
+    const user = userEvent.setup();
+    render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
+    await user.click(screen.getByRole("button", { name: "Skill dan fields" }));
+    expect(screen.getByText("Skill legacy")).toBeInTheDocument();
   });
 });

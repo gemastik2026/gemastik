@@ -327,3 +327,35 @@ describe("supabase config", () => {
     }
   });
 });
+
+describe("Agent Skill Studio source contract", () => {
+  it("provides the Skill Studio pages", () => {
+    const root = process.cwd();
+    for (const file of [
+      "app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/new/page.tsx",
+      "app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/[skillId]/page.tsx",
+      "components/skill-studio/skill-studio.tsx",
+      "lib/skills/generator.ts",
+      "lib/skills/exporter.ts",
+      "lib/skills/archive.ts",
+      "lib/skills/proposal.ts",
+      "lib/skills/validator.ts",
+      "lib/skills/skill-md.ts",
+      "lib/skills/cleanup.ts",
+    ]) {
+      expect(fs.existsSync(path.join(root, file)), file).toBe(true);
+    }
+  });
+
+  it("provides the E2E mock skill generator server", () => {
+    expect(fs.existsSync(
+      path.join(process.cwd(), "tests/e2e/helpers/skill-generator-server.ts"),
+    )).toBe(true);
+  });
+
+  it("has a cleanup:skills npm script", () => {
+    const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
+    expect(pkg.scripts).toHaveProperty("cleanup:skills");
+    expect(pkg.scripts["cleanup:skills"]).toContain("cleanup-skill-packages");
+  });
+});

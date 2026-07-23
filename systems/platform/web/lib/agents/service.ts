@@ -28,7 +28,8 @@ export function createInitialAgentDraft(identity: AgentIdentity): AgentDraft {
     ...identity,
     skills: [{
       id: randomUUID(),
-      name: "Keahlian utama",
+      name: "Skill utama",
+      packageRevisionId: null,
       description: "",
       instructions: "",
       active: true,
@@ -139,11 +140,14 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
   const scenariosPromise = agentId
     ? supabase.from("agent_test_scenarios").select("id,name,input,is_required,assertions").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
     : Promise.resolve({ data: [], error: null });
+  const packagesPromise = agentId
+    ? supabase.from("skill_packages").select("skill_id,active_revision_id").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
+    : Promise.resolve({ data: [], error: null });
 
-  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult, scopesResult, mappingsResult, scenariosResult] = await Promise.all([
-    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise, scopesPromise, mappingsPromise, scenariosPromise,
+  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult, scopesResult, mappingsResult, scenariosResult, packagesResult] = await Promise.all([
+    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise, scopesPromise, mappingsPromise, scenariosPromise, packagesPromise,
   ]);
-  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error || scopesResult.error || mappingsResult.error || scenariosResult.error) {
+  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error || scopesResult.error || mappingsResult.error || scenariosResult.error || packagesResult.error) {
     throw new Error("Data editor agent tidak dapat dimuat.");
   }
   if (!agentId) {
@@ -166,6 +170,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
   });
   const toolsBySkill = new Map<string, typeof mappingsResult.data>();
   mappingsResult.data.forEach((mapping) => toolsBySkill.set(mapping.skill_id, [...(toolsBySkill.get(mapping.skill_id) ?? []), mapping]));
+  const packageBySkill = new Map((packagesResult.data ?? []).map((row) => [row.skill_id, row.active_revision_id]));
 
   const identity: AgentIdentity = {
     id: agentResult.data.id,
@@ -186,6 +191,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       fields: (fieldsBySkill.get(skill.id) ?? []).map((field) => ({ id: field.id, fieldKey: field.field_key, label: field.label, fieldType: field.field_type, required: field.is_required, sortOrder: field.sort_order, validation: field.validation })),
       knowledge: (scopesBySkill.get(skill.id) ?? []).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),
       tools: (toolsBySkill.get(skill.id) ?? []).map((mapping) => ({ toolId: mapping.tool_id, required: mapping.is_required, mutation: mapping.is_mutation, requiresConfirmation: mapping.requires_confirmation })),
+      packageRevisionId: packageBySkill.get(skill.id) ?? null,
     }));
   const draft = agentDraftSchema.parse(savedSkills.length ? {
     ...identity,
