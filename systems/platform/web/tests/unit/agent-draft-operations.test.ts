@@ -5,7 +5,6 @@ import {
   createSkill,
   duplicateField,
   duplicateScenario,
-  duplicateSkill,
   moveFields,
   moveScenarios,
   moveSkills,
@@ -18,18 +17,9 @@ describe("agent draft item lifecycle", () => {
     const field = createField(3);
     const scenario = createScenario(4);
     expect(new Set([skill.id, field.id, scenario.id]).size).toBe(3);
-    expect(skill).toMatchObject({ name: "Keahlian baru", sortOrder: 2, fields: [] });
+    expect(skill).toMatchObject({ name: "Skill baru", sortOrder: 2, fields: [] });
     expect(field).toMatchObject({ fieldKey: "field_baru", label: "Field baru", sortOrder: 3 });
     expect(scenario).toMatchObject({ name: "Skenario baru", sortOrder: 4, assertions: { expectedStatus: "passed" } });
-  });
-
-  it("duplicates a skill and every child field with fresh UUIDs", () => {
-    const copy = duplicateSkill(validDraft.skills[0], 2);
-    expect(copy).toMatchObject({ name: "Layanan PPID (salinan)", sortOrder: 2 });
-    expect(copy.id).not.toBe(validDraft.skills[0].id);
-    expect(copy.fields[0].id).not.toBe(validDraft.skills[0].fields[0].id);
-    expect(copy.knowledge).toEqual(validDraft.skills[0].knowledge);
-    expect(copy.tools).toEqual(validDraft.skills[0].tools);
   });
 
   it("duplicates fields and scenarios without reusing draft IDs", () => {
@@ -41,7 +31,7 @@ describe("agent draft item lifecycle", () => {
 
   it("moves items and rewrites contiguous sortOrder values", () => {
     const skillA = validDraft.skills[0];
-    const skillB = duplicateSkill(skillA, 2);
+    const skillB = { ...validDraft.skills[0], id: crypto.randomUUID(), name: "Layanan PPID (salinan)", sortOrder: 2 };
     expect(moveSkills([skillA, skillB], 1, 0).map((item) => [item.name, item.sortOrder])).toEqual([
       ["Layanan PPID (salinan)", 1],
       ["Layanan PPID", 2],

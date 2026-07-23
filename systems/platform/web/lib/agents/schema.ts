@@ -47,6 +47,7 @@ export const skillDraftSchema = z.object({
   intentExamples: z.array(z.string().max(500)).max(50).optional(),
   outputSchema: z.record(z.string(), z.unknown()).optional(),
   humanHandoff: z.object({ enabled: z.boolean(), reason: z.string().max(500) }).optional(),
+  packageRevisionId: z.string().uuid().nullable().default(null),
 }).superRefine((skill, context) => {
   const fieldKeys = new Set<string>();
   skill.fields.forEach((field, index) => {

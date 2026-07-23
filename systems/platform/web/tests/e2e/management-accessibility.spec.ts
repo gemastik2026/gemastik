@@ -5,6 +5,7 @@ test.describe("management accessibility", () => {
   const routes = [
     "/platform",
     "/platform/health",
+    "/platform/skills",
   ];
 
   for (const route of routes) {

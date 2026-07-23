@@ -126,7 +126,7 @@ suite("hosted sandbox review migration regressions", () => {
       instructions: "Grounded",
       fallbackMessage: "Fallback",
       lockVersion: 1,
-      skills: [{ id: ids.newSkill, name: "New skill", description: "", instructions: "", active: true, sortOrder: 1, fields: [], knowledge: [], tools: [] }],
+      skills: [{ id: ids.newSkill, name: "New skill", description: "", instructions: "", active: true, sortOrder: 1, fields: [], knowledge: [], tools: [], packageRevisionId: null }],
       agentKnowledge: [],
       scenarios: [{
         id: ids.newScenario,

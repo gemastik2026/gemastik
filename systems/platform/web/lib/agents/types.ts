@@ -23,6 +23,7 @@ export type SkillDraft = {
   intentExamples?: string[];
   outputSchema?: Record<string, unknown>;
   humanHandoff?: { enabled: boolean; reason: string };
+  packageRevisionId?: string | null;
 };
 
 export type TestScenarioDraft = {
@@ -75,16 +76,17 @@ export type NormalizedAgentDraft = Omit<AgentDraft, "skills" | "runtime"> & {
 
 export type LegacyTestScenarioSnapshot = Omit<TestScenarioDraft, "sortOrder">;
 
-export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "scenarios"> & {
+export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "scenarios" | "skills"> & {
   schemaVersion: 1;
   model: "qwen3:14b";
   embeddingModel: "nomic-embed-text";
+  skills: Array<Omit<SkillDraft, "packageRevisionId">>;
   scenarios: LegacyTestScenarioSnapshot[];
 };
 
 export type AgentVersionSnapshotV2 = Omit<AgentVersionSnapshotV1, "schemaVersion" | "skills"> & {
   schemaVersion: 2;
-  skills: NormalizedSkillDraft[];
+  skills: Array<Omit<NormalizedSkillDraft, "packageRevisionId">>;
   runtime: {
     accessPolicies: OperationAccessPolicy[];
     resources: RuntimeResourceDeclaration[];
@@ -101,4 +103,9 @@ export type AgentVersionSnapshotV3 = Omit<AgentVersionSnapshotV2, "schemaVersion
   scenarios: TestScenarioDraft[];
 };
 
-export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3;
+export type AgentVersionSnapshotV4 = Omit<AgentVersionSnapshotV3, "schemaVersion" | "skills"> & {
+  schemaVersion: 4;
+  skills: Array<NormalizedSkillDraft>;
+};
+
+export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3 | AgentVersionSnapshotV4;
