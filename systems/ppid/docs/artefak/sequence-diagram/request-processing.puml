@@ -1,0 +1,36 @@
+@startuml
+title Permohonan Informasi dan Status Privat
+actor Pemohon
+actor Admin
+participant "React/Nginx" as UI
+participant FastAPI as API
+database "Supabase PostgreSQL" as DB
+collections "Private Storage" as Files
+Pemohon -> UI : kirim formulir + KTP/ToR
+UI -> API : POST /api/public/permohonan
+API -> API : validasi input, MIME, ukuran, signature
+API -> Files : simpan dokumen privat
+API -> DB : simpan permohonan + metadata
+DB --> API : id
+API -> DB : simpan ticket_number
+API --> Pemohon : ticket_number
+Admin -> API : buka detail pending (cookie admin)
+alt Disetujui
+  Admin -> API : jawaban dan/atau berkas hasil
+  API -> Files : simpan hasil (opsional)
+  API -> DB : status approved + audit
+else Ditolak
+  Admin -> API : alasan penolakan
+  API -> DB : status rejected + audit
+end
+Pemohon -> API : tiket + NIK
+API -> DB : verifikasi pasangan
+API --> Pemohon : status dan hasil terbatas
+note over API, DB
+  Setelah approved/rejected, permohonan dapat muncul
+  pada arsip publik melalui proyeksi DTO terpisah.
+  NIK, nama, alamat, kontak, tujuan, metode,
+  jawaban/alasan bebas, KTP, ToR, dan hasil
+  tidak pernah masuk DTO arsip.
+end note
+@enduml
