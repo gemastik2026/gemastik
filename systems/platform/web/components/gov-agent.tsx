@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
 } from "react";
-import { processTurn } from "@/app/actions/gov-agent";
 import { FloatingAgent } from "./floating-agent";
 import { GovAgentProvider } from "./gov-agent/provider";
 
@@ -77,7 +76,6 @@ export function GovAgent({ children }: GovAgentProps) {
 
   return (
     <GovAgentProvider
-      processTurn={processTurn}
       isOpen={isOpen}
       onClose={closeAgent}
     >

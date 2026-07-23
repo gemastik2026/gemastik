@@ -1,3 +1,5 @@
+type Vector = string
+
 export type Json =
   | string
   | number
@@ -123,6 +125,277 @@ export type Database = {
           },
         ]
       }
+      agent_conversations: {
+        Row: {
+          agent_id: string
+          agent_version_id: string
+          binding_hash: string
+          created_at: string
+          expires_at: string
+          id: string
+          institution_id: string
+          public_state: string
+          updated_at: string
+          version: number
+        }
+        Insert: {
+          agent_id: string
+          agent_version_id: string
+          binding_hash: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          institution_id: string
+          public_state: string
+          updated_at?: string
+          version?: number
+        }
+        Update: {
+          agent_id?: string
+          agent_version_id?: string
+          binding_hash?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          institution_id?: string
+          public_state?: string
+          updated_at?: string
+          version?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_conversations_agent_id_institution_id_fkey"
+            columns: ["agent_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "agent_conversations_agent_version_id_institution_id_fkey"
+            columns: ["agent_version_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "agent_versions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "agent_conversations_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_events: {
+        Row: {
+          conversation_id: string
+          correlation_id: string
+          created_at: string
+          event_type: string
+          expires_at: string
+          id: number
+          metadata: Json
+          outcome: string
+          public_state: string
+        }
+        Insert: {
+          conversation_id: string
+          correlation_id: string
+          created_at?: string
+          event_type: string
+          expires_at: string
+          id?: never
+          metadata?: Json
+          outcome: string
+          public_state: string
+        }
+        Update: {
+          conversation_id?: string
+          correlation_id?: string
+          created_at?: string
+          event_type?: string
+          expires_at?: string
+          id?: never
+          metadata?: Json
+          outcome?: string
+          public_state?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_events_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_messages: {
+        Row: {
+          citations: Json
+          content: string
+          conversation_id: string
+          created_at: string
+          id: string
+          ordinal: number
+          role: string
+          status: string
+        }
+        Insert: {
+          citations?: Json
+          content: string
+          conversation_id: string
+          created_at?: string
+          id?: string
+          ordinal: number
+          role: string
+          status: string
+        }
+        Update: {
+          citations?: Json
+          content?: string
+          conversation_id?: string
+          created_at?: string
+          id?: string
+          ordinal?: number
+          role?: string
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_messages_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_rate_limits: {
+        Row: {
+          bucket_key: string
+          request_count: number
+          window_started_at: string
+        }
+        Insert: {
+          bucket_key: string
+          request_count: number
+          window_started_at: string
+        }
+        Update: {
+          bucket_key?: string
+          request_count?: number
+          window_started_at?: string
+        }
+        Relationships: []
+      }
+      agent_sensitive_values: {
+        Row: {
+          authentication_tag: string
+          ciphertext: string
+          conversation_id: string
+          created_at: string
+          deleted_at: string | null
+          expires_at: string
+          field_key: string
+          id: string
+          iv: string
+          purpose: string
+        }
+        Insert: {
+          authentication_tag: string
+          ciphertext: string
+          conversation_id: string
+          created_at?: string
+          deleted_at?: string | null
+          expires_at: string
+          field_key: string
+          id?: string
+          iv: string
+          purpose: string
+        }
+        Update: {
+          authentication_tag?: string
+          ciphertext?: string
+          conversation_id?: string
+          created_at?: string
+          deleted_at?: string | null
+          expires_at?: string
+          field_key?: string
+          id?: string
+          iv?: string
+          purpose?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_sensitive_values_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_turns: {
+        Row: {
+          conversation_id: string
+          created_at: string
+          expected_version: number
+          final_state: string | null
+          final_version: number | null
+          id: string
+          idempotency_key: string
+          message_id: string | null
+          request_hash: string
+          safe_error_code: string | null
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          conversation_id: string
+          created_at?: string
+          expected_version: number
+          final_state?: string | null
+          final_version?: number | null
+          id?: string
+          idempotency_key: string
+          message_id?: string | null
+          request_hash: string
+          safe_error_code?: string | null
+          status: string
+          updated_at?: string
+        }
+        Update: {
+          conversation_id?: string
+          created_at?: string
+          expected_version?: number
+          final_state?: string | null
+          final_version?: number | null
+          id?: string
+          idempotency_key?: string
+          message_id?: string | null
+          request_hash?: string
+          safe_error_code?: string | null
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_turns_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_conversations"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_turns_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "agent_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agent_versions: {
         Row: {
           agent_id: string
@@ -164,6 +437,44 @@ export type Database = {
             columns: ["published_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_workflow_snapshots: {
+        Row: {
+          conversation_id: string
+          conversation_version: number
+          created_at: string
+          schema_version: number
+          updated_at: string
+          workflow_engine_snapshot: Json
+          workflow_snapshot: Json
+        }
+        Insert: {
+          conversation_id: string
+          conversation_version: number
+          created_at?: string
+          schema_version: number
+          updated_at?: string
+          workflow_engine_snapshot: Json
+          workflow_snapshot: Json
+        }
+        Update: {
+          conversation_id?: string
+          conversation_version?: number
+          created_at?: string
+          schema_version?: number
+          updated_at?: string
+          workflow_engine_snapshot?: Json
+          workflow_snapshot?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_workflow_snapshots_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: true
+            referencedRelation: "agent_conversations"
             referencedColumns: ["id"]
           },
         ]
@@ -497,6 +808,135 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "knowledge_sources"
             referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      knowledge_ingestion_batches: {
+        Row: {
+          activated_at: string | null
+          agent_id: string
+          agent_version_id: string
+          created_at: string
+          embedding_dimensions: number
+          id: string
+          institution_id: string
+          node_count: number
+          pipeline_hash: string
+          revision_id: string
+          skill_id: string | null
+          source_id: string
+          status: string
+          validation: Json
+        }
+        Insert: {
+          activated_at?: string | null
+          agent_id: string
+          agent_version_id: string
+          created_at?: string
+          embedding_dimensions?: number
+          id?: string
+          institution_id: string
+          node_count?: number
+          pipeline_hash: string
+          revision_id: string
+          skill_id?: string | null
+          source_id: string
+          status?: string
+          validation?: Json
+        }
+        Update: {
+          activated_at?: string | null
+          agent_id?: string
+          agent_version_id?: string
+          created_at?: string
+          embedding_dimensions?: number
+          id?: string
+          institution_id?: string
+          node_count?: number
+          pipeline_hash?: string
+          revision_id?: string
+          skill_id?: string | null
+          source_id?: string
+          status?: string
+          validation?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_ingestion_batches_agent_id_institution_id_fkey"
+            columns: ["agent_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "knowledge_ingestion_batches_agent_version_id_institution_id_fkey"
+            columns: ["agent_version_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "agent_versions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "knowledge_ingestion_batches_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_ingestion_batches_revision_id_institution_id_fkey"
+            columns: ["revision_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "knowledge_ingestion_batches_skill_id_institution_id_fkey"
+            columns: ["skill_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "skills"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "knowledge_ingestion_batches_source_id_institution_id_fkey"
+            columns: ["source_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      llamaindex_nodes: {
+        Row: {
+          content: string
+          created_at: string
+          embedding: Vector
+          id: string
+          ingestion_batch_id: string
+          metadata: Json
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          embedding: Vector
+          id: string
+          ingestion_batch_id?: string
+          metadata: Json
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          embedding?: Vector
+          id?: string
+          ingestion_batch_id?: string
+          metadata?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "llamaindex_nodes_ingestion_batch_id_fkey"
+            columns: ["ingestion_batch_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_ingestion_batches"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1129,6 +1569,13 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { invitation_id: string }; Returns: string }
+      activate_knowledge_ingestion_batches: {
+        Args: {
+          revision_id: string
+          expected_batch_ids: string[]
+        }
+        Returns: undefined
+      }
       claim_knowledge_job: {
         Args: { lease_seconds?: number; worker_id: string }
         Returns: {
@@ -1162,9 +1609,36 @@ export type Database = {
         }
         Returns: boolean
       }
+      commit_agent_workflow_boundary: {
+        Args: {
+          p_conversation_id: string
+          p_turn_id: string
+          p_expected_version: number
+          p_state: string
+          p_workflow_snapshot: Json
+          p_workflow_engine_snapshot: Json
+          p_messages: Json
+          p_event_type: string
+          p_event_outcome: string
+          p_event_metadata: Json
+          p_correlation_id: string
+        }
+        Returns: {
+          new_version: number
+          message_ids: string[]
+        }[]
+      }
       complete_knowledge_job: {
         Args: { job_id: string; worker_id: string }
         Returns: undefined
+      }
+      consume_agent_rate_limit: {
+        Args: {
+          bucket_key: string
+          maximum: number
+          window_seconds: number
+        }
+        Returns: boolean
       }
       create_knowledge_revision: {
         Args: {
@@ -1195,6 +1669,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      delete_agent_conversation: {
+        Args: {
+          target_conversation_id: string
+          target_binding_hash: string
+        }
+        Returns: undefined
+      }
       fail_knowledge_job: {
         Args: {
           failure: Json
@@ -1207,6 +1688,20 @@ export type Database = {
       mark_invitation_email_sent: {
         Args: { p_invitation_id: string }
         Returns: undefined
+      }
+      match_documents: {
+        Args: {
+          query_embedding: Vector
+          match_count: number
+          filter: Json
+        }
+        Returns: {
+          content: string
+          embedding: Vector
+          id: string
+          metadata: Json
+          similarity: number
+        }[]
       }
       match_knowledge_chunks: {
         Args: {
@@ -1255,6 +1750,12 @@ export type Database = {
           version_id: string
           version_number: number
         }[]
+      }
+      purge_expired_agent_data: {
+        Args: {
+          now_at?: string
+        }
+        Returns: undefined
       }
       reindex_knowledge_source: {
         Args: {
@@ -1331,12 +1832,16 @@ export type Database = {
       }
     }
     Enums: {
+      agent_message_role: "user" | "assistant"
+      agent_message_status: "committed" | "failed"
       agent_status: "draft" | "published"
+      agent_turn_status: "running" | "completed" | "failed" | "unknown"
       connection_status: "unknown" | "healthy" | "unhealthy"
       institution_status: "active" | "inactive"
       invitation_delivery_status: "sending" | "sent"
       invitation_status: "pending" | "accepted" | "expired" | "revoked"
       job_status: "pending" | "processing" | "completed" | "failed"
+      knowledge_batch_status: "building" | "validated" | "active" | "failed" | "disabled"
       mcp_auth_type: "none" | "bearer_token"
       membership_status: "active" | "inactive"
       platform_role: "platform_admin"
@@ -1471,12 +1976,16 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      agent_message_role: ["user", "assistant"],
+      agent_message_status: ["committed", "failed"],
       agent_status: ["draft", "published"],
+      agent_turn_status: ["running", "completed", "failed", "unknown"],
       connection_status: ["unknown", "healthy", "unhealthy"],
       institution_status: ["active", "inactive"],
       invitation_delivery_status: ["sending", "sent"],
       invitation_status: ["pending", "accepted", "expired", "revoked"],
       job_status: ["pending", "processing", "completed", "failed"],
+      knowledge_batch_status: ["building", "validated", "active", "failed", "disabled"],
       mcp_auth_type: ["none", "bearer_token"],
       membership_status: ["active", "inactive"],
       platform_role: ["platform_admin"],

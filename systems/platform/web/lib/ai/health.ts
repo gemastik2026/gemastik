@@ -3,15 +3,12 @@ import "server-only";
 import net from "node:net";
 
 import {
-  EMBEDDING_MODEL,
-  GENERATION_MODEL,
   type AiHealth,
 } from "./types";
-import { normalizeOllamaBaseUrl } from "./gateway";
+import { getOllamaConfig } from "@/lib/llamaindex/config";
 
 const PORT_PROBE_TIMEOUT_MS = 1_500;
 const TAGS_TIMEOUT_MS = 5_000;
-const REQUIRED_MODELS = [GENERATION_MODEL, EMBEDDING_MODEL] as const;
 
 type CreateAiHealthCheckerOptions = {
   baseUrl: string;
@@ -22,7 +19,7 @@ type CreateAiHealthCheckerOptions = {
 type TagsResponse = { models: Array<{ name: string }> };
 
 function configuredBaseUrl() {
-  return process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434";
+  return getOllamaConfig().baseUrl;
 }
 
 function isTagsResponse(value: unknown): value is TagsResponse {
@@ -75,6 +72,11 @@ function normalizeModelName(model: string) {
   return model.trim().replace(/@sha256:[a-f0-9]+$/i, "").replace(/:latest$/, "");
 }
 
+function requiredModels() {
+  const config = getOllamaConfig();
+  return [config.model, config.embeddingModel] as const;
+}
+
 function hasLockedModel(models: string[], required: string) {
   return models.some((model) => normalizeModelName(model) === required);
 }
@@ -84,7 +86,7 @@ export function createAiHealthChecker({
   fetchImpl = fetch,
   portProbe = probeLoopbackPort,
 }: CreateAiHealthCheckerOptions) {
-  const normalizedBaseUrl = normalizeOllamaBaseUrl(baseUrl);
+  const normalizedBaseUrl = baseUrl.replace(/\/$/, "");
   const url = new URL(normalizedBaseUrl);
   const port = url.port ? Number(url.port) : 80;
 
@@ -126,7 +128,7 @@ export function createAiHealthChecker({
       }
 
       const models = body.models.map((model) => model.name);
-      const missingModels = REQUIRED_MODELS.filter((model) => !hasLockedModel(models, model));
+      const missingModels = requiredModels().filter((model) => !hasLockedModel(models, model));
       if (missingModels.length > 0) {
         return { status: "model_missing", missingModels, models };
       }

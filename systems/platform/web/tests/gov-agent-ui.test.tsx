@@ -2,30 +2,38 @@ import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { CitizenTurnResult } from "@/lib/runtime/types";
+import type { ConversationView } from "@/lib/gov-agent/contracts";
+import type { ClientAction } from "@/components/gov-agent/reducer";
 
-vi.mock("@/lib/gov-agent", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/gov-agent")>();
-  return {
-    ...actual,
-    processTurn: vi.fn().mockImplementation(
-      async (message: string): Promise<CitizenTurnResult> => {
-        await new Promise((r) => setTimeout(r, 100));
-        return {
-          revision: 1,
-          state: "discovering",
-          agent: { id: "agent", name: "Gov-Agent", institutionId: "inst", institutionName: "Kabupaten Bojonegoro" },
-          skill: { id: "skill", name: "Informasi" },
-          message: actual.getSimulatedReply(message).text,
-          citations: [],
-          prompt: null,
-          caseReference: null,
-          error: null,
-        };
-      },
-    ),
-  };
-});
+const mockDispatch = vi.fn();
+
+vi.mock("@/components/gov-agent/client", () => ({
+  createConversation: vi.fn(
+    (dispatch: (action: ClientAction) => void) => {
+      const conversation: ConversationView = {
+        conversationId: "conv-1",
+        version: 0,
+        state: "routing" as const,
+        messages: [],
+        prompt: null,
+      };
+      setTimeout(() => dispatch({ type: "connected", conversation }), 0);
+    },
+  ),
+  sendTurn: vi.fn(
+    async (
+      _conversationId: string,
+      _expectedVersion: number,
+      _input: unknown,
+      dispatch: (action: ClientAction) => void,
+    ) => {
+      dispatch({ type: "session_started" });
+      await new Promise((r) => setTimeout(r, 50));
+      dispatch({ type: "token", delta: "Berdasarkan informasi dari layanan Dukcapil" });
+      dispatch({ type: "done", messageId: "a-1", snapshotVersion: 1 });
+    },
+  ),
+}));
 
 import { GovAgent } from "@/components/gov-agent";
 
@@ -88,9 +96,7 @@ describe("Gov-Agent UI", () => {
 
     await user.click(trigger);
 
-    expect(
-      screen.getByRole("dialog", { name: /gov-agent/i }),
-    ).toBeInTheDocument();
+    await screen.findByRole("dialog", { name: /gov-agent/i });
     const dialogMascot = screen.getByAltText(/mascot gov-agent/i);
     expect(dialogMascot).toHaveAttribute("width", "1254");
     expect(dialogMascot).toHaveAttribute("height", "1254");
@@ -114,6 +120,13 @@ describe("Gov-Agent UI", () => {
       screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
     );
 
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+
     await user.click(
       screen.getByRole("button", { name: /persyaratan ktp/i }),
     );
@@ -121,8 +134,15 @@ describe("Gov-Agent UI", () => {
     expect(
       screen.getByText("Apa saja persyaratan untuk membuat KTP?"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/sedang menyiapkan jawaban/i)).toBeInTheDocument();
-    expect(await screen.findByText(/layanan Dukcapil/i)).toBeInTheDocument();
+
+    await vi.waitFor(
+      () => {
+        expect(
+          screen.getByText(/Berdasarkan informasi dari layanan Dukcapil/i),
+        ).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
   });
 
   it("sends manual text, rejects whitespace, and enforces 500 characters", async () => {
@@ -130,6 +150,13 @@ describe("Gov-Agent UI", () => {
     renderAgent();
     await user.click(
       screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
     );
 
     const textbox = screen.getByRole("textbox");
@@ -145,7 +172,14 @@ describe("Gov-Agent UI", () => {
     await user.click(send);
 
     expect(screen.getByText("Bagaimana membayar PBB?")).toBeInTheDocument();
-    expect(await screen.findByText(/pajak daerah atau PBB/i)).toBeInTheDocument();
+    await vi.waitFor(
+      () => {
+        expect(
+          screen.getByText(/Berdasarkan informasi dari layanan Dukcapil/i),
+        ).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
   });
 
   it("groups the initial content and omits the security footer", async () => {
@@ -153,6 +187,13 @@ describe("Gov-Agent UI", () => {
     renderAgent();
     await user.click(
       screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
     );
 
     const dialog = screen.getByRole("dialog", { name: /gov-agent/i });
@@ -173,7 +214,12 @@ describe("Gov-Agent UI", () => {
     ).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: /persyaratan ktp/i }));
-    expect(body).toHaveClass("gov-agent-dialog__body--conversation");
+    await vi.waitFor(
+      () => {
+        expect(body).toHaveClass("gov-agent-dialog__body--conversation");
+      },
+      { timeout: 2000 },
+    );
   });
 
   it("closes from the close button and backdrop", async () => {
@@ -184,10 +230,22 @@ describe("Gov-Agent UI", () => {
     });
 
     await user.click(trigger);
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
     await user.click(screen.getByRole("button", { name: /tutup gov-agent/i }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     await user.click(trigger);
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
     await user.click(screen.getByTestId("gov-agent-backdrop"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });

@@ -5,8 +5,8 @@ import { z } from "zod";
 import { agentDraftSchema } from "@/lib/agents/schema";
 import { getAgentEditorData } from "@/lib/agents/service";
 import type { AgentDraft } from "@/lib/agents/types";
-import { aiGateway } from "@/lib/ai/gateway";
-import { retrieveKnowledge } from "@/lib/knowledge/retrieval";
+import { createLlamaIndexModels } from "@/lib/llamaindex/model";
+import { retrievePublishedKnowledge } from "@/lib/llamaindex/retrieval";
 import { callMappedTool, testTool } from "@/lib/mcp/service";
 import { fromPostgresBytea, toPostgresBytea } from "@/lib/mcp/crypto";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
@@ -91,7 +91,7 @@ async function toolConfigurations(institutionId: string, draft: AgentDraft): Pro
   });
 }
 
-async function loadTarget(input: Parameters<SandboxPorts["loadTarget"]>[0]): Promise<LoadedSandboxTarget> {
+  async function loadTarget(input: Parameters<SandboxPorts["loadTarget"]>[0]): Promise<LoadedSandboxTarget> {
   const supabase = await assertSandboxAdmin(input.actorId, input.institutionId);
   const { data: agent, error: agentError } = await supabase
     .from("agents")
@@ -120,6 +120,22 @@ async function loadTarget(input: Parameters<SandboxPorts["loadTarget"]>[0]): Pro
     if (versionError || !version) throw new Error("AGENT_VERSION_SCOPE_MISMATCH");
     draft = parseVersionSnapshot(version.snapshot, input.institutionId, input.agentId);
   }
+
+  let ingestionBatchIds: string[] = [];
+  let revisionIds: string[] = [];
+  if (versionId) {
+    const { data: batches } = await supabase
+      .from("knowledge_ingestion_batches")
+      .select("id, revision_id")
+      .eq("institution_id", input.institutionId)
+      .eq("agent_version_id", versionId)
+      .eq("status", "active");
+    if (batches) {
+      ingestionBatchIds = batches.map((b) => b.id);
+      revisionIds = [...new Set(batches.map((b) => b.revision_id))];
+    }
+  }
+
   const scenario = input.scenarioId ? draft.scenarios.find((candidate) => candidate.id === input.scenarioId) : undefined;
   if (input.scenarioId && !scenario) throw new Error("SCENARIO_SCOPE_MISMATCH");
   return {
@@ -142,6 +158,8 @@ async function loadTarget(input: Parameters<SandboxPorts["loadTarget"]>[0]): Pro
     },
     tools: await toolConfigurations(input.institutionId, draft),
     scenario: scenario ? { id: scenario.id, assertions: scenario.assertions } : null,
+    ingestionBatchIds,
+    revisionIds,
   };
 }
 
@@ -268,9 +286,32 @@ export const productionSandboxPorts: SandboxPorts = {
   newRunId: randomUUID,
   loadTarget,
   async generate(request) {
-    return (await aiGateway.generate(request)).text;
+    const response = await createLlamaIndexModels().llm.complete({
+      prompt: `${request.system}\n\n${request.prompt}`,
+    });
+    return response.text;
   },
-  retrieve: retrieveKnowledge,
+  retrieve: async (input) => {
+    const result = await retrievePublishedKnowledge({
+      query: input.query,
+      institutionId: input.institutionId,
+      agentId: input.agentId,
+      agentVersionId: input.agentVersionId ?? "",
+      skillId: input.skillId,
+      sourceIds: input.sourceIds ?? [],
+      revisionIds: input.revisionIds ?? [],
+      ingestionBatchIds: input.ingestionBatchIds ?? [],
+    });
+    const chunks = result.nodes.map((node) => ({
+      chunkId: node.id,
+      sourceId: node.sourceId,
+      sourceTitle: node.sourceTitle,
+      content: node.content,
+      location: {},
+      similarity: node.score,
+    }));
+    return { chunks, citations: result.citations };
+  },
   async callTool(input) {
     if (input.target === "draft") {
       return testTool({

@@ -6,21 +6,16 @@ import {
   Hand,
   MessageSquareText,
   Paperclip,
-  RefreshCw,
   X,
 } from "lucide-react";
 import { SERVICE_TOPICS } from "@/lib/gov-agent-topics";
-import type { PromptUnion } from "@/lib/runtime/types";
 import { useEffect, useRef, useState } from "react";
 import { Message } from "./message";
 import { Prompt } from "./prompt";
-import type { TurnPair } from "./provider";
+import type { GovAgentClientState } from "./reducer";
 
 type GovAgentDialogProps = {
-  pairs: TurnPair[];
-  pendingUserText: string | null;
-  isTyping: boolean;
-  prompt: PromptUnion | null;
+  state: GovAgentClientState;
   onClose: () => void;
   onSend: (text: string) => void;
   onSubmitField: (key: string, value: string) => void;
@@ -29,18 +24,13 @@ type GovAgentDialogProps = {
   onEditReview: (fieldKey: string) => void;
   onConfirm: (confirmationId: string, accepted: boolean) => void;
   onConsent: (consentId: string, accepted: boolean) => void;
-  onHandoffProceed: () => void;
-  onRetry: () => void;
 };
 
 const FOCUSABLE =
   'button:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
 export function GovAgentDialog({
-  pairs,
-  pendingUserText,
-  isTyping,
-  prompt,
+  state,
   onClose,
   onSend,
   onSubmitField,
@@ -49,15 +39,16 @@ export function GovAgentDialog({
   onEditReview,
   onConfirm,
   onConsent,
-  onHandoffProceed,
-  onRetry,
 }: GovAgentDialogProps) {
   const [draft, setDraft] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageEndRef = useRef<HTMLDivElement>(null);
-  const canSend = draft.trim().length > 0 && !isTyping;
-  const hasConversation = pairs.length > 0 || isTyping;
+  const canSend = draft.trim().length > 0 && state.status !== "streaming";
+  const { conversation, draftAssistant, status } = state;
+  const isStreaming = status === "streaming";
+  const hasConversation =
+    (conversation?.messages.length ?? 0) > 0 || isStreaming;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -75,7 +66,7 @@ export function GovAgentDialog({
 
   useEffect(() => {
     messageEndRef.current?.scrollIntoView?.({ block: "nearest" });
-  }, [pairs, isTyping]);
+  }, [conversation?.messages, draftAssistant, isStreaming]);
 
   function submitDraft() {
     if (!canSend) return;
@@ -176,7 +167,7 @@ export function GovAgentDialog({
                       key={topic.id}
                       type="button"
                       className="topic-card"
-                      disabled={isTyping}
+                      disabled={isStreaming}
                       aria-label={`${topic.title}: ${topic.description}`}
                       onClick={() => onSend(topic.prompt)}
                     >
@@ -196,53 +187,70 @@ export function GovAgentDialog({
           {hasConversation ? (
             <section className="conversation" aria-label="Percakapan">
               <div className="conversation__messages" aria-live="polite">
-                {pairs.map((pair, idx) => (
-                  <div key={`turn-${pair.turn.revision}-${idx}`}>
-                    <div className="message message--user" data-testid="user-message">
-                      <p>{pair.userText}</p>
-                    </div>
-                    {pair.turn.error ? (
-                      <div className="turn-error" data-testid="turn-error">
-                        <Message turn={pair.turn} />
-                        {pair.turn.error.retryable && (
-                          <button
-                            className="prompt__retry"
-                            type="button"
-                            onClick={onRetry}
-                            aria-label="Coba lagi"
-                          >
-                            <RefreshCw aria-hidden="true" size={16} />
-                            Coba Lagi
-                          </button>
-                        )}
+                {conversation?.messages.map((msg) => (
+                  <div key={msg.id}>
+                    {msg.role === "user" ? (
+                      <div className="message message--user" data-testid="user-message">
+                        <p>{msg.content}</p>
                       </div>
                     ) : (
-                      <Message turn={pair.turn} />
-                    )}
-                    {pair.turn.prompt && idx === pairs.length - 1 && (
-                      <Prompt
-                        prompt={pair.turn.prompt}
-                        onSubmitField={onSubmitField}
-                        onSubmitText={onSubmitText}
-                        onAcceptReview={onAcceptReview}
-                        onEditReview={onEditReview}
-                        onConfirm={onConfirm}
-                        onConsent={onConsent}
-                        onHandoffProceed={onHandoffProceed}
-                      />
+                      <Message message={msg} error={state.error} />
                     )}
                   </div>
                 ))}
-                {pendingUserText ? (
-                  <div className="message message--user" data-testid="user-message" key="pending-user">
-                    <p>{pendingUserText}</p>
+                {draftAssistant && (
+                  <div key="draft">
+                    <Message
+                      message={{
+                        id: "draft",
+                        role: "assistant",
+                        content: draftAssistant.content,
+                        status: "committed",
+                        citations: draftAssistant.citations,
+                      }}
+                      error={null}
+                    />
                   </div>
-                ) : null}
-                {isTyping ? (
+                )}
+                {isStreaming && !draftAssistant && (
                   <p className="message message--typing" data-testid="typing-indicator">
                     Gov-Agent sedang menyiapkan jawaban…
                   </p>
-                ) : null}
+                )}
+                {state.error && !draftAssistant && (
+                  <div className="turn-error" data-testid="turn-error">
+                    <Message
+                      message={{
+                        id: "error",
+                        role: "assistant",
+                        content: "",
+                        status: "failed",
+                        citations: [],
+                      }}
+                      error={state.error}
+                    />
+                    {state.error.retryable && (
+                      <button
+                        className="prompt__retry"
+                        type="button"
+                        aria-label="Coba lagi"
+                      >
+                        <span>Coba Lagi</span>
+                      </button>
+                    )}
+                  </div>
+                )}
+                {conversation?.prompt && (
+                  <Prompt
+                    prompt={conversation.prompt}
+                    onSubmitField={onSubmitField}
+                    onSubmitText={onSubmitText}
+                    onAcceptReview={onAcceptReview}
+                    onEditReview={onEditReview}
+                    onConfirm={onConfirm}
+                    onConsent={onConsent}
+                  />
+                )}
                 <div ref={messageEndRef} />
               </div>
             </section>

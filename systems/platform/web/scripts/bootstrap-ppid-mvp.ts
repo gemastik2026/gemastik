@@ -24,8 +24,16 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
   const skillPelacakanId = randomUUID();
   const skillPermohonanId = randomUUID();
   const fieldIdentifierId = randomUUID();
+  const fieldNamaLengkapId = randomUUID();
   const fieldNikId = randomUUID();
-  const fieldKtpId = randomUUID();
+  const fieldAlamatId = randomUUID();
+  const fieldPekerjaanId = randomUUID();
+  const fieldNoTelponId = randomUUID();
+  const fieldEmailId = randomUUID();
+  const fieldRincianInformasiId = randomUUID();
+  const fieldTujuanPenggunaanId = randomUUID();
+  const fieldCaraMemperolehId = randomUUID();
+  const fieldCaraMendapatkanSalinanId = randomUUID();
   const scenarioId = randomUUID();
   const sourceId = randomUUID();
 
@@ -80,22 +88,94 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         sortOrder: 2,
         fields: [
           {
+            id: fieldNamaLengkapId,
+            fieldKey: "nama_lengkap",
+            label: "Nama Lengkap",
+            fieldType: "text" as const,
+            required: true,
+            sortOrder: 1,
+            validation: { minLength: 1, maxLength: 120 },
+          },
+          {
             id: fieldNikId,
             fieldKey: "nik",
             label: "NIK",
             fieldType: "text" as const,
             required: true,
-            sortOrder: 1,
+            sortOrder: 2,
             validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
           },
           {
-            id: fieldKtpId,
-            fieldKey: "ktp",
-            label: "Upload KTP",
-            fieldType: "file" as never,
+            id: fieldAlamatId,
+            fieldKey: "alamat",
+            label: "Alamat",
+            fieldType: "textarea" as const,
             required: true,
-            sortOrder: 2,
-            validation: {},
+            sortOrder: 3,
+            validation: { minLength: 1, maxLength: 500 },
+          },
+          {
+            id: fieldPekerjaanId,
+            fieldKey: "pekerjaan",
+            label: "Pekerjaan",
+            fieldType: "text" as const,
+            required: true,
+            sortOrder: 4,
+            validation: { minLength: 1, maxLength: 100 },
+          },
+          {
+            id: fieldNoTelponId,
+            fieldKey: "no_telpon",
+            label: "No. Telepon",
+            fieldType: "phone" as const,
+            required: true,
+            sortOrder: 5,
+            validation: { minLength: 10, maxLength: 20 },
+          },
+          {
+            id: fieldEmailId,
+            fieldKey: "email",
+            label: "Email",
+            fieldType: "email" as const,
+            required: true,
+            sortOrder: 6,
+            validation: { minLength: 1, maxLength: 200 },
+          },
+          {
+            id: fieldRincianInformasiId,
+            fieldKey: "rincian_informasi",
+            label: "Rincian Informasi",
+            fieldType: "textarea" as const,
+            required: true,
+            sortOrder: 7,
+            validation: { minLength: 1, maxLength: 2000 },
+          },
+          {
+            id: fieldTujuanPenggunaanId,
+            fieldKey: "tujuan_penggunaan",
+            label: "Tujuan Penggunaan",
+            fieldType: "textarea" as const,
+            required: true,
+            sortOrder: 8,
+            validation: { minLength: 1, maxLength: 500 },
+          },
+          {
+            id: fieldCaraMemperolehId,
+            fieldKey: "cara_memperoleh",
+            label: "Cara Memperoleh Informasi",
+            fieldType: "select" as const,
+            required: true,
+            sortOrder: 9,
+            validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
+          },
+          {
+            id: fieldCaraMendapatkanSalinanId,
+            fieldKey: "cara_mendapatkan_salinan",
+            label: "Cara Mendapatkan Salinan",
+            fieldType: "select" as const,
+            required: true,
+            sortOrder: 10,
+            validation: { options: ["ambil_langsung", "email", "pos", "kurir"] },
           },
         ],
         knowledge: [{ sourceId, required: true }],
@@ -106,6 +186,7 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         intentExamples: [
           "Saya ingin mengajukan permohonan informasi",
           "Minta data PPID",
+          "Saya ingin informasi umum tentang PPID",
         ],
         outputSchema: {},
         humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
@@ -159,9 +240,13 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
             nik: "sensitive",
             nama_lengkap: "personal",
             alamat: "personal",
+            pekerjaan: "personal",
             email: "personal",
             no_telpon: "personal",
-            ktp: "sensitive",
+            rincian_informasi: "public",
+            tujuan_penggunaan: "public",
+            cara_memperoleh: "public",
+            cara_mendapatkan_salinan: "public",
           },
           publicProjection: ["ticket_number", "status"],
           documentVisibility: "adapter_explicit",

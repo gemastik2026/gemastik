@@ -1,17 +1,16 @@
 "use client";
 
 import { useState } from "react";
-import type { PromptUnion } from "@/lib/runtime/types";
+import type { PromptDescriptor } from "@/lib/gov-agent/contracts";
 
 type PromptProps = {
-  prompt: PromptUnion;
+  prompt: PromptDescriptor;
   onSubmitField: (key: string, value: string) => void;
   onSubmitText: (text: string) => void;
   onAcceptReview: () => void;
   onEditReview: (fieldKey: string) => void;
   onConfirm: (confirmationId: string, accepted: boolean) => void;
   onConsent: (consentId: string, accepted: boolean) => void;
-  onHandoffProceed: () => void;
 };
 
 export function Prompt({
@@ -22,52 +21,20 @@ export function Prompt({
   onEditReview,
   onConfirm,
   onConsent,
-  onHandoffProceed,
 }: PromptProps) {
   const [fieldValue, setFieldValue] = useState("");
-  const [clarificationValue, setClarificationValue] = useState("");
 
-  switch (prompt.type) {
-    case "clarification":
-      return (
-        <div className="prompt prompt--clarification" data-testid="prompt-clarification">
-          <p className="prompt__question">{prompt.question}</p>
-          <div className="prompt__input-row">
-            <input
-              className="prompt__input"
-              type="text"
-              value={clarificationValue}
-              onChange={(e) => setClarificationValue(e.target.value)}
-              placeholder="Ketik jawaban Anda..."
-              aria-label={prompt.question}
-              data-testid="clarification-input"
-            />
-            <button
-              className="prompt__submit"
-              type="button"
-              disabled={!clarificationValue.trim()}
-              onClick={() => {
-                onSubmitText(clarificationValue);
-                setClarificationValue("");
-              }}
-              aria-label="Kirim jawaban"
-            >
-              Kirim
-            </button>
-          </div>
-        </div>
-      );
-
+  switch (prompt.kind) {
     case "field":
       return (
         <div className="prompt prompt--field" data-testid="prompt-field">
-          <label className="prompt__label" htmlFor={`field-${prompt.key}`}>
+          <label className="prompt__label" htmlFor={`field-${prompt.fieldKey}`}>
             {prompt.label}
             {prompt.required && <span className="prompt__required" aria-label="wajib"> *</span>}
           </label>
           <div className="prompt__input-row">
             <input
-              id={`field-${prompt.key}`}
+              id={`field-${prompt.fieldKey}`}
               className="prompt__input"
               type={prompt.fieldType === "textarea" ? "text" : prompt.fieldType || "text"}
               value={fieldValue}
@@ -81,7 +48,7 @@ export function Prompt({
               type="button"
               disabled={prompt.required && !fieldValue.trim()}
               onClick={() => {
-                onSubmitField(prompt.key, fieldValue);
+                onSubmitField(prompt.fieldKey, fieldValue);
                 setFieldValue("");
               }}
               aria-label="Kirim"
@@ -97,13 +64,13 @@ export function Prompt({
         <div className="prompt prompt--review" data-testid="prompt-review">
           <ul className="prompt__field-list">
             {prompt.fields.map((field) => (
-              <li key={field.key} className="prompt__field-item">
+              <li key={field.fieldKey} className="prompt__field-item">
                 <span className="prompt__field-label">{field.label}:</span>
-                <span className="prompt__field-value">{field.displayValue}</span>
+                <span className="prompt__field-value">{field.maskedValue}</span>
                 <button
                   className="prompt__edit-button"
                   type="button"
-                  onClick={() => onEditReview(field.key)}
+                  onClick={() => onEditReview(field.fieldKey)}
                   aria-label={`Ubah ${field.label}`}
                 >
                   Ubah
@@ -188,7 +155,7 @@ export function Prompt({
           <button
             className="prompt__proceed"
             type="button"
-            onClick={onHandoffProceed}
+            onClick={() => onSubmitText("Lanjutkan")}
             aria-label="Lanjutkan"
           >
             Lanjutkan

@@ -141,6 +141,7 @@ Isi nilai sebenarnya pada setiap file `.env`.
 
 - [Monorepo Compose Operations](docs/operations/monorepo-compose.md)
 - [PPID Integration Guide](docs/operations/ppid-integration.md)
+- [LlamaIndex Gov-Agent Operations](docs/operations/llamaindex-gov-agent.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
 

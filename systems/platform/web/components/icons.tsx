@@ -6,7 +6,7 @@ import {
   ReceiptText,
   SquareActivity,
 } from "lucide-react";
-import type { ServiceTopic } from "@/lib/gov-agent";
+import type { ServiceTopic } from "@/lib/gov-agent-topics";
 
 const ICONS = {
   "id-card": IdCard,

@@ -199,6 +199,71 @@ async function droppedMutationResponse() {
   }
 }
 
+async function streamDisconnectBeforeDispatch() {
+  try {
+    const client = new Client({ name: "test", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL("http://127.0.0.1:18999/mcp"));
+    await client.connect(transport);
+    await client.close();
+    return { message: "Connected unexpectedly", error: undefined };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Stream disconnected";
+    return { message: msg, error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true } };
+  }
+}
+
+async function streamDisconnectAfterDispatch() {
+  const { port } = await startAdapter({ faults: { mutationTimeout: true } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({
+      name: "ppid.create_information_request",
+      arguments: {
+        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
+        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
+        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
+        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+        idempotency_key: "40000000-0000-4000-8000-000000000004",
+      },
+    });
+    const envelope = envelopeFromResult(result);
+    return {
+      message: envelope.error?.message ?? "Completed despite mutation timeout",
+      error: envelope.ok ? undefined : envelope.error,
+    };
+  } finally {
+    await client.close();
+  }
+}
+
+async function validationFailure() {
+  const { port } = await startAdapter();
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({
+      name: "ppid.validate_information_request",
+      arguments: {
+        nama_lengkap: "", nik: "invalid", alamat: "", pekerjaan: "",
+        no_telpon: "123", email: "not-an-email", rincian_informasi: "", tujuan_penggunaan: "",
+        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+      },
+    });
+    const envelope = envelopeFromResult(result);
+    const valid = envelope.data?.valid ?? false;
+    const missingFields = envelope.data?.missing_fields ?? [];
+    return {
+      message: valid ? "Validation passed unexpectedly" : `Missing fields: ${missingFields.join(", ")}`,
+      error: valid ? undefined : { code: "INVALID_INPUT", message: "Validation failed", retryable: false },
+    };
+  } finally {
+    await client.close();
+  }
+}
+
 async function contradictoryReceipt() {
   const { port } = await startAdapter({ faults: { inconsistentReconciliation: true } });
   const client = new Client({ name: "test", version: "1.0.0" });
@@ -240,6 +305,9 @@ it.each([
   ["malformed output", malformedStructuredContent, "STATUS_RESPONSE_INVALID", false],
   ["mutation timeout", droppedMutationResponse, "MUTATION_RESULT_UNKNOWN", false],
   ["inconsistent reconciliation", contradictoryReceipt, "MUTATION_RESULT_UNKNOWN", false],
+  ["stream disconnect before dispatch", streamDisconnectBeforeDispatch, "STATUS_TEMPORARILY_UNAVAILABLE", true],
+  ["stream disconnect after dispatch", streamDisconnectAfterDispatch, "MUTATION_RESULT_UNKNOWN", false],
+  ["validation failure", validationFailure, "INVALID_INPUT", false],
 ])("projects %s without success", async (_label, arrange, expectedCode, retryable) => {
   const view = await arrange();
   if (expectedCode) expect(view.error).toMatchObject({ code: expectedCode, retryable });

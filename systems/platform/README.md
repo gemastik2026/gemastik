@@ -11,6 +11,16 @@ workspace, dan MCP runtime.
 | MCP runtime | Express | 3100 |
 | Knowledge worker | Node.js | Profile: `worker` |
 
+## LlamaIndex Gov-Agent
+
+Platform uses a LlamaIndex-based Gov-Agent for citizen-facing conversational AI.
+The legacy citizen-runtime orchestrator has been removed.
+
+Key operations:
+- [LlamaIndex Gov-Agent Runbook](../../docs/operations/llamaindex-gov-agent.md)
+- Reindex: `npm run reindex:llamaindex`
+- Retention purge: `npm run retention:gov-agent`
+
 ## Commands
 
 | Perintah | Keterangan |
@@ -46,8 +56,11 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 cp systems/platform/.env.example systems/platform/.env
 ```
 
-Isi nilai Supabase URL, anon key, service role key, dan internal tokens pada
-file `.env` yang telah disalin.
+Isi nilai Supabase URL, anon key, service role key, internal tokens, dan
+Gov-Agent secret keys pada file `.env` yang telah disalin.
+
+Lihat [LlamaIndex Gov-Agent Runbook](../../docs/operations/llamaindex-gov-agent.md)
+untuk panduan key generation.
 
 ## Database
 

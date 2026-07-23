@@ -222,7 +222,7 @@ const agentVersionSnapshotV3Schema = z.object({
   runtime: snapshotRuntimeSchema,
 });
 
-const agentVersionSnapshotSchema = z.discriminatedUnion("schemaVersion", [
+export const agentVersionSnapshotSchema = z.discriminatedUnion("schemaVersion", [
   agentVersionSnapshotV1Schema,
   agentVersionSnapshotV2Schema,
   agentVersionSnapshotV3Schema,

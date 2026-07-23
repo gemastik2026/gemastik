@@ -1,12 +1,9 @@
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
-import { aiGateway } from "@/lib/ai/gateway";
-import { EMBEDDING_DIMENSIONS } from "@/lib/ai/types";
-import { chunkDocument } from "@/lib/knowledge/chunk";
 import { extractKnowledge } from "@/lib/knowledge/extract";
 import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
 import { classifyKnowledgeFailure, InputFailure } from "@/lib/knowledge/retry";
 import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
-import type { Json } from "@/lib/supabase/database.types";
+import { ingestKnowledgeRevision } from "@/lib/llamaindex/ingestion";
 
 const BUCKET = "knowledge-files";
 const LEASE_SECONDS = 90;
@@ -19,8 +16,6 @@ function safeMessage(error: unknown) {
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
   return message.replace(/[\r\n]+/g, " ").slice(0, 500);
 }
-function vector(value: number[]) { return `[${value.join(",")}]`; }
-function batches<T>(items: T[], size: number) { return Array.from({ length: Math.ceil(items.length / size) }, (_, index) => items.slice(index * size, (index + 1) * size)); }
 
 export class KnowledgeWorker {
   private stopping = false;
@@ -79,28 +74,51 @@ export class KnowledgeWorker {
         bytes = remote.bytes; mimeType = remote.contentType; finalUrl = remote.finalUrl;
       }
       if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
-      const document = await extractKnowledge({ kind: typedSource.kind, title: typedSource.title, mimeType, bytes, finalUrl });
-      const chunks = chunkDocument(document);
-      if (!chunks.length) throw new InputFailure("INVALID_FILE_CONTENT", "Sumber tidak menghasilkan potongan pengetahuan.");
-      const embeddings: number[][] = [];
-      for (const batch of batches(chunks, 32)) {
-        const vectors = await aiGateway.embed(batch.map((chunk) => chunk.content), controller.signal);
-        if (vectors.some((embedding) => embedding.length !== EMBEDDING_DIMENSIONS)) throw new InputFailure("EMBEDDING_DIMENSION", "Dimensi embedding tidak sesuai.");
-        embeddings.push(...vectors);
+      const extracted = await extractKnowledge({ kind: typedSource.kind, title: typedSource.title, mimeType, bytes, finalUrl });
+      const fullText = extracted.sections.map((s) => s.text).join("\n\n");
+      const documentLocation: Record<string, unknown> = { title: typedSource.title };
+
+      const { data: scopes, error: scopeError } = await supabase.from("agent_knowledge_scopes")
+        .select("agent_id, skill_id")
+        .eq("source_id", job.source_id)
+        .eq("institution_id", job.institution_id);
+      if (scopeError) throw scopeError;
+
+      const agentIds = [...new Set((scopes ?? []).map((s) => s.agent_id))];
+      const { data: agents, error: agentError } = agentIds.length > 0
+        ? await supabase.from("agents").select("id, active_version_id").in("id", agentIds).eq("institution_id", job.institution_id)
+        : { data: [], error: null };
+      if (agentError) throw agentError;
+
+      const agentVersionMap = new Map(
+        (agents ?? []).filter((a): a is { id: string; active_version_id: string } => a.active_version_id !== null)
+          .map((a) => [a.id, a.active_version_id]),
+      );
+
+      const batchIds: string[] = [];
+      for (const scope of scopes ?? []) {
+        const agentVersionId = agentVersionMap.get(scope.agent_id);
+        if (!agentVersionId) continue;
+        if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
+        const result = await ingestKnowledgeRevision({
+          revisionId: job.revision_id,
+          institutionId: job.institution_id,
+          agentId: scope.agent_id,
+          agentVersionId,
+          skillId: scope.skill_id,
+          sourceId: job.source_id,
+          sourceTitle: typedSource.title,
+          extracted: { text: fullText, location: documentLocation },
+        });
+        batchIds.push(result.batchId);
       }
-      if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
-      const { error: deleteError } = await supabase.from("knowledge_chunks").delete()
-        .eq("institution_id", job.institution_id).eq("source_id", job.source_id).eq("revision_id", job.revision_id);
-      if (deleteError) throw deleteError;
-      for (const start of batches(chunks.map((chunk, index) => ({
-        institution_id: job.institution_id, source_id: job.source_id, revision_id: job.revision_id,
-        chunk_index: chunk.chunkIndex, content: chunk.content, location: chunk.location as Json, checksum: chunk.checksum, embedding: vector(embeddings[index]),
-      })), 100)) {
-        const { error } = await supabase.from("knowledge_chunks").insert(start);
-        if (error) throw error;
-      }
-      const { error: completeError } = await supabase.rpc("complete_knowledge_job", { job_id: job.id, worker_id: this.workerId });
-      if (completeError) throw completeError;
+
+      const { error: activateError } = await supabase.rpc("activate_knowledge_ingestion_batches", {
+        revision_id: job.revision_id,
+        expected_batch_ids: batchIds,
+      });
+      if (activateError) throw activateError;
+
       if (typedSource.kind === "file" && typedSource.active_revision_id !== null) {
         try {
           await cleanupSupersededSourceFiles({ institutionId: job.institution_id, sourceId: job.source_id, activatedRevisionId: job.revision_id });

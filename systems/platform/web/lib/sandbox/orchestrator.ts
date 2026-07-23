@@ -3,7 +3,14 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { GenerateRequest } from "@/lib/ai/types";
-import type { RetrievedChunk } from "@/lib/knowledge/retrieval";
+type RetrievedChunk = {
+  chunkId: string;
+  sourceId: string;
+  sourceTitle: string;
+  content: string;
+  location: Record<string, unknown>;
+  similarity: number;
+};
 import type { McpCallResult } from "@/lib/mcp/types";
 import { authorizeToolCall, validateToolArguments } from "@/lib/mcp/policy";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
@@ -49,7 +56,10 @@ export type SandboxPorts = {
   now?: () => number;
   loadTarget(input: RunSandboxInput): Promise<LoadedSandboxTarget>;
   generate(request: GenerateRequest): Promise<string>;
-  retrieve(input: { institutionId: string; agentId: string; skillId: string; query: string; sourceIds: string[] }): Promise<{
+  retrieve(input: {
+    institutionId: string; agentId: string; agentVersionId?: string; skillId: string;
+    query: string; sourceIds: string[]; revisionIds?: string[]; ingestionBatchIds?: string[];
+  }): Promise<{
     chunks: RetrievedChunk[];
     citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
   }>;
@@ -214,9 +224,12 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       const retrieved = await ports.retrieve({
         institutionId: input.institutionId,
         agentId: input.agentId,
+        agentVersionId: loaded.versionId ?? undefined,
         skillId: skill.id,
         query: input.input,
         sourceIds: [...new Set([...loaded.agent.knowledgeSourceIds, ...skill.knowledgeSourceIds])],
+        revisionIds: loaded.revisionIds,
+        ingestionBatchIds: loaded.ingestionBatchIds,
       });
       retrievalTrace = traceChunks(retrieved.chunks);
 

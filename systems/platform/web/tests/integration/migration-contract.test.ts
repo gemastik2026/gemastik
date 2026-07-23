@@ -46,6 +46,24 @@ catalogSuite("confirmed hosted migration catalog", () => {
     `)).toEqual([]);
     expect(query("select atttypmod from pg_attribute where attrelid='public.knowledge_chunks'::regclass and attname='embedding'")).toEqual(["768"]);
     expect(query("select indexname from pg_indexes where schemaname='public' and tablename='knowledge_chunks' and indexdef ilike '%hnsw%' and indexdef ilike '%vector_cosine_ops%'").length).toBeGreaterThan(0);
+    expect(query(`
+      select table_name from information_schema.tables
+      where table_schema='public' and table_name in (
+        'knowledge_ingestion_batches','llamaindex_nodes','agent_conversations',
+        'agent_messages','agent_workflow_snapshots','agent_sensitive_values',
+        'agent_turns','agent_events','agent_rate_limits'
+      ) order by table_name
+    `)).toEqual([
+      "agent_conversations", "agent_events", "agent_messages", "agent_rate_limits",
+      "agent_sensitive_values", "agent_turns", "agent_workflow_snapshots",
+      "knowledge_ingestion_batches", "llamaindex_nodes",
+    ]);
+    expect(query(
+      "select atttypmod from pg_attribute where attrelid='public.llamaindex_nodes'::regclass and attname='embedding'",
+    )).toEqual(["768"]);
+    expect(query(
+      "select proacl::text from pg_proc where oid='public.match_documents(vector,integer,jsonb)'::regprocedure",
+    ).join(",")).not.toContain("anon");
   });
 });
 

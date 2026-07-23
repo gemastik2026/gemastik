@@ -317,49 +317,4 @@ const promptSchema = z.discriminatedUnion("type", [
   handoffPromptSchema,
 ]);
 
-export type CitizenTurnResult = {
-  revision: number;
-  state: RuntimeState;
-  agent: { id: string; name: string; institutionId: string; institutionName: string } | null;
-  skill: { id: string; name: string } | null;
-  message: string;
-  citations: Citation[];
-  prompt: PromptUnion | null;
-  caseReference: { opaqueId: string; externalReference: string } | null;
-  error: { code: string; message: string; retryable: boolean } | null;
-};
 
-const agentInfoSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-  institutionId: z.string().min(1),
-  institutionName: z.string().min(1),
-}).strict();
-
-const skillInfoSchema = z.object({
-  id: z.string().min(1),
-  name: z.string().min(1),
-}).strict();
-
-const caseRefSchema = z.object({
-  opaqueId: z.string().min(1),
-  externalReference: z.string().min(1),
-}).strict();
-
-const errorInfoSchema = z.object({
-  code: z.string().min(1),
-  message: z.string().min(1),
-  retryable: z.boolean(),
-}).strict();
-
-export const citizenTurnResultSchema = z.object({
-  revision: z.number().int().nonnegative(),
-  state: runtimeStateSchema,
-  agent: agentInfoSchema.nullable(),
-  skill: skillInfoSchema.nullable(),
-  message: z.string().min(1),
-  citations: z.array(citationSchema),
-  prompt: promptSchema.nullable(),
-  caseReference: caseRefSchema.nullable(),
-  error: errorInfoSchema.nullable(),
-}).strict();

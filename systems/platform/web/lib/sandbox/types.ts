@@ -101,6 +101,8 @@ export type LoadedSandboxTarget = {
   };
   tools: SandboxToolConfiguration[];
   scenario: { id: string; assertions: ScenarioAssertions } | null;
+  ingestionBatchIds: string[];
+  revisionIds: string[];
 };
 
 export type PendingMutation = {

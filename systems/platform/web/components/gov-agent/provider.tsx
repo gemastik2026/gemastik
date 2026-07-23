@@ -5,30 +5,22 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useReducer,
   useRef,
-  useState,
   type ReactNode,
 } from "react";
-import type { CitizenTurnResult, RuntimeState } from "@/lib/runtime/types";
-import type { GovAgentViewState } from "./types";
+import type { TurnInput } from "@/lib/gov-agent/contracts";
+import { govAgentReducer, type GovAgentClientState } from "./reducer";
+import { createConversation, sendTurn } from "./client";
 import { GovAgentDialog } from "./dialog";
 
-export type TurnPair = {
-  userText: string;
-  turn: CitizenTurnResult;
-};
-
 type GovAgentContextValue = {
-  state: GovAgentViewState;
+  state: GovAgentClientState;
   sendMessage: (text: string) => void;
-  submitField: (key: string, value: string) => void;
-  submitText: (text: string) => void;
-  acceptReview: () => void;
-  editReview: (fieldKey: string) => void;
-  confirmAction: (confirmationId: string, accepted: boolean) => void;
-  consentDecision: (consentId: string, accepted: boolean) => void;
-  handoffProceed: () => void;
-  retryLast: () => void;
+  submitField: (fieldKey: string, value: string) => void;
+  decideConsent: (consentId: string, accepted: boolean) => void;
+  review: (accepted: boolean, editField?: string) => void;
+  confirm: (confirmationId: string, accepted: boolean) => void;
   close: () => void;
 };
 
@@ -40,146 +32,143 @@ export function useGovAgent() {
   return ctx;
 }
 
+const INITIAL_STATE: GovAgentClientState = {
+  conversation: null,
+  draftAssistant: null,
+  toolStatuses: {},
+  status: "idle",
+  error: null,
+};
+
 type GovAgentProviderProps = {
-  processTurn: (
-    message: string,
-    state?: RuntimeState,
-    context?: { ticketNumber?: string; nik?: string; collectedFields?: Record<string, unknown> },
-  ) => Promise<CitizenTurnResult>;
   children: ReactNode;
   isOpen: boolean;
   onClose: () => void;
-  sensitiveContext?: { ticketNumber?: string; nik?: string };
 };
 
 export function GovAgentProvider({
-  processTurn,
   children,
   isOpen,
   onClose,
-  sensitiveContext,
 }: GovAgentProviderProps) {
-  const [userMessages, setUserMessages] = useState<string[]>([]);
-  const [turns, setTurns] = useState<CitizenTurnResult[]>([]);
-  const [pendingUserText, setPendingUserText] = useState<string | null>(null);
-  const [isTyping, setIsTyping] = useState(false);
-  const turnsRef = useRef(turns);
-  useEffect(() => { turnsRef.current = turns; }, [turns]);
+  const [state, dispatch] = useReducer(govAgentReducer, INITIAL_STATE);
 
-  const sensitiveRef = useRef(sensitiveContext);
-  useEffect(() => { sensitiveRef.current = sensitiveContext; }, [sensitiveContext]);
+  const conversationIdRef = useRef<string | null>(null);
+  const versionRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
 
-  const processTurnWithState = useCallback(
-    async (userText: string) => {
-      setUserMessages((current) => [...current, userText]);
-      setPendingUserText(userText);
-      setIsTyping(true);
-      try {
-        const lastTurn = turnsRef.current[turnsRef.current.length - 1];
-        const state: RuntimeState = lastTurn?.state ?? "discovering";
-        const result = await processTurn(userText, state, sensitiveRef.current);
-        setTurns((current) => [...current, result]);
-        setPendingUserText(null);
-      } finally {
-        setIsTyping(false);
+  useEffect(() => {
+    conversationIdRef.current = state.conversation?.conversationId ?? null;
+    versionRef.current = state.conversation?.version ?? 0;
+  }, [state.conversation?.conversationId, state.conversation?.version]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    (async () => {
+      await createConversation((action) => {
+        if (cancelled) return;
+        dispatch(action);
+      });
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    }
+  }, [isOpen]);
+
+  const send = useCallback(
+    async (input: TurnInput, optimisticType?: string) => {
+      const convId = conversationIdRef.current;
+      const ver = versionRef.current;
+      if (!convId) return;
+
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
+
+      if (optimisticType) {
+        dispatch({
+          type: optimisticType as never,
+          ...("text" in input ? { text: input.text } : {}),
+          ...("accepted" in input ? { accepted: input.accepted } : {}),
+          ...("label" in input ? { label: input.label } : {}),
+        } as never);
+      }
+
+      if (input.type === "message") {
+        dispatch({ type: "message_sent", text: input.text });
+      } else if (input.type === "field") {
+        dispatch({ type: "field_sent", label: input.fieldKey });
+      } else if (input.type === "consent") {
+        dispatch({ type: "consent_sent", accepted: input.accepted });
+      } else if (input.type === "review") {
+        dispatch({ type: "review_sent", accepted: input.accepted });
+      } else if (input.type === "confirmation") {
+        dispatch({ type: "confirm_sent", accepted: input.accepted });
+      }
+
+      await sendTurn(convId, ver, input, dispatch, controller.signal);
+
+      if (abortRef.current === controller) {
+        abortRef.current = null;
       }
     },
-    [processTurn],
+    [],
   );
 
   const sendMessage = useCallback(
     (text: string) => {
       const trimmed = text.trim();
-      if (!trimmed || isTyping) return;
-      processTurnWithState(trimmed);
+      if (!trimmed) return;
+      send({ type: "message", text: trimmed });
     },
-    [isTyping, processTurnWithState],
+    [send],
   );
 
   const submitField = useCallback(
-    (key: string, value: string) => {
-      processTurnWithState(`field:${key}=${value}`);
+    (fieldKey: string, value: string) => {
+      send({ type: "field", fieldKey, value });
     },
-    [processTurnWithState],
+    [send],
   );
 
-  const submitText = useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed || isTyping) return;
-      processTurnWithState(trimmed);
-    },
-    [isTyping, processTurnWithState],
-  );
-
-  const acceptReview = useCallback(() => {
-    processTurnWithState("review:accept");
-  }, [processTurnWithState]);
-
-  const editReview = useCallback(
-    (fieldKey: string) => {
-      processTurnWithState(`review:edit:${fieldKey}`);
-    },
-    [processTurnWithState],
-  );
-
-  const confirmAction = useCallback(
-    (confirmationId: string, accepted: boolean) => {
-      processTurnWithState(
-        accepted
-          ? `confirm:${confirmationId}:yes`
-          : `confirm:${confirmationId}:no`,
-      );
-    },
-    [processTurnWithState],
-  );
-
-  const consentDecision = useCallback(
+  const decideConsent = useCallback(
     (consentId: string, accepted: boolean) => {
-      processTurnWithState(
-        accepted
-          ? `consent:${consentId}:yes`
-          : `consent:${consentId}:no`,
-      );
+      send({ type: "consent", consentId, accepted });
     },
-    [processTurnWithState],
+    [send],
   );
 
-  const handoffProceed = useCallback(() => {
-    processTurnWithState("handoff:proceed");
-  }, [processTurnWithState]);
+  const review = useCallback(
+    (accepted: boolean, editField?: string) => {
+      send({ type: "review", accepted, editField });
+    },
+    [send],
+  );
 
-  const retryLast = useCallback(() => {
-    setUserMessages((current) => current.slice(0, -1));
-    setTurns((current) => current.slice(0, -1));
-  }, []);
-
-  const pairs: TurnPair[] = turns.map((turn, idx) => ({
-    userText: userMessages[idx] ?? "",
-    turn,
-  }));
-
-  const lastTurn = turns[turns.length - 1] ?? null;
-  const prompt = lastTurn?.prompt ?? null;
-
-  const state: GovAgentViewState = {
-    isOpen,
-    isTyping,
-    turns,
-    pendingFieldResponse: null,
-  };
+  const confirm = useCallback(
+    (confirmationId: string, accepted: boolean) => {
+      send({ type: "confirmation", confirmationId, accepted });
+    },
+    [send],
+  );
 
   const ctxValue: GovAgentContextValue = {
     state,
     sendMessage,
     submitField,
-    submitText,
-    acceptReview,
-    editReview,
-    confirmAction,
-    consentDecision,
-    handoffProceed,
-    retryLast,
+    decideConsent,
+    review,
+    confirm,
     close: onClose,
   };
 
@@ -188,20 +177,15 @@ export function GovAgentProvider({
       {children}
       {isOpen && (
         <GovAgentDialog
-          pairs={pairs}
-          pendingUserText={pendingUserText}
-          isTyping={isTyping}
-          prompt={prompt}
+          state={state}
           onClose={onClose}
           onSend={sendMessage}
           onSubmitField={submitField}
-          onSubmitText={submitText}
-          onAcceptReview={acceptReview}
-          onEditReview={editReview}
-          onConfirm={confirmAction}
-          onConsent={consentDecision}
-          onHandoffProceed={handoffProceed}
-          onRetry={retryLast}
+          onSubmitText={sendMessage}
+          onAcceptReview={() => review(true)}
+          onEditReview={(fieldKey: string) => review(false, fieldKey)}
+          onConfirm={confirm}
+          onConsent={decideConsent}
         />
       )}
     </GovAgentContext.Provider>

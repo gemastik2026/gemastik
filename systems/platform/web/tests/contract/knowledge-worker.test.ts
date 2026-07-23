@@ -33,7 +33,7 @@ contract("knowledge worker contract", () => {
     if (admin && created.userId) await admin.auth.admin.deleteUser(created.userId);
   });
 
-  it("claims, embeds, chunks, and atomically activates a text source", async () => {
+  it("claims, ingests through LlamaIndex pipeline, and atomically activates a text source", async () => {
     if (!admin || !hostedReady) {
       throw new Error("KNOWLEDGE_WORKER_CONTRACT_HOSTED_CREDENTIALS_UNAVAILABLE");
     }
@@ -57,6 +57,23 @@ contract("knowledge worker contract", () => {
     must(institution.error, "create institution");
     created.institutionId = institution.data!.id;
 
+    const agent = await admin.from("agents").insert({
+      institution_id: created.institutionId,
+      name: "Contract agent",
+      created_by: created.userId,
+      updated_by: created.userId,
+    }).select("id").single();
+    must(agent.error, "create agent");
+    const version = await admin.from("agent_versions").insert({
+      institution_id: created.institutionId,
+      agent_id: agent.data!.id,
+      version_number: 1,
+      snapshot: "{}",
+      published_by: created.userId,
+    }).select("id").single();
+    must(version.error, "create version");
+    await admin.from("agents").update({ active_version_id: version.data!.id }).eq("id", agent.data!.id).eq("institution_id", created.institutionId);
+
     const source = await admin.from("knowledge_sources").insert({
       institution_id: created.institutionId,
       kind: "text",
@@ -66,6 +83,9 @@ contract("knowledge worker contract", () => {
       created_by: created.userId,
     }).select("id").single();
     must(source.error, "create source");
+    await admin.from("agent_knowledge_scopes").insert({
+      institution_id: created.institutionId, agent_id: agent.data!.id, source_id: source.data!.id,
+    });
     const revision = await admin.from("knowledge_source_revisions").insert({
       institution_id: created.institutionId,
       source_id: source.data!.id,
@@ -91,7 +111,7 @@ contract("knowledge worker contract", () => {
           .single();
         must(result.error, "read job");
         return result.data;
-      }, { timeout: 60_000, interval: 500 }).toEqual({
+      }, { timeout: 120_000, interval: 500 }).toEqual({
         status: "completed",
         progress: 100,
         error: null,
@@ -101,32 +121,34 @@ contract("knowledge worker contract", () => {
       await running;
     }
 
-    const [activated, chunks] = await Promise.all([
+    const [activated, batches] = await Promise.all([
       admin.from("knowledge_sources")
         .select("status,active_revision_id,last_error")
         .eq("id", source.data!.id)
         .single(),
-      admin.from("knowledge_chunks")
-        .select("chunk_index,content,embedding")
-        .eq("revision_id", revision.data!.id)
-        .order("chunk_index"),
+      admin.from("knowledge_ingestion_batches")
+        .select("id,status,node_count")
+        .eq("revision_id", revision.data!.id),
     ]);
     must(activated.error, "read source");
-    must(chunks.error, "read chunks");
     expect(activated.data).toEqual({
       status: "ready",
       active_revision_id: revision.data!.id,
       last_error: null,
     });
-    expect(chunks.data).toHaveLength(1);
-    expect(chunks.data![0]).toMatchObject({
-      chunk_index: 0,
-      content: expect.stringContaining("identitas pemohon"),
-    });
-    const vector = String(chunks.data![0]!.embedding)
+    expect(batches.data).toHaveLength(1);
+    expect(batches.data![0]).toMatchObject({ status: "active" });
+    const batchId = batches.data![0].id;
+    const { data: nodes, error: nodeError } = await admin.from("llamaindex_nodes")
+      .select("content,embedding")
+      .eq("ingestion_batch_id", batchId);
+    must(nodeError, "read nodes");
+    expect(nodes).toHaveLength(1);
+    expect(nodes![0].content).toEqual(expect.stringContaining("identitas pemohon"));
+    const vector = String(nodes![0].embedding)
       .replace(/^\[|\]$/g, "")
       .split(",");
     expect(vector).toHaveLength(768);
     expect(vector.every((entry) => Number.isFinite(Number(entry)))).toBe(true);
-  }, 120_000);
+  }, 180_000);
 });

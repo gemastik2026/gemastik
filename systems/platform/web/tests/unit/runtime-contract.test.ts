@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   citizenCommandEnvelopeSchema,
-  citizenTurnResultSchema,
   publicCaseSummarySchema,
   publicCaseViewSchema,
   publicCasePageSchema,
@@ -10,54 +9,6 @@ import {
   type RuntimeCommand,
   type RuntimeState,
 } from "@/lib/runtime/types";
-import type { RuntimePorts } from "@/lib/runtime/ports";
-import { createMockRuntimePorts } from "../fixtures/runtime-contract";
-
-describe("RuntimeState discriminated union exhaustiveness", () => {
-  const ALL_STATES: RuntimeState[] = [
-    "discovering",
-    "clarifying",
-    "handoff_pending",
-    "collecting",
-    "reviewing",
-    "confirmation_pending",
-    "executing",
-    "case_created",
-    "completed",
-    "failed",
-    "human_handoff",
-  ];
-
-  it.each(ALL_STATES)("accepts state %s via citizenTurnResultSchema", (state) => {
-    const result = citizenTurnResultSchema.safeParse({
-      revision: 1,
-      state,
-      agent: null,
-      skill: null,
-      message: "ok",
-      citations: [],
-      prompt: null,
-      caseReference: null,
-      error: null,
-    });
-    expect(result.success, `expected state '${state}' to be valid`).toBe(true);
-  });
-
-  it("rejects an unknown state value", () => {
-    const result = citizenTurnResultSchema.safeParse({
-      revision: 1,
-      state: "bogus_state",
-      agent: null,
-      skill: null,
-      message: "ok",
-      citations: [],
-      prompt: null,
-      caseReference: null,
-      error: null,
-    });
-    expect(result.success).toBe(false);
-  });
-});
 
 describe("RuntimeCommand discriminants", () => {
   const VALID_COMMANDS: { label: string; command: RuntimeCommand }[] = [
@@ -114,44 +65,6 @@ describe("CitizenCommandEnvelope max input", () => {
     const result = citizenCommandEnvelopeSchema.safeParse({
       expectedRevision: -1,
       command: { type: "session.reset" },
-    });
-    expect(result.success).toBe(false);
-  });
-});
-
-describe("CitizenTurnResult no raw internals", () => {
-  const VALID_TURN = {
-    revision: 1,
-    state: "completed" as const,
-    agent: null,
-    skill: null,
-    message: "done",
-    citations: [],
-    prompt: null,
-    caseReference: null,
-    error: null,
-  };
-
-  it("rejects extra field like toolTrace", () => {
-    const result = citizenTurnResultSchema.safeParse({
-      ...VALID_TURN,
-      toolTrace: [{ toolId: "t1", result: "ok" }],
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects extra field like rawToolPayload", () => {
-    const result = citizenTurnResultSchema.safeParse({
-      ...VALID_TURN,
-      rawToolPayload: { some: "data" },
-    });
-    expect(result.success).toBe(false);
-  });
-
-  it("rejects extra field like generationTrace", () => {
-    const result = citizenTurnResultSchema.safeParse({
-      ...VALID_TURN,
-      generationTrace: { prompt: "...", response: "..." },
     });
     expect(result.success).toBe(false);
   });
@@ -348,55 +261,4 @@ describe("PublicUploadIntentView schema", () => {
   });
 });
 
-describe("Mock RuntimePorts fixture", () => {
-  it("creates a mock RuntimePorts with all methods", () => {
-    const ports = createMockRuntimePorts();
-    expect(ports).toBeDefined();
-    expect(typeof ports.loadPublishedAgent).toBe("function");
-    expect(typeof ports.generateModel).toBe("function");
-    expect(typeof ports.retrieveScoped).toBe("function");
-    expect(typeof ports.resolveAccessPolicy).toBe("function");
-    expect(typeof ports.callTool).toBe("function");
-    expect(typeof ports.readRuntimeStore).toBe("function");
-    expect(typeof ports.writeRuntimeStore).toBe("function");
-    expect(typeof ports.requestConsent).toBe("function");
-    expect(typeof ports.requestHandoff).toBe("function");
-    expect(typeof ports.appendEvent).toBe("function");
-    expect(typeof ports.now).toBe("function");
-    expect(typeof ports.generateId).toBe("function");
-  });
 
-  it("generates unique IDs", () => {
-    const ports = createMockRuntimePorts();
-    const id1 = ports.generateId();
-    const id2 = ports.generateId();
-    expect(id1).not.toBe(id2);
-  });
-
-  it("returns a date from now()", () => {
-    const ports = createMockRuntimePorts();
-    expect(ports.now()).toBeInstanceOf(Date);
-  });
-});
-
-describe("RuntimePorts interface constraints", () => {
-  it("does not reference React types in port signatures", () => {
-    const portMethods: (keyof RuntimePorts)[] = [
-      "loadPublishedAgent",
-      "generateModel",
-      "retrieveScoped",
-      "resolveAccessPolicy",
-      "callTool",
-      "readRuntimeStore",
-      "writeRuntimeStore",
-      "requestConsent",
-      "requestHandoff",
-      "appendEvent",
-      "now",
-      "generateId",
-    ];
-    for (const method of portMethods) {
-      expect(method).toEqual(expect.any(String));
-    }
-  });
-});
