@@ -1,0 +1,63 @@
+name: platform
+
+services:
+  platform-web:
+    build:
+      context: ../..
+      dockerfile: systems/platform/web/Dockerfile
+      target: production
+    restart: unless-stopped
+    ports:
+      - "${PLATFORM_WEB_PORT:-3000}:3000"
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      PLATFORM_MCP_RUNTIME_URL: ${PLATFORM_MCP_RUNTIME_URL:-http://platform-mcp-runtime:3100}
+      PLATFORM_MCP_INTERNAL_TOKEN: ${PLATFORM_MCP_INTERNAL_TOKEN}
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+
+  platform-mcp-runtime:
+    build:
+      context: ../..
+      dockerfile: systems/platform/mcp-runtime/Dockerfile
+      target: production
+    restart: unless-stopped
+    ports:
+      - "${MCP_RUNTIME_PORT:-3100}:3100"
+    environment:
+      MCP_RUNTIME_PORT: ${MCP_RUNTIME_PORT:-3100}
+      MCP_RUNTIME_INTERNAL_TOKEN: ${MCP_RUNTIME_INTERNAL_TOKEN}
+      PPID_API_BASE_URL: ${PPID_API_BASE_URL}
+      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN}
+      MCP_RUNTIME_REQUEST_TIMEOUT_MS: ${MCP_RUNTIME_REQUEST_TIMEOUT_MS:-30000}
+      CONTRACTS_DIR: /usr/src/app/contracts
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    stop_grace_period: 30s
+
+  platform-knowledge-worker:
+    build:
+      context: ../..
+      dockerfile: systems/platform/web/Dockerfile
+      target: worker
+    restart: unless-stopped
+    profiles:
+      - worker
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
+      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
+      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}

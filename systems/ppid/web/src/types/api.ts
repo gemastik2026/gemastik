@@ -1,0 +1,136 @@
+export type ApplicationStatus = "pending" | "approved" | "rejected"
+
+export interface AuthUser {
+  id?: number
+  id_user?: number
+  username: string
+}
+
+export interface PaginatedResponse<T> {
+  items: T[]
+  total: number
+  skip?: number
+  limit?: number
+  page?: number
+  page_size?: number
+  categories?: string[]
+}
+
+export interface ApplicationFile {
+  id: number
+  jenis_berkas: "ktp" | "tor" | "result" | string
+  nama_file_asli: string
+  tipe_mime: string
+  ukuran_file: number
+  uploaded_at: string
+}
+
+export interface ApplicationSummary {
+  id: number
+  ticket_number: string
+  nama_lengkap: string
+  rincian_informasi: string
+  status: ApplicationStatus
+  created_at: string
+  processed_at: string | null
+}
+
+export interface ApplicationDetail extends ApplicationSummary {
+  nik: string
+  alamat: string
+  pekerjaan: string
+  no_telpon: string
+  email: string
+  tujuan_penggunaan: string
+  cara_memperoleh: string
+  cara_mendapatkan_salinan: string
+  admin_response: string | null
+  rejection_reason: string | null
+  processed_by_user_id: number | null
+  updated_at: string
+  berkas: ApplicationFile[]
+}
+
+export interface PublicApplicationStatus {
+  ticket_number: string
+  rincian_informasi: string
+  status: ApplicationStatus
+  created_at: string
+  processed_at: string | null
+  admin_response: string | null
+  rejection_reason: string | null
+  result_file: {
+    id: number
+    nama_file_asli: string
+    tipe_mime: string
+    ukuran_file: number
+  } | null
+}
+
+export interface DashboardStats {
+  total: number
+  pending: number
+  approved: number
+  rejected: number
+  objections_total: number
+  objections_pending: number
+  objections_responded: number
+}
+
+export type ObjectionStatus = "pending" | "responded"
+
+export interface ObjectionSummary {
+  id: number
+  ticket_number: string
+  nomor_permohonan: string
+  nama_lengkap: string
+  jenis_keberatan: string
+  status: ObjectionStatus
+  created_at: string
+  processed_at: string | null
+}
+
+export interface ObjectionDetail extends ObjectionSummary {
+  permohonan_id: number
+  alamat: string
+  no_telpon: string
+  email: string
+  alasan_keberatan: string
+  kasus_posisi: string
+  pernyataan_disetujui: boolean
+  admin_response: string | null
+  processed_by_user_id: number | null
+  updated_at: string
+  berkas: {
+    id: number
+    nama_file_asli: string
+    tipe_mime: string
+    ukuran_file: number
+    uploaded_at: string
+  } | null
+}
+
+export interface PublicApplicationArchive {
+  id: number
+  ticket_number: string
+  rincian_informasi: string
+  status: Extract<ApplicationStatus, "approved" | "rejected">
+  created_at: string
+  processed_at: string | null
+}
+
+export interface ApplicationArchiveResponse extends PaginatedResponse<PublicApplicationArchive> {
+  years: number[]
+}
+
+export interface DashboardActivityPoint {
+  date: string
+  requests: number
+  objections: number
+}
+
+export interface DashboardData {
+  stats: DashboardStats
+  activity: DashboardActivityPoint[]
+  recent_requests: ApplicationSummary[]
+}

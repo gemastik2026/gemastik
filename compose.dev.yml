@@ -1,0 +1,60 @@
+services:
+  platform-web:
+    build:
+      target: development
+    environment:
+      NODE_ENV: development
+      OLLAMA_BASE_URL: http://127.0.0.1:11434
+      PLATFORM_MCP_RUNTIME_URL: http://127.0.0.1:3100
+    network_mode: host
+    ports: !reset []
+    volumes:
+      - ./systems/platform/web:/usr/src/app/systems/platform/web
+      - platform_web_node_modules:/usr/src/app/node_modules
+
+  platform-mcp-runtime:
+    build:
+      target: development
+    ports:
+      - "${MCP_RUNTIME_PORT:-3100}:3100"
+    environment:
+      MCP_RUNTIME_PORT: ${MCP_RUNTIME_PORT:-3100}
+      MCP_RUNTIME_INTERNAL_TOKEN: ${MCP_RUNTIME_INTERNAL_TOKEN}
+      PPID_API_BASE_URL: ${PPID_API_BASE_URL}
+      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN}
+      CONTRACTS_DIR: /usr/src/app/contracts
+    volumes:
+      - ./systems/platform/mcp-runtime:/usr/src/app/systems/platform/mcp-runtime
+      - ./contracts:/usr/src/app/contracts
+      - platform_mcp_node_modules:/usr/src/app/node_modules
+
+  ppid-api:
+    build:
+      target: development
+    environment:
+      ENVIRONMENT: development
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173,http://localhost:8000}
+      COOKIE_SECURE: "false"
+      UPLOAD_DIR: /app/uploads
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./systems/ppid/api:/app
+      - ppid_uploads_dev:/app/uploads
+
+  ppid-web:
+    build:
+      target: development
+    ports: !override
+      - "5173:5173"
+    environment:
+      VITE_API_PROXY_TARGET: http://ppid-api:8000
+    volumes:
+      - ./systems/ppid/web:/app/systems/ppid/web
+      - ppid_web_node_modules:/app/systems/ppid/web/node_modules
+
+volumes:
+  platform_web_node_modules:
+  platform_mcp_node_modules:
+  ppid_uploads_dev:
+  ppid_web_node_modules:

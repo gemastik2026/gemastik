@@ -6,8 +6,19 @@ test-results/
 .worktrees/
 *.log
 .env.local
+.env
+.env.*
+!.env.example
 .data/
 .superpowers/
 situs-pemkab-original/
 tsconfig.tsbuildinfo
 docs/superpowers/plans/
+next-env.d.ts
+
+# Python virtual environments
+.venv/
+systems/ppid/api/.venv/
+
+# Build output
+dist/

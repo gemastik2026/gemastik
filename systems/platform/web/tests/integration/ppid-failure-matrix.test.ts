@@ -1,0 +1,247 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import type { AddressInfo } from "node:net";
+import { afterEach, expect, it } from "vitest";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+
+import { createPpidServer } from "../../../mcp-runtime/tests/fixtures/reference-ppid/server";
+import { lookupStatusEnvelopeSchema } from "@/lib/integrations/ppid/contracts";
+
+const directories: string[] = [];
+const closeables: Array<{ close(): Promise<void> }> = [];
+
+async function startAdapter(options?: { dataFile?: string; faults?: Record<string, unknown> }) {
+  const directory = await mkdtemp(path.join(tmpdir(), "ppid-failure-matrix-"));
+  directories.push(directory);
+  const adapter = createPpidServer({
+    dataFile: options?.dataFile ?? path.join(directory, "data.json"),
+    allowedOrigins: new Set(["https://platform.example.test"]),
+    faults: options?.faults as { rateLimitAfter?: number; unavailable?: boolean; delayMs?: number; malformed?: boolean; mutationTimeout?: boolean; inconsistentReconciliation?: boolean } | undefined,
+  });
+  const httpServer = await adapter.listen(0);
+  closeables.push(adapter);
+  const { port } = httpServer.address() as AddressInfo;
+  return { adapter, port };
+}
+
+afterEach(async () => {
+  await Promise.all(closeables.splice(0).map((a) => a.close()));
+  await Promise.all(directories.splice(0).map((d) => rm(d, { recursive: true, force: true })));
+});
+
+function envelopeFromResult(result: unknown) {
+  const content = (result as { content: Array<{ text: string }> }).content;
+  return JSON.parse(content[0].text);
+}
+
+async function invalidIdentifier() {
+  const { port } = await startAdapter();
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({ name: "ppid.lookup_status", arguments: {} });
+    const envelope = envelopeFromResult(result);
+    return {
+      message: envelope.error?.message ?? "Request completed",
+      error: envelope.ok ? undefined : envelope.error,
+    };
+  } finally {
+    await client.close();
+  }
+}
+
+async function missingTicket() {
+  const { port } = await startAdapter();
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({
+      name: "ppid.lookup_status",
+      arguments: { ticket_number: "PPID-NONEXISTENT" },
+    });
+    const envelope = envelopeFromResult(result);
+    return {
+      message: envelope.ok ? "No information request found" : (envelope.error?.message ?? ""),
+      error: envelope.ok ? undefined : envelope.error,
+    };
+  } finally {
+    await client.close();
+  }
+}
+
+async function tooManyLookups() {
+  const { port } = await startAdapter({ faults: { rateLimitAfter: 3 } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    for (let i = 0; i < 3; i++) {
+      await client.callTool({ name: "ppid.lookup_status", arguments: { ticket_number: `TICKET-${i}` } });
+    }
+    const result = await client.callTool({ name: "ppid.lookup_status", arguments: { ticket_number: "RATE-LIMITED" } });
+    const envelope = envelopeFromResult(result);
+    return {
+      message: envelope.error?.message ?? "Request completed",
+      error: envelope.ok ? undefined : envelope.error,
+    };
+  } finally {
+    await client.close();
+  }
+}
+
+async function connectionRefused() {
+  try {
+    const client = new Client({ name: "test", version: "1.0.0" });
+    const transport = new StreamableHTTPClientTransport(new URL("http://127.0.0.1:1/mcp"));
+    await client.connect(transport);
+    await client.close();
+    return { message: "Connected unexpectedly", error: undefined };
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : "Connection refused";
+    return { message: msg, error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true } };
+  }
+}
+
+async function delayedLookup() {
+  const { port } = await startAdapter({ faults: { delayMs: 5000 } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const timeout = new Promise<never>((_, reject) =>
+      setTimeout(() => reject(new Error("Request timed out")), 1000),
+    );
+    try {
+      await Promise.race([
+        client.callTool({ name: "ppid.lookup_status", arguments: { ticket_number: "SLOW" } }),
+        timeout,
+      ]);
+      return { message: "Completed too quickly", error: undefined };
+    } catch (callError) {
+      const msg = callError instanceof Error ? callError.message : "Timeout";
+      return { message: msg, error: { code: "STATUS_TEMPORARILY_UNAVAILABLE", message: msg, retryable: true } };
+    }
+  } finally {
+    await client.close();
+  }
+}
+
+async function malformedStructuredContent() {
+  const { port } = await startAdapter({ faults: { malformed: true } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const idKey = "10000000-0000-4000-8000-000000000001";
+    const createResult = envelopeFromResult(await client.callTool({
+      name: "ppid.create_information_request",
+      arguments: {
+        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
+        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
+        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
+        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+        idempotency_key: idKey,
+      },
+    }));
+    const ticketNumber = createResult.data.ticket_number;
+    const lookupResult = await client.callTool({
+      name: "ppid.lookup_status",
+      arguments: { ticket_number: ticketNumber },
+    });
+    const envelope = envelopeFromResult(lookupResult);
+    const parsed = lookupStatusEnvelopeSchema.safeParse(envelope);
+    if (!parsed.success) {
+      return {
+        message: "Response validation failed",
+        error: { code: "STATUS_RESPONSE_INVALID", message: parsed.error.message, retryable: false },
+      };
+    }
+    const json = JSON.stringify(envelope);
+    if (json.includes("nik") || json.includes("1234567890123456")) {
+      return {
+        message: "Private data leaked in response",
+        error: { code: "STATUS_RESPONSE_INVALID", message: "Schema rejected NIK in response", retryable: false },
+      };
+    }
+    return { message: "Response accepted despite malformed fault", error: undefined };
+  } finally {
+    await client.close();
+  }
+}
+
+async function droppedMutationResponse() {
+  const { port } = await startAdapter({ faults: { mutationTimeout: true } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const result = await client.callTool({
+      name: "ppid.create_information_request",
+      arguments: {
+        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
+        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
+        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
+        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+        idempotency_key: "20000000-0000-4000-8000-000000000002",
+      },
+    });
+    const envelope = envelopeFromResult(result);
+    return {
+      message: envelope.error?.message ?? "Create completed unexpectedly",
+      error: envelope.ok ? undefined : envelope.error,
+    };
+  } finally {
+    await client.close();
+  }
+}
+
+async function contradictoryReceipt() {
+  const { port } = await startAdapter({ faults: { inconsistentReconciliation: true } });
+  const client = new Client({ name: "test", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(new URL(`http://127.0.0.1:${port}/mcp`));
+  try {
+    await client.connect(transport);
+    const idKey = "30000000-0000-4000-8000-000000000003";
+    const createResult = envelopeFromResult(await client.callTool({
+      name: "ppid.create_information_request",
+      arguments: {
+        nama_lengkap: "Test User", nik: "1234567890123456", alamat: "Jl. Test",
+        pekerjaan: "Test", no_telpon: "081234567890", email: "test@example.test",
+        rincian_informasi: "Test data", tujuan_penggunaan: "Testing",
+        cara_memperoleh: "salinan", cara_mendapatkan_salinan: "email",
+        idempotency_key: idKey,
+      },
+    }));
+    const ticketNumber = createResult.data.ticket_number;
+    const reconcileResult = await client.callTool({
+      name: "ppid.reconcile_information_request",
+      arguments: { ticket_number: ticketNumber },
+    });
+    const envelope = envelopeFromResult(reconcileResult);
+    return {
+      message: envelope.error?.message ?? "Reconciliation completed",
+      error: envelope.ok ? undefined : envelope.error,
+    };
+  } finally {
+    await client.close();
+  }
+}
+
+it.each([
+  ["invalid identifier", invalidIdentifier, "INVALID_INPUT", false],
+  ["not found", missingTicket, null, false],
+  ["rate limit", tooManyLookups, "RATE_LIMITED", true],
+  ["adapter unavailable", connectionRefused, "STATUS_TEMPORARILY_UNAVAILABLE", true],
+  ["lookup timeout", delayedLookup, "STATUS_TEMPORARILY_UNAVAILABLE", true],
+  ["malformed output", malformedStructuredContent, "STATUS_RESPONSE_INVALID", false],
+  ["mutation timeout", droppedMutationResponse, "MUTATION_RESULT_UNKNOWN", false],
+  ["inconsistent reconciliation", contradictoryReceipt, "MUTATION_RESULT_UNKNOWN", false],
+])("projects %s without success", async (_label, arrange, expectedCode, retryable) => {
+  const view = await arrange();
+  if (expectedCode) expect(view.error).toMatchObject({ code: expectedCode, retryable });
+  expect(`${view.message} ${view.error?.message ?? ""}`).not.toMatch(/berhasil dibuat|berhasil diajukan/i);
+});

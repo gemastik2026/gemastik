@@ -45,6 +45,52 @@ npm run bootstrap:platform-admin -- admin@example.test
 
 The account must already exist in Supabase Auth and should set its password through the normal Auth delivery flow.
 
+## Configure hosted Auth email handoff
+
+The application callback at `/auth/confirm` is server-side and requires `token_hash` plus an OTP `type`. Supabase's default `{{ .ConfirmationURL }}` completes an implicit flow and returns access and refresh tokens in the URL fragment, which browsers never send to the server. Keep hosted Invite and Recovery templates aligned with `supabase/templates/invite.html` and `supabase/templates/recovery.html`.
+
+Do not run `supabase config push` against the hosted project: this repository's local `supabase/config.toml` contains loopback Auth URLs. In the Supabase Dashboard for the confirmed development project, open Authentication → Email Templates → Invite user and set the subject to `Undangan administrator Gov-Agent` and the body to:
+
+```html
+<!doctype html>
+<html lang="id">
+  <body>
+    <h2>Undangan administrator instansi</h2>
+    <p>Anda diundang untuk membuat akun administrator instansi Gov-Agent.</p>
+    <p>
+      <a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=invite">
+        Buat akun admin
+      </a>
+    </p>
+    <p>Tautan ini bersifat pribadi dan akan kedaluwarsa.</p>
+  </body>
+</html>
+```
+
+Open Authentication → Email Templates → Reset password and set the subject to `Atur ulang password Gov-Agent` and the body to:
+
+```html
+<!doctype html>
+<html lang="id">
+  <body>
+    <h2>Atur ulang password</h2>
+    <p>Kami menerima permintaan untuk mengatur ulang password akun Gov-Agent Anda.</p>
+    <p>
+      <a href="{{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery">
+        Buat password baru
+      </a>
+    </p>
+    <p>Abaikan email ini jika Anda tidak meminta pengaturan ulang password.</p>
+  </body>
+</html>
+```
+
+Before handling an invitation whose access or refresh token has been disclosed, select the affected user in Authentication → Users and revoke all of that user's sessions. Never paste the disclosed tokens into a ticket, test, source file, screenshot, or shell command. The current platform UI cannot revoke a delivered pending application invitation, so do not claim that the affected address can simply be invited again. Confirm that the half-completed Auth user has no membership or owned data, then request separate explicit approval before deleting that Auth user or changing the pending invitation row. Use a fresh disposable address for the acceptance test below.
+
+For acceptance, use a fresh disposable development invitee. Open the new email without copying its secret URL into logs. The link must reach `/update-password` with `invitation` equal to the created invitation's UUID, without `error=invalid-link`, and without an `#access_token` fragment. Set a password of at least 12 characters, confirm the invitation becomes accepted, sign in with the new password, and confirm the user reaches only the assigned institution workspace. Repeat the handoff through Lupa password and confirm it reaches `/update-password` without an invitation UUID. Record only the result, timestamp, environment, and fixture identifier; never record the link or tokens.
+
+References: [Supabase Email Templates](https://supabase.com/docs/guides/auth/auth-email-templates), [Supabase implicit flow](https://supabase.com/docs/guides/auth/sessions/implicit-flow), and [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
 ## Verification matrix
 
 Run safe local checks first:

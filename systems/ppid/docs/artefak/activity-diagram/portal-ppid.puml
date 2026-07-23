@@ -1,0 +1,27 @@
+@startuml
+title Aktivitas Tiga Layanan Portal PPID
+start
+:Masyarakat membuka portal;
+if (Memilih Permohonan Informasi?) then (ya)
+  :Isi formulir dan unggah KTP;
+  :Backend memvalidasi input dan berkas;
+  :Simpan pending dan tampilkan tiket;
+elseif (Memilih Keberatan Informasi?) then (ya)
+  :Isi identitas dan nomor permohonan;
+  :Pilih satu dari tujuh jenis keberatan;
+  :Isi alasan dan kasus posisi;
+  :Unggah pendukung opsional dan setujui pernyataan;
+  :Backend memvalidasi form, file, dan kecocokan permohonan;
+  if (Valid dan belum pernah keberatan?) then (ya)
+    :Simpan pending dan tampilkan registrasi keberatan;
+  else (tidak)
+    :Tampilkan respons generik;
+  endif
+else (Data Permohonan Informasi)
+  :Isi pencarian, keputusan, dan tahun;
+  :Backend memilih permohonan selesai;
+  :Proyeksikan hanya field transparansi yang aman;
+  :Tampilkan arsip berhalaman tanpa data pribadi;
+endif
+stop
+@enduml

@@ -1,0 +1,59 @@
+@startuml
+title Arsitektur Portal Layanan PPID
+actor Masyarakat
+actor "Admin PPID" as Admin
+
+node "Frontend Container" {
+  component "Nginx / API Gateway" as Nginx
+  artifact "React Static Build" as React
+  component "Tiga Layanan Publik" as PublicUI
+  component "Dashboard Admin" as AdminUI
+}
+
+node "Backend Container" {
+  component "FastAPI REST API" as API
+  component "Validasi Upload & Input" as Validation
+  component "Autentikasi Cookie Admin" as Security
+  component "Proyeksi Arsip Aman" as ArchiveDTO
+}
+
+cloud "Supabase" {
+  database "Managed PostgreSQL" as DB
+}
+
+folder "Private Upload Volume" as Files
+
+Masyarakat --> Nginx : HTTPS
+Admin --> Nginx : HTTPS
+Nginx --> React : halaman SPA
+React --> PublicUI
+React --> AdminUI
+Nginx --> API : /api/*
+API --> Validation
+API --> Security
+API --> ArchiveDTO
+API --> DB : metadata permohonan & keberatan
+API --> Files : KTP / ToR / hasil / pendukung
+
+note right of PublicUI
+  Permohonan Informasi (biru)
+  Keberatan Informasi (merah)
+  Data Permohonan (dark teal)
+end note
+
+note right of ArchiveDTO
+  Hanya permohonan selesai.
+  Tidak memuat identitas, kontak,
+  metode, tujuan, atau dokumen.
+end note
+
+note right of DB
+  SQLAlchemy server-side only.
+  RLS aktif; Data API tidak diberi akses.
+end note
+
+note right of Files
+  Tidak disajikan sebagai static files.
+  Akses selalu melalui endpoint backend.
+end note
+@enduml
