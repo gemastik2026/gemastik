@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { skillCommitInputSchema } from "@/lib/skills/schema";
+import { GENERATION_MODEL } from "@/lib/ai/types";
+
+const validInput = {
+  agentId: "00000000-0000-4000-8000-000000000701",
+  skillId: null,
+  expectedLockVersion: 1,
+  source: "ai" as const,
+  modelName: "gemma4:31b",
+  files: [{
+    id: "00000000-0000-4000-8000-000000000702",
+    path: "SKILL.md",
+    mimeType: "text/markdown",
+    byteSize: 1,
+    checksum: "a".repeat(64),
+    isText: true,
+    text: "x",
+    stagedFileToken: null,
+  }],
+  stagedUploadId: null,
+};
+
+describe("skill generation model metadata", () => {
+  it("accepts the locked Gemma identity", () => {
+    expect(skillCommitInputSchema.parse(validInput).modelName).toBe(GENERATION_MODEL);
+  });
+
+  it("rejects the former Qwen identity", () => {
+    expect(skillCommitInputSchema.safeParse({
+      ...validInput,
+      modelName: "qwen3:14b",
+    }).success).toBe(false);
+  });
+});

@@ -1,4 +1,5 @@
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
+import type { GenerationModel } from "@/lib/ai/types";
 import type { LoadedSandboxTarget, SandboxRetrievalTrace } from "./types";
 
 type ClassificationConfiguration = Pick<LoadedSandboxTarget, "tools"> & {
@@ -54,7 +55,7 @@ export function buildClassificationPrompt(configuration: ClassificationConfigura
 }
 
 export function buildAnswerPrompt(input: {
-  model: "qwen3:14b";
+  model: GenerationModel;
   agent: Pick<LoadedSandboxTarget["agent"], "id" | "name" | "instructions">;
   skill: Pick<LoadedSandboxTarget["agent"]["skills"][number], "id" | "name" | "instructions">;
   input: string;

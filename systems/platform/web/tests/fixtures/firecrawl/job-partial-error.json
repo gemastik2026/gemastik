@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "data": [
+    {
+      "markdown": "# OK\n\nDone.",
+      "html": "<h1>OK</h1><p>Done.</p>",
+      "metadata": {
+        "title": "OK",
+        "sourceURL": "https://example.go.id/ok",
+        "url": "https://example.go.id/ok",
+        "statusCode": 200
+      }
+    }
+  ],
+  "failures": [
+    { "url": "https://example.go.id/403", "code": "FORBIDDEN", "retryable": false }
+  ],
+  "status": "completed",
+  "next": null
+}

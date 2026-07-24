@@ -5,7 +5,7 @@ WORKDIR /usr/src/app
 COPY package.json package-lock.json ./
 
 COPY systems/platform/web/package.json systems/platform/web/
-COPY systems/platform/mcp-runtime/package.json systems/platform/mcp-runtime/
+COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY systems/ppid/web/package.json systems/ppid/web/
 
 RUN npm ci --legacy-peer-deps --include=optional
@@ -92,3 +92,18 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 USER 1001
 
 CMD ["./node_modules/.bin/tsx", "--conditions=react-server", "systems/platform/web/worker/knowledge-worker.ts"]
+
+
+FROM node:22-alpine AS scraping-egress-proxy
+
+WORKDIR /usr/src/app
+
+COPY --from=base /usr/src/app/node_modules ./node_modules
+COPY systems/platform/web/lib systems/platform/web/lib
+COPY systems/platform/web/worker systems/platform/web/worker
+
+RUN addgroup -S appgroup && adduser -S appuser -G appgroup
+
+USER 1001
+
+CMD ["./node_modules/.bin/tsx", "--conditions=react-server", "systems/platform/web/worker/scraping-egress-proxy.ts"]

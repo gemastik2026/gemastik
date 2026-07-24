@@ -6,7 +6,7 @@ import path from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
-import { createPpidServer } from "../../../mcp-runtime/tests/fixtures/reference-ppid/server";
+import { createPpidServer } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/server";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { SandboxPorts } from "@/lib/sandbox/orchestrator";
 
@@ -188,7 +188,7 @@ contract("grounded sandbox contract", () => {
     const snapshotScenarioId = crypto.randomUUID();
     const snapshot = {
       schemaVersion: 1,
-      model: "qwen3:14b",
+      model: "gemma4:31b",
       embeddingModel: "nomic-embed-text",
       id: created.agentId,
       name: `PPID Sandbox ${suffix}`,

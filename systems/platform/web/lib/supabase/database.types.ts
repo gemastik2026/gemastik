@@ -1714,6 +1714,91 @@ export type Database = {
           },
         ]
       }
+      skill_evaluation_sessions: {
+        Row: {
+          id: string
+          institution_id: string
+          agent_id: string
+          skill_revision_id: string
+          state: string
+          callback_token: string
+          callback_secret: string
+          mcp_confirmation_secret: string
+          classification_revision: number
+          workspace_key: string
+          created_at: string
+          expires_at: string
+        }
+        Insert: {
+          id?: string
+          institution_id: string
+          agent_id: string
+          skill_revision_id: string
+          state?: string
+          callback_token: string
+          callback_secret: string
+          mcp_confirmation_secret: string
+          classification_revision: number
+          workspace_key: string
+          created_at?: string
+          expires_at: string
+        }
+        Update: {
+          id?: string
+          institution_id?: string
+          agent_id?: string
+          skill_revision_id?: string
+          state?: string
+          callback_token?: string
+          callback_secret?: string
+          mcp_confirmation_secret?: string
+          classification_revision?: number
+          workspace_key?: string
+          created_at?: string
+          expires_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_evaluation_sessions_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      skill_revisions: {
+        Row: {
+          id: string
+          skill_id: string
+          classification_revision: number
+          tools: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          skill_id: string
+          classification_revision: number
+          tools?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          skill_id?: string
+          classification_revision?: number
+          tools?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "skill_revisions_skill_id_fkey"
+            columns: ["skill_id"]
+            isOneToOne: false
+            referencedRelation: "skills"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       skill_package_revisions: {
         Row: {
           created_at: string
@@ -2367,6 +2452,35 @@ export type Database = {
           new_reference_adapter: boolean
           replace_credential: boolean
           target_institution_id: string
+        }
+        Returns: string
+      }
+      create_web_scrape_config: {
+        Args: {
+          actor_id: string
+          target_institution_id: string
+          payload: Json
+        }
+        Returns: string
+      }
+      enqueue_web_scrape_run: {
+        Args: {
+          actor_id: string
+          target_institution_id: string
+          config_id: string
+          run_trigger: string
+          selected_urls: string[] | null
+          requested_parent_run_id: string | null
+        }
+        Returns: string
+      }
+      create_web_scrape_bulk_operation: {
+        Args: {
+          actor_id: string
+          target_institution_id: string
+          requested_action: string
+          revision_ids: string[]
+          request_id: string
         }
         Returns: string
       }

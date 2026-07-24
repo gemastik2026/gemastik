@@ -4,7 +4,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { McpError } from "@modelcontextprotocol/sdk/types.js";
 import { decryptCredential, credentialKeyFromEnv } from "./crypto";
-import { prepareMcpEndpoint } from "./endpoint-policy";
+import { mcpEndpointOptions, prepareMcpEndpoint } from "./endpoint-policy";
 import { validateToolSchema } from "./policy";
 import { sanitizeTrace } from "./sanitize";
 import type { McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth } from "./types";
@@ -14,7 +14,7 @@ const CALL_TIMEOUT_MS = 30_000;
 
 function errorMessage(error: unknown) { void error; return "MCP request failed"; }
 async function withClient<T>(connection: McpConnectionSecret, timeout: number, work: (client: Client) => Promise<T>): Promise<T> {
-  const prepared = await prepareMcpEndpoint(connection.endpoint, { nodeEnv: process.env.NODE_ENV, referenceAdapter: connection.referenceAdapter, timeoutMs: timeout });
+  const prepared = await prepareMcpEndpoint(connection.endpoint, mcpEndpointOptions(connection.referenceAdapter, timeout));
   const bearer = connection.authType === "bearer_token" && connection.encryptedCredential && connection.credentialIv && connection.credentialTag
     ? decryptCredential({ ciphertext: connection.encryptedCredential, iv: connection.credentialIv, tag: connection.credentialTag }, credentialKeyFromEnv())
     : undefined;

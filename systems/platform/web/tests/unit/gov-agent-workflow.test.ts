@@ -189,7 +189,7 @@ describe("routing + message (status with NIK) → awaiting_consent", () => {
     const eventTexts = result.events.map((e) => JSON.stringify(e));
     const allDeltas = result.events
       .filter((e) => e.type === "token")
-      .map((e: any) => e.delta)
+      .map((e: { delta: string }) => e.delta)
       .join("");
     expect(allDeltas).not.toContain("3522010101010001");
   });
@@ -223,7 +223,7 @@ describe("routing + message (submit) → awaiting_consent", () => {
 
     const prompts = result.events.filter((e) => e.type === "prompt");
     expect(prompts.length).toBeGreaterThanOrEqual(1);
-    const consentPrompt = prompts.find((p: any) => p.prompt.kind === "consent");
+    const consentPrompt = prompts.find((p: { prompt: { kind: string } }) => p.prompt.kind === "consent");
     expect(consentPrompt).toBeDefined();
   });
 });
@@ -257,16 +257,16 @@ describe("awaiting_consent + consent-accepted → collecting_fields", () => {
     }));
 
     const prompts = promptResult.events.filter((e) => e.type === "prompt");
-    const consentPrompt = prompts.find((p: any) => p.prompt.kind === "consent");
+    const consentPrompt = prompts.find((p: { prompt: { kind: string } }) => p.prompt.kind === "consent");
     expect(consentPrompt).toBeDefined();
-    const consentId = (consentPrompt as any).prompt.consentId;
+    const consentId = (consentPrompt as { prompt: { consentId: string } }).prompt.consentId;
     expect(consentId).toBeDefined();
     expect(consentId).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     );
     expect(promptResult.snapshot.pendingPrompt).toBeDefined();
-    expect((promptResult.snapshot.pendingPrompt as any).kind).toBe("consent");
-    expect((promptResult.snapshot.pendingPrompt as any).consentId).toBe(consentId);
+    expect((promptResult.snapshot.pendingPrompt as { kind: string; consentId: string }).kind).toBe("consent");
+    expect((promptResult.snapshot.pendingPrompt as { kind: string; consentId: string }).consentId).toBe(consentId);
   });
 });
 
@@ -339,7 +339,7 @@ describe("collecting_fields + field (complete) → awaiting_review", () => {
     expect(vaultPut).toHaveBeenCalledWith("nik", "3522010101010001");
     expect(result.snapshot.sensitiveRefs["nik"]).toBeDefined();
     const reviewPrompt = result.events.find(
-      (e) => e.type === "prompt" && (e as any).prompt.kind === "review",
+      (e) => e.type === "prompt" && (e as { prompt: { kind: string } }).prompt.kind === "review",
     );
     expect(reviewPrompt).toBeDefined();
   });
@@ -357,10 +357,10 @@ describe("collecting_fields + field (complete) → awaiting_review", () => {
     }));
 
     const reviewPrompt = result.events.find(
-      (e) => e.type === "prompt" && (e as any).prompt.kind === "review",
-    ) as any;
-    const nikField = reviewPrompt.prompt.fields.find((f: any) => f.fieldKey === "nik");
-    expect(nikField.maskedValue).toBe("************0001");
+      (e) => e.type === "prompt" && (e as { prompt: { kind: string } }).prompt.kind === "review",
+    ) as { prompt: { fields: Array<{ fieldKey: string; maskedValue: string }> } };
+    const nikField = reviewPrompt.prompt.fields.find((f) => f.fieldKey === "nik");
+    expect(nikField!.maskedValue).toBe("************0001");
   });
 
   it("masks email as first char plus masked local/domain", async () => {
@@ -377,9 +377,9 @@ describe("collecting_fields + field (complete) → awaiting_review", () => {
     }));
 
     const reviewPrompt = result.events.find(
-      (e) => e.type === "prompt" && (e as any).prompt.kind === "review",
-    ) as any;
-    const emailField = reviewPrompt.prompt.fields.find((f: any) => f.fieldKey === "email");
+      (e) => e.type === "prompt" && (e as { prompt: { kind: string } }).prompt.kind === "review",
+    ) as { prompt: { fields: Array<{ fieldKey: string; maskedValue: string }> } };
+    const emailField = reviewPrompt.prompt.fields.find((f) => f.fieldKey === "email")!;
     expect(emailField.maskedValue).toBe("u***@***ain.go.id");
   });
 });
@@ -417,7 +417,7 @@ describe("awaiting_review + review-accepted → awaiting_confirmation", () => {
     expect(result.snapshot.state).toBe("awaiting_confirmation");
     expect(result.snapshot.confirmationId).toBeDefined();
     const confirmationPrompt = result.events.find(
-      (e) => e.type === "prompt" && (e as any).prompt.kind === "confirmation",
+      (e) => e.type === "prompt" && (e as { prompt: { kind: string } }).prompt.kind === "confirmation",
     );
     expect(confirmationPrompt).toBeDefined();
   });
@@ -657,7 +657,7 @@ describe("raw NIK never reaches events or snapshots", () => {
 
     const eventDeltas = result.events
       .filter((e) => e.type === "token")
-      .map((e: any) => e.delta)
+      .map((e: { delta: string }) => e.delta)
       .join("");
     expect(eventDeltas).not.toContain("3522010101010001");
 

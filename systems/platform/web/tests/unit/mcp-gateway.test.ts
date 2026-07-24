@@ -19,6 +19,7 @@ vi.mock("@/lib/mcp/endpoint-policy", () => ({
     fetch: vi.fn(),
     close: vi.fn().mockResolvedValue(undefined),
   }),
+  mcpEndpointOptions: vi.fn().mockReturnValue({}),
 }));
 
 import { callMcpTool, callMcpToolForServerParsing, discoverTools } from "@/lib/mcp/gateway";

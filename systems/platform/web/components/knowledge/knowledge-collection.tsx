@@ -9,7 +9,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { KnowledgeSourceListItem } from "@/lib/knowledge/types";
 
-const kindLabels = { file: "File", text: "Teks", url: "URL" } as const;
+const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
 
 export function KnowledgeCollection({ institutionSlug, items, hasActiveJobs }: {
   institutionSlug: string;

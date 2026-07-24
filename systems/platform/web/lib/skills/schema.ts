@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 
 export const SKILL_PACKAGE_LIMITS = Object.freeze({
   archiveBytes: 20 * 1024 * 1024,
@@ -48,7 +49,7 @@ export const skillCommitInputSchema = z.object({
   skillId: z.uuid().nullable(),
   expectedLockVersion: z.number().int().positive(),
   source: z.enum(["manual", "ai", "upload"]),
-  modelName: z.literal("qwen3:14b").nullable(),
+  modelName: z.literal(GENERATION_MODEL).nullable(),
   files: z.array(skillPackageFileSchema).min(1).max(SKILL_PACKAGE_LIMITS.files),
   stagedUploadId: z.uuid().nullable(),
 }).strict();

@@ -36,6 +36,31 @@ def test_query_model_rejects_browser_mode_and_filter() -> None:
         raise AssertionError("mode/filter must be rejected")
 
 
+def test_openapi_media_types_are_the_complete_approved_set() -> None:
+    contract = yaml.safe_load(
+        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
+    )
+    enum = contract["components"]["schemas"]["DocumentMetadata"]["properties"]["mediaType"]["enum"]
+    assert sorted(enum) == sorted([
+        "application/pdf", "text/plain", "text/markdown", "text/x-markdown",
+        "text/html", "image/png", "image/jpeg", "image/webp",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ])
+
+
+def test_openapi_derivative_route_is_read_only_pdf() -> None:
+    contract = yaml.safe_load(
+        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
+    )
+    route = contract["paths"][
+        "/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative"
+    ]
+    assert list(route.keys()) == ["get"]
+    assert route["get"]["responses"]["200"]["content"]["application/pdf"] is not None
+
+
 def test_openapi_commit_and_embedding_are_immutable() -> None:
     contract = yaml.safe_load(
         (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()

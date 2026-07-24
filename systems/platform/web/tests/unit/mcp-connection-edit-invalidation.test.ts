@@ -69,6 +69,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
   validateMcpEndpoint: vi.fn(async (endpoint: string) => new URL(endpoint)),
+  mcpEndpointOptions: vi.fn(() => ({})),
 }));
 vi.mock("@/lib/mcp/gateway", () => ({
   callMcpTool: fixtures.callMcpTool,

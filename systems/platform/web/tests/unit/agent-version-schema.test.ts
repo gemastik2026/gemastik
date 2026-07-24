@@ -3,11 +3,12 @@ import { normalizeAgentDraft, normalizeAgentVersionSnapshot, parseAgentVersionSn
 import { agentDraftSchema } from "@/lib/agents/schema";
 import type { AgentDraft } from "@/lib/agents/types";
 import type { AccessMode } from "@/lib/runtime/access-policy";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { validDraft } from "./agent-schema.test";
 
 const v1Snapshot = {
   schemaVersion: 1 as const,
-  model: "qwen3:14b",
+  model: "gemma4:31b",
   embeddingModel: "nomic-embed-text",
   id: validDraft.id,
   name: validDraft.name,
@@ -146,13 +147,20 @@ describe("parseAgentVersionSnapshot", () => {
     expect(() => parseAgentVersionSnapshot(null)).toThrow();
     expect(() => parseAgentVersionSnapshot(undefined)).toThrow();
   });
+
+  it("rejects the former Qwen identity without a compatibility parser", () => {
+    expect(() => parseAgentVersionSnapshot({
+      ...v1Snapshot,
+      model: "qwen3:14b",
+    })).toThrow("Invalid agent version snapshot");
+  });
 });
 
 describe("normalizeAgentVersionSnapshot", () => {
   it("normalizes v1 snapshot to v4", () => {
     const v4 = normalizeAgentVersionSnapshot(v1Snapshot);
     expect(v4.schemaVersion).toBe(4);
-    expect(v4.model).toBe("qwen3:14b");
+    expect(v4.model).toBe(GENERATION_MODEL);
     expect(v4.embeddingModel).toBe("nomic-embed-text");
   });
 

@@ -3,13 +3,21 @@
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 from fastapi.routing import APIRoute
 
 from app.main import app
 
-CONTRACT_PATH = Path(__file__).resolve().parent.parent.parent.parent.parent / "contracts" / "ppid-integration-v1.json"
+CONTRACT_PATH = Path(
+    os.environ.get(
+        "PPID_INTEGRATION_CONTRACT_PATH",
+        Path(__file__).resolve().parents[2]
+        / "contracts"
+        / "ppid-integration-v1.json",
+    )
+)
 
 
 def _load_contract() -> dict:
