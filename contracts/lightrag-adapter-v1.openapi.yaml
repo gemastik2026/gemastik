@@ -1,0 +1,474 @@
+openapi: 3.1.0
+info:
+  title: Gemastik LightRAG Adapter
+  version: "1"
+servers:
+  - url: http://ai-plane-tunnel:19621
+paths:
+  /health:
+    get:
+      operationId: health
+      responses:
+        "200":
+          description: Process liveness
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /ready:
+    get:
+      operationId: ready
+      parameters:
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+        "503":
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ReadinessResponse"
+  /v1/workspaces/{workspaceKey}/documents:
+    post:
+      operationId: createDocument
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [metadata, file]
+              properties:
+                metadata:
+                  type: string
+                  description: JSON-encoded DocumentMetadata
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "202":
+          description: Accepted or replayed mutation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentMutationResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "413":
+          $ref: "#/components/responses/TooLarge"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/workspaces/{workspaceKey}/documents/{documentKey}:
+    get:
+      operationId: getDocument
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/DocumentKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: Document state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentStatusResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    delete:
+      operationId: deleteDocument
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/DocumentKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Delete accepted or replayed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DocumentMutationResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+  /v1/workspaces/{workspaceKey}/query/stream:
+    post:
+      operationId: queryStream
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/QueryRequest"
+      responses:
+        "200":
+          description: NDJSON stream; references is first and done is last
+          content:
+            application/x-ndjson:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/ReferenceEvent"
+                  - $ref: "#/components/schemas/TokenEvent"
+                  - $ref: "#/components/schemas/DoneEvent"
+                  - $ref: "#/components/schemas/StreamErrorEvent"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/Overloaded"
+        "503":
+          $ref: "#/components/responses/Unavailable"
+components:
+  parameters:
+    WorkspaceKey:
+      in: path
+      name: workspaceKey
+      required: true
+      schema: { $ref: "#/components/schemas/OpaqueKey" }
+    DocumentKey:
+      in: path
+      name: documentKey
+      required: true
+      schema: { $ref: "#/components/schemas/OpaqueKey" }
+    Authorization:
+      in: header
+      name: Authorization
+      required: true
+      schema: { type: string, pattern: "^Bearer [A-Za-z0-9._~-]{32,}$" }
+    Timestamp:
+      in: header
+      name: X-Gemastik-Timestamp
+      required: true
+      schema: { type: string, pattern: "^[0-9]{10}$" }
+    Nonce:
+      in: header
+      name: X-Gemastik-Nonce
+      required: true
+      schema: { type: string, format: uuid }
+    CorrelationId:
+      in: header
+      name: X-Gemastik-Correlation-Id
+      required: true
+      schema: { type: string, format: uuid }
+    WorkspaceHeader:
+      in: header
+      name: X-Gemastik-Workspace-Key
+      required: true
+      schema: { $ref: "#/components/schemas/OpaqueKey" }
+    Signature:
+      in: header
+      name: X-Gemastik-Signature
+      required: true
+      schema: { type: string, pattern: "^v1=[a-f0-9]{64}$" }
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema: { type: string, format: uuid }
+  schemas:
+    OpaqueKey:
+      type: string
+      pattern: "^[a-f0-9]{64}$"
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status: { const: alive }
+    DocumentMetadata:
+      type: object
+      additionalProperties: false
+      required: [documentKey, filename, mediaType, contentChecksum, pipelineHash]
+      properties:
+        documentKey: { $ref: "#/components/schemas/OpaqueKey" }
+        filename: { type: string, minLength: 1, maxLength: 180 }
+        mediaType:
+          enum: [application/pdf, text/plain, text/markdown, text/x-markdown, text/html]
+        contentChecksum: { $ref: "#/components/schemas/OpaqueKey" }
+        pipelineHash: { $ref: "#/components/schemas/OpaqueKey" }
+    DocumentMutationResponse:
+      type: object
+      additionalProperties: false
+      required: [apiVersion, documentKey, status, replayed]
+      properties:
+        apiVersion: { const: "1" }
+        documentKey: { $ref: "#/components/schemas/OpaqueKey" }
+        status: { enum: [pending, processing, processed, deleting, deleted, failed] }
+        replayed: { type: boolean }
+    Failure:
+      type: object
+      additionalProperties: false
+      required: [code, retryable]
+      properties:
+        code:
+          enum:
+            - INVALID_DOCUMENT
+            - UNSUPPORTED_MEDIA_TYPE
+            - DOCUMENT_LIMIT_EXCEEDED
+            - PARSER_UNAVAILABLE
+            - MODEL_UNAVAILABLE
+            - RERANKER_UNAVAILABLE
+            - DATABASE_UNAVAILABLE
+            - PROCESSING_TIMEOUT
+            - PROCESSING_FAILED
+        retryable: { type: boolean }
+    DocumentStatusResponse:
+      type: object
+      additionalProperties: false
+      required: [apiVersion, documentKey, status, contentChecksum, pipelineHash, failure]
+      properties:
+        apiVersion: { const: "1" }
+        documentKey: { $ref: "#/components/schemas/OpaqueKey" }
+        status: { enum: [pending, processing, processed, deleting, deleted, failed] }
+        contentChecksum: { $ref: "#/components/schemas/OpaqueKey" }
+        pipelineHash: { $ref: "#/components/schemas/OpaqueKey" }
+        failure:
+          oneOf:
+            - $ref: "#/components/schemas/Failure"
+            - type: "null"
+    QueryRequest:
+      type: object
+      additionalProperties: false
+      required: [query]
+      properties:
+        query: { type: string, minLength: 1, maxLength: 8000 }
+    Reference:
+      type: object
+      additionalProperties: false
+      required: [referenceId, documentKey]
+      properties:
+        referenceId: { type: string, pattern: "^[1-9][0-9]{0,3}$" }
+        documentKey: { $ref: "#/components/schemas/OpaqueKey" }
+    ReferenceEvent:
+      type: object
+      additionalProperties: false
+      required: [version, type, references]
+      properties:
+        version: { const: 1 }
+        type: { const: references }
+        references:
+          type: array
+          maxItems: 100
+          items: { $ref: "#/components/schemas/Reference" }
+    TokenEvent:
+      type: object
+      additionalProperties: false
+      required: [version, type, delta]
+      properties:
+        version: { const: 1 }
+        type: { const: token }
+        delta: { type: string, minLength: 1, maxLength: 4096 }
+    DoneEvent:
+      type: object
+      additionalProperties: false
+      required: [version, type, finishReason]
+      properties:
+        version: { const: 1 }
+        type: { const: done }
+        finishReason: { enum: [stop, no_evidence] }
+    StreamErrorEvent:
+      type: object
+      additionalProperties: false
+      required: [version, type, code, retryable]
+      properties:
+        version: { const: 1 }
+        type: { const: error }
+        code:
+          enum: [QUERY_TIMEOUT, EMPTY_EVIDENCE, DEPENDENCY_UNAVAILABLE, INTERNAL_ERROR]
+        retryable: { type: boolean }
+    ErrorResponse:
+      type: object
+      additionalProperties: false
+      required: [apiVersion, code, retryable, correlationId]
+      properties:
+        apiVersion: { const: "1" }
+        code:
+          enum:
+            - INVALID_REQUEST
+            - UNAUTHORIZED
+            - SIGNATURE_INVALID
+            - SIGNATURE_EXPIRED
+            - NONCE_REPLAY
+            - WORKSPACE_MISMATCH
+            - IDEMPOTENCY_CONFLICT
+            - NOT_FOUND
+            - PAYLOAD_TOO_LARGE
+            - OVERLOADED
+            - DEPENDENCY_UNAVAILABLE
+            - INVALID_DOCUMENT
+            - UNSUPPORTED_MEDIA_TYPE
+            - DOCUMENT_LIMIT_EXCEEDED
+            - PARSER_UNAVAILABLE
+            - MODEL_UNAVAILABLE
+            - RERANKER_UNAVAILABLE
+            - DATABASE_UNAVAILABLE
+            - PROCESSING_TIMEOUT
+            - PROCESSING_FAILED
+        retryable: { type: boolean }
+        correlationId: { type: string, format: uuid }
+    ReadinessResponse:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - apiVersion
+        - lightragCommit
+        - schemaVersion
+        - pipelineHash
+        - workspace
+        - storage
+        - models
+        - embedding
+        - dependencies
+        - queue
+      properties:
+        status: { enum: [ready, not_ready] }
+        apiVersion: { const: "1" }
+        lightragCommit: { const: 950161873b5b6f133cc9c2913a0fd0e61120c207 }
+        schemaVersion: { type: integer, minimum: 1 }
+        pipelineHash: { $ref: "#/components/schemas/OpaqueKey" }
+        workspace:
+          type: object
+          additionalProperties: false
+          required: [algorithm, cacheLimit, cacheSize]
+          properties:
+            algorithm: { const: hmac-sha256-v1 }
+            cacheLimit: { type: integer, minimum: 1 }
+            cacheSize: { type: integer, minimum: 0 }
+        storage:
+          type: object
+          additionalProperties: false
+          required: [kv, vector, graph, documentStatus]
+          properties:
+            kv: { const: PGKVStorage }
+            vector: { const: PGVectorStorage }
+            graph: { const: PGGraphStorage }
+            documentStatus: { const: PGDocStatusStorage }
+        models:
+          type: object
+          additionalProperties: false
+          required: [extract, query, keyword, vlm, reranker]
+          properties:
+            extract: { const: "gemma4:31b" }
+            query: { const: "gemma4:31b" }
+            keyword: { const: "qwen3:8b" }
+            vlm: { const: "gemma4:31b" }
+            reranker: { const: "BAAI/bge-reranker-v2-m3" }
+        embedding:
+          type: object
+          additionalProperties: false
+          required: [model, dimensions, prefixPolicy, fingerprint]
+          properties:
+            model: { const: bge-m3 }
+            dimensions: { const: 1024 }
+            prefixPolicy: { const: none }
+            fingerprint: { $ref: "#/components/schemas/OpaqueKey" }
+        dependencies:
+          type: object
+          additionalProperties:
+            type: string
+            enum: [healthy, unhealthy]
+        queue:
+          type: object
+          additionalProperties: false
+          required: [activeQueries, waitingQueries, activeIngestions]
+          properties:
+            activeQueries: { type: integer, minimum: 0, maximum: 5 }
+            waitingQueries: { type: integer, minimum: 0 }
+            activeIngestions: { type: integer, minimum: 0, maximum: 1 }
+  responses:
+    BadRequest:
+      description: Invalid request
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Unauthorized:
+      description: Authentication or signature rejected
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Conflict:
+      description: Idempotency or document conflict
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    NotFound:
+      description: Document not found
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    TooLarge:
+      description: Document bound exceeded
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Overloaded:
+      description: Admission limit reached
+      headers:
+        Retry-After:
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 60 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }
+    Unavailable:
+      description: Dependency unavailable
+      headers:
+        Retry-After:
+          required: true
+          schema: { type: integer, minimum: 1, maximum: 60 }
+      content:
+        application/json:
+          schema: { $ref: "#/components/schemas/ErrorResponse" }

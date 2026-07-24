@@ -180,6 +180,8 @@ export class GovAgentServiceImpl implements GovAgentService {
             snapshotVersion: conversation.version,
           });
 
+          const liveEvents = new Set<StreamEvent>();
+
           boundary = await runGovAgentWorkflow({
             snapshot: storedSnapshot
               ? (storedSnapshot.workflowSnapshot as WorkflowSnapshot)
@@ -190,12 +192,18 @@ export class GovAgentServiceImpl implements GovAgentService {
             conversationId,
             correlationId,
             signal,
+            onEvent: (event) => {
+              liveEvents.add(event);
+              enqueue(event);
+            },
           });
 
           for (const event of boundary.events) {
-            if (event.type !== "session" && event.type !== "done") {
-              enqueue(event);
-            }
+            if (
+              event.type !== "session" &&
+              event.type !== "done" &&
+              !liveEvents.has(event)
+            ) enqueue(event);
           }
 
           if (signal.aborted) {

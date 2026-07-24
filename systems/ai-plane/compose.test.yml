@@ -1,0 +1,7 @@
+services:
+  lightrag-postgres:
+    ports: ["127.0.0.1:55432:5432"]
+  mineru:
+    ports: ["127.0.0.1:58000:8000"]
+  vllm-reranker:
+    ports: ["127.0.0.1:58001:8000"]

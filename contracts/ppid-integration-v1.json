@@ -26,6 +26,16 @@
       "responseSchema": { "$ref": "#/$defs/createResult" }
     },
     {
+      "operationId": "createObjection",
+      "method": "POST",
+      "path": "/integration/v1/objections",
+      "headers": {
+        "Idempotency-Key": { "type": "string", "format": "uuid", "required": true }
+      },
+      "requestSchema": { "$ref": "#/$defs/objectionDraft" },
+      "responseSchema": { "$ref": "#/$defs/createResult" }
+    },
+    {
       "operationId": "lookupInformationRequestStatus",
       "method": "POST",
       "path": "/integration/v1/information-requests/lookup",
@@ -33,14 +43,28 @@
       "responseSchema": { "$ref": "#/$defs/statusList" }
     },
     {
+      "operationId": "searchPublicInformation",
+      "method": "POST",
+      "path": "/integration/v1/public-information/search",
+      "requestSchema": { "$ref": "#/$defs/publicInformationSearch" },
+      "responseSchema": { "$ref": "#/$defs/publicInformationSearchResult" }
+    },
+    {
+      "operationId": "getServiceStatistics",
+      "method": "POST",
+      "path": "/integration/v1/statistics",
+      "requestSchema": { "$ref": "#/$defs/emptyInput" },
+      "responseSchema": { "$ref": "#/$defs/serviceStatistics" }
+    },
+    {
       "operationId": "reconcileInformationRequest",
       "method": "POST",
       "path": "/integration/v1/information-requests/reconcile",
       "requestSchema": { "$ref": "#/$defs/reconcile" },
-      "responseSchema": { "$ref": "#/$defs/statusList" }
+      "responseSchema": { "$ref": "#/$defs/safeStatus" }
     }
   ],
-  "errorStatuses": [400, 401, 409, 422, 429, 503],
+  "errorStatuses": [400, 401, 404, 409, 422, 429, 500, 503],
   "$defs": {
     "draft": {
       "type": "object",
@@ -59,6 +83,31 @@
         "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] }
       }
     },
+    "objectionDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nomor_permohonan", "nama_lengkap", "email", "alamat", "no_telpon", "jenis_keberatan", "alasan_keberatan", "kasus_posisi"],
+      "properties": {
+        "nomor_permohonan": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nama_lengkap": { "type": "string", "minLength": 2, "maxLength": 255 },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "alamat": { "type": "string", "minLength": 5, "maxLength": 5000 },
+        "no_telpon": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "jenis_keberatan": {
+          "enum": [
+            "Penolakan atas permintaan informasi berdasarkan alasan pengecualian",
+            "Tidak disediakannya informasi berkala",
+            "Tidak ditanggapinya permintaan informasi",
+            "Permintaan informasi ditanggapi tidak sebagaimana yang diminta",
+            "Tidak dipenuhinya permintaan informasi",
+            "Pengenaan biaya yang tidak wajar",
+            "Penyampaian informasi yang melebihi waktu yang diatur"
+          ]
+        },
+        "alasan_keberatan": { "type": "string", "minLength": 10, "maxLength": 20000 },
+        "kasus_posisi": { "type": "string", "minLength": 10, "maxLength": 20000 }
+      }
+    },
     "lookup": {
       "oneOf": [
         {
@@ -72,6 +121,15 @@
           "additionalProperties": false,
           "required": ["nik"],
           "properties": { "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ticket_number", "nik"],
+          "properties": {
+            "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 },
+            "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true }
+          }
         }
       ]
     },
@@ -102,10 +160,14 @@
     "safeStatus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ticket_number", "rincian_informasi", "status", "created_at", "processed_at", "admin_response", "rejection_reason"],
+      "required": ["record_type", "ticket_number", "parent_ticket_number", "rincian_informasi", "objection_type", "objection_reason", "status", "created_at", "processed_at", "admin_response", "rejection_reason"],
       "properties": {
+        "record_type": { "enum": ["information_request", "objection"] },
         "ticket_number": { "type": "string" },
+        "parent_ticket_number": { "type": ["string", "null"] },
         "rincian_informasi": { "type": "string" },
+        "objection_type": { "type": ["string", "null"] },
+        "objection_reason": { "type": ["string", "null"] },
         "status": { "type": "string" },
         "created_at": { "type": "string", "format": "date-time" },
         "processed_at": { "type": ["string", "null"], "format": "date-time" },
@@ -113,6 +175,89 @@
         "rejection_reason": { "type": ["string", "null"] }
       }
     },
-    "statusList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/safeStatus" } }
+    "statusList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/safeStatus" } },
+    "emptyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "publicInformationSearch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "search": { "type": ["string", "null"], "maxLength": 500 },
+        "decision": { "enum": ["all", "approved", "rejected"], "default": "all" },
+        "page": { "type": "integer", "minimum": 1, "default": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+        "year": {
+          "oneOf": [
+            { "type": "string", "pattern": "^[0-9]{4}$" },
+            { "const": "all" },
+            { "type": "null" }
+          ]
+        }
+      }
+    },
+    "publicInformationItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_number", "rincian_informasi", "status", "created_at", "processed_at"],
+      "properties": {
+        "ticket_number": { "type": "string" },
+        "rincian_informasi": { "type": "string" },
+        "status": { "enum": ["approved", "rejected"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "processed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "publicInformationSearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "total", "page", "page_size", "years"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/publicInformationItem" }
+        },
+        "total": { "type": "integer", "minimum": 0 },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "years": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 2000, "maximum": 2100 }
+        }
+      }
+    },
+    "requestStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "pending", "approved", "rejected"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 },
+        "approved": { "type": "integer", "minimum": 0 },
+        "rejected": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "objectionStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "pending", "responded"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 },
+        "responded": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "serviceStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["information_requests", "objections"],
+      "properties": {
+        "information_requests": { "$ref": "#/$defs/requestStatistics" },
+        "objections": { "$ref": "#/$defs/objectionStatistics" }
+      }
+    }
   }
 }

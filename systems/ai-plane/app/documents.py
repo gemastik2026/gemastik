@@ -1,0 +1,311 @@
+import asyncio
+import hashlib
+import io
+import shutil
+import time
+from collections.abc import Awaitable, Callable
+from pathlib import Path
+
+import magic
+from pypdf import PdfReader
+
+from app.admission import AdmissionController
+from app.contracts import (
+    DocumentMetadata,
+    DocumentMutationResponse,
+    DocumentStatusResponse,
+    Failure,
+)
+from lightrag.api.routers.document_routes import pipeline_enqueue_file
+from lightrag.kg.shared_storage import get_namespace_data, get_namespace_lock
+from lightrag.utils import compute_mdhash_id
+
+
+class DocumentError(RuntimeError):
+    def __init__(self, code: str, retryable: bool = False) -> None:
+        super().__init__(code)
+        self.code = code
+        self.retryable = retryable
+
+
+MEDIA_EXTENSIONS = {
+    "application/pdf": ".pdf",
+    "text/plain": ".txt",
+    "text/markdown": ".md",
+    "text/x-markdown": ".md",
+    "text/html": ".html",
+}
+STATUS_MAP = {
+    "pending": "pending",
+    "preprocessed": "processing",
+    "processing": "processing",
+    "processed": "processed",
+    "failed": "failed",
+}
+
+
+def opaque_filename(document_key: str, media_type: str) -> str:
+    try:
+        return f"{document_key}{MEDIA_EXTENSIONS[media_type]}"
+    except KeyError as error:
+        raise DocumentError("UNSUPPORTED_MEDIA_TYPE") from error
+
+
+def _pdf_image_dimensions(reader: PdfReader):
+    for page in reader.pages:
+        resources = page.get("/Resources") or {}
+        xobjects = resources.get("/XObject") or {}
+        xobjects = xobjects.get_object() if hasattr(xobjects, "get_object") else xobjects
+        for candidate in xobjects.values():
+            obj = candidate.get_object()
+            if obj.get("/Subtype") == "/Image":
+                yield int(obj.get("/Width", 0)), int(obj.get("/Height", 0))
+
+
+def inspect_document(
+    body: bytes,
+    metadata: DocumentMetadata,
+    max_bytes: int,
+    max_pages: int,
+    max_images: int,
+    max_pixels: int,
+) -> None:
+    if not body or len(body) > max_bytes:
+        raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+    if hashlib.sha256(body).hexdigest() != metadata.contentChecksum:
+        raise DocumentError("INVALID_DOCUMENT")
+    if metadata.mediaType not in MEDIA_EXTENSIONS:
+        raise DocumentError("UNSUPPORTED_MEDIA_TYPE")
+    detected = magic.from_buffer(body[:8192], mime=True).lower()
+    allowed_magic = {
+        "application/pdf": {"application/pdf"},
+        "text/plain": {"text/plain"},
+        "text/markdown": {"text/plain"},
+        "text/x-markdown": {"text/plain"},
+        "text/html": {"text/html", "text/plain"},
+    }
+    if detected not in allowed_magic[metadata.mediaType]:
+        raise DocumentError("INVALID_DOCUMENT")
+    if metadata.mediaType == "application/pdf":
+        if not body.startswith(b"%PDF-"):
+            raise DocumentError("INVALID_DOCUMENT")
+        try:
+            reader = PdfReader(io.BytesIO(body), strict=True)
+            dimensions = list(_pdf_image_dimensions(reader))
+        except Exception as error:
+            raise DocumentError("INVALID_DOCUMENT") from error
+        if len(reader.pages) > max_pages or len(dimensions) > max_images:
+            raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+        if any(width * height > max_pixels for width, height in dimensions):
+            raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+    elif metadata.mediaType.startswith("text/"):
+        try:
+            body.decode("utf-8", errors="strict")
+        except UnicodeDecodeError as error:
+            raise DocumentError("INVALID_DOCUMENT") from error
+
+
+async def purge_stale_uploads(working_dir: Path, older_than_seconds: int) -> None:
+    def purge() -> None:
+        cutoff = time.time() - older_than_seconds
+        for incoming in working_dir.glob("*/incoming"):
+            if not incoming.is_dir() or incoming.is_symlink():
+                continue
+            for candidate in incoming.iterdir():
+                if (
+                    candidate.is_dir()
+                    and not candidate.is_symlink()
+                    and candidate.stat(follow_symlinks=False).st_mtime < cutoff
+                ):
+                    shutil.rmtree(candidate)
+
+    await asyncio.to_thread(purge)
+
+
+class DocumentService:
+    def __init__(
+        self,
+        working_dir: Path,
+        background_tasks: set[asyncio.Task],
+        admission: AdmissionController,
+        parse_timeout_seconds: float = 600,
+        inspection_timeout_seconds: float = 10,
+    ) -> None:
+        self.working_dir = working_dir
+        self.background_tasks = background_tasks
+        self.admission = admission
+        self.parse_timeout_seconds = parse_timeout_seconds
+        self.inspection_timeout_seconds = inspection_timeout_seconds
+        self.deleted: set[tuple[str, str]] = set()
+        self.processing_failures: dict[tuple[str, str], str] = {}
+
+    @staticmethod
+    def internal_id(document_key: str, media_type: str) -> str:
+        return compute_mdhash_id(opaque_filename(document_key, media_type), prefix="doc-")
+
+    # These limits match Settings defaults and are immutable pipeline constants.
+    _MAX_BYTES = 20_971_520
+    _MAX_PAGES = 500
+    _MAX_IMAGES = 500
+    _MAX_PIXELS = 25_000_000
+
+    async def _enqueue_file(self, rag, path: Path):
+        return await pipeline_enqueue_file(rag, path)
+
+    async def _cancel_pipeline(self, rag) -> None:
+        status = await get_namespace_data("pipeline_status", workspace=rag.workspace)
+        lock = get_namespace_lock("pipeline_status", workspace=rag.workspace)
+        async with lock:
+            if status.get("busy", False):
+                status["cancellation_requested"] = True
+                status["latest_message"] = "Adapter parse timeout"
+                status.setdefault("history_messages", []).append("Adapter parse timeout")
+
+    def _start_processing(
+        self,
+        rag,
+        source_dir: Path,
+        admission_lease,
+        on_complete: Callable[[], Awaitable[None]] | None,
+    ) -> None:
+        async def process() -> None:
+            identity = (rag.workspace, source_dir.name)
+            pipeline = asyncio.create_task(rag.apipeline_process_enqueue_documents())
+            try:
+                try:
+                    await asyncio.wait_for(
+                        asyncio.shield(pipeline),
+                        timeout=self.parse_timeout_seconds,
+                    )
+                except TimeoutError:
+                    self.processing_failures[identity] = "PROCESSING_TIMEOUT"
+                    await self._cancel_pipeline(rag)
+                    try:
+                        await asyncio.wait_for(pipeline, timeout=30)
+                    except TimeoutError:
+                        pipeline.cancel()
+                        await asyncio.gather(pipeline, return_exceptions=True)
+                except Exception:
+                    self.processing_failures[identity] = "PROCESSING_FAILED"
+            finally:
+                if not pipeline.done():
+                    pipeline.cancel()
+                    await asyncio.gather(pipeline, return_exceptions=True)
+                try:
+                    await asyncio.to_thread(shutil.rmtree, source_dir, True)
+                    await admission_lease.__aexit__(None, None, None)
+                finally:
+                    if on_complete is not None:
+                        await on_complete()
+
+        task = asyncio.create_task(process(), name=f"lightrag-ingest:{source_dir.name}")
+        self.background_tasks.add(task)
+
+        def completed(done: asyncio.Task) -> None:
+            self.background_tasks.discard(done)
+            if not done.cancelled():
+                done.exception()
+
+        task.add_done_callback(completed)
+
+    async def enqueue(
+        self,
+        rag,
+        metadata: DocumentMetadata,
+        body: bytes,
+        *,
+        on_complete: Callable[[], Awaitable[None]] | None = None,
+    ) -> DocumentMutationResponse:
+        try:
+            async with asyncio.timeout(self.inspection_timeout_seconds):
+                await asyncio.to_thread(
+                    inspect_document,
+                    body,
+                    metadata,
+                    self._MAX_BYTES,
+                    self._MAX_PAGES,
+                    self._MAX_IMAGES,
+                    self._MAX_PIXELS,
+                )
+        except TimeoutError as error:
+            raise DocumentError("PROCESSING_TIMEOUT", retryable=True) from error
+        admission_lease = self.admission.ingestion()
+        admission_entered = False
+        try:
+            await admission_lease.__aenter__()
+            admission_entered = True
+            source_dir = self.working_dir / rag.workspace / "incoming" / metadata.documentKey
+            await asyncio.to_thread(source_dir.mkdir, parents=True, exist_ok=True)
+            source = source_dir / opaque_filename(metadata.documentKey, metadata.mediaType)
+            await asyncio.to_thread(source.write_bytes, body)
+            accepted, _track_id = await self._enqueue_file(rag, source)
+            if not accepted:
+                row = await rag.doc_status.get_by_id(
+                    self.internal_id(metadata.documentKey, metadata.mediaType)
+                )
+                if not row:
+                    await asyncio.to_thread(shutil.rmtree, source_dir, True)
+                    raise DocumentError("PROCESSING_FAILED", retryable=True)
+            self.processing_failures.pop((rag.workspace, metadata.documentKey), None)
+            self._start_processing(rag, source_dir, admission_lease, on_complete)
+            admission_entered = False
+            return DocumentMutationResponse(documentKey=metadata.documentKey, status="pending")
+        finally:
+            if admission_entered:
+                await admission_lease.__aexit__(None, None, None)
+
+    async def status(self, rag, metadata: DocumentMetadata) -> DocumentStatusResponse:
+        identity = (rag.workspace, metadata.documentKey)
+        if identity in self.deleted:
+            state = "deleted"
+            row = None
+        elif identity in self.processing_failures:
+            state = "failed"
+            row = {"error_msg": self.processing_failures[identity]}
+        else:
+            row = await rag.doc_status.get_by_id(
+                self.internal_id(metadata.documentKey, metadata.mediaType)
+            )
+            if row is None:
+                raise DocumentError("NOT_FOUND")
+            raw = str(row.get("status", "")).lower().split(".")[-1]
+            state = STATUS_MAP.get(raw, "failed")
+        failure = None
+        if state == "processed":
+            chunk_ids = list(row.get("chunks_list") or [])
+            full_doc, text_rows, vector_rows = await asyncio.gather(
+                rag.full_docs.get_by_id(
+                    self.internal_id(metadata.documentKey, metadata.mediaType)
+                ),
+                rag.text_chunks.get_by_ids(chunk_ids),
+                rag.chunks_vdb.get_by_ids(chunk_ids),
+            )
+            if (
+                not full_doc
+                or not chunk_ids
+                or len(text_rows) != len(chunk_ids)
+                or len(vector_rows) != len(chunk_ids)
+            ):
+                state = "failed"
+        if state == "failed":
+            error_text = str((row or {}).get("error_msg", "")).casefold()
+            code = "PROCESSING_TIMEOUT" if "timeout" in error_text else "PROCESSING_FAILED"
+            failure = Failure(code=code, retryable=True)
+        return DocumentStatusResponse(
+            documentKey=metadata.documentKey,
+            status=state,
+            contentChecksum=metadata.contentChecksum,
+            pipelineHash=metadata.pipelineHash,
+            failure=failure,
+        )
+
+    async def delete(self, rag, metadata: DocumentMetadata) -> DocumentMutationResponse:
+        identity = (rag.workspace, metadata.documentKey)
+        if identity in self.deleted:
+            return DocumentMutationResponse(
+                documentKey=metadata.documentKey, status="deleted", replayed=True
+            )
+        await rag.adelete_by_doc_id(self.internal_id(metadata.documentKey, metadata.mediaType))
+        self.deleted.add(identity)
+        self.processing_failures.pop(identity, None)
+        return DocumentMutationResponse(documentKey=metadata.documentKey, status="deleting")

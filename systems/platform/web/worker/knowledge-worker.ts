@@ -1,21 +1,32 @@
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
-import { extractKnowledge } from "@/lib/knowledge/extract";
 import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
 import { classifyKnowledgeFailure, InputFailure } from "@/lib/knowledge/retry";
 import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
-import { ingestKnowledgeRevision } from "@/lib/llamaindex/ingestion";
+import { LightRagClient } from "@/lib/lightrag/client";
+import { indexRevisionForScopes, deleteMappedDocument } from "@/lib/lightrag/lifecycle";
+import { serverEnv } from "@/lib/env";
 
 const BUCKET = "knowledge-files";
 const LEASE_SECONDS = 90;
 const POLL_MS = 1_000;
 
-type ClaimedJob = { id: string; institution_id: string; source_id: string; revision_id: string };
+type ClaimedJob = {
+  id: string;
+  institution_id: string;
+  source_id: string;
+  revision_id: string;
+  operation: "index_revision" | "delete_document";
+  mapping_id: string | null;
+};
+
 type Source = { id: string; institution_id: string; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
 
 function safeMessage(error: unknown) {
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
   return message.replace(/[\r\n]+/g, " ").slice(0, 500);
 }
+
+const env = serverEnv();
 
 export class KnowledgeWorker {
   private stopping = false;
@@ -59,7 +70,28 @@ export class KnowledgeWorker {
       }
       renewal = setInterval(() => { void renew(); }, 30_000);
       const typedSource = source as Source;
-      let bytes: Uint8Array; let mimeType: string; let finalUrl: string | undefined;
+
+      if (job.operation === "delete_document") {
+        if (!job.mapping_id) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
+        const { data: mapping, error } = await supabase
+          .from("lightrag_document_mappings")
+          .select("id,institution_id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
+          .eq("id", job.mapping_id)
+          .eq("institution_id", job.institution_id)
+          .single();
+        if (error || !mapping) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
+        await deleteMappedDocument({
+          db: supabase,
+          client: clientFor(job.institution_id, mapping.agent_id),
+          jobId: job.id,
+          workerId: this.workerId,
+          mapping,
+          signal: controller.signal,
+        });
+        return;
+      }
+
+      let bytes: Uint8Array; let mimeType: string;
       if (typedSource.kind === "file") {
         if (!typedSource.storage_path || !typedSource.mime_type) throw new InputFailure("INVALID_FILE_CONTENT", "Metadata file sumber tidak lengkap.");
         const { data: blob, error } = await supabase.storage.from(BUCKET).download(typedSource.storage_path);
@@ -71,53 +103,44 @@ export class KnowledgeWorker {
       } else {
         if (!typedSource.source_url) throw new InputFailure("URL_INVALID", "URL sumber tidak tersedia.");
         const remote = await fetchPublicDocument(typedSource.source_url);
-        bytes = remote.bytes; mimeType = remote.contentType; finalUrl = remote.finalUrl;
+        bytes = remote.bytes; mimeType = remote.contentType;
       }
       if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
-      const extracted = await extractKnowledge({ kind: typedSource.kind, title: typedSource.title, mimeType, bytes, finalUrl });
-      const fullText = extracted.sections.map((s) => s.text).join("\n\n");
-      const documentLocation: Record<string, unknown> = { title: typedSource.title };
 
-      const { data: scopes, error: scopeError } = await supabase.from("agent_knowledge_scopes")
-        .select("agent_id, skill_id")
+      const { data: scopes, error: scopeError } = await supabase
+        .from("agent_knowledge_scopes")
+        .select("agent_id")
         .eq("source_id", job.source_id)
         .eq("institution_id", job.institution_id);
       if (scopeError) throw scopeError;
 
-      const agentIds = [...new Set((scopes ?? []).map((s) => s.agent_id))];
-      const { data: agents, error: agentError } = agentIds.length > 0
-        ? await supabase.from("agents").select("id, active_version_id").in("id", agentIds).eq("institution_id", job.institution_id)
-        : { data: [], error: null };
+      const scopedAgentIds = [...new Set((scopes ?? []).map((scope) => scope.agent_id))];
+      const { data: agents, error: agentError } = scopedAgentIds.length === 0
+        ? { data: [], error: null }
+        : await supabase
+            .from("agents")
+            .select("id,active_version_id,status")
+            .eq("institution_id", job.institution_id)
+            .in("id", scopedAgentIds);
       if (agentError) throw agentError;
+      const agentIds = (agents ?? [])
+        .filter((agent) => agent.active_version_id !== null && agent.status === "published")
+        .map((agent) => agent.id);
 
-      const agentVersionMap = new Map(
-        (agents ?? []).filter((a): a is { id: string; active_version_id: string } => a.active_version_id !== null)
-          .map((a) => [a.id, a.active_version_id]),
-      );
-
-      const batchIds: string[] = [];
-      for (const scope of scopes ?? []) {
-        const agentVersionId = agentVersionMap.get(scope.agent_id);
-        if (!agentVersionId) continue;
-        if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
-        const result = await ingestKnowledgeRevision({
-          revisionId: job.revision_id,
-          institutionId: job.institution_id,
-          agentId: scope.agent_id,
-          agentVersionId,
-          skillId: scope.skill_id,
-          sourceId: job.source_id,
-          sourceTitle: typedSource.title,
-          extracted: { text: fullText, location: documentLocation },
-        });
-        batchIds.push(result.batchId);
-      }
-
-      const { error: activateError } = await supabase.rpc("activate_knowledge_ingestion_batches", {
-        revision_id: job.revision_id,
-        expected_batch_ids: batchIds,
+      await indexRevisionForScopes({
+        db: supabase,
+        clientForAgent: (agentId) => clientFor(job.institution_id, agentId),
+        workspaceSecret: env.LIGHTRAG_WORKSPACE_SECRET,
+        institutionId: job.institution_id,
+        sourceId: job.source_id,
+        revisionId: job.revision_id,
+        jobId: job.id,
+        workerId: this.workerId,
+        mediaType: normalizeKnowledgeMediaType(mimeType),
+        bytes,
+        agentIds,
+        signal: controller.signal,
       });
-      if (activateError) throw activateError;
 
       if (typedSource.kind === "file" && typedSource.active_revision_id !== null) {
         try {
@@ -136,6 +159,26 @@ export class KnowledgeWorker {
       if (failError) console.error("knowledge-worker failure report failed", safeMessage(failError));
     } finally { if (renewal) clearInterval(renewal); }
   }
+}
+
+function clientFor(institutionId: string, agentId: string) {
+  return new LightRagClient({
+    baseUrl: env.LIGHTRAG_ADAPTER_URL,
+    token: env.LIGHTRAG_SERVICE_TOKEN,
+    signingSecret: env.LIGHTRAG_SIGNING_SECRET,
+    timeoutMs: 20_000,
+  });
+}
+
+function normalizeKnowledgeMediaType(value: string) {
+  const normalized = value.split(";", 1)[0].trim().toLowerCase();
+  if (normalized === "application/pdf" || normalized === "text/plain" ||
+      normalized === "text/markdown" || normalized === "text/x-markdown" ||
+      normalized === "text/html") return normalized;
+  throw new InputFailure(
+    "UNSUPPORTED_MEDIA_TYPE",
+    "Jenis dokumen belum didukung oleh pemrosesan pengetahuan.",
+  );
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

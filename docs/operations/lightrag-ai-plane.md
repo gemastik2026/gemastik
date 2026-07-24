@@ -1,0 +1,404 @@
+# LightRAG AI Plane — Operations
+
+## Architecture
+
+```
+┌─────────────────────────────────────────────┐
+│              Platform (Control Plane)        │
+│  ┌──────────┐  ┌──────────────┐             │
+│  │ platform- │  │ platform-    │             │
+│  │ web       │  │ knowledge-   │             │
+│  │           │  │ worker       │             │
+│  └─────┬─────┘  └──────┬───────┘             │
+│        │               │                      │
+│  ┌─────┴───────────────┴───────┐             │
+│  │  ai-plane-tunnel (SSH)      │             │
+│  │  L 0.0.0.0:19621→127.0.0.1:9621         │
+│  │  L 0.0.0.0:11434→127.0.0.1:11434        │
+│  └─────────────┬─────────────────┘           │
+└────────────────┼─────────────────────────────┘
+                 │ SSH tunnel (encrypted)
+┌────────────────┼─────────────────────────────┐
+│   AI Server (Data Plane)                     │
+│  ┌──────────────┐                            │
+│  │ lightrag-    │  port 9621 (127.0.0.1)     │
+│  │ adapter      │                            │
+│  ├──────────────┤                            │
+│  │ lightrag-    │  port 5432                 │
+│  │ postgres     │                            │
+│  ├──────────────┤                            │
+│  │ mineru       │  GPU 0, port 8000          │
+│  ├──────────────┤                            │
+│  │ vllm-        │  GPU 1, port 8001          │
+│  │ reranker     │                            │
+│  ├──────────────┤                            │
+│  │ postgres-    │  periodic pg_dump          │
+│  │ backup       │                            │
+│  └──────────────┘                            │
+│                                              │
+│  Host services:                              │
+│  ┌──────────────┐                            │
+│  │ Ollama       │  port 11434 (0.0.0.0)      │
+│  │ (gemma4:31b, │                            │
+│  │  qwen3:8b,   │                            │
+│  │  bge-m3)     │                            │
+│  └──────────────┘                            │
+└──────────────────────────────────────────────┘
+
+Ownership boundary:
+- Platform team: platform-web, platform-knowledge-worker,
+  ai-plane-tunnel, ai-cloudflare-access, platform-mcp-runtime,
+  agent config, workspace keys, conversation data, Gov-Agent UI.
+- AI-plane operator: lightrag-adapter, lightrag-postgres, mineru,
+  vllm-reranker, postgres-backup, Ollama host service.
+```
+
+## Supported Versions
+
+| Component | Version |
+|-----------|---------|
+| Docker | ≥24.0 |
+| Docker Compose | ≥2.24 |
+| NVIDIA driver | ≥550, CUDA ≥12.4 |
+| Ollama | ≥0.5 |
+| Python | 3.13 |
+| Node.js | ≥22 <23 |
+
+### Deployment floor
+
+- 40 GiB RAM minimum (16 GiB GPU ×2, 8 GiB system)
+- NVIDIA GPU with ≥16 GiB VRAM per device (2 devices)
+- 200 GB SSD for data + models
+
+## Ollama verification
+
+```bash
+# Verify Ollama is listening on all interfaces
+sudo ss -ltnp | rg ':11434'
+
+# Expected: LISTEN 0  4096  0.0.0.0:11434  0.0.0.0:*  users:(("ollama",pid=...,fd=...))
+# The address MUST be 0.0.0.0:11434 (all interfaces) because Docker
+# containers connect via host.docker.internal.
+#
+# Automation does NOT modify the Ollama service or host firewall.
+# The operator is responsible for ensuring:
+#   1. OLLAMA_HOST=0.0.0.0 in the Ollama systemd unit or init script
+#   2. The host firewall allows container-originated traffic to :11434
+#   3. UFW/iptables rules do not block docker bridge traffic
+```
+
+## Deployment
+
+### Deploy
+
+```bash
+# Requires: AI_PLANE_ENV_FILE, AI_PLANE_RELEASE_SHA, AI_PLANE_UID, AI_PLANE_GID
+export AI_PLANE_RELEASE_SHA=$(git rev-parse HEAD)
+docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
+```
+
+### Verify
+
+```bash
+# Check health and readiness
+docker compose exec lightrag-adapter python -c "
+import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/health').read())
+"
+docker compose exec lightrag-adapter python -c "
+import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/ready').read())
+"
+
+# Expected healthy response: {"status":"alive"}
+# Expected ready response: JSON with "status":"ready" and all dependencies "healthy"
+```
+
+### Status
+
+```bash
+docker compose ps
+docker compose logs --tail=50 lightrag-adapter
+```
+
+### Safe logs (redacted, no secrets or document content)
+
+```bash
+docker compose logs --tail=200 lightrag-adapter 2>&1 | \
+  grep -vE '(AI_PLANE_SIGNING_SECRET|AI_PLANE_SERVICE_TOKEN|POSTGRES_PASSWORD|NIK|nik|"content":)'
+```
+
+### Stop
+
+```bash
+docker compose down --timeout 30
+```
+
+### Rollback
+
+```bash
+# 1. Set AI_PLANE_RELEASE_SHA to the previous known-good commit
+# 2. Redeploy
+export AI_PLANE_RELEASE_SHA=<previous-sha>
+docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
+```
+
+### Tunnel renewal
+
+```bash
+# The tunnel is managed by the platform compose stack.
+# To force tunnel restart:
+docker compose -f systems/platform/compose.yml restart ai-plane-tunnel
+
+# Verify tunnel is forwarding:
+docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 19621
+docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 11434
+```
+
+### Connection-bundle import
+
+The connection bundle is a JSON file containing:
+- `adapter_url`, `service_token`, `signing_secret`, `workspace_secret`
+
+Import:
+```bash
+# Platform side: set these env vars
+export LIGHTRAG_ADAPTER_URL=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['adapter_url'])")
+export LIGHTRAG_SERVICE_TOKEN=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['service_token'])")
+export LIGHTRAG_SIGNING_SECRET=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['signing_secret'])")
+```
+
+## Backup
+
+Automated backups run via `postgres-backup` container every hour to `/backups`.
+
+```bash
+# Manual backup
+docker compose exec lightrag-postgres pg_dump -U lightrag lightrag | gzip > /backups/manual-$(date +%Y%m%d-%H%M%S).sql.gz
+
+# Verify latest backup
+ls -lt /backups/*.sql.gz | head -3
+```
+
+### Restore
+
+```bash
+# 1. Stop adapter
+docker compose stop lightrag-adapter
+
+# 2. Restore from backup
+gunzip -c /backups/<backup-file>.sql.gz | docker compose exec -T lightrag-postgres psql -U lightrag lightrag
+
+# 3. Start adapter
+docker compose start lightrag-adapter
+```
+
+### Disaster recovery
+
+```bash
+# Full rebuild from scratch:
+# 1. Ensure Ollama has the required models
+ollama list  # should show gemma4:31b, qwen3:8b, bge-m3
+
+# 2. Deploy fresh stack
+docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
+
+# 3. Restore from latest backup
+gunzip -c /backups/latest.sql.gz | docker compose exec -T lightrag-postgres psql -U lightrag lightrag
+
+# 4. Verify readiness
+docker compose exec lightrag-adapter python -c "
+import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/ready').read())
+"
+```
+
+## Pipeline/Model Immutability
+
+The pipeline configuration is frozen at the release SHA:
+
+- **Embedding model**: `bge-m3` (fixed, 1024 dimensions, no prefix)
+- **Query model**: `gemma4:31b` (thinking enabled, 32768 ctx)
+- **Extract model**: `gemma4:31b` (no thinking, 32768 ctx)
+- **Keyword model**: `qwen3:8b` (no thinking, 32768 ctx)
+- **VLM model**: `gemma4:31b` (no thinking, 32768 ctx)
+- **Reranker**: `BAAI/bge-reranker-v2-m3` (chunking enabled, 480 tokens/doc)
+- **Parser**: `pdf:mineru-iteP,*:legacy-R`
+- **LightRAG commit**: `950161873b5b6f133cc9c2913a0fd0e61120c207`
+
+### Migration procedure for model/pipeline change
+
+1. Freeze a new release commit that updates the configuration
+2. Update `LIGHTRAG_COMMIT` and `AI_PLANE_RELEASE_SHA`
+3. Rebuild images: `docker compose build`
+4. Test in staging with the new `pipeline_hash`
+5. Schedule maintenance window
+6. Stop ingestion, drain queue, verify zero pending documents
+7. Deploy new release
+8. Run `scripts/verify-lightrag-cutover.mjs` to confirm the cutover
+9. Verify `pipelineHash` in `/ready` endpoint matches the new hash
+
+## Data Retention
+
+| Data | Retention | Cleanup |
+|------|-----------|---------|
+| Upload artifacts (incoming/) | Deleted after processing or TTL | `purge_stale_uploads` runs at startup and every 600s |
+| Parser temporary files | Deleted after parse completes | MinerU internal cleanup |
+| Document status records | Retained until document deletion | Deleted on `DELETE /documents/{key}` |
+| Vector embeddings | Deleted on document deletion | Cascade via LightRAG `adelete_by_doc_id` |
+| Backup files | Configurable, default 7 days | External cron |
+
+## Redacted Logging
+
+All structured logs are emitted as JSON to stdout with these fields only:
+
+| Field | Description |
+|-------|-------------|
+| `correlationId` | Request correlation UUID |
+| `operation` | Operation name (query, ingest, delete, status) |
+| `outcome` | success, failure, timeout |
+| `latency_ms` | Request duration in milliseconds |
+| `errorCode` | Safe error code (not exception details) |
+| `queueDepth` | Active + waiting query count |
+| `cacheSize` | Current workspace cache size |
+| `dependencyState` | Dependency health summary |
+
+Never logged: document content, NIK, secrets, tokens, raw exception traces.
+
+## Alerts
+
+### Adapter unavailable
+
+**Condition**: Adapter health check fails for 60 seconds. Tunnel connectivity lost.
+
+**Response**:
+```bash
+# Check if adapter container is running
+docker compose ps lightrag-adapter
+# Check logs
+docker compose logs --tail=50 lightrag-adapter
+# Restart if needed
+docker compose restart lightrag-adapter
+# Check tunnel
+docker compose -f systems/platform/compose.yml ps ai-plane-tunnel
+```
+
+### Query p95 >15s (warning) / >20s (critical)
+
+**Condition**: Load test or telemetry shows p95 query latency exceeding threshold.
+
+**Response**:
+```bash
+# Check adapter logs for slow queries
+docker compose logs lightrag-adapter 2>&1 | grep -E '"latency_ms":[0-9]{4,}'
+# Check Ollama model availability
+curl http://127.0.0.1:11434/api/tags
+# Check GPU utilization
+nvidia-smi
+# Scale down concurrent queries if needed (reduce AI_PLANE_QUERY_LIMIT)
+```
+
+### Scope mismatch / foreign reference count >0
+
+**Condition**: Any query returns a document key from a different workspace.
+
+**Response**: Immediate investigation. Disconnect the tunnel and inspect adapter logs:
+```bash
+docker compose logs lightrag-adapter 2>&1 | grep -i 'scope\|mismatch\|foreign\|leak'
+```
+
+### Nonce replay spike / signature failure spike
+
+**Condition**: Rate of NONCE_REPLAY or SIGNATURE_INVALID errors exceeds threshold.
+
+**Response**:
+```bash
+# Check for replay attack
+docker compose logs lightrag-adapter 2>&1 | grep -c 'NONCE_REPLAY'
+docker compose logs lightrag-adapter 2>&1 | grep -c 'SIGNATURE_INVALID'
+# If persistent, rotate signing secret and service token
+```
+
+### Ingestion retry exhaustion
+
+**Condition**: A document has been retrying ingestion and exceeded max attempts.
+
+**Response**:
+```bash
+# Check failed document status
+curl -H "Authorization: Bearer $TOKEN" http://127.0.0.1:9621/v1/workspaces/{key}/documents/{doc_key}
+# Re-enqueue if needed
+```
+
+### Deletion pending over 30 minutes
+
+**Condition**: Document deletion has been pending longer than 30 minutes.
+
+**Response**:
+```bash
+# Force delete via direct DB query
+docker compose exec lightrag-postgres psql -U lightrag -c "update gemastik_documents set deleted_at = now() where workspace_key='<key>' and document_key='<doc_key>'"
+```
+
+### Workspace cache at bound with sustained churn
+
+**Condition**: `cacheSize` equals `cacheLimit` with frequent evictions.
+
+**Response**:
+```bash
+# Consider increasing AI_PLANE_WORKSPACE_CACHE_LIMIT (max 128)
+# Or identify churning workspaces
+```
+
+### PostgreSQL connections >80%, disk >80%, backup older than 2h
+
+**Condition**: Resource usage exceeds thresholds.
+
+**Response**:
+```bash
+# Check connections
+docker compose exec lightrag-postgres psql -U lightrag -c "select count(*) from pg_stat_activity"
+# Check disk
+df -h /var/lib/docker/volumes/*lightrag*
+# Check backup age
+ls -lt /backups/*.sql.gz | head -1
+```
+
+### Ollama / MinerU / reranker unhealthy or model digest drift
+
+**Condition**: Dependency reports unhealthy status in /ready. Model digest differs from expected.
+
+**Response**:
+```bash
+# Check each dependency
+curl http://127.0.0.1:11434/api/tags
+curl http://mineru:8000/health
+curl http://vllm-reranker:8000/health
+# Restart individual service
+docker compose restart mineru
+# Pull correct model if digest mismatch
+ollama pull gemma4:31b
+```
+
+### Pipeline/embedding fingerprint mismatch
+
+**Condition**: `/ready` reports a pipelineHash or embedding fingerprint that differs from the release value.
+
+**Response**: The adapter was built or configured with the wrong hash. Rebuild and redeploy with the matching release SHA.
+
+## Telemetry
+
+Telemetry is emitted as bounded structured JSON to stdout by the adapter process:
+
+```json
+{"correlationId":"...","operation":"query","outcome":"success","latency_ms":1234,"errorCode":null,"queueDepth":{"active":1,"waiting":0},"cacheSize":3,"dependencyState":"all_healthy"}
+```
+
+The `/ready` endpoint provides a signed summary of the above plus pipeline hash, model digests, storage types, and workspace cache state.
+
+The approved route list is:
+- `GET /health`
+- `GET /ready`
+- `POST /v1/workspaces/{workspace_key}/documents`
+- `GET /v1/workspaces/{workspace_key}/documents/{document_key}`
+- `DELETE /v1/workspaces/{workspace_key}/documents/{document_key}`
+- `POST /v1/workspaces/{workspace_key}/query/stream`
+
+No additional ports (e.g. unauthenticated metrics endpoints) are opened. Infrastructure collects container logs, Docker health checks, and the `/ready` route for monitoring.

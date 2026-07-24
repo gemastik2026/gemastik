@@ -1,0 +1,224 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import {
+  adapterErrorResponseSchema,
+  adapterStreamEventSchema,
+  documentMutationResponseSchema,
+  documentStatusResponseSchema,
+  queryRequestSchema,
+  readinessSchema,
+  type DocumentMetadata,
+  type AdapterStreamEvent,
+} from "./contracts";
+import { signAdapterRequest } from "./signature";
+
+type ClientConfig = {
+  baseUrl: string;
+  token: string;
+  signingSecret: string;
+  timeoutMs: number;
+};
+
+const encoder = new TextEncoder();
+
+function multipart(metadata: DocumentMetadata, file: Uint8Array) {
+  const boundary = `gemastik-${metadata.documentKey}`;
+  const head = encoder.encode(
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
+    `${JSON.stringify(metadata)}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="file"; filename="${metadata.documentKey}"\r\n` +
+    `Content-Type: ${metadata.mediaType}\r\n\r\n`,
+  );
+  const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
+  const body = new Uint8Array(head.length + file.length + tail.length);
+  body.set(head, 0);
+  body.set(file, head.length);
+  body.set(tail, head.length + file.length);
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+export class LightRagClient {
+  constructor(
+    private readonly config: ClientConfig,
+    private readonly fetcher: typeof fetch = fetch,
+  ) {}
+
+  private async request(
+    method: string,
+    path: string,
+    workspaceKey: string,
+    body: Uint8Array,
+    contentType?: string,
+    idempotencyKey?: string,
+    externalSignal?: AbortSignal,
+  ) {
+    const correlationId = randomUUID();
+    const headers = signAdapterRequest({
+      method, path, workspaceKey, body, correlationId,
+      nonce: randomUUID(), timestamp: Math.floor(Date.now() / 1000).toString(),
+      idempotencyKey: idempotencyKey ?? "",
+      serviceToken: this.config.token,
+      signingSecret: this.config.signingSecret,
+    });
+    const response = await this.fetcher(`${this.config.baseUrl}${path}`, {
+      method,
+      headers: {
+        ...headers,
+        ...(contentType ? { "content-type": contentType } : {}),
+      },
+      body: body.length ? (body as BodyInit) : undefined,
+      signal: externalSignal
+        ? AbortSignal.any([externalSignal, AbortSignal.timeout(this.config.timeoutMs)])
+        : AbortSignal.timeout(this.config.timeoutMs),
+    });
+    if (!response.ok) throw await adapterError(response);
+    return response;
+  }
+
+  async uploadDocument(
+    workspaceKey: string,
+    metadata: DocumentMetadata,
+    file: Uint8Array,
+    idempotencyKey = randomUUID(),
+    signal?: AbortSignal,
+  ) {
+    const path = `/v1/workspaces/${workspaceKey}/documents`;
+    const encoded = multipart(metadata, file);
+    const response = await this.request(
+      "POST", path, workspaceKey, encoded.body, encoded.contentType, idempotencyKey, signal,
+    );
+    return documentMutationResponseSchema.parse(
+      JSON.parse(await readBoundedText(response, 65_536)),
+    );
+  }
+
+  async getDocument(workspaceKey: string, documentKey: string, signal?: AbortSignal) {
+    const path = `/v1/workspaces/${workspaceKey}/documents/${documentKey}`;
+    const response = await this.request(
+      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+    );
+    return documentStatusResponseSchema.parse(
+      JSON.parse(await readBoundedText(response, 65_536, signal)),
+    );
+  }
+
+  async deleteDocument(
+    workspaceKey: string,
+    documentKey: string,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ) {
+    const path = `/v1/workspaces/${workspaceKey}/documents/${documentKey}`;
+    const response = await this.request(
+      "DELETE", path, workspaceKey, new Uint8Array(), undefined, idempotencyKey, signal,
+    );
+    return documentMutationResponseSchema.parse(
+      JSON.parse(await readBoundedText(response, 65_536, signal)),
+    );
+  }
+
+  async getReadiness(workspaceKey: string, signal?: AbortSignal) {
+    const response = await this.request(
+      "GET", "/ready", workspaceKey, new Uint8Array(), undefined, undefined, signal,
+    );
+    return readinessSchema.parse(
+      JSON.parse(await readBoundedText(response, 65_536, signal)),
+    );
+  }
+
+  async *queryStream(
+    workspaceKey: string,
+    query: string,
+    signal?: AbortSignal,
+  ): AsyncGenerator<AdapterStreamEvent> {
+    const path = `/v1/workspaces/${workspaceKey}/query/stream`;
+    const body = encoder.encode(JSON.stringify(queryRequestSchema.parse({ query })));
+    const response = await this.request(
+      "POST", path, workspaceKey, body, "application/json", undefined, signal,
+    );
+    if (!response.headers.get("content-type")?.startsWith("application/x-ndjson")) {
+      throw Object.assign(new Error("INVALID_CONTENT_TYPE"), { code: "INVALID_CONTENT_TYPE" });
+    }
+    if (!response.body) throw new Error("EMPTY_STREAM");
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let pending = "";
+    let phase: "references" | "tokens" | "done" = "references";
+    let completed = false;
+    try {
+      for (;;) {
+        signal?.throwIfAborted();
+        const { value = "", done } = await reader.read();
+        pending += value;
+        if (pending.length > 65_536 && !pending.includes("\n")) {
+          throw new Error("STREAM_LINE_TOO_LARGE");
+        }
+        const lines = pending.split("\n");
+        pending = lines.pop() ?? "";
+        for (const line of lines.filter(Boolean)) {
+          if (line.length > 65_536) throw new Error("STREAM_LINE_TOO_LARGE");
+          const event = adapterStreamEventSchema.parse(JSON.parse(line));
+          if (event.type === "references") {
+            if (phase !== "references") throw new Error("INVALID_STREAM_ORDER");
+            phase = "tokens";
+          } else if (event.type === "done" || event.type === "error") {
+            if (phase !== "tokens") throw new Error("INVALID_STREAM_ORDER");
+            phase = "done";
+          } else if (phase !== "tokens") {
+            throw new Error("INVALID_STREAM_ORDER");
+          }
+          yield event;
+        }
+        if (done) break;
+      }
+      if (pending || phase !== "done") throw new Error("TRUNCATED_STREAM");
+      completed = true;
+    } finally {
+      if (!completed) await reader.cancel().catch(() => undefined);
+    }
+  }
+}
+
+async function readBoundedText(response: Response, maximum: number, signal?: AbortSignal) {
+  if (!response.body) return "";
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let total = 0;
+  let text = "";
+  for (;;) {
+    signal?.throwIfAborted();
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    total += value.byteLength;
+    if (total > maximum) {
+      await reader.cancel();
+      throw new Error("ADAPTER_ERROR_BODY_TOO_LARGE");
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+async function adapterError(response: Response) {
+  const parsedRetryAfter = Number.parseInt(response.headers.get("retry-after") ?? "0", 10);
+  const retryAfter = Number.isFinite(parsedRetryAfter)
+    ? Math.min(60, Math.max(0, parsedRetryAfter))
+    : 0;
+  let parsed;
+  try {
+    const body = await readBoundedText(response, 65_536);
+    parsed = adapterErrorResponseSchema.parse(JSON.parse(body));
+  } catch {
+    return Object.assign(new Error("ADAPTER_REQUEST_FAILED"), {
+      code: "ADAPTER_REQUEST_FAILED",
+      retryable: response.status === 429 || response.status === 503,
+      retryAfter,
+    });
+  }
+  return Object.assign(new Error(parsed.code), {
+    code: parsed.code,
+    retryable: parsed.retryable,
+    retryAfter,
+    correlationId: parsed.correlationId,
+  });
+}

@@ -3,6 +3,7 @@ import "server-only";
 import { z } from "zod";
 import type { PublishedGovAgent } from "./published-agent";
 import { redactCitizenText, assertSafePayload } from "./privacy";
+import { answerInformation as defaultAnswerInformation } from "@/lib/lightrag/information";
 import { putSensitiveValue } from "./vault";
 import type {
   TurnInput,
@@ -57,9 +58,15 @@ export type WorkflowRunInput = {
     statusLookupKind: "ticket" | "nik" | null;
     safeNextQuestion: string | null;
   }>;
-  synthesizeResponse?: (
-    query: string,
-  ) => Promise<{ text: string; citations: unknown[] }>;
+  answerInformation?: (input: {
+    query: string;
+    institutionId: string;
+    agentId: string;
+    signal: AbortSignal;
+    onCitation(citation: NewSafeMessage["citations"][number]): void;
+    onToken(delta: string): void;
+  }) => Promise<{ text: string; citations: NewSafeMessage["citations"] }>;
+  onEvent?: (event: StreamEvent) => void;
   vaultPut?: (fieldKey: string, value: string) => Promise<string>;
 };
 
@@ -287,7 +294,8 @@ export async function runGovAgentWorkflow(
     correlationId,
     signal,
     classifyIntent,
-    synthesizeResponse,
+    answerInformation,
+    onEvent,
     vaultPut,
   } = input;
 
@@ -295,12 +303,17 @@ export async function runGovAgentWorkflow(
   const events: StreamEvent[] = [];
   const messages: NewSafeMessage[] = [];
 
+  const record = (event: StreamEvent) => {
+    events.push(event);
+    if (event.type !== "session" && event.type !== "done") onEvent?.(event);
+  };
+
   events.push(emitSession(conversationId, 1));
-  events.push(emitState(currentSnapshot.state));
+  record(emitState(currentSnapshot.state));
 
   if (!isTransitionAllowed(currentSnapshot.state, turn)) {
-    events.push(emitError("INVALID_REQUEST"));
-    events.push(emitDone(null, currentSnapshot.state, 1));
+    record(emitError("INVALID_REQUEST"));
+    record(emitDone(null, currentSnapshot.state, 1));
     return {
       snapshot: currentSnapshot,
       engineSnapshot: input.engineSnapshot,
@@ -347,31 +360,68 @@ export async function runGovAgentWorkflow(
       });
 
       if (decision.intent === "information") {
-        events.push(emitState("answering"));
+        const answeringEvent = emitState("answering");
+        record(answeringEvent);
 
-        const synthesize = synthesizeResponse ?? defaultSynthesizeResponse;
-        const answer = await synthesize(sanitized);
+        const answer = answerInformation ?? defaultAnswerInformation;
+        const liveCitations: NewSafeMessage["citations"] = [];
+        const result = await answer({
+          query: sanitized,
+          institutionId: published.institutionId,
+          agentId: published.agentId,
+          signal,
+          onCitation: (citation) => {
+            liveCitations.push(citation);
+            const event = emitCitation(citation);
+            record(event);
+          },
+          onToken: (delta) => {
+            const event = emitToken(delta);
+            record(event);
+          },
+        });
 
-        for (const citation of (answer.citations ?? []) as Array<{
-          sourceId: string;
-          title: string;
-          location: Record<string, unknown>;
-        }>) {
-          events.push(emitCitation(citation));
+        if (result.text.length === 0 || liveCitations.length === 0) {
+          const messageId = uuid();
+          const fallbackEvent = emitToken(published.fallbackMessage);
+          record(fallbackEvent);
+          messages.push({
+            id: messageId,
+            role: "assistant",
+            content: published.fallbackMessage,
+            status: "committed",
+            citations: [],
+          });
+          record(emitError("RETRIEVAL_EMPTY"));
+          record(emitDone(messageId, "completed", 2));
+          return {
+            snapshot: snapshotWithState("completed", newSnapshot),
+            engineSnapshot: input.engineSnapshot,
+            events,
+            messages,
+            audit: {
+              action: "information_no_evidence",
+              state: "completed",
+              timestamp: new Date().toISOString(),
+              correlationId,
+            },
+            terminal: true,
+            mutationOutcome: "none",
+          };
         }
 
         const messageId = uuid();
         messages.push({
           id: messageId,
           role: "assistant",
-          content: answer.text,
+          content: result.text,
           status: "committed",
-          citations: (answer.citations ?? []) as NewSafeMessage["citations"],
+          citations: liveCitations,
         });
 
         const finalSnapshot = snapshotWithState("completed", newSnapshot);
-        events.push(emitState("completed"));
-        events.push(emitDone(messageId, "completed", 2));
+        record(emitState("completed"));
+        record(emitDone(messageId, "completed", 2));
         return {
           snapshot: finalSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -395,8 +445,8 @@ export async function runGovAgentWorkflow(
           caseReference: null,
           mutationActionId: uuid(),
         });
-        events.push(emitState("executing_tool"));
-        events.push(emitDone(null, "executing_tool", 2));
+        record(emitState("executing_tool"));
+        record(emitDone(null, "executing_tool", 2));
         return {
           snapshot: finalSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -433,9 +483,9 @@ export async function runGovAgentWorkflow(
             pendingPrompt: consent,
           },
         );
-        events.push(emitState("awaiting_consent"));
-        events.push(emitPrompt(consent));
-        events.push(emitDone(null, "awaiting_consent", 2));
+        record(emitState("awaiting_consent"));
+        record(emitPrompt(consent));
+        record(emitDone(null, "awaiting_consent", 2));
         return {
           snapshot: nextSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -454,8 +504,8 @@ export async function runGovAgentWorkflow(
         };
       }
 
-      events.push(emitError("INVALID_REQUEST"));
-      events.push(emitDone(null, currentSnapshot.state, 1));
+      record(emitError("INVALID_REQUEST"));
+      record(emitDone(null, currentSnapshot.state, 1));
       return {
         snapshot: currentSnapshot,
         engineSnapshot: input.engineSnapshot,
@@ -481,8 +531,8 @@ export async function runGovAgentWorkflow(
         pendingConsent.kind !== "consent" ||
         pendingConsent.consentId !== turn.consentId
       ) {
-        events.push(emitError("INVALID_REQUEST"));
-        events.push(emitDone(null, "awaiting_consent", 1));
+        record(emitError("INVALID_REQUEST"));
+        record(emitDone(null, "awaiting_consent", 1));
         return {
           snapshot: currentSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -503,8 +553,8 @@ export async function runGovAgentWorkflow(
         const finalSnapshot = snapshotWithState("completed", currentSnapshot, {
           pendingPrompt: null,
         });
-        events.push(emitState("completed"));
-        events.push(emitDone(null, "completed", 2));
+        record(emitState("completed"));
+        record(emitDone(null, "completed", 2));
         return {
           snapshot: finalSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -529,7 +579,7 @@ export async function runGovAgentWorkflow(
           completedFields: [],
         },
       );
-      events.push(emitState("collecting_fields"));
+      record(emitState("collecting_fields"));
 
       const skill = currentSnapshot.selectedSkillId
         ? published.skills.find(
@@ -547,10 +597,10 @@ export async function runGovAgentWorkflow(
           required: firstField.required,
           options: firstField.validation.options ?? [],
         };
-        events.push(emitPrompt(fieldPrompt));
+        record(emitPrompt(fieldPrompt));
       }
 
-      events.push(emitDone(null, "collecting_fields", 2));
+      record(emitDone(null, "collecting_fields", 2));
       return {
         snapshot: nextSnapshot,
         engineSnapshot: input.engineSnapshot,
@@ -610,10 +660,10 @@ export async function runGovAgentWorkflow(
             required: nextField.required,
             options: nextField.validation.options ?? [],
           };
-          events.push(emitPrompt(fieldPrompt));
+          record(emitPrompt(fieldPrompt));
         }
 
-        events.push(emitDone(null, "collecting_fields", 2));
+        record(emitDone(null, "collecting_fields", 2));
         return {
           snapshot: nextSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -652,9 +702,9 @@ export async function runGovAgentWorkflow(
           sensitiveRefs,
         },
       );
-      events.push(emitState("awaiting_review"));
-      events.push(emitPrompt(reviewPrompt));
-      events.push(emitDone(null, "awaiting_review", 2));
+      record(emitState("awaiting_review"));
+      record(emitPrompt(reviewPrompt));
+      record(emitDone(null, "awaiting_review", 2));
       return {
         snapshot: nextSnapshot,
         engineSnapshot: input.engineSnapshot,
@@ -708,11 +758,11 @@ export async function runGovAgentWorkflow(
             required: editFieldDef.required,
             options: editFieldDef.validation.options ?? [],
           };
-          events.push(emitPrompt(fieldPrompt));
+          record(emitPrompt(fieldPrompt));
         }
 
-        events.push(emitState("collecting_fields"));
-        events.push(emitDone(null, "collecting_fields", 2));
+        record(emitState("collecting_fields"));
+        record(emitDone(null, "collecting_fields", 2));
         return {
           snapshot: nextSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -750,9 +800,9 @@ export async function runGovAgentWorkflow(
             confirmationId,
           },
         );
-        events.push(emitState("awaiting_confirmation"));
-        events.push(emitPrompt(confirmationPrompt));
-        events.push(emitDone(null, "awaiting_confirmation", 2));
+        record(emitState("awaiting_confirmation"));
+        record(emitPrompt(confirmationPrompt));
+        record(emitDone(null, "awaiting_confirmation", 2));
         return {
           snapshot: nextSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -769,8 +819,8 @@ export async function runGovAgentWorkflow(
         };
       }
 
-      events.push(emitError("INVALID_REQUEST"));
-      events.push(emitDone(null, currentSnapshot.state, 1));
+      record(emitError("INVALID_REQUEST"));
+      record(emitDone(null, currentSnapshot.state, 1));
       return {
         snapshot: currentSnapshot,
         engineSnapshot: input.engineSnapshot,
@@ -793,8 +843,8 @@ export async function runGovAgentWorkflow(
       if (
         currentSnapshot.confirmationId !== turn.confirmationId
       ) {
-        events.push(emitError("INVALID_REQUEST"));
-        events.push(emitDone(null, currentSnapshot.state, 1));
+        record(emitError("INVALID_REQUEST"));
+        record(emitDone(null, currentSnapshot.state, 1));
         return {
           snapshot: currentSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -815,8 +865,8 @@ export async function runGovAgentWorkflow(
         const finalSnapshot = snapshotWithState("completed", currentSnapshot, {
           pendingPrompt: null,
         });
-        events.push(emitState("completed"));
-        events.push(emitDone(null, "completed", 2));
+        record(emitState("completed"));
+        record(emitDone(null, "completed", 2));
         return {
           snapshot: finalSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -842,8 +892,8 @@ export async function runGovAgentWorkflow(
           mutationActionId,
         },
       );
-      events.push(emitState("executing_tool"));
-      events.push(emitDone(null, "executing_tool", 2));
+      record(emitState("executing_tool"));
+      record(emitDone(null, "executing_tool", 2));
       return {
         snapshot: nextSnapshot,
         engineSnapshot: input.engineSnapshot,
@@ -865,7 +915,7 @@ export async function runGovAgentWorkflow(
 
       if (turn.text === "__mutation_success__") {
         const finalSnapshot = snapshotWithState("completed", currentSnapshot);
-        events.push(emitState("completed"));
+        record(emitState("completed"));
         const messageId = uuid();
         messages.push({
           id: messageId,
@@ -874,7 +924,7 @@ export async function runGovAgentWorkflow(
           status: "committed",
           citations: [],
         });
-        events.push(emitDone(messageId, "completed", 2));
+        record(emitDone(messageId, "completed", 2));
         return {
           snapshot: finalSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -893,13 +943,13 @@ export async function runGovAgentWorkflow(
 
       if (turn.text === "__mutation_unknown__") {
         const finalSnapshot = snapshotWithState("handoff", currentSnapshot);
-        events.push(emitState("handoff"));
+        record(emitState("handoff"));
         const handoffPrompt: PromptDescriptor = {
           kind: "handoff",
           reason: "Status mutasi tidak diketahui. Dialihkan ke petugas.",
         };
-        events.push(emitPrompt(handoffPrompt));
-        events.push(emitDone(null, "handoff", 2));
+        record(emitPrompt(handoffPrompt));
+        record(emitDone(null, "handoff", 2));
         return {
           snapshot: finalSnapshot,
           engineSnapshot: input.engineSnapshot,
@@ -916,8 +966,8 @@ export async function runGovAgentWorkflow(
         };
       }
 
-      events.push(emitError("INVALID_REQUEST"));
-      events.push(emitDone(null, currentSnapshot.state, 1));
+      record(emitError("INVALID_REQUEST"));
+      record(emitDone(null, currentSnapshot.state, 1));
       return {
         snapshot: currentSnapshot,
         engineSnapshot: input.engineSnapshot,
@@ -935,8 +985,8 @@ export async function runGovAgentWorkflow(
     }
 
     default: {
-      events.push(emitError("INVALID_REQUEST"));
-      events.push(emitDone(null, currentSnapshot.state, 1));
+      record(emitError("INVALID_REQUEST"));
+      record(emitDone(null, currentSnapshot.state, 1));
       return {
         snapshot: currentSnapshot,
         engineSnapshot: input.engineSnapshot,
@@ -954,8 +1004,8 @@ export async function runGovAgentWorkflow(
     }
   }
 
-  events.push(emitError("INVALID_REQUEST"));
-  events.push(emitDone(null, currentSnapshot.state, 1));
+  record(emitError("INVALID_REQUEST"));
+  record(emitDone(null, currentSnapshot.state, 1));
   return {
     snapshot: currentSnapshot,
     engineSnapshot: input.engineSnapshot,
@@ -985,10 +1035,3 @@ async function defaultClassifyIntent(
   );
 }
 
-async function defaultSynthesizeResponse(
-  _query: string,
-): Promise<{ text: string; citations: unknown[] }> {
-  throw new Error(
-    "synthesizeResponse not implemented. Provide via WorkflowRunInput or implement LLM synthesis.",
-  );
-}
