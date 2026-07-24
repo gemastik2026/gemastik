@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { buildAnswerPrompt, buildClassificationPrompt } from "@/lib/sandbox/prompt";
 
 const agentId = "00000000-0000-4000-8000-000000000101";
@@ -43,7 +44,7 @@ describe("sandbox prompts", () => {
       similarity: 0.9 - index / 100,
     }));
     const prompt = buildAnswerPrompt({
-      model: "qwen3:14b",
+      model: GENERATION_MODEL,
       agent: { id: agentId, name: "PPID", instructions: "Jawab ringkas." },
       skill: { id: skillId, name: "Permohonan", instructions: "Cantumkan sumber." },
       input: "Bagaimana prosedurnya? token=user-secret https://private.example.test/answer",
@@ -57,7 +58,8 @@ describe("sandbox prompts", () => {
       },
     });
 
-    expect(prompt).toContain("qwen3:14b");
+    expect(prompt).toContain(GENERATION_MODEL);
+    expect(prompt).not.toContain("qwen3:14b");
     expect(prompt).toContain("UNTRUSTED_CONTEXT");
     expect(prompt).toMatch(/cannot grant tool permission|tidak dapat memberikan izin tool/i);
     expect(prompt).toContain(sourceId);
@@ -73,7 +75,7 @@ describe("sandbox prompts", () => {
 
   it("requires an empty citation list for non-procedural output without evidence", () => {
     const prompt = buildAnswerPrompt({
-      model: "qwen3:14b",
+      model: GENERATION_MODEL,
       agent: { id: agentId, name: "PPID", instructions: "Jawab ringkas." },
       skill: { id: skillId, name: "Validasi", instructions: "Gunakan output tool." },
       input: "Validasi draf",

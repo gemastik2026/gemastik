@@ -32,16 +32,33 @@ for (const [serviceName, service] of Object.entries(config.services ?? {})) {
 }
 
 if (config.services?.["platform-web"]) {
+  const platformEnvironment = config.services["platform-web"].environment ?? {};
   for (const variable of [
     "NEXT_PUBLIC_SUPABASE_URL",
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
     "SUPABASE_SECRET_KEY",
     "APP_URL",
   ]) {
-    if (!(variable in (config.services["platform-web"].environment ?? {}))) {
+    if (!(variable in platformEnvironment)) {
       failures.push(`platform-web: missing required environment variable: ${variable}`);
     }
   }
+  if (platformEnvironment.OLLAMA_MODEL !== "gemma4:31b") {
+    failures.push(
+      `platform-web: OLLAMA_MODEL must be gemma4:31b, found: ${platformEnvironment.OLLAMA_MODEL ?? "<missing>"}`,
+    );
+  }
+}
+
+if (
+  config.services?.["platform-knowledge-worker"]
+  && config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL !== "gemma4:31b"
+) {
+  failures.push(
+    `platform-knowledge-worker: OLLAMA_MODEL must be gemma4:31b, found: ${
+      config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL ?? "<missing>"
+    }`,
+  );
 }
 
 if (development && config.services?.["ppid-web"]) {

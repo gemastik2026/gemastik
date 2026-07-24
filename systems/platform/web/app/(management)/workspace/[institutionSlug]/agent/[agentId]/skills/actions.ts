@@ -10,6 +10,7 @@ import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
 import type { SkillEditorState, SkillValidationResult, SkillPackageFile } from "@/lib/skills/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createSkillGenerator, type SkillGeneratorRequest } from "@/lib/skills/generator";
 import { aiGateway } from "@/lib/ai/gateway";
@@ -25,7 +26,7 @@ export async function saveSkillAction(
     skillId: state.skillId,
     expectedLockVersion: state.expectedLockVersion,
     source: state.source,
-    modelName: "qwen3:14b",
+    modelName: GENERATION_MODEL,
     files: state.files,
     stagedUploadId: state.stagedUploadId,
   });
@@ -57,7 +58,7 @@ export async function saveSkillAction(
       stagedUploadId: parsed.data.stagedUploadId,
       expectedLockVersion: parsed.data.expectedLockVersion,
       source: parsed.data.source,
-      modelName: "qwen3:14b",
+      modelName: GENERATION_MODEL,
       files,
     });
 
@@ -108,7 +109,7 @@ export async function saveSkillAction(
     stagedUploadId: state.stagedUploadId,
     expectedLockVersion: parsed.data.expectedLockVersion,
     source: parsed.data.source,
-    modelName: "qwen3:14b",
+    modelName: GENERATION_MODEL,
     files,
   });
 

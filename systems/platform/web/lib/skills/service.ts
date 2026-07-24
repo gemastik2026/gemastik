@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sha256, rootChecksum } from "./checksum";
+import type { GenerationModel } from "@/lib/ai/types";
 import { normalizeSkillName } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown } from "./skill-md";
@@ -16,7 +17,7 @@ type CommitInput = {
   stagedUploadId?: string | null;
   expectedLockVersion: number;
   source: SkillPackageSource;
-  modelName: "qwen3:14b" | null;
+  modelName: GenerationModel | null;
   files: Array<{ path: string; bytes: Uint8Array }>;
 };
 
@@ -36,7 +37,7 @@ type CommitPreparedInput = {
   stagedUploadId: string;
   expectedLockVersion: number;
   source: SkillPackageSource;
-  modelName: "qwen3:14b" | null;
+  modelName: GenerationModel | null;
   files: Array<{ id: string; path: string; bytes: Uint8Array; stagedFileToken?: string | null }>;
 };
 

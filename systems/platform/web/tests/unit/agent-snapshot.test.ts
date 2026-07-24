@@ -1,12 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { buildAgentSnapshot } from "@/lib/agents/snapshot";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { validDraft } from "./agent-schema.test";
 
 describe("buildAgentSnapshot", () => {
   it("creates an immutable, secret-free version snapshot", () => {
     const snapshot = buildAgentSnapshot(validDraft);
 
-    expect(snapshot.model).toBe("qwen3:14b");
+    expect(snapshot.model).toBe(GENERATION_MODEL);
     expect(JSON.stringify(snapshot)).not.toMatch(/token|credential|endpoint|vector|documentContent/i);
     expect(Object.isFrozen(snapshot)).toBe(true);
   });

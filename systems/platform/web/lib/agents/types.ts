@@ -1,4 +1,5 @@
 import type { OperationAccessPolicy, RuntimeResourceDeclaration } from "@/lib/runtime/access-policy";
+import type { GenerationModel } from "@/lib/ai/types";
 
 export type SkillFieldDraft = {
   id: string;
@@ -78,7 +79,7 @@ export type LegacyTestScenarioSnapshot = Omit<TestScenarioDraft, "sortOrder">;
 
 export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "scenarios" | "skills"> & {
   schemaVersion: 1;
-  model: "qwen3:14b";
+  model: GenerationModel;
   embeddingModel: "nomic-embed-text";
   skills: Array<Omit<SkillDraft, "packageRevisionId">>;
   scenarios: LegacyTestScenarioSnapshot[];

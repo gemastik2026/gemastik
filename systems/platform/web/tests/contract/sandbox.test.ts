@@ -188,7 +188,7 @@ contract("grounded sandbox contract", () => {
     const snapshotScenarioId = crypto.randomUUID();
     const snapshot = {
       schemaVersion: 1,
-      model: "qwen3:14b",
+      model: "gemma4:31b",
       embeddingModel: "nomic-embed-text",
       id: created.agentId,
       name: `PPID Sandbox ${suffix}`,

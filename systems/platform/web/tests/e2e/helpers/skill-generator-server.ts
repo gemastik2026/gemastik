@@ -1,7 +1,7 @@
 import http from "node:http";
 
 const PORT = 11435;
-const MODEL = "qwen3:14b";
+const MODEL = "gemma4:31b";
 
 const interviewResponses = [
   {
@@ -46,6 +46,11 @@ const server = http.createServer((req, res) => {
     req.on("end", () => {
       try {
         const parsed = JSON.parse(body);
+        if (parsed.model !== MODEL) {
+          res.statusCode = 400;
+          res.end(JSON.stringify({ error: `expected model ${MODEL}` }));
+          return;
+        }
         const prompt = (parsed.prompt ?? "") as string;
         const responseBody = selectResponse(prompt);
         const json = JSON.stringify(responseBody);

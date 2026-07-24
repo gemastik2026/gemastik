@@ -37,6 +37,7 @@ const mocks = vi.hoisted(() => ({
   getAgentEditorData: vi.fn(),
   from: vi.fn(),
   insertedRuns: [] as Array<Record<string, unknown>>,
+  insertedAudits: [] as Array<Record<string, unknown>>,
 }));
 
 function query(result: unknown) {
@@ -60,14 +61,16 @@ describe("production sandbox target loading", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.insertedRuns.length = 0;
+    mocks.insertedAudits.length = 0;
     mocks.getAgentEditorData.mockResolvedValue({ draft: draft(ids.draftSource) });
     mocks.from.mockImplementation((table: string) => {
       if (table === "institution_members") return query({ data: { user_id: ids.actor, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null });
       if (table === "agents") return query({ data: { id: ids.agent, institution_id: ids.institution, name: "PPID", description: "Test", instructions: "Grounded", fallback_message: "Fallback", active_version_id: ids.version }, error: null });
-      if (table === "agent_versions") return query({ data: { id: ids.version, agent_id: ids.agent, institution_id: ids.institution, snapshot: { ...draft(ids.snapshotSource, ids.snapshotScenario), institutionId: undefined, lockVersion: undefined, schemaVersion: 1, model: "qwen3:14b", embeddingModel: "nomic-embed-text" } }, error: null });
+      if (table === "agent_versions") return query({ data: { id: ids.version, agent_id: ids.agent, institution_id: ids.institution, snapshot: { ...draft(ids.snapshotSource, ids.snapshotScenario), institutionId: undefined, lockVersion: undefined, schemaVersion: 1, model: "gemma4:31b", embeddingModel: "nomic-embed-text" } }, error: null });
       if (table === "lightrag_document_mappings") return query({ data: [], error: null });
       if (table === "mcp_tools") return query({ data: [], error: null });
       if (table === "sandbox_runs") return { insert: vi.fn().mockImplementation(async (payload: Record<string, unknown>) => { mocks.insertedRuns.push(payload); return { error: null }; }) };
+      if (table === "audit_events") return { insert: vi.fn().mockImplementation(async (payload: Record<string, unknown>) => { mocks.insertedAudits.push(payload); return { error: null }; }) };
       throw new Error(`Unexpected table ${table}`);
     });
   });
@@ -132,5 +135,27 @@ describe("production sandbox target loading", () => {
     };
     await productionSandboxPorts.saveRun(result);
     expect(mocks.insertedRuns.at(-1)).toMatchObject({ scenario_id: ids.draftScenario, target: "draft" });
+  });
+
+  it("persists the Gemma identity in sandbox audit metadata", async () => {
+    await productionSandboxPorts.appendAudit({
+      actorId: ids.actor,
+      institutionId: ids.institution,
+      runId: ids.run,
+      target: "draft",
+      status: "completed",
+      latencyMs: 12,
+      model: "gemma4:31b",
+    });
+
+    expect(mocks.insertedAudits.at(-1)).toMatchObject({
+      action: "sandbox.run",
+      metadata: {
+        target: "draft",
+        status: "completed",
+        latencyMs: 12,
+        model: "gemma4:31b",
+      },
+    });
   });
 });

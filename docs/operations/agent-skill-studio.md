@@ -5,7 +5,7 @@ skill generator, skill package import/export, and conflict resolution.
 
 ## Architecture
 
-- **Skill generator** calls Ollama (`qwen3:14b`) via the AI gateway at
+- **Skill generator** calls Ollama (`gemma4:31b`) via the AI gateway at
   `OLLAMA_BASE_URL` (default `http://127.0.0.1:11434`). The mock server for
   E2E tests listens on port 11435.
 - **Skill packages** are stored in the `skill-packages` private Storage bucket.
@@ -108,7 +108,7 @@ order by updated_at desc;
 
 | Setting | Value |
 |---|---|
-| Generation model | `qwen3:14b` |
+| Generation model | `gemma4:31b` |
 | Embedding model | `nomic-embed-text` |
 | Embedding dimensions | 768 |
 | E2E mock port | 11435 |

@@ -6,7 +6,7 @@ services:
       NODE_ENV: development
       OLLAMA_BASE_URL: http://127.0.0.1:11434
       LIGHTRAG_ADAPTER_URL: http://127.0.0.1:19621
-      OLLAMA_MODEL: qwen3:14b
+      OLLAMA_MODEL: gemma4:31b
 
       GOV_AGENT_INSTITUTION_SLUG: pemkab-bojonegoro
       GOV_AGENT_AGENT_NAME: PPID Agent

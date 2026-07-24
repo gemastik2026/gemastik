@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 
 const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
@@ -12,7 +13,7 @@ const serverSchema = publicSchema.extend({
     const host = new URL(value).hostname;
     return host === "127.0.0.1" || host === "localhost" || host === "ollama";
   }, "OLLAMA_BASE_URL must be local"),
-  OLLAMA_MODEL: z.literal("qwen3:14b").default("qwen3:14b"),
+  OLLAMA_MODEL: z.literal(GENERATION_MODEL).default(GENERATION_MODEL),
   GOV_AGENT_INSTITUTION_SLUG: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   GOV_AGENT_AGENT_NAME: z.string().min(2).max(120),
   GOV_AGENT_VAULT_KEY: z.string().refine(

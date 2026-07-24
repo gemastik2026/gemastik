@@ -10,6 +10,7 @@ import { fromPostgresBytea, toPostgresBytea } from "@/lib/mcp/crypto";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { serverEnv } from "@/lib/env";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { answerInformation } from "@/lib/lightrag/information";
 import type { Json } from "@/lib/supabase/database.types";
 import type { SandboxPorts } from "./orchestrator";
@@ -56,7 +57,7 @@ async function assertSandboxAdmin(actorId: string, institutionId: string) {
 
 function parseVersionSnapshot(snapshot: unknown, institutionId: string, agentId: string) {
   const candidate = record(snapshot);
-  if (candidate.schemaVersion !== 1 || candidate.model !== "qwen3:14b") {
+  if (candidate.schemaVersion !== 1 || candidate.model !== GENERATION_MODEL) {
     throw new Error("AGENT_VERSION_SNAPSHOT_INVALID");
   }
   const parsed = agentDraftSchema.parse({ ...candidate, institutionId, lockVersion: 1 });
@@ -394,7 +395,12 @@ export const productionSandboxPorts: SandboxPorts = {
       object_type: "sandbox_run",
       object_id: input.runId,
       result,
-      metadata: { target: input.target, status: input.status, latencyMs: input.latencyMs },
+      metadata: {
+        target: input.target,
+        status: input.status,
+        latencyMs: input.latencyMs,
+        model: input.model,
+      },
     });
     if (error) throw new Error("SANDBOX_AUDIT_FAILED");
   },

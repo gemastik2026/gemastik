@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import type { SkillRepository } from "@/lib/skills/repository";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 
 function repository(): SkillRepository {
   return {
@@ -94,5 +95,26 @@ describe("Skill revision service", () => {
       skillId: "00000000-0000-4000-8000-000000000004",
       fileId: "00000000-0000-4000-8000-000000000005",
     })).rejects.toThrow("Checksum file tersimpan tidak cocok.");
+  });
+
+  it("passes the locked Gemma identity to committed AI revision metadata", async () => {
+    const repo = repository();
+    const service = createSkillRevisionService(repo);
+
+    await service.commit({
+      actorId: "00000000-0000-4000-8000-000000000001",
+      institutionId: "00000000-0000-4000-8000-000000000002",
+      agentId: "00000000-0000-4000-8000-000000000003",
+      skillId: null,
+      packageId: null,
+      expectedLockVersion: 1,
+      source: "ai",
+      modelName: GENERATION_MODEL,
+      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+    });
+
+    expect(repo.commitRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ source: "ai", modelName: GENERATION_MODEL }),
+    );
   });
 });

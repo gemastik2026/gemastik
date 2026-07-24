@@ -53,7 +53,7 @@ suite("hosted atomic agent publication", () => {
   function snapshot(label: string) {
     return {
       schemaVersion: 1,
-      model: "qwen3:14b",
+      model: "gemma4:31b",
       embeddingModel: "nomic-embed-text",
       id: agentAId,
       name: `Publication agent ${label}`,
