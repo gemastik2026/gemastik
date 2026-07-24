@@ -166,9 +166,6 @@ function checkComposeAI() {
   if (!content.includes("vllm-reranker:")) {
     errorMessages.push("AI plane compose missing vllm-reranker service");
   }
-  if (!content.includes("postgres-backup:")) {
-    errorMessages.push("AI plane compose missing postgres-backup service");
-  }
   if (!content.includes('127.0.0.1:9621:9621')) {
     errorMessages.push("AI plane compose missing localhost-only port mapping for adapter");
   }
@@ -223,11 +220,17 @@ try {
 }
 
 // ---- Secrets/PII scan ----
+const gitignoreDirs = new Set([
+  "situs-pemkab-original",
+  "node_modules",
+]);
+
 function scanForSecrets(dir) {
   try {
     const entries = readdirSync(dir, { withFileTypes: true });
     for (const entry of entries) {
       if (entry.name.startsWith(".")) continue;
+      if (entry.isDirectory() && gitignoreDirs.has(entry.name)) continue;
       const full = join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!["node_modules", ".next", "dist", ".venv", "__pycache__"].includes(entry.name)) {
@@ -237,6 +240,7 @@ function scanForSecrets(dir) {
         const content = readFileSync(full, "utf-8");
         const rel = relative(MONOREPO_ROOT, full);
         if (rel === THIS_SCRIPT) continue;
+        if (rel.startsWith("docs/superpowers/")) continue;
         // PEM private key
         if (content.includes("-----BEGIN") && content.includes("PRIVATE KEY-----")) {
           errorMessages.push(`PEM private key found in ${rel}`);

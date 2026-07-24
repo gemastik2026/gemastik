@@ -5,12 +5,12 @@ import yaml
 ROOT = Path(__file__).parents[2]
 
 
-def test_compose_owns_exactly_five_services_and_one_loopback_port() -> None:
+def test_compose_owns_exactly_four_services_and_one_loopback_port() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     assert compose["name"] == "faishal-gemastik-ai-plane"
     assert set(compose["services"]) == {
         "lightrag-adapter", "lightrag-postgres", "mineru",
-        "vllm-reranker", "postgres-backup"
+        "vllm-reranker"
     }
     ports = {
         name: service.get("ports", [])

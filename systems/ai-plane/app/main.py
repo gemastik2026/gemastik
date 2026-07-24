@@ -124,14 +124,14 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
 
     @app.middleware("http")
     async def verify(request: Request, call_next):
-        if request.url.path == "/health":
+        if request.url.path in {"/health", "/ready"}:
             return await call_next(request)
         correlation_text = request.headers.get("x-gemastik-correlation-id", "")
         try:
             correlation = UUID(correlation_text)
         except ValueError:
             correlation = uuid4()
-        response = error_response("INTERNAL_ERROR", True, correlation, 503)
+        response = error_response("DEPENDENCY_UNAVAILABLE", True, correlation, 503)
         try:
             raw_body = await bounded_body(request, settings.max_file_bytes + 65_536)
             match = re.fullmatch(

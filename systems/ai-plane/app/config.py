@@ -64,6 +64,21 @@ class Settings(BaseSettings):
     max_pdf_images: Literal[500] = 500
     max_image_pixels: Literal[25000000] = 25_000_000
 
+    @field_validator(
+        "mineru_local_image_analysis",
+        "mineru_enable_table",
+        "mineru_enable_formula",
+        mode="before",
+    )
+    @classmethod
+    def validate_bool_literals(cls, value: object) -> object:
+        if isinstance(value, str):
+            if value.lower() in ("true", "1", "yes"):
+                return True
+            if value.lower() in ("false", "0", "no"):
+                return False
+        return value
+
     @field_validator("signing_secret")
     @classmethod
     def validate_base64_key(cls, value: SecretStr) -> SecretStr:

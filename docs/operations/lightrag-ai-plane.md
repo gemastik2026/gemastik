@@ -31,9 +31,6 @@
 │  ├──────────────┤                            │
 │  │ vllm-        │  GPU 1, port 8001          │
 │  │ reranker     │                            │
-│  ├──────────────┤                            │
-│  │ postgres-    │  periodic pg_dump          │
-│  │ backup       │                            │
 │  └──────────────┘                            │
 │                                              │
 │  Host services:                              │
@@ -50,7 +47,7 @@ Ownership boundary:
   ai-plane-tunnel, ai-cloudflare-access, platform-mcp-runtime,
   agent config, workspace keys, conversation data, Gov-Agent UI.
 - AI-plane operator: lightrag-adapter, lightrag-postgres, mineru,
-  vllm-reranker, postgres-backup, Ollama host service.
+  vllm-reranker, Ollama host service.
 ```
 
 ## Supported Versions
@@ -168,7 +165,7 @@ export LIGHTRAG_SIGNING_SECRET=$(cat bundle.json | python3 -c "import json,sys; 
 
 ## Backup
 
-Automated backups run via `postgres-backup` container every hour to `/backups`.
+Backups are performed manually on-demand via `scripts/backup.sh` or `pg_dump`.
 
 ```bash
 # Manual backup

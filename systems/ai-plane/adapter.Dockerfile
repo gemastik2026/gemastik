@@ -13,4 +13,4 @@ RUN pip install . \
  && rm -rf /var/lib/apt/lists/*
 USER 10001:10001
 EXPOSE 9621
-CMD ["uvicorn", "app.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "9621", "--no-access-log"]
+CMD ["python3", "-c", "import uvicorn; uvicorn.run('app.main:create_app', factory=True, host='0.0.0.0', port=9621, access_log=False)"]
