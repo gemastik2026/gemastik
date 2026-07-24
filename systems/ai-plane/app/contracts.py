@@ -1,0 +1,168 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+OpaqueKey = Annotated[str, StringConstraints(pattern=r"^[a-f0-9]{64}$")]
+
+
+class StrictModel(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class DocumentMetadata(StrictModel):
+    documentKey: OpaqueKey
+    filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
+    mediaType: Literal[
+        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html"
+    ]
+    contentChecksum: OpaqueKey
+    pipelineHash: OpaqueKey
+
+
+DocumentState = Literal["pending", "processing", "processed", "deleting", "deleted", "failed"]
+
+
+class DocumentMutationResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    documentKey: OpaqueKey
+    status: DocumentState
+    replayed: bool = False
+
+
+class Failure(StrictModel):
+    code: Literal[
+        "INVALID_DOCUMENT",
+        "UNSUPPORTED_MEDIA_TYPE",
+        "DOCUMENT_LIMIT_EXCEEDED",
+        "PARSER_UNAVAILABLE",
+        "MODEL_UNAVAILABLE",
+        "RERANKER_UNAVAILABLE",
+        "DATABASE_UNAVAILABLE",
+        "PROCESSING_TIMEOUT",
+        "PROCESSING_FAILED",
+    ]
+    retryable: bool
+
+
+class DocumentStatusResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    documentKey: OpaqueKey
+    status: DocumentState
+    contentChecksum: OpaqueKey
+    pipelineHash: OpaqueKey
+    failure: Failure | None
+
+
+class QueryRequest(StrictModel):
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+
+
+class Reference(StrictModel):
+    referenceId: Annotated[str, StringConstraints(pattern=r"^[1-9][0-9]{0,3}$")]
+    documentKey: OpaqueKey
+
+
+class ReferenceEvent(StrictModel):
+    version: Literal[1] = 1
+    type: Literal["references"] = "references"
+    references: list[Reference] = Field(max_length=100)
+
+
+class TokenEvent(StrictModel):
+    version: Literal[1] = 1
+    type: Literal["token"] = "token"
+    delta: Annotated[str, StringConstraints(min_length=1, max_length=4096)]
+
+
+class DoneEvent(StrictModel):
+    version: Literal[1] = 1
+    type: Literal["done"] = "done"
+    finishReason: Literal["stop", "no_evidence"]
+
+
+class StreamErrorEvent(StrictModel):
+    version: Literal[1] = 1
+    type: Literal["error"] = "error"
+    code: Literal["QUERY_TIMEOUT", "EMPTY_EVIDENCE", "DEPENDENCY_UNAVAILABLE", "INTERNAL_ERROR"]
+    retryable: bool
+
+
+class HealthResponse(StrictModel):
+    status: Literal["alive"]
+
+
+class ReadinessResponse(StrictModel):
+    status: Literal["ready", "not_ready"]
+    apiVersion: Literal["1"] = "1"
+    lightragCommit: Literal["950161873b5b6f133cc9c2913a0fd0e61120c207"] = "950161873b5b6f133cc9c2913a0fd0e61120c207"
+    schemaVersion: int = Field(ge=1)
+    pipelineHash: OpaqueKey
+    workspace: "WorkspaceInfo"
+    storage: "StorageInfo"
+    models: "ModelsInfo"
+    embedding: "EmbeddingInfo"
+    dependencies: dict[str, Literal["healthy", "unhealthy"]]
+    queue: "QueueInfo"
+
+
+class WorkspaceInfo(StrictModel):
+    algorithm: Literal["hmac-sha256-v1"] = "hmac-sha256-v1"
+    cacheLimit: int = Field(ge=1)
+    cacheSize: int = Field(ge=0)
+
+
+class StorageInfo(StrictModel):
+    kv: Literal["PGKVStorage"] = "PGKVStorage"
+    vector: Literal["PGVectorStorage"] = "PGVectorStorage"
+    graph: Literal["PGGraphStorage"] = "PGGraphStorage"
+    documentStatus: Literal["PGDocStatusStorage"] = "PGDocStatusStorage"
+
+
+class ModelsInfo(StrictModel):
+    extract: Literal["gemma4:31b"] = "gemma4:31b"
+    query: Literal["gemma4:31b"] = "gemma4:31b"
+    keyword: Literal["qwen3:8b"] = "qwen3:8b"
+    vlm: Literal["gemma4:31b"] = "gemma4:31b"
+    reranker: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
+
+
+class EmbeddingInfo(StrictModel):
+    model: Literal["bge-m3"] = "bge-m3"
+    dimensions: Literal[1024] = 1024
+    prefixPolicy: Literal["none"] = "none"
+    fingerprint: OpaqueKey
+
+
+class QueueInfo(StrictModel):
+    activeQueries: int = Field(ge=0, le=5)
+    waitingQueries: int = Field(ge=0)
+    activeIngestions: int = Field(ge=0, le=1)
+
+
+class ErrorResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    code: Literal[
+        "INVALID_REQUEST",
+        "UNAUTHORIZED",
+        "SIGNATURE_INVALID",
+        "SIGNATURE_EXPIRED",
+        "NONCE_REPLAY",
+        "WORKSPACE_MISMATCH",
+        "IDEMPOTENCY_CONFLICT",
+        "NOT_FOUND",
+        "PAYLOAD_TOO_LARGE",
+        "OVERLOADED",
+        "DEPENDENCY_UNAVAILABLE",
+        "INVALID_DOCUMENT",
+        "UNSUPPORTED_MEDIA_TYPE",
+        "DOCUMENT_LIMIT_EXCEEDED",
+        "PARSER_UNAVAILABLE",
+        "MODEL_UNAVAILABLE",
+        "RERANKER_UNAVAILABLE",
+        "DATABASE_UNAVAILABLE",
+        "PROCESSING_TIMEOUT",
+        "PROCESSING_FAILED",
+    ]
+    retryable: bool
+    correlationId: UUID

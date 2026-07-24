@@ -13,7 +13,6 @@ const serverSchema = publicSchema.extend({
     return host === "127.0.0.1" || host === "localhost" || host === "ollama";
   }, "OLLAMA_BASE_URL must be local"),
   OLLAMA_MODEL: z.literal("qwen3:14b").default("qwen3:14b"),
-  OLLAMA_EMBEDDING_MODEL: z.literal("nomic-embed-text").default("nomic-embed-text"),
   GOV_AGENT_INSTITUTION_SLUG: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   GOV_AGENT_AGENT_NAME: z.string().min(2).max(120),
   GOV_AGENT_VAULT_KEY: z.string().refine(
@@ -26,6 +25,19 @@ const serverSchema = publicSchema.extend({
   ),
   GOV_AGENT_TRUSTED_IP_HEADER: z.enum(["x-real-ip", "cf-connecting-ip"])
     .default("x-real-ip"),
+  LIGHTRAG_ADAPTER_URL: z.string().url().refine(
+    (value) => new URL(value).hostname === "ai-plane-tunnel",
+    "LIGHTRAG_ADAPTER_URL must use the internal SSH tunnel",
+  ),
+  LIGHTRAG_SERVICE_TOKEN: z.string().min(32),
+  LIGHTRAG_SIGNING_SECRET: z.string().refine(
+    (value) => Buffer.from(value, "base64").byteLength === 32,
+    "LIGHTRAG_SIGNING_SECRET must decode to 32 bytes",
+  ),
+  LIGHTRAG_WORKSPACE_SECRET: z.string().refine(
+    (value) => Buffer.from(value, "base64").byteLength === 32,
+    "LIGHTRAG_WORKSPACE_SECRET must decode to 32 bytes",
+  ),
 });
 
 export function publicEnv() {
@@ -43,11 +55,14 @@ export function serverEnv() {
     APP_URL: process.env.APP_URL,
     OLLAMA_BASE_URL: process.env.OLLAMA_BASE_URL,
     OLLAMA_MODEL: process.env.OLLAMA_MODEL,
-    OLLAMA_EMBEDDING_MODEL: process.env.OLLAMA_EMBEDDING_MODEL,
     GOV_AGENT_INSTITUTION_SLUG: process.env.GOV_AGENT_INSTITUTION_SLUG,
     GOV_AGENT_AGENT_NAME: process.env.GOV_AGENT_AGENT_NAME,
     GOV_AGENT_VAULT_KEY: process.env.GOV_AGENT_VAULT_KEY,
     GOV_AGENT_COOKIE_HASH_KEY: process.env.GOV_AGENT_COOKIE_HASH_KEY,
     GOV_AGENT_TRUSTED_IP_HEADER: process.env.GOV_AGENT_TRUSTED_IP_HEADER,
+    LIGHTRAG_ADAPTER_URL: process.env.LIGHTRAG_ADAPTER_URL,
+    LIGHTRAG_SERVICE_TOKEN: process.env.LIGHTRAG_SERVICE_TOKEN,
+    LIGHTRAG_SIGNING_SECRET: process.env.LIGHTRAG_SIGNING_SECRET,
+    LIGHTRAG_WORKSPACE_SECRET: process.env.LIGHTRAG_WORKSPACE_SECRET,
   });
 }

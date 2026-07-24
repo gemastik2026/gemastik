@@ -71,7 +71,14 @@ function makeInput(overrides: {
     statusLookupKind: "ticket" | "nik" | null;
     safeNextQuestion: string | null;
   }>;
-  synthesizeResponse?: (query: string) => Promise<{ text: string; citations: unknown[] }>;
+  answerInformation?: (input: {
+    query: string;
+    institutionId: string;
+    agentId: string;
+    signal: AbortSignal;
+    onCitation(citation: { sourceId: string; title: string; location: Record<string, unknown> }): void;
+    onToken(delta: string): void;
+  }) => Promise<{ text: string; citations: { sourceId: string; title: string; location: Record<string, unknown> }[] }>;
   vaultPut?: (fieldKey: string, value: string) => Promise<string>;
   published?: PublishedGovAgent;
 } = {}) {
@@ -84,7 +91,7 @@ function makeInput(overrides: {
     correlationId: "corr-1",
     signal: new AbortController().signal,
     classifyIntent: overrides.classifyIntent,
-    synthesizeResponse: overrides.synthesizeResponse,
+    answerInformation: overrides.answerInformation,
     vaultPut: async (_fieldKey: string, _value: string) => crypto.randomUUID(),
     ...overrides,
   };
@@ -100,7 +107,7 @@ describe("routing + message → answering", () => {
         statusLookupKind: null,
         safeNextQuestion: null,
       }),
-      synthesizeResponse: async () => ({
+      answerInformation: async (_input) => ({
         text: "PPID adalah Pejabat Pengelola Informasi dan Dokumentasi.",
         citations: [],
       }),
@@ -120,7 +127,7 @@ describe("routing + message → answering", () => {
         statusLookupKind: null,
         safeNextQuestion: null,
       }),
-      synthesizeResponse: async () => ({
+      answerInformation: async (_input) => ({
         text: "PPID adalah Pejabat Pengelola Informasi dan Dokumentasi.",
         citations: [],
       }),
@@ -481,7 +488,7 @@ describe("executing_tool + mutation-success → completed", () => {
         statusLookupKind: null,
         safeNextQuestion: "Permohonan berhasil dikirim.",
       }),
-      synthesizeResponse: async () => ({
+      answerInformation: async (_input) => ({
         text: "Permohonan berhasil dikirim.",
         citations: [],
       }),
@@ -511,7 +518,7 @@ describe("executing_tool + mutation-unknown → handoff", () => {
         statusLookupKind: null,
         safeNextQuestion: null,
       }),
-      synthesizeResponse: async () => ({
+      answerInformation: async (_input) => ({
         text: "Status tidak diketahui.",
         citations: [],
       }),
@@ -520,6 +527,25 @@ describe("executing_tool + mutation-unknown → handoff", () => {
     expect(result.snapshot.state).toBe("handoff");
     expect(result.mutationOutcome).toBe("unknown");
   });
+});
+
+describe("status and submit paths never call answerInformation", () => {
+  it.each(["status", "submit"] as const)(
+    "%s path never calls the LightRAG information boundary",
+    async (intent) => {
+      const answerInformation = vi.fn();
+      await runGovAgentWorkflow(makeInput({
+        classifyIntent: async () => ({
+          intent,
+          selectedSkillId: intent === "submit" ? "skill-1" : null,
+          statusLookupKind: intent === "status" ? "ticket" : null,
+          safeNextQuestion: null,
+        }),
+        answerInformation,
+      }));
+      expect(answerInformation).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("invalid transitions", () => {
@@ -533,7 +559,7 @@ describe("invalid transitions", () => {
         statusLookupKind: null,
         safeNextQuestion: null,
       }),
-      synthesizeResponse: async () => ({
+      answerInformation: async (_input) => ({
         text: "Tidak valid.",
         citations: [],
       }),

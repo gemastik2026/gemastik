@@ -26,7 +26,7 @@ export type PublishedGovAgent = {
     description: string;
     instructions: string;
     fields: SkillFieldDraft[];
-    sourceScopes: Array<{ sourceId: string; revisionId: string; batchId: string }>;
+    sourceScopes: Array<{ sourceId: string; revisionId: string; documentKey: string }>;
     tools: Array<{
       id: string;
       name: string;
@@ -85,51 +85,50 @@ async function resolvePublishedVersion(institutionId: string, agentId: string): 
 
 async function loadActiveSourceScopes(
   institutionId: string,
+  agentId: string,
   sourceIds: string[],
-): Promise<Map<string, { sourceId: string; revisionId: string; batchId: string }>> {
+): Promise<Map<string, { sourceId: string; revisionId: string; documentKey: string }>> {
   if (sourceIds.length === 0) return new Map();
   const supabase = adminClient();
 
   const { data: sources } = await supabase
     .from("knowledge_sources")
-    .select("id, active_revision_id")
+    .select("id, active_revision_id, serving_state")
     .eq("institution_id", institutionId)
     .in("id", sourceIds)
     .eq("is_active", true);
 
   if (!sources || sources.length === 0) return new Map();
 
-  const activeRevisionIds = sources.map((s) => s.active_revision_id).filter(Boolean) as string[];
-  const result = new Map<string, { sourceId: string; revisionId: string; batchId: string }>();
+  const activeSourceIds = sources
+    .filter((s) => s.active_revision_id && ["serving", "pending_deactivation"].includes(s.serving_state ?? ""))
+    .map((s) => s.id);
 
-  if (activeRevisionIds.length === 0) return result;
+  if (activeSourceIds.length === 0) return new Map();
 
-  const revisionSourceMap = new Map<string, string>();
-  for (const source of sources) {
-    if (source.active_revision_id) {
-      revisionSourceMap.set(source.active_revision_id, source.id);
-    }
-  }
-
-  const { data: batches } = await supabase
-    .from("knowledge_ingestion_batches")
-    .select("id, revision_id, source_id")
+  const { data: mappings } = await supabase
+    .from("lightrag_document_mappings")
+    .select("source_id, revision_id, document_key, state")
     .eq("institution_id", institutionId)
-    .in("revision_id", activeRevisionIds)
-    .eq("status", "activated");
+    .eq("agent_id", agentId)
+    .in("source_id", activeSourceIds)
+    .eq("state", "serving");
 
-  if (batches) {
-    for (const batch of batches) {
-      const sourceId = batch.source_id;
-      if (!result.has(sourceId)) {
-        result.set(sourceId, { sourceId, revisionId: batch.revision_id, batchId: batch.id });
+  const sourceByActiveRevision = new Map(sources.map((s) => [s.active_revision_id, s]));
+  const result = new Map<string, { sourceId: string; revisionId: string; documentKey: string }>();
+
+  if (mappings) {
+    for (const mapping of mappings) {
+      const source = sourceByActiveRevision.get(mapping.revision_id);
+      if (source && source.id === mapping.source_id) {
+        if (!result.has(mapping.source_id)) {
+          result.set(mapping.source_id, {
+            sourceId: mapping.source_id,
+            revisionId: mapping.revision_id,
+            documentKey: mapping.document_key,
+          });
+        }
       }
-    }
-  }
-
-  for (const source of sources) {
-    if (source.active_revision_id && !result.has(source.id)) {
-      result.set(source.id, { sourceId: source.id, revisionId: source.active_revision_id, batchId: "" });
     }
   }
 
@@ -204,7 +203,7 @@ export async function loadPublishedGovAgent(): Promise<PublishedGovAgent> {
   const uniqueToolIds = [...new Set(allToolIds)];
 
   const [sourceScopeMap, activeToolMap] = await Promise.all([
-    loadActiveSourceScopes(institutionId, uniqueSourceIds),
+    loadActiveSourceScopes(institutionId, agentId, uniqueSourceIds),
     loadActiveTools(institutionId, uniqueToolIds),
   ]);
 

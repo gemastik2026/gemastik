@@ -35,6 +35,7 @@ from app.services.information_requests import (
     ApproveCommand,
     InformationRequestService,
 )
+from app.services.reporting import ReportingService
 
 router = APIRouter(
     prefix="/admin",
@@ -285,27 +286,7 @@ def download_objection_file(
 
 @router.get("/dashboard/summary", response_model=DashboardSummary)
 def dashboard_summary(session: Annotated[Session, Depends(get_db)]) -> DashboardSummary:
-    def count_requests(request_status: str | None = None) -> int:
-        statement = select(func.count(PermohonanInformasi.id))
-        if request_status:
-            statement = statement.where(PermohonanInformasi.status == request_status)
-        return int(session.exec(statement).one())
-
-    def count_objections(objection_status: str | None = None) -> int:
-        statement = select(func.count(KeberatanInformasi.id))
-        if objection_status:
-            statement = statement.where(KeberatanInformasi.status == objection_status)
-        return int(session.exec(statement).one())
-
-    return DashboardSummary(
-        total=count_requests(),
-        pending=count_requests("pending"),
-        approved=count_requests("approved"),
-        rejected=count_requests("rejected"),
-        objections_total=count_objections(),
-        objections_pending=count_objections("pending"),
-        objections_responded=count_objections("responded"),
-    )
+    return ReportingService.dashboard_summary(session)
 
 
 @router.get("/dashboard/activity", response_model=list[ActivityPoint])

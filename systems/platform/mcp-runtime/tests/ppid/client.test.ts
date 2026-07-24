@@ -25,6 +25,31 @@ const validDraft = {
   cara_mendapatkan_salinan: "email" as const,
 };
 
+const validObjection = {
+  nomor_permohonan: "001/PPID/VII/2026",
+  nama_lengkap: "Budi Santoso",
+  email: "budi@example.com",
+  alamat: "Jl. Merdeka No. 1",
+  no_telpon: "081234567890",
+  jenis_keberatan: "Tidak ditanggapinya permintaan informasi" as const,
+  alasan_keberatan: "Permintaan belum memperoleh tanggapan yang diperlukan.",
+  kasus_posisi: "Permohonan telah diajukan dan belum menerima tindak lanjut.",
+};
+
+const informationStatus = {
+  record_type: "information_request",
+  ticket_number: "PPID-001",
+  parent_ticket_number: null,
+  rincian_informasi: "data",
+  objection_type: null,
+  objection_reason: null,
+  status: "pending",
+  created_at: "2024-01-01T00:00:00Z",
+  processed_at: null,
+  admin_response: null,
+  rejection_reason: null,
+};
+
 describe("PpidClient", () => {
   let client: PpidClient;
   let signal: AbortSignal;
@@ -63,7 +88,7 @@ describe("PpidClient", () => {
   });
 
   describe("POST paths", () => {
-    it("validate uses /api/integration/v1/information-requests/validate", async () => {
+    it("validate uses /integration/v1/information-requests/validate", async () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
         capturedUrl = url as string;
@@ -77,10 +102,10 @@ describe("PpidClient", () => {
       }));
 
       await client.validate(validDraft, signal);
-      expect(capturedUrl).toContain("/api/integration/v1/information-requests/validate");
+      expect(capturedUrl).toContain("/integration/v1/information-requests/validate");
     });
 
-    it("create uses /api/integration/v1/information-requests", async () => {
+    it("create uses /integration/v1/information-requests", async () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
         capturedUrl = url as string;
@@ -94,10 +119,29 @@ describe("PpidClient", () => {
       }));
 
       await client.create({ ...validDraft, idempotency_key: "123e4567-e89b-12d3-a456-426614174000" }, signal);
-      expect(capturedUrl).toContain("/api/integration/v1/information-requests");
+      expect(capturedUrl).toContain("/integration/v1/information-requests");
     });
 
-    it("lookup uses /api/integration/v1/information-requests/lookup", async () => {
+    it("create objection uses /integration/v1/objections", async () => {
+      let capturedUrl: string | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
+        capturedUrl = url as string;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () => JSON.stringify({ status: "submitted", ticket_number: "001/KBR/VII/2026" }),
+        });
+      }));
+
+      await client.createObjection({
+        ...validObjection,
+        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+      }, signal);
+      expect(capturedUrl).toContain("/integration/v1/objections");
+    });
+
+    it("lookup uses /integration/v1/information-requests/lookup", async () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
         capturedUrl = url as string;
@@ -111,10 +155,10 @@ describe("PpidClient", () => {
       }));
 
       await client.lookup({ ticket_number: "PPID-001" }, signal);
-      expect(capturedUrl).toContain("/api/integration/v1/information-requests/lookup");
+      expect(capturedUrl).toContain("/integration/v1/information-requests/lookup");
     });
 
-    it("reconcile uses /api/integration/v1/information-requests/reconcile", async () => {
+    it("search uses /integration/v1/public-information/search", async () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
         capturedUrl = url as string;
@@ -122,13 +166,47 @@ describe("PpidClient", () => {
           ok: true,
           status: 200,
           headers: new Headers(),
-          text: async () => JSON.stringify([]),
-          json: async () => [],
+          text: async () => JSON.stringify({ items: [], total: 0, page: 1, page_size: 10, years: [] }),
+        });
+      }));
+
+      await client.searchPublicInformation({}, signal);
+      expect(capturedUrl).toContain("/integration/v1/public-information/search");
+    });
+
+    it("statistics uses /integration/v1/statistics", async () => {
+      let capturedUrl: string | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
+        capturedUrl = url as string;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () => JSON.stringify({
+            information_requests: { total: 0, pending: 0, approved: 0, rejected: 0 },
+            objections: { total: 0, pending: 0, responded: 0 },
+          }),
+        });
+      }));
+
+      await client.getServiceStatistics(signal);
+      expect(capturedUrl).toContain("/integration/v1/statistics");
+    });
+
+    it("reconcile uses /integration/v1/information-requests/reconcile", async () => {
+      let capturedUrl: string | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
+        capturedUrl = url as string;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () => JSON.stringify(informationStatus),
         });
       }));
 
       await client.reconcile({ idempotency_key: "123e4567-e89b-12d3-a456-426614174000" }, signal);
-      expect(capturedUrl).toContain("/api/integration/v1/information-requests/reconcile");
+      expect(capturedUrl).toContain("/integration/v1/information-requests/reconcile");
     });
   });
 
@@ -181,6 +259,19 @@ describe("PpidClient", () => {
         retryable: false,
       });
     });
+
+    it("maps malformed success JSON to UPSTREAM_CONTRACT_INVALID", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        headers: new Headers(),
+        text: async () => "{not-json",
+      }));
+      await expect(client.validate(validDraft, signal)).rejects.toMatchObject({
+        code: "UPSTREAM_CONTRACT_INVALID",
+        retryable: false,
+      });
+    });
   });
 
   describe("successful responses", () => {
@@ -197,11 +288,55 @@ describe("PpidClient", () => {
       expect(result.ticket_number).toBe("PPID-ABC123");
     });
 
+    it("create objection returns creation output", async () => {
+      vi.stubGlobal("fetch", mockFetch(201, {
+        status: "submitted",
+        ticket_number: "001/KBR/VII/2026",
+      }));
+      const result = await client.createObjection({
+        ...validObjection,
+        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+      }, signal);
+      expect(result).toEqual({
+        status: "submitted",
+        ticket_number: "001/KBR/VII/2026",
+      });
+    });
+
     it("lookup returns status array", async () => {
-      vi.stubGlobal("fetch", mockFetch(200, [{ ticket_number: "PPID-001", rincian_informasi: "data", status: "submitted", created_at: "2024-01-01T00:00:00Z", processed_at: null, admin_response: null, rejection_reason: null }]));
+      vi.stubGlobal("fetch", mockFetch(200, [informationStatus]));
       const result = await client.lookup({ ticket_number: "PPID-001" }, signal);
       expect(result).toHaveLength(1);
       expect(result[0].ticket_number).toBe("PPID-001");
+    });
+
+    it("reconcile wraps the API status object in the MCP status list", async () => {
+      vi.stubGlobal("fetch", mockFetch(200, informationStatus));
+      const result = await client.reconcile({
+        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+      }, signal);
+      expect(result).toEqual([informationStatus]);
+    });
+
+    it("returns public information search results", async () => {
+      const output = {
+        items: [],
+        total: 0,
+        page: 1,
+        page_size: 10,
+        years: [2026],
+      };
+      vi.stubGlobal("fetch", mockFetch(200, output));
+      await expect(client.searchPublicInformation({}, signal)).resolves.toEqual(output);
+    });
+
+    it("returns service statistics", async () => {
+      const output = {
+        information_requests: { total: 4, pending: 1, approved: 2, rejected: 1 },
+        objections: { total: 2, pending: 1, responded: 1 },
+      };
+      vi.stubGlobal("fetch", mockFetch(200, output));
+      await expect(client.getServiceStatistics(signal)).resolves.toEqual(output);
     });
   });
 

@@ -5,8 +5,9 @@ services:
     environment:
       NODE_ENV: development
       OLLAMA_BASE_URL: http://127.0.0.1:11434
+      LIGHTRAG_ADAPTER_URL: http://127.0.0.1:19621
       OLLAMA_MODEL: qwen3:14b
-      OLLAMA_EMBEDDING_MODEL: nomic-embed-text
+
       GOV_AGENT_INSTITUTION_SLUG: pemkab-bojonegoro
       GOV_AGENT_AGENT_NAME: PPID Agent
       GOV_AGENT_TRUSTED_IP_HEADER: x-real-ip
@@ -16,6 +17,7 @@ services:
     volumes:
       - ./web:/usr/src/app/systems/platform/web
       - platform_web_node_modules:/usr/src/app/node_modules
+      - platform_web_next:/usr/src/app/systems/platform/web/.next
 
   platform-mcp-runtime:
     build:
@@ -35,4 +37,5 @@ services:
 
 volumes:
   platform_web_node_modules:
+  platform_web_next:
   platform_mcp_node_modules:

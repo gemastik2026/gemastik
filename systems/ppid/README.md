@@ -78,8 +78,15 @@ Detail integrasi: [PPID Integration Guide](../docs/operations/ppid-integration.m
 |---|---|
 | POST | `/integration/v1/information-requests/validate` |
 | POST | `/integration/v1/information-requests` |
+| POST | `/integration/v1/objections` |
 | POST | `/integration/v1/information-requests/lookup` |
+| POST | `/integration/v1/public-information/search` |
+| POST | `/integration/v1/statistics` |
 | POST | `/integration/v1/information-requests/reconcile` |
+
+Server MCP PPID menyatu dengan Platform di `systems/platform/mcp-runtime`.
+Sistem PPID hanya mengekspos Integration API terautentikasi dan tidak
+menjalankan server SSE/port MCP terpisah.
 
 ### Admin
 | Method | Path |

@@ -50,8 +50,7 @@ contract("grounded sandbox contract", () => {
   beforeAll(async () => {
     if (!hostedReady) throw new Error("SANDBOX_CONTRACT_HOSTED_CREDENTIALS_UNAVAILABLE");
     vi.stubEnv("NODE_ENV", "development");
-    const [{ createLlamaIndexModels }, orchestrator, production] = await Promise.all([
-      import("@/lib/llamaindex/model"),
+    const [orchestrator, production] = await Promise.all([
       import("@/lib/sandbox/orchestrator"),
       import("@/lib/sandbox/production"),
     ]);
@@ -81,12 +80,11 @@ contract("grounded sandbox contract", () => {
     created.agentId = agent!.id;
     must((await admin.from("skills").insert({ id: ids.skill, institution_id: created.institutionId, agent_id: created.agentId, name: "Layanan PPID", description: "Prosedur dan validasi PPID", instructions: "Gunakan evidence dan tool yang dipetakan.", is_active: true, sort_order: 1 })).error, "create skill");
 
-    const { embedModel } = createLlamaIndexModels();
-    const embedding = await embedModel.getTextEmbedding(evidence);
+    const dummyEmbedding = new Array(1024).fill(0).map(() => Math.random() * 2 - 1);
     must((await admin.from("knowledge_sources").insert({ id: ids.source, institution_id: created.institutionId, kind: "text", title: "SOP Permohonan PPID", content_text: evidence, status: "ready", created_by: created.userId })).error, "create source");
     const { data: revision, error: revisionError } = await admin.from("knowledge_source_revisions").insert({ institution_id: created.institutionId, source_id: ids.source, revision_number: 1, status: "ready", chunk_count: 1, content_checksum: suffix.replaceAll("-", "") }).select("id").single();
     must(revisionError, "create revision");
-    must((await admin.from("knowledge_chunks").insert({ institution_id: created.institutionId, source_id: ids.source, revision_id: revision!.id, chunk_index: 0, content: evidence, checksum: suffix.replaceAll("-", ""), embedding: `[${embedding!.join(",")}]`, location: { section: "Permohonan" } })).error, "create chunk");
+    must((await admin.from("knowledge_chunks").insert({ institution_id: created.institutionId, source_id: ids.source, revision_id: revision!.id, chunk_index: 0, content: evidence, checksum: suffix.replaceAll("-", ""), embedding: `[${dummyEmbedding.join(",")}]`, location: { section: "Permohonan" } })).error, "create chunk");
     must((await admin.from("knowledge_sources").update({ active_revision_id: revision!.id }).eq("id", ids.source)).error, "activate revision");
     must((await admin.from("agent_knowledge_scopes").insert({ institution_id: created.institutionId, agent_id: created.agentId, skill_id: ids.skill, source_id: ids.source, is_required: true })).error, "map knowledge");
 
