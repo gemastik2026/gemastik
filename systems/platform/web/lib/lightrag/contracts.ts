@@ -1,0 +1,124 @@
+import { z } from "zod";
+
+export const opaqueKeySchema = z.string().regex(/^[a-f0-9]{64}$/);
+export const documentMetadataSchema = z.object({
+  documentKey: opaqueKeySchema,
+  filename: z.string().min(1).max(180),
+  mediaType: z.enum([
+    "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
+  ]),
+  contentChecksum: opaqueKeySchema,
+  pipelineHash: opaqueKeySchema,
+}).strict();
+export type DocumentMetadata = z.infer<typeof documentMetadataSchema>;
+
+export const documentStateSchema = z.enum([
+  "pending", "processing", "processed", "deleting", "deleted", "failed",
+]);
+export const documentMutationResponseSchema = z.object({
+  apiVersion: z.literal("1"),
+  documentKey: opaqueKeySchema,
+  status: documentStateSchema,
+  replayed: z.boolean(),
+}).strict();
+export const documentStatusResponseSchema = z.object({
+  apiVersion: z.literal("1"),
+  documentKey: opaqueKeySchema,
+  status: documentStateSchema,
+  contentChecksum: opaqueKeySchema,
+  pipelineHash: opaqueKeySchema,
+  failure: z.object({
+    code: z.enum([
+      "INVALID_DOCUMENT", "UNSUPPORTED_MEDIA_TYPE", "DOCUMENT_LIMIT_EXCEEDED",
+      "PARSER_UNAVAILABLE", "MODEL_UNAVAILABLE", "RERANKER_UNAVAILABLE",
+      "DATABASE_UNAVAILABLE", "PROCESSING_TIMEOUT", "PROCESSING_FAILED",
+    ]),
+    retryable: z.boolean(),
+  }).strict().nullable(),
+}).strict();
+
+export const queryRequestSchema = z.object({
+  query: z.string().trim().min(1).max(8000),
+}).strict();
+
+export const referenceSchema = z.object({
+  referenceId: z.string().regex(/^[1-9][0-9]{0,3}$/),
+  documentKey: opaqueKeySchema,
+}).strict();
+export type Reference = z.infer<typeof referenceSchema>;
+export const adapterStreamEventSchema = z.discriminatedUnion("type", [
+  z.object({
+    version: z.literal(1),
+    type: z.literal("references"),
+    references: z.array(referenceSchema).max(100),
+  }).strict(),
+  z.object({
+    version: z.literal(1),
+    type: z.literal("token"),
+    delta: z.string().min(1).max(4096),
+  }).strict(),
+  z.object({
+    version: z.literal(1),
+    type: z.literal("done"),
+    finishReason: z.enum(["stop", "no_evidence"]),
+  }).strict(),
+  z.object({
+    version: z.literal(1),
+    type: z.literal("error"),
+    code: z.enum(["QUERY_TIMEOUT", "EMPTY_EVIDENCE", "DEPENDENCY_UNAVAILABLE", "INTERNAL_ERROR"]),
+    retryable: z.boolean(),
+  }).strict(),
+]);
+export type AdapterStreamEvent = z.infer<typeof adapterStreamEventSchema>;
+
+export const adapterErrorResponseSchema = z.object({
+  apiVersion: z.literal("1"),
+  code: z.enum([
+    "INVALID_REQUEST", "UNAUTHORIZED", "SIGNATURE_INVALID", "SIGNATURE_EXPIRED",
+    "NONCE_REPLAY", "WORKSPACE_MISMATCH", "IDEMPOTENCY_CONFLICT", "NOT_FOUND",
+    "PAYLOAD_TOO_LARGE", "OVERLOADED", "DEPENDENCY_UNAVAILABLE", "INVALID_DOCUMENT",
+    "UNSUPPORTED_MEDIA_TYPE", "DOCUMENT_LIMIT_EXCEEDED", "PARSER_UNAVAILABLE",
+    "MODEL_UNAVAILABLE", "RERANKER_UNAVAILABLE", "DATABASE_UNAVAILABLE",
+    "PROCESSING_TIMEOUT", "PROCESSING_FAILED",
+  ]),
+  retryable: z.boolean(),
+  correlationId: z.uuid(),
+}).strict();
+
+export const readinessSchema = z.object({
+  status: z.enum(["ready", "not_ready"]),
+  apiVersion: z.literal("1"),
+  lightragCommit: z.literal("950161873b5b6f133cc9c2913a0fd0e61120c207"),
+  schemaVersion: z.number().int().min(1),
+  pipelineHash: opaqueKeySchema,
+  workspace: z.object({
+    algorithm: z.literal("hmac-sha256-v1"),
+    cacheLimit: z.number().int().positive(),
+    cacheSize: z.number().int().nonnegative(),
+  }).strict(),
+  storage: z.object({
+    kv: z.literal("PGKVStorage"),
+    vector: z.literal("PGVectorStorage"),
+    graph: z.literal("PGGraphStorage"),
+    documentStatus: z.literal("PGDocStatusStorage"),
+  }).strict(),
+  models: z.object({
+    extract: z.literal("gemma4:31b"),
+    query: z.literal("gemma4:31b"),
+    keyword: z.literal("qwen3:8b"),
+    vlm: z.literal("gemma4:31b"),
+    reranker: z.literal("BAAI/bge-reranker-v2-m3"),
+  }).strict(),
+  embedding: z.object({
+    model: z.literal("bge-m3"),
+    dimensions: z.literal(1024),
+    prefixPolicy: z.literal("none"),
+    fingerprint: opaqueKeySchema,
+  }).strict(),
+  dependencies: z.record(z.string(), z.enum(["healthy", "unhealthy"])),
+  queue: z.object({
+    activeQueries: z.number().int().min(0).max(5),
+    waitingQueries: z.number().int().nonnegative(),
+    activeIngestions: z.number().int().min(0).max(1),
+  }).strict(),
+}).strict();

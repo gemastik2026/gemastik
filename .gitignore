@@ -22,3 +22,12 @@ systems/ppid/api/.venv/
 
 # Build output
 dist/
+
+# Standalone nested repo at root
+/ppid/
+
+# AI plane connection bundles
+*.tar.gpg
+.secrets/ai-server/
+systems/platform/connection/
+ai-server-connection*.decrypted/

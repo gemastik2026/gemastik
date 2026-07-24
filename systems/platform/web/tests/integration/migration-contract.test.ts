@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { adminClient, anonymousClient, integrationEnabled } from "./helpers/supabase";
 
 const dbUrl = process.env.SUPABASE_DB_URL;
 function hasPsql() {
@@ -28,6 +28,12 @@ catalogSuite("confirmed hosted migration catalog", () => {
   });
 
   it("has extensions, RLS, FK indexes, vector dimension and cosine HNSW index", () => {
+    expect(query(`
+      with applied as (
+        select version from supabase_migrations.schema_migrations
+      )
+      select '20260724190000' from applied where version = '20260724190000'
+    `)).toEqual(["20260724190000"]);
     expect(query("select extname from pg_extension where extname in ('vector','pgcrypto','citext') order by 1")).toEqual(["citext", "pgcrypto", "vector"]);
     expect(query("select relname from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='public' and c.relkind='r' and not c.relrowsecurity order by 1")).toEqual([]);
     expect(query(`
@@ -49,21 +55,42 @@ catalogSuite("confirmed hosted migration catalog", () => {
     expect(query(`
       select table_name from information_schema.tables
       where table_schema='public' and table_name in (
-        'knowledge_ingestion_batches','llamaindex_nodes','agent_conversations',
+        'agent_conversations',
         'agent_messages','agent_workflow_snapshots','agent_sensitive_values',
         'agent_turns','agent_events','agent_rate_limits'
       ) order by table_name
     `)).toEqual([
       "agent_conversations", "agent_events", "agent_messages", "agent_rate_limits",
       "agent_sensitive_values", "agent_turns", "agent_workflow_snapshots",
-      "knowledge_ingestion_batches", "llamaindex_nodes",
     ]);
-    expect(query(
-      "select atttypmod from pg_attribute where attrelid='public.llamaindex_nodes'::regclass and attname='embedding'",
-    )).toEqual(["768"]);
-    expect(query(
-      "select proacl::text from pg_proc where oid='public.match_documents(vector,integer,jsonb)'::regprocedure",
-    ).join(",")).not.toContain("anon");
+  });
+
+  it("hard cutover drops the replaced llamaindex and batch objects", () => {
+    expect(query(`
+      select count(*) from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname='match_documents'
+    `)).toEqual(["0"]);
+    expect(query(`
+      select count(*) from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname='activate_knowledge_ingestion_batches'
+    `)).toEqual(["0"]);
+    expect(query(`
+      select count(*) from pg_class c
+      join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='public' and c.relname='llamaindex_nodes'
+    `)).toEqual(["0"]);
+    expect(query(`
+      select count(*) from pg_class c
+      join pg_namespace n on n.oid=c.relnamespace
+      where n.nspname='public' and c.relname='knowledge_ingestion_batches'
+    `)).toEqual(["0"]);
+    expect(query(`
+      select count(*) from pg_type t
+      join pg_namespace n on n.oid=t.typnamespace
+      where n.nspname='public' and t.typname='knowledge_batch_status'
+    `)).toEqual(["0"]);
   });
 });
 
@@ -156,6 +183,62 @@ catalogSuite("agent skill package schema", () => {
 
 const hostedSuite = integrationEnabled ? describe : describe.skip;
 hostedSuite("hosted Storage migration boundary", () => {
+  it("blocks anonymous execution of privileged agent RPCs", async () => {
+    const client = anonymousClient();
+    const missingId = "00000000-0000-4000-8000-000000000001";
+    const results = await Promise.all([
+      client.rpc("delete_agent_conversation", {
+        target_conversation_id: missingId,
+        target_binding_hash: "missing",
+      }),
+      client.rpc("commit_agent_workflow_boundary", {
+        p_conversation_id: missingId,
+        p_turn_id: missingId,
+        p_expected_version: 0,
+        p_state: "failed",
+        p_workflow_snapshot: {},
+        p_workflow_engine_snapshot: {},
+        p_messages: [],
+        p_event_type: "error",
+        p_event_outcome: "failure",
+        p_event_metadata: {},
+        p_correlation_id: missingId,
+      }),
+    ]);
+
+    expect(results.map(({ error }) => error?.code)).toEqual([
+      "42501",
+      "42501",
+    ]);
+  });
+
+  it("lets the service role access every skill-package table", async () => {
+    const tables = [
+      "skill_packages",
+      "skill_package_revisions",
+      "skill_package_files",
+      "skill_package_uploads",
+      "skill_package_upload_files",
+      "skill_package_cleanup_jobs",
+    ] as const;
+    const results = await Promise.all(
+      tables.map(async (table) => ({
+        table,
+        response: await adminClient().from(table).select("id").limit(1),
+      })),
+    );
+
+    expect(
+      results
+        .filter(({ response }) => response.error)
+        .map(({ table, response }) => ({
+          table,
+          code: response.error?.code,
+          message: response.error?.message,
+        })),
+    ).toEqual([]);
+  });
+
   it("keeps knowledge-files private with a 20 MB limit", async () => {
     const response = await adminClient().storage.getBucket("knowledge-files");
     expect(response.error).toBeNull();

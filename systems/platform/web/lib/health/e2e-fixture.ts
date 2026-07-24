@@ -4,7 +4,7 @@ export function getE2ePlatformHealthFixture(): PlatformHealth {
   return {
     checkedAt: new Date().toISOString(),
     supabase: { status: "healthy", latencyMs: 12 },
-    ai: { status: "healthy", models: ["llama3.1:8b"] },
+    ai: { status: "healthy", models: ["llama3.1:8b"], dependencies: { ollama: "healthy" } },
     knowledgeWorker: {
       status: "healthy",
       lastJobAt: new Date().toISOString(),

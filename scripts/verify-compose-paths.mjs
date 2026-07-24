@@ -54,6 +54,9 @@ if (development && config.services?.["ppid-web"]) {
 if (development && config.services?.["platform-web"]) {
   const platformWeb = config.services["platform-web"];
   const environment = platformWeb.environment ?? {};
+  const nextCacheVolume = (platformWeb.volumes ?? []).find(
+    (volume) => volume.target === "/usr/src/app/systems/platform/web/.next",
+  );
   if (platformWeb.network_mode !== "host") {
     failures.push("platform-web: development must use host networking for the loopback-only Ollama tunnel");
   }
@@ -65,6 +68,9 @@ if (development && config.services?.["platform-web"]) {
   }
   if (environment.PLATFORM_MCP_RUNTIME_URL !== "http://127.0.0.1:3100") {
     failures.push("platform-web: development host networking must reach MCP through its published loopback port");
+  }
+  if (nextCacheVolume?.type !== "volume") {
+    failures.push("platform-web: development must isolate the container .next cache from the host bind mount");
   }
 }
 

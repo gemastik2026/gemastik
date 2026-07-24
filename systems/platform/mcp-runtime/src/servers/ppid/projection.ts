@@ -17,8 +17,12 @@ export function assertSafeOutput(obj: unknown, path = "$"): void {
 
 export function projectSafeStatus(raw: SafeStatus): SafeStatus {
   return {
+    record_type: raw.record_type,
     ticket_number: raw.ticket_number,
+    parent_ticket_number: raw.parent_ticket_number,
     rincian_informasi: raw.rincian_informasi,
+    objection_type: raw.objection_type,
+    objection_reason: raw.objection_reason,
     status: raw.status,
     created_at: raw.created_at,
     processed_at: raw.processed_at,

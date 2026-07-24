@@ -6,16 +6,37 @@ lain dengan izin).
 
 ## Integration API Overview
 
-PPID menyediakan 4 endpoint integrasi:
+PPID menyediakan 7 endpoint integrasi:
 
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/integration/v1/information-requests/validate` | Validasi draft permohonan |
 | POST | `/integration/v1/information-requests` | Buat permohonan baru |
+| POST | `/integration/v1/objections` | Buat keberatan atas permohonan |
 | POST | `/integration/v1/information-requests/lookup` | Cari status permohonan |
+| POST | `/integration/v1/public-information/search` | Cari arsip informasi publik |
+| POST | `/integration/v1/statistics` | Ringkasan statistik layanan |
 | POST | `/integration/v1/information-requests/reconcile` | Rekonsiliasi idempotency |
 
 Kontrak lengkap: `contracts/ppid-integration-v1.json`
+
+## MCP Topology
+
+PPID tidak menjalankan server MCP atau membuka port MCP tersendiri. Seluruh tool
+PPID terdaftar pada `systems/platform/mcp-runtime` dan tersedia melalui transport
+Streamable HTTP milik Platform. Runtime Platform memanggil endpoint
+`/integration/v1/*` dengan bearer token; runtime tidak mengakses database PPID
+secara langsung.
+
+| MCP tool | Integration API |
+|---|---|
+| `ppid.validate_information_request` | `POST /integration/v1/information-requests/validate` |
+| `ppid.create_information_request` | `POST /integration/v1/information-requests` |
+| `ppid.create_objection` | `POST /integration/v1/objections` |
+| `ppid.lookup_status` | `POST /integration/v1/information-requests/lookup` |
+| `ppid.search_public_information` | `POST /integration/v1/public-information/search` |
+| `ppid.get_service_statistics` | `POST /integration/v1/statistics` |
+| `ppid.reconcile_information_request` | `POST /integration/v1/information-requests/reconcile` |
 
 ## Authentication
 
@@ -34,12 +55,13 @@ antara PPID API dan client (MCP runtime).
 
 ## Idempotency
 
-Endpoint `POST /integration/v1/information-requests` memerlukan header
-`Idempotency-Key` — string UUID (maksimal 36 karakter).
+Endpoint `POST /integration/v1/information-requests` dan
+`POST /integration/v1/objections` memerlukan header `Idempotency-Key` — string
+UUID (maksimal 36 karakter).
 
 ### Cara Kerja
 
-1. Client mengirim permohonan dengan `Idempotency-Key: <UUID>`
+1. Client mengirim permohonan atau keberatan dengan `Idempotency-Key: <UUID>`
 2. Server menghitung SHA-256 hash dari body request
 3. **Jika key belum pernah digunakan**: permohonan dibuat, ledger idempotency
    disimpan, HTTP 201 dikembalikan dengan `status: "submitted"`

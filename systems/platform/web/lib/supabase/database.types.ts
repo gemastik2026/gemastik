@@ -693,6 +693,85 @@ export type Database = {
           },
         ]
       }
+      lightrag_document_mappings: {
+        Row: {
+          id: string
+          institution_id: string
+          agent_id: string
+          source_id: string
+          revision_id: string
+          workspace_key: string
+          document_key: string
+          content_checksum: string
+          pipeline_hash: string
+          state: Database["public"]["Enums"]["lightrag_document_state"]
+          adapter_status: Json
+          last_error: Json | null
+          serving_at: string | null
+          deleted_at: string | null
+          created_at: string
+          updated_at: string
+        }
+        Insert: {
+          id?: string
+          institution_id: string
+          agent_id: string
+          source_id: string
+          revision_id: string
+          workspace_key: string
+          document_key: string
+          content_checksum: string
+          pipeline_hash: string
+          state?: Database["public"]["Enums"]["lightrag_document_state"]
+          adapter_status?: Json
+          last_error?: Json | null
+          serving_at?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Update: {
+          id?: string
+          institution_id?: string
+          agent_id?: string
+          source_id?: string
+          revision_id?: string
+          workspace_key?: string
+          document_key?: string
+          content_checksum?: string
+          pipeline_hash?: string
+          state?: Database["public"]["Enums"]["lightrag_document_state"]
+          adapter_status?: Json
+          last_error?: Json | null
+          serving_at?: string | null
+          deleted_at?: string | null
+          created_at?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lightrag_document_mappings_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lightrag_document_mappings_source_id_institution_id_fkey"
+            columns: ["source_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "lightrag_document_mappings_revision_id_institution_id_fkey"
+            columns: ["revision_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
       invitations: {
         Row: {
           accepted_at: string | null
@@ -948,9 +1027,13 @@ export type Database = {
           created_at: string
           error: Json | null
           id: string
+          idempotency_key: string
           institution_id: string
           lease_expires_at: string | null
           lease_owner: string | null
+          mapping_id: string | null
+          max_attempts: number | null
+          operation: Database["public"]["Enums"]["knowledge_job_operation"]
           progress: number
           revision_id: string
           source_id: string
@@ -964,9 +1047,13 @@ export type Database = {
           created_at?: string
           error?: Json | null
           id?: string
+          idempotency_key?: string
           institution_id: string
           lease_expires_at?: string | null
           lease_owner?: string | null
+          mapping_id?: string | null
+          max_attempts?: number | null
+          operation?: Database["public"]["Enums"]["knowledge_job_operation"]
           progress?: number
           revision_id: string
           source_id: string
@@ -980,9 +1067,13 @@ export type Database = {
           created_at?: string
           error?: Json | null
           id?: string
+          idempotency_key?: string
           institution_id?: string
           lease_expires_at?: string | null
           lease_owner?: string | null
+          mapping_id?: string | null
+          max_attempts?: number | null
+          operation?: Database["public"]["Enums"]["knowledge_job_operation"]
           progress?: number
           revision_id?: string
           source_id?: string
@@ -1016,6 +1107,7 @@ export type Database = {
           id: string
           institution_id: string
           revision_number: number
+          serving_state: Database["public"]["Enums"]["knowledge_serving_state"]
           source_id: string
           status: Database["public"]["Enums"]["processing_status"]
         }
@@ -1028,6 +1120,7 @@ export type Database = {
           id?: string
           institution_id: string
           revision_number: number
+          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_id: string
           status?: Database["public"]["Enums"]["processing_status"]
         }
@@ -1040,6 +1133,7 @@ export type Database = {
           id?: string
           institution_id?: string
           revision_number?: number
+          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_id?: string
           status?: Database["public"]["Enums"]["processing_status"]
         }
@@ -1066,6 +1160,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["source_kind"]
           last_error: Json | null
           mime_type: string | null
+          serving_state: Database["public"]["Enums"]["knowledge_serving_state"]
           source_url: string | null
           status: Database["public"]["Enums"]["processing_status"]
           storage_path: string | null
@@ -1084,6 +1179,7 @@ export type Database = {
           kind: Database["public"]["Enums"]["source_kind"]
           last_error?: Json | null
           mime_type?: string | null
+          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_url?: string | null
           status?: Database["public"]["Enums"]["processing_status"]
           storage_path?: string | null
@@ -1102,6 +1198,7 @@ export type Database = {
           kind?: Database["public"]["Enums"]["source_kind"]
           last_error?: Json | null
           mime_type?: string | null
+          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_url?: string | null
           status?: Database["public"]["Enums"]["processing_status"]
           storage_path?: string | null
@@ -1924,6 +2021,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      activate_lightrag_revision: {
+        Args: {
+          job_id: string
+          worker_id: string
+          expected_mapping_ids: string[]
+        }
+        Returns: undefined
+      }
       claim_knowledge_job: {
         Args: { lease_seconds?: number; worker_id: string }
         Returns: {
@@ -1933,9 +2038,13 @@ export type Database = {
           created_at: string
           error: Json | null
           id: string
+          idempotency_key: string
           institution_id: string
           lease_expires_at: string | null
           lease_owner: string | null
+          mapping_id: string | null
+          max_attempts: number | null
+          operation: Database["public"]["Enums"]["knowledge_job_operation"]
           progress: number
           revision_id: string
           source_id: string
@@ -1948,6 +2057,14 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      complete_lightrag_document_delete: {
+        Args: {
+          job_id: string
+          worker_id: string
+          mapping_id: string
+        }
+        Returns: undefined
       }
       claim_mcp_mutation_idempotency: {
         Args: {
@@ -2117,6 +2234,14 @@ export type Database = {
           revision_number: number
         }[]
       }
+      request_lightrag_source_deactivation: {
+        Args: {
+          actor_id: string
+          target_institution_id: string
+          source_id: string
+        }
+        Returns: undefined
+      }
       renew_knowledge_job_lease: {
         Args: { job_id: string; lease_seconds?: number; worker_id: string }
         Returns: boolean
@@ -2264,6 +2389,9 @@ export type Database = {
       run_status: "passed" | "failed" | "unknown" | "confirmation_required"
       run_target: "draft" | "active_version"
       source_kind: "file" | "text" | "url"
+      lightrag_document_state: "pending" | "processing" | "processed" | "serving" | "deleting" | "deleted" | "failed"
+      knowledge_serving_state: "not_serving" | "serving" | "pending_deactivation" | "deactivated"
+      knowledge_job_operation: "index_revision" | "delete_document"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -2408,6 +2536,9 @@ export const Constants = {
       run_status: ["passed", "failed", "unknown", "confirmation_required"],
       run_target: ["draft", "active_version"],
       source_kind: ["file", "text", "url"],
+      lightrag_document_state: ["pending", "processing", "processed", "serving", "deleting", "deleted", "failed"],
+      knowledge_serving_state: ["not_serving", "serving", "pending_deactivation", "deactivated"],
+      knowledge_job_operation: ["index_revision", "delete_document"],
     },
   },
 } as const

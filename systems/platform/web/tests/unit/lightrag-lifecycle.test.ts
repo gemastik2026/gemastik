@@ -1,0 +1,161 @@
+import { createHash } from "node:crypto";
+import { describe, expect, it, vi } from "vitest";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
+import type { LightRagClient } from "@/lib/lightrag/client";
+import {
+  indexRevisionForScopes,
+  deleteMappedDocument,
+} from "@/lib/lightrag/lifecycle";
+
+const IDS = {
+  institution: "00000000-0000-4000-8000-000000000001",
+  agent1: "00000000-0000-4000-8000-000000000002",
+  source: "00000000-0000-4000-8000-000000000003",
+  revision: "00000000-0000-4000-8000-000000000004",
+  agent2: "00000000-0000-4000-8000-000000000005",
+  job: "00000000-0000-4000-8000-000000000010",
+  mapping: "00000000-0000-4000-8000-000000000011",
+};
+
+function lifecycleDb(hooks: {
+  insert?: (agentId: string) => void;
+  activate?: () => void;
+} = {}) {
+  let mapping: Record<string, unknown> = {};
+  const activate = vi.fn(async () => {
+    hooks.activate?.();
+    return { error: null };
+  });
+  const completeDelete = vi.fn(async () => ({ error: null }));
+  const value = {
+    activate,
+    completeDelete,
+    from: () => ({
+      insert: async (row: Record<string, unknown>) => {
+        mapping = { id: IDS.mapping, ...row };
+        hooks.insert?.(row.agent_id as string);
+        return { error: null };
+      },
+      select: () => {
+        const chain = {
+          eq: () => chain,
+          single: async () => ({ data: mapping, error: null }),
+        };
+        return chain;
+      },
+      update: () => {
+        const chain = {
+          eq: () => chain,
+          then: (resolve: (value: unknown) => unknown) =>
+            Promise.resolve({ error: null }).then(resolve),
+        };
+        return chain;
+      },
+    }),
+    rpc: (name: string) =>
+      name === "activate_lightrag_revision" ? activate() : completeDelete(),
+  };
+  return value as unknown as SupabaseClient<Database> & {
+    activate: typeof activate;
+    completeDelete: typeof completeDelete;
+  };
+}
+
+function lifecycleClient(trace: string[], agent: string, states: string[]) {
+  let position = 0;
+  return {
+    getReadiness: vi.fn(async () => ({ pipelineHash: "d".repeat(64) })),
+    uploadDocument: vi.fn(async () => {
+      trace.push(`upload:${agent}`);
+      return { status: "pending" };
+    }),
+    getDocument: vi.fn(async () => ({
+      status: states[Math.min(position++, states.length - 1)],
+      failure: states[position - 1] === "failed"
+        ? { code: "PROCESSING_FAILED", retryable: true }
+        : null,
+    })),
+    deleteDocument: vi.fn(async () => ({ status: "deleting" })),
+  } as unknown as LightRagClient;
+}
+
+function baseIndexInput(db = lifecycleDb(), client = lifecycleClient([], "agent", ["processed"])) {
+  return {
+    db,
+    clientForAgent: () => client,
+    workspaceSecret: Buffer.alloc(32, 7).toString("base64"),
+    institutionId: IDS.institution,
+    sourceId: IDS.source,
+    revisionId: IDS.revision,
+    jobId: IDS.job,
+    workerId: "worker-1",
+    mediaType: "text/plain" as const,
+    bytes: new TextEncoder().encode("policy"),
+    agentIds: [IDS.agent1],
+    signal: AbortSignal.timeout(5_000),
+  };
+}
+
+const mappedDocument = () => ({
+  id: IDS.mapping,
+  institution_id: IDS.institution,
+  workspace_key: "a".repeat(64),
+  document_key: "b".repeat(64),
+  content_checksum: "c".repeat(64),
+  pipeline_hash: "d".repeat(64),
+});
+
+describe("LightRAG lifecycle", () => {
+  it("inserts mappings before upload and activates only after every scope is processed", async () => {
+    const trace: string[] = [];
+    const db = lifecycleDb({
+      insert: (agentId) => trace.push(`mapping:${agentId}`),
+      activate: () => trace.push("activate"),
+    });
+    const clients = new Map([
+      [IDS.agent1, lifecycleClient(trace, "agent-1", ["pending", "processed"])],
+      [IDS.agent2, lifecycleClient(trace, "agent-2", ["processing", "processed"])],
+    ]);
+    const bytes = new TextEncoder().encode("policy");
+    const result = await indexRevisionForScopes({
+      db,
+      clientForAgent: (agentId) => clients.get(agentId)!,
+      workspaceSecret: Buffer.alloc(32, 7).toString("base64"),
+      institutionId: IDS.institution,
+      sourceId: IDS.source,
+      revisionId: IDS.revision,
+      jobId: IDS.job,
+      workerId: "worker-1",
+      mediaType: "text/plain",
+      bytes,
+      agentIds: [IDS.agent1, IDS.agent2],
+      signal: AbortSignal.timeout(5_000),
+    });
+    expect(result).toHaveLength(2);
+    expect(trace.at(-1)).toBe("activate");
+    expect(result.every((mapping) => mapping.contentChecksum === createHash("sha256").update(bytes).digest("hex"))).toBe(true);
+  });
+
+  it("does not switch the old revision when one new scope fails", async () => {
+    const db = lifecycleDb();
+    const client = lifecycleClient([], "agent", ["failed"]);
+    await expect(indexRevisionForScopes(baseIndexInput(db, client)))
+      .rejects.toMatchObject({ code: "PROCESSING_FAILED" });
+    expect(db.activate).not.toHaveBeenCalled();
+  });
+
+  it("completes source deletion only after adapter deletion is observed", async () => {
+    const db = lifecycleDb();
+    const client = lifecycleClient([], "agent", ["deleting", "deleted"]);
+    await deleteMappedDocument({
+      db,
+      client,
+      jobId: "00000000-0000-4000-8000-000000000010",
+      workerId: "worker-1",
+      mapping: mappedDocument(),
+      signal: AbortSignal.timeout(5_000),
+    });
+    expect(db.completeDelete).toHaveBeenCalledOnce();
+  });
+});
