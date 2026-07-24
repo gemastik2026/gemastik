@@ -4,10 +4,13 @@ import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import type { AgentDraft } from "@/lib/agents/types";
 import { buildAgentSnapshot } from "@/lib/agents/snapshot";
 import type { Json } from "@/lib/supabase/database.types";
-import { saveConnection } from "@/lib/mcp/service";
 import { saveAgentDraft } from "@/lib/agents/service";
 import { createTextSource } from "@/lib/knowledge/service";
 import { runSandbox } from "@/lib/sandbox/orchestrator";
+import {
+  syncPpidAdapterConnection,
+  createProductionPpidAdapterSyncPorts,
+} from "@/lib/mcp/service";
 
 type BootstrapIds = {
   institutionId: string;
@@ -278,82 +281,6 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
   };
 }
 
-async function ensureConnection(
-  _supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
-  adminId: string,
-): Promise<string> {
-  const { data: existing } = await _supabase
-    .from("mcp_connections")
-    .select("id")
-    .eq("institution_id", institutionId)
-    .eq("name", "PPID Adapter")
-    .maybeSingle();
-  if (existing) return existing.id;
-
-  const endpoint = process.env.PPID_ADAPTER_ENDPOINT ?? "http://127.0.0.1:3001/mcp";
-  const bearerToken = process.env.PPID_ADAPTER_BEARER_TOKEN;
-
-  const result = await saveConnection({
-    actorId: adminId,
-    institutionId,
-    name: "PPID Adapter",
-    endpoint,
-    authType: bearerToken ? "bearer_token" : "none",
-    bearerToken,
-    referenceAdapter: false,
-  });
-  return result.id;
-}
-
-async function discoverAdapterTools(
-  supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
-  _adminId: string,
-  connectionId: string,
-): Promise<Record<string, string>> {
-  const { data: existingTools } = await supabase
-    .from("mcp_tools")
-    .select("id,name")
-    .eq("connection_id", connectionId)
-    .eq("institution_id", institutionId);
-  if (existingTools && existingTools.length > 0) {
-    const map: Record<string, string> = {};
-    for (const tool of existingTools) map[tool.name] = tool.id;
-    return map;
-  }
-
-  const toolDefinitions = [
-    { name: "ppid.lookup_status", input_schema: { type: "object", properties: { ticket_number: { type: "string" }, nik: { type: "string" } } } },
-    { name: "ppid.validate_information_request", input_schema: { type: "object", properties: {} } },
-    { name: "ppid.create_information_request", input_schema: { type: "object", properties: { idempotency_key: { type: "string" } } } },
-    { name: "ppid.reconcile_information_request", input_schema: { type: "object", properties: { ticket_number: { type: "string" } } } },
-  ];
-
-  const map: Record<string, string> = {};
-  for (const toolDef of toolDefinitions) {
-    const id = randomUUID();
-    const { error } = await supabase.from("mcp_tools").insert({
-      id,
-      institution_id: institutionId,
-      connection_id: connectionId,
-      name: toolDef.name,
-      input_schema: toolDef.input_schema as unknown as Json,
-      discovery_revision: 1,
-      is_active: true,
-    });
-    if (error) throw new Error(`Tool ${toolDef.name} failed: ${error.message}`);
-    map[toolDef.name] = id;
-  }
-
-  await supabase
-    .from("mcp_connections")
-    .update({ discovery_revision: 1, status: "healthy" })
-    .eq("id", connectionId);
-
-  return map;
-}
-
 async function ensureAgent(
   supabase: ReturnType<typeof createAdminSupabase>,
   institutionId: string,
@@ -423,10 +350,94 @@ function skillToolToNameIndex(skillIndex: number, toolIndex: number): KnownToolN
   return toolIndex === 0 ? "ppid.validate_information_request" : "ppid.create_information_request";
 }
 
+export function buildResolvedPpidDraft(input: {
+  institutionId: string;
+  adminId: string;
+  agentId: string;
+  connectionId: string;
+  sourceId: string;
+  toolsByName: Readonly<Record<string, string>>;
+  lockVersion: number;
+}): AgentDraft {
+  const ids: BootstrapIds = {
+    institutionId: input.institutionId,
+    adminId: input.adminId,
+    ppidAdapterConnectionId: input.connectionId,
+  };
+  const draft = buildPpidMvpDraft(ids);
+
+  const agentDraft: AgentDraft = {
+    ...draft,
+    id: input.agentId,
+    skills: draft.skills.map((skill, skillIndex) => ({
+      ...skill,
+      tools: skill.tools.map((t, toolIndex) => ({
+        ...t,
+        toolId: input.toolsByName[skillToolToNameIndex(skillIndex, toolIndex)] ?? t.toolId,
+      })),
+      knowledge: skill.knowledge.map((k) => ({ ...k, sourceId: input.sourceId })),
+    })),
+    agentKnowledge: draft.agentKnowledge.map((k) => ({ ...k, sourceId: input.sourceId })),
+    scenarios: draft.scenarios.map((s) => ({
+      ...s,
+      assertions: {
+        ...s.assertions,
+        allowedToolIds: s.assertions.allowedToolIds.map((tid, index) => {
+          if (index === 0) return input.toolsByName["ppid.lookup_status"] ?? tid;
+          return input.toolsByName["ppid.reconcile_information_request"] ?? tid;
+        }),
+      },
+    })),
+  };
+
+  return agentDraft;
+}
+
+export async function publishPpidAgent(input: {
+  supabase: ReturnType<typeof createAdminSupabase>;
+  actorId: string;
+  institutionId: string;
+  agentId: string;
+  expectedLockVersion: number;
+  draft: AgentDraft;
+}): Promise<{ versionId: string; versionNumber: number }> {
+  const snapshotSkills = input.draft.skills.map((skill) => ({
+    ...skill,
+    id: input.agentId,
+  }));
+
+  const snapshot = buildAgentSnapshot({
+    ...input.draft,
+    skills: snapshotSkills as typeof input.draft.skills,
+  });
+
+  const rpcBind = input.supabase.rpc.bind(input.supabase) as unknown as (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ data: unknown; error: { message: string } | null }>;
+
+  const { data: publishResult, error: publishError } = await rpcBind("publish_agent", {
+    actor_id: input.actorId,
+    target_institution_id: input.institutionId,
+    target_agent_id: input.agentId,
+    expected_lock_version: input.expectedLockVersion,
+    snapshot: snapshot as never,
+  });
+
+  if (publishError) throw new Error(`Publish failed: ${publishError.message}`);
+
+  const result = (publishResult as Array<{ version_id: string; version_number: number }> | null)?.[0];
+  if (!result) throw new Error("Publish returned no version data");
+  return { versionId: result.version_id, versionNumber: result.version_number };
+}
+
 async function main() {
-  if (process.env.PPID_MVP_FIXTURE_CONFIRMED !== "true") {
-    process.stderr.write("PPID_MVP_FIXTURE_CONFIRMED=true is required.\n");
-    process.exit(1);
+  const endpoint = process.env.PPID_ADAPTER_ENDPOINT;
+  const bearerToken = process.env.PPID_ADAPTER_BEARER_TOKEN;
+  if (!endpoint || !bearerToken || bearerToken.length < 32) {
+    throw new Error(
+      "PPID_ADAPTER_ENDPOINT and a 32-character PPID_ADAPTER_BEARER_TOKEN are required",
+    );
   }
 
   const slug = process.argv[2];
@@ -462,104 +473,63 @@ async function main() {
   }
   const adminId = membership.user_id;
 
-  const connectionId = await ensureConnection(supabase, institutionId, adminId);
-
-  const toolMap = await discoverAdapterTools(supabase, institutionId, adminId, connectionId);
+  const synced = await syncPpidAdapterConnection({
+    actorId: adminId,
+    institutionId,
+    endpoint,
+    bearerToken,
+  }, createProductionPpidAdapterSyncPorts(supabase));
 
   const { agentId, lockVersion } = await ensureAgent(supabase, institutionId, adminId);
 
-  const draftIds = {
-    institutionId,
-    adminId,
-    ppidAdapterConnectionId: connectionId,
-  };
-  const draft = buildPpidMvpDraft(draftIds);
-
   const sourceId = await ensureKnowledgeSource(supabase, institutionId, adminId, sourcePath);
 
-  const agentDraft: AgentDraft = {
-    ...draft,
-    id: agentId,
-    skills: draft.skills.map((skill, skillIndex) => ({
-      ...skill,
-      tools: skill.tools.map((t, toolIndex) => ({
-        ...t,
-        toolId: toolMap[skillToolToNameIndex(skillIndex, toolIndex)] ?? t.toolId,
-      })),
-      knowledge: skill.knowledge.map((k) => ({ ...k, sourceId })),
-    })),
-    agentKnowledge: draft.agentKnowledge.map((k) => ({ ...k, sourceId })),
-    scenarios: draft.scenarios.map((s) => ({
-      ...s,
-      assertions: {
-        ...s.assertions,
-        allowedToolIds: s.assertions.allowedToolIds.map((tid, index) => {
-          if (index === 0) return toolMap["ppid.lookup_status"] ?? tid;
-          return toolMap["ppid.reconcile_information_request"] ?? tid;
-        }),
-      },
-    })),
-  };
+  const agentDraft = buildResolvedPpidDraft({
+    institutionId,
+    adminId,
+    agentId,
+    connectionId: synced.connectionId,
+    sourceId,
+    toolsByName: synced.toolsByName,
+    lockVersion,
+  });
 
-  await saveAgentDraft({
+  const saved = await saveAgentDraft({
     actorId: adminId,
     institutionId,
     draft: agentDraft,
     expectedLockVersion: lockVersion,
   });
 
-  const snapshotSkills = agentDraft.skills.map((skill) => ({
-    ...skill,
-    id: agentId,
-  }));
-
-  const snapshot = buildAgentSnapshot({
-    ...agentDraft,
-    skills: snapshotSkills as typeof agentDraft.skills,
-  });
-
-  const rpcBind = supabase.rpc.bind(supabase) as unknown as (
-    name: string,
-    args: Record<string, unknown>,
-  ) => Promise<{ data: unknown; error: { message: string } | null }>;
-
-  const { data: publishResult, error: publishError } = await rpcBind("publish_agent", {
-    actor_id: adminId,
-    target_institution_id: institutionId,
-    target_agent_id: agentId,
-    expected_lock_version: lockVersion,
-    snapshot: snapshot as never,
-  });
-
-  if (publishError) {
-    process.stderr.write(`Publish failed: ${publishError.message}\n`);
-    process.exit(1);
-  }
-
-  const result = (publishResult as Array<{ version_id: string; version_number: number }> | null)?.[0];
-  const versionId = result?.version_id ?? "unknown";
-  const versionNumber = result?.version_number ?? -1;
-
-  for (const scenario of agentDraft.scenarios) {
-    if (!scenario.required) continue;
-    try {
-      await runSandbox({
-        actorId: adminId,
-        institutionId,
-        agentId,
-        target: "active_version",
-        input: scenario.input,
-      });
-    } catch {
-      process.stderr.write(`Sandbox scenario "${scenario.name}" skipped (not available in this environment).\n`);
+  for (const scenario of agentDraft.scenarios.filter((item) => item.required)) {
+    const run = await runSandbox({
+      actorId: adminId,
+      institutionId,
+      agentId,
+      target: "draft",
+      scenarioId: scenario.id,
+      input: scenario.input,
+    });
+    if (run.status !== "completed" || run.assertions?.passed !== true) {
+      throw new Error(`Required scenario failed: ${scenario.name}`);
     }
   }
 
+  const published = await publishPpidAgent({
+    supabase,
+    actorId: adminId,
+    institutionId,
+    agentId,
+    expectedLockVersion: saved.lockVersion,
+    draft: agentDraft,
+  });
+
   process.stdout.write(`${[
     `Agent: ${agentId}`,
-    `Version: ${versionId}`,
-    `VersionNumber: ${versionNumber}`,
-    `Connection: ${connectionId}`,
+    `Version: ${published.versionId}`,
+    `VersionNumber: ${published.versionNumber}`,
+    `Connection: ${synced.connectionId}`,
+    `Revision: ${synced.revision}`,
     `Source: ${sourceId}`,
   ].join("\n")}\n`);
 }

@@ -263,4 +263,20 @@ describe("sandbox orchestration", () => {
     expect(result.status).toBe("unknown");
     expect(sandbox.ports.callTool).toHaveBeenCalledTimes(1);
   });
+
+  it("records the locked Gemma identity in answer prompts and audit metadata", async () => {
+    const sandbox = harness();
+
+    await sandbox.runSandbox(baseInput);
+
+    const generate = vi.mocked(sandbox.ports.generate);
+    expect(generate).toHaveBeenCalledTimes(2);
+    expect(generate.mock.calls[1][0].prompt).toContain(
+      "Locked model identity: gemma4:31b.",
+    );
+    expect(generate.mock.calls[1][0].prompt).not.toContain("qwen3:14b");
+    expect(sandbox.ports.appendAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ model: "gemma4:31b" }),
+    );
+  });
 });

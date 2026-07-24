@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { AgentEditor } from "@/components/agents/agent-editor";
 import type { AgentDraft } from "@/lib/agents/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
@@ -78,7 +79,7 @@ describe("AgentEditor staged builder", () => {
 
   it("shows locked models as metadata rather than read-only inputs", () => {
     render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
-    expect(screen.getByText("qwen3:14b")).toBeInTheDocument();
+    expect(screen.getByText(GENERATION_MODEL)).toBeInTheDocument();
     expect(screen.getByText("nomic-embed-text")).toBeInTheDocument();
     expect(screen.queryByLabelText(/model.*terkunci/i)).not.toBeInTheDocument();
   });

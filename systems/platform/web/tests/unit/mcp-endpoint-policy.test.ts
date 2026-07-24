@@ -1,5 +1,31 @@
 import { describe, expect, it, vi } from "vitest";
-import { validateMcpEndpoint } from "@/lib/mcp/endpoint-policy";
+import { McpEndpointError, mcpEndpointOptions, validateMcpEndpoint } from "@/lib/mcp/endpoint-policy";
+
+describe("mcpEndpointOptions", () => {
+  it("sets allowAggregateDevelopment only when both conditions are met", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("PLATFORM_MCP_AGGREGATE_DEV", "true");
+    const opts = mcpEndpointOptions(false);
+    expect(opts.allowAggregateDevelopment).toBe(true);
+    vi.unstubAllEnvs();
+  });
+
+  it("does not set allowAggregateDevelopment in production", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("PLATFORM_MCP_AGGREGATE_DEV", "true");
+    const opts = mcpEndpointOptions(false);
+    expect(opts.allowAggregateDevelopment).toBe(false);
+    vi.unstubAllEnvs();
+  });
+
+  it("does not set allowAggregateDevelopment when flag is not set", () => {
+    vi.stubEnv("NODE_ENV", "development");
+    vi.stubEnv("PLATFORM_MCP_AGGREGATE_DEV", "");
+    const opts = mcpEndpointOptions(false);
+    expect(opts.allowAggregateDevelopment).toBe(false);
+    vi.unstubAllEnvs();
+  });
+});
 
 describe("validateMcpEndpoint", () => {
   it("only allows the explicitly configured development reference adapter loopback endpoint", async () => {
@@ -29,5 +55,44 @@ describe("validateMcpEndpoint", () => {
       .rejects.toMatchObject({ code: "MCP_URL_FRAGMENT" });
     await expect(validateMcpEndpoint("https://mcp.example.go.id:8443/mcp", { nodeEnv: "production", referenceAdapter: false }))
       .rejects.toMatchObject({ code: "MCP_PORT_FORBIDDEN" });
+  });
+
+  it("allows the exact aggregate-development endpoint", async () => {
+    const privateDockerDns = vi.fn().mockResolvedValue([
+      { address: "172.20.0.5", family: 4 },
+    ]);
+    const aggregateOptions = {
+      nodeEnv: "development",
+      referenceAdapter: false,
+      allowAggregateDevelopment: true,
+      dnsLookup: privateDockerDns,
+    };
+
+    await expect(validateMcpEndpoint(
+      "http://ppid-mcp-server:8001/mcp",
+      aggregateOptions,
+    )).resolves.toMatchObject({ hostname: "ppid-mcp-server", port: "8001", pathname: "/mcp" });
+  });
+
+  it("rejects endpoints that deviate from the exact aggregate-development pattern", async () => {
+    const privateDockerDns = vi.fn().mockResolvedValue([
+      { address: "172.20.0.5", family: 4 },
+    ]);
+    const aggregateOptions = {
+      nodeEnv: "development",
+      referenceAdapter: false,
+      allowAggregateDevelopment: true,
+      dnsLookup: privateDockerDns,
+    };
+
+    for (const endpoint of [
+      "http://ppid-mcp-server:8001/mcp/ppid",
+      "http://ppid-api:8000/integration/v1/statistics",
+      "http://127.0.0.1:8001/mcp",
+    ]) {
+      await expect(validateMcpEndpoint(endpoint, aggregateOptions)).rejects.toBeInstanceOf(
+        McpEndpointError,
+      );
+    }
   });
 });

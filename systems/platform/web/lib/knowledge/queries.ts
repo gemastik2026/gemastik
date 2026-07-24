@@ -22,7 +22,7 @@ export type KnowledgeCollectionPage = CursorPage<KnowledgeSourceListItem> & {
 export function parseKnowledgeCollectionQuery(input: Record<string, SearchParamValue>): KnowledgeCollectionQuery {
   const search = readSearchParam(input.search)?.slice(0, 120);
   const typeValue = readSearchParam(input.type);
-  const type = typeValue === "file" || typeValue === "text" || typeValue === "url" ? typeValue : undefined;
+  const type = typeValue === "file" || typeValue === "text" || typeValue === "url" || typeValue === "web" ? typeValue : undefined;
   const statusValue = readSearchParam(input.status);
   const status = statusValue === "pending" || statusValue === "processing" || statusValue === "ready" || statusValue === "failed" ? statusValue : undefined;
   let cursor: StableCursor | null = null;
@@ -104,7 +104,7 @@ export async function getKnowledgeCollection(
           const pattern = quotePostgrestValue(`%${escapePostgrestLike(input.search)}%`);
           request = request.ilike("title", pattern);
         }
-        if (input.type) request = request.eq("kind", input.type);
+        if (input.type) request = request.eq("kind", input.type as never);
         if (input.status) request = request.eq("status", input.status);
         if (input.cursor) {
           const operator = backwards ? "gt" : "lt";

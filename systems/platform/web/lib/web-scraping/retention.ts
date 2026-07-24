@@ -1,0 +1,90 @@
+import "server-only";
+
+export type RetentionPorts = {
+  claimExpired(now: string, limit: number): Promise<Array<{
+    id: string;
+    institutionId: string;
+    itemId: string;
+    candidateWorkspaceKey: string;
+    candidateDocumentKey: string;
+    originalStorageKey: string;
+    normalizedStorageKey: string;
+    derivativeStorageKey: string | null;
+    pipelineHash: string;
+    state: string;
+  }>>;
+
+  deleteCandidate(input: {
+    input: {
+      client: import("@/lib/lightrag/client").LightRagClient;
+      workspaceKey: string;
+      documentKey: string;
+      revisionId: string;
+      checksum: string;
+      pipelineHash: string;
+      signal: AbortSignal;
+    };
+  }): Promise<void>;
+
+  deleteStorageObject(storageKey: string): Promise<void>;
+
+  markExpired(input: { revisionId: string }): Promise<void>;
+};
+
+export type RescrapePorts = {
+  createRescrapeRun(input: {
+    actorId: string;
+    institutionId: string;
+    sourceId: string;
+  }): Promise<string>;
+};
+
+export async function rescrapeUrlSource(
+  input: {
+    actorId: string;
+    institutionId: string;
+    sourceId: string;
+  },
+  ports: RescrapePorts,
+): Promise<{ runId: string }> {
+  const runId = await ports.createRescrapeRun({
+    actorId: input.actorId,
+    institutionId: input.institutionId,
+    sourceId: input.sourceId,
+  });
+  return { runId };
+}
+
+export async function expireCandidates(
+  now: string,
+  limit: number,
+  ports: RetentionPorts,
+): Promise<number> {
+  const expired = await ports.claimExpired(now, limit);
+  if (expired.length === 0) return 0;
+
+  for (const item of expired) {
+    if (item.normalizedStorageKey) {
+      await ports.deleteStorageObject(item.normalizedStorageKey);
+    }
+    if (item.derivativeStorageKey) {
+      await ports.deleteStorageObject(item.derivativeStorageKey);
+    }
+
+    await ports.deleteCandidate({
+      input: {
+        client: undefined as unknown as import("@/lib/lightrag/client").LightRagClient,
+        workspaceKey: item.candidateWorkspaceKey,
+        documentKey: item.candidateDocumentKey,
+        revisionId: item.id,
+        checksum: item.pipelineHash,
+        pipelineHash: item.pipelineHash,
+        signal: new AbortController().signal,
+      },
+    });
+
+    await ports.markExpired({ revisionId: item.id });
+  }
+
+  return expired.length;
+}

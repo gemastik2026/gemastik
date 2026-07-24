@@ -5,7 +5,7 @@ describe("agentVersionSnapshotSchema", () => {
   it("is exported and parses a V3 snapshot", () => {
     const snapshot = {
       schemaVersion: 3,
-      model: "qwen3:14b",
+      model: "gemma4:31b",
       embeddingModel: "nomic-embed-text",
       id: crypto.randomUUID(),
       name: "Test Agent",

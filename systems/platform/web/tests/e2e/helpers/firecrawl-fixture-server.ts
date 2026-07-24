@@ -1,0 +1,133 @@
+import http from "node:http";
+import fs from "node:fs";
+import path from "node:path";
+
+const PORT = Number(process.env.FIRECRAWL_FIXTURE_PORT ?? "4100");
+const CONTROL_TOKEN = process.env.FIRECRAWL_FIXTURE_CONTROL_TOKEN ?? "e2e-test-token";
+
+const ARTICLES = [
+  { id: "1", title: "Pemerintah Luncurkan Program Baru", date: "2026-07-20", body: "<p>Pemerintah meluncurkan program baru untuk meningkatkan layanan publik.</p>" },
+  { id: "2", title: "PPID Tetapkan Standar Layanan 2026", date: "2026-07-19", body: "<p>PPID menetapkan standar layanan informasi publik tahun 2026.</p>" },
+  { id: "3", title: "Transformasi Digital Desa", date: "2026-07-18", body: "<p>Program transformasi digital desa mencapai 500 desa.</p>" },
+];
+
+let faqBody = "<p>A: Layanan informasi publik tersedia di kantor PPID setempat.</p>";
+
+function authorize(req: http.IncomingMessage): boolean {
+  return req.headers["x-control-token"] === CONTROL_TOKEN;
+}
+
+function sendJson(res: http.ServerResponse, status: number, data: unknown) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(data));
+}
+
+function sendHtml(res: http.ServerResponse, status: number, html: string) {
+  res.writeHead(status, { "Content-Type": "text/html; charset=utf-8" });
+  res.end(html);
+}
+
+function sendBytes(res: http.ServerResponse, status: number, data: Buffer, contentType: string) {
+  res.writeHead(status, { "Content-Type": contentType, "Content-Length": data.length.toString() });
+  res.end(data);
+}
+
+const server = http.createServer((req, res) => {
+  const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
+  const pathname = url.pathname;
+  const method = req.method ?? "GET";
+
+  if (method === "POST" && pathname === "/__control/faq") {
+    if (!authorize(req)) { sendJson(res, 403, { error: "forbidden" }); return; }
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      try {
+        const parsed = JSON.parse(body);
+        faqBody = parsed.body ?? faqBody;
+        sendJson(res, 200, { ok: true, version: faqBody.length });
+      } catch { sendJson(res, 400, { error: "invalid" }); }
+    });
+    return;
+  }
+
+  if (method === "POST" && pathname === "/__control/article") {
+    if (!authorize(req)) { sendJson(res, 403, { error: "forbidden" }); return; }
+    let body = "";
+    req.on("data", (chunk) => (body += chunk));
+    req.on("end", () => {
+      try {
+        const parsed = JSON.parse(body);
+        const newId = String(ARTICLES.length + 1);
+        ARTICLES.push({ id: newId, title: parsed.title ?? `Article ${newId}`, date: parsed.date ?? "2026-07-21", body: parsed.body ?? "<p>New article.</p>" });
+        sendJson(res, 200, { ok: true, id: newId });
+      } catch { sendJson(res, 400, { error: "invalid" }); }
+    });
+    return;
+  }
+
+  if (pathname === "/berita") {
+    const page = Number(url.searchParams.get("page") ?? "1");
+    const pageSize = 10;
+    const start = (page - 1) * pageSize;
+    const items = ARTICLES.slice(start, start + pageSize);
+    const html = `<html><body><h1>Berita</h1><ul>${items.map((a) => `<li><a href="/berita/${a.id}">${a.title}</a> - ${a.date}</li>`).join("")}</ul></body></html>`;
+    sendHtml(res, 200, html);
+    return;
+  }
+
+  const articleMatch = pathname.match(/^\/berita\/(\d+)$/);
+  if (articleMatch) {
+    const article = ARTICLES.find((a) => a.id === articleMatch[1]);
+    if (!article) { sendHtml(res, 404, "<html><body><h1>Not Found</h1></body></html>"); return; }
+    sendHtml(res, 200, `<html><body><article><h1>${article.title}</h1><time>${article.date}</time>${article.body}</article></body></html>`);
+    return;
+  }
+
+  if (pathname === "/layanan/faq") {
+    sendHtml(res, 200, `<html><body><h1>FAQ Layanan Informasi</h1>${faqBody}</body></html>`);
+    return;
+  }
+
+  if (pathname.startsWith("/redirect/")) {
+    if (pathname === "/redirect/private") {
+      res.writeHead(302, { Location: "http://169.254.169.254/latest/meta-data/" });
+      res.end();
+      return;
+    }
+    if (pathname === "/redirect/external") {
+      res.writeHead(302, { Location: "https://outside-domain.example.com/malicious" });
+      res.end();
+      return;
+    }
+    sendHtml(res, 404, "<html><body><h1>Not Found</h1></body></html>");
+    return;
+  }
+
+  if (pathname === "/fault/429") {
+    res.writeHead(429, { "Content-Type": "application/json", "Retry-After": "5" });
+    res.end(JSON.stringify({ error: "rate limited" }));
+    return;
+  }
+
+  if (pathname === "/fault/500") {
+    res.writeHead(500, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ error: "internal error" }));
+    return;
+  }
+
+  if (pathname.startsWith("/files/")) {
+    const filePath = path.join(__dirname, "../../fixtures/firecrawl", pathname.slice(7));
+    if (!fs.existsSync(filePath)) { sendHtml(res, 404, "<html><body><h1>Not Found</h1></body></html>"); return; }
+    const ext = path.extname(filePath).toLowerCase();
+    const mime: Record<string, string> = { ".pdf": "application/pdf", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
+    sendBytes(res, 200, fs.readFileSync(filePath), mime[ext] ?? "application/octet-stream");
+    return;
+  }
+
+  sendHtml(res, 404, "<html><body><h1>Not Found</h1></body></html>");
+});
+
+server.listen(PORT, "127.0.0.1", () => {
+  process.stdout.write(`Firecrawl fixture listening on http://127.0.0.1:${PORT}\n`);
+});

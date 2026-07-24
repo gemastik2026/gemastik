@@ -2,7 +2,11 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { GenerateRequest } from "@/lib/ai/types";
+import {
+  GENERATION_MODEL,
+  type GenerateRequest,
+  type GenerationModel,
+} from "@/lib/ai/types";
 type RetrievedChunk = {
   chunkId: string;
   sourceId: string;
@@ -87,6 +91,7 @@ export type SandboxPorts = {
     target: "draft" | "active_version";
     status: SandboxRunResult["status"];
     latencyMs: number;
+    model: GenerationModel;
   }): Promise<void>;
 };
 
@@ -169,6 +174,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       target: run.target,
       status: run.status,
       latencyMs: run.latencyMs,
+      model: GENERATION_MODEL,
     });
   }
 
@@ -287,7 +293,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
 
       const answerResult = answerSchema.parse(parseJson(await ports.generate({
         prompt: buildAnswerPrompt({
-          model: "qwen3:14b", agent: loaded.agent, skill, input: input.input, answerIntent: decision.answerIntent,
+          model: GENERATION_MODEL, agent: loaded.agent, skill, input: input.input, answerIntent: decision.answerIntent,
           procedural: decision.procedural, chunks: retrievalTrace, toolOutput,
         }),
         format: answerFormat,
@@ -369,7 +375,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       };
       if (loaded.scenario) failed.assertions = evaluateAssertions({ assertions: loaded.scenario.assertions, actual: failed });
       await ports.finishRun(failed);
-      await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: failed.runId, target: failed.target, status: failed.status, latencyMs: failed.latencyMs });
+      await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: failed.runId, target: failed.target, status: failed.status, latencyMs: failed.latencyMs, model: GENERATION_MODEL });
       return publicResult(failed);
     }
 
@@ -395,7 +401,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       try {
         const answer = answerSchema.parse(parseJson(await ports.generate({
           prompt: buildAnswerPrompt({
-            model: "qwen3:14b", agent: loaded.agent, skill, input: existing.input,
+            model: GENERATION_MODEL, agent: loaded.agent, skill, input: existing.input,
             answerIntent: existing.pendingMutation.answerIntent, procedural: existing.pendingMutation.procedural,
             chunks: existing.retrievalTrace, toolOutput: output,
           }),
@@ -439,7 +445,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
     } as StoredSandboxRun;
     if (loaded.scenario) finalized.assertions = evaluateAssertions({ assertions: loaded.scenario.assertions, actual: finalized });
     await ports.finishRun(finalized);
-    await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: finalized.runId, target: finalized.target, status: finalized.status, latencyMs: finalized.latencyMs });
+    await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: finalized.runId, target: finalized.target, status: finalized.status, latencyMs: finalized.latencyMs, model: GENERATION_MODEL });
     return publicResult(finalized);
   }
 

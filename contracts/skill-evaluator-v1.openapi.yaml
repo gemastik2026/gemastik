@@ -1,0 +1,817 @@
+openapi: 3.1.0
+info:
+  title: Gemastik Skill Evaluator
+  version: "1"
+servers:
+  - url: http://ai-plane-tunnel:9631
+paths:
+  /health:
+    get:
+      operationId: evaluatorHealth
+      summary: Evaluator health check
+      responses:
+        "200":
+          description: Evaluator is alive
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluatorHealthResponse"
+  /ready:
+    get:
+      operationId: evaluatorReady
+      summary: Evaluator readiness
+      responses:
+        "200":
+          description: Ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluatorReadinessResponse"
+        "503":
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/EvaluatorReadinessResponse"
+  /v1/workspaces/{workspaceKey}/skill-evaluations:
+    post:
+      operationId: createEvaluationSession
+      summary: Create a new evaluation session
+      security:
+        - HmacSha256: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateEvaluationRequest"
+      responses:
+        "201":
+          description: Session created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SessionCreated"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "503":
+          $ref: "#/components/responses/Error"
+  /v1/workspaces/{workspaceKey}/skill-evaluations/{sessionId}/inputs:
+    post:
+      operationId: addInputFile
+      summary: Upload an input file for evaluation
+      security:
+        - HmacSha256: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [file]
+              properties:
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "202":
+          description: Input accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/InputAccepted"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/workspaces/{workspaceKey}/skill-evaluations/{sessionId}/commands:
+    post:
+      operationId: sendCommand
+      summary: Send a command to the evaluation session
+      security:
+        - HmacSha256: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/SessionId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EvaluationCommand"
+      responses:
+        "202":
+          description: Command accepted
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/CommandAcceptedResponse"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /v1/workspaces/{workspaceKey}/skill-evaluations/{sessionId}/events:
+    get:
+      operationId: streamEvents
+      summary: Stream evaluation events as NDJSON
+      security:
+        - HmacSha256: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "200":
+          description: NDJSON event stream
+          content:
+            application/x-ndjson:
+              schema:
+                $ref: "#/components/schemas/EvaluationEvent"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+  /v1/workspaces/{workspaceKey}/skill-evaluations/{sessionId}/confirmations/{confirmationId}:
+    post:
+      operationId: resolveConfirmation
+      summary: Approve or reject a pending MCP mutation
+      security:
+        - HmacSha256: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/SessionId"
+        - $ref: "#/components/parameters/ConfirmationId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [accepted]
+              properties:
+                accepted:
+                  type: boolean
+      responses:
+        "202":
+          description: Confirmation recorded
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+        "409":
+          $ref: "#/components/responses/Error"
+  /v1/workspaces/{workspaceKey}/skill-evaluations/{sessionId}:
+    delete:
+      operationId: deleteSession
+      summary: Delete an evaluation session
+      security:
+        - HmacSha256: []
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/SessionId"
+      responses:
+        "204":
+          description: Session deleted
+        "401":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    HmacSha256:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: HMAC-SHA256 signed request
+  parameters:
+    WorkspaceKey:
+      in: path
+      name: workspaceKey
+      required: true
+      schema:
+        type: string
+        pattern: "^[a-f0-9]{64}$"
+    SessionId:
+      in: path
+      name: sessionId
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ConfirmationId:
+      in: path
+      name: confirmationId
+      required: true
+      schema:
+        type: string
+        format: uuid
+  schemas:
+    EvaluatorHealthResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          const: alive
+    EvaluatorReadinessResponse:
+      type: object
+      additionalProperties: false
+      required: [status]
+      properties:
+        status:
+          enum: [ready, not_ready]
+    EvaluationState:
+      type: string
+      enum:
+        - created
+        - preparing
+        - running
+        - waiting_confirmation
+        - reviewing
+        - improving
+        - ready_for_promotion
+        - completed
+        - cancelling
+        - cancelled
+        - failed
+        - expired
+    EvalAssertion:
+      type: object
+      additionalProperties: false
+      required: [id, kind, expected]
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          enum:
+            - contains
+            - not_contains
+            - regex
+            - json_path
+            - tool_called
+            - tool_not_called
+            - semantic
+        expected:
+          type: string
+    EvalCase:
+      type: object
+      additionalProperties: false
+      required: [id, name, prompt, expectedOutput, inputIds, assertions]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        prompt:
+          type: string
+          minLength: 1
+          maxLength: 8000
+        expectedOutput:
+          type: string
+          maxLength: 8000
+        inputIds:
+          type: array
+          maxItems: 10
+          items:
+            type: string
+            format: uuid
+        assertions:
+          type: array
+          minItems: 1
+          maxItems: 20
+          items:
+            $ref: "#/components/schemas/EvalAssertion"
+    RunMetrics:
+      type: object
+      additionalProperties: false
+      required: [durationMs, promptTokens, completionTokens, toolCalls, errors]
+      properties:
+        durationMs:
+          type: integer
+          minimum: 0
+        promptTokens:
+          type: integer
+          minimum: 0
+        completionTokens:
+          type: integer
+          minimum: 0
+        toolCalls:
+          type: integer
+          minimum: 0
+        errors:
+          type: integer
+          minimum: 0
+    EvaluationArtifact:
+      type: object
+      additionalProperties: false
+      required: [output, toolNames, scriptCalls, selectedSkillId]
+      properties:
+        output:
+          type: string
+          maxLength: 200000
+        toolNames:
+          type: array
+          maxItems: 100
+          items:
+            type: string
+        scriptCalls:
+          type: integer
+          minimum: 0
+          maximum: 100
+        selectedSkillId:
+          oneOf:
+            - type: string
+              format: uuid
+            - type: "null"
+    PromotionFile:
+      type: object
+      additionalProperties: false
+      required: [path, mimeType, byteSize, checksum]
+      properties:
+        path:
+          type: string
+          pattern: "^(SKILL\\.md|scripts/[^/].*|references/[^/].*|assets/[^/].*)$"
+        mimeType:
+          type: string
+          maxLength: 200
+        byteSize:
+          type: integer
+          minimum: 0
+          maximum: 20971520
+        checksum:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+    PromotionBundle:
+      type: object
+      additionalProperties: false
+      required: [candidateId, sourceRevisionId, rootChecksum, archiveChecksum, archiveBase64, files]
+      properties:
+        candidateId:
+          type: string
+          format: uuid
+        sourceRevisionId:
+          type: string
+          format: uuid
+        rootChecksum:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+        archiveChecksum:
+          type: string
+          pattern: "^[a-f0-9]{64}$"
+        archiveBase64:
+          type: string
+        files:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items:
+            $ref: "#/components/schemas/PromotionFile"
+    CreateEvaluationRequest:
+      type: object
+      additionalProperties: false
+      required: [institutionId, agentId, skillRevisionId, callbackUrl]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        institutionId:
+          type: string
+          format: uuid
+        agentId:
+          type: string
+          format: uuid
+        skillRevisionId:
+          type: string
+          format: uuid
+        callbackUrl:
+          type: string
+    SessionCreated:
+      type: object
+      additionalProperties: false
+      required: [sessionId, apiVersion, status]
+      properties:
+        sessionId:
+          type: string
+          format: uuid
+        apiVersion:
+          const: "1"
+        status:
+          const: created
+    InputAccepted:
+      type: object
+      additionalProperties: false
+      required: [inputId, filename, byteSize]
+      properties:
+        inputId:
+          type: string
+          format: uuid
+        filename:
+          type: string
+        byteSize:
+          type: integer
+          minimum: 0
+    McpToolRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, skillId, toolName, arguments]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        skillId:
+          type: string
+          format: uuid
+        toolName:
+          type: string
+        arguments:
+          type: object
+          additionalProperties:
+            type: string
+    ScriptToolRequest:
+      type: object
+      additionalProperties: false
+      required: [requestId, script, args]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        script:
+          type: string
+        args:
+          type: array
+          items:
+            type: string
+    EvaluationToolResult:
+      type: object
+      additionalProperties: false
+      required: [requestId, output]
+      properties:
+        requestId:
+          type: string
+          format: uuid
+        output:
+          type: string
+    AdminFeedback:
+      type: object
+      additionalProperties: false
+      required: [caseId, preferred, comment, criticalAssertionIds]
+      properties:
+        caseId:
+          type: string
+          format: uuid
+        preferred:
+          type: string
+          enum: [A, B, tie]
+        comment:
+          type: string
+          maxLength: 2000
+        criticalAssertionIds:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            format: uuid
+    TriggerCase:
+      type: object
+      additionalProperties: false
+      required: [id, query, expected]
+      properties:
+        id:
+          type: string
+          format: uuid
+        query:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        expected:
+          type: string
+          enum: [should_trigger, should_not_trigger]
+    EvaluationCommand:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [intent]
+          properties:
+            intent:
+              const: generate_eval_set
+        - type: object
+          additionalProperties: false
+          required: [intent, evalSet]
+          properties:
+            intent:
+              const: approve_eval_set
+            evalSet:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items:
+                $ref: "#/components/schemas/EvalCase"
+        - type: object
+          additionalProperties: false
+          required: [intent]
+          properties:
+            intent:
+              const: run_benchmark
+            repetitions:
+              type: integer
+              minimum: 1
+              maximum: 5
+              default: 3
+        - type: object
+          additionalProperties: false
+          required: [intent, feedback]
+          properties:
+            intent:
+              const: submit_feedback
+            feedback:
+              type: array
+              minItems: 1
+              items:
+                $ref: "#/components/schemas/AdminFeedback"
+        - type: object
+          additionalProperties: false
+          required: [intent]
+          properties:
+            intent:
+              const: generate_candidates
+        - type: object
+          additionalProperties: false
+          required: [intent, cases]
+          properties:
+            intent:
+              const: approve_trigger_eval_set
+            cases:
+              type: array
+              minItems: 1
+              maxItems: 20
+              items:
+                $ref: "#/components/schemas/TriggerCase"
+        - type: object
+          additionalProperties: false
+          required: [intent, candidateId]
+          properties:
+            intent:
+              const: optimize_description
+            candidateId:
+              type: string
+              format: uuid
+        - type: object
+          additionalProperties: false
+          required: [intent, candidateId]
+          properties:
+            intent:
+              const: prepare_promotion
+            candidateId:
+              type: string
+              format: uuid
+        - type: object
+          additionalProperties: false
+          required: [intent]
+          properties:
+            intent:
+              const: cancel
+      discriminator:
+        propertyName: intent
+    CommandAcceptedResponse:
+      type: object
+      additionalProperties: false
+      required: [type, commandId]
+      properties:
+        type:
+          const: accepted
+        commandId:
+          type: string
+          format: uuid
+    CommandRejectedResponse:
+      type: object
+      additionalProperties: false
+      required: [type, reason]
+      properties:
+        type:
+          const: rejected
+        reason:
+          type: string
+    PlatformTurnResponse:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type, content]
+          properties:
+            type:
+              const: assistant_response
+            content:
+              type: string
+        - type: object
+          additionalProperties: false
+          required: [type, request]
+          properties:
+            type:
+              const: mcp_requested
+            request:
+              $ref: "#/components/schemas/McpToolRequest"
+        - type: object
+          additionalProperties: false
+          required: [type, request]
+          properties:
+            type:
+              const: script_requested
+            request:
+              $ref: "#/components/schemas/ScriptToolRequest"
+      discriminator:
+        propertyName: type
+    PlatformMcpResponse:
+      oneOf:
+        - type: object
+          additionalProperties: false
+          required: [type, output]
+          properties:
+            type:
+              const: result
+            output:
+              type: string
+        - type: object
+          additionalProperties: false
+          required: [type, code, message]
+          properties:
+            type:
+              const: error
+            code:
+              type: string
+            message:
+              type: string
+      discriminator:
+        propertyName: type
+    EvaluationEventBase:
+      type: object
+      additionalProperties: false
+      required: [type, eventId, sessionId, occurredAt]
+      properties:
+        eventId:
+          type: integer
+          minimum: 1
+        sessionId:
+          type: string
+          format: uuid
+        occurredAt:
+          type: string
+          format: date-time
+    EvaluationEvent:
+      oneOf:
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [state]
+              properties:
+                type:
+                  const: session_state
+                state:
+                  $ref: "#/components/schemas/EvaluationState"
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [cases]
+              properties:
+                type:
+                  const: eval_set_proposed
+                cases:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/EvalCase"
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [progress]
+              properties:
+                type:
+                  const: run_progress
+                progress:
+                  type: integer
+                  minimum: 0
+                  maximum: 100
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [confirmationId, toolName, arguments]
+              properties:
+                type:
+                  const: confirmation_required
+                confirmationId:
+                  type: string
+                  format: uuid
+                toolName:
+                  type: string
+                arguments:
+                  type: object
+                  additionalProperties:
+                    type: string
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [metrics]
+              properties:
+                type:
+                  const: run_completed
+                metrics:
+                  $ref: "#/components/schemas/RunMetrics"
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [artifacts]
+              properties:
+                type:
+                  const: benchmark_ready
+                artifacts:
+                  type: array
+                  items:
+                    $ref: "#/components/schemas/EvaluationArtifact"
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [candidateId, bundle]
+              properties:
+                type:
+                  const: candidate_ready
+                candidateId:
+                  type: string
+                  format: uuid
+                bundle:
+                  $ref: "#/components/schemas/PromotionBundle"
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [iteration]
+              properties:
+                type:
+                  const: optimization_progress
+                iteration:
+                  type: integer
+                  minimum: 1
+                score:
+                  type: number
+                  nullable: true
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [bundle]
+              properties:
+                type:
+                  const: promotion_ready
+                bundle:
+                  $ref: "#/components/schemas/PromotionBundle"
+        - allOf:
+            - $ref: "#/components/schemas/EvaluationEventBase"
+            - type: object
+              additionalProperties: false
+              required: [code, message]
+              properties:
+                type:
+                  const: error
+                code:
+                  type: string
+                message:
+                  type: string
+      discriminator:
+        propertyName: type
+  responses:
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required: [code, message]
+            properties:
+              code:
+                type: string
+              message:
+                type: string

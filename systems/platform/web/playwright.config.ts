@@ -41,10 +41,23 @@ export default defineConfig({
       url: "http://localhost:3000",
       reuseExistingServer: true,
       timeout: 120_000,
+      env: { EVALUATOR_BASE_URL: "http://127.0.0.1:9631" },
     },
     {
       command: "tsx tests/e2e/helpers/skill-generator-server.ts",
       port: 11435,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      command: "tsx tests/e2e/helpers/skill-evaluator-server.ts",
+      port: 9631,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
+    {
+      command: "tsx tests/e2e/helpers/evaluation-mcp-server.ts",
+      port: 11436,
       reuseExistingServer: false,
       timeout: 30_000,
     },

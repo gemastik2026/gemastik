@@ -1,4 +1,18 @@
 import { z } from "zod";
+import { GENERATION_MODEL } from "@/lib/ai/types";
+
+const scrapingEgressProxySchema = z.object({
+  SCRAPING_EGRESS_PROXY_HOST: z.string().default("0.0.0.0"),
+  SCRAPING_EGRESS_PROXY_PORT: z.coerce.number().int().min(1024).max(65535).default(3128),
+  SCRAPING_EGRESS_CONNECT_TIMEOUT_MS: z.coerce.number().int().min(1000).max(60000).default(10000),
+  SCRAPING_EGRESS_IDLE_TIMEOUT_MS: z.coerce.number().int().min(5000).max(120000).default(30000),
+  SCRAPING_EGRESS_MAX_TUNNEL_BYTES: z.coerce.number().int().min(1_048_576).max(1_073_741_824).default(104_857_600),
+  NODE_ENV: z.enum(["development", "production", "test"]).default("production"),
+  FIRECRAWL_TEST_FIXTURE_ORIGIN: z.string().optional(),
+}).refine(
+  (value) => !value.FIRECRAWL_TEST_FIXTURE_ORIGIN || value.NODE_ENV === "test",
+  "FIRECRAWL_TEST_FIXTURE_ORIGIN requires NODE_ENV=test",
+);
 
 const publicSchema = z.object({
   NEXT_PUBLIC_SUPABASE_URL: z.url(),
@@ -12,7 +26,7 @@ const serverSchema = publicSchema.extend({
     const host = new URL(value).hostname;
     return host === "127.0.0.1" || host === "localhost" || host === "ollama";
   }, "OLLAMA_BASE_URL must be local"),
-  OLLAMA_MODEL: z.literal("qwen3:14b").default("qwen3:14b"),
+  OLLAMA_MODEL: z.literal(GENERATION_MODEL).default(GENERATION_MODEL),
   GOV_AGENT_INSTITUTION_SLUG: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   GOV_AGENT_AGENT_NAME: z.string().min(2).max(120),
   GOV_AGENT_VAULT_KEY: z.string().refine(
@@ -64,5 +78,35 @@ export function serverEnv() {
     LIGHTRAG_SERVICE_TOKEN: process.env.LIGHTRAG_SERVICE_TOKEN,
     LIGHTRAG_SIGNING_SECRET: process.env.LIGHTRAG_SIGNING_SECRET,
     LIGHTRAG_WORKSPACE_SECRET: process.env.LIGHTRAG_WORKSPACE_SECRET,
+  });
+}
+
+const scrapingWorkerSchema = serverSchema.extend({
+  FIRECRAWL_BASE_URL: z.string().url().refine(
+    (value) => new URL(value).hostname === "firecrawl-api",
+    "FIRECRAWL_BASE_URL must use the internal Firecrawl service",
+  ),
+  SCRAPING_GLOBAL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
+  SCRAPING_INSTITUTION_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
+});
+
+export function scrapingWorkerEnv() {
+  return scrapingWorkerSchema.parse({
+    ...serverEnv(),
+    FIRECRAWL_BASE_URL: process.env.FIRECRAWL_BASE_URL,
+    SCRAPING_GLOBAL_CONCURRENCY: process.env.SCRAPING_GLOBAL_CONCURRENCY,
+    SCRAPING_INSTITUTION_CONCURRENCY: process.env.SCRAPING_INSTITUTION_CONCURRENCY,
+  });
+}
+
+export function scrapingEgressProxyEnv() {
+  return scrapingEgressProxySchema.parse({
+    SCRAPING_EGRESS_PROXY_HOST: process.env.SCRAPING_EGRESS_PROXY_HOST,
+    SCRAPING_EGRESS_PROXY_PORT: process.env.SCRAPING_EGRESS_PROXY_PORT,
+    SCRAPING_EGRESS_CONNECT_TIMEOUT_MS: process.env.SCRAPING_EGRESS_CONNECT_TIMEOUT_MS,
+    SCRAPING_EGRESS_IDLE_TIMEOUT_MS: process.env.SCRAPING_EGRESS_IDLE_TIMEOUT_MS,
+    SCRAPING_EGRESS_MAX_TUNNEL_BYTES: process.env.SCRAPING_EGRESS_MAX_TUNNEL_BYTES,
+    NODE_ENV: process.env.NODE_ENV,
+    FIRECRAWL_TEST_FIXTURE_ORIGIN: process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN,
   });
 }

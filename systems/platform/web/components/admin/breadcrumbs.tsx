@@ -18,6 +18,7 @@ const routeLabels: Record<string, string> = {
   workspace: "Workspace",
   agent: "Agent & Skill",
   knowledge: "Knowledge",
+  "web-scraping": "Web Scraping",
   mcp: "Integrasi MCP",
   sandbox: "Sandbox",
   versions: "Versi",

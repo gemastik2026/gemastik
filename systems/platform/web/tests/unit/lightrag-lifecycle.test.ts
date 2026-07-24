@@ -137,6 +137,23 @@ describe("LightRAG lifecycle", () => {
     expect(result.every((mapping) => mapping.contentChecksum === createHash("sha256").update(bytes).digest("hex"))).toBe(true);
   });
 
+  it("calls beforeActivate after all scopes are processed but before activation RPC", async () => {
+    const trace: string[] = [];
+    const db = lifecycleDb({
+      insert: (agentId) => trace.push(`mapping:${agentId}`),
+      activate: () => trace.push("activate"),
+    });
+    const client = lifecycleClient(trace, "agent-1", ["pending", "processed"]);
+    const beforeActivate = vi.fn(async () => { trace.push("beforeActivate"); });
+    await indexRevisionForScopes({
+      ...baseIndexInput(db, client),
+      beforeActivate,
+    });
+    expect(beforeActivate).toHaveBeenCalledOnce();
+    expect(trace).toContain("beforeActivate");
+    expect(trace.indexOf("beforeActivate")).toBeLessThan(trace.indexOf("activate"));
+  });
+
   it("does not switch the old revision when one new scope fails", async () => {
     const db = lifecycleDb();
     const client = lifecycleClient([], "agent", ["failed"]);
