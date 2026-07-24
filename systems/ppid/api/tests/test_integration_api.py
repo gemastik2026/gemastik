@@ -16,6 +16,16 @@ DRAFT = {
     "cara_memperoleh": "salinan",
     "cara_mendapatkan_salinan": "email",
 }
+OBJECTION_DRAFT = {
+    "nama_lengkap": DRAFT["nama_lengkap"],
+    "email": DRAFT["email"],
+    "alamat": DRAFT["alamat"],
+    "no_telpon": DRAFT["no_telpon"],
+    "nomor_permohonan": "",
+    "jenis_keberatan": "Tidak ditanggapinya permintaan informasi",
+    "alasan_keberatan": "Permintaan belum memperoleh tanggapan yang diperlukan.",
+    "kasus_posisi": "Permohonan telah diajukan dan belum menerima tindak lanjut.",
+}
 AUTH = {"Authorization": f"Bearer {INTEGRATION_TOKEN}"}
 
 
@@ -77,6 +87,7 @@ def test_lookup_by_ticket_and_nik(client: TestClient) -> None:
     assert result["status_code"] == 200
     assert len(result["json"]) == 1
     status_read = result["json"][0]
+    assert status_read["record_type"] == "information_request"
     assert status_read["ticket_number"] == ticket
     assert status_read["status"] == "pending"
     assert "nik" not in status_read
@@ -221,3 +232,152 @@ def test_nik_never_in_integration_responses(client: TestClient) -> None:
     )
     assert reconcile["status_code"] == 200
     assert "nik" not in reconcile["json"]
+
+
+def test_create_objection_is_idempotent_and_lookup_supports_objection(
+    client: TestClient,
+) -> None:
+    request = _integration_post(
+        client,
+        "/information-requests",
+        DRAFT,
+        headers={"Idempotency-Key": "objection-parent-key"},
+    )
+    assert request["status_code"] == 201
+    parent_ticket = request["json"]["ticket_number"]
+    draft = {**OBJECTION_DRAFT, "nomor_permohonan": parent_ticket}
+
+    first = _integration_post(
+        client,
+        "/objections",
+        draft,
+        headers={"Idempotency-Key": "objection-create-key"},
+    )
+    assert first["status_code"] == 201
+    assert first["json"]["status"] == "submitted"
+    objection_ticket = first["json"]["ticket_number"]
+
+    duplicate = _integration_post(
+        client,
+        "/objections",
+        draft,
+        headers={"Idempotency-Key": "objection-create-key"},
+    )
+    assert duplicate["status_code"] == 200
+    assert duplicate["json"] == {
+        "status": "duplicate",
+        "ticket_number": objection_ticket,
+    }
+
+    lookup = _integration_post(
+        client,
+        "/information-requests/lookup",
+        {"ticket_number": objection_ticket},
+    )
+    assert lookup["status_code"] == 200
+    assert lookup["json"][0]["record_type"] == "objection"
+    assert lookup["json"][0]["parent_ticket_number"] == parent_ticket
+    assert lookup["json"][0]["objection_type"] == draft["jenis_keberatan"]
+    assert lookup["json"][0]["objection_reason"] == draft["alasan_keberatan"]
+    assert not (
+        {"nik", "nama_lengkap", "email", "alamat", "no_telpon"}
+        & set(lookup["json"][0])
+    )
+
+
+def test_create_objection_detects_idempotency_conflict(client: TestClient) -> None:
+    request = _integration_post(
+        client,
+        "/information-requests",
+        DRAFT,
+        headers={"Idempotency-Key": "objection-conflict-parent"},
+    )
+    parent_ticket = request["json"]["ticket_number"]
+    draft = {**OBJECTION_DRAFT, "nomor_permohonan": parent_ticket}
+    first = _integration_post(
+        client,
+        "/objections",
+        draft,
+        headers={"Idempotency-Key": "objection-conflict-key"},
+    )
+    assert first["status_code"] == 201
+
+    conflict = _integration_post(
+        client,
+        "/objections",
+        {**draft, "alasan_keberatan": "Alasan keberatan yang berbeda dari sebelumnya."},
+        headers={"Idempotency-Key": "objection-conflict-key"},
+    )
+    assert conflict["status_code"] == 409
+    assert conflict["json"]["detail"] == "IDEMPOTENCY_CONFLICT"
+
+
+def test_create_objection_rejects_mismatched_identity(client: TestClient) -> None:
+    request = _integration_post(
+        client,
+        "/information-requests",
+        DRAFT,
+        headers={"Idempotency-Key": "objection-identity-parent"},
+    )
+    result = _integration_post(
+        client,
+        "/objections",
+        {
+            **OBJECTION_DRAFT,
+            "nomor_permohonan": request["json"]["ticket_number"],
+            "email": "orang-lain@example.com",
+        },
+        headers={"Idempotency-Key": "objection-identity-key"},
+    )
+    assert result["status_code"] == 404
+
+
+def test_search_public_information_and_service_statistics(
+    authenticated_client: TestClient,
+    submit_request,
+) -> None:
+    submitted = submit_request()
+    approved = authenticated_client.post(
+        f"/api/admin/permohonan/{submitted.json()['id']}/approve",
+        data={"admin_response": "Informasi tersedia untuk publik."},
+    )
+    assert approved.status_code == 200
+
+    search = _integration_post(
+        authenticated_client,
+        "/public-information/search",
+        {
+            "search": "rincian informasi",
+            "decision": "approved",
+            "page": 1,
+            "page_size": 10,
+        },
+    )
+    assert search["status_code"] == 200
+    assert search["json"]["total"] == 1
+    assert search["json"]["items"][0]["status"] == "approved"
+    assert set(search["json"]["items"][0]) == {
+        "ticket_number",
+        "rincian_informasi",
+        "status",
+        "created_at",
+        "processed_at",
+    }
+
+    statistics = _integration_post(
+        authenticated_client,
+        "/statistics",
+        {},
+    )
+    assert statistics["status_code"] == 200
+    assert statistics["json"]["information_requests"] == {
+        "total": 1,
+        "pending": 0,
+        "approved": 1,
+        "rejected": 0,
+    }
+    assert statistics["json"]["objections"] == {
+        "total": 0,
+        "pending": 0,
+        "responded": 0,
+    }

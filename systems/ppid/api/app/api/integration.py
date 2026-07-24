@@ -3,16 +3,18 @@
 from __future__ import annotations
 
 import secrets
+from datetime import datetime
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session, select
 
 from app.db.database import get_db
 from app.integration.auth import verify_integration_token
 from app.integration.rate_limit import RateLimiter
 from app.models.integration import IntegrationIdempotency, compute_request_hash
+from app.models.keberatan import KeberatanInformasi
 from app.models.permohonan import PermohonanInformasi
 from app.schemas.portal import PublicStatusRead
 from app.services.information_requests import (
@@ -22,6 +24,14 @@ from app.services.information_requests import (
     StatusIdentifier,
     ValidationResult,
 )
+from app.services.objections import (
+    CreateObjectionCommand,
+    ObjectionAlreadyExistsError,
+    ObjectionDraft,
+    ObjectionNotFoundError,
+    ObjectionService,
+)
+from app.services.reporting import ReportingService
 
 router = APIRouter(prefix="/integration/v1", tags=["integration"])
 
@@ -30,8 +40,8 @@ rate_limit = RateLimiter(rate_per_minute=60, burst=10)
 
 class IntegrationLookupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    ticket_number: str | None = None
-    nik: str | None = None
+    ticket_number: str | None = Field(default=None, min_length=1, max_length=50)
+    nik: str | None = Field(default=None, pattern=r"^\d{16}$")
 
 
 class IntegrationReconcileRequest(BaseModel):
@@ -42,6 +52,80 @@ class IntegrationReconcileRequest(BaseModel):
 class IntegrationCreateResponse(BaseModel):
     status: Literal["submitted", "duplicate"]
     ticket_number: str
+
+
+class IntegrationEmptyInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class IntegrationStatusRead(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    record_type: Literal["information_request", "objection"]
+    ticket_number: str
+    parent_ticket_number: str | None
+    rincian_informasi: str
+    objection_type: str | None
+    objection_reason: str | None
+    status: str
+    created_at: datetime
+    processed_at: datetime | None
+    admin_response: str | None
+    rejection_reason: str | None
+
+
+class IntegrationPublicInformationSearchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    search: str | None = Field(default=None, max_length=500)
+    decision: Literal["all", "approved", "rejected"] = "all"
+    page: int = Field(default=1, ge=1)
+    page_size: int = Field(default=10, ge=1, le=50)
+    year: str | None = Field(default=None, max_length=4)
+
+
+class IntegrationPublicInformationItem(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    ticket_number: str
+    rincian_informasi: str
+    status: Literal["approved", "rejected"]
+    created_at: datetime
+    processed_at: datetime
+
+
+class IntegrationPublicInformationSearchResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[IntegrationPublicInformationItem]
+    total: int
+    page: int
+    page_size: int
+    years: list[int]
+
+
+class IntegrationRequestStatistics(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total: int
+    pending: int
+    approved: int
+    rejected: int
+
+
+class IntegrationObjectionStatistics(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    total: int
+    pending: int
+    responded: int
+
+
+class IntegrationStatisticsResponse(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    information_requests: IntegrationRequestStatistics
+    objections: IntegrationObjectionStatistics
 
 
 def _require_idempotency_key(request: Request) -> str:
@@ -59,6 +143,49 @@ def _require_idempotency_key(request: Request) -> str:
     return value
 
 
+def _project_information_status(
+    status_read: PublicStatusRead,
+) -> IntegrationStatusRead:
+    return IntegrationStatusRead(
+        record_type="information_request",
+        ticket_number=status_read.ticket_number,
+        parent_ticket_number=None,
+        rincian_informasi=status_read.rincian_informasi,
+        objection_type=None,
+        objection_reason=None,
+        status=status_read.status,
+        created_at=status_read.created_at,
+        processed_at=status_read.processed_at,
+        admin_response=status_read.admin_response,
+        rejection_reason=status_read.rejection_reason,
+    )
+
+
+def _project_objection_status(
+    session: Session,
+    objection: KeberatanInformasi,
+) -> IntegrationStatusRead:
+    request = session.get(PermohonanInformasi, objection.permohonan_id)
+    if request is None:
+        raise HTTPException(
+            status_code=500,
+            detail="Objection record missing information request",
+        )
+    return IntegrationStatusRead(
+        record_type="objection",
+        ticket_number=objection.ticket_number,
+        parent_ticket_number=objection.nomor_permohonan,
+        rincian_informasi=request.rincian_informasi,
+        objection_type=objection.jenis_keberatan,
+        objection_reason=objection.alasan_keberatan,
+        status=objection.status,
+        created_at=objection.created_at,
+        processed_at=objection.processed_at,
+        admin_response=objection.admin_response,
+        rejection_reason=None,
+    )
+
+
 @router.post(
     "/information-requests/validate",
     response_model=ValidationResult,
@@ -70,40 +197,58 @@ def validate_draft(draft: InformationRequestDraft) -> ValidationResult:
 
 @router.post(
     "/information-requests/lookup",
-    response_model=list[PublicStatusRead],
+    response_model=list[IntegrationStatusRead],
     dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
 )
 def lookup_request(
     payload: IntegrationLookupRequest,
     session: Annotated[Session, Depends(get_db)],
-) -> list[PublicStatusRead]:
+) -> list[IntegrationStatusRead]:
     ticket = payload.ticket_number.strip().upper() if payload.ticket_number else None
     nik = payload.nik.strip() if payload.nik else None
 
-    if ticket and nik:
-        pass
-    elif ticket:
-        permohonan = session.exec(
+    if ticket:
+        request = session.exec(
             select(PermohonanInformasi).where(
                 PermohonanInformasi.ticket_number == ticket,
             )
         ).first()
-        if permohonan is None:
+        if request is not None:
+            identifier = StatusIdentifier(
+                ticket_number=ticket,
+                nik=nik or request.nik,
+            )
+            return [
+                _project_information_status(item)
+                for item in InformationRequestService.lookup(session, identifier)
+            ]
+
+        objection = session.exec(
+            select(KeberatanInformasi).where(
+                KeberatanInformasi.ticket_number == ticket,
+            )
+        ).first()
+        if objection is None:
             return []
-        nik = permohonan.nik
-    elif nik:
-        pass
-    else:
+        if nik:
+            parent = session.get(PermohonanInformasi, objection.permohonan_id)
+            if parent is None or not secrets.compare_digest(parent.nik, nik):
+                return []
+        return [_project_objection_status(session, objection)]
+
+    if not nik:
         raise HTTPException(
             status_code=422,
             detail="Provide exactly one of ticket_number or nik",
         )
 
-    identifier = StatusIdentifier(
-        ticket_number=ticket,
-        nik=nik,
-    )
-    return InformationRequestService.lookup(session, identifier)
+    return [
+        _project_information_status(item)
+        for item in InformationRequestService.lookup(
+            session,
+            StatusIdentifier(nik=nik),
+        )
+    ]
 
 
 @router.post(
@@ -172,14 +317,142 @@ def create_request(
 
 
 @router.post(
+    "/objections",
+    response_model=IntegrationCreateResponse,
+    dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
+)
+def create_objection(
+    draft: ObjectionDraft,
+    response: Response,
+    session: Annotated[Session, Depends(get_db)],
+    idempotency_key: Annotated[str, Depends(_require_idempotency_key)],
+) -> IntegrationCreateResponse:
+    request_hash = compute_request_hash(draft.model_dump())
+    existing = session.exec(
+        select(IntegrationIdempotency).where(
+            IntegrationIdempotency.operation == "create_objection",
+            IntegrationIdempotency.idempotency_key == idempotency_key,
+        )
+    ).first()
+
+    if existing:
+        if not secrets.compare_digest(existing.request_sha256, request_hash):
+            raise HTTPException(status_code=409, detail="IDEMPOTENCY_CONFLICT")
+        if existing.permohonan_id:
+            objection = session.exec(
+                select(KeberatanInformasi).where(
+                    KeberatanInformasi.permohonan_id == existing.permohonan_id
+                )
+            ).first()
+            if objection:
+                response.status_code = status.HTTP_200_OK
+                return IntegrationCreateResponse(
+                    status="duplicate",
+                    ticket_number=objection.ticket_number,
+                )
+        raise HTTPException(
+            status_code=500,
+            detail="Duplicate idempotency record missing objection",
+        )
+
+    try:
+        result = ObjectionService.create(
+            session,
+            CreateObjectionCommand(
+                draft=draft,
+                supporting_upload=None,
+            ),
+        )
+    except ObjectionNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except ObjectionAlreadyExistsError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+    ledger = IntegrationIdempotency(
+        operation="create_objection",
+        idempotency_key=idempotency_key,
+        request_sha256=request_hash,
+        permohonan_id=result.permohonan_id,
+    )
+    session.add(ledger)
+    session.commit()
+
+    response.status_code = status.HTTP_201_CREATED
+    return IntegrationCreateResponse(
+        status="submitted",
+        ticket_number=result.ticket_number,
+    )
+
+
+@router.post(
+    "/public-information/search",
+    response_model=IntegrationPublicInformationSearchResponse,
+    dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
+)
+def search_public_information(
+    payload: IntegrationPublicInformationSearchRequest,
+    session: Annotated[Session, Depends(get_db)],
+) -> IntegrationPublicInformationSearchResponse:
+    try:
+        result = ReportingService.public_archive(
+            session,
+            page=payload.page,
+            page_size=payload.page_size,
+            search=payload.search,
+            decision=payload.decision,
+            year=payload.year,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return IntegrationPublicInformationSearchResponse(
+        items=[
+            IntegrationPublicInformationItem.model_validate(
+                item,
+                from_attributes=True,
+            )
+            for item in result.items
+        ],
+        total=result.total,
+        page=result.page,
+        page_size=result.page_size,
+        years=result.years,
+    )
+
+
+@router.post(
+    "/statistics",
+    response_model=IntegrationStatisticsResponse,
+    dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
+)
+def service_statistics(
+    _payload: IntegrationEmptyInput,
+    session: Annotated[Session, Depends(get_db)],
+) -> IntegrationStatisticsResponse:
+    summary = ReportingService.dashboard_summary(session)
+    return IntegrationStatisticsResponse(
+        information_requests=IntegrationRequestStatistics(
+            total=summary.total,
+            pending=summary.pending,
+            approved=summary.approved,
+            rejected=summary.rejected,
+        ),
+        objections=IntegrationObjectionStatistics(
+            total=summary.objections_total,
+            pending=summary.objections_pending,
+            responded=summary.objections_responded,
+        ),
+    )
+
+
+@router.post(
     "/information-requests/reconcile",
-    response_model=PublicStatusRead,
+    response_model=IntegrationStatusRead,
     dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
 )
 def reconcile_request(
     payload: IntegrationReconcileRequest,
     session: Annotated[Session, Depends(get_db)],
-) -> PublicStatusRead:
+) -> IntegrationStatusRead:
     ledger = session.exec(
         select(IntegrationIdempotency).where(
             IntegrationIdempotency.operation == "create",
@@ -200,7 +473,12 @@ def reconcile_request(
     if not permohonan:
         raise HTTPException(status_code=404, detail="Permohonan not found")
 
-    return InformationRequestService.lookup(
-        session,
-        StatusIdentifier(ticket_number=permohonan.ticket_number, nik=permohonan.nik),
-    )[0]
+    return _project_information_status(
+        InformationRequestService.lookup(
+            session,
+            StatusIdentifier(
+                ticket_number=permohonan.ticket_number,
+                nik=permohonan.nik,
+            ),
+        )[0]
+    )

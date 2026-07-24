@@ -1,0 +1,202 @@
+import base64
+import hashlib
+import hmac
+import json
+import time
+import uuid
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from collections.abc import Callable
+from typing import Any, Protocol
+
+import asyncpg
+
+
+class SecurityError(RuntimeError):
+    def __init__(self, code: str, status_code: int = 401) -> None:
+        super().__init__(code)
+        self.code = code
+        self.status_code = status_code
+
+
+class NonceLedger(Protocol):
+    async def claim_nonce(self, fingerprint: str, expires_at: int) -> bool: ...
+
+
+@dataclass(frozen=True)
+class VerifiedRequest:
+    workspace_key: str
+    correlation_id: str
+    nonce: str
+    request_hash: str
+    idempotency_key: str | None
+
+
+class PostgresSecurityLedger:
+    def __init__(self, pool: asyncpg.Pool) -> None:
+        self.pool = pool
+
+    async def claim_nonce(self, fingerprint: str, expires_at: int) -> bool:
+        async with self.pool.acquire() as connection:
+            async with connection.transaction():
+                await connection.execute(
+                    "delete from gemastik_request_nonces where expires_at < now()"
+                )
+                result = await connection.execute(
+                    """
+                    insert into gemastik_request_nonces (fingerprint, expires_at)
+                    values ($1, to_timestamp($2))
+                    on conflict do nothing
+                    """,
+                    fingerprint,
+                    expires_at,
+                )
+                return result == "INSERT 0 1"
+
+    async def begin_mutation(
+        self, idempotency_key: str, request_hash: str
+    ) -> tuple[str, int | None, dict[str, Any] | None]:
+        async with self.pool.acquire() as connection:
+            async with connection.transaction():
+                row = await connection.fetchrow(
+                    """
+                    select request_hash, state, status_code, response, lease_expires_at
+                    from gemastik_mutation_results
+                    where idempotency_key = $1
+                    for update
+                    """,
+                    uuid.UUID(idempotency_key),
+                )
+                if row:
+                    if not hmac.compare_digest(row["request_hash"], request_hash):
+                        raise SecurityError("IDEMPOTENCY_CONFLICT", 409)
+                    if row["state"] == "running" and row["lease_expires_at"] < datetime.now(UTC):
+                        await connection.execute(
+                            """
+                            update gemastik_mutation_results
+                            set lease_expires_at = now() + interval '2 minutes',
+                                updated_at = now()
+                            where idempotency_key = $1
+                            """,
+                            uuid.UUID(idempotency_key),
+                        )
+                        return "new", None, None
+                    response = row["response"]
+                    if isinstance(response, str):
+                        response = json.loads(response)
+                    return row["state"], row["status_code"], response
+                await connection.execute(
+                    """
+                    insert into gemastik_mutation_results
+                      (idempotency_key, request_hash, state)
+                    values ($1, $2, 'running')
+                    """,
+                    uuid.UUID(idempotency_key),
+                    request_hash,
+                )
+                return "new", None, None
+
+    async def finish_mutation(
+        self,
+        idempotency_key: str,
+        request_hash: str,
+        status_code: int,
+        response: dict[str, Any],
+    ) -> None:
+        async with self.pool.acquire() as connection:
+            result = await connection.execute(
+                """
+                update gemastik_mutation_results
+                set state = 'completed', status_code = $3, response = $4, updated_at = now()
+                where idempotency_key = $1 and request_hash = $2
+                """,
+                uuid.UUID(idempotency_key),
+                request_hash,
+                status_code,
+                json.dumps(response, separators=(",", ":")),
+            )
+        if result != "UPDATE 1":
+            raise SecurityError("IDEMPOTENCY_CONFLICT", 409)
+
+
+class SecurityVerifier:
+    def __init__(
+        self,
+        ledger: NonceLedger,
+        *,
+        service_token: str,
+        signing_secret: str,
+        clock: Callable[[], float] = time.time,
+    ) -> None:
+        self.ledger = ledger
+        self.service_token = service_token
+        self.signing_secret = base64.b64decode(signing_secret, validate=True)
+        self.clock = clock
+
+    async def verify(
+        self,
+        *,
+        method: str,
+        path: str,
+        workspace: str,
+        body: bytes,
+        headers: dict[str, str],
+        mutation: bool = False,
+    ) -> VerifiedRequest:
+        authorization = headers.get("authorization", "")
+        if not hmac.compare_digest(authorization, f"Bearer {self.service_token}"):
+            raise SecurityError("UNAUTHORIZED")
+
+        timestamp = headers.get("x-gemastik-timestamp", "")
+        nonce = headers.get("x-gemastik-nonce", "")
+        correlation = headers.get("x-gemastik-correlation-id", "")
+        signed_workspace = headers.get("x-gemastik-workspace-key", "")
+        signature = headers.get("x-gemastik-signature", "")
+        idempotency = headers.get("idempotency-key", "")
+        try:
+            parsed_time = int(timestamp)
+            uuid.UUID(nonce)
+            uuid.UUID(correlation)
+            if mutation:
+                uuid.UUID(idempotency)
+        except (ValueError, TypeError) as error:
+            raise SecurityError("INVALID_REQUEST", 400) from error
+        if abs(int(self.clock()) - parsed_time) > 60:
+            raise SecurityError("SIGNATURE_EXPIRED")
+
+        if len(signed_workspace) != 64 or any(
+            character not in "0123456789abcdef" for character in signed_workspace
+        ):
+            raise SecurityError("INVALID_REQUEST", 400)
+        if workspace and not hmac.compare_digest(signed_workspace, workspace):
+            raise SecurityError("WORKSPACE_MISMATCH")
+
+        body_hash = hashlib.sha256(body).hexdigest()
+        canonical = "\n".join([
+            method.upper(), path, body_hash, timestamp, nonce, correlation,
+            signed_workspace, idempotency, "1",
+        ])
+        expected_signature = "v1=" + hmac.new(
+            self.signing_secret, canonical.encode(), hashlib.sha256
+        ).hexdigest()
+        if not hmac.compare_digest(signature, expected_signature):
+            raise SecurityError("SIGNATURE_INVALID")
+
+        nonce_fingerprint = hashlib.sha256(
+            f"{authorization}:{nonce}".encode()
+        ).hexdigest()
+        if not await self.ledger.claim_nonce(
+            nonce_fingerprint, int(self.clock()) + 300
+        ):
+            raise SecurityError("NONCE_REPLAY")
+
+        stable_request = "\n".join([
+            method.upper(), path, body_hash, signed_workspace, idempotency, "1",
+        ])
+        return VerifiedRequest(
+            workspace_key=signed_workspace,
+            correlation_id=correlation,
+            nonce=nonce,
+            request_hash=hashlib.sha256(stable_request.encode()).hexdigest(),
+            idempotency_key=idempotency or None,
+        )

@@ -5,12 +5,12 @@ import { z } from "zod";
 import { agentDraftSchema } from "@/lib/agents/schema";
 import { getAgentEditorData } from "@/lib/agents/service";
 import type { AgentDraft } from "@/lib/agents/types";
-import { createLlamaIndexModels } from "@/lib/llamaindex/model";
-import { retrievePublishedKnowledge } from "@/lib/llamaindex/retrieval";
 import { callMappedTool, testTool } from "@/lib/mcp/service";
 import { fromPostgresBytea, toPostgresBytea } from "@/lib/mcp/crypto";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { serverEnv } from "@/lib/env";
+import { answerInformation } from "@/lib/lightrag/information";
 import type { Json } from "@/lib/supabase/database.types";
 import type { SandboxPorts } from "./orchestrator";
 import type {
@@ -56,7 +56,7 @@ async function assertSandboxAdmin(actorId: string, institutionId: string) {
 
 function parseVersionSnapshot(snapshot: unknown, institutionId: string, agentId: string) {
   const candidate = record(snapshot);
-  if (candidate.schemaVersion !== 1 || candidate.model !== "qwen3:14b" || candidate.embeddingModel !== "nomic-embed-text") {
+  if (candidate.schemaVersion !== 1 || candidate.model !== "qwen3:14b") {
     throw new Error("AGENT_VERSION_SNAPSHOT_INVALID");
   }
   const parsed = agentDraftSchema.parse({ ...candidate, institutionId, lockVersion: 1 });
@@ -124,15 +124,12 @@ async function toolConfigurations(institutionId: string, draft: AgentDraft): Pro
   let ingestionBatchIds: string[] = [];
   let revisionIds: string[] = [];
   if (versionId) {
-    const { data: batches } = await supabase
-      .from("knowledge_ingestion_batches")
+    const { data: mappings } = await supabase
+      .from("lightrag_document_mappings")
       .select("id, revision_id")
-      .eq("institution_id", input.institutionId)
-      .eq("agent_version_id", versionId)
-      .eq("status", "active");
-    if (batches) {
-      ingestionBatchIds = batches.map((b) => b.id);
-      revisionIds = [...new Set(batches.map((b) => b.revision_id))];
+      .eq("institution_id", input.institutionId);
+    if (mappings) {
+      revisionIds = [...new Set(mappings.map((m) => m.revision_id))];
     }
   }
 
@@ -286,31 +283,36 @@ export const productionSandboxPorts: SandboxPorts = {
   newRunId: randomUUID,
   loadTarget,
   async generate(request) {
-    const response = await createLlamaIndexModels().llm.complete({
-      prompt: `${request.system}\n\n${request.prompt}`,
+    const result = await answerInformation({
+      query: `${request.system ?? ""}\n\n${request.prompt}`,
+      institutionId: "sandbox",
+      agentId: "sandbox",
+      signal: request.signal ?? new AbortController().signal,
+      onCitation: () => {},
+      onToken: () => {},
     });
-    return response.text;
+    return result.text;
   },
   retrieve: async (input) => {
-    const result = await retrievePublishedKnowledge({
+    const result = await answerInformation({
       query: input.query,
       institutionId: input.institutionId,
       agentId: input.agentId,
-      agentVersionId: input.agentVersionId ?? "",
-      skillId: input.skillId,
-      sourceIds: input.sourceIds ?? [],
-      revisionIds: input.revisionIds ?? [],
-      ingestionBatchIds: input.ingestionBatchIds ?? [],
+      signal: new AbortController().signal,
+      onCitation: () => {},
+      onToken: () => {},
     });
-    const chunks = result.nodes.map((node) => ({
-      chunkId: node.id,
-      sourceId: node.sourceId,
-      sourceTitle: node.sourceTitle,
-      content: node.content,
-      location: {},
-      similarity: node.score,
-    }));
-    return { chunks, citations: result.citations };
+    return {
+      chunks: result.citations.map((c) => ({
+        chunkId: c.sourceId,
+        sourceId: c.sourceId,
+        sourceTitle: c.title,
+        content: "",
+        location: c.location,
+        similarity: 1,
+      })),
+      citations: result.citations,
+    };
   },
   async callTool(input) {
     if (input.target === "draft") {

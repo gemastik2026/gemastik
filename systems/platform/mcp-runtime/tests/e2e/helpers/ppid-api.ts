@@ -33,7 +33,7 @@ function defaultHandler(
       const body = req.body as Record<string, unknown> | undefined;
 
       switch (path) {
-        case "/api/integration/v1/information-requests/validate": {
+        case "/integration/v1/information-requests/validate": {
           const draft = body ?? {};
           const missing: string[] = [];
           if (!draft.nama_lengkap) missing.push("nama_lengkap");
@@ -44,7 +44,7 @@ function defaultHandler(
           return { status: 200, body: { valid: true, missing_fields: [] } };
         }
 
-        case "/api/integration/v1/information-requests": {
+        case "/integration/v1/information-requests": {
           const idempotencyKey = req.headers["idempotency-key"] as string | undefined;
           if (idempotencyKey === "dup-key") {
             return { status: 200, body: { status: "duplicate", ticket_number: "PPID-DUP-001" } };
@@ -61,7 +61,24 @@ function defaultHandler(
           };
         }
 
-        case "/api/integration/v1/information-requests/lookup": {
+        case "/integration/v1/objections": {
+          const idempotencyKey = req.headers["idempotency-key"] as string | undefined;
+          if (idempotencyKey === "objection-dup-key") {
+            return { status: 200, body: { status: "duplicate", ticket_number: "001/KBR/VII/2026" } };
+          }
+          if (idempotencyKey === "objection-conflict-key") {
+            return { status: 409, body: { error: "conflict" } };
+          }
+          return {
+            status: 201,
+            body: {
+              status: "submitted",
+              ticket_number: "002/KBR/VII/2026",
+            },
+          };
+        }
+
+        case "/integration/v1/information-requests/lookup": {
           const lookup = body ?? {};
           if (lookup.ticket_number === "UNKNOWN-TICKET" || lookup.nik === "0000000000000000") {
             return { status: 404, body: { error: "not found" } };
@@ -69,9 +86,13 @@ function defaultHandler(
           return {
             status: 200,
             body: [{
+              record_type: "information_request",
               ticket_number: (lookup.ticket_number as string) ?? "PPID-001",
+              parent_ticket_number: null,
               rincian_informasi: "Data yang diminta",
-              status: "submitted",
+              objection_type: null,
+              objection_reason: null,
+              status: "pending",
               created_at: "2024-01-01T00:00:00Z",
               processed_at: null,
               admin_response: null,
@@ -80,22 +101,53 @@ function defaultHandler(
           };
         }
 
-        case "/api/integration/v1/information-requests/reconcile": {
+        case "/integration/v1/public-information/search":
+          return {
+            status: 200,
+            body: {
+              items: [{
+                ticket_number: "PPID-ARCHIVE-001",
+                rincian_informasi: "Data anggaran yang telah selesai diproses",
+                status: "approved",
+                created_at: "2024-01-01T00:00:00Z",
+                processed_at: "2024-01-02T00:00:00Z",
+              }],
+              total: 1,
+              page: 1,
+              page_size: 10,
+              years: [2024],
+            },
+          };
+
+        case "/integration/v1/statistics":
+          return {
+            status: 200,
+            body: {
+              information_requests: { total: 4, pending: 1, approved: 2, rejected: 1 },
+              objections: { total: 2, pending: 1, responded: 1 },
+            },
+          };
+
+        case "/integration/v1/information-requests/reconcile": {
           const input = body ?? {};
           if (input.idempotency_key === "missing-key") {
             return { status: 404, body: { error: "not found" } };
           }
           return {
             status: 200,
-            body: [{
+            body: {
+              record_type: "information_request",
               ticket_number: "PPID-RECONCILE-001",
+              parent_ticket_number: null,
               rincian_informasi: "Reconciled data",
-              status: "submitted",
+              objection_type: null,
+              objection_reason: null,
+              status: "pending",
               created_at: "2024-01-01T00:00:00Z",
               processed_at: null,
               admin_response: null,
               rejection_reason: null,
-            }],
+            },
           };
         }
 

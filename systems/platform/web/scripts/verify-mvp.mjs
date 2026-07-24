@@ -113,6 +113,7 @@ const preEvidenceGates = [
   { id: "db_lint", label: "npx supabase db lint --linked --schema public,private --level error --fail-on error", cmd: "npx", args: ["supabase", "db", "lint", "--linked", "--schema", "public,private", "--level", "error", "--fail-on", "error"] },
   { id: "advisors", label: "npx supabase db advisors --linked --type all --level warn --fail-on warn", cmd: "npx", args: ["supabase", "db", "advisors", "--linked", "--type", "all", "--level", "warn", "--fail-on", "warn"] },
   { id: "migration_list", label: "npx supabase migration list --linked", cmd: "npx", args: ["supabase", "migration", "list", "--linked"] },
+  { id: "lightrag_cutover", label: "node scripts/verify-lightrag-cutover.mjs", cmd: "node", args: ["scripts/verify-lightrag-cutover.mjs"] },
 ];
 
 const gates = [];

@@ -30,10 +30,12 @@ function safeModels(models: string[]) {
 }
 function projectAiHealth(health: AiHealth): AiHealth {
   switch (health.status) {
-    case "healthy": return { status: "healthy", models: safeModels(health.models) };
+    case "healthy": return { status: "healthy", models: safeModels(health.models), dependencies: health.dependencies };
     case "model_missing": return { status: "model_missing", missingModels: safeModels(health.missingModels), models: safeModels(health.models) };
     case "tunnel_unavailable": return { status: "tunnel_unavailable", message: "Tunnel AI tidak tersedia." };
     case "ollama_unavailable": return { status: "ollama_unavailable", message: "Layanan AI tidak tersedia." };
+    case "lightrag_unavailable": return { status: "lightrag_unavailable", message: "LightRAG AI tidak merespons." };
+    case "lightrag_not_ready": return { status: "lightrag_not_ready", message: "LightRAG AI belum siap." };
   }
 }
 

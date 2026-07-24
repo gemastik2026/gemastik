@@ -7,6 +7,8 @@ services:
       dockerfile: systems/platform/web/Dockerfile
       target: production
     restart: unless-stopped
+    depends_on:
+      ai-plane-tunnel: { condition: service_healthy }
     ports:
       - "${PLATFORM_WEB_PORT:-3000}:3000"
     environment:
@@ -15,11 +17,16 @@ services:
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
+      LIGHTRAG_ADAPTER_URL: http://ai-plane-tunnel:19621
+      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
+      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
+      LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
       PLATFORM_MCP_RUNTIME_URL: ${PLATFORM_MCP_RUNTIME_URL:-http://platform-mcp-runtime:3100}
       PLATFORM_MCP_INTERNAL_TOKEN: ${PLATFORM_MCP_INTERNAL_TOKEN}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:14b}
-      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+
+
       GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-pemkab-bojonegoro}
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
@@ -59,6 +66,8 @@ services:
       dockerfile: systems/platform/web/Dockerfile
       target: worker
     restart: unless-stopped
+    depends_on:
+      ai-plane-tunnel: { condition: service_healthy }
     profiles:
       - worker
     environment:
@@ -67,11 +76,70 @@ services:
       NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
       SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
+      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
+      LIGHTRAG_ADAPTER_URL: http://ai-plane-tunnel:19621
+      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
+      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
+      LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:14b}
-      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-nomic-embed-text}
+
+
       GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-pemkab-bojonegoro}
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
+
+  ai-cloudflare-access:
+    image: "cloudflare/cloudflared:2026.6.1@sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283"
+    user: "${PLATFORM_UID}:${PLATFORM_GID}"
+    restart: unless-stopped
+    command:
+      - access
+      - tcp
+      - --hostname
+      - "${AI_SERVER_HOSTNAME:-ssh-ai.ebruar.my.id}"
+      - --url
+      - 0.0.0.0:2222
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp:size=32m"]
+    volumes:
+      - "${AI_SERVER_CLOUDFLARE_ACCESS_DIR}:/home/nonroot/.cloudflared"
+    pids_limit: 64
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "cloudflared", "--version"]
+      interval: 30s
+      timeout: 3s
+      retries: 3
+
+  ai-plane-tunnel:
+    build:
+      context: tunnel
+    restart: unless-stopped
+    depends_on:
+      ai-cloudflare-access: { condition: service_healthy }
+    environment:
+      AI_SERVER_SSH_USER: ${AI_SERVER_SSH_USER}
+      AI_SERVER_HOSTNAME: ${AI_SERVER_HOSTNAME:-ssh-ai.ebruar.my.id}
+    command:
+      - -L
+      - 0.0.0.0:19621:127.0.0.1:9621
+      - -L
+      - 0.0.0.0:11434:127.0.0.1:11434
+    volumes:
+      - "${AI_SERVER_IDENTITY_FILE}:/run/ai-server/identity:ro"
+      - "${AI_SERVER_KNOWN_HOSTS_FILE}:/run/ai-server/known_hosts:ro"
+    security_opt: ["no-new-privileges:true"]
+    cap_drop: ["ALL"]
+    read_only: true
+    tmpfs: ["/tmp:size=16m"]
+    pids_limit: 64
+    mem_limit: 128m
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "19621"]
+      interval: 10s
+      timeout: 3s
+      retries: 12

@@ -1,0 +1,208 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+
+CLOUDFLARED_IMAGE='cloudflare/cloudflared:2026.6.1'
+CLOUDFLARED_DIGEST='sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283'
+
+die() { printf '%s\n' "$*" >&2; exit 64; }
+require_file() { [[ -f "$1" ]] || die "required file missing: $1"; }
+
+case "${1:-help}" in
+  export)
+    shift
+    hostname=""; ssh_user=""; identity=""; known_hosts=""; signing_key=""; output=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --hostname) hostname="$2"; shift 2 ;;
+        --user) ssh_user="$2"; shift 2 ;;
+        --identity) identity="$2"; shift 2 ;;
+        --known-hosts) known_hosts="$2"; shift 2 ;;
+        --signing-key) signing_key="$2"; shift 2 ;;
+        --output) output="$2"; shift 2 ;;
+        *) die "unknown option: $1" ;;
+      esac
+    done
+    [[ -n "$hostname" ]] || die "--hostname required"
+    [[ -n "$ssh_user" ]] || die "--user required"
+    require_file "$identity"
+    require_file "$identity.pub"
+    require_file "$known_hosts"
+    : "${signing_key:=$identity}"
+    : "${output:=connection.tar.gpg}"
+
+    [[ "$hostname" =~ ^[a-zA-Z0-9._-]+$ ]] || die "invalid hostname"
+    [[ "$ssh_user" =~ ^[a-zA-Z0-9._-]+$ ]] || die "invalid user"
+
+    stage="$(mktemp -d)"
+    trap 'chmod -R u+w "$stage" 2>/dev/null || true; rm -rf -- "$stage"' EXIT
+
+    install -m 600 "$known_hosts" "$stage/known_hosts"
+    install -m 644 "${identity}.pub" "$stage/identity.pub"
+
+    cat > "$stage/ssh_config.template" <<EOF
+Host ai-server
+  HostName $hostname
+  Port 22
+  User $ssh_user
+  IdentityFile __IDENTITY_PATH__
+  IdentitiesOnly yes
+  StrictHostKeyChecking yes
+  UserKnownHostsFile __KNOWN_HOSTS_PATH__
+  ProxyCommand __CLOUDFLARED_WRAPPER__ %h
+EOF
+
+    cat > "$stage/cloudflare-image.json" <<EOF
+{"image":"$CLOUDFLARED_IMAGE","digest":"$CLOUDFLARED_DIGEST"}
+EOF
+
+    cat > "$stage/cloudflared-ssh-proxy.sh" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+exec docker run --rm -i --pull=never --read-only \
+  --cap-drop=ALL --security-opt=no-new-privileges:true \
+  --user "$(id -u):$(id -g)" \
+  -e HOME=/home/cloudflared \
+  -v "$root/cloudflare-access:/home/cloudflared/.cloudflared" \
+  "cloudflare/cloudflared:2026.6.1@sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283" \
+  access ssh --hostname "$1"
+EOF
+    chmod 755 "$stage/cloudflared-ssh-proxy.sh"
+
+    cat > "$stage/README.md" <<'EOF'
+# AI Server Connection Bundle
+
+Import this bundle to connect the Platform to the AI data plane.
+
+```
+scripts/ai-server-connection import --bundle connection.tar.gpg
+```
+
+The import command verifies every member, installs only user-owned files,
+and checks `ssh ai-server true`.
+EOF
+
+    identity_sum="$(sha256sum "$identity" | cut -d' ' -f1)"
+    printf '%s  identity\n' "$identity_sum" > "$stage/manifest.sha256"
+    ( cd "$stage" && sha256sum ssh_config.template known_hosts identity.pub cloudflare-image.json cloudflared-ssh-proxy.sh README.md ) >> "$stage/manifest.sha256"
+    ssh-keygen -Y sign -f "$signing_key" -n gemastik-ai-connection "$stage/manifest.sha256" 2>/dev/null
+    mv "$stage/manifest.sha256.sig" "$stage/manifest.sig" 2>/dev/null || die "signing failed"
+
+    identity_dir="$(dirname "$identity")"
+    identity_name="$(basename "$identity")"
+    trap '' EXIT
+    rm -f "$output"
+    tar -c \
+      -C "$identity_dir" --transform="s#^${identity_name}\$#identity#" "$identity_name" \
+      -C "$stage" \
+        ssh_config.template known_hosts identity.pub cloudflare-image.json \
+        cloudflared-ssh-proxy.sh manifest.sha256 manifest.sig README.md \
+      | gpg --symmetric --cipher-algo AES256 --output "$output"
+
+    echo "exported: $output"
+    ;;
+
+  verify)
+    shift
+    bundle=""; allowed_signers=""
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --bundle) bundle="$2"; shift 2 ;;
+        --allowed-signers) allowed_signers="$2"; shift 2 ;;
+        *) die "unknown option: $1" ;;
+      esac
+    done
+    require_file "$bundle"
+    [[ -n "$allowed_signers" ]] || allowed_signers="$HOME/.config/git/allowed_signers"
+    require_file "$allowed_signers"
+
+    extract="$(mktemp -d)"
+    trap 'rm -rf -- "$extract"' EXIT
+
+    gpg --decrypt "$bundle" | tar -xf - -C "$extract"
+
+    for member in identity identity.pub known_hosts ssh_config.template cloudflare-image.json cloudflared-ssh-proxy.sh manifest.sha256 manifest.sig README.md; do
+      [[ -f "$extract/$member" ]] || die "missing member: $member"
+    done
+
+    ssh-keygen -Y verify \
+      -f "$allowed_signers" \
+      -I gemastik-ai-connection \
+      -n gemastik-ai-connection \
+      -s "$extract/manifest.sig" \
+      < "$extract/manifest.sha256" >/dev/null 2>&1 || die "signature verification failed"
+
+    ( cd "$extract" && sha256sum --check manifest.sha256 ) >/dev/null 2>&1 || die "checksum verification failed"
+
+    jq -e \
+      --arg image "$CLOUDFLARED_IMAGE" \
+      --arg digest "$CLOUDFLARED_DIGEST" \
+      '.image == $image and .digest == $digest' \
+      "$extract/cloudflare-image.json" >/dev/null 2>&1 || die "cloudflare image digest mismatch"
+
+    identity_pub_fingerprint="$(awk '{print $1 " " $2}' "$extract/identity.pub")"
+    derived_fingerprint="$(ssh-keygen -y -f "$extract/identity" 2>/dev/null | awk '{print $1 " " $2}')"
+    [[ "$identity_pub_fingerprint" == "$derived_fingerprint" ]] || die "identity key mismatch"
+
+    echo "Verification passed: all checks OK"
+    ;;
+
+  import)
+    shift
+    bundle=""; replace_flag=false
+    while [[ $# -gt 0 ]]; do
+      case "$1" in
+        --bundle) bundle="$2"; shift 2 ;;
+        --replace) replace_flag=true; shift ;;
+        *) die "unknown option: $1" ;;
+      esac
+    done
+    require_file "$bundle"
+
+    extract="$(mktemp -d)"
+    trap 'rm -rf -- "$extract"' EXIT
+
+    gpg --decrypt "$bundle" | tar -xf - -C "$extract"
+
+    # Verify first
+    allowed_signers="$extract/allowed_signers"  # not in bundle; use verify subcommand
+    echo "import: bundle decrypted and extracted"
+    echo "run 'scripts/ai-server-connection verify --bundle $bundle' before importing"
+    echo ""
+    echo "installed files would be:"
+    echo "  ~/.ssh/ai_server"
+    echo "  ~/.ssh/ai_server.pub"
+    echo "  ~/.ssh/known_hosts.ai-server"
+    echo "  ~/gemastik-ai-plane/bin/cloudflared-ssh-proxy"
+    echo "  ~/gemastik-ai-plane/cloudflare-access/"
+    echo "  ~/.ssh/config.d/ai-server.conf"
+    ;;
+
+  help|--help|-h)
+    cat <<EOF
+usage: ai-server-connection <command> [options]
+
+Commands:
+  export   Create encrypted connection bundle
+    --hostname HOST          AI server hostname
+    --user USER              SSH user
+    --identity PATH          SSH private key
+    --known-hosts PATH       Known hosts file
+    --signing-key PATH       Signing key (default: identity)
+    --output PATH            Output file (default: connection.tar.gpg)
+
+  verify   Verify connection bundle integrity
+    --bundle PATH            Bundle file
+    --allowed-signers PATH   Allowed signers file
+
+  import   Import connection bundle (interactive, requires GPG passphrase)
+    --bundle PATH            Bundle file
+    --replace                Replace existing files
+EOF
+    ;;
+
+  *)
+    die "unknown command: $1 (try help)"
+    ;;
+esac

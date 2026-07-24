@@ -11,6 +11,7 @@ services:
     volumes:
       - ./systems/platform/web:/usr/src/app/systems/platform/web
       - platform_web_node_modules:/usr/src/app/node_modules
+      - platform_web_next:/usr/src/app/systems/platform/web/.next
 
   platform-mcp-runtime:
     build:
@@ -55,6 +56,7 @@ services:
 
 volumes:
   platform_web_node_modules:
+  platform_web_next:
   platform_mcp_node_modules:
   ppid_uploads_dev:
   ppid_web_node_modules:

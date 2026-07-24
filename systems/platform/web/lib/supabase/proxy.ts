@@ -3,6 +3,13 @@ import { NextResponse, type NextRequest } from "next/server";
 import { publicEnv } from "@/lib/env";
 import type { Database } from "./database.types";
 
+function isProtectedPath(pathname: string) {
+  return pathname === "/platform"
+    || pathname.startsWith("/platform/")
+    || pathname === "/workspace"
+    || pathname.startsWith("/workspace/");
+}
+
 export async function updateSession(request: NextRequest) {
   const env = publicEnv();
   let response = NextResponse.next({ request });
@@ -25,6 +32,11 @@ export async function updateSession(request: NextRequest) {
       },
     },
   );
-  await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
+  if (isProtectedPath(request.nextUrl.pathname) && (error || !data?.claims?.sub)) {
+    const redirect = NextResponse.redirect(new URL("/login", request.url));
+    response.cookies.getAll().forEach((cookie) => redirect.cookies.set(cookie));
+    return redirect;
+  }
   return response;
 }

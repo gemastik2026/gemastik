@@ -1,4 +1,4 @@
-import { tool } from "llamaindex";
+import { tool } from "@llamaindex/core/tools";
 import { z } from "zod";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

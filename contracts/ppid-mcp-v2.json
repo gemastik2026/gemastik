@@ -17,10 +17,28 @@
       "outputSchema": { "$ref": "#/$defs/createEnvelope" }
     },
     {
+      "name": "ppid.create_objection",
+      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/createObjectionInput" },
+      "outputSchema": { "$ref": "#/$defs/createEnvelope" }
+    },
+    {
       "name": "ppid.lookup_status",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
       "inputSchema": { "$ref": "#/$defs/lookup" },
       "outputSchema": { "$ref": "#/$defs/statusEnvelope" }
+    },
+    {
+      "name": "ppid.search_public_information",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/publicInformationSearch" },
+      "outputSchema": { "$ref": "#/$defs/publicInformationSearchEnvelope" }
+    },
+    {
+      "name": "ppid.get_service_statistics",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/emptyInput" },
+      "outputSchema": { "$ref": "#/$defs/serviceStatisticsEnvelope" }
     },
     {
       "name": "ppid.reconcile_information_request",
@@ -81,10 +99,14 @@
     "safeStatus": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["ticket_number", "rincian_informasi", "status", "created_at", "processed_at", "admin_response", "rejection_reason"],
+      "required": ["record_type", "ticket_number", "parent_ticket_number", "rincian_informasi", "objection_type", "objection_reason", "status", "created_at", "processed_at", "admin_response", "rejection_reason"],
       "properties": {
+        "record_type": { "enum": ["information_request", "objection"] },
         "ticket_number": { "type": "string" },
+        "parent_ticket_number": { "type": ["string", "null"] },
         "rincian_informasi": { "type": "string" },
+        "objection_type": { "type": ["string", "null"] },
+        "objection_reason": { "type": ["string", "null"] },
         "status": { "type": "string" },
         "created_at": { "type": "string", "format": "date-time" },
         "processed_at": { "type": ["string", "null"], "format": "date-time" },
@@ -113,6 +135,109 @@
         "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
         "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] },
         "idempotency_key": { "type": "string", "format": "uuid" }
+      }
+    },
+    "createObjectionInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["nomor_permohonan", "nama_lengkap", "email", "alamat", "no_telpon", "jenis_keberatan", "alasan_keberatan", "kasus_posisi", "idempotency_key"],
+      "properties": {
+        "nomor_permohonan": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nama_lengkap": { "type": "string", "minLength": 2, "maxLength": 255 },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "alamat": { "type": "string", "minLength": 5, "maxLength": 5000 },
+        "no_telpon": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "jenis_keberatan": {
+          "enum": [
+            "Penolakan atas permintaan informasi berdasarkan alasan pengecualian",
+            "Tidak disediakannya informasi berkala",
+            "Tidak ditanggapinya permintaan informasi",
+            "Permintaan informasi ditanggapi tidak sebagaimana yang diminta",
+            "Tidak dipenuhinya permintaan informasi",
+            "Pengenaan biaya yang tidak wajar",
+            "Penyampaian informasi yang melebihi waktu yang diatur"
+          ]
+        },
+        "alasan_keberatan": { "type": "string", "minLength": 10, "maxLength": 20000 },
+        "kasus_posisi": { "type": "string", "minLength": 10, "maxLength": 20000 },
+        "idempotency_key": { "type": "string", "format": "uuid" }
+      }
+    },
+    "emptyInput": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {}
+    },
+    "publicInformationSearch": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "search": { "type": "string", "maxLength": 500 },
+        "decision": { "enum": ["all", "approved", "rejected"], "default": "all" },
+        "page": { "type": "integer", "minimum": 1, "default": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+        "year": { "type": "string", "pattern": "^[0-9]{4}$" }
+      }
+    },
+    "publicInformationItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ticket_number", "rincian_informasi", "status", "created_at", "processed_at"],
+      "properties": {
+        "ticket_number": { "type": "string" },
+        "rincian_informasi": { "type": "string" },
+        "status": { "enum": ["approved", "rejected"] },
+        "created_at": { "type": "string", "format": "date-time" },
+        "processed_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "publicInformationSearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "total", "page", "page_size", "years"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/publicInformationItem" }
+        },
+        "total": { "type": "integer", "minimum": 0 },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 50 },
+        "years": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 2000, "maximum": 2100 }
+        }
+      }
+    },
+    "requestStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "pending", "approved", "rejected"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 },
+        "approved": { "type": "integer", "minimum": 0 },
+        "rejected": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "objectionStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["total", "pending", "responded"],
+      "properties": {
+        "total": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 },
+        "responded": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "serviceStatistics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["information_requests", "objections"],
+      "properties": {
+        "information_requests": { "$ref": "#/$defs/requestStatistics" },
+        "objections": { "$ref": "#/$defs/objectionStatistics" }
       }
     },
     "createResult": {
@@ -199,6 +324,50 @@
           "properties": {
             "success": { "const": true },
             "data": { "$ref": "#/$defs/statusList" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "publicInformationSearchEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/publicInformationSearchResult" }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "error"],
+          "properties": {
+            "success": { "const": false },
+            "error": { "$ref": "#/$defs/error" }
+          }
+        }
+      ]
+    },
+    "serviceStatisticsEnvelope": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["success", "data"],
+          "properties": {
+            "success": { "const": true },
+            "data": { "$ref": "#/$defs/serviceStatistics" }
           }
         },
         {

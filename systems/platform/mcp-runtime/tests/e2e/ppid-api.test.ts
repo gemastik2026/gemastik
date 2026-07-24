@@ -15,6 +15,17 @@ const validDraft = {
   cara_mendapatkan_salinan: "email" as const,
 };
 
+const validObjection = {
+  nomor_permohonan: "001/PPID/VII/2026",
+  nama_lengkap: "Budi Santoso",
+  email: "budi@example.com",
+  alamat: "Jl. Merdeka No. 1",
+  no_telpon: "081234567890",
+  jenis_keberatan: "Tidak ditanggapinya permintaan informasi" as const,
+  alasan_keberatan: "Permintaan belum memperoleh tanggapan yang diperlukan.",
+  kasus_posisi: "Permohonan telah diajukan dan belum menerima tindak lanjut.",
+};
+
 const TOKEN = "test-integration-token-with-at-least-32-chars";
 const BASE_URL = "http://ppid-api:8000";
 
@@ -124,6 +135,49 @@ describe("PpidClient e2e vs mock PPID API", () => {
       await expect(
         client.lookup({ ticket_number: "UNKNOWN-TICKET" }, new AbortController().signal),
       ).rejects.toMatchObject({ code: "NOT_FOUND", retryable: false });
+    });
+  });
+
+  describe("objections", () => {
+    it("creates an objection through the PPID integration API", async () => {
+      const result = await client.createObjection(
+        { ...validObjection, idempotency_key: crypto.randomUUID() },
+        new AbortController().signal,
+      );
+      expect(result).toEqual({
+        status: "submitted",
+        ticket_number: "002/KBR/VII/2026",
+      });
+    });
+
+    it("returns the same objection ticket for an idempotent replay", async () => {
+      const result = await client.createObjection(
+        { ...validObjection, idempotency_key: "objection-dup-key" },
+        new AbortController().signal,
+      );
+      expect(result).toEqual({
+        status: "duplicate",
+        ticket_number: "001/KBR/VII/2026",
+      });
+    });
+  });
+
+  describe("public information and statistics", () => {
+    it("searches the completed public information archive", async () => {
+      const result = await client.searchPublicInformation(
+        { search: "anggaran", decision: "approved" },
+        new AbortController().signal,
+      );
+      expect(result.total).toBe(1);
+      expect(result.items[0].status).toBe("approved");
+    });
+
+    it("returns aggregate PPID service statistics", async () => {
+      const result = await client.getServiceStatistics(
+        new AbortController().signal,
+      );
+      expect(result.information_requests.total).toBe(4);
+      expect(result.objections.total).toBe(2);
     });
   });
 

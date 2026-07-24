@@ -94,7 +94,7 @@ export function AppSidebar() {
                         </SidebarMenuButton>
                       </CollapsibleTrigger>
                       <CollapsibleContent>
-                        <SidebarMenu className="ml-4 mt-1 space-y-1 border-l-2 border-slate-200 pl-3">
+                        <SidebarMenu className="ml-3 mt-1 space-y-1 border-l-2 border-slate-200 pl-3 w-auto">
                           {group.items.map((item) => (
                             <SidebarMenuItem key={item.url}>
                               <SidebarMenuButton
@@ -106,7 +106,7 @@ export function AppSidebar() {
                                     : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
                                 }`}
                               >
-                                <Link to={item.url}>{item.title}</Link>
+                                <Link to={item.url} className="truncate block">{item.title}</Link>
                               </SidebarMenuButton>
                             </SidebarMenuItem>
                           ))}
@@ -127,14 +127,14 @@ export function AppSidebar() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg" className="w-full rounded-xl hover:bg-slate-100 p-2">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-700 text-sm font-bold text-white shadow-xs">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-700 text-sm font-bold text-white shadow-xs shrink-0">
                     {user?.username.slice(0, 1).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1 text-left leading-tight">
                     <span className="block truncate text-sm font-bold text-slate-900">{user?.username}</span>
-                    <span className="block text-xs text-slate-500">Administrator PPID</span>
+                    <span className="block truncate text-xs text-slate-500">Administrator PPID</span>
                   </div>
-                  <MoreVertical className="h-4 w-4 text-slate-400" />
+                  <MoreVertical className="h-4 w-4 text-slate-400 shrink-0" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
               <DropdownMenuContent side="top" align="end" className="w-52 rounded-xl shadow-lg border border-slate-200 p-1">

@@ -28,14 +28,14 @@ def _get_integration_routes() -> list[APIRoute]:
     return out
 
 
-def test_contract_has_four_operations() -> None:
+def test_contract_has_seven_operations() -> None:
     contract = _load_contract()
     ops = contract["operations"]
-    assert len(ops) == 4, f"Expected 4 operations, got {len(ops)}"
+    assert len(ops) == 7, f"Expected 7 operations, got {len(ops)}"
 
 
 def test_contract_operation_paths_and_methods() -> None:
-    """Verify the four expected operation route signatures."""
+    """Verify the expected operation route signatures."""
     contract = _load_contract()
     ops = {op["operationId"]: op for op in contract["operations"]}
 
@@ -48,9 +48,22 @@ def test_contract_operation_paths_and_methods() -> None:
     assert ops["createInformationRequest"]["path"] == "/integration/v1/information-requests"
     assert ops["createInformationRequest"]["headers"]["Idempotency-Key"]["required"] is True
 
+    assert "createObjection" in ops
+    assert ops["createObjection"]["method"] == "POST"
+    assert ops["createObjection"]["path"] == "/integration/v1/objections"
+    assert ops["createObjection"]["headers"]["Idempotency-Key"]["required"] is True
+
     assert "lookupInformationRequestStatus" in ops
     assert ops["lookupInformationRequestStatus"]["method"] == "POST"
     assert ops["lookupInformationRequestStatus"]["path"] == "/integration/v1/information-requests/lookup"
+
+    assert "searchPublicInformation" in ops
+    assert ops["searchPublicInformation"]["method"] == "POST"
+    assert ops["searchPublicInformation"]["path"] == "/integration/v1/public-information/search"
+
+    assert "getServiceStatistics" in ops
+    assert ops["getServiceStatistics"]["method"] == "POST"
+    assert ops["getServiceStatistics"]["path"] == "/integration/v1/statistics"
 
     assert "reconcileInformationRequest" in ops
     assert ops["reconcileInformationRequest"]["method"] == "POST"
@@ -61,7 +74,19 @@ def test_required_defs_exist() -> None:
     """Check all schema building-blocks are present."""
     contract = _load_contract()
     defs = contract["$defs"]
-    required = {"draft", "lookup", "reconcile", "validation", "createResult", "safeStatus", "statusList"}
+    required = {
+        "draft",
+        "objectionDraft",
+        "lookup",
+        "reconcile",
+        "validation",
+        "createResult",
+        "safeStatus",
+        "statusList",
+        "publicInformationSearch",
+        "publicInformationSearchResult",
+        "serviceStatistics",
+    }
     actual = set(defs.keys())
     missing = required - actual
     assert not missing, f"Missing $defs: {missing}"

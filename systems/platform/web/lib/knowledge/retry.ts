@@ -14,12 +14,24 @@ function errorCode(error: unknown) {
     ? error.code : "KNOWLEDGE_PROCESSING_FAILED";
 }
 
+const RETRYABLE_LIGHTRAG = new Set([
+  "OVERLOADED", "DEPENDENCY_UNAVAILABLE", "PARSER_UNAVAILABLE",
+  "MODEL_UNAVAILABLE", "RERANKER_UNAVAILABLE", "DATABASE_UNAVAILABLE",
+  "PROCESSING_TIMEOUT", "PROCESSING_FAILED", "DELETE_FAILED",
+]);
+const TERMINAL_LIGHTRAG = new Set([
+  "INVALID_DOCUMENT", "UNSUPPORTED_MEDIA_TYPE", "DOCUMENT_LIMIT_EXCEEDED",
+  "PIPELINE_PROFILE_MISMATCH", "REFERENCE_SCOPE_MISMATCH",
+]);
+
 export function classifyKnowledgeFailure(error: unknown): KnowledgeFailure {
   const code = errorCode(error);
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
   const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : undefined;
   const nonRetryable = error instanceof InputFailure || code === "MODEL_NOT_FOUND" || code === "EMBEDDING_DIMENSION" ||
-    code.startsWith("URL_") || code === "AUTHORIZATION" || code === "FORBIDDEN" || code === "UNAUTHORIZED" || status === 401 || status === 403;
-  const retryable = !nonRetryable && (status === undefined || status === 429 || status >= 500 || /ECONNREFUSED|ETIMEDOUT|ECONNRESET|network|storage|tunnel/i.test(message));
+    code.startsWith("URL_") || code === "AUTHORIZATION" || code === "FORBIDDEN" || code === "UNAUTHORIZED" ||
+    TERMINAL_LIGHTRAG.has(code) ||
+    status === 401 || status === 403;
+  const retryable = !nonRetryable && (RETRYABLE_LIGHTRAG.has(code) || status === undefined || status === 429 || status >= 500 || /ECONNREFUSED|ETIMEDOUT|ECONNRESET|network|storage|tunnel/i.test(message));
   return { retryable, code };
 }

@@ -34,13 +34,16 @@ function* walkObjects(
 describe("ppid-mcp-v2 contract manifest", () => {
   const contract = loadContract();
 
-  it("has exactly 4 tool names", () => {
+  it("has exactly 7 tool names", () => {
     const tools = contract.tools as Array<{ name: string }>;
-    expect(tools).toHaveLength(4);
+    expect(tools).toHaveLength(7);
     const names = tools.map((t) => t.name);
     expect(names).toContain("ppid.validate_information_request");
     expect(names).toContain("ppid.create_information_request");
+    expect(names).toContain("ppid.create_objection");
     expect(names).toContain("ppid.lookup_status");
+    expect(names).toContain("ppid.search_public_information");
+    expect(names).toContain("ppid.get_service_statistics");
     expect(names).toContain("ppid.reconcile_information_request");
   });
 
@@ -100,7 +103,13 @@ describe("ppid-mcp-v2 contract manifest", () => {
 
   it("all envelopes are oneOf success vs error", () => {
     const defs = contract.$defs as Record<string, unknown>;
-    const envelopes = ["validationEnvelope", "createEnvelope", "statusEnvelope"];
+    const envelopes = [
+      "validationEnvelope",
+      "createEnvelope",
+      "statusEnvelope",
+      "publicInformationSearchEnvelope",
+      "serviceStatisticsEnvelope",
+    ];
     for (const name of envelopes) {
       const env = defs[name] as Record<string, unknown>;
       expect(env.oneOf, `${name} missing oneOf`).toBeDefined();

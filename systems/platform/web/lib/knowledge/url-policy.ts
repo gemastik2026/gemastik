@@ -14,6 +14,7 @@ export type UrlPolicyDependencies = {
   dnsLookup?: (hostname: string, options: { all: true; verbatim: true }) => Promise<DnsAddress[]>;
   fetchImpl?: (url: string, init: RequestInit) => Promise<Response>;
   createDispatcher?: (address: string, family: number) => { close(): Promise<void> };
+  externalSignal?: AbortSignal;
 };
 
 export class UrlPolicyError extends InputFailure {}
@@ -90,6 +91,7 @@ export async function fetchPublicDocument(rawUrl: string, deps: UrlPolicyDepende
   const dnsLookup: NonNullable<UrlPolicyDependencies["dnsLookup"]> = deps.dnsLookup ?? (nodeLookup as NonNullable<UrlPolicyDependencies["dnsLookup"]>);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
+  deps.externalSignal?.addEventListener("abort", () => controller.abort(), { once: true });
   let current = parseHttpUrl(rawUrl);
   try {
     for (let redirectCount = 0; ; redirectCount += 1) {

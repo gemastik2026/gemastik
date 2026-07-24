@@ -2,25 +2,27 @@ import "server-only";
 
 import net from "node:net";
 
-import {
-  type AiHealth,
-} from "./types";
-import { getOllamaConfig } from "@/lib/llamaindex/config";
+import { serverEnv } from "@/lib/env";
+import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
+import { LightRagClient } from "@/lib/lightrag/client";
+import { type AiHealth } from "./types";
 
 const PORT_PROBE_TIMEOUT_MS = 1_500;
 const TAGS_TIMEOUT_MS = 5_000;
+const LIGHTRAG_TIMEOUT_MS = 10_000;
+
+const RESERVED_INSTITUTION_ID = "00000000-0000-4000-8000-000000000000";
+const RESERVED_AGENT_ID = "00000000-0000-4000-8000-000000000000";
 
 type CreateAiHealthCheckerOptions = {
   baseUrl: string;
   fetchImpl?: typeof fetch;
   portProbe?: (host: string, port: number) => Promise<boolean>;
+  lightragClient?: LightRagClient;
+  workspaceKey?: string;
 };
 
 type TagsResponse = { models: Array<{ name: string }> };
-
-function configuredBaseUrl() {
-  return getOllamaConfig().baseUrl;
-}
 
 function isTagsResponse(value: unknown): value is TagsResponse {
   return typeof value === "object" && value !== null && "models" in value
@@ -72,28 +74,19 @@ function normalizeModelName(model: string) {
   return model.trim().replace(/@sha256:[a-f0-9]+$/i, "").replace(/:latest$/, "");
 }
 
-function requiredModels() {
-  const config = getOllamaConfig();
-  return [config.model, config.embeddingModel] as const;
-}
-
 function hasLockedModel(models: string[], required: string) {
   return models.some((model) => normalizeModelName(model) === required);
 }
 
-export function createAiHealthChecker({
-  baseUrl,
-  fetchImpl = fetch,
-  portProbe = probeLoopbackPort,
-}: CreateAiHealthCheckerOptions) {
+function createOllamaHealthChecker(baseUrl: string, fetchImpl: typeof fetch) {
   const normalizedBaseUrl = baseUrl.replace(/\/$/, "");
   const url = new URL(normalizedBaseUrl);
   const port = url.port ? Number(url.port) : 80;
 
-  return async function getAiHealth(): Promise<AiHealth> {
+  return async function checkOllama(): Promise<AiHealth | null> {
     let portOpen = false;
     try {
-      portOpen = await portProbe(url.hostname, port);
+      portOpen = await probeLoopbackPort(url.hostname, port);
     } catch {
       portOpen = false;
     }
@@ -128,20 +121,73 @@ export function createAiHealthChecker({
       }
 
       const models = body.models.map((model) => model.name);
-      const missingModels = requiredModels().filter((model) => !hasLockedModel(models, model));
-      if (missingModels.length > 0) {
-        return { status: "model_missing", missingModels, models };
+      const env = serverEnv();
+      if (!hasLockedModel(models, env.OLLAMA_MODEL)) {
+        return { status: "model_missing", missingModels: [env.OLLAMA_MODEL], models };
       }
-      return { status: "healthy", models };
+      return null;
     } finally {
       request.cleanup();
     }
   };
 }
 
+function createLightragHealthChecker(lightragClient: LightRagClient, workspaceKey: string) {
+  return async function checkLightrag(): Promise<AiHealth | null> {
+    const signal = AbortSignal.timeout(LIGHTRAG_TIMEOUT_MS);
+    try {
+      const readiness = await lightragClient.getReadiness(workspaceKey, signal);
+      if (readiness.status !== "ready") {
+        return { status: "lightrag_not_ready", message: `LightRAG status: ${readiness.status}` };
+      }
+      return null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown error";
+      return { status: "lightrag_unavailable", message };
+    }
+  };
+}
+
+export function createAiHealthChecker({
+  baseUrl,
+  fetchImpl = fetch,
+  portProbe = probeLoopbackPort,
+  lightragClient = new LightRagClient({
+    baseUrl: serverEnv().LIGHTRAG_ADAPTER_URL,
+    token: serverEnv().LIGHTRAG_SERVICE_TOKEN,
+    signingSecret: serverEnv().LIGHTRAG_SIGNING_SECRET,
+    timeoutMs: LIGHTRAG_TIMEOUT_MS,
+  }),
+  workspaceKey = deriveWorkspaceKey({
+    secret: serverEnv().LIGHTRAG_WORKSPACE_SECRET,
+    institutionId: RESERVED_INSTITUTION_ID,
+    agentId: RESERVED_AGENT_ID,
+  }),
+}: CreateAiHealthCheckerOptions) {
+  const checkOllama = createOllamaHealthChecker(baseUrl, fetchImpl);
+  const checkLightrag = createLightragHealthChecker(lightragClient, workspaceKey);
+
+  return async function getAiHealth(): Promise<AiHealth> {
+    const ollamaResult = await checkOllama();
+    if (ollamaResult) return ollamaResult;
+
+    const lightragResult = await checkLightrag();
+    if (lightragResult) return lightragResult;
+
+    const env = serverEnv();
+    return {
+      status: "healthy",
+      models: [env.OLLAMA_MODEL],
+      dependencies: { lightrag: "ready" },
+    };
+  };
+}
+
 let configuredHealthChecker: ReturnType<typeof createAiHealthChecker> | undefined;
 
 export function getAiHealth(): Promise<AiHealth> {
-  configuredHealthChecker ??= createAiHealthChecker({ baseUrl: configuredBaseUrl() });
+  if (!configuredHealthChecker) {
+    configuredHealthChecker = createAiHealthChecker({ baseUrl: serverEnv().OLLAMA_BASE_URL });
+  }
   return configuredHealthChecker();
 }

@@ -41,7 +41,7 @@ COPY contracts contracts
 COPY .env.example .env.example
 
 WORKDIR /usr/src/app/systems/platform/web
-CMD ["sh", "-c", "npm run dev --workspace @gemastik/platform-web -- --hostname 0.0.0.0"]
+CMD ["sh", "-c", "npm install --legacy-peer-deps --include=optional && npm run dev --workspace @gemastik/platform-web -- --hostname 0.0.0.0"]
 
 EXPOSE 3000
 

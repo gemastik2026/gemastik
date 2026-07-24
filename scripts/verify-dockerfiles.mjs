@@ -49,6 +49,14 @@ const platformWeb = path.join(root, "systems/platform/web/Dockerfile");
 if (fs.existsSync(platformWeb)) {
   const content = fs.readFileSync(platformWeb, "utf8");
   if (!/AS worker/i.test(content)) failures.push("systems/platform/web/Dockerfile: missing AS worker");
+  const developmentStage = content
+    .slice(content.search(/FROM\s+\S+\s+AS\s+development/i))
+    .split(/FROM\s+\S+\s+AS\s+builder/i, 1)[0];
+  if (!/CMD\s+\["sh",\s*"-c",\s*"npm install .*&& npm run dev /i.test(developmentStage)) {
+    failures.push(
+      "systems/platform/web/Dockerfile: development startup must sync dependencies before starting Next.js",
+    );
+  }
 }
 
 for (const dockerfile of dockerfiles) {

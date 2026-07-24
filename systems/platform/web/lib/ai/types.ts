@@ -18,7 +18,9 @@ export type GenerateResult = {
 };
 
 export type AiHealth =
-  | { status: "healthy"; models: string[] }
+  | { status: "healthy"; models: string[]; dependencies: Record<string, string> }
   | { status: "tunnel_unavailable"; message: string }
   | { status: "ollama_unavailable"; message: string }
-  | { status: "model_missing"; missingModels: string[]; models: string[] };
+  | { status: "model_missing"; missingModels: string[]; models: string[] }
+  | { status: "lightrag_unavailable"; message: string }
+  | { status: "lightrag_not_ready"; message: string };
