@@ -23,6 +23,7 @@ from app.contracts import (
 from app.documents import DocumentError, DocumentService, purge_stale_uploads
 from app.instances import WorkspaceCache
 from app.models import create_lightrag
+from app.office import OfficeConverter
 from app.query import QueryService
 from app.security import PostgresSecurityLedger, SecurityError, SecurityVerifier
 from app.telemetry import Metrics, configure_safe_logging
@@ -106,6 +107,10 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             settings.working_dir,
             app.state.background_tasks,
             app.state.admission,
+            office_converter=OfficeConverter(
+                settings.working_dir,
+                settings.converter_dir,
+            ),
             parse_timeout_seconds=settings.parse_timeout_seconds,
         )
         app.state.query = QueryService(settings.query_timeout_seconds)

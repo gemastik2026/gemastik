@@ -3,22 +3,26 @@ import hashlib
 import io
 import shutil
 import time
+import zipfile
 from collections.abc import Awaitable, Callable
 from pathlib import Path
 
 import magic
+from lightrag.api.routers.document_routes import pipeline_enqueue_file
+from lightrag.kg.shared_storage import get_namespace_data, get_namespace_lock
+from lightrag.utils import compute_mdhash_id
+from PIL import Image
 from pypdf import PdfReader
 
 from app.admission import AdmissionController
 from app.contracts import (
+    DerivativeInfo,
     DocumentMetadata,
     DocumentMutationResponse,
     DocumentStatusResponse,
     Failure,
 )
-from lightrag.api.routers.document_routes import pipeline_enqueue_file
-from lightrag.kg.shared_storage import get_namespace_data, get_namespace_lock
-from lightrag.utils import compute_mdhash_id
+from app.office import OfficeConverter
 
 
 class DocumentError(RuntimeError):
@@ -28,12 +32,25 @@ class DocumentError(RuntimeError):
         self.retryable = retryable
 
 
+IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+OFFICE_TYPES = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+}
+BLOCKED_OFFICE_SUFFIXES = frozenset({
+    ".exe", ".dll", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
+    ".class", ".swf", ".wsf", ".sh", ".bash", ".py", ".rb", ".hta", ".msi", ".msp",
+})
+
 MEDIA_EXTENSIONS = {
     "application/pdf": ".pdf",
     "text/plain": ".txt",
     "text/markdown": ".md",
     "text/x-markdown": ".md",
     "text/html": ".html",
+    **IMAGE_TYPES,
+    **OFFICE_TYPES,
 }
 STATUS_MAP = {
     "pending": "pending",
@@ -62,6 +79,41 @@ def _pdf_image_dimensions(reader: PdfReader):
                 yield int(obj.get("/Width", 0)), int(obj.get("/Height", 0))
 
 
+def inspect_image(body: bytes, media_type: str, max_pixels: int) -> None:
+    try:
+        img = Image.open(io.BytesIO(body))
+        img.verify()
+    except Exception as error:
+        raise DocumentError("INVALID_DOCUMENT") from error
+    width, height = img.size
+    if width * height > max_pixels:
+        raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+
+
+def inspect_office(
+    body: bytes,
+    media_type: str,
+    max_entries: int,
+    max_expanded_bytes: int,
+) -> None:
+    try:
+        zf = zipfile.ZipFile(io.BytesIO(body))
+    except Exception as error:
+        raise DocumentError("INVALID_DOCUMENT") from error
+    entries = zf.infolist()
+    if len(entries) > max_entries:
+        raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+    total = 0
+    for info in entries:
+        path = Path(info.filename)
+        suffix = path.suffix.lower()
+        if suffix in BLOCKED_OFFICE_SUFFIXES:
+            raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+        total += info.file_size
+        if total > max_expanded_bytes:
+            raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+
+
 def inspect_document(
     body: bytes,
     metadata: DocumentMetadata,
@@ -69,6 +121,8 @@ def inspect_document(
     max_pages: int,
     max_images: int,
     max_pixels: int,
+    max_office_entries: int = 10_000,
+    max_office_expanded: int = 209_715_200,
 ) -> None:
     if not body or len(body) > max_bytes:
         raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
@@ -83,8 +137,20 @@ def inspect_document(
         "text/markdown": {"text/plain"},
         "text/x-markdown": {"text/plain"},
         "text/html": {"text/html", "text/plain"},
+        "image/png": {"image/png"},
+        "image/jpeg": {"image/jpeg"},
+        "image/webp": {"image/webp"},
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        },
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        },
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        },
     }
-    if detected not in allowed_magic[metadata.mediaType]:
+    if detected not in allowed_magic.get(metadata.mediaType, set()):
         raise DocumentError("INVALID_DOCUMENT")
     if metadata.mediaType == "application/pdf":
         if not body.startswith(b"%PDF-"):
@@ -103,6 +169,10 @@ def inspect_document(
             body.decode("utf-8", errors="strict")
         except UnicodeDecodeError as error:
             raise DocumentError("INVALID_DOCUMENT") from error
+    elif metadata.mediaType in IMAGE_TYPES:
+        inspect_image(body, metadata.mediaType, max_pixels)
+    elif metadata.mediaType in OFFICE_TYPES:
+        inspect_office(body, metadata.mediaType, max_office_entries, max_office_expanded)
 
 
 async def purge_stale_uploads(working_dir: Path, older_than_seconds: int) -> None:
@@ -128,16 +198,21 @@ class DocumentService:
         working_dir: Path,
         background_tasks: set[asyncio.Task],
         admission: AdmissionController,
+        office_converter: OfficeConverter | None = None,
+        converter_data_dir: Path | None = None,
         parse_timeout_seconds: float = 600,
         inspection_timeout_seconds: float = 10,
     ) -> None:
         self.working_dir = working_dir
         self.background_tasks = background_tasks
         self.admission = admission
+        self.office_converter = office_converter
+        self.converter_data_dir = converter_data_dir
         self.parse_timeout_seconds = parse_timeout_seconds
         self.inspection_timeout_seconds = inspection_timeout_seconds
         self.deleted: set[tuple[str, str]] = set()
         self.processing_failures: dict[tuple[str, str], str] = {}
+        self.derivatives: dict[tuple[str, str], DerivativeInfo] = {}
 
     @staticmethod
     def internal_id(document_key: str, media_type: str) -> str:
@@ -229,6 +304,16 @@ class DocumentService:
                 )
         except TimeoutError as error:
             raise DocumentError("PROCESSING_TIMEOUT", retryable=True) from error
+        identity = (rag.workspace, metadata.documentKey)
+        if metadata.mediaType in OFFICE_TYPES and self.office_converter is not None:
+            input_filename = opaque_filename(metadata.documentKey, metadata.mediaType)
+            derivative = await self.office_converter.convert(body, input_filename)
+            self.derivatives[identity] = derivative
+            enqueue_body = b""
+            enqueue_media_type = "application/pdf"
+        else:
+            enqueue_body = body
+            enqueue_media_type = metadata.mediaType
         admission_lease = self.admission.ingestion()
         admission_entered = False
         try:
@@ -236,17 +321,17 @@ class DocumentService:
             admission_entered = True
             source_dir = self.working_dir / rag.workspace / "incoming" / metadata.documentKey
             await asyncio.to_thread(source_dir.mkdir, parents=True, exist_ok=True)
-            source = source_dir / opaque_filename(metadata.documentKey, metadata.mediaType)
-            await asyncio.to_thread(source.write_bytes, body)
+            source = source_dir / opaque_filename(metadata.documentKey, enqueue_media_type)
+            await asyncio.to_thread(source.write_bytes, enqueue_body)
             accepted, _track_id = await self._enqueue_file(rag, source)
             if not accepted:
                 row = await rag.doc_status.get_by_id(
-                    self.internal_id(metadata.documentKey, metadata.mediaType)
+                    self.internal_id(metadata.documentKey, enqueue_media_type)
                 )
                 if not row:
                     await asyncio.to_thread(shutil.rmtree, source_dir, True)
                     raise DocumentError("PROCESSING_FAILED", retryable=True)
-            self.processing_failures.pop((rag.workspace, metadata.documentKey), None)
+            self.processing_failures.pop(identity, None)
             self._start_processing(rag, source_dir, admission_lease, on_complete)
             admission_entered = False
             return DocumentMutationResponse(documentKey=metadata.documentKey, status="pending")
@@ -291,12 +376,14 @@ class DocumentService:
             error_text = str((row or {}).get("error_msg", "")).casefold()
             code = "PROCESSING_TIMEOUT" if "timeout" in error_text else "PROCESSING_FAILED"
             failure = Failure(code=code, retryable=True)
+        derivative = self.derivatives.get(identity)
         return DocumentStatusResponse(
             documentKey=metadata.documentKey,
             status=state,
             contentChecksum=metadata.contentChecksum,
             pipelineHash=metadata.pipelineHash,
             failure=failure,
+            derivative=derivative,
         )
 
     async def delete(self, rag, metadata: DocumentMetadata) -> DocumentMutationResponse:
@@ -308,4 +395,5 @@ class DocumentService:
         await rag.adelete_by_doc_id(self.internal_id(metadata.documentKey, metadata.mediaType))
         self.deleted.add(identity)
         self.processing_failures.pop(identity, None)
+        self.derivatives.pop(identity, None)
         return DocumentMutationResponse(documentKey=metadata.documentKey, status="deleting")

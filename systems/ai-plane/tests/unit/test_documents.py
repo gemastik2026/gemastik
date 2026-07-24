@@ -1,17 +1,24 @@
 import asyncio
 import hashlib
+import io
+import zipfile
 from pathlib import Path
 from unittest.mock import AsyncMock
 
 import pytest
+from PIL import Image
 from pypdf import PdfWriter
 
 from app.admission import AdmissionController
 from app.contracts import DocumentMetadata
 from app.documents import (
+    IMAGE_TYPES,
+    OFFICE_TYPES,
     DocumentError,
     DocumentService,
     inspect_document,
+    inspect_image,
+    inspect_office,
     opaque_filename,
 )
 
@@ -114,3 +121,54 @@ async def test_parse_timeout_requests_graceful_cancel_and_releases_admission(
     service._cancel_pipeline.assert_awaited_once_with(rag)
     assert admission.snapshot()["activeIngestions"] == 0
     assert service.processing_failures[(rag.workspace, KEY)] == "PROCESSING_TIMEOUT"
+
+
+def test_inspect_image_accepts_valid_png() -> None:
+    buf = io.BytesIO()
+    Image.new("RGB", (100, 100)).save(buf, format="PNG")
+    body = buf.getvalue()
+    inspect_image(body, "image/png", 25_000_000)
+
+
+def test_inspect_image_rejects_oversized() -> None:
+    buf = io.BytesIO()
+    Image.new("RGB", (5001, 5001)).save(buf, format="PNG")
+    body = buf.getvalue()
+    with pytest.raises(DocumentError, match="DOCUMENT_LIMIT_EXCEEDED"):
+        inspect_image(body, "image/png", 25_000_000)
+
+
+def test_inspect_office_rejects_blocked_suffix() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        zf.writestr("evil.exe", b"fake")
+    body = buf.getvalue()
+    with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
+        inspect_office(body, next(iter(OFFICE_TYPES)), 10_000, 209_715_200)
+
+
+def test_inspect_office_rejects_too_many_entries() -> None:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for i in range(15):
+            zf.writestr(f"item{i}.xml", b"a")
+    body = buf.getvalue()
+    with pytest.raises(DocumentError, match="DOCUMENT_LIMIT_EXCEEDED"):
+        inspect_office(body, next(iter(OFFICE_TYPES)), 10, 209_715_200)
+
+
+def test_opaque_filename_supports_all_media_types() -> None:
+    for media_type, ext in {
+        
+            "application/pdf": ".pdf",
+            "text/plain": ".txt",
+            "text/markdown": ".md",
+            "text/x-markdown": ".md",
+            "text/html": ".html"
+        ,
+        **IMAGE_TYPES,
+        **OFFICE_TYPES,
+    }.items():
+        name = opaque_filename(KEY, media_type)
+        assert name.endswith(ext)
+        assert name.startswith(KEY)

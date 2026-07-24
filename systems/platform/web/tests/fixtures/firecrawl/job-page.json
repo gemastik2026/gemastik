@@ -1,0 +1,27 @@
+{
+  "success": true,
+  "data": [
+    {
+      "markdown": "# page 1\n\nContent.",
+      "html": "<h1>page 1</h1><p>Content.</p>",
+      "metadata": {
+        "title": "Page 1",
+        "sourceURL": "https://example.go.id/1",
+        "url": "https://example.go.id/1",
+        "statusCode": 200
+      }
+    },
+    {
+      "markdown": "# page 2\n\nMore.",
+      "html": "<h1>page 2</h1><p>More.</p>",
+      "metadata": {
+        "title": "Page 2",
+        "sourceURL": "https://example.go.id/2",
+        "url": "https://example.go.id/2",
+        "statusCode": 200
+      }
+    }
+  ],
+  "status": "completed",
+  "next": null
+}

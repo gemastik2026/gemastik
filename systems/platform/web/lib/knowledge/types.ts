@@ -1,4 +1,4 @@
-export type KnowledgeSourceKind = "file" | "text" | "url";
+export type KnowledgeSourceKind = "file" | "text" | "url" | "web";
 export type KnowledgeProcessingStatus = "pending" | "processing" | "ready" | "failed";
 
 export type KnowledgeSourceListItem = {

@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { deriveDocumentKey, deriveWorkspaceKey } from "./keys";
-import type { LightRagClient } from "./client";
+import type { AdapterMediaType, LightRagClient } from "./client";
 
 const POLL_MS = 1_000;
 
@@ -31,15 +31,11 @@ export async function indexRevisionForScopes(input: {
   revisionId: string;
   jobId: string;
   workerId: string;
-  mediaType:
-    | "application/pdf"
-    | "text/plain"
-    | "text/markdown"
-    | "text/x-markdown"
-    | "text/html";
+  mediaType: AdapterMediaType;
   bytes: Uint8Array;
   agentIds: string[];
   signal: AbortSignal;
+  beforeActivate?: () => Promise<void>;
 }) {
   const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
   const mappings = [];
@@ -122,6 +118,8 @@ export async function indexRevisionForScopes(input: {
     }
     mappings.push({ ...mapping, contentChecksum, pipelineHash: readiness.pipelineHash });
   }
+
+  await input.beforeActivate?.();
 
   const { error: activationError } = await input.db.rpc("activate_lightrag_revision", {
     job_id: input.jobId,

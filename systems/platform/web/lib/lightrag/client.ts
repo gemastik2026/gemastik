@@ -7,6 +7,7 @@ import {
   documentStatusResponseSchema,
   queryRequestSchema,
   readinessSchema,
+  type AdapterMediaType,
   type DocumentMetadata,
   type AdapterStreamEvent,
 } from "./contracts";
@@ -38,6 +39,8 @@ function multipart(metadata: DocumentMetadata, file: Uint8Array) {
   body.set(tail, head.length + file.length);
   return { body, contentType: `multipart/form-data; boundary=${boundary}` };
 }
+
+export type { AdapterMediaType } from "./contracts";
 
 export class LightRagClient {
   constructor(
@@ -125,6 +128,17 @@ export class LightRagClient {
     );
     return readinessSchema.parse(
       JSON.parse(await readBoundedText(response, 65_536, signal)),
+    );
+  }
+
+  async downloadDerivative(
+    workspaceKey: string,
+    documentKey: string,
+    signal?: AbortSignal,
+  ): Promise<Response> {
+    const path = `/v1/workspaces/${workspaceKey}/documents/${documentKey}/derivative`;
+    return this.request(
+      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
     );
   }
 

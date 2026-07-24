@@ -2370,6 +2370,35 @@ export type Database = {
         }
         Returns: string
       }
+      create_web_scrape_config: {
+        Args: {
+          actor_id: string
+          target_institution_id: string
+          payload: Json
+        }
+        Returns: string
+      }
+      enqueue_web_scrape_run: {
+        Args: {
+          actor_id: string
+          target_institution_id: string
+          config_id: string
+          run_trigger: string
+          selected_urls: string[] | null
+          requested_parent_run_id: string | null
+        }
+        Returns: string
+      }
+      create_web_scrape_bulk_operation: {
+        Args: {
+          actor_id: string
+          target_institution_id: string
+          requested_action: string
+          revision_ids: string[]
+          request_id: string
+        }
+        Returns: string
+      }
     }
     Enums: {
       agent_message_role: "user" | "assistant"

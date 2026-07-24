@@ -1,12 +1,20 @@
 import { z } from "zod";
 
 export const opaqueKeySchema = z.string().regex(/^[a-f0-9]{64}$/);
+
+export const adapterMediaTypeSchema = z.enum([
+  "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
+  "image/png", "image/jpeg", "image/webp",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+export type AdapterMediaType = z.infer<typeof adapterMediaTypeSchema>;
+
 export const documentMetadataSchema = z.object({
   documentKey: opaqueKeySchema,
   filename: z.string().min(1).max(180),
-  mediaType: z.enum([
-    "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
-  ]),
+  mediaType: adapterMediaTypeSchema,
   contentChecksum: opaqueKeySchema,
   pipelineHash: opaqueKeySchema,
 }).strict();
@@ -21,6 +29,13 @@ export const documentMutationResponseSchema = z.object({
   status: documentStateSchema,
   replayed: z.boolean(),
 }).strict();
+export const derivativeInfoSchema = z.object({
+  mediaType: z.literal("application/pdf"),
+  contentChecksum: z.string(),
+  byteSize: z.number().int(),
+}).strict();
+export type DerivativeInfo = z.infer<typeof derivativeInfoSchema>;
+
 export const documentStatusResponseSchema = z.object({
   apiVersion: z.literal("1"),
   documentKey: opaqueKeySchema,
@@ -32,9 +47,11 @@ export const documentStatusResponseSchema = z.object({
       "INVALID_DOCUMENT", "UNSUPPORTED_MEDIA_TYPE", "DOCUMENT_LIMIT_EXCEEDED",
       "PARSER_UNAVAILABLE", "MODEL_UNAVAILABLE", "RERANKER_UNAVAILABLE",
       "DATABASE_UNAVAILABLE", "PROCESSING_TIMEOUT", "PROCESSING_FAILED",
+      "UNSAFE_OFFICE_DOCUMENT",
     ]),
     retryable: z.boolean(),
   }).strict().nullable(),
+  derivative: derivativeInfoSchema.nullable().optional(),
 }).strict();
 
 export const queryRequestSchema = z.object({
@@ -79,7 +96,7 @@ export const adapterErrorResponseSchema = z.object({
     "PAYLOAD_TOO_LARGE", "OVERLOADED", "DEPENDENCY_UNAVAILABLE", "INVALID_DOCUMENT",
     "UNSUPPORTED_MEDIA_TYPE", "DOCUMENT_LIMIT_EXCEEDED", "PARSER_UNAVAILABLE",
     "MODEL_UNAVAILABLE", "RERANKER_UNAVAILABLE", "DATABASE_UNAVAILABLE",
-    "PROCESSING_TIMEOUT", "PROCESSING_FAILED",
+    "PROCESSING_TIMEOUT", "PROCESSING_FAILED", "UNSAFE_OFFICE_DOCUMENT",
   ]),
   retryable: z.boolean(),
   correlationId: z.uuid(),

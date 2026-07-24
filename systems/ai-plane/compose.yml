@@ -147,4 +147,17 @@ services:
       timeout: 5s
       retries: 30
 
+  office-converter:
+    <<: *runtime
+    image: "gemastik/office-converter:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
+    build:
+      context: .
+      dockerfile: converter/Dockerfile
+    network_mode: none
+    volumes:
+      - "${AI_PLANE_HOME}/data/converter:/work"
+    pids_limit: 64
+    mem_limit: 1g
+    user: "${AI_PLANE_UID:?AI_PLANE_UID required}:${AI_PLANE_GID:?AI_PLANE_GID required}"
+
 

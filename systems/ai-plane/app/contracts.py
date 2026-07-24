@@ -14,7 +14,11 @@ class DocumentMetadata(StrictModel):
     documentKey: OpaqueKey
     filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
     mediaType: Literal[
-        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html"
+        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
+        "image/png", "image/jpeg", "image/webp",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ]
     contentChecksum: OpaqueKey
     pipelineHash: OpaqueKey
@@ -41,8 +45,15 @@ class Failure(StrictModel):
         "DATABASE_UNAVAILABLE",
         "PROCESSING_TIMEOUT",
         "PROCESSING_FAILED",
+        "UNSAFE_OFFICE_DOCUMENT",
     ]
     retryable: bool
+
+
+class DerivativeInfo(StrictModel):
+    mediaType: Literal["application/pdf"]
+    contentChecksum: str
+    byteSize: int
 
 
 class DocumentStatusResponse(StrictModel):
@@ -52,6 +63,7 @@ class DocumentStatusResponse(StrictModel):
     contentChecksum: OpaqueKey
     pipelineHash: OpaqueKey
     failure: Failure | None
+    derivative: DerivativeInfo | None = None
 
 
 class QueryRequest(StrictModel):
@@ -163,6 +175,7 @@ class ErrorResponse(StrictModel):
         "DATABASE_UNAVAILABLE",
         "PROCESSING_TIMEOUT",
         "PROCESSING_FAILED",
+        "UNSAFE_OFFICE_DOCUMENT",
     ]
     retryable: bool
     correlationId: UUID

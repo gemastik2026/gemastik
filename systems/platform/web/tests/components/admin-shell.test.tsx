@@ -40,6 +40,17 @@ describe("AdminShell", () => {
     expect(await screen.findByRole("button", { name: "Keluar" })).toBeInTheDocument();
   });
 
+  it("exposes Web Scraping below the Knowledge area", () => {
+    navigation.pathname = "/workspace/ppid/knowledge/web-scraping";
+    render(<AdminShell
+      scope="workspace"
+      actor={{ name: "Admin", email: "admin@example.go.id" }}
+      institution={{ slug: "ppid", name: "PPID" }}
+    ><h1>Web Scraping</h1></AdminShell>);
+    const knowledgeLinks = screen.getAllByRole("link", { name: "Knowledge" });
+    expect(knowledgeLinks[0]).toHaveAttribute("aria-current", "page");
+  });
+
   it("shows a workspace switcher only for multiple active memberships", () => {
     navigation.pathname = "/workspace/ppid/knowledge";
     const workspaces = [

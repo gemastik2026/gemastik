@@ -26,6 +26,7 @@ class Settings(BaseSettings):
         default="http://vllm-reranker:8000/v1/rerank", alias="AI_PLANE_RERANK_URL"
     )
     working_dir: Path = Field(default=Path("/var/lib/lightrag"), alias="AI_PLANE_WORKING_DIR")
+    converter_dir: Path = Field(default=Path("/var/lib/converter"), alias="AI_PLANE_CONVERTER_DIR")
 
     postgres_host: str = Field(default="lightrag-postgres", alias="POSTGRES_HOST")
     postgres_port: int = Field(default=5432, alias="POSTGRES_PORT")

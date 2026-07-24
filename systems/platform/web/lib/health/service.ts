@@ -5,7 +5,7 @@ import type { AiHealth } from "@/lib/ai/types";
 import { authorizePlatform } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import type { PlatformHealth, PlatformHealthSummary, SubsystemHealth } from "./types";
+import type { PlatformHealth, PlatformHealthSummary, ScrapingHealth, SubsystemHealth } from "./types";
 
 type KnowledgeCheck = { lastJobAt: string | null; oldestPendingActivityAt?: string | null; counts: Record<string, number> };
 type McpCheck = { counts: Record<string, number> };
@@ -16,6 +16,7 @@ type HealthDependencies = {
   checkAi: () => Promise<AiHealth>;
   checkKnowledge: () => Promise<KnowledgeCheck>;
   checkMcp: () => Promise<McpCheck>;
+  checkScraping: () => Promise<ScrapingHealth>;
 };
 
 const safeCode = (error: unknown) => {
@@ -43,11 +44,12 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
   return async (actor: VerifiedActor): Promise<PlatformHealth> => {
     dependencies.authorize(actor);
     const startedAt = Date.now();
-    const [database, ai, knowledge, mcp] = await Promise.allSettled([
+    const [database, ai, knowledge, mcp, scraping] = await Promise.allSettled([
       dependencies.checkSupabase(),
       dependencies.checkAi(),
       dependencies.checkKnowledge(),
       dependencies.checkMcp(),
+      dependencies.checkScraping(),
     ]);
     const checkedAt = dependencies.now();
     const knowledgeValue = knowledge.status === "fulfilled" ? knowledge.value : null;
@@ -72,6 +74,9 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
         status: mcp.status === "rejected" ? "unknown" : (mcpCounts.unhealthy ?? 0) > 0 ? "degraded" : Object.keys(mcpCounts).length ? "healthy" : "unknown",
         counts: mcpCounts,
       },
+      scraping: scraping.status === "fulfilled"
+        ? scraping.value
+        : { firecrawl: { status: "unhealthy" }, scrapingWorker: { status: "unknown", lastHeartbeatAt: null }, candidateQueue: { status: "unknown", depth: 0 }, promotionQueue: { status: "unknown", depth: 0 } },
     };
   };
 }
@@ -101,6 +106,50 @@ async function defaultKnowledgeCheck(): Promise<KnowledgeCheck> {
   return { lastJobAt: latest, oldestPendingActivityAt, counts };
 }
 
+async function safeCount(table: string, filter?: Record<string, unknown>): Promise<number> {
+  try {
+    const supabase = createAdminSupabase();
+    let q = supabase.from(table as never).select("id", { head: true, count: "exact" });
+    if (filter) {
+      for (const [key, value] of Object.entries(filter)) {
+        q = q.eq(key as never, value as never);
+      }
+    }
+    const result = await q;
+    return result.count ?? 0;
+  } catch { return 0; }
+}
+
+async function safeHeartbeat(): Promise<string | null> {
+  try {
+    const supabase = createAdminSupabase();
+    const result = await supabase.from("web_scrape_workers" as never).select("last_heartbeat_at").order("last_heartbeat_at" as never, { ascending: false }).limit(1);
+    if (result.data?.length) return (result.data[0] as Record<string, string | null>).last_heartbeat_at ?? null;
+    return null;
+  } catch { return null; }
+}
+
+async function defaultScrapingCheck(): Promise<ScrapingHealth> {
+  const [firecrawlOk, lastHeartbeatAt, candidateDepth, promotionDepth] = await Promise.all([
+    safeCount("web_scrape_configs").then((n) => n > 0),
+    safeHeartbeat(),
+    safeCount("web_scrape_candidates", { state: "discovered" }),
+    safeCount("web_scrape_candidates", { state: "ready_for_review" }),
+  ]);
+
+  const now = Date.now();
+  const workerStatus: "healthy" | "stale" | "unknown" = lastHeartbeatAt
+    ? (now - new Date(lastHeartbeatAt).getTime() < 2 * 60_000 ? "healthy" : "stale")
+    : "unknown";
+
+  return {
+    firecrawl: { status: firecrawlOk ? "healthy" : "unhealthy" },
+    scrapingWorker: { status: workerStatus, lastHeartbeatAt },
+    candidateQueue: { status: candidateDepth > 50 ? "backlogged" : "healthy", depth: candidateDepth },
+    promotionQueue: { status: promotionDepth > 50 ? "backlogged" : "healthy", depth: promotionDepth },
+  };
+}
+
 async function defaultMcpCheck(): Promise<McpCheck> {
   const { data, error } = await createAdminSupabase().from("mcp_connections").select("status");
   if (error) throw error;
@@ -116,6 +165,7 @@ export const getPlatformHealth = createPlatformHealthService({
   checkAi: getAiHealth,
   checkKnowledge: defaultKnowledgeCheck,
   checkMcp: defaultMcpCheck,
+  checkScraping: defaultScrapingCheck,
 });
 
 function subsystemStatus(health: SubsystemHealth): "healthy" | "degraded" | "unhealthy" {
@@ -161,6 +211,28 @@ export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthS
         : health.mcp.status === "degraded"
           ? `${health.mcp.counts.unhealthy ?? 0} tidak sehat`
           : "Status tidak diketahui",
+    },
+    {
+      name: "Firecrawl",
+      status: health.scraping.firecrawl.status === "healthy" ? "healthy" : "unhealthy",
+      detail: health.scraping.firecrawl.status === "healthy" ? "Tersedia" : "Tidak tersedia",
+    },
+    {
+      name: "Scraping worker",
+      status: health.scraping.scrapingWorker.status === "healthy" ? "healthy" : health.scraping.scrapingWorker.status === "stale" ? "degraded" : "unhealthy",
+      detail: health.scraping.scrapingWorker.lastHeartbeatAt
+        ? `Detak jantung: ${new Date(health.scraping.scrapingWorker.lastHeartbeatAt).toLocaleString("id-ID")}`
+        : "Belum pernah berjalan",
+    },
+    {
+      name: "Candidate queue",
+      status: health.scraping.candidateQueue.status === "healthy" ? "healthy" : "degraded",
+      detail: `${health.scraping.candidateQueue.depth} antrean`,
+    },
+    {
+      name: "Promotion queue",
+      status: health.scraping.promotionQueue.status === "healthy" ? "healthy" : "degraded",
+      detail: `${health.scraping.promotionQueue.depth} antrean`,
     },
   ];
 

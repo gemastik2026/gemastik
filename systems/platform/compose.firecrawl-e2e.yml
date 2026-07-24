@@ -1,0 +1,17 @@
+name: platform-e2e
+services:
+  firecrawl-fixture:
+    build:
+      context: ./web
+      dockerfile: tests/e2e/helpers/Dockerfile.fixture
+    networks:
+      - firecrawl-egress
+    ports:
+      - "4100:4100"
+    environment:
+      FIRECRAWL_FIXTURE_CONTROL_TOKEN: e2e-test-token
+      FIRECRAWL_FIXTURE_PORT: "4100"
+
+networks:
+  firecrawl-egress:
+    external: true

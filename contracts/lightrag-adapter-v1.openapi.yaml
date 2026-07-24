@@ -136,6 +136,30 @@ paths:
           $ref: "#/components/responses/Overloaded"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative:
+    get:
+      operationId: getDerivative
+      parameters:
+        - $ref: '#/components/parameters/WorkspaceKey'
+        - $ref: '#/components/parameters/DocumentKey'
+        - $ref: '#/components/parameters/Authorization'
+        - $ref: '#/components/parameters/Timestamp'
+        - $ref: '#/components/parameters/Nonce'
+        - $ref: '#/components/parameters/CorrelationId'
+        - $ref: '#/components/parameters/WorkspaceHeader'
+        - $ref: '#/components/parameters/Signature'
+      responses:
+        "200":
+          description: PDF derivative
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "401":
+          $ref: '#/components/responses/Unauthorized'
+        "404":
+          $ref: '#/components/responses/NotFound'
   /v1/workspaces/{workspaceKey}/query/stream:
     post:
       operationId: queryStream
@@ -235,7 +259,18 @@ components:
         documentKey: { $ref: "#/components/schemas/OpaqueKey" }
         filename: { type: string, minLength: 1, maxLength: 180 }
         mediaType:
-          enum: [application/pdf, text/plain, text/markdown, text/x-markdown, text/html]
+          enum:
+            - application/pdf
+            - text/plain
+            - text/markdown
+            - text/x-markdown
+            - text/html
+            - image/png
+            - image/jpeg
+            - image/webp
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+            - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+            - application/vnd.openxmlformats-officedocument.presentationml.presentation
         contentChecksum: { $ref: "#/components/schemas/OpaqueKey" }
         pipelineHash: { $ref: "#/components/schemas/OpaqueKey" }
     DocumentMutationResponse:
@@ -263,6 +298,7 @@ components:
             - DATABASE_UNAVAILABLE
             - PROCESSING_TIMEOUT
             - PROCESSING_FAILED
+            - UNSAFE_OFFICE_DOCUMENT
         retryable: { type: boolean }
     DocumentStatusResponse:
       type: object
@@ -278,6 +314,17 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Failure"
             - type: "null"
+        derivative:
+          type: object
+          nullable: true
+          properties:
+            mediaType:
+              type: string
+              enum: ["application/pdf"]
+            contentChecksum:
+              type: string
+            byteSize:
+              type: integer
     QueryRequest:
       type: object
       additionalProperties: false
@@ -356,6 +403,7 @@ components:
             - DATABASE_UNAVAILABLE
             - PROCESSING_TIMEOUT
             - PROCESSING_FAILED
+            - UNSAFE_OFFICE_DOCUMENT
         retryable: { type: boolean }
         correlationId: { type: string, format: uuid }
     ReadinessResponse:
