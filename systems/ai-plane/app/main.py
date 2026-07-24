@@ -22,7 +22,9 @@ from app.contracts import (
 )
 from app.documents import DocumentError, DocumentService, purge_stale_uploads
 from app.instances import WorkspaceCache
+from app.model_leases import PostgresModelLeaseCoordinator
 from app.models import create_lightrag
+from app.office import OfficeConverter
 from app.query import QueryService
 from app.security import PostgresSecurityLedger, SecurityError, SecurityVerifier
 from app.telemetry import Metrics, configure_safe_logging
@@ -91,6 +93,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 raise RuntimeError("REQUIRED_MODEL_UNAVAILABLE")
             app.state.model_digests[required] = digest
         app.state.background_tasks = set()
+        app.state.lease_coordinator = PostgresModelLeaseCoordinator(app.state.pool)
         app.state.ledger = PostgresSecurityLedger(app.state.pool)
         app.state.security = SecurityVerifier(
             app.state.ledger,
@@ -100,12 +103,18 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         app.state.admission = AdmissionController()
         app.state.cache = WorkspaceCache(
             settings.workspace_cache_limit,
-            lambda workspace: create_lightrag(workspace, settings),
+            lambda workspace: create_lightrag(
+                workspace, settings, lease_coordinator=app.state.lease_coordinator
+            ),
         )
         app.state.documents = DocumentService(
             settings.working_dir,
             app.state.background_tasks,
             app.state.admission,
+            office_converter=OfficeConverter(
+                settings.working_dir,
+                settings.converter_dir,
+            ),
             parse_timeout_seconds=settings.parse_timeout_seconds,
         )
         app.state.query = QueryService(settings.query_timeout_seconds)
@@ -124,14 +133,14 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
 
     @app.middleware("http")
     async def verify(request: Request, call_next):
-        if request.url.path == "/health":
+        if request.url.path in {"/health", "/ready"}:
             return await call_next(request)
         correlation_text = request.headers.get("x-gemastik-correlation-id", "")
         try:
             correlation = UUID(correlation_text)
         except ValueError:
             correlation = uuid4()
-        response = error_response("INTERNAL_ERROR", True, correlation, 503)
+        response = error_response("DEPENDENCY_UNAVAILABLE", True, correlation, 503)
         try:
             raw_body = await bounded_body(request, settings.max_file_bytes + 65_536)
             match = re.fullmatch(

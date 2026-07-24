@@ -5,10 +5,11 @@ informasi, dan arsip data permohonan.
 
 ## Components
 
-| Component | Tech | Port (dev) | Port (prod) |
+| Component | Tech | Container port | Public exposure |
 |---|---|---|---|
-| API | FastAPI | 8000 | 8000 |
-| Web portal | Vite/React | 5173 | 8080 |
+| API | FastAPI | 8000 | private network only |
+| Web portal | Vite/React | 8080 | PPID TLS ingress |
+| MCP server | Express/Node.js | 8001 | PPID ingress `/mcp`; host port only in development |
 
 ## Quick Start
 
@@ -25,9 +26,11 @@ docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.dev.yml \
 
 | Service | URL |
 |---|---|
-| API | `http://localhost:8000` |
+| API | `http://localhost:8000` (development) |
 | API docs (dev) | `http://localhost:8000/docs` |
 | API health | `http://localhost:8000/api/health` |
+| MCP server | `http://localhost:8001` (development) |
+| MCP readyz | `http://localhost:8001/readyz` |
 | Web portal (dev) | `http://localhost:5173` |
 | Web portal (prod) | `http://localhost:8080` |
 
@@ -37,8 +40,21 @@ docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.dev.yml \
 cp systems/ppid/.env.example systems/ppid/.env
 ```
 
-Isi nilai PostgreSQL/Supabase, `SECRET_KEY`, dan `PPID_INTEGRATION_TOKEN` pada
-file `.env`.
+Isi nilai PostgreSQL/Supabase, `SECRET_KEY`, `PPID_MCP_ACCESS_TOKEN`,
+`PPID_INTEGRATION_TOKEN`, dan konfigurasi MCP lainnya pada file `.env`.
+
+## Architecture
+
+```text
+HTTPS /mcp (with PPID_MCP_ACCESS_TOKEN)
+  -> ppid-mcp-server (port 8001)
+  -> private /integration/v1/* (with PPID_INTEGRATION_TOKEN)
+  -> ppid-api (port 8000)
+  -> PPID database and private uploads
+```
+
+PPID publishes and operates its own MCP endpoint. The PPID Integration API is
+private to the PPID plane. The MCP server never receives database credentials.
 
 ## Migration
 
@@ -51,8 +67,8 @@ docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
 
 ## Integration API
 
-PPID menyediakan integration API di bawah prefix `/integration/v1/` untuk sistem
-eksternal (seperti MCP runtime Platform). Akses memerlukan header:
+PPID menyediakan integration API di bawah prefix `/integration/v1/` untuk
+sistem internal PPID plane (seperti `ppid-mcp-server`). Akses memerlukan header:
 
 ```
 Authorization: Bearer <PPID_INTEGRATION_TOKEN>
@@ -61,6 +77,22 @@ Authorization: Bearer <PPID_INTEGRATION_TOKEN>
 Token dikonfigurasi melalui variabel `PPID_INTEGRATION_TOKEN` di `.env`.
 
 Detail integrasi: [PPID Integration Guide](../docs/operations/ppid-integration.md)
+
+## MCP Tools
+
+PPID menyediakan 7 MCP tool melalui `ppid-mcp-server`:
+
+| MCP tool | Integration API |
+|---|---|
+| `ppid.validate_information_request` | `POST /integration/v1/information-requests/validate` |
+| `ppid.create_information_request` | `POST /integration/v1/information-requests` |
+| `ppid.create_objection` | `POST /integration/v1/objections` |
+| `ppid.lookup_status` | `POST /integration/v1/information-requests/lookup` |
+| `ppid.search_public_information` | `POST /integration/v1/public-information/search` |
+| `ppid.get_service_statistics` | `POST /integration/v1/statistics` |
+| `ppid.reconcile_information_request` | `POST /integration/v1/information-requests/reconcile` |
+
+Kontrak MCP: `contracts/ppid-mcp-v2.json`
 
 ## Routes
 
@@ -84,9 +116,8 @@ Detail integrasi: [PPID Integration Guide](../docs/operations/ppid-integration.m
 | POST | `/integration/v1/statistics` |
 | POST | `/integration/v1/information-requests/reconcile` |
 
-Server MCP PPID menyatu dengan Platform di `systems/platform/mcp-runtime`.
-Sistem PPID hanya mengekspos Integration API terautentikasi dan tidak
-menjalankan server SSE/port MCP terpisah.
+The Integration API is not exposed by the PPID ingress. Only the PPID MCP
+server and other internal PPID plane services can reach it.
 
 ### Admin
 | Method | Path |

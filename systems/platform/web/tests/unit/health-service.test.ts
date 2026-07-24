@@ -17,7 +17,7 @@ describe("platform health service", () => {
       authorize,
       now: () => new Date("2026-07-19T10:10:00.000Z"),
       checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 12, endpoint: "secret" }),
-      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: ["qwen3:14b"], prompt: "private" }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: ["gemma4:31b"], prompt: "private" }),
       checkKnowledge: vi.fn().mockResolvedValue({
         lastJobAt: "2026-07-19T10:00:00.000Z",
         counts: { pending: 2, failed: 1 },
@@ -26,6 +26,12 @@ describe("platform health service", () => {
       checkMcp: vi.fn().mockResolvedValue({
         counts: { healthy: 3, unhealthy: 1, unknown: 0 },
         credential: "private",
+      }),
+      checkScraping: vi.fn().mockResolvedValue({
+        firecrawl: { status: "healthy" },
+        scrapingWorker: { status: "healthy", lastHeartbeatAt: "2026-07-19T10:09:00.000Z" },
+        candidateQueue: { status: "healthy", depth: 0 },
+        promotionQueue: { status: "healthy", depth: 0 },
       }),
     });
 
@@ -49,6 +55,7 @@ describe("platform health service", () => {
       checkAi: vi.fn().mockRejectedValue(new Error("prompt private")),
       checkKnowledge: vi.fn().mockRejectedValue(new Error("content private")),
       checkMcp: vi.fn().mockRejectedValue(new Error("endpoint private")),
+      checkScraping: vi.fn().mockRejectedValue(new Error("scraping private")),
     });
 
     const health = await service(actor);
@@ -70,6 +77,12 @@ describe("platform health service", () => {
         counts: { pending: 1, completed: 1 },
       }),
       checkMcp: vi.fn().mockResolvedValue({ counts: { healthy: 1, unhealthy: 0, unknown: 0 } }),
+      checkScraping: vi.fn().mockResolvedValue({
+        firecrawl: { status: "healthy" },
+        scrapingWorker: { status: "healthy", lastHeartbeatAt: new Date().toISOString() },
+        candidateQueue: { status: "healthy", depth: 0 },
+        promotionQueue: { status: "healthy", depth: 0 },
+      }),
     });
 
     expect((await service(actor)).knowledgeWorker.status).toBe("stale");

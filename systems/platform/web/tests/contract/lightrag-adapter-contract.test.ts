@@ -16,16 +16,18 @@ describe("LightRAG adapter v1 contract", () => {
       "/ready",
       "/v1/workspaces/{workspaceKey}/documents",
       "/v1/workspaces/{workspaceKey}/documents/{documentKey}",
+      "/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative",
       "/v1/workspaces/{workspaceKey}/query/stream",
     ]);
-    const postParams: any[] = contract.paths["/v1/workspaces/{workspaceKey}/documents"].post.parameters;
-    const deleteParams: any[] = contract.paths["/v1/workspaces/{workspaceKey}/documents/{documentKey}"].delete.parameters;
-    expect(postParams.some((p) =>
-      p.$ref === "#/components/parameters/IdempotencyKey" || p.name === "Idempotency-Key"),
-    ).toBe(true);
-    expect(deleteParams.some((p) =>
-      p.$ref === "#/components/parameters/IdempotencyKey" || p.name === "Idempotency-Key"),
-    ).toBe(true);
+    const postParams = contract.paths["/v1/workspaces/{workspaceKey}/documents"].post.parameters as unknown[];
+    const deleteParams = contract.paths["/v1/workspaces/{workspaceKey}/documents/{documentKey}"].delete.parameters as unknown[];
+    function hasIdempotencyRef(p: unknown): p is { $ref: string } | { name: string } {
+      if (typeof p !== "object" || p === null) return false;
+      return ("$ref" in p && (p as { $ref: string }).$ref === "#/components/parameters/IdempotencyKey")
+        || ("name" in p && (p as { name: string }).name === "Idempotency-Key");
+    }
+    expect(postParams.some(hasIdempotencyRef)).toBe(true);
+    expect(deleteParams.some(hasIdempotencyRef)).toBe(true);
   });
 
   it("fixes query mode server-side by exposing no mode or filter field", () => {
@@ -33,6 +35,24 @@ describe("LightRAG adapter v1 contract", () => {
     const properties = contract.components.schemas.QueryRequest.properties;
     expect(Object.keys(properties)).toEqual(["query"]);
     expect(contract.components.schemas.QueryRequest.additionalProperties).toBe(false);
+  });
+
+  it("accepts approved image and Office originals only", () => {
+    const contract = YAML.parse(readFileSync(contractPath, "utf8"));
+    expect(contract.components.schemas.DocumentMetadata.properties.mediaType.enum).toEqual([
+      "application/pdf", "text/plain", "text/markdown", "text/x-markdown",
+      "text/html", "image/png", "image/jpeg", "image/webp",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ]);
+  });
+
+  it("exposes only the signed read-only Office derivative route", () => {
+    const contract = YAML.parse(readFileSync(contractPath, "utf8"));
+    const route = contract.paths["/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative"];
+    expect(Object.keys(route)).toEqual(["get"]);
+    expect(route.get.responses["200"].content["application/pdf"]).toBeDefined();
   });
 
   it("places references before tokens in the shared NDJSON fixture", () => {

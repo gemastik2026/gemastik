@@ -1,11 +1,51 @@
 import { randomUUID } from "node:crypto";
 import { sha256, rootChecksum } from "./checksum";
+import type { GenerationModel } from "@/lib/ai/types";
 import { normalizeSkillName } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown } from "./skill-md";
 import type { SkillRepository } from "./repository";
 import type { SkillCommitResult, SkillEditorState, SkillPackageSource } from "./types";
 import { validatePackageFilesWithBytes } from "./validator";
+
+export async function commitEvaluationCandidate(
+  repository: SkillRepository,
+  ctx: {
+    actorId: string;
+    institutionId: string;
+    agentId: string;
+    skillId: string;
+    packageId: string | null;
+  },
+  params: {
+    archive: Buffer;
+    lockVersion: number;
+  },
+): Promise<{ revisionId: string }> {
+  const { parseSkillUploadWithBytes } = await import("./archive");
+  const input = await parseSkillUploadWithBytes({ fileName: "candidate.skill", bytes: params.archive });
+  const files = input.package.files.map((f) => ({
+    path: f.path,
+    bytes: input.bytesByPath.get(f.path)!,
+  }));
+  const service = createSkillRevisionService(repository);
+  const result = await service.commit({
+    actorId: ctx.actorId,
+    institutionId: ctx.institutionId,
+    agentId: ctx.agentId,
+    skillId: ctx.skillId,
+    packageId: ctx.packageId,
+    stagedUploadId: null,
+    expectedLockVersion: params.lockVersion,
+    source: "ai",
+    modelName: "gemma4:31b",
+    files,
+  });
+  if (result.status !== "success") {
+    throw new Error("PROMOTION_COMMIT_FAILED");
+  }
+  return { revisionId: result.revisionId };
+}
 
 type CommitInput = {
   actorId: string;
@@ -16,7 +56,7 @@ type CommitInput = {
   stagedUploadId?: string | null;
   expectedLockVersion: number;
   source: SkillPackageSource;
-  modelName: "qwen3:14b" | null;
+  modelName: GenerationModel | null;
   files: Array<{ path: string; bytes: Uint8Array }>;
 };
 
@@ -36,7 +76,7 @@ type CommitPreparedInput = {
   stagedUploadId: string;
   expectedLockVersion: number;
   source: SkillPackageSource;
-  modelName: "qwen3:14b" | null;
+  modelName: GenerationModel | null;
   files: Array<{ id: string; path: string; bytes: Uint8Array; stagedFileToken?: string | null }>;
 };
 

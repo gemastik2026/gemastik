@@ -39,3 +39,31 @@ export function deriveDocumentKey(input: {
     .update(`document:v1:${fields.join(":")}`)
     .digest("hex");
 }
+
+export function deriveCandidateWorkspaceKey(input: {
+  secret: string;
+  institutionId: string;
+  runId: string;
+}) {
+  const institutionId = uuid.parse(input.institutionId);
+  const runId = uuid.parse(input.runId);
+  return createHmac("sha256", key(input.secret))
+    .update(`candidate:${institutionId}:${runId}`)
+    .digest("hex");
+}
+
+export function deriveCandidateDocumentKey(input: {
+  secret: string;
+  institutionId: string;
+  runId: string;
+  revisionId: string;
+}) {
+  const fields = [
+    uuid.parse(input.institutionId),
+    uuid.parse(input.runId),
+    uuid.parse(input.revisionId),
+  ];
+  return createHmac("sha256", key(input.secret))
+    .update(`candidate-document:v1:${fields.join(":")}`)
+    .digest("hex");
+}

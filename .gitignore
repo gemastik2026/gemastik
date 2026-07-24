@@ -23,6 +23,9 @@ systems/ppid/api/.venv/
 # Build output
 dist/
 
+# Temporary test fixture directories
+tmp-verify-test-*/
+
 # Standalone nested repo at root
 /ppid/
 

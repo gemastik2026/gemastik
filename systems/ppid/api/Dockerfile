@@ -16,6 +16,9 @@ COPY systems/ppid/api/alembic.ini ./
 COPY systems/ppid/api/alembic ./alembic
 COPY systems/ppid/api/scripts ./scripts
 COPY systems/ppid/api/tests ./tests
+COPY systems/ppid/contracts /app/contracts
+
+ENV PPID_INTEGRATION_CONTRACT_PATH=/app/contracts/ppid-integration-v1.json
 
 EXPOSE 8000
 

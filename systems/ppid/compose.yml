@@ -29,7 +29,7 @@ services:
       FIRST_ADMIN_USERNAME: ${FIRST_ADMIN_USERNAME:-}
       FIRST_ADMIN_PASSWORD: ${FIRST_ADMIN_PASSWORD:-}
       UPLOAD_DIR: /app/uploads
-      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN:-}
+      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN:?Set PPID_INTEGRATION_TOKEN (minimum 32 characters)}
       PPID_INTEGRATION_RATE_PER_MINUTE: ${PPID_INTEGRATION_RATE_PER_MINUTE:-60}
     volumes:
       - ppid_uploads:/app/uploads
@@ -51,6 +51,43 @@ services:
     depends_on:
       ppid-api:
         condition: service_healthy
+
+  ppid-mcp-server:
+    build:
+      context: ../..
+      dockerfile: systems/ppid/mcp-server/Dockerfile
+      target: production
+    restart: unless-stopped
+    depends_on:
+      ppid-api:
+        condition: service_healthy
+    environment:
+      PPID_MCP_PORT: 8001
+      PPID_MCP_ACCESS_TOKEN: ${PPID_MCP_ACCESS_TOKEN:?Set PPID_MCP_ACCESS_TOKEN (minimum 32 characters)}
+      PPID_MCP_ACCESS_TOKEN_NEXT: ${PPID_MCP_ACCESS_TOKEN_NEXT:-}
+      PPID_MCP_REQUEST_TIMEOUT_MS: ${PPID_MCP_REQUEST_TIMEOUT_MS:-30000}
+      PPID_MCP_SHUTDOWN_GRACE_MS: ${PPID_MCP_SHUTDOWN_GRACE_MS:-10000}
+      PPID_MCP_RATE_LIMIT_PER_MINUTE: ${PPID_MCP_RATE_LIMIT_PER_MINUTE:-60}
+      PPID_MCP_ALLOWED_ORIGINS: ${PPID_MCP_ALLOWED_ORIGINS:-}
+      PPID_API_INTERNAL_URL: http://ppid-api:8000
+      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN:?Set PPID_INTEGRATION_TOKEN (minimum 32 characters)}
+      PPID_MCP_CONTRACT_PATH: /usr/src/app/contracts/ppid-mcp-v2.json
+      PPID_INTEGRATION_CONTRACT_PATH: /usr/src/app/systems/ppid/contracts/ppid-integration-v1.json
+    expose:
+      - "8001"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8001/readyz').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+    stop_grace_period: 30s
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
 
 volumes:
   ppid_uploads:

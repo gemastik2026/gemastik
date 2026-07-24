@@ -4,7 +4,7 @@ import { diffSnapshots } from "@/lib/publication/diff";
 function snapshot(suffix: "before" | "after") {
   return {
     schemaVersion: 1,
-    model: "qwen3:14b",
+    model: "gemma4:31b",
     embeddingModel: "nomic-embed-text",
     id: "00000000-0000-4000-8000-000000000001",
     name: `Agent ${suffix}`,

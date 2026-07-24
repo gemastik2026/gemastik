@@ -16,6 +16,8 @@ import { MetadataCard } from "./metadata-card";
 import { UploadSurface } from "./upload-surface";
 import { AiPanel, type AiMessage, type SkillGeneratorResponseData } from "./ai-panel";
 import type { SkillProposal } from "@/lib/skills/proposal";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { EvaluationWorkspace } from "./evaluation/evaluation-workspace";
 
 type EditorAction =
   | { type: "select"; path: string }
@@ -129,6 +131,7 @@ export function SkillStudio({
   onAiGenerate,
   onAiImproveDescription,
   basePath,
+  revisionId,
 }: {
   initialState: SkillEditorState;
   onSave: (state: SkillEditorState) => Promise<ManagementActionResult<{ lockVersion: number }>>;
@@ -144,6 +147,7 @@ export function SkillStudio({
   onAiGenerate?: (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>;
   onAiImproveDescription?: (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>;
   basePath: string;
+  revisionId?: string;
 }) {
   const [state, dispatch] = useReducer(editorReducer, initialState);
   const [outcome, setOutcome] = useState<ManagementActionResult<{ lockVersion: number }> | null>(null);
@@ -206,8 +210,8 @@ export function SkillStudio({
     dispatch({ type: "import-files", files: nextFiles });
   }, [state.files]);
 
-  return (
-    <div className="flex flex-col gap-6">
+  const renderAlerts = (
+    <>
       {outcome && outcome.status !== "success" ? (
         <Alert ref={summaryRef} tabIndex={-1} role="alert" aria-label="Periksa input skill" variant="destructive">
           <AlertCircleIcon />
@@ -282,7 +286,11 @@ export function SkillStudio({
           </AlertDescription>
         </Alert>
       ) : null}
+    </>
+  );
 
+  const editorContent = (
+    <>
       <StudioHeader
         mode={state.mode}
         basePath={basePath}
@@ -351,6 +359,38 @@ export function SkillStudio({
           Simpan skill
         </Button>
       </div>
+    </>
+  );
+
+  if (!revisionId) {
+    return (
+      <div className="flex flex-col gap-6">
+        {renderAlerts}
+        {editorContent}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {renderAlerts}
+      <Tabs defaultValue="editor">
+        <TabsList>
+          <TabsTrigger value="editor">Editor</TabsTrigger>
+          <TabsTrigger value="evaluation">Evaluasi</TabsTrigger>
+        </TabsList>
+        <TabsContent value="editor">
+          {editorContent}
+        </TabsContent>
+        <TabsContent value="evaluation">
+          <EvaluationWorkspace
+            slug={basePath.split("/")[2]}
+            agentId={initialState.agentId}
+            skillId={initialState.skillId ?? revisionId}
+            revisionId={revisionId}
+          />
+        </TabsContent>
+      </Tabs>
     </div>
   );
 }

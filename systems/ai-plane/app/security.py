@@ -119,6 +119,39 @@ class PostgresSecurityLedger:
             raise SecurityError("IDEMPOTENCY_CONFLICT", 409)
 
 
+@dataclass(frozen=True)
+class ActiveContentResult:
+    has_active_content: bool
+    reason: str | None = None
+
+
+# Heuristic patterns that indicate active content in office documents
+_ACTIVE_CONTENT_PATTERNS = [
+    b"VBA",
+    b"macro",
+    b"Macro",
+    b"OLE",
+    b"oleObject",
+    b"ActiveX",
+    b"externalReference",
+    b"hyperlink",
+    b"http://",
+    b"https://",
+    b"EncryptedPackage",
+    b"EncryptionInfo",
+]
+
+
+def detect_active_content(data: bytes) -> ActiveContentResult:
+    for pattern in _ACTIVE_CONTENT_PATTERNS:
+        if pattern in data:
+            return ActiveContentResult(
+                has_active_content=True,
+                reason=f"Pattern matched: {pattern[:20].decode('ascii', errors='replace')}",
+            )
+    return ActiveContentResult(has_active_content=False)
+
+
 class SecurityVerifier:
     def __init__(
         self,

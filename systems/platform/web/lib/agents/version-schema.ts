@@ -1,5 +1,6 @@
 import type { OperationAccessPolicy, RuntimeResourceDeclaration, AccessMode, DataClassification } from "@/lib/runtime/access-policy";
 import type { AgentDraft, AgentVersionSnapshot, AgentVersionSnapshotV2, AgentVersionSnapshotV3, AgentVersionSnapshotV4, NormalizedAgentDraft, NormalizedSkillDraft } from "./types";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { z } from "zod";
 
 const VALID_ACCESS_MODES: ReadonlySet<string> = new Set([
@@ -180,7 +181,7 @@ const snapshotRuntimeSchema = z.object({
 
 const agentVersionSnapshotV1Schema = z.object({
   schemaVersion: z.literal(1),
-  model: z.literal("qwen3:14b"),
+  model: z.literal(GENERATION_MODEL),
   embeddingModel: z.literal("nomic-embed-text"),
   id: z.string(),
   name: z.string(),
@@ -194,7 +195,7 @@ const agentVersionSnapshotV1Schema = z.object({
 
 const agentVersionSnapshotV2Schema = z.object({
   schemaVersion: z.literal(2),
-  model: z.literal("qwen3:14b"),
+  model: z.literal(GENERATION_MODEL),
   embeddingModel: z.literal("nomic-embed-text"),
   id: z.string(),
   name: z.string(),
@@ -209,7 +210,7 @@ const agentVersionSnapshotV2Schema = z.object({
 
 const agentVersionSnapshotV3Schema = z.object({
   schemaVersion: z.literal(3),
-  model: z.literal("qwen3:14b"),
+  model: z.literal(GENERATION_MODEL),
   embeddingModel: z.literal("nomic-embed-text"),
   id: z.string(),
   name: z.string(),
@@ -228,7 +229,7 @@ const snapshotSkillV4Schema = snapshotSkillSchemaV2.extend({
 
 const agentVersionSnapshotV4Schema = z.object({
   schemaVersion: z.literal(4),
-  model: z.literal("qwen3:14b"),
+  model: z.literal(GENERATION_MODEL),
   embeddingModel: z.literal("nomic-embed-text"),
   id: z.string(),
   name: z.string(),
@@ -331,7 +332,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
 export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersionSnapshotV4 {
   return {
     schemaVersion: 4,
-    model: "qwen3:14b",
+    model: GENERATION_MODEL,
     embeddingModel: "nomic-embed-text",
     id: normalized.id,
     name: normalized.name,

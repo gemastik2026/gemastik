@@ -1,5 +1,6 @@
 import hashlib
 import sys
+from dataclasses import dataclass
 from unittest.mock import MagicMock
 
 import pytest
@@ -15,8 +16,11 @@ _LIGHTRAG_MODULES = [
     "lightrag.api.routers.document_routes",
     "lightrag.kg",
     "lightrag.kg.shared_storage",
+    "lightrag.llm",
+    "lightrag.llm.ollama",
     "lightrag.parser",
     "lightrag.parser.external",
+    "lightrag.rerank",
     "lightrag.parser.external.mineru",
     "lightrag.parser.external.mineru.client",
     "lightrag.utils",
@@ -27,6 +31,17 @@ for mod_name in _LIGHTRAG_MODULES:
 sys.modules["lightrag.utils"].compute_mdhash_id = lambda value, prefix="": hashlib.md5(
     f"{prefix}{value}".encode()
 ).hexdigest()
+
+
+@dataclass
+class _QueryParam:
+    mode: str = "mix"
+    stream: bool = True
+    enable_rerank: bool = True
+    include_references: bool = False
+
+
+sys.modules["lightrag"].QueryParam = _QueryParam
 
 
 @pytest.fixture(autouse=True)

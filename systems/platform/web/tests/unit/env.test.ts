@@ -1,0 +1,49 @@
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { GENERATION_MODEL } from "@/lib/ai/types";
+import { serverEnv } from "@/lib/env";
+
+const originalEnv = { ...process.env };
+const key = Buffer.alloc(32, 7).toString("base64");
+
+function setValidServerEnvironment() {
+  Object.assign(process.env, {
+    NEXT_PUBLIC_SUPABASE_URL: "https://example.supabase.co",
+    NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "publishable-key-at-least-20",
+    SUPABASE_SECRET_KEY: "secret-key-at-least-20-characters",
+    APP_URL: "http://localhost:3000",
+    OLLAMA_BASE_URL: "http://127.0.0.1:11434",
+    GOV_AGENT_INSTITUTION_SLUG: "pemkab-bojonegoro",
+    GOV_AGENT_AGENT_NAME: "PPID Agent",
+    GOV_AGENT_VAULT_KEY: key,
+    GOV_AGENT_COOKIE_HASH_KEY: key,
+    GOV_AGENT_TRUSTED_IP_HEADER: "x-real-ip",
+    LIGHTRAG_ADAPTER_URL: "http://ai-plane-tunnel:19621",
+    LIGHTRAG_SERVICE_TOKEN: "lightrag-service-token-at-least-32-characters",
+    LIGHTRAG_SIGNING_SECRET: key,
+    LIGHTRAG_WORKSPACE_SECRET: key,
+  });
+  delete process.env.OLLAMA_MODEL;
+}
+
+describe("serverEnv locked generation model", () => {
+  beforeEach(setValidServerEnvironment);
+
+  afterEach(() => {
+    for (const name of Object.keys(process.env)) delete process.env[name];
+    Object.assign(process.env, originalEnv);
+  });
+
+  it("defaults OLLAMA_MODEL to gemma4:31b", () => {
+    expect(serverEnv().OLLAMA_MODEL).toBe(GENERATION_MODEL);
+  });
+
+  it("accepts the exact Gemma tag", () => {
+    process.env.OLLAMA_MODEL = GENERATION_MODEL;
+    expect(serverEnv().OLLAMA_MODEL).toBe(GENERATION_MODEL);
+  });
+
+  it("rejects the former Qwen tag", () => {
+    process.env.OLLAMA_MODEL = "qwen3:14b";
+    expect(() => serverEnv()).toThrow();
+  });
+});

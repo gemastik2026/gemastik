@@ -1,7 +1,7 @@
 # PPID Integration Guide
 
 Panduan integrasi dengan PPID API melalui endpoint `/integration/v1/` yang
-digunakan oleh MCP runtime Platform (dan dapat digunakan oleh sistem eksternal
+digunakan oleh `ppid-mcp-server` (dan dapat digunakan oleh sistem PPID plane
 lain dengan izin).
 
 ## Integration API Overview
@@ -18,15 +18,28 @@ PPID menyediakan 7 endpoint integrasi:
 | POST | `/integration/v1/statistics` | Ringkasan statistik layanan |
 | POST | `/integration/v1/information-requests/reconcile` | Rekonsiliasi idempotency |
 
-Kontrak lengkap: `contracts/ppid-integration-v1.json`
+Kontrak lengkap: `systems/ppid/contracts/ppid-integration-v1.json`
 
 ## MCP Topology
 
-PPID tidak menjalankan server MCP atau membuka port MCP tersendiri. Seluruh tool
-PPID terdaftar pada `systems/platform/mcp-runtime` dan tersedia melalui transport
-Streamable HTTP milik Platform. Runtime Platform memanggil endpoint
-`/integration/v1/*` dengan bearer token; runtime tidak mengakses database PPID
-secara langsung.
+PPID publishes and operates its own MCP endpoint through `ppid-mcp-server`.
+
+```text
+Platform web
+  -> encrypted mcp_connections (URL + Bearer credential)
+  -> HTTPS /mcp owned by PPID
+  -> ppid-mcp-server (port 8001)
+  -> private /integration/v1/* (PPID_INTEGRATION_TOKEN)
+  -> ppid-api (port 8000)
+```
+
+- The MCP server (`ppid-mcp-server`) runs in the PPID plane.
+- It exposes tools on a single `/mcp` endpoint, authenticated with
+  `PPID_MCP_ACCESS_TOKEN`.
+- The MCP server calls `ppid-api` via `/integration/v1/*` using a
+  **different** credential (`PPID_INTEGRATION_TOKEN`).
+- Platform stores only the MCP URL and MCP credential. It never holds the
+  Integration API token or database credentials.
 
 | MCP tool | Integration API |
 |---|---|
@@ -40,7 +53,16 @@ secara langsung.
 
 ## Authentication
 
-Seluruh endpoint diotentikasi dengan Bearer token:
+### MCP endpoint (platform-facing)
+
+```
+Authorization: Bearer <PPID_MCP_ACCESS_TOKEN>
+```
+
+The MCP server validates `PPID_MCP_ACCESS_TOKEN` and optionally
+`PPID_MCP_ACCESS_TOKEN_NEXT` during credential rotation overlap.
+
+### Integration API (internal PPID plane)
 
 ```
 Authorization: Bearer <PPID_INTEGRATION_TOKEN>
@@ -51,7 +73,7 @@ oleh backend. Tanpa header yang valid, API mengembalikan HTTP 401.
 
 Token dikonfigurasi di sisi PPID melalui environment variable
 `PPID_INTEGRATION_TOKEN`. Token harus minimal 32 karakter, acak, dan sama
-antara PPID API dan client (MCP runtime).
+antara `ppid-api` dan `ppid-mcp-server`.
 
 ## Idempotency
 
@@ -134,9 +156,15 @@ sesuai kontrak.
 Kontrak integrasi disimpan sebagai JSON Schema:
 
 ```
-contracts/ppid-integration-v1.json
+systems/ppid/contracts/ppid-integration-v1.json
 ```
 
-Kontrak mendefinisikan seluruh operation, request schema, response schema,
-error statuses, dan security scheme. Kode di `systems/ppid/api/app/api/integration.py`
-dan `systems/platform/mcp-runtime/src/` menggunakan kontrak yang sama.
+Kontrak MCP (tool definitions):
+
+```
+contracts/ppid-mcp-v2.json
+```
+
+Kode di `systems/ppid/api/app/api/integration.py`,
+`systems/ppid/mcp-server/src/`, dan `systems/platform/web/` menggunakan
+kontrak yang sama.
