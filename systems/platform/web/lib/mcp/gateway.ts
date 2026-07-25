@@ -43,7 +43,9 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
   if (response.tools.length > 100) throw new Error("MCP discovery returned too many tools");
   return response.tools.map((tool) => {
     if (!/^[a-zA-Z0-9_.:-]{1,120}$/.test(tool.name) || !validateToolSchema(tool.inputSchema) || Buffer.byteLength(JSON.stringify(tool.inputSchema), "utf8") > 32 * 1024) throw new Error("MCP discovery returned an invalid tool schema");
-    return { name: tool.name, description: (tool.description ?? "").slice(0, 2000), inputSchema: tool.inputSchema, capabilityMetadata: sanitizeTrace({ annotations: tool.annotations, execution: tool.execution, title: tool.title }) as Record<string, unknown> };
+    const meta = (tool as Record<string, unknown>)._meta as Record<string, unknown> | undefined;
+    const documentPolicy = meta?.["gov.gemastik/documentPolicy"];
+    return { name: tool.name, description: (tool.description ?? "").slice(0, 2000), inputSchema: tool.inputSchema, capabilityMetadata: sanitizeTrace({ annotations: tool.annotations, execution: tool.execution, title: tool.title, documentPolicy }) as Record<string, unknown> };
   });
 }
 

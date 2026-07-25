@@ -6,6 +6,7 @@ import { promisify } from "node:util";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, type Page } from "@playwright/test";
 import type { Database } from "@/lib/supabase/database.types";
+import { Buffer } from "node:buffer";
 
 const PASSWORD = "Task16-development-only-42!";
 const execFileAsync = promisify(execFile);
@@ -161,15 +162,114 @@ export async function createPlatformFixture() {
   const userIds: string[] = [];
   const institutionIds: string[] = [];
   const filesDirectory = await mkdtemp(path.join(tmpdir(), `gov-agent-${tag}-`));
+  function pngChunk(type: string, data: Uint8Array): Uint8Array {
+    const typeBytes = new TextEncoder().encode(type);
+    const combined = new Uint8Array(typeBytes.length + data.length);
+    combined.set(typeBytes, 0);
+    combined.set(data, typeBytes.length);
+    const lenBuf = new Uint8Array(4);
+    new DataView(lenBuf.buffer).setUint32(0, data.length);
+    const crcInput = new Uint8Array(typeBytes.length + data.length);
+    crcInput.set(typeBytes, 0);
+    crcInput.set(data, typeBytes.length);
+    let crc = 0xffffffff;
+    for (let i = 0; i < crcInput.length; i++) {
+      crc ^= crcInput[i];
+      for (let j = 0; j < 8; j++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+    }
+    crc = (crc ^ 0xffffffff) >>> 0;
+    const crcBytes = new Uint8Array(4);
+    new DataView(crcBytes.buffer).setUint32(0, crc);
+    const result = new Uint8Array(4 + combined.length + 4);
+    result.set(lenBuf, 0);
+    result.set(combined, 4);
+    result.set(crcBytes, 4 + combined.length);
+    return result;
+  }
+
+  function makePng(): Buffer {
+    const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+    const ihdrData = new Uint8Array(13);
+    const dv = new DataView(ihdrData.buffer);
+    dv.setUint32(0, 1); dv.setUint32(4, 1);
+    ihdrData[8] = 8; ihdrData[9] = 2; ihdrData[10] = 0; ihdrData[11] = 0; ihdrData[12] = 0;
+    const ihdr = pngChunk("IHDR", ihdrData);
+    const iend = pngChunk("IEND", new Uint8Array(0));
+    const result = new Uint8Array(sig.length + ihdr.length + iend.length);
+    result.set(sig, 0); result.set(ihdr, sig.length); result.set(iend, sig.length + ihdr.length);
+    return Buffer.from(result);
+  }
+
+  function makeJpeg(): Buffer {
+    const parts: Buffer[] = [];
+    parts.push(Buffer.from([0xff, 0xd8]));
+    const app0Data = Buffer.alloc(16);
+    app0Data.write("JFIF\x00", 0); app0Data[5] = 0x01; app0Data[6] = 0x01; app0Data[7] = 0x00;
+    const app0Len = Buffer.alloc(2); app0Len.writeUInt16BE(app0Data.length + 2, 0);
+    parts.push(Buffer.concat([Buffer.from([0xff, 0xe0]), app0Len, app0Data]));
+    const sofData = Buffer.alloc(11);
+    sofData[0] = 8; sofData.writeUInt16BE(1, 1); sofData.writeUInt16BE(1, 3);
+    sofData[5] = 3; sofData[6] = 0x01; sofData[7] = 0x11; sofData[8] = 0x00; sofData[9] = 0x02; sofData[10] = 0x11;
+    const sofLen = Buffer.alloc(2); sofLen.writeUInt16BE(sofData.length + 2, 0);
+    parts.push(Buffer.concat([Buffer.from([0xff, 0xc0]), sofLen, sofData]));
+    const sosData = Buffer.alloc(6);
+    sosData[0] = 3; sosData[1] = 0x01; sosData[2] = 0x00; sosData[3] = 0x02; sosData[4] = 0x11; sosData[5] = 0x3f;
+    const sosLen = Buffer.alloc(2); sosLen.writeUInt16BE(sosData.length + 2, 0);
+    parts.push(Buffer.concat([Buffer.from([0xff, 0xda]), sosLen, sosData]));
+    parts.push(Buffer.from([0xff, 0xd9]));
+    return Buffer.concat(parts);
+  }
+
+  function makeWebp(): Buffer {
+    const header = Buffer.alloc(20);
+    header.write("RIFF", 0); header.writeUInt32LE(12, 4);
+    header.write("WEBP", 8); header.write("VP8 ", 12);
+    header.writeUInt32LE(4, 16);
+    return header;
+  }
+
+  const { default: yazl } = await import("yazl");
+
+  async function makeOfficeDoc(name: string, contentXml: string, ctXml: string): Promise<Buffer> {
+    const zip = new yazl.ZipFile();
+    zip.addBuffer(Buffer.from(ctXml, "utf8"), "[Content_Types].xml", { mtime: new Date("1980-01-01"), compress: true });
+    zip.addBuffer(Buffer.from(contentXml, "utf8"), name, { mtime: new Date("1980-01-01"), compress: true });
+    zip.end();
+    const chunks: Buffer[] = [];
+    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
+    await new Promise<void>((r) => zip.outputStream.on("end", r));
+    return Buffer.concat(chunks);
+  }
+
   const files = {
     txt: path.join(filesDirectory, "layanan.txt"),
     markdown: path.join(filesDirectory, "layanan.md"),
     pdf: path.join(filesDirectory, "layanan.pdf"),
+    html: path.join(filesDirectory, "layanan.html"),
+    png: path.join(filesDirectory, "layanan.png"),
+    jpeg: path.join(filesDirectory, "layanan.jpeg"),
+    webp: path.join(filesDirectory, "layanan.webp"),
+    docx: path.join(filesDirectory, "layanan.docx"),
+    xlsx: path.join(filesDirectory, "layanan.xlsx"),
+    pptx: path.join(filesDirectory, "layanan.pptx"),
   };
+  const ctDocx = `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>`;
+  const docXml = `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Layanan ${tag}</w:t></w:r></w:p></w:body></w:document>`;
+  const ctXlsx = `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/></Types>`;
+  const xlXml = `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Data" sheetId="1"/></sheets></workbook>`;
+  const ctPptx = `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/ppt/presentation.xml" ContentType="application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml"/></Types>`;
+  const pptXml = `<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldIdLst/></p:presentation>`;
   await Promise.all([
     writeFile(files.txt, `Layanan Task 16 ${tag}\nSyarat: identitas warga.`),
     writeFile(files.markdown, `# Layanan Task 16\n\nReferensi ${tag}.`),
     writeFile(files.pdf, `%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 300 144]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 58>>stream\nBT /F1 12 Tf 20 100 Td (Layanan publik Task 16 ${tag}) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF`),
+    writeFile(files.html, `<!DOCTYPE html><html><head><title>Layanan ${tag}</title></head><body><p>Layanan publik Task 16 ${tag}</p></body></html>`),
+    writeFile(files.png, makePng()),
+    writeFile(files.jpeg, makeJpeg()),
+    writeFile(files.webp, makeWebp()),
+    makeOfficeDoc("word/document.xml", docXml, ctDocx).then((b) => writeFile(files.docx, b)),
+    makeOfficeDoc("xl/workbook.xml", xlXml, ctXlsx).then((b) => writeFile(files.xlsx, b)),
+    makeOfficeDoc("ppt/presentation.xml", pptXml, ctPptx).then((b) => writeFile(files.pptx, b)),
   ]);
 
   const emails = {
@@ -248,4 +348,27 @@ export async function waitForSourceStatus(page: Page, title: string, expected = 
   const source = page.getByText(title, { exact: true }).first()
     .locator("xpath=ancestor::*[self::tr or @data-slot='card'][1]");
   await expect(source, `Source ${title} did not reach ${expected}; visible state: ${await source.textContent().catch(() => "not rendered")}`).toContainText(new RegExp(expected, "i"), { timeout: 60_000 });
+}
+
+export function govAgentE2EEnv(): { ready: boolean; reason: string } {
+  const missing = [] as string[];
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL) missing.push("NEXT_PUBLIC_SUPABASE_URL");
+  if (!process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY) missing.push("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY");
+  if (!process.env.SUPABASE_SECRET_KEY) missing.push("SUPABASE_SECRET_KEY");
+  if (!process.env.SUPABASE_TEST_PROJECT_REF) missing.push("SUPABASE_TEST_PROJECT_REF");
+  if (missing.length) {
+    return { ready: false, reason: `Gov-Agent E2E env missing: ${missing.join(", ")}` };
+  }
+  return { ready: true, reason: "" };
+}
+
+export async function createGovAgentConversationViaAPI(baseURL: string): Promise<{ conversationId: string; response: Response }> {
+  const res = await fetch(`${baseURL}/api/gov-agent/conversations/current`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) throw new Error(`Gov-Agent conversation API returned ${res.status}`);
+  const data = await res.json();
+  return { conversationId: data.conversationId as string, response: res };
 }

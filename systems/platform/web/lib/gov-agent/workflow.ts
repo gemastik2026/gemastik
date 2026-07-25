@@ -78,6 +78,17 @@ export type WorkflowRunInput = {
   }) => Promise<{ text: string; citations: NewSafeMessage["citations"] }>;
   onEvent?: (event: StreamEvent) => void;
   vaultPut?: (fieldKey: string, value: string) => Promise<string>;
+  confirmAndDispatch?: (input: {
+    conversationId: string;
+    published: PublishedGovAgent;
+    snapshot: WorkflowSnapshot;
+    operation: string;
+    reviewVersion: number;
+  }) => Promise<{
+    outcome: "submitted" | "handoff";
+    message: string;
+    mutationActionId: string | null;
+  }>;
 };
 
 type AllowedTransition = {
@@ -118,6 +129,8 @@ function initialSnapshot(
     confirmationId: null,
     mutationActionId: null,
     caseReference: null,
+    reviewVersion: null,
+    operation: null,
     ...overrides,
   };
 }
@@ -131,6 +144,19 @@ function snapshotWithState(
     ...prev,
     state,
     ...overrides,
+  };
+}
+
+export function resetInformationSnapshot(previous: WorkflowSnapshot): WorkflowSnapshot {
+  return {
+    ...previous,
+    state: "routing",
+    intent: null,
+    selectedSkillId: null,
+    pendingPrompt: null,
+    confirmationId: null,
+    mutationActionId: null,
+    caseReference: null,
   };
 }
 
@@ -247,9 +273,12 @@ function buildReviewPrompt(
   const fields = (skill?.fields ?? []).filter((f) =>
     snapshot.completedFields.includes(f.fieldKey),
   );
+  const operation = published.documentPolicies[0]?.operation ?? "unknown";
 
   return {
     kind: "review",
+    operation,
+    reviewVersion: snapshot.reviewVersion ?? 0,
     fields: fields.map((f) => ({
       fieldKey: f.fieldKey,
       label: f.label,
@@ -269,9 +298,12 @@ async function buildReviewPromptWithValues(
   const fields = (skill?.fields ?? []).filter((f) =>
     snapshot.completedFields.includes(f.fieldKey),
   );
+  const operation = published.documentPolicies[0]?.operation ?? "unknown";
 
   return {
     kind: "review",
+    operation,
+    reviewVersion: snapshot.reviewVersion ?? 0,
     fields: fields.map((f) => ({
       fieldKey: f.fieldKey,
       label: f.label,
@@ -309,7 +341,7 @@ export async function runGovAgentWorkflow(
     vaultPut,
   } = input;
 
-  const currentSnapshot = input.snapshot ?? initialSnapshot();
+  let currentSnapshot = input.snapshot ?? initialSnapshot();
   const events: StreamEvent[] = [];
   const messages: NewSafeMessage[] = [];
 
@@ -320,6 +352,15 @@ export async function runGovAgentWorkflow(
 
   events.push(emitSession(conversationId, 1));
   record(emitState(currentSnapshot.state));
+
+  if (
+    turn.type === "message" &&
+    (currentSnapshot.state === "completed" ||
+     currentSnapshot.state === "handoff" ||
+     currentSnapshot.state === "failed")
+  ) {
+    currentSnapshot = resetInformationSnapshot(currentSnapshot);
+  }
 
   if (!isTransitionAllowed(currentSnapshot.state, turn)) {
     record(emitError("INVALID_REQUEST"));
@@ -391,6 +432,15 @@ export async function runGovAgentWorkflow(
           },
         });
 
+        const userMessageId = uuid();
+        messages.push({
+          id: userMessageId,
+          role: "user",
+          content: sanitized,
+          status: "committed",
+          citations: [],
+        });
+
         if (result.text.length === 0 || liveCitations.length === 0) {
           const messageId = uuid();
           const fallbackEvent = emitToken(published.fallbackMessage);
@@ -405,13 +455,13 @@ export async function runGovAgentWorkflow(
           record(emitError("RETRIEVAL_EMPTY"));
           record(emitDone(messageId, "completed", 2));
           return {
-            snapshot: snapshotWithState("completed", newSnapshot),
+            snapshot: resetInformationSnapshot(newSnapshot),
             engineSnapshot: input.engineSnapshot,
             events,
             messages,
             audit: {
               action: "information_no_evidence",
-              state: "completed",
+              state: "routing",
               timestamp: new Date().toISOString(),
               correlationId,
             },
@@ -429,7 +479,7 @@ export async function runGovAgentWorkflow(
           citations: liveCitations,
         });
 
-        const finalSnapshot = snapshotWithState("completed", newSnapshot);
+        const finalSnapshot = resetInformationSnapshot(newSnapshot);
         record(emitState("completed"));
         record(emitDone(messageId, "completed", 2));
         return {
@@ -439,7 +489,7 @@ export async function runGovAgentWorkflow(
           messages,
           audit: {
             action: "information_answer",
-            state: "completed",
+            state: "routing",
             timestamp: new Date().toISOString(),
             correlationId,
           },
@@ -698,8 +748,12 @@ export async function runGovAgentWorkflow(
           maskedValue: maskValue(turn.value, f.fieldKey),
         })) ?? [];
 
+      const reviewOperation = published.documentPolicies[0]?.operation ?? "unknown";
+      const reviewVersion = currentSnapshot.reviewVersion ?? 0;
       const reviewPrompt: PromptDescriptor = {
         kind: "review",
+        operation: reviewOperation,
+        reviewVersion,
         fields: reviewFields,
       };
 
@@ -710,6 +764,8 @@ export async function runGovAgentWorkflow(
           pendingPrompt: reviewPrompt,
           completedFields,
           sensitiveRefs,
+          operation: reviewOperation,
+          reviewVersion,
         },
       );
       record(emitState("awaiting_review"));
@@ -796,9 +852,13 @@ export async function runGovAgentWorkflow(
             (s) => s.id === currentSnapshot.selectedSkillId,
           )
           : null;
+        const operation = currentSnapshot.operation ?? published.documentPolicies[0]?.operation ?? "unknown";
+        const reviewVersion = currentSnapshot.reviewVersion ?? 0;
         const confirmationPrompt: PromptDescriptor = {
           kind: "confirmation",
           confirmationId,
+          operation,
+          reviewVersion,
           summary: `Konfirmasi pengajuan ${skill?.name ?? "layanan"}?`,
         };
 
@@ -808,6 +868,8 @@ export async function runGovAgentWorkflow(
           {
             pendingPrompt: confirmationPrompt,
             confirmationId,
+            operation,
+            reviewVersion,
           },
         );
         record(emitState("awaiting_confirmation"));
@@ -893,6 +955,80 @@ export async function runGovAgentWorkflow(
         };
       }
 
+      const confirmFn = input.confirmAndDispatch;
+      if (confirmFn) {
+        const operation = currentSnapshot.operation ?? published.documentPolicies[0]?.operation ?? "unknown";
+        const reviewVersion = currentSnapshot.reviewVersion ?? 0;
+        const dispatchResult = await confirmFn({
+          conversationId,
+          published,
+          snapshot: currentSnapshot,
+          operation,
+          reviewVersion,
+        });
+
+        if (dispatchResult.outcome === "submitted") {
+          const messageId = uuid();
+          messages.push({
+            id: messageId,
+            role: "assistant",
+            content: dispatchResult.message,
+            status: "committed",
+            citations: [],
+          });
+          const finalSnapshot = snapshotWithState("completed", currentSnapshot, {
+            pendingPrompt: null,
+            mutationActionId: dispatchResult.mutationActionId,
+            operation,
+            reviewVersion,
+          });
+          record(emitState("completed"));
+          record(emitDone(messageId, "completed", 2));
+          return {
+            snapshot: finalSnapshot,
+            engineSnapshot: input.engineSnapshot,
+            events,
+            messages,
+            audit: {
+              action: "confirmation_accepted_submitted",
+              state: "completed",
+              timestamp: new Date().toISOString(),
+              correlationId,
+            },
+            terminal: true,
+            mutationOutcome: "known",
+          };
+        }
+
+        const handoffPrompt: PromptDescriptor = {
+          kind: "handoff",
+          reason: dispatchResult.message,
+        };
+        const finalSnapshot = snapshotWithState("handoff", currentSnapshot, {
+          pendingPrompt: null,
+          mutationActionId: dispatchResult.mutationActionId,
+          operation,
+          reviewVersion,
+        });
+        record(emitState("handoff"));
+        record(emitPrompt(handoffPrompt));
+        record(emitDone(null, "handoff", 2));
+        return {
+          snapshot: finalSnapshot,
+          engineSnapshot: input.engineSnapshot,
+          events,
+          messages,
+          audit: {
+            action: "confirmation_accepted_handoff",
+            state: "handoff",
+            timestamp: new Date().toISOString(),
+            correlationId,
+          },
+          terminal: true,
+          mutationOutcome: "unknown",
+        };
+      }
+
       const mutationActionId = uuid();
       const nextSnapshot = snapshotWithState(
         "executing_tool",
@@ -922,59 +1058,6 @@ export async function runGovAgentWorkflow(
 
     case "executing_tool": {
       if (turn.type !== "message") break;
-
-      if (turn.text === "__mutation_success__") {
-        const finalSnapshot = snapshotWithState("completed", currentSnapshot);
-        record(emitState("completed"));
-        const messageId = uuid();
-        messages.push({
-          id: messageId,
-          role: "assistant",
-          content: "Permohonan berhasil diproses.",
-          status: "committed",
-          citations: [],
-        });
-        record(emitDone(messageId, "completed", 2));
-        return {
-          snapshot: finalSnapshot,
-          engineSnapshot: input.engineSnapshot,
-          events,
-          messages,
-          audit: {
-            action: "mutation_success",
-            state: "completed",
-            timestamp: new Date().toISOString(),
-            correlationId,
-          },
-          terminal: true,
-          mutationOutcome: "known",
-        };
-      }
-
-      if (turn.text === "__mutation_unknown__") {
-        const finalSnapshot = snapshotWithState("handoff", currentSnapshot);
-        record(emitState("handoff"));
-        const handoffPrompt: PromptDescriptor = {
-          kind: "handoff",
-          reason: "Status mutasi tidak diketahui. Dialihkan ke petugas.",
-        };
-        record(emitPrompt(handoffPrompt));
-        record(emitDone(null, "handoff", 2));
-        return {
-          snapshot: finalSnapshot,
-          engineSnapshot: input.engineSnapshot,
-          events,
-          messages,
-          audit: {
-            action: "mutation_unknown",
-            state: "handoff",
-            timestamp: new Date().toISOString(),
-            correlationId,
-          },
-          terminal: true,
-          mutationOutcome: "unknown",
-        };
-      }
 
       record(emitError("INVALID_REQUEST"));
       record(emitDone(null, currentSnapshot.state, 1));

@@ -83,6 +83,7 @@ function validContext(): PublishCheckContext {
       target: "draft",
       createdAt: "2026-07-19T10:01:00.000Z",
     }],
+    documentPolicyMappings: [],
   };
 }
 
@@ -102,6 +103,7 @@ describe("evaluatePublishChecks", () => {
       "REQUIRED_TOOLS_READY",
       "MCP_HEALTHY",
       "REQUIRED_SCENARIOS_PASSED",
+      "DOCUMENT_POLICY_MAPPINGS",
     ]);
     expect(result.checks.every((check) => check.passed)).toBe(true);
   });
@@ -198,6 +200,40 @@ describe("evaluatePublishChecks", () => {
   });
 });
 
+describe("DOCUMENT_POLICY_MAPPINGS", () => {
+  it("passes when no document policy mappings are declared", () => {
+    const context = validContext();
+    const result = evaluatePublishChecks(context);
+    const check = result.checks.find((c) => c.code === "DOCUMENT_POLICY_MAPPINGS");
+    expect(check?.passed).toBe(true);
+  });
+
+  it("passes when all referenced tool IDs in document policy mappings are active", () => {
+    const context = validContext();
+    context.documentPolicyMappings = [{ toolId: ids.tool, operation: "register:complaint", valid: true, errors: [] }];
+    const result = evaluatePublishChecks(context);
+    const check = result.checks.find((c) => c.code === "DOCUMENT_POLICY_MAPPINGS");
+    expect(check?.passed).toBe(true);
+  });
+
+  it("blocks when a document policy mapping references an inactive tool", () => {
+    const context = validContext();
+    context.tools[0].active = false;
+    context.documentPolicyMappings = [{ toolId: ids.tool, operation: "register:complaint", valid: true, errors: [] }];
+    const result = evaluatePublishChecks(context);
+    const check = result.checks.find((c) => c.code === "DOCUMENT_POLICY_MAPPINGS");
+    expect(check?.passed).toBe(false);
+  });
+
+  it("blocks when a document policy mapping has validation errors", () => {
+    const context = validContext();
+    context.documentPolicyMappings = [{ toolId: ids.tool, operation: "register:complaint", valid: false, errors: ["Invalid MIME type"] }];
+    const result = evaluatePublishChecks(context);
+    const check = result.checks.find((c) => c.code === "DOCUMENT_POLICY_MAPPINGS");
+    expect(check?.passed).toBe(false);
+  });
+});
+
 describe("publication service", () => {
   it("reloads fresh state, returns every blocker, and never calls publication while blocked", async () => {
     const context = validContext();
@@ -236,7 +272,7 @@ describe("publication service", () => {
       institutionId: ids.institution,
       agentId: ids.agent,
       expectedLockVersion: 3,
-      snapshot: expect.objectContaining({ schemaVersion: 4, name: "Agent PPID" }),
+      snapshot: expect.objectContaining({ schemaVersion: 5, name: "Agent PPID" }),
     }));
     expect(JSON.stringify(publish.mock.calls[0][0].snapshot)).not.toMatch(/"(?:endpoint|encrypted_credential|credential_iv|credential_tag|content_text|storage_path|embedding)"\s*:/);
   });

@@ -7,21 +7,41 @@ import {
   useEffect,
   useReducer,
   useRef,
+  useState,
+  type MutableRefObject,
   type ReactNode,
 } from "react";
 import type { TurnInput } from "@/lib/gov-agent/contracts";
-import { govAgentReducer, type GovAgentClientState } from "./reducer";
-import { createConversation, sendTurn } from "./client";
+import type { PendingTurn } from "@/lib/gov-agent/errors";
+import type { ClientAttachment } from "./types";
+import { govAgentReducer, INITIAL_STATE, type GovAgentClientState } from "./reducer";
+import {
+  createConversation,
+  reloadConversation,
+  sendTurn,
+} from "./client";
 import { GovAgentDialog } from "./dialog";
+import {
+  createUploadIntent,
+  uploadFile,
+  finalizeUpload,
+  deleteAttachment,
+  retryAttachmentProcessing,
+} from "./attachment-client";
 
 type GovAgentContextValue = {
   state: GovAgentClientState;
-  sendMessage: (text: string) => void;
+  sendMessage: (text: string, attachmentIds?: string[]) => void;
   submitField: (fieldKey: string, value: string) => void;
   decideConsent: (consentId: string, accepted: boolean) => void;
   review: (accepted: boolean, editField?: string) => void;
   confirm: (confirmationId: string, accepted: boolean) => void;
   close: () => void;
+  newConversation: () => void;
+  addAttachments: (files: File[]) => void;
+  cancelAttachment: (clientId: string) => void;
+  removeAttachment: (clientId: string) => void;
+  retryAttachment: (clientId: string) => void;
 };
 
 const GovAgentContext = createContext<GovAgentContextValue | null>(null);
@@ -32,60 +52,44 @@ export function useGovAgent() {
   return ctx;
 }
 
-const INITIAL_STATE: GovAgentClientState = {
-  conversation: null,
-  draftAssistant: null,
-  toolStatuses: {},
-  status: "idle",
-  error: null,
-};
-
 type GovAgentProviderProps = {
   children: ReactNode;
   isOpen: boolean;
   onClose: () => void;
+  heroQueueRef?: MutableRefObject<string | null>;
+  onHeroMessageSent?: () => void;
 };
 
 export function GovAgentProvider({
   children,
   isOpen,
   onClose,
+  heroQueueRef,
+  onHeroMessageSent,
 }: GovAgentProviderProps) {
   const [state, dispatch] = useReducer(govAgentReducer, INITIAL_STATE);
+  const [resetCounter, setResetCounter] = useState(0);
 
   const conversationIdRef = useRef<string | null>(null);
   const versionRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
+  const lastPendingTurnRef = useRef<PendingTurn | null>(null);
+  const dispatchRef = useRef(dispatch);
+  dispatchRef.current = dispatch;
 
   useEffect(() => {
     conversationIdRef.current = state.conversation?.conversationId ?? null;
     versionRef.current = state.conversation?.version ?? 0;
   }, [state.conversation?.conversationId, state.conversation?.version]);
 
-  useEffect(() => {
-    if (!isOpen) return;
-    let cancelled = false;
+  const doReloadConversation = useCallback(async () => {
+    const convId = conversationIdRef.current;
+    if (!convId) return;
+    dispatch({ type: "reloading" });
+    await reloadConversation(convId, dispatch);
+  }, []);
 
-    (async () => {
-      await createConversation((action) => {
-        if (cancelled) return;
-        dispatch(action);
-      });
-    })();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) {
-      abortRef.current?.abort();
-      abortRef.current = null;
-    }
-  }, [isOpen]);
-
-  const send = useCallback(
+  const doSend = useCallback(
     async (input: TurnInput, optimisticType?: string) => {
       const convId = conversationIdRef.current;
       const ver = versionRef.current;
@@ -94,6 +98,14 @@ export function GovAgentProvider({
       abortRef.current?.abort();
       const controller = new AbortController();
       abortRef.current = controller;
+
+      const pending: PendingTurn = {
+        expectedVersion: ver,
+        idempotencyKey: crypto.randomUUID(),
+        input,
+      };
+      lastPendingTurnRef.current = pending;
+      dispatch({ type: "pending_turn_stored", pending });
 
       if (optimisticType) {
         dispatch({
@@ -116,50 +128,241 @@ export function GovAgentProvider({
         dispatch({ type: "confirm_sent", accepted: input.accepted });
       }
 
-      await sendTurn(convId, ver, input, dispatch, controller.signal);
+      const result = await sendTurn(
+        convId,
+        pending,
+        dispatch,
+        controller.signal,
+      );
 
       if (abortRef.current === controller) {
         abortRef.current = null;
+      }
+
+      if (result === "done") {
+        lastPendingTurnRef.current = null;
+        dispatch({ type: "pending_turn_cleared" });
+        await doReloadConversation();
+      } else if (result === "reload") {
+        await doReloadConversation();
+      }
+    },
+    [doReloadConversation],
+  );
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+
+    (async () => {
+      await createConversation((action) => {
+        if (cancelled) return;
+        dispatch(action);
+      });
+
+      if (!cancelled && heroQueueRef?.current) {
+        const text = heroQueueRef.current;
+        heroQueueRef.current = null;
+        const trimmed = text.trim();
+        if (trimmed) {
+          doSend({ type: "message", text: trimmed, attachmentIds: [] });
+        }
+        onHeroMessageSent?.();
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, resetCounter, doSend, heroQueueRef, onHeroMessageSent]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      abortRef.current?.abort();
+      abortRef.current = null;
+    }
+  }, [isOpen]);
+
+  const retryLastTurn = useCallback(async () => {
+    const pending = lastPendingTurnRef.current;
+    const convId = conversationIdRef.current;
+    if (!pending || !convId) return;
+
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
+
+    const result = await sendTurn(
+      convId,
+      pending,
+      dispatch,
+      controller.signal,
+    );
+
+    if (abortRef.current === controller) {
+      abortRef.current = null;
+    }
+
+    if (result === "done") {
+      lastPendingTurnRef.current = null;
+      dispatch({ type: "pending_turn_cleared" });
+      await doReloadConversation();
+    } else if (result === "reload") {
+      await doReloadConversation();
+    }
+  }, [doReloadConversation]);
+
+  const sendMessage = useCallback(
+    (text: string, attachmentIds?: string[]) => {
+      const trimmed = text.trim();
+      if (!trimmed) return;
+      doSend({ type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] });
+    },
+    [doSend],
+  );
+
+  const newConversation = useCallback(() => {
+    abortRef.current?.abort();
+    abortRef.current = null;
+    conversationIdRef.current = null;
+    lastPendingTurnRef.current = null;
+    dispatch({ type: "reset" });
+    setResetCounter((c) => c + 1);
+  }, []);
+
+  const submitField = useCallback(
+    (fieldKey: string, value: string) => {
+      doSend({ type: "field", fieldKey, value });
+    },
+    [doSend],
+  );
+
+  const decideConsent = useCallback(
+    (consentId: string, accepted: boolean) => {
+      doSend({ type: "consent", consentId, accepted });
+    },
+    [doSend],
+  );
+
+  const review = useCallback(
+    (accepted: boolean, editField?: string) => {
+      doSend({ type: "review", accepted, editField });
+    },
+    [doSend],
+  );
+
+  const confirm = useCallback(
+    (confirmationId: string, accepted: boolean) => {
+      doSend({ type: "confirmation", confirmationId, accepted });
+    },
+    [doSend],
+  );
+
+  const addAttachments = useCallback(
+    async (files: File[]) => {
+      const convId = conversationIdRef.current;
+      if (!convId) return;
+
+      for (const file of files) {
+        const clientId = crypto.randomUUID();
+        const idempotencyKey = crypto.randomUUID();
+
+        const attachment: ClientAttachment = {
+          clientId,
+          file,
+          status: "pending",
+          progress: 0,
+          attachmentId: null,
+          uploadUrl: null,
+          idempotencyKey,
+          error: null,
+        };
+
+        dispatch({ type: "attachment_added", attachment });
+
+        try {
+          dispatch({ type: "attachment_upload_progress", clientId, progress: 0 });
+
+          const { attachmentId, uploadUrl } = await createUploadIntent(
+            convId,
+            file,
+            idempotencyKey,
+          );
+
+          dispatch({
+            type: "attachment_uploaded",
+            clientId,
+            attachmentId,
+            uploadUrl,
+          });
+
+          await uploadFile(uploadUrl, file, (pct) => {
+            dispatch({ type: "attachment_upload_progress", clientId, progress: pct });
+          });
+
+          dispatch({ type: "attachment_upload_progress", clientId, progress: 100 });
+
+          await finalizeUpload(convId, attachmentId, idempotencyKey);
+
+          dispatch({ type: "attachment_finalized", clientId });
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            dispatch({ type: "attachment_removed", clientId });
+          } else {
+            const message =
+              err instanceof Error ? err.message : "UNKNOWN_ERROR";
+            dispatch({ type: "attachment_failed", clientId, error: message });
+          }
+        }
       }
     },
     [],
   );
 
-  const sendMessage = useCallback(
-    (text: string) => {
-      const trimmed = text.trim();
-      if (!trimmed) return;
-      send({ type: "message", text: trimmed });
+  const cancelAttachment = useCallback(
+    (clientId: string) => {
+      dispatch({ type: "attachment_removed", clientId });
     },
-    [send],
+    [],
   );
 
-  const submitField = useCallback(
-    (fieldKey: string, value: string) => {
-      send({ type: "field", fieldKey, value });
+  const removeAttachmentAction = useCallback(
+    async (clientId: string) => {
+      const convId = conversationIdRef.current;
+      const att = state.attachments.find((a) => a.clientId === clientId);
+      if (!att) return;
+
+      dispatch({ type: "attachment_removed", clientId });
+
+      if (att.attachmentId && convId) {
+        try {
+          await deleteAttachment(convId, att.attachmentId);
+        } catch {
+          /* silent - attachment state already removed */
+        }
+      }
     },
-    [send],
+    [state.attachments],
   );
 
-  const decideConsent = useCallback(
-    (consentId: string, accepted: boolean) => {
-      send({ type: "consent", consentId, accepted });
-    },
-    [send],
-  );
+  const retryAttachmentAction = useCallback(
+    async (clientId: string) => {
+      const convId = conversationIdRef.current;
+      const att = state.attachments.find((a) => a.clientId === clientId);
+      if (!att || !convId || !att.attachmentId) return;
 
-  const review = useCallback(
-    (accepted: boolean, editField?: string) => {
-      send({ type: "review", accepted, editField });
-    },
-    [send],
-  );
+      dispatch({ type: "attachment_retrying", clientId });
 
-  const confirm = useCallback(
-    (confirmationId: string, accepted: boolean) => {
-      send({ type: "confirmation", confirmationId, accepted });
+      try {
+        await retryAttachmentProcessing(convId, att.attachmentId);
+        dispatch({ type: "attachment_finalized", clientId });
+      } catch (err) {
+        const message =
+          err instanceof Error ? err.message : "RETRY_FAILED";
+        dispatch({ type: "attachment_failed", clientId, error: message });
+      }
     },
-    [send],
+    [state.attachments],
   );
 
   const ctxValue: GovAgentContextValue = {
@@ -170,6 +373,11 @@ export function GovAgentProvider({
     review,
     confirm,
     close: onClose,
+    newConversation,
+    addAttachments,
+    cancelAttachment,
+    removeAttachment: removeAttachmentAction,
+    retryAttachment: retryAttachmentAction,
   };
 
   return (
@@ -186,6 +394,14 @@ export function GovAgentProvider({
           onEditReview={(fieldKey: string) => review(false, fieldKey)}
           onConfirm={confirm}
           onConsent={decideConsent}
+          onRetry={retryLastTurn}
+          onReload={doReloadConversation}
+          onNewConversation={newConversation}
+          attachments={state.attachments}
+          onAddAttachments={addAttachments}
+          onCancelAttachment={cancelAttachment}
+          onDeleteAttachment={removeAttachmentAction}
+          onRetryAttachment={retryAttachmentAction}
         />
       )}
     </GovAgentContext.Provider>

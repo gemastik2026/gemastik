@@ -4,8 +4,15 @@ import type { ReactNode } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ConversationView } from "@/lib/gov-agent/contracts";
 import type { ClientAction } from "@/components/gov-agent/reducer";
+import type { PendingTurn } from "@/lib/gov-agent/errors";
 
-const mockDispatch = vi.fn();
+const testVars = vi.hoisted(() => ({
+  sendTurnCalls: [] as Array<{
+    conversationId: string;
+    pending: PendingTurn;
+  }>,
+  failCount: 0,
+}));
 
 vi.mock("@/components/gov-agent/client", () => ({
   createConversation: vi.fn(
@@ -20,17 +27,29 @@ vi.mock("@/components/gov-agent/client", () => ({
       setTimeout(() => dispatch({ type: "connected", conversation }), 0);
     },
   ),
+  reloadConversation: vi.fn(
+    async (_conversationId: string, _dispatch: (action: ClientAction) => void) => {
+      /* noop - the mock always starts fresh */
+    },
+  ),
   sendTurn: vi.fn(
     async (
-      _conversationId: string,
-      _expectedVersion: number,
-      _input: unknown,
+      conversationId: string,
+      pending: PendingTurn,
       dispatch: (action: ClientAction) => void,
-    ) => {
+    ): Promise<"done" | "reload" | "failed"> => {
+      testVars.sendTurnCalls.push({ conversationId, pending });
+      if (testVars.failCount > 0) {
+        testVars.failCount--;
+        dispatch({ type: "error", code: "STREAM_ERROR", retryable: true });
+        await new Promise((r) => setTimeout(r, 10));
+        return "failed";
+      }
       dispatch({ type: "session_started" });
       await new Promise((r) => setTimeout(r, 50));
       dispatch({ type: "token", delta: "Berdasarkan informasi dari layanan Dukcapil" });
       dispatch({ type: "done", messageId: "a-1", snapshotVersion: 1 });
+      return "done";
     },
   ),
 }));
@@ -60,10 +79,10 @@ class IntersectionObserverStub implements IntersectionObserver {
 function renderAgent(children?: ReactNode) {
   return render(
     <GovAgent>
-      {({ openAgent, heroChatRef }) => (
+      {({ openAgent, heroEntryRef }) => (
         <>
           <button
-            ref={heroChatRef}
+            ref={heroEntryRef as unknown as React.RefObject<HTMLButtonElement | null>}
             type="button"
             onClick={(event) => openAgent(event.currentTarget)}
           >
@@ -78,6 +97,8 @@ function renderAgent(children?: ReactNode) {
 
 beforeEach(() => {
   observerCallback = undefined;
+  testVars.sendTurnCalls.length = 0;
+  testVars.failCount = 0;
   vi.stubGlobal("IntersectionObserver", IntersectionObserverStub);
 });
 
@@ -317,5 +338,86 @@ describe("Gov-Agent UI", () => {
     expect(
       screen.queryByText("Butuh bantuan layanan?"),
     ).not.toBeInTheDocument();
+  });
+
+  async function openConversationWithMessage() {
+    const user = userEvent.setup();
+    renderAgent();
+    await user.click(
+      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
+    );
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+    await user.click(
+      screen.getByRole("button", { name: /persyaratan ktp/i }),
+    );
+    await vi.waitFor(
+      () => {
+        expect(
+          screen.getByText(/Berdasarkan informasi dari layanan Dukcapil/i),
+        ).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+    return user;
+  }
+
+  it("confirms and starts a new empty conversation", async () => {
+    const user = await openConversationWithMessage();
+    await user.click(screen.getByRole("button", { name: "Percakapan baru" }));
+    expect(screen.getByRole("alertdialog")).toHaveTextContent(/menghapus pesan/i);
+    await user.click(screen.getByRole("button", { name: "Hapus dan mulai baru" }));
+    expect(await screen.findByText(/coba tanyakan tentang/i)).toBeVisible();
+  });
+
+  it("retries with the same idempotency key and payload", async () => {
+    const user = userEvent.setup();
+    testVars.sendTurnCalls.length = 0;
+    testVars.failCount = 1;
+
+    renderAgent();
+    await user.click(
+      screen.getByRole("button", { name: /ceritakan kebutuhan/i }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /persyaratan ktp/i }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(screen.getByTestId("turn-error")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+
+    await user.click(
+      screen.getByRole("button", { name: /coba lagi/i }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(testVars.sendTurnCalls.length).toBe(2);
+      },
+      { timeout: 2000 },
+    );
+
+    const firstCall = testVars.sendTurnCalls[0];
+    const secondCall = testVars.sendTurnCalls[1];
+
+    expect(secondCall.pending.idempotencyKey).toBe(firstCall.pending.idempotencyKey);
+    expect(secondCall.pending.input).toEqual(firstCall.pending.input);
+    expect(secondCall.pending.expectedVersion).toBe(firstCall.pending.expectedVersion);
   });
 });

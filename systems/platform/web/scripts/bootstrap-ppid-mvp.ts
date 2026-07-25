@@ -276,6 +276,20 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         uploadMode: "adapter_direct",
         maxBytes: 5_242_880,
         mimeTypes: ["image/jpeg", "image/png", "application/pdf"],
+        fields: {
+          ktp: {
+            required: true,
+            maxBytes: 5_242_880,
+            mimeTypes: ["image/jpeg", "image/png", "application/pdf"],
+            maxFiles: 1,
+          },
+          tor: {
+            required: false,
+            maxBytes: 10_485_760,
+            mimeTypes: ["application/pdf", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+            maxFiles: 1,
+          },
+        },
       },
     },
   };

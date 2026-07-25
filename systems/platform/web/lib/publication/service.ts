@@ -171,6 +171,7 @@ function productionPort(): PublicationPort {
             createdAt: run?.created_at ?? null,
           };
         }),
+        documentPolicyMappings: [],
       };
     },
 

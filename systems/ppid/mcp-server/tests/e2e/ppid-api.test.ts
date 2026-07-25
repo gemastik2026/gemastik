@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { resolve } from "node:path";
 import { PpidClient } from "../../src/ppid/client.js";
@@ -226,6 +227,61 @@ describe("PpidClient e2e vs mock PPID API", () => {
       await expect(
         brokenClient.validate(validDraft, new AbortController().signal),
       ).rejects.toMatchObject({ code: "TEMPORARY_FAILURE", retryable: true });
+    });
+  });
+
+  describe("createWithDocuments", () => {
+    it("submits request with KTP document via multipart", async () => {
+      const pdfContent = Buffer.from("%PDF-1.4 test content for upload");
+      const sha256 = crypto.createHash("sha256").update(pdfContent).digest("hex");
+
+      const result = await client.createWithDocuments({
+        nama_lengkap: "Budi Santoso",
+        nik: "1234567890123456",
+        alamat: "Jl. Merdeka No. 1",
+        pekerjaan: "Pegawai Swasta",
+        no_telpon: "081234567890",
+        email: "budi@example.com",
+        rincian_informasi: "Data anggaran tahun 2024",
+        tujuan_penggunaan: "Penelitian akademik",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
+        idempotency_key: crypto.randomUUID(),
+        ktp: {
+          data: pdfContent.toString("base64"),
+          sha256,
+          filename: "ktp.pdf",
+          mime_type: "application/pdf",
+        },
+      }, new AbortController().signal);
+
+      expect(result.status).toBe("submitted");
+      expect(result.ticket_number).toMatch(/^PPID-/);
+    });
+
+    it("rejects when SHA-256 hash does not match content", async () => {
+      const pdfContent = Buffer.from("%PDF-1.4 test content");
+      const fakeSha = "0000000000000000000000000000000000000000000000000000000000000000";
+
+      await expect(client.createWithDocuments({
+        nama_lengkap: "Budi Santoso",
+        nik: "1234567890123456",
+        alamat: "Jl. Merdeka No. 1",
+        pekerjaan: "Pegawai Swasta",
+        no_telpon: "081234567890",
+        email: "budi@example.com",
+        rincian_informasi: "Data anggaran tahun 2024",
+        tujuan_penggunaan: "Penelitian akademik",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
+        idempotency_key: crypto.randomUUID(),
+        ktp: {
+          data: pdfContent.toString("base64"),
+          sha256: fakeSha,
+          filename: "ktp.pdf",
+          mime_type: "application/pdf",
+        },
+      }, new AbortController().signal)).rejects.toThrow("SHA-256 mismatch");
     });
   });
 

@@ -45,6 +45,8 @@ describe("Gov-Agent streaming contracts", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      reviewVersion: null,
+      operation: null,
     })).not.toThrow();
   });
 });

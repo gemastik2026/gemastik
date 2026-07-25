@@ -8,7 +8,11 @@ export const publicWorkflowStateSchema = z.enum([
 export type PublicWorkflowState = z.infer<typeof publicWorkflowStateSchema>;
 
 export const turnInputSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("message"), text: z.string().trim().min(1).max(8_000) }).strict(),
+  z.object({
+    type: z.literal("message"),
+    text: z.string().trim().min(1).max(8_000),
+    attachmentIds: z.array(z.string().uuid()).max(10).default([]),
+  }).strict(),
   z.object({
     type: z.literal("field"),
     fieldKey: z.string().regex(/^[a-z][a-z0-9_]*$/),
@@ -63,15 +67,28 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
   fieldPromptSchema,
   z.object({
     kind: z.literal("review"),
+    operation: z.string().min(1).max(200),
+    reviewVersion: z.number().int().nonnegative(),
     fields: z.array(z.object({
       fieldKey: z.string(),
       label: z.string(),
       maskedValue: z.string(),
     }).strict()),
+    attachments: z.array(z.object({
+      id: z.string(),
+      displayName: z.string(),
+      detectedMime: z.string().nullable(),
+      byteSize: z.number().int().nonnegative(),
+      fieldKey: z.string(),
+      eligible: z.boolean(),
+      reasons: z.array(z.string()),
+    }).strict()).optional(),
   }).strict(),
   z.object({
     kind: z.literal("confirmation"),
     confirmationId: z.uuid(),
+    operation: z.string().min(1).max(200),
+    reviewVersion: z.number().int().nonnegative(),
     summary: z.string().min(1).max(1_000),
   }).strict(),
   z.object({
@@ -135,6 +152,8 @@ export const workflowSnapshotSchema = z.object({
   confirmationId: z.uuid().nullable(),
   mutationActionId: z.uuid().nullable(),
   caseReference: z.string().max(200).nullable(),
+  reviewVersion: z.number().int().nonnegative().nullable(),
+  operation: z.string().max(200).nullable(),
 }).strict();
 export type WorkflowSnapshot = z.infer<typeof workflowSnapshotSchema>;
 

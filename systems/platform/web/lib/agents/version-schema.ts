@@ -1,5 +1,5 @@
 import type { OperationAccessPolicy, RuntimeResourceDeclaration, AccessMode, DataClassification } from "@/lib/runtime/access-policy";
-import type { AgentDraft, AgentVersionSnapshot, AgentVersionSnapshotV2, AgentVersionSnapshotV3, AgentVersionSnapshotV4, NormalizedAgentDraft, NormalizedSkillDraft } from "./types";
+import type { AgentDraft, AgentVersionSnapshot, AgentVersionSnapshotV2, AgentVersionSnapshotV3, AgentVersionSnapshotV4, AgentVersionSnapshotV5, NormalizedAgentDraft, NormalizedSkillDraft, OperationDocumentPolicy } from "./types";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 import { z } from "zod";
 
@@ -155,6 +155,24 @@ const snapshotScenarioV3Schema = snapshotScenarioSchema.extend({
   sortOrder: z.number(),
 });
 
+const snapshotDocumentRequirementSchema = z.object({
+  fieldKey: z.string(),
+  label: z.string(),
+  required: z.boolean(),
+  minFiles: z.number(),
+  maxFiles: z.number(),
+  allowedMimeTypes: z.array(z.string()),
+  maxBytesPerFile: z.number(),
+  maxTotalBytes: z.number(),
+  uploadMode: z.enum(["direct", "upload_intent", "opaque_reference"]),
+  adapterPolicyRef: z.string().nullable(),
+});
+
+const snapshotOperationDocumentPolicySchema = z.object({
+  operation: z.string(),
+  documentFields: z.array(snapshotDocumentRequirementSchema),
+});
+
 const snapshotRuntimeSchema = z.object({
   accessPolicies: z.array(z.object({
     operation: z.string(),
@@ -227,6 +245,10 @@ const snapshotSkillV4Schema = snapshotSkillSchemaV2.extend({
   packageRevisionId: z.string().uuid().nullable().default(null),
 });
 
+const snapshotRuntimeV5Schema = snapshotRuntimeSchema.extend({
+  documentPolicies: z.array(snapshotOperationDocumentPolicySchema),
+});
+
 const agentVersionSnapshotV4Schema = z.object({
   schemaVersion: z.literal(4),
   model: z.literal(GENERATION_MODEL),
@@ -242,11 +264,27 @@ const agentVersionSnapshotV4Schema = z.object({
   runtime: snapshotRuntimeSchema,
 });
 
+const agentVersionSnapshotV5Schema = z.object({
+  schemaVersion: z.literal(5),
+  model: z.literal(GENERATION_MODEL),
+  embeddingModel: z.literal("nomic-embed-text"),
+  id: z.string(),
+  name: z.string(),
+  description: z.string(),
+  instructions: z.string(),
+  fallbackMessage: z.string(),
+  skills: z.array(snapshotSkillV4Schema),
+  agentKnowledge: z.array(snapshotSourceSchema),
+  scenarios: z.array(snapshotScenarioV3Schema),
+  runtime: snapshotRuntimeV5Schema,
+});
+
 export const agentVersionSnapshotSchema = z.discriminatedUnion("schemaVersion", [
   agentVersionSnapshotV1Schema,
   agentVersionSnapshotV2Schema,
   agentVersionSnapshotV3Schema,
   agentVersionSnapshotV4Schema,
+  agentVersionSnapshotV5Schema,
 ]);
 
 export function parseAgentVersionSnapshot(value: unknown): AgentVersionSnapshot {
@@ -257,22 +295,37 @@ export function parseAgentVersionSnapshot(value: unknown): AgentVersionSnapshot 
   return result.data;
 }
 
-export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnapshotV4 {
+function toV5(snapshot: AgentVersionSnapshotV4): AgentVersionSnapshotV5 {
+  return {
+    ...snapshot,
+    schemaVersion: 5,
+    runtime: {
+      ...snapshot.runtime,
+      documentPolicies: [],
+    },
+  };
+}
+
+export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnapshotV5 {
   const snapshot = parseAgentVersionSnapshot(value);
 
-  if (snapshot.schemaVersion === 4) {
+  if (snapshot.schemaVersion === 5) {
     return snapshot;
   }
 
+  if (snapshot.schemaVersion === 4) {
+    return toV5(snapshot);
+  }
+
   if (snapshot.schemaVersion === 3) {
-    return {
+    return toV5({
       ...snapshot,
       schemaVersion: 4,
       skills: snapshot.skills.map((skill) => ({
         ...skill,
         packageRevisionId: null,
       })),
-    };
+    });
   }
 
   if (snapshot.schemaVersion === 2) {
@@ -293,7 +346,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
       runtime: snapshot.runtime,
     };
     const normalized = normalizeAgentDraft(draft);
-    return sortSnapshotData(normalized);
+    return toV5(sortSnapshotData(normalized));
   }
 
   const v1 = snapshot;
@@ -326,7 +379,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
   };
 
   const normalized = normalizeAgentDraft(draft);
-  return sortSnapshotData(normalized);
+  return toV5(sortSnapshotData(normalized));
 }
 
 export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersionSnapshotV4 {

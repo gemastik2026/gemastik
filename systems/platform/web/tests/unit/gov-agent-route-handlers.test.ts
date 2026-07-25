@@ -19,6 +19,8 @@ vi.mock("@/lib/env", () => ({
 
 const mockServiceInstance = {
   createConversation: vi.fn(),
+  resumeConversation: vi.fn(),
+  newConversation: vi.fn(),
   getConversation: vi.fn(),
   runTurn: vi.fn(),
   deleteConversation: vi.fn(),
@@ -36,7 +38,10 @@ vi.mock("@/lib/gov-agent/repository", () => ({
 
 const mockHttp = {
   getBindingCookie: vi.fn(),
+  generateBindingToken: vi.fn(),
+  applyBindingCookie: vi.fn(),
   setBindingCookie: vi.fn(),
+  refreshBindingCookie: vi.fn(),
   clearBindingCookie: vi.fn(),
   checkOrigin: vi.fn(),
   getClientIp: vi.fn(),
@@ -47,13 +52,15 @@ vi.mock("@/lib/gov-agent/http", () => mockHttp);
 
 vi.mock("@/lib/gov-agent/published-agent", () => ({
   loadPublishedGovAgent: vi.fn(),
+  loadPublishedGovAgentVersion: vi.fn(),
 }));
 
 describe("POST /api/gov-agent/conversations", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHttp.getBindingCookie.mockReturnValue(null);
-    mockHttp.setBindingCookie.mockReturnValue("mock-hash-new");
+    mockHttp.generateBindingToken.mockReturnValue({ token: "mock-token", hash: "mock-hash-new" });
+    mockHttp.applyBindingCookie.mockReturnValue("mock-hash-new");
     mockServiceInstance.createConversation.mockResolvedValue({
       conversationId: "conv-1",
       version: 0,
@@ -75,7 +82,8 @@ describe("POST /api/gov-agent/conversations", () => {
     expect(mockServiceInstance.createConversation).toHaveBeenCalledWith(
       "mock-hash-new",
     );
-    expect(mockHttp.setBindingCookie).toHaveBeenCalled();
+    expect(mockHttp.generateBindingToken).toHaveBeenCalled();
+    expect(mockHttp.applyBindingCookie).toHaveBeenCalled();
   });
 
   it("returns 201 with existing binding cookie (no new cookie)", async () => {
@@ -93,13 +101,14 @@ describe("POST /api/gov-agent/conversations", () => {
     expect(mockServiceInstance.createConversation).toHaveBeenCalledWith(
       "existing-hash",
     );
-    expect(mockHttp.setBindingCookie).not.toHaveBeenCalled();
+    expect(mockHttp.generateBindingToken).not.toHaveBeenCalled();
+    expect(mockHttp.applyBindingCookie).not.toHaveBeenCalled();
   });
 });
 
 describe("GET /api/gov-agent/conversations/:id", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHttp.getBindingCookie.mockReturnValue("hash-xyz");
     mockServiceInstance.getConversation.mockResolvedValue({
       conversationId: "conv-1",
@@ -143,12 +152,12 @@ describe("GET /api/gov-agent/conversations/:id", () => {
 
 describe("DELETE /api/gov-agent/conversations/:id", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHttp.getBindingCookie.mockReturnValue("hash-xyz");
     mockServiceInstance.deleteConversation.mockResolvedValue(undefined);
   });
 
-  it("returns 204 and clears cookie", async () => {
+  it("returns 204 without clearing cookie", async () => {
     const { DELETE } = await import(
       "@/app/api/gov-agent/conversations/[conversationId]/route"
     );
@@ -161,7 +170,7 @@ describe("DELETE /api/gov-agent/conversations/:id", () => {
       "conv-1",
       "hash-xyz",
     );
-    expect(mockHttp.clearBindingCookie).toHaveBeenCalled();
+    expect(mockHttp.clearBindingCookie).not.toHaveBeenCalled();
   });
 
   it("returns 401 when no binding cookie", async () => {
@@ -206,7 +215,7 @@ describe("POST /api/gov-agent/conversations/:id/turns", () => {
   }
 
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     mockHttp.getBindingCookie.mockReturnValue("hash-xyz");
     mockHttp.checkOrigin.mockImplementation(() => {});
     mockHttp.getClientIp.mockReturnValue("127.0.0.1");
@@ -275,5 +284,138 @@ describe("POST /api/gov-agent/conversations/:id/turns", () => {
       params: Promise.resolve({ conversationId: "conv-1" }),
     });
     expect(res.status).toBe(400);
+  });
+});
+
+describe("POST /api/gov-agent/conversations/current", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockHttp.getBindingCookie.mockReturnValue(null);
+    mockHttp.generateBindingToken.mockReturnValue({ token: "mock-token", hash: "mock-hash-new" });
+    mockHttp.applyBindingCookie.mockReturnValue("mock-hash-new");
+    mockServiceInstance.newConversation.mockResolvedValue({
+      conversationId: "conv-1",
+      version: 0,
+      state: "routing",
+      messages: [],
+      prompt: null,
+    });
+    mockServiceInstance.resumeConversation.mockResolvedValue({
+      conversationId: "conv-1",
+      version: 2,
+      state: "routing",
+      messages: [],
+      prompt: null,
+    });
+  });
+
+  it("returns 201 with new conversation and sets cookie for new binding", async () => {
+    const { POST } = await import(
+      "@/app/api/gov-agent/conversations/current/route"
+    );
+    const req = new NextRequest("http://localhost", { method: "POST" });
+    const res = await POST(req);
+    expect(res.status).toBe(201);
+    const body = await res.json();
+    expect(body.conversationId).toBe("conv-1");
+    expect(mockServiceInstance.newConversation).toHaveBeenCalledWith("mock-hash-new");
+    expect(mockHttp.generateBindingToken).toHaveBeenCalled();
+    expect(mockHttp.applyBindingCookie).toHaveBeenCalled();
+  });
+
+  it("returns 200 with resumed conversation for existing binding", async () => {
+    mockHttp.getBindingCookie.mockReturnValue("existing-hash");
+
+    const { POST } = await import(
+      "@/app/api/gov-agent/conversations/current/route"
+    );
+    const req = new NextRequest("http://localhost", { method: "POST" });
+    const res = await POST(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.conversationId).toBe("conv-1");
+    expect(body.version).toBe(2);
+    expect(mockServiceInstance.resumeConversation).toHaveBeenCalledWith("existing-hash");
+    expect(mockHttp.refreshBindingCookie).toHaveBeenCalled();
+  });
+});
+
+describe("GET /api/gov-agent/conversations/current", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockHttp.getBindingCookie.mockReturnValue("hash-xyz");
+    mockServiceInstance.resumeConversation.mockResolvedValue({
+      conversationId: "conv-1",
+      version: 2,
+      state: "routing",
+      messages: [],
+      prompt: null,
+    });
+  });
+
+  it("returns 200 with ConversationView", async () => {
+    const { GET } = await import(
+      "@/app/api/gov-agent/conversations/current/route"
+    );
+    const req = new NextRequest("http://localhost");
+    const res = await GET(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.conversationId).toBe("conv-1");
+    expect(mockServiceInstance.resumeConversation).toHaveBeenCalledWith("hash-xyz");
+    expect(mockHttp.refreshBindingCookie).toHaveBeenCalled();
+  });
+
+  it("returns 401 when no binding cookie", async () => {
+    mockHttp.getBindingCookie.mockReturnValue(null);
+
+    const { GET } = await import(
+      "@/app/api/gov-agent/conversations/current/route"
+    );
+    const req = new NextRequest("http://localhost");
+    const res = await GET(req);
+    expect(res.status).toBe(401);
+  });
+});
+
+describe("DELETE /api/gov-agent/conversations/current", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockHttp.getBindingCookie.mockReturnValue("hash-xyz");
+    mockServiceInstance.newConversation.mockResolvedValue({
+      conversationId: "conv-2",
+      version: 0,
+      state: "routing",
+      messages: [],
+      prompt: null,
+    });
+  });
+
+  it("requests cleanup without clearing the anonymity binding", async () => {
+    const { DELETE } = await import(
+      "@/app/api/gov-agent/conversations/current/route"
+    );
+    const req = new NextRequest("http://localhost", { method: "DELETE" });
+    const res = await DELETE(req);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({
+      conversationId: expect.any(String),
+      version: 0,
+      messages: [],
+    });
+    expect(mockServiceInstance.newConversation).toHaveBeenCalledWith("hash-xyz");
+    expect(mockHttp.refreshBindingCookie).not.toHaveBeenCalled();
+  });
+
+  it("returns 401 when no binding cookie", async () => {
+    mockHttp.getBindingCookie.mockReturnValue(null);
+
+    const { DELETE } = await import(
+      "@/app/api/gov-agent/conversations/current/route"
+    );
+    const req = new NextRequest("http://localhost", { method: "DELETE" });
+    const res = await DELETE(req);
+    expect(res.status).toBe(401);
   });
 });

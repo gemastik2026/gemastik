@@ -68,3 +68,32 @@ describe("LightRAG adapter v1 contract", () => {
     expect(events.at(-1)).toEqual({ version: 1, type: "done", finishReason: "stop" });
   });
 });
+
+describe("adapter media types schema", () => {
+  it("accepts all 11 standard MIME types", () => {
+    const { adapterMediaTypeSchema } = require("@/lib/lightrag/contracts");
+    const types = [
+      "application/pdf",
+      "text/plain",
+      "text/markdown",
+      "text/x-markdown",
+      "text/html",
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ];
+    for (const t of types) {
+      expect(adapterMediaTypeSchema.parse(t)).toBe(t);
+    }
+  });
+
+  it("rejects unknown MIME types", () => {
+    const { adapterMediaTypeSchema } = require("@/lib/lightrag/contracts");
+    expect(() => adapterMediaTypeSchema.parse("image/gif")).toThrow();
+    expect(() => adapterMediaTypeSchema.parse("application/json")).toThrow();
+    expect(() => adapterMediaTypeSchema.parse("video/mp4")).toThrow();
+  });
+});

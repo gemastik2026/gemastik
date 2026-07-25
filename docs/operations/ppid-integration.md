@@ -151,6 +151,34 @@ terlampaui, API mengembalikan HTTP 429 dengan header `Retry-After`.
 Semua body request integration API dibatasi maksimal 65536 bytes (64 KB)
 sesuai kontrak.
 
+## Confirmed Form Workflow
+
+Sejak Task 17, mutasi form ditangani secara server-side tanpa bergantung pada
+browser message (`__mutation_success__`/`__mutation_unknown__`).
+
+### Flow
+
+1. User mengisi field → review prompt (menampilkan `operation` dan `reviewVersion`)
+2. User review → confirmation prompt (menyertakan `operation` dan `reviewVersion`)
+3. User konfirmasi → service memanggil `confirmAndDispatch` callback yang:
+   a. Load attachment review links dari `agent_attachment_links`
+   b. Lock review via `lock_attachment_review`
+   c. Dispatch tiap attachment melalui MCP dispatcher
+4. Berdasarkan hasil dispatch:
+   - `submitted` → state `completed`, `mutationOutcome: "known"`
+   - `handoff` → state `handoff`, `mutationOutcome: "unknown"`
+
+### Review Version
+
+Setiap kali review disimpan, review version diincrement. Version ini
+disimpan di snapshot (`reviewVersion`) dan ditampilkan di prompt.
+
+### Operation
+
+Operation name berasal dari `documentPolicies[].operation` pada
+published agent version snapshot. Operation ditampilkan di review dan
+confirmation prompts, dan dikirim ke dispatcher.
+
 ## Contract Location
 
 Kontrak integrasi disimpan sebagai JSON Schema:

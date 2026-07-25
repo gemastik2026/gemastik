@@ -1,5 +1,12 @@
 import type { AgentDraft } from "@/lib/agents/types";
 
+export type DocumentPolicyMappingCheck = {
+  toolId: string;
+  operation: string;
+  valid: boolean;
+  errors: string[];
+};
+
 export type PublishCheckCode =
   | "IDENTITY_COMPLETE"
   | "ACTIVE_SKILL"
@@ -7,7 +14,8 @@ export type PublishCheckCode =
   | "REQUIRED_KNOWLEDGE_READY"
   | "REQUIRED_TOOLS_READY"
   | "MCP_HEALTHY"
-  | "REQUIRED_SCENARIOS_PASSED";
+  | "REQUIRED_SCENARIOS_PASSED"
+  | "DOCUMENT_POLICY_MAPPINGS";
 
 export type PublishCheck = {
   code: PublishCheckCode;
@@ -43,6 +51,7 @@ export type PublishCheckContext = {
     target: "draft" | "active_version" | null;
     createdAt: string | null;
   }>;
+  documentPolicyMappings: DocumentPolicyMappingCheck[];
 };
 
 export type PublishCheckResult = {

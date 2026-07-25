@@ -242,9 +242,19 @@ export function createMockPpidFetch(token: string, handler?: RequestHandler) {
 
     let body: unknown = undefined;
     if (init?.body) {
-      try {
-        body = JSON.parse(init.body as string);
-      } catch { /* empty */ }
+      if (init.body instanceof FormData) {
+        const draftStr = init.body.get("draft");
+        if (draftStr) {
+          try {
+            body = JSON.parse(draftStr as string);
+            body = { ...(body as Record<string, unknown>), ktp: init.body.get("ktp") ? { filename: (init.body.get("ktp") as File).name, size: (init.body.get("ktp") as File).size } : undefined };
+          } catch { /* empty */ }
+        }
+      } else {
+        try {
+          body = JSON.parse(init.body as string);
+        } catch { /* empty */ }
+      }
     }
 
     const result = await h({

@@ -233,7 +233,7 @@ textarea:focus-visible {
   margin: 24px auto 0;
 }
 
-.agent-entry__button {
+.agent-entry__form {
   width: 100%;
   min-height: 68px;
   margin-inline: auto;
@@ -246,22 +246,21 @@ textarea:focus-visible {
   color: var(--muted);
   background: rgba(255, 255, 255, 0.96);
   box-shadow: 0 12px 34px rgba(31, 73, 125, 0.1);
-  cursor: text;
   transition:
     border-color 180ms ease,
     box-shadow 180ms ease,
     transform 180ms ease;
 }
 
-.agent-entry__button:hover {
-  border-color: #9bbbef;
-  box-shadow: 0 16px 42px rgba(31, 73, 125, 0.14);
-  transform: translateY(-2px);
+.agent-entry__form:focus-within {
+  border-color: #7eabef;
+  box-shadow: 0 0 0 4px rgba(11, 108, 255, 0.08), 0 12px 34px rgba(31, 73, 125, 0.1);
 }
 
 .agent-entry__leading {
   width: 34px;
   height: 34px;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
   color: var(--blue-600);
@@ -269,31 +268,69 @@ textarea:focus-visible {
   background: var(--blue-100);
 }
 
-.agent-entry__placeholder {
+.agent-entry__textarea {
   flex: 1;
-  text-align: left;
+  min-width: 0;
+  min-height: 42px;
+  max-height: 100px;
+  padding: 0;
+  resize: none;
+  border: 0;
+  outline: 0;
+  color: var(--navy-900);
+  background: transparent;
   font-size: 0.97rem;
+  line-height: 1.4;
+  font-family: inherit;
+}
+
+.agent-entry__textarea::placeholder {
+  color: #91a3bf;
 }
 
 .agent-entry__attachment {
   width: 40px;
   height: 40px;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
-  color: #43628f;
+  padding: 0;
   border: 1px solid var(--border);
   border-radius: 50%;
+  color: #43628f;
+  background: transparent;
+  cursor: pointer;
+  transition: border-color 160ms ease, color 160ms ease;
+}
+
+.agent-entry__attachment:hover {
+  border-color: #9bbbef;
+  color: var(--blue-600);
 }
 
 .agent-entry__send {
   width: 48px;
   height: 48px;
+  flex: 0 0 auto;
   display: grid;
   place-items: center;
-  color: white;
+  padding: 0;
+  border: 0;
   border-radius: 50%;
+  color: white;
   background: var(--blue-600);
   box-shadow: 0 8px 20px rgba(11, 108, 255, 0.28);
+  cursor: pointer;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.agent-entry__send:hover:not(:disabled) {
+  transform: translateY(-2px);
+}
+
+.agent-entry__send:disabled {
+  opacity: 0.42;
+  cursor: default;
 }
 
 /* Popular services */
@@ -831,6 +868,7 @@ textarea:focus-visible {
 .gov-agent-composer__field {
   position: relative;
   min-height: 58px;
+  min-width: 0;
   flex: 1;
   display: flex;
   align-items: center;
@@ -898,6 +936,142 @@ textarea:focus-visible {
 .gov-agent-composer__send:disabled {
   opacity: 0.42;
   cursor: default;
+}
+
+.gov-agent-composer__file-input {
+  display: none;
+}
+
+.attachment-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 6px 0 8px;
+  border-top: 1px solid #e4ebf5;
+}
+
+.attachment-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  padding: 6px 10px 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: #f8fbff;
+  font-size: 0.75rem;
+}
+
+.attachment-card__icon {
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border-radius: 7px;
+  color: white;
+}
+
+.attachment-card__icon--pdf { background: #e83f51; }
+.attachment-card__icon--doc { background: #2b6de2; }
+.attachment-card__icon--xls { background: #13943e; }
+.attachment-card__icon--ppt { background: #e56d0e; }
+.attachment-card__icon--img { background: #8145df; }
+.attachment-card__icon--txt { background: #5475a6; }
+.attachment-card__icon--file { background: #8194b3; }
+
+.attachment-card__info {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+}
+
+.attachment-card__name {
+  overflow: hidden;
+  color: var(--navy-900);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 0.72rem;
+}
+
+.attachment-card__meta {
+  color: var(--muted);
+  font-size: 0.63rem;
+}
+
+.attachment-card__status {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+}
+
+.attachment-card__progress {
+  position: relative;
+  width: 44px;
+  height: 4px;
+  border-radius: 999px;
+  background: #dce5f0;
+  overflow: hidden;
+}
+
+.attachment-card__progress-bar {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--blue-500);
+  transition: width 200ms ease;
+}
+
+.attachment-card__progress-text {
+  margin-left: 5px;
+  font-size: 0.62rem;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.attachment-card__status-text {
+  font-size: 0.62rem;
+  color: var(--muted);
+}
+
+.attachment-card__status-text--ready {
+  color: #13943e;
+}
+
+.attachment-card__status-text--failed {
+  color: #e83f51;
+}
+
+.attachment-card__error {
+  font-size: 0.62rem;
+  color: #e83f51;
+}
+
+.attachment-card__actions {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.attachment-card__action {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 6px;
+  color: #8194b3;
+  background: transparent;
+  cursor: pointer;
+  transition: color 150ms ease, background 150ms ease;
+}
+
+.attachment-card__action:hover {
+  color: var(--navy-900);
+  background: #eef4fc;
 }
 
 /* Floating assistant */
@@ -1194,7 +1368,7 @@ textarea:focus-visible {
     margin-top: 20px;
   }
 
-  .agent-entry__button {
+  .agent-entry__form {
     min-height: 62px;
     border-radius: 19px;
   }
@@ -1253,7 +1427,13 @@ textarea:focus-visible {
     height: 38px;
   }
 
-  .gov-agent-brand h2 {
+.gov-agent-dialog__header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.gov-agent-brand h2 {
     font-size: 1.08rem;
   }
 

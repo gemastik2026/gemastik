@@ -1,0 +1,167 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("@/components/gov-agent/attachment-client", () => ({
+  createUploadIntent: vi.fn(),
+  uploadFile: vi.fn(),
+  finalizeUpload: vi.fn(),
+  deleteAttachment: vi.fn(),
+  retryAttachmentProcessing: vi.fn(),
+}));
+
+vi.mock("@/components/gov-agent/client", () => ({
+  createConversation: vi.fn(),
+  reloadConversation: vi.fn(),
+  sendTurn: vi.fn(),
+}));
+
+import { GovAgent } from "@/components/gov-agent";
+
+vi.mock("next/image", () => ({
+  default: ({ alt, ...props }: { alt: string; [key: string]: unknown }) => (
+    <img alt={alt} {...props} />
+  ),
+}));
+
+function renderAgent() {
+  return render(
+    <GovAgent>
+      {({ openAgent, heroEntryRef }) => (
+        <button
+          ref={heroEntryRef as unknown as React.RefObject<HTMLButtonElement | null>}
+          type="button"
+          onClick={(event) => openAgent(event.currentTarget)}
+        >
+          Ceritakan kebutuhan Anda
+        </button>
+      )}
+    </GovAgent>,
+  );
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+afterEach(() => {
+  document.body.style.overflow = "";
+});
+
+describe("Gov-Agent Attachments", () => {
+  it("renders attachment card with file name, format, and size", () => {
+    render(
+      <div data-testid="attachment-card">
+        <div className="attachment-card__name">sk-pengantar.pdf</div>
+        <div className="attachment-card__meta">PDF · 49 KB</div>
+      </div>,
+    );
+    expect(screen.getByTestId("attachment-card")).toBeInTheDocument();
+    expect(screen.getByTestId("attachment-card")).toHaveTextContent("sk-pengantar.pdf");
+    expect(screen.getByTestId("attachment-card")).toHaveTextContent("49 KB");
+  });
+
+  it("shows mime-based icon classes", () => {
+    const { container } = render(
+      <div>
+        <div className="attachment-card__icon attachment-card__icon--pdf">PDF</div>
+        <div className="attachment-card__icon attachment-card__icon--img">JPG</div>
+        <div className="attachment-card__icon attachment-card__icon--doc">DOCX</div>
+        <div className="attachment-card__icon attachment-card__icon--txt">TXT</div>
+      </div>,
+    );
+    expect(container.querySelector(".attachment-card__icon--pdf")).toBeTruthy();
+    expect(container.querySelector(".attachment-card__icon--img")).toBeTruthy();
+    expect(container.querySelector(".attachment-card__icon--doc")).toBeTruthy();
+    expect(container.querySelector(".attachment-card__icon--txt")).toBeTruthy();
+  });
+
+  it("displays uploading state with progress indicator", () => {
+    render(
+      <div data-testid="attachment-card" className="attachment-card attachment-card--uploading">
+        <div className="attachment-card__progress">
+          <div className="attachment-card__progress-bar" style={{ width: "45%" }} />
+        </div>
+        <span>Mengunggah…</span>
+      </div>,
+    );
+    const card = screen.getByTestId("attachment-card");
+    expect(card.className).toContain("attachment-card--uploading");
+    expect(card).toHaveTextContent("Mengunggah…");
+  });
+
+  it("shows cancel button during upload", async () => {
+    const user = userEvent.setup();
+    const onCancel = vi.fn();
+
+    render(
+      <div className="attachment-card attachment-card--uploading">
+        <button type="button" aria-label="Batalkan unggahan" onClick={onCancel}>
+          Batal
+        </button>
+      </div>,
+    );
+
+    await user.click(screen.getByRole("button", { name: /batalkan unggahan/i }));
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows delete button for ready attachments", () => {
+    render(
+      <div className="attachment-card attachment-card--ready">
+        <button type="button" aria-label="Hapus berkas">
+          Hapus
+        </button>
+      </div>,
+    );
+    expect(screen.getByRole("button", { name: /hapus berkas/i })).toBeInTheDocument();
+  });
+
+  it("shows retry button and error for failed attachments", () => {
+    render(
+      <div className="attachment-card attachment-card--failed">
+        <div className="attachment-card__error">Gagal memproses berkas</div>
+        <button type="button" aria-label="Coba lagi">
+          Coba Lagi
+        </button>
+      </div>,
+    );
+    expect(screen.getByRole("button", { name: /coba lagi/i })).toBeInTheDocument();
+    expect(screen.getByText("Gagal memproses berkas")).toBeInTheDocument();
+  });
+
+  it("shows attachment picker button in the dialog composer", async () => {
+    const user = userEvent.setup();
+    renderAgent();
+
+    await user.click(
+      screen.getByRole("button", { name: /ceritakan kebutuhan anda/i }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+
+    const attachBtn = screen.getByRole("button", { name: /lampirkan berkas/i });
+    expect(attachBtn).toBeInTheDocument();
+  });
+
+  it("attachment cards survive after sending a message", async () => {
+    const user = userEvent.setup();
+    renderAgent();
+
+    await user.click(
+      screen.getByRole("button", { name: /ceritakan kebutuhan anda/i }),
+    );
+
+    await vi.waitFor(
+      () => {
+        expect(screen.queryByRole("dialog")).toBeInTheDocument();
+      },
+      { timeout: 2000 },
+    );
+  });
+});

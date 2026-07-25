@@ -135,6 +135,7 @@ export type Database = {
           id: string
           institution_id: string
           public_state: string
+          session_status: string
           updated_at: string
           version: number
         }
@@ -147,6 +148,7 @@ export type Database = {
           id?: string
           institution_id: string
           public_state: string
+          session_status?: string
           updated_at?: string
           version?: number
         }
@@ -159,6 +161,7 @@ export type Database = {
           id?: string
           institution_id?: string
           public_state?: string
+          session_status?: string
           updated_at?: string
           version?: number
         }
@@ -474,6 +477,301 @@ export type Database = {
             foreignKeyName: "agent_workflow_snapshots_conversation_id_fkey"
             columns: ["conversation_id"]
             isOneToOne: true
+            referencedRelation: "agent_conversations"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_attachment_actions: {
+        Row: {
+          action: string
+          attachment_id: string
+          created_at: string
+          id: string
+          idempotency_key: string
+          request_hash: string
+          result_state: string | null
+        }
+        Insert: {
+          action: string
+          attachment_id: string
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          request_hash: string
+          result_state?: string | null
+        }
+        Update: {
+          action?: string
+          attachment_id?: string
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          request_hash?: string
+          result_state?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_attachment_actions_attachment_id_fkey"
+            columns: ["attachment_id"]
+            isOneToOne: false
+            referencedRelation: "agent_attachments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_attachment_artifacts: {
+        Row: {
+          artifact_authentication_tag: string
+          artifact_iv: string
+          attachment_id: string
+          created_at: string
+          encrypted_artifact_ref: string
+          expires_at: string
+          id: string
+          location_summary: string
+          parser_version: string
+          processing_state: string
+          retrieval_namespace: string
+        }
+        Insert: {
+          artifact_authentication_tag: string
+          artifact_iv: string
+          attachment_id: string
+          created_at?: string
+          encrypted_artifact_ref: string
+          expires_at: string
+          id?: string
+          location_summary?: string
+          parser_version: string
+          processing_state?: string
+          retrieval_namespace: string
+        }
+        Update: {
+          artifact_authentication_tag?: string
+          artifact_iv?: string
+          attachment_id?: string
+          created_at?: string
+          encrypted_artifact_ref?: string
+          expires_at?: string
+          id?: string
+          location_summary?: string
+          parser_version?: string
+          processing_state?: string
+          retrieval_namespace?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_attachment_artifacts_attachment_id_fkey"
+            columns: ["attachment_id"]
+            isOneToOne: false
+            referencedRelation: "agent_attachments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_attachment_deliveries: {
+        Row: {
+          attachment_id: string
+          created_at: string
+          expires_at: string
+          id: string
+          idempotency_key: string
+          opaque_external_reference: string | null
+          operation: string
+          published_version_id: string
+          safe_failure_code: string | null
+          status: string
+          transfer_mode: string
+        }
+        Insert: {
+          attachment_id: string
+          created_at?: string
+          expires_at: string
+          id?: string
+          idempotency_key: string
+          opaque_external_reference?: string | null
+          operation: string
+          published_version_id: string
+          safe_failure_code?: string | null
+          status?: string
+          transfer_mode: string
+        }
+        Update: {
+          attachment_id?: string
+          created_at?: string
+          expires_at?: string
+          id?: string
+          idempotency_key?: string
+          opaque_external_reference?: string | null
+          operation?: string
+          published_version_id?: string
+          safe_failure_code?: string | null
+          status?: string
+          transfer_mode?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_attachment_deliveries_attachment_id_fkey"
+            columns: ["attachment_id"]
+            isOneToOne: false
+            referencedRelation: "agent_attachments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_attachment_jobs: {
+        Row: {
+          attachment_id: string
+          attempt: number
+          created_at: string
+          id: string
+          idempotency_key: string
+          job_kind: string
+          lease_expires_at: string | null
+          lease_owner: string | null
+          safe_failure_code: string | null
+          status: string
+        }
+        Insert: {
+          attachment_id: string
+          attempt?: number
+          created_at?: string
+          id?: string
+          idempotency_key: string
+          job_kind: string
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          safe_failure_code?: string | null
+          status?: string
+        }
+        Update: {
+          attachment_id?: string
+          attempt?: number
+          created_at?: string
+          id?: string
+          idempotency_key?: string
+          job_kind?: string
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          safe_failure_code?: string | null
+          status?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_attachment_jobs_attachment_id_fkey"
+            columns: ["attachment_id"]
+            isOneToOne: false
+            referencedRelation: "agent_attachments"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_attachment_links: {
+        Row: {
+          attachment_id: string
+          created_at: string
+          delivery_id: string | null
+          field_key: string
+          id: string
+          message_id: string | null
+          operation: string
+          review_version: number | null
+        }
+        Insert: {
+          attachment_id: string
+          created_at?: string
+          delivery_id?: string | null
+          field_key: string
+          id?: string
+          message_id?: string | null
+          operation: string
+          review_version?: number | null
+        }
+        Update: {
+          attachment_id?: string
+          created_at?: string
+          delivery_id?: string | null
+          field_key?: string
+          id?: string
+          message_id?: string | null
+          operation?: string
+          review_version?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_attachment_links_attachment_id_fkey"
+            columns: ["attachment_id"]
+            isOneToOne: false
+            referencedRelation: "agent_attachments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_attachment_links_message_id_fkey"
+            columns: ["message_id"]
+            isOneToOne: false
+            referencedRelation: "agent_messages"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      agent_attachments: {
+        Row: {
+          byte_size: number
+          checksum: string
+          conversation_id: string
+          created_at: string
+          declared_mime: string
+          detected_mime: string | null
+          display_name: string
+          expires_at: string
+          id: string
+          object_authentication_tag: string
+          object_iv: string
+          object_ref: string
+          safe_failure_code: string | null
+          state: Database["public"]["Enums"]["agent_attachment_state"]
+          updated_at: string
+        }
+        Insert: {
+          byte_size: number
+          checksum: string
+          conversation_id: string
+          created_at?: string
+          declared_mime: string
+          detected_mime?: string | null
+          display_name: string
+          expires_at: string
+          id?: string
+          object_authentication_tag: string
+          object_iv: string
+          object_ref: string
+          safe_failure_code?: string | null
+          state?: Database["public"]["Enums"]["agent_attachment_state"]
+          updated_at?: string
+        }
+        Update: {
+          byte_size?: number
+          checksum?: string
+          conversation_id?: string
+          created_at?: string
+          declared_mime?: string
+          detected_mime?: string | null
+          display_name?: string
+          expires_at?: string
+          id?: string
+          object_authentication_tag?: string
+          object_iv?: string
+          object_ref?: string
+          safe_failure_code?: string | null
+          state?: Database["public"]["Enums"]["agent_attachment_state"]
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "agent_attachments_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
             referencedRelation: "agent_conversations"
             referencedColumns: ["id"]
           },
@@ -2484,8 +2782,51 @@ export type Database = {
         }
         Returns: string
       }
+      resume_or_create_agent_conversation: {
+        Args: {
+          binding_hash: string
+          institution_id: string
+          agent_id: string
+          agent_version_id: string
+          expires_at: string
+        }
+        Returns: {
+          id: string
+          version: number
+          session_status: string
+          created_at: string
+        }[]
+      }
+      begin_agent_turn: {
+        Args: {
+          conversation_id: string
+          expected_version: number
+          idempotency_key: string
+          request_hash: string
+        }
+        Returns: {
+          kind: string
+          turn_id: string | null
+          actual_version: number
+        }[]
+      }
+      touch_agent_session: {
+        Args: {
+          conversation_id: string
+          binding_hash: string
+        }
+        Returns: undefined
+      }
+      request_agent_conversation_cleanup: {
+        Args: {
+          conversation_id: string
+          binding_hash: string
+        }
+        Returns: undefined
+      }
     }
     Enums: {
+      agent_attachment_state: "uploading" | "validating" | "processing" | "ready" | "attached_to_form" | "submitted" | "rejected" | "failed" | "expired" | "deleted"
       agent_message_role: "user" | "assistant"
       agent_message_status: "committed" | "failed"
       agent_status: "draft" | "published"
@@ -2633,6 +2974,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      agent_attachment_state: ["uploading", "validating", "processing", "ready", "attached_to_form", "submitted", "rejected", "failed", "expired", "deleted"],
       agent_message_role: ["user", "assistant"],
       agent_message_status: ["committed", "failed"],
       agent_status: ["draft", "published"],

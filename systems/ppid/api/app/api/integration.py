@@ -2,14 +2,16 @@
 
 from __future__ import annotations
 
+import json
 import secrets
 from datetime import datetime
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
+from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
 from pydantic import BaseModel, ConfigDict, Field
 from sqlmodel import Session, select
 
+from app.core.uploads import KTP_POLICY, TOR_POLICY, validate_upload
 from app.db.database import get_db
 from app.integration.auth import verify_integration_token
 from app.integration.rate_limit import RateLimiter
@@ -256,14 +258,45 @@ def lookup_request(
     response_model=IntegrationCreateResponse,
     dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
 )
-def create_request(
-    draft: InformationRequestDraft,
+async def create_request(
+    request: Request,
     response: Response,
     session: Annotated[Session, Depends(get_db)],
     idempotency_key: Annotated[str, Depends(_require_idempotency_key)],
 ) -> IntegrationCreateResponse:
-    draft_dict = draft.model_dump()
-    request_hash = compute_request_hash(draft_dict)
+    content_type = request.headers.get("content-type", "").lower()
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        draft_str = form.get("draft")
+        if not draft_str or not isinstance(draft_str, str):
+            raise HTTPException(status_code=422, detail="Draft field required for multipart")
+        try:
+            draft_dict = json.loads(draft_str)
+        except (json.JSONDecodeError, TypeError):
+            raise HTTPException(status_code=422, detail="Draft must be valid JSON")
+
+        ktp_entry = form.get("ktp")
+        if not ktp_entry or not hasattr(ktp_entry, "read"):
+            raise HTTPException(status_code=422, detail="KTP file is required")
+
+        draft = InformationRequestDraft.model_validate(draft_dict)
+        ktp_upload = await validate_upload(ktp_entry, KTP_POLICY, "KTP")
+
+        tor_upload = None
+        tor_entry = form.get("tor")
+        if tor_entry and hasattr(tor_entry, "read") and tor_entry.filename:
+            tor_upload = await validate_upload(tor_entry, TOR_POLICY, "TOR")
+    else:
+        body_bytes = await request.body()
+        try:
+            draft_dict = json.loads(body_bytes) if body_bytes else {}
+        except (json.JSONDecodeError, TypeError):
+            raise HTTPException(status_code=422, detail="Invalid JSON body")
+        draft = InformationRequestDraft.model_validate(draft_dict)
+        ktp_upload = None
+        tor_upload = None
+
+    request_hash = compute_request_hash(draft.model_dump())
 
     existing = session.exec(
         select(IntegrationIdempotency).where(
@@ -291,8 +324,8 @@ def create_request(
     command = CreateInformationRequestCommand(
         draft=draft,
         source="gov_agent",
-        ktp_upload=None,
-        tor_upload=None,
+        ktp_upload=ktp_upload,
+        tor_upload=tor_upload,
     )
 
     try:

@@ -6,24 +6,45 @@ import {
   Hand,
   MessageSquareText,
   Paperclip,
+  Plus,
   X,
 } from "lucide-react";
 import { SERVICE_TOPICS } from "@/lib/gov-agent-topics";
 import { useEffect, useRef, useState } from "react";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Message } from "./message";
 import { Prompt } from "./prompt";
+import { AttachmentList } from "./attachment-list";
 import type { GovAgentClientState } from "./reducer";
+import type { ClientAttachment } from "./types";
 
 type GovAgentDialogProps = {
   state: GovAgentClientState;
   onClose: () => void;
-  onSend: (text: string) => void;
+  onSend: (text: string, attachmentIds?: string[]) => void;
   onSubmitField: (key: string, value: string) => void;
   onSubmitText: (text: string) => void;
   onAcceptReview: () => void;
   onEditReview: (fieldKey: string) => void;
   onConfirm: (confirmationId: string, accepted: boolean) => void;
   onConsent: (consentId: string, accepted: boolean) => void;
+  onRetry?: () => void;
+  onReload?: () => void;
+  onNewConversation?: () => void;
+  attachments?: ClientAttachment[];
+  onAddAttachments?: (files: File[]) => void;
+  onCancelAttachment?: (clientId: string) => void;
+  onDeleteAttachment?: (clientId: string) => void;
+  onRetryAttachment?: (clientId: string) => void;
 };
 
 const FOCUSABLE =
@@ -39,16 +60,29 @@ export function GovAgentDialog({
   onEditReview,
   onConfirm,
   onConsent,
+  onRetry,
+  onReload,
+  onNewConversation,
+  attachments = [],
+  onAddAttachments,
+  onCancelAttachment,
+  onDeleteAttachment,
+  onRetryAttachment,
 }: GovAgentDialogProps) {
+  const [newConvOpen, setNewConvOpen] = useState(false);
   const [draft, setDraft] = useState("");
   const dialogRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageEndRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const canSend = draft.trim().length > 0 && state.status !== "streaming";
-  const { conversation, draftAssistant, status } = state;
+  const { conversation, draftAssistant, status, error } = state;
   const isStreaming = status === "streaming";
   const hasConversation =
     (conversation?.messages.length ?? 0) > 0 || isStreaming;
+  const readyAttachmentIds = attachments
+    .filter((a) => a.status === "ready" && a.attachmentId)
+    .map((a) => a.attachmentId!);
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -68,9 +102,19 @@ export function GovAgentDialog({
     messageEndRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [conversation?.messages, draftAssistant, isStreaming]);
 
+  function handleFilePick(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = event.target.files;
+    if (files && files.length > 0 && onAddAttachments) {
+      onAddAttachments(Array.from(files));
+    }
+    if (event.target) {
+      event.target.value = "";
+    }
+  }
+
   function submitDraft() {
     if (!canSend) return;
-    onSend(draft);
+    onSend(draft, readyAttachmentIds);
     setDraft("");
   }
 
@@ -92,6 +136,16 @@ export function GovAgentDialog({
     }
   }
 
+  function handleNewConversation() {
+    if (!hasConversation) {
+      onNewConversation?.();
+    } else {
+      setNewConvOpen(true);
+    }
+  }
+
+  const isVersionConflict = error?.code === "VERSION_CONFLICT";
+
   return (
     <div
       className="gov-agent-backdrop"
@@ -109,6 +163,13 @@ export function GovAgentDialog({
         onKeyDown={handleDialogKeyDown}
       >
         <header className="gov-agent-dialog__header">
+          {conversation ? (
+            <span
+              data-testid="conversation-id"
+              data-value={conversation.conversationId}
+              style={{ display: "none" }}
+            />
+          ) : null}
           <div className="gov-agent-brand">
             <span className="gov-agent-brand__icon">
               <MessageSquareText aria-hidden="true" size={22} />
@@ -116,15 +177,47 @@ export function GovAgentDialog({
             <h2 id="gov-agent-title">Gov-Agent</h2>
             <span className="gov-agent-brand__beta">Beta</span>
           </div>
-          <button
-            className="icon-button icon-button--close"
-            type="button"
-            aria-label="Tutup Gov-Agent"
-            onClick={onClose}
-          >
-            <X aria-hidden="true" size={24} />
-          </button>
+          <div className="gov-agent-dialog__header-actions">
+            <button
+              className="icon-button"
+              type="button"
+              aria-label="Percakapan baru"
+              onClick={handleNewConversation}
+            >
+              <Plus aria-hidden="true" size={22} />
+            </button>
+            <button
+              className="icon-button icon-button--close"
+              type="button"
+              aria-label="Tutup Gov-Agent"
+              onClick={onClose}
+            >
+              <X aria-hidden="true" size={24} />
+            </button>
+          </div>
         </header>
+
+        <AlertDialog open={newConvOpen} onOpenChange={setNewConvOpen}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Percakapan baru</AlertDialogTitle>
+              <AlertDialogDescription>
+                Anda akan menghapus pesan yang sudah terkirim dan memulai percakapan baru. Lanjutkan?
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Batal</AlertDialogCancel>
+              <AlertDialogAction
+                onClick={() => {
+                  setNewConvOpen(false);
+                  onNewConversation?.();
+                }}
+              >
+                Hapus dan mulai baru
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
 
         <div
           className={`gov-agent-dialog__body${
@@ -194,7 +287,7 @@ export function GovAgentDialog({
                         <p>{msg.content}</p>
                       </div>
                     ) : (
-                      <Message message={msg} error={state.error} />
+                      <Message message={msg} error={null} />
                     )}
                   </div>
                 ))}
@@ -217,7 +310,7 @@ export function GovAgentDialog({
                     Gov-Agent sedang menyiapkan jawaban…
                   </p>
                 )}
-                {state.error && !draftAssistant && (
+                {error && (
                   <div className="turn-error" data-testid="turn-error">
                     <Message
                       message={{
@@ -227,15 +320,17 @@ export function GovAgentDialog({
                         status: "failed",
                         citations: [],
                       }}
-                      error={state.error}
+                      error={error}
+                      onRetry={isVersionConflict ? undefined : onRetry}
                     />
-                    {state.error.retryable && (
+                    {isVersionConflict && onReload && (
                       <button
                         className="prompt__retry"
                         type="button"
-                        aria-label="Coba lagi"
+                        aria-label="Muat ulang"
+                        onClick={onReload}
                       >
-                        <span>Coba Lagi</span>
+                        <span>Muat Ulang</span>
                       </button>
                     )}
                   </div>
@@ -256,6 +351,13 @@ export function GovAgentDialog({
             </section>
           ) : null}
 
+          <AttachmentList
+            attachments={attachments}
+            onCancel={onCancelAttachment ?? (() => {})}
+            onDelete={onDeleteAttachment ?? (() => {})}
+            onRetry={onRetryAttachment ?? (() => {})}
+          />
+
           <form
             className="gov-agent-composer"
             onSubmit={(event) => {
@@ -263,6 +365,15 @@ export function GovAgentDialog({
               submitDraft();
             }}
           >
+            <input
+              ref={fileInputRef}
+              type="file"
+              multiple
+              className="gov-agent-composer__file-input"
+              onChange={handleFilePick}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
             <div className="gov-agent-composer__field">
               <textarea
                 ref={inputRef}
@@ -282,7 +393,8 @@ export function GovAgentDialog({
               <button
                 className="icon-button gov-agent-composer__attachment"
                 type="button"
-                aria-label="Lampirkan berkas (prototipe)"
+                aria-label="Lampirkan berkas"
+                onClick={() => fileInputRef.current?.click()}
               >
                 <Paperclip aria-hidden="true" size={21} />
               </button>

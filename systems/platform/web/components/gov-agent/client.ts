@@ -1,15 +1,15 @@
 import {
   streamEventSchema,
   type ConversationView,
-  type TurnInput,
 } from "@/lib/gov-agent/contracts";
+import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAction } from "./reducer";
 
 export async function createConversation(
   dispatch: (action: ClientAction) => void,
 ): Promise<void> {
   try {
-    const res = await fetch("/api/gov-agent/conversations", {
+    const res = await fetch("/api/gov-agent/conversations/current", {
       method: "POST",
       credentials: "same-origin",
     });
@@ -24,17 +24,36 @@ export async function createConversation(
   }
 }
 
+export async function reloadConversation(
+  conversationId: string,
+  dispatch: (action: ClientAction) => void,
+): Promise<void> {
+  try {
+    const res = await fetch(
+      `/api/gov-agent/conversations/${conversationId}`,
+      { method: "GET", credentials: "same-origin" },
+    );
+    if (!res.ok) {
+      dispatch({ type: "error", code: "LOAD_FAILED", retryable: true });
+      return;
+    }
+    const conversation: ConversationView = await res.json();
+    dispatch({ type: "conversation_loaded", conversation });
+  } catch {
+    dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
+  }
+}
+
 export async function sendTurn(
   conversationId: string,
-  expectedVersion: number,
-  input: TurnInput,
+  pending: PendingTurn,
   dispatch: (action: ClientAction) => void,
   signal?: AbortSignal,
-): Promise<void> {
+): Promise<"done" | "reload" | "failed"> {
   const body = {
-    expectedVersion,
-    idempotencyKey: crypto.randomUUID(),
-    input,
+    expectedVersion: pending.expectedVersion,
+    idempotencyKey: pending.idempotencyKey,
+    input: pending.input,
   };
 
   let res: Response;
@@ -51,7 +70,16 @@ export async function sendTurn(
     );
   } catch {
     dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
-    return;
+    return "failed";
+  }
+
+  if (res.status === 409) {
+    dispatch({
+      type: "error",
+      code: "VERSION_CONFLICT",
+      retryable: true,
+    });
+    return "reload";
   }
 
   if (!res.ok) {
@@ -61,13 +89,13 @@ export async function sendTurn(
       code: body?.error ?? "UNKNOWN",
       retryable: res.status === 409,
     });
-    return;
+    return "failed";
   }
 
   const reader = res.body?.getReader();
   if (!reader) {
     dispatch({ type: "error", code: "NO_STREAM", retryable: false });
-    return;
+    return "failed";
   }
 
   const decoder = new TextDecoder();
@@ -132,8 +160,9 @@ export async function sendTurn(
       }
     }
   } catch (err) {
-    if (err instanceof DOMException && err.name === "AbortError") return;
+    if (err instanceof DOMException && err.name === "AbortError") return "failed";
     dispatch({ type: "error", code: "STREAM_ERROR", retryable: true });
+    return "failed";
   } finally {
     try {
       reader.releaseLock();
@@ -141,4 +170,6 @@ export async function sendTurn(
       /* ignore */
     }
   }
+
+  return "done";
 }

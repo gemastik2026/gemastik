@@ -67,3 +67,27 @@ export function deriveCandidateDocumentKey(input: {
     .update(`candidate-document:v1:${fields.join(":")}`)
     .digest("hex");
 }
+
+export function deriveSessionWorkspaceKey(input: {
+  secret: string;
+  conversationId: string;
+}) {
+  const conversationId = uuid.parse(input.conversationId);
+  return createHmac("sha256", key(input.secret))
+    .update(`session-workspace:v1:${conversationId}`)
+    .digest("hex");
+}
+
+export function deriveSessionDocumentKey(input: {
+  secret: string;
+  conversationId: string;
+  attachmentId: string;
+}) {
+  const fields = [
+    uuid.parse(input.conversationId),
+    uuid.parse(input.attachmentId),
+  ];
+  return createHmac("sha256", key(input.secret))
+    .update(`session-document:v1:${fields.join(":")}`)
+    .digest("hex");
+}

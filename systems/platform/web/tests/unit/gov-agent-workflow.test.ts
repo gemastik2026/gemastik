@@ -12,6 +12,14 @@ function published(): PublishedGovAgent {
     instructions: "You are a helpful government assistant.",
     fallbackMessage: "Maaf, saya tidak dapat memproses permintaan Anda.",
     accessPolicies: [],
+    documentPolicies: [
+      {
+        operation: "register:complaint",
+        documentFields: [
+          { fieldKey: "ktp_scan", label: "Scan KTP", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg", "application/pdf"], maxBytesPerFile: 10_485_760, maxTotalBytes: 10_485_760, uploadMode: "direct" as const, adapterPolicyRef: null },
+        ],
+      },
+    ],
     skills: [
       {
         id: "skill-1",
@@ -113,7 +121,10 @@ describe("routing + message → answering", () => {
       }),
     }));
 
-    expect(result.snapshot.state).toBe("completed" as string);
+    expect(result.snapshot.state).toBe("routing" as string);
+    expect(result.snapshot.intent).toBeNull();
+    expect(result.snapshot.selectedSkillId).toBeNull();
+    expect(result.snapshot.pendingPrompt).toBeNull();
     expect(result.terminal).toBe(true);
     expect(result.events.some((e) => e.type === "state" && e.state === "answering")).toBe(true);
   });
@@ -470,8 +481,8 @@ describe("awaiting_confirmation + confirmation-accepted → executing_tool", () 
   });
 });
 
-describe("executing_tool + mutation-success → completed", () => {
-  it("transitions to completed on mutation success", async () => {
+describe("executing_tool rejects browser mutation messages", () => {
+  it("rejects any message in executing_tool state", async () => {
     const mutationActionId = crypto.randomUUID();
     const result = await runGovAgentWorkflow(makeInput({
       snapshot: snapshot({
@@ -482,26 +493,14 @@ describe("executing_tool + mutation-success → completed", () => {
         mutationActionId,
       }),
       turn: { type: "message", text: "__mutation_success__" },
-      classifyIntent: async () => ({
-        intent: "information",
-        selectedSkillId: null,
-        statusLookupKind: null,
-        safeNextQuestion: "Permohonan berhasil dikirim.",
-      }),
-      answerInformation: async (_input) => ({
-        text: "Permohonan berhasil dikirim.",
-        citations: [],
-      }),
     }));
 
-    expect(result.snapshot.state).toBe("completed");
-    expect(result.mutationOutcome).toBe("known");
-    expect(result.terminal).toBe(true);
+    expect(result.snapshot.state).toBe("executing_tool");
+    expect(result.mutationOutcome).toBe("none");
+    expect(result.events.some((e) => e.type === "error" && e.code === "INVALID_REQUEST")).toBe(true);
   });
-});
 
-describe("executing_tool + mutation-unknown → handoff", () => {
-  it("transitions to handoff on mutation unknown", async () => {
+  it("rejects mutation_unknown message in executing_tool state", async () => {
     const mutationActionId = crypto.randomUUID();
     const result = await runGovAgentWorkflow(makeInput({
       snapshot: snapshot({
@@ -512,20 +511,11 @@ describe("executing_tool + mutation-unknown → handoff", () => {
         mutationActionId,
       }),
       turn: { type: "message", text: "__mutation_unknown__" },
-      classifyIntent: async () => ({
-        intent: "information",
-        selectedSkillId: null,
-        statusLookupKind: null,
-        safeNextQuestion: null,
-      }),
-      answerInformation: async (_input) => ({
-        text: "Status tidak diketahui.",
-        citations: [],
-      }),
     }));
 
-    expect(result.snapshot.state).toBe("handoff");
-    expect(result.mutationOutcome).toBe("unknown");
+    expect(result.snapshot.state).toBe("executing_tool");
+    expect(result.mutationOutcome).toBe("none");
+    expect(result.events.some((e) => e.type === "error" && e.code === "INVALID_REQUEST")).toBe(true);
   });
 });
 
@@ -672,5 +662,84 @@ describe("raw NIK never reaches events or snapshots", () => {
     expect(result.snapshot.sensitiveRefs["nik"]).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     );
+  });
+});
+
+const informationDecision = async () => ({
+  intent: "information" as const,
+  selectedSkillId: null,
+  statusLookupKind: null,
+  safeNextQuestion: null,
+});
+
+const citedAnswer = async ({
+  onCitation,
+  onToken,
+}: {
+  onCitation(c: { sourceId: string; title: string; location: Record<string, unknown> }): void;
+  onToken(d: string): void;
+}) => {
+  const citation = { sourceId: crypto.randomUUID(), title: "Syarat KTP", location: { page: 2 } };
+  onCitation(citation);
+  onToken("Bayar melalui kanal resmi.");
+  return { text: "Bayar melalui kanal resmi.", citations: [citation] };
+};
+
+function noEvidenceInput() {
+  return makeInput({
+    turn: { type: "message", text: "Informasi tidak ada" },
+    classifyIntent: informationDecision,
+    answerInformation: async ({ onToken }: { onToken(d: string): void }) => {
+      onToken("Maaf, saya tidak dapat memproses permintaan Anda.");
+      return { text: "", citations: [] };
+    },
+  });
+}
+
+describe("re-entrant information workflow", () => {
+  it("returns to routing after a cited information answer", async () => {
+    const result = await runGovAgentWorkflow(makeInput({
+      snapshot: snapshot({ state: "routing" }),
+      turn: { type: "message", text: "Apa syarat KTP?" },
+      classifyIntent: informationDecision,
+      answerInformation: async ({ onCitation, onToken }) => {
+        const citation = { sourceId: crypto.randomUUID(), title: "Syarat KTP", location: { page: 2 } };
+        onCitation(citation);
+        onToken("Bawa KK.");
+        return { text: "Bawa KK.", citations: [citation] };
+      },
+    }));
+    expect(result.snapshot).toMatchObject({
+      state: "routing", intent: null, selectedSkillId: null, pendingPrompt: null,
+    });
+    expect(result.terminal).toBe(true);
+  });
+
+  it("accepts the next message after an information fallback", async () => {
+    const first = await runGovAgentWorkflow(noEvidenceInput());
+    expect(first.snapshot.state).toBe("routing");
+    const second = await runGovAgentWorkflow(makeInput({
+      snapshot: first.snapshot,
+      turn: { type: "message", text: "Bagaimana membayar PBB?" },
+      classifyIntent: informationDecision,
+      answerInformation: citedAnswer,
+    }));
+    expect(second.messages.at(-1)?.content).toBe("Bayar melalui kanal resmi.");
+  });
+
+  it("accepts the next message after a cited information answer", async () => {
+    const first = await runGovAgentWorkflow(makeInput({
+      turn: { type: "message", text: "Apa syarat KTP?" },
+      classifyIntent: informationDecision,
+      answerInformation: citedAnswer,
+    }));
+    expect(first.snapshot.state).toBe("routing");
+    const second = await runGovAgentWorkflow(makeInput({
+      snapshot: first.snapshot,
+      turn: { type: "message", text: "Bagaimana membayar PBB?" },
+      classifyIntent: informationDecision,
+      answerInformation: citedAnswer,
+    }));
+    expect(second.snapshot.state).toBe("routing");
   });
 });

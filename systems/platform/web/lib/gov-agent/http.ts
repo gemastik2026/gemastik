@@ -20,8 +20,24 @@ export function getBindingCookie(request: NextRequest): string | null {
   return hmac(cookie.value);
 }
 
-export function setBindingCookie(response: NextResponse): string {
+export function generateBindingToken(): { token: string; hash: string } {
   const token = randomUUID();
+  return { token, hash: hmac(token) };
+}
+
+export function setBindingCookie(response: NextResponse): string {
+  const { token, hash } = generateBindingToken();
+  response.cookies.set("__Host-gov-agent", token, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 86400,
+  });
+  return hash;
+}
+
+export function applyBindingCookie(response: NextResponse, token: string): string {
   const hash = hmac(token);
   response.cookies.set("__Host-gov-agent", token, {
     httpOnly: true,
@@ -31,6 +47,18 @@ export function setBindingCookie(response: NextResponse): string {
     maxAge: 86400,
   });
   return hash;
+}
+
+export function refreshBindingCookie(response: NextResponse, request: NextRequest): void {
+  const cookie = request.cookies.get("__Host-gov-agent");
+  if (!cookie?.value) return;
+  response.cookies.set("__Host-gov-agent", cookie.value, {
+    httpOnly: true,
+    secure: true,
+    sameSite: "lax",
+    path: "/",
+    maxAge: 86400,
+  });
 }
 
 export function clearBindingCookie(response: NextResponse): void {

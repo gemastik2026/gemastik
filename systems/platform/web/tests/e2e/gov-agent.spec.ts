@@ -1,3 +1,4 @@
+import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 
 async function expectInitialOverlayFits(page: Page) {
@@ -207,5 +208,236 @@ test("mobile layout stays inside the viewport", async ({ page }, testInfo) => {
     await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
   ).toBe(true);
   await page.screenshot({ path: "/tmp/gemastik-gov-agent-mobile.png" });
+  expect(consoleErrors).toEqual([]);
+});
+
+test("desktop Gov-Agent conversation resume across page reload", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+
+  await page.goto("/");
+  await expect(page).toHaveTitle(/Pemkab Bojonegoro/);
+
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.fill("Apa syarat KTP?");
+  await composer.press("Enter");
+  await expect(dialog.getByText(/sumber resmi/i)).toBeVisible({ timeout: 30_000 });
+
+  const conversationId = await page.getByTestId("conversation-id").getAttribute("data-value");
+  expect(conversationId).toBeTruthy();
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  const floatingButton = page.getByRole("button", { name: /buka bantuan gov-agent/i });
+  await expect(floatingButton).toBeVisible();
+  await floatingButton.click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, { timeout: 15_000 });
+
+  await composer.fill("Pertanyaan lanjutan");
+  await composer.press("Enter");
+  await expect(page.getByText("Pertanyaan lanjutan")).toBeVisible({ timeout: 10_000 });
+
+  expect(consoleErrors).toEqual([]);
+});
+
+test("desktop Gov-Agent dialog has no critical or serious axe violations", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+  await page.waitForTimeout(500);
+
+  const scan = await new AxeBuilder({ page }).analyze();
+  expect(scan.violations.filter(({ impact }) => impact === "serious" || impact === "critical")).toEqual([]);
+});
+
+test("desktop Gov-Agent new conversation clears messages", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i })
+    .click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  await page.getByRole("button", { name: /persyaratan ktp/i }).click();
+  await expect(dialog.getByText(/layanan Dukcapil/i)).toBeVisible({ timeout: 15_000 });
+
+  await page.getByRole("button", { name: /percakapan baru/i }).click();
+  await page.getByRole("button", { name: /hapus dan mulai baru/i }).click();
+
+  await expect(dialog.getByText(/layanan Dukcapil/i)).toHaveCount(0);
+  await expect(dialog.getByRole("heading", { name: "Halo!" })).toBeVisible();
+});
+
+test("desktop Gov-Agent keyboard navigation", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("button", { name: /persyaratan ktp/i })).toBeFocused();
+
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText(/layanan Dukcapil/i)).toBeVisible({ timeout: 15_000 });
+
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.focus();
+  await page.keyboard.type("Bagaimana cara bayar PBB?");
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByText(/pajak daerah|PBB/i)).toBeVisible({ timeout: 15_000 });
+
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+});
+
+test("desktop Gov-Agent version conflict with two pages", async ({ context, page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  const pageB = await context.newPage();
+  await pageB.goto("/");
+  await pageB.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialogB = pageB.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialogB).toBeVisible();
+
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.fill("Pesan dari halaman A");
+  await composer.press("Enter");
+  await expect(page.getByText("Pesan dari halaman A")).toBeVisible({ timeout: 30_000 });
+
+  const composerB = dialogB.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composerB.fill("Pesan dari halaman B");
+  await composerB.press("Enter");
+
+  await expect(dialogB.getByTestId("turn-error")).toBeVisible({ timeout: 15_000 });
+  await expect(dialogB.getByRole("button", { name: /muat ulang/i })).toBeVisible();
+  await dialogB.getByRole("button", { name: /muat ulang/i }).click();
+  await expect(dialogB.getByText("Pesan dari halaman A")).toBeVisible({ timeout: 15_000 });
+});
+
+test("desktop Gov-Agent retry on one-shot network disconnect", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+
+  let turnCount = 0;
+  await page.route("**/api/gov-agent/conversations/**/turns", async (route) => {
+    turnCount++;
+    if (turnCount === 1) {
+      await route.abort("connectionrefused");
+    } else {
+      await route.continue();
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.fill("Apa itu PBB?");
+  await composer.press("Enter");
+
+  await expect(dialog.getByTestId("message-error")).toBeVisible({ timeout: 20_000 });
+  await expect(dialog.getByRole("button", { name: /coba lagi/i })).toBeVisible();
+
+  await page.unroute("**/api/gov-agent/conversations/**/turns");
+
+  await dialog.getByRole("button", { name: /coba lagi/i }).click();
+  await expect(dialog.getByTestId("message-error")).toHaveCount(0, { timeout: 20_000 });
+  await expect(dialog.getByText(/pajak|PBB/i)).toBeVisible({ timeout: 30_000 });
+});
+
+test("short laptop conversation resume", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.setViewportSize({ width: 1366, height: 768 });
+
+  await page.goto("/");
+  await expect(page).toHaveTitle(/Pemkab Bojonegoro/);
+
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.fill("Cara bayar PBB online?");
+  await composer.press("Enter");
+  await expect(dialog.getByText(/sumber resmi/i)).toBeVisible({ timeout: 30_000 });
+
+  const conversationId = await page.getByTestId("conversation-id").getAttribute("data-value");
+  expect(conversationId).toBeTruthy();
+
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  await page.getByRole("button", { name: /buka bantuan gov-agent/i }).click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, { timeout: 15_000 });
+
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(1366);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(768);
+});
+
+test("mobile conversation resume", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "mobile-chromium");
+  const consoleErrors: string[] = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.fill("Syarat bantuan sosial?");
+  await composer.press("Enter");
+  await expect(dialog.getByText(/sumber resmi/i)).toBeVisible({ timeout: 30_000 });
+
+  const conversationId = await page.getByTestId("conversation-id").getAttribute("data-value");
+  expect(conversationId).toBeTruthy();
+
+  await page.keyboard.press("Escape");
+  await page.reload();
+  await page.waitForLoadState("networkidle");
+
+  await page.getByRole("button", { name: /buka bantuan gov-agent/i }).click();
+  await expect(dialog).toBeVisible();
+  await expect(page.getByTestId("conversation-id")).toHaveAttribute("data-value", conversationId!, { timeout: 15_000 });
+
+  const box = await dialog.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box?.x).toBeGreaterThanOrEqual(0);
+  expect(box?.y).toBeGreaterThanOrEqual(0);
+  expect((box?.x ?? 0) + (box?.width ?? 0)).toBeLessThanOrEqual(390);
+  expect((box?.y ?? 0) + (box?.height ?? 0)).toBeLessThanOrEqual(844);
   expect(consoleErrors).toEqual([]);
 });

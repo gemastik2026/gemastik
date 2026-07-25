@@ -13,6 +13,12 @@ type PromptProps = {
   onConsent: (consentId: string, accepted: boolean) => void;
 };
 
+function formatSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
 export function Prompt({
   prompt,
   onSubmitField,
@@ -62,6 +68,10 @@ export function Prompt({
     case "review":
       return (
         <div className="prompt prompt--review" data-testid="prompt-review">
+          <div className="prompt__meta">
+            <span className="prompt__operation" data-testid="review-operation">{prompt.operation}</span>
+            <span className="prompt__review-version" data-testid="review-version">v{prompt.reviewVersion}</span>
+          </div>
           <ul className="prompt__field-list">
             {prompt.fields.map((field) => (
               <li key={field.fieldKey} className="prompt__field-item">
@@ -78,6 +88,29 @@ export function Prompt({
               </li>
             ))}
           </ul>
+          {prompt.attachments && prompt.attachments.length > 0 && (
+            <div className="prompt__attachments" data-testid="review-attachments">
+              <h4 className="prompt__attachments-heading">Dokumen Terlampir</h4>
+              <ul className="prompt__attachment-list">
+                {prompt.attachments.map((att) => (
+                  <li key={att.id} className="prompt__attachment-item">
+                    <span className="prompt__attachment-name">{att.displayName}</span>
+                    <span className="prompt__attachment-meta">
+                      {att.detectedMime ?? "unknown"} &middot; {formatSize(att.byteSize)}
+                    </span>
+                    <span className="prompt__attachment-field">Field: {att.fieldKey}</span>
+                    {att.eligible
+                      ? <span className="prompt__attachment-ok">Sesuai</span>
+                      : (
+                        <span className="prompt__attachment-issues">
+                          {att.reasons.map((r, i) => <span key={i} className="prompt__attachment-reason">{r}</span>)}
+                        </span>
+                      )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <div className="prompt__actions">
             <button
               className="prompt__accept"
@@ -94,6 +127,10 @@ export function Prompt({
     case "confirmation":
       return (
         <div className="prompt prompt--confirmation" data-testid="prompt-confirmation">
+          <div className="prompt__meta">
+            <span className="prompt__operation" data-testid="confirmation-operation">{prompt.operation}</span>
+            <span className="prompt__review-version" data-testid="confirmation-version">v{prompt.reviewVersion}</span>
+          </div>
           <p className="prompt__summary">{prompt.summary}</p>
           <div className="prompt__actions">
             <button

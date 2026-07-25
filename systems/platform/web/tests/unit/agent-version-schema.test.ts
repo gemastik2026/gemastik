@@ -157,37 +157,70 @@ describe("parseAgentVersionSnapshot", () => {
 });
 
 describe("normalizeAgentVersionSnapshot", () => {
-  it("normalizes v1 snapshot to v4", () => {
-    const v4 = normalizeAgentVersionSnapshot(v1Snapshot);
-    expect(v4.schemaVersion).toBe(4);
-    expect(v4.model).toBe(GENERATION_MODEL);
-    expect(v4.embeddingModel).toBe("nomic-embed-text");
+  it("normalizes v1 snapshot to v5", () => {
+    const v5 = normalizeAgentVersionSnapshot(v1Snapshot);
+    expect(v5.schemaVersion).toBe(5);
+    expect(v5.model).toBe(GENERATION_MODEL);
+    expect(v5.embeddingModel).toBe("nomic-embed-text");
   });
 
-  it("v4 round-trip is deterministic", () => {
+  it("v5 round-trip is deterministic", () => {
     const first = normalizeAgentVersionSnapshot(v1Snapshot);
     const second = normalizeAgentVersionSnapshot(first);
     expect(second).toEqual(first);
   });
 
   it("produced snapshot has no secret-bearing keys", () => {
-    const v4 = normalizeAgentVersionSnapshot(v1Snapshot);
-    const serialized = JSON.stringify(v4);
+    const snap = normalizeAgentVersionSnapshot(v1Snapshot);
+    const serialized = JSON.stringify(snap);
     expect(serialized).not.toMatch(/token|credential|endpoint|documentContent|vector/i);
   });
 
-  it("v4 snapshot includes packageRevisionId on each skill", () => {
-    const v4 = normalizeAgentVersionSnapshot(v1Snapshot);
-    for (const skill of v4.skills) {
+  it("v5 snapshot includes packageRevisionId on each skill", () => {
+    const snap = normalizeAgentVersionSnapshot(v1Snapshot);
+    for (const skill of snap.skills) {
       expect(skill).toHaveProperty("packageRevisionId");
       expect(skill.packageRevisionId).toBeNull();
     }
+  });
+
+  it("v5 snapshot includes empty documentPolicies", () => {
+    const snap = normalizeAgentVersionSnapshot(v1Snapshot);
+    expect(snap.runtime.documentPolicies).toEqual([]);
   });
 
   it("v3 round-trip is deterministic", () => {
     const first = normalizeAgentVersionSnapshot(v1Snapshot);
     const second = normalizeAgentVersionSnapshot(first);
     expect(second).toEqual(first);
+  });
+});
+
+describe("v5 snapshot support", () => {
+  it("normalizes v1 to v5 with empty documentPolicies", () => {
+    const v5 = normalizeAgentVersionSnapshot(v1Snapshot);
+    expect(v5.schemaVersion).toBe(5);
+    expect(v5.runtime.documentPolicies).toEqual([]);
+  });
+
+  it("v4 round-trip normalizes to v5", () => {
+    const v5 = normalizeAgentVersionSnapshot(v1Snapshot);
+    const roundtrip = normalizeAgentVersionSnapshot(v5);
+    expect(roundtrip.schemaVersion).toBe(5);
+    expect(roundtrip).toEqual(v5);
+  });
+
+  it("v5 snapshot includes documentPolicies in runtime", () => {
+    const v5 = normalizeAgentVersionSnapshot(v1Snapshot);
+    expect(v5.runtime).toHaveProperty("documentPolicies");
+    expect(Array.isArray(v5.runtime.documentPolicies)).toBe(true);
+  });
+
+  it("v5 snapshot produced by buildAgentSnapshot has empty documentPolicies", async () => {
+    const { buildAgentSnapshot } = await import("@/lib/agents/snapshot");
+    const snapshot = buildAgentSnapshot(validDraft);
+    expect(snapshot.schemaVersion).toBe(5);
+    expect(snapshot.runtime.documentPolicies).toEqual([]);
   });
 });
 

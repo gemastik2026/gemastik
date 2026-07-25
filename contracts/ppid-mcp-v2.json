@@ -12,7 +12,16 @@
     },
     {
       "name": "ppid.create_information_request",
-      "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false,
+        "gov.gemastik/documentPolicy": {
+          "ktp": { "required": true, "format": ["pdf", "jpeg", "png"], "maxBytes": 5242880 },
+          "tor": { "required": false, "format": ["pdf", "docx"], "maxBytes": 10485760 }
+        }
+      },
       "inputSchema": { "$ref": "#/$defs/createInput" },
       "outputSchema": { "$ref": "#/$defs/createEnvelope" }
     },
@@ -119,10 +128,21 @@
       "maxItems": 10,
       "items": { "$ref": "#/$defs/safeStatus" }
     },
+    "documentAttachment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["data", "sha256", "filename", "mime_type"],
+      "properties": {
+        "data": { "type": "string", "contentEncoding": "base64" },
+        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "mime_type": { "type": "string", "minLength": 1, "maxLength": 127 }
+      }
+    },
     "createInput": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["nama_lengkap", "nik", "alamat", "pekerjaan", "no_telpon", "email", "rincian_informasi", "tujuan_penggunaan", "cara_memperoleh", "cara_mendapatkan_salinan", "idempotency_key"],
+      "required": ["nama_lengkap", "nik", "alamat", "pekerjaan", "no_telpon", "email", "rincian_informasi", "tujuan_penggunaan", "cara_memperoleh", "cara_mendapatkan_salinan", "idempotency_key", "ktp"],
       "properties": {
         "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
         "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
@@ -134,7 +154,9 @@
         "tujuan_penggunaan": { "type": "string", "minLength": 1, "maxLength": 20000 },
         "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
         "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] },
-        "idempotency_key": { "type": "string", "format": "uuid" }
+        "idempotency_key": { "type": "string", "format": "uuid" },
+        "ktp": { "$ref": "#/$defs/documentAttachment" },
+        "tor": { "$ref": "#/$defs/documentAttachment" }
       }
     },
     "createObjectionInput": {

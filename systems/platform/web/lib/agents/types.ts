@@ -104,9 +104,34 @@ export type AgentVersionSnapshotV3 = Omit<AgentVersionSnapshotV2, "schemaVersion
   scenarios: TestScenarioDraft[];
 };
 
+export type DocumentRequirement = {
+  fieldKey: string;
+  label: string;
+  required: boolean;
+  minFiles: number;
+  maxFiles: number;
+  allowedMimeTypes: string[];
+  maxBytesPerFile: number;
+  maxTotalBytes: number;
+  uploadMode: "direct" | "upload_intent" | "opaque_reference";
+  adapterPolicyRef: string | null;
+};
+
+export type OperationDocumentPolicy = {
+  operation: string;
+  documentFields: DocumentRequirement[];
+};
+
 export type AgentVersionSnapshotV4 = Omit<AgentVersionSnapshotV3, "schemaVersion" | "skills"> & {
   schemaVersion: 4;
   skills: Array<NormalizedSkillDraft>;
 };
 
-export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3 | AgentVersionSnapshotV4;
+export type AgentVersionSnapshotV5 = Omit<AgentVersionSnapshotV4, "schemaVersion" | "runtime"> & {
+  schemaVersion: 5;
+  runtime: AgentVersionSnapshotV4["runtime"] & {
+    documentPolicies: OperationDocumentPolicy[];
+  };
+};
+
+export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3 | AgentVersionSnapshotV4 | AgentVersionSnapshotV5;

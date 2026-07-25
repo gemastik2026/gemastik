@@ -22,6 +22,8 @@ function makeState(
     toolStatuses: {},
     status: "idle",
     error: null,
+    lastPendingTurn: null,
+    attachments: [],
     ...overrides,
   };
 }
@@ -78,7 +80,7 @@ describe("Message component", () => {
     expect(screen.getByText("Peraturan Bupati No. 12/2023")).toBeInTheDocument();
   });
 
-  it("renders error state when error is present", () => {
+  it("renders friendly error message instead of raw code", () => {
     render(
       <Message
         message={{
@@ -88,11 +90,50 @@ describe("Message component", () => {
           status: "failed",
           citations: [],
         }}
-        error={{ code: "SERVICE_DOWN", retryable: true }}
+        error={{ code: "STREAM_ERROR", retryable: true }}
       />,
     );
     expect(screen.getByRole("alert")).toBeInTheDocument();
-    expect(screen.getByText("SERVICE_DOWN")).toBeInTheDocument();
+    expect(screen.getByText("Koneksi terputus sebelum jawaban selesai. Silakan coba lagi.")).toBeInTheDocument();
+    expect(screen.queryByText("STREAM_ERROR")).not.toBeInTheDocument();
+    expect(screen.queryByText(/Kode:/)).not.toBeInTheDocument();
+  });
+
+  it("renders retry button for retryable errors", () => {
+    const onRetry = vi.fn();
+    render(
+      <Message
+        message={{
+          id: "msg-3",
+          role: "assistant",
+          content: "",
+          status: "failed",
+          citations: [],
+        }}
+        error={{ code: "STREAM_ERROR", retryable: true }}
+        onRetry={onRetry}
+      />,
+    );
+    const retryButton = screen.getByRole("button", { name: "Coba Lagi" });
+    expect(retryButton).toBeInTheDocument();
+    retryButton.click();
+    expect(onRetry).toHaveBeenCalledTimes(1);
+  });
+
+  it("does not render retry button for non-retryable errors", () => {
+    render(
+      <Message
+        message={{
+          id: "msg-3",
+          role: "assistant",
+          content: "",
+          status: "failed",
+          citations: [],
+        }}
+        error={{ code: "MUTATION_UNKNOWN", retryable: false }}
+      />,
+    );
+    expect(screen.queryByRole("button", { name: "Coba Lagi" })).not.toBeInTheDocument();
   });
 });
 
@@ -127,6 +168,8 @@ describe("Prompt component", () => {
   it("renders review prompt with field list and accept button", () => {
     const prompt: PromptDescriptor = {
       kind: "review",
+      operation: "register:complaint",
+      reviewVersion: 1,
       fields: [
         { fieldKey: "nama", label: "Nama", maskedValue: "Budi" },
         { fieldKey: "nik", label: "NIK", maskedValue: "********" },
@@ -152,6 +195,8 @@ describe("Prompt component", () => {
     const prompt: PromptDescriptor = {
       kind: "confirmation",
       confirmationId: "conf-1",
+      operation: "register:complaint",
+      reviewVersion: 1,
       summary: "Apakah Anda yakin ingin mengajukan permohonan?",
     };
     render(
@@ -325,12 +370,12 @@ describe("GovAgentDialog component", () => {
     expect(screen.getByTestId("field-input")).toBeInTheDocument();
   });
 
-  it("renders error state", () => {
+  it("renders error state with friendly message", () => {
     render(
       <GovAgentDialog
         state={makeState({
           status: "error",
-          error: { code: "SERVICE_DOWN", retryable: true },
+          error: { code: "STREAM_ERROR", retryable: true },
           conversation: makeConversation({
             messages: [
               { id: "u-1", role: "user", content: "Tes", status: "committed", citations: [] },
@@ -347,7 +392,8 @@ describe("GovAgentDialog component", () => {
         onConsent={noop}
       />,
     );
-    expect(screen.getByText("SERVICE_DOWN")).toBeInTheDocument();
+    expect(screen.getByText("Koneksi terputus sebelum jawaban selesai. Silakan coba lagi.")).toBeInTheDocument();
+    expect(screen.queryByText("STREAM_ERROR")).not.toBeInTheDocument();
   });
 
   it("shows typing indicator when streaming", () => {

@@ -87,6 +87,23 @@ export function evaluatePublishChecks(context: PublishCheckContext): PublishChec
     return passed ? [] : [scenario.id];
   });
 
+  const invalidPolicyToolIds = context.documentPolicyMappings
+    .filter((m) => !m.valid)
+    .flatMap((m) => {
+      const tool = toolsById.get(m.toolId);
+      return tool && !tool.active ? [m.toolId] : [];
+    });
+  const activeToolIdsForMappings = context.documentPolicyMappings
+    .filter((m) => m.valid)
+    .map((m) => m.toolId);
+  const inactivePolicyToolIds = activeToolIdsForMappings.filter((toolId) => {
+    const tool = toolsById.get(toolId);
+    return !tool || !tool.active;
+  });
+  const documentPolicyMappingPassed = context.documentPolicyMappings.length === 0
+    || (invalidPolicyToolIds.length === 0 && inactivePolicyToolIds.length === 0
+      && context.documentPolicyMappings.every((m) => m.valid));
+
   const checks: PublishCheck[] = [
     check("IDENTITY_COMPLETE", identityPassed, "Identitas agent lengkap.", "Lengkapi nama, deskripsi, instruksi, dan pesan fallback agent.", [agent.id]),
     check("ACTIVE_SKILL", activeSkillPassed, "Minimal satu skill aktif tersedia.", "Aktifkan minimal satu skill sebelum publikasi.", [agent.id]),
@@ -95,6 +112,7 @@ export function evaluatePublishChecks(context: PublishCheckContext): PublishChec
     check("REQUIRED_TOOLS_READY", unavailableToolIds.length === 0, "Semua tool wajib aktif dan terpetakan ke discovery terbaru.", "Petakan tool wajib yang aktif dari discovery terbaru.", unavailableToolIds),
     check("MCP_HEALTHY", unhealthyConnectionIds.length === 0, "Semua koneksi MCP wajib sehat.", "Pulihkan koneksi MCP yang digunakan tool wajib.", unhealthyConnectionIds),
     check("REQUIRED_SCENARIOS_PASSED", staleScenarioIds.length === 0, "Semua skenario wajib lulus pada draft terbaru.", "Jalankan kembali semua skenario wajib pada draft terbaru hingga lulus.", staleScenarioIds),
+    check("DOCUMENT_POLICY_MAPPINGS", documentPolicyMappingPassed, "Semua kebijakan dokumen MCP valid dan tool aktif.", "Perbaiki kebijakan dokumen MCP yang tidak valid atau aktifkan tool yang diperlukan.", [...new Set([...invalidPolicyToolIds, ...inactivePolicyToolIds])]),
   ];
   return { checks, canPublish: checks.every((item) => item.passed) };
 }

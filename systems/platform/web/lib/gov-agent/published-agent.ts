@@ -5,7 +5,7 @@ import { serverEnv } from "@/lib/env";
 import type { Database } from "@/lib/supabase/database.types";
 import { agentVersionSnapshotSchema } from "@/lib/agents/version-schema";
 import type { OperationAccessPolicy } from "@/lib/runtime/access-policy";
-import type { SkillFieldDraft } from "@/lib/agents/types";
+import type { OperationDocumentPolicy, SkillFieldDraft } from "@/lib/agents/types";
 import type { McpConnectionSecret } from "@/lib/mcp/types";
 
 import { z } from "zod";
@@ -20,6 +20,7 @@ export type PublishedGovAgent = {
   instructions: string;
   fallbackMessage: string;
   accessPolicies: OperationAccessPolicy[];
+  documentPolicies: OperationDocumentPolicy[];
   skills: Array<{
     id: string;
     name: string;
@@ -185,6 +186,80 @@ async function loadActiveTools(
   return result;
 }
 
+export async function loadPublishedGovAgentVersion(input: {
+  institutionId: string;
+  agentId: string;
+  versionId: string;
+}): Promise<PublishedGovAgent> {
+  const { institutionId, agentId, versionId } = input;
+  const supabase = adminClient();
+
+  const { data: versionRow, error } = await supabase
+    .from("agent_versions")
+    .select("id, snapshot")
+    .eq("id", versionId)
+    .eq("agent_id", agentId)
+    .eq("institution_id", institutionId)
+    .single();
+
+  if (error || !versionRow) throw new Error("Agent version not found");
+
+  const parsed = agentVersionSnapshotSchema.parse(versionRow.snapshot);
+
+  const allSourceIds = [
+    ...parsed.agentKnowledge.map((k) => k.sourceId),
+    ...parsed.skills.flatMap((s) => s.knowledge.map((k) => k.sourceId)),
+  ];
+  const uniqueSourceIds = [...new Set(allSourceIds)];
+
+  const allToolIds = parsed.skills.flatMap((s) => s.tools.map((t) => t.toolId));
+  const uniqueToolIds = [...new Set(allToolIds)];
+
+  const [sourceScopeMap, activeToolMap] = await Promise.all([
+    loadActiveSourceScopes(institutionId, agentId, uniqueSourceIds),
+    loadActiveTools(institutionId, uniqueToolIds),
+  ]);
+
+  const accessPolicies: OperationAccessPolicy[] = "runtime" in parsed && parsed.runtime
+    ? (parsed.runtime as { accessPolicies: OperationAccessPolicy[] }).accessPolicies
+    : [];
+
+  const documentPolicies: OperationDocumentPolicy[] = "runtime" in parsed && parsed.runtime && "documentPolicies" in (parsed.runtime as Record<string, unknown>)
+    ? (parsed.runtime as { documentPolicies: OperationDocumentPolicy[] }).documentPolicies
+    : [];
+
+  return {
+    institutionId,
+    agentId,
+    versionId,
+    name: parsed.name,
+    instructions: parsed.instructions,
+    fallbackMessage: parsed.fallbackMessage,
+    accessPolicies,
+    documentPolicies,
+    skills: parsed.skills
+      .filter((s) => s.active)
+      .map((skill) => ({
+        id: skill.id,
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+        fields: skill.fields as SkillFieldDraft[],
+        sourceScopes: skill.knowledge
+          .map((k) => sourceScopeMap.get(k.sourceId))
+          .filter((s): s is NonNullable<typeof s> => s !== undefined),
+        tools: skill.tools
+          .map((t) => {
+            const resolved = activeToolMap.get(t.toolId);
+            return resolved
+              ? { id: resolved.id, name: resolved.name, mutation: t.mutation, requiresConfirmation: t.requiresConfirmation, connection: resolved.connection }
+              : null;
+          })
+          .filter((t): t is NonNullable<typeof t> => t !== null),
+      })),
+  };
+}
+
 export async function loadPublishedGovAgent(): Promise<PublishedGovAgent> {
   const env = serverEnv();
   const institutionId = await resolveInstitution(env.GOV_AGENT_INSTITUTION_SLUG);
@@ -211,6 +286,10 @@ export async function loadPublishedGovAgent(): Promise<PublishedGovAgent> {
     ? (parsed.runtime as { accessPolicies: OperationAccessPolicy[] }).accessPolicies
     : [];
 
+  const documentPolicies: OperationDocumentPolicy[] = "runtime" in parsed && parsed.runtime && "documentPolicies" in (parsed.runtime as Record<string, unknown>)
+    ? (parsed.runtime as { documentPolicies: OperationDocumentPolicy[] }).documentPolicies
+    : [];
+
   return {
     institutionId,
     agentId,
@@ -219,6 +298,7 @@ export async function loadPublishedGovAgent(): Promise<PublishedGovAgent> {
     instructions: parsed.instructions,
     fallbackMessage: parsed.fallbackMessage,
     accessPolicies,
+    documentPolicies,
     skills: parsed.skills
       .filter((s) => s.active)
       .map((skill) => ({

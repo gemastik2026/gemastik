@@ -5,6 +5,7 @@ import type { GovAgentService } from "@/lib/gov-agent/service";
 import { turnRequestSchema } from "@/lib/gov-agent/contracts";
 import {
   getBindingCookie,
+  refreshBindingCookie,
   checkOrigin,
   getClientIp,
   parseRequestBody,
@@ -75,11 +76,13 @@ export async function POST(
     signal,
   });
 
-  return new NextResponse(stream, {
+  const response = new NextResponse(stream, {
     status: 200,
     headers: {
       "Content-Type": "application/x-ndjson; charset=utf-8",
       "X-Correlation-Id": correlationId,
     },
   });
+  refreshBindingCookie(response, request);
+  return response;
 }

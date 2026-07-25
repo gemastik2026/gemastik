@@ -1,3 +1,4 @@
+import crypto from "node:crypto";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 import { resolve } from "node:path";
 import { PpidClient } from "../../src/ppid/client.js";
@@ -272,6 +273,78 @@ describe("PpidClient", () => {
         code: "UPSTREAM_CONTRACT_INVALID",
         retryable: false,
       });
+    });
+  });
+
+  describe("createWithDocuments", () => {
+    it("sends multipart with draft fields and files", async () => {
+      let sentUrl: string | undefined;
+      let sentHeaders: Record<string, string> | undefined;
+      let sentBody: FormData | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((url, init) => {
+        sentUrl = url as string;
+        sentHeaders = init?.headers as Record<string, string>;
+        sentBody = init?.body as FormData;
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          headers: new Headers(),
+          text: async () => JSON.stringify({ status: "submitted", ticket_number: "PPID-001" }),
+        });
+      }));
+
+      const pdfContent = Buffer.from("%PDF-1.4 test content");
+      const sha256 = crypto.createHash("sha256").update(pdfContent).digest("hex");
+
+      const result = await client.createWithDocuments({
+        nama_lengkap: "Test",
+        nik: "1234567890123456",
+        alamat: "Jl. Test",
+        pekerjaan: "Test",
+        no_telpon: "081234567890",
+        email: "test@test.com",
+        rincian_informasi: "Test info",
+        tujuan_penggunaan: "Test purpose",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
+        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+        ktp: {
+          data: pdfContent.toString("base64"),
+          sha256,
+          filename: "ktp.pdf",
+          mime_type: "application/pdf",
+        },
+      }, signal);
+
+      expect(sentUrl).toContain("/integration/v1/information-requests");
+      expect(sentHeaders!["Content-Type"]).toBeUndefined(); // fetch sets it for FormData
+      expect(sentBody).toBeInstanceOf(FormData);
+      expect(result.status).toBe("submitted");
+    });
+
+    it("rejects when SHA-256 mismatch", async () => {
+      const pdfContent = Buffer.from("%PDF-1.4 test content");
+      const wrongSha256 = "0000000000000000000000000000000000000000000000000000000000000000";
+
+      await expect(client.createWithDocuments({
+        nama_lengkap: "Test",
+        nik: "1234567890123456",
+        alamat: "Jl. Test",
+        pekerjaan: "Test",
+        no_telpon: "081234567890",
+        email: "test@test.com",
+        rincian_informasi: "Test info",
+        tujuan_penggunaan: "Test purpose",
+        cara_memperoleh: "salinan",
+        cara_mendapatkan_salinan: "email",
+        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+        ktp: {
+          data: pdfContent.toString("base64"),
+          sha256: wrongSha256,
+          filename: "ktp.pdf",
+          mime_type: "application/pdf",
+        },
+      }, signal)).rejects.toThrow("SHA-256 mismatch");
     });
   });
 

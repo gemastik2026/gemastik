@@ -22,9 +22,9 @@ describe("buildAgentSnapshot", () => {
     expect(validDraft.skills).toHaveLength(1);
   });
 
-  it("produces schema version 4 snapshot", () => {
+  it("produces schema version 5 snapshot", () => {
     const snapshot = buildAgentSnapshot(validDraft);
-    expect(snapshot.schemaVersion).toBe(4);
+    expect(snapshot.schemaVersion).toBe(5);
   });
 
   it("snapshot includes v2 runtime config with safe defaults", () => {
@@ -33,6 +33,11 @@ describe("buildAgentSnapshot", () => {
     expect(snapshot).toHaveProperty("runtime");
     expect(snapshot.runtime.accessPolicies).toEqual([]);
     expect(snapshot.runtime.documentPolicy.uploadMode).toBe("disabled");
+  });
+
+  it("snapshot includes v5 documentPolicies as empty array", () => {
+    const snapshot = buildAgentSnapshot(validDraft);
+    expect(snapshot.runtime.documentPolicies).toEqual([]);
   });
 
   it("snapshot has no secret-bearing keys in serialized form", () => {
