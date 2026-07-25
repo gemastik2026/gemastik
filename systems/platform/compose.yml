@@ -1,26 +1,5 @@
 name: platform
 
-x-firecrawl-build: &firecrawl-build
-  context: https://github.com/firecrawl/firecrawl.git#ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5
-  dockerfile: apps/api/Dockerfile
-
-x-firecrawl-env: &firecrawl-env
-  REDIS_URL: redis://firecrawl-redis:6379
-  REDIS_RATE_LIMIT_URL: redis://firecrawl-redis:6379
-  PLAYWRIGHT_MICROSERVICE_URL: http://firecrawl-playwright:3000/scrape
-  POSTGRES_HOST: firecrawl-postgres
-  POSTGRES_PORT: 5432
-  POSTGRES_USER: firecrawl
-  POSTGRES_PASSWORD: ${FIRECRAWL_POSTGRES_PASSWORD}
-  POSTGRES_DB: firecrawl
-  NUQ_RABBITMQ_URL: amqp://firecrawl-rabbitmq:5672
-  USE_DB_AUTHENTICATION: "false"
-  CRAWL_CONCURRENT_REQUESTS: ${FIRECRAWL_CRAWL_CONCURRENCY:-4}
-  MAX_CONCURRENT_JOBS: ${FIRECRAWL_MAX_CONCURRENT_JOBS:-2}
-  BROWSER_POOL_SIZE: ${FIRECRAWL_BROWSER_POOL_SIZE:-2}
-  PROXY_SERVER: http://firecrawl-egress-proxy:3128
-  LOGGING_LEVEL: info
-
 services:
   platform-web:
     build:
@@ -43,9 +22,7 @@ services:
       LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
       LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
       LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
-      PLATFORM_MCP_RUNTIME_URL: ${PLATFORM_MCP_RUNTIME_URL:-http://platform-mcp-runtime:3100}
-      PLATFORM_MCP_INTERNAL_TOKEN: ${PLATFORM_MCP_INTERNAL_TOKEN}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:31b}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:14b}
 
 
       GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-pemkab-bojonegoro}
@@ -58,28 +35,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 6
-
-  platform-mcp-runtime:
-    build:
-      context: ../..
-      dockerfile: systems/platform/mcp-runtime/Dockerfile
-      target: production
-    restart: unless-stopped
-    ports:
-      - "${MCP_RUNTIME_PORT:-3100}:3100"
-    environment:
-      MCP_RUNTIME_PORT: ${MCP_RUNTIME_PORT:-3100}
-      MCP_RUNTIME_INTERNAL_TOKEN: ${MCP_RUNTIME_INTERNAL_TOKEN}
-      PPID_API_BASE_URL: ${PPID_API_BASE_URL}
-      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN}
-      MCP_RUNTIME_REQUEST_TIMEOUT_MS: ${MCP_RUNTIME_REQUEST_TIMEOUT_MS:-30000}
-      CONTRACTS_DIR: /usr/src/app/contracts
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3100/healthz"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-    stop_grace_period: 30s
 
   platform-knowledge-worker:
     build:
@@ -102,47 +57,14 @@ services:
       LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
       LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
       LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:31b}
-
-
-      GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-pemkab-bojonegoro}
-      GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
-      GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
-      GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
-
-  platform-scraping-worker:
-    build:
-      context: ../..
-      dockerfile: systems/platform/web/Dockerfile
-      target: worker
-    restart: unless-stopped
-    depends_on:
-      ai-plane-tunnel: { condition: service_healthy }
-    profiles:
-      - worker
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
-      APP_URL: ${APP_URL:-http://localhost:3000}
-      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
-      LIGHTRAG_ADAPTER_URL: http://ai-plane-tunnel:19621
-      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
-      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
-      LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-qwen3:14b}
+
+
       GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-pemkab-bojonegoro}
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
-      FIRECRAWL_BASE_URL: http://firecrawl-api:3002
-      SCRAPING_GLOBAL_CONCURRENCY: ${SCRAPING_GLOBAL_CONCURRENCY:-2}
-      SCRAPING_INSTITUTION_CONCURRENCY: ${SCRAPING_INSTITUTION_CONCURRENCY:-1}
-    networks:
-      - platform-scraping
 
   ai-cloudflare-access:
     image: "cloudflare/cloudflared:2026.6.1@sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283"
@@ -197,179 +119,3 @@ services:
       interval: 10s
       timeout: 3s
       retries: 12
-
-  firecrawl-api:
-    build:
-      <<: *firecrawl-build
-      dockerfile: apps/api/Dockerfile
-    restart: unless-stopped
-    environment:
-      <<: *firecrawl-env
-      PORT: "3002"
-    networks:
-      - platform-scraping
-      - firecrawl-backend
-    read_only: true
-    tmpfs:
-      - /tmp:size=128m
-    mem_limit: 512m
-    cpus: "1.0"
-    pids_limit: 256
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    healthcheck:
-      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3002/health"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-
-  firecrawl-worker:
-    build:
-      context: https://github.com/firecrawl/firecrawl.git#ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5
-      dockerfile: apps/worker/Dockerfile
-    restart: unless-stopped
-    environment:
-      <<: *firecrawl-env
-    networks:
-      - firecrawl-backend
-    read_only: true
-    tmpfs:
-      - /tmp:size=128m
-    mem_limit: 512m
-    cpus: "1.0"
-    pids_limit: 256
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-
-  firecrawl-nuq-worker:
-    build:
-      context: https://github.com/firecrawl/firecrawl.git#ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5
-      dockerfile: apps/worker/Dockerfile
-    restart: unless-stopped
-    environment:
-      <<: *firecrawl-env
-    networks:
-      - firecrawl-backend
-    read_only: true
-    tmpfs:
-      - /tmp:size=128m
-    mem_limit: 512m
-    cpus: "1.0"
-    pids_limit: 256
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-
-  firecrawl-playwright:
-    build:
-      context: https://github.com/firecrawl/firecrawl.git#ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5
-      dockerfile: apps/playwright/Dockerfile
-    restart: unless-stopped
-    environment:
-      PROXY_SERVER: http://firecrawl-egress-proxy:3128
-    networks:
-      - firecrawl-backend
-    read_only: true
-    tmpfs:
-      - /tmp:size=256m
-    mem_limit: 1g
-    cpus: "2.0"
-    pids_limit: 512
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-
-  firecrawl-egress-proxy:
-    build:
-      context: ../..
-      dockerfile: systems/platform/web/Dockerfile
-      target: scraping-egress-proxy
-    restart: unless-stopped
-    environment:
-      NODE_ENV: production
-      SCRAPING_EGRESS_PROXY_HOST: "0.0.0.0"
-      SCRAPING_EGRESS_PROXY_PORT: "3128"
-    networks:
-      - firecrawl-backend
-      - firecrawl-egress
-    read_only: true
-    tmpfs:
-      - /tmp:size=16m
-    mem_limit: 128m
-    cpus: "0.5"
-    pids_limit: 128
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "3128"]
-      interval: 10s
-      timeout: 3s
-      retries: 6
-
-  firecrawl-redis:
-    image: "redis:7.4.5-alpine"
-    restart: unless-stopped
-    networks:
-      - firecrawl-backend
-    read_only: true
-    tmpfs:
-      - /data:size=256m
-    mem_limit: 256m
-    cpus: "0.5"
-    pids_limit: 128
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 3s
-      retries: 6
-
-  firecrawl-rabbitmq:
-    image: "rabbitmq:3.13.7-alpine"
-    restart: unless-stopped
-    networks:
-      - firecrawl-backend
-    read_only: true
-    tmpfs:
-      - /var/lib/rabbitmq:size=512m
-    mem_limit: 512m
-    cpus: "1.0"
-    pids_limit: 256
-    healthcheck:
-      test: ["CMD", "rabbitmq-diagnostics", "check_port_connectivity"]
-      interval: 10s
-      timeout: 5s
-      retries: 6
-
-  firecrawl-postgres:
-    image: "postgres:16.6-alpine"
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: firecrawl
-      POSTGRES_PASSWORD: ${FIRECRAWL_POSTGRES_PASSWORD}
-      POSTGRES_DB: firecrawl
-    networks:
-      - firecrawl-backend
-    tmpfs:
-      - /tmp:size=64m
-    volumes:
-      - firecrawl_postgres:/var/lib/postgresql/data
-    mem_limit: 1g
-    cpus: "1.0"
-    pids_limit: 256
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "firecrawl"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
-networks:
-  platform-scraping:
-    driver: bridge
-    internal: true
-  firecrawl-backend:
-    driver: bridge
-    internal: true
-  firecrawl-egress:
-    driver: bridge
-    attachable: true
-
-volumes:
-  firecrawl_postgres:

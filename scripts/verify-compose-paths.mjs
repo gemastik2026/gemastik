@@ -3,9 +3,10 @@ import path from "node:path";
 
 const [configPath] = process.argv.slice(2);
 const development = process.argv.includes("--development");
+const aggregate = process.argv.includes("--aggregate");
 
 if (!configPath) {
-  throw new Error("usage: node scripts/verify-compose-paths.mjs <compose-config.json>");
+  throw new Error("usage: node scripts/verify-compose-paths.mjs <compose-config.json> [--development] [--aggregate]");
 }
 
 const config = JSON.parse(fs.readFileSync(configPath, "utf8"));
@@ -68,26 +69,67 @@ if (development && config.services?.["ppid-web"]) {
   }
 }
 
+if (development && aggregate && config.services?.["ppid-mcp-server"]) {
+  const mcpPorts = (config.services["ppid-mcp-server"]?.ports ?? []).map((port) => port.target);
+  if (mcpPorts.length !== 1 || mcpPorts[0] !== 8001) {
+    failures.push(`ppid-mcp-server: aggregate development must expose container port 8001, found: ${mcpPorts.join(", ")}`);
+  }
+}
+
+if (!development && config.services?.["ppid-api"]) {
+  const apiPorts = (config.services["ppid-api"]?.ports ?? []).map((port) => port.published);
+  if (apiPorts.length > 0) {
+    failures.push(`ppid-api: production must not publish host ports, found: ${apiPorts.join(", ")}`);
+  }
+}
+
+if (!development && config.services?.["ppid-mcp-server"]) {
+  const mcpPorts = (config.services["ppid-mcp-server"]?.ports ?? []).map((port) => port.published);
+  if (mcpPorts.length > 0) {
+    failures.push(`ppid-mcp-server: production must not publish host ports, found: ${mcpPorts.join(", ")}`);
+  }
+}
+
 if (development && config.services?.["platform-web"]) {
   const platformWeb = config.services["platform-web"];
   const environment = platformWeb.environment ?? {};
   const nextCacheVolume = (platformWeb.volumes ?? []).find(
     (volume) => volume.target === "/usr/src/app/systems/platform/web/.next",
   );
-  if (platformWeb.network_mode !== "host") {
-    failures.push("platform-web: development must use host networking for the loopback-only Ollama tunnel");
+
+  if (aggregate) {
+    if (platformWeb.network_mode === "host") {
+      failures.push("platform-web: aggregate development must not use host networking");
+    }
+    if (environment.PLATFORM_MCP_AGGREGATE_DEV !== "true") {
+      failures.push("platform-web: aggregate development must set PLATFORM_MCP_AGGREGATE_DEV=true");
+    }
+  } else {
+    if (platformWeb.network_mode !== "host") {
+      failures.push("platform-web: standalone development must use host networking for the loopback-only Ollama tunnel");
+    }
+    if ((platformWeb.ports ?? []).length !== 0) {
+      failures.push("platform-web: standalone development host networking must not publish duplicate ports");
+    }
+    if (environment.OLLAMA_BASE_URL !== "http://127.0.0.1:11434") {
+      failures.push("platform-web: standalone development must use the loopback Ollama tunnel");
+    }
   }
-  if ((platformWeb.ports ?? []).length !== 0) {
-    failures.push("platform-web: development host networking must not publish duplicate ports");
-  }
+
   if (environment.OLLAMA_BASE_URL !== "http://127.0.0.1:11434") {
     failures.push("platform-web: development must use the loopback Ollama tunnel");
   }
-  if (environment.PLATFORM_MCP_RUNTIME_URL !== "http://127.0.0.1:3100") {
-    failures.push("platform-web: development host networking must reach MCP through its published loopback port");
-  }
   if (nextCacheVolume?.type !== "volume") {
     failures.push("platform-web: development must isolate the container .next cache from the host bind mount");
+  }
+}
+
+if (config.name === "platform" && config.services?.["platform-mcp-runtime"]) {
+  failures.push("platform: must not define an MCP server");
+}
+if (config.name === "ppid") {
+  for (const service of ["ppid-web", "ppid-api", "ppid-mcp-server"]) {
+    if (!config.services?.[service]) failures.push(`ppid: missing ${service}`);
   }
 }
 

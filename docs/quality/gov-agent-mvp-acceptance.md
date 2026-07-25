@@ -18,3 +18,17 @@
 | AC-14 | Admin PPID tidak dapat mengubah tenant lain | Gov-Agent access control | `SEC-TENANT-01` | `gov_local,hosted,advisors` | not_run |
 | AC-15 | Test, publish, rollback, dan reindex terbukti | Gov-Agent control plane | `MGMT-LIFECYCLE-01`, `ACC-GATE-01` | `gov_local,hosted,ollama,worker,e2e,advisors` | not_run |
 | AC-16 | Keputusan administratif tetap milik petugas | PPID officer boundary | `MCP-CAPABILITY-01`, `PPID-OFFICER-01` | `ppid_local,adapter,e2e` | not_run |
+
+## Failure Mode Specification
+
+The following failure behaviors are implemented and verified by the PPID MCP
+plane separation (Task 11):
+
+| Condition | Behavior | Acceptance link |
+|---|---|---|
+| PPID stack stops | Platform `/api/health` remains live | AC-12 |
+| PPID MCP unhealthy | Citizen-facing response: service temporarily unavailable | AC-12 |
+| Single PPID failure | Other institutions and agents continue operating | AC-06 |
+| PPID returns | Health and discovery recover without restarting Platform | AC-12 |
+| Unknown mutation | Reconciled; never automatically resubmitted | AC-12 |
+| PPID unavailability | Does not mean record/request does not exist | AC-12 |

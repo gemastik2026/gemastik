@@ -1,0 +1,370 @@
+import { PpidError, SAFE_ERROR_MESSAGES } from "./errors.js";
+import type { PpidContractValidators } from "./contracts.js";
+
+export interface InformationRequestDraft {
+  nama_lengkap: string;
+  nik: string;
+  alamat: string;
+  pekerjaan: string;
+  no_telpon: string;
+  email: string;
+  rincian_informasi: string;
+  tujuan_penggunaan: string;
+  cara_memperoleh: "melihat_membaca" | "mendengarkan" | "salinan";
+  cara_mendapatkan_salinan: "ambil_langsung" | "email" | "pos" | "kurir";
+}
+
+export interface ValidateOutput {
+  valid: boolean;
+  missing_fields: string[];
+}
+
+export interface CreateInput extends InformationRequestDraft {
+  idempotency_key: string;
+}
+
+export interface ObjectionDraft {
+  nomor_permohonan: string;
+  nama_lengkap: string;
+  email: string;
+  alamat: string;
+  no_telpon: string;
+  jenis_keberatan:
+    | "Penolakan atas permintaan informasi berdasarkan alasan pengecualian"
+    | "Tidak disediakannya informasi berkala"
+    | "Tidak ditanggapinya permintaan informasi"
+    | "Permintaan informasi ditanggapi tidak sebagaimana yang diminta"
+    | "Tidak dipenuhinya permintaan informasi"
+    | "Pengenaan biaya yang tidak wajar"
+    | "Penyampaian informasi yang melebihi waktu yang diatur";
+  alasan_keberatan: string;
+  kasus_posisi: string;
+}
+
+export interface CreateObjectionInput extends ObjectionDraft {
+  idempotency_key: string;
+}
+
+export interface CreateOutput {
+  status: "submitted" | "duplicate" | "unknown";
+  ticket_number: string;
+}
+
+export type LookupInput =
+  | { ticket_number: string; nik?: never }
+  | { ticket_number?: never; nik: string };
+
+export interface SafeStatus {
+  record_type: "information_request" | "objection";
+  ticket_number: string;
+  parent_ticket_number: string | null;
+  rincian_informasi: string;
+  objection_type: string | null;
+  objection_reason: string | null;
+  status: string;
+  created_at: string;
+  processed_at: string | null;
+  admin_response: string | null;
+  rejection_reason: string | null;
+}
+
+export type LookupOutput = SafeStatus[];
+export type ReconcileInput = { idempotency_key: string };
+export type ReconcileOutput = SafeStatus[];
+
+export interface PublicInformationSearchInput {
+  search?: string;
+  decision?: "all" | "approved" | "rejected";
+  page?: number;
+  page_size?: number;
+  year?: string;
+}
+
+export interface PublicInformationItem {
+  ticket_number: string;
+  rincian_informasi: string;
+  status: "approved" | "rejected";
+  created_at: string;
+  processed_at: string;
+}
+
+export interface PublicInformationSearchOutput {
+  items: PublicInformationItem[];
+  total: number;
+  page: number;
+  page_size: number;
+  years: number[];
+}
+
+export interface ServiceStatisticsOutput {
+  information_requests: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+  };
+  objections: {
+    total: number;
+    pending: number;
+    responded: number;
+  };
+}
+
+const OPERATIONS = {
+  validate: ["validateInformationRequest", "/integration/v1/information-requests/validate", false],
+  create: ["createInformationRequest", "/integration/v1/information-requests", true],
+  createObjection: ["createObjection", "/integration/v1/objections", true],
+  lookup: ["lookupInformationRequestStatus", "/integration/v1/information-requests/lookup", false],
+  search: ["searchPublicInformation", "/integration/v1/public-information/search", false],
+  statistics: ["getServiceStatistics", "/integration/v1/statistics", false],
+  reconcile: ["reconcileInformationRequest", "/integration/v1/information-requests/reconcile", false],
+} as const;
+
+type OperationKey = keyof typeof OPERATIONS;
+type OperationTuple = readonly [string, string, boolean];
+
+const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+const MAX_BODY_BYTES = 65_536;
+
+type OperationConfig = {
+  operationId: string;
+  path: string;
+  isMutation: boolean;
+};
+
+function getOperation(name: OperationKey): OperationConfig {
+  const [operationId, path, isMutation] = OPERATIONS[name] as OperationTuple;
+  return { operationId, path, isMutation };
+}
+
+export class PpidClient {
+  #baseUrl: string;
+  #token: string;
+  #contracts: PpidContractValidators | null;
+  #requestTimeoutMs: number;
+
+  constructor(config: {
+    baseUrl: string;
+    token: string;
+    contracts?: PpidContractValidators;
+    requestTimeoutMs?: number;
+  }) {
+    this.#baseUrl = config.baseUrl.replace(/\/$/, "");
+    this.#token = config.token;
+    this.#contracts = config.contracts ?? null;
+    this.#requestTimeoutMs = config.requestTimeoutMs ?? DEFAULT_REQUEST_TIMEOUT_MS;
+  }
+
+  #headers(extra?: Record<string, string>): Record<string, string> {
+    return {
+      Authorization: `Bearer ${this.#token}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      ...extra,
+    };
+  }
+
+  async #request(
+    operation: OperationKey,
+    body: unknown,
+    callerSignal: AbortSignal,
+    idempotencyKey?: string,
+  ): Promise<unknown> {
+    const { operationId, path: urlPath, isMutation } = getOperation(operation);
+
+    if (this.#contracts) {
+      this.#contracts.assertIntegrationRequest(operationId, body);
+    }
+
+    const bodyStr = JSON.stringify(body);
+    if (Buffer.byteLength(bodyStr) > MAX_BODY_BYTES) {
+      throw new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false);
+    }
+
+    const timeoutSignal = AbortSignal.timeout(this.#requestTimeoutMs);
+    const combinedSignal = AbortSignal.any([callerSignal, timeoutSignal]);
+
+    const parseJson = (text: string): unknown => {
+      try {
+        return JSON.parse(text) as unknown;
+      } catch {
+        throw new PpidError(
+          "UPSTREAM_CONTRACT_INVALID",
+          SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+          false,
+        );
+      }
+    };
+
+    const attempt = async (): Promise<{ status: number; data: unknown }> => {
+      const extraHeaders: Record<string, string> = {};
+      if (idempotencyKey) {
+        extraHeaders["Idempotency-Key"] = idempotencyKey;
+      }
+
+      const response = await fetch(`${this.#baseUrl}${urlPath}`, {
+        method: "POST",
+        headers: this.#headers(extraHeaders),
+        body: bodyStr,
+        signal: combinedSignal,
+      });
+
+      const cl = response.headers.get("content-length");
+      if (cl && Number(cl) > MAX_BODY_BYTES) {
+        throw new PpidError(
+          "UPSTREAM_CONTRACT_INVALID",
+          SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+          false,
+        );
+      }
+
+      const text = await response.text();
+      if (text.length > MAX_BODY_BYTES) {
+        throw new PpidError(
+          "UPSTREAM_CONTRACT_INVALID",
+          SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+          false,
+        );
+      }
+
+      const data = text.length > 0 ? parseJson(text) : undefined;
+      return { status: response.status, data };
+    };
+
+    const maxAttempts = isMutation ? 1 : 2;
+    let lastResult: { status: number; data: unknown } | null = null;
+
+    for (let attemptNum = 1; attemptNum <= maxAttempts; attemptNum++) {
+      try {
+        lastResult = await attempt();
+      } catch (err) {
+        if (err instanceof PpidError) throw err;
+        if (err instanceof DOMException && err.name === "AbortError") {
+          if (isMutation) {
+            throw new PpidError(
+              "MUTATION_RESULT_UNKNOWN",
+              SAFE_ERROR_MESSAGES.MUTATION_RESULT_UNKNOWN,
+              false,
+            );
+          }
+          if (attemptNum < maxAttempts) continue;
+          throw new PpidError(
+            "TEMPORARY_FAILURE",
+            SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
+            true,
+          );
+        }
+        if (!isMutation && attemptNum < maxAttempts) continue;
+        throw new PpidError(
+          "TEMPORARY_FAILURE",
+          SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
+          true,
+        );
+      }
+
+      if (!isMutation && attemptNum < maxAttempts && lastResult.status >= 500) {
+        continue;
+      }
+      break;
+    }
+
+    const { status, data } = lastResult!;
+
+    if (operationId === "reconcileInformationRequest" && status === 404) {
+      return [];
+    }
+
+    if (operationId === "reconcileInformationRequest" && status === 409) {
+      throw new PpidError(
+        "RECONCILIATION_INCONSISTENT",
+        SAFE_ERROR_MESSAGES.RECONCILIATION_INCONSISTENT,
+        false,
+      );
+    }
+
+    if (status === 401) {
+      throw new PpidError(
+        "AUTHENTICATION_FAILED",
+        SAFE_ERROR_MESSAGES.AUTHENTICATION_FAILED,
+        false,
+      );
+    }
+    if (status === 409) {
+      throw new PpidError(
+        "IDEMPOTENCY_CONFLICT",
+        SAFE_ERROR_MESSAGES.IDEMPOTENCY_CONFLICT,
+        false,
+      );
+    }
+    if (status === 429) {
+      throw new PpidError("RATE_LIMITED", SAFE_ERROR_MESSAGES.RATE_LIMITED, true);
+    }
+    if (status === 404) {
+      throw new PpidError("NOT_FOUND", SAFE_ERROR_MESSAGES.NOT_FOUND, false);
+    }
+    if (status >= 500) {
+      throw new PpidError(
+        "TEMPORARY_FAILURE",
+        SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
+        true,
+      );
+    }
+    if (![200, 201].includes(status)) {
+      throw new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false);
+    }
+
+    if (this.#contracts && data !== undefined) {
+      this.#contracts.assertIntegrationResponse(operationId, data);
+    }
+
+    return data;
+  }
+
+  async validate(input: InformationRequestDraft, signal: AbortSignal): Promise<ValidateOutput> {
+    return this.#request("validate", input, signal) as Promise<ValidateOutput>;
+  }
+
+  async create(input: CreateInput, signal: AbortSignal): Promise<CreateOutput> {
+    const { idempotency_key, ...draft } = input;
+    return this.#request("create", draft, signal, idempotency_key) as Promise<CreateOutput>;
+  }
+
+  async createObjection(input: CreateObjectionInput, signal: AbortSignal): Promise<CreateOutput> {
+    const { idempotency_key, ...draft } = input;
+    return this.#request("createObjection", draft, signal, idempotency_key) as Promise<CreateOutput>;
+  }
+
+  async lookup(input: LookupInput, signal: AbortSignal): Promise<LookupOutput> {
+    return this.#request("lookup", input, signal) as Promise<LookupOutput>;
+  }
+
+  async searchPublicInformation(
+    input: PublicInformationSearchInput,
+    signal: AbortSignal,
+  ): Promise<PublicInformationSearchOutput> {
+    return this.#request("search", input, signal) as Promise<PublicInformationSearchOutput>;
+  }
+
+  async getServiceStatistics(signal: AbortSignal): Promise<ServiceStatisticsOutput> {
+    return this.#request("statistics", {}, signal) as Promise<ServiceStatisticsOutput>;
+  }
+
+  async reconcile(input: ReconcileInput, signal: AbortSignal): Promise<ReconcileOutput> {
+    const result = await this.#request("reconcile", input, signal);
+    if (Array.isArray(result)) return result as ReconcileOutput;
+    return [result] as ReconcileOutput;
+  }
+
+  async ready(signal: AbortSignal): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.#baseUrl}/api/health`, {
+        method: "GET",
+        headers: { Accept: "application/json" },
+        signal: AbortSignal.any([signal, AbortSignal.timeout(5_000)]),
+      });
+      return res.ok;
+    } catch {
+      return false;
+    }
+  }
+}

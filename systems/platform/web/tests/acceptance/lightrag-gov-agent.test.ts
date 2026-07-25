@@ -207,7 +207,7 @@ describe("LightRAG Gov-Agent acceptance", () => {
 
   describe("UC-5: NIK redaction in informational queries", () => {
     it("redacts NIK before AI call in informational sentences", async () => {
-      let modelInput = "";
+      const modelInput = "";
       let lightragCalls = 0;
       const ports = mockLightragPorts({
         lightragQuery: async (_ws, query) => {

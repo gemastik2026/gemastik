@@ -5,29 +5,34 @@ services:
     environment:
       NODE_ENV: development
       OLLAMA_BASE_URL: http://127.0.0.1:11434
-      PLATFORM_MCP_RUNTIME_URL: http://127.0.0.1:3100
-    network_mode: host
-    ports: !reset []
+      PLATFORM_MCP_AGGREGATE_DEV: "true"
     volumes:
       - ./systems/platform/web:/usr/src/app/systems/platform/web
       - platform_web_node_modules:/usr/src/app/node_modules
       - platform_web_next:/usr/src/app/systems/platform/web/.next
 
-  platform-mcp-runtime:
+  ppid-mcp-server:
     build:
       target: development
     ports:
-      - "${MCP_RUNTIME_PORT:-3100}:3100"
+      - "${PPID_MCP_PORT:-8001}:8001"
     environment:
-      MCP_RUNTIME_PORT: ${MCP_RUNTIME_PORT:-3100}
-      MCP_RUNTIME_INTERNAL_TOKEN: ${MCP_RUNTIME_INTERNAL_TOKEN}
-      PPID_API_BASE_URL: ${PPID_API_BASE_URL}
-      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN}
-      CONTRACTS_DIR: /usr/src/app/contracts
+      PPID_MCP_PORT: 8001
+      PPID_MCP_ACCESS_TOKEN: ${PPID_MCP_ACCESS_TOKEN:?Set PPID_MCP_ACCESS_TOKEN (minimum 32 characters)}
+      PPID_MCP_ACCESS_TOKEN_NEXT: ${PPID_MCP_ACCESS_TOKEN_NEXT:-}
+      PPID_MCP_REQUEST_TIMEOUT_MS: ${PPID_MCP_REQUEST_TIMEOUT_MS:-30000}
+      PPID_MCP_SHUTDOWN_GRACE_MS: ${PPID_MCP_SHUTDOWN_GRACE_MS:-10000}
+      PPID_MCP_RATE_LIMIT_PER_MINUTE: ${PPID_MCP_RATE_LIMIT_PER_MINUTE:-60}
+      PPID_MCP_ALLOWED_ORIGINS: ${PPID_MCP_ALLOWED_ORIGINS:-}
+      PPID_API_INTERNAL_URL: http://ppid-api:8000
+      PPID_INTEGRATION_TOKEN: ${PPID_INTEGRATION_TOKEN:?Set PPID_INTEGRATION_TOKEN (minimum 32 characters)}
+      PPID_MCP_CONTRACT_PATH: /usr/src/app/contracts/ppid-mcp-v2.json
+      PPID_INTEGRATION_CONTRACT_PATH: /usr/src/app/systems/ppid/contracts/ppid-integration-v1.json
     volumes:
-      - ./systems/platform/mcp-runtime:/usr/src/app/systems/platform/mcp-runtime
+      - ./systems/ppid/mcp-server:/usr/src/app/systems/ppid/mcp-server
+      - ./systems/ppid/contracts:/usr/src/app/systems/ppid/contracts
       - ./contracts:/usr/src/app/contracts
-      - platform_mcp_node_modules:/usr/src/app/node_modules
+      - ppid_mcp_node_modules:/usr/src/app/node_modules
 
   ppid-api:
     build:
@@ -57,6 +62,6 @@ services:
 volumes:
   platform_web_node_modules:
   platform_web_next:
-  platform_mcp_node_modules:
+  ppid_mcp_node_modules:
   ppid_uploads_dev:
   ppid_web_node_modules:

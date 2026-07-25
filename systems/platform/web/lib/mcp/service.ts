@@ -4,13 +4,14 @@ import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import { credentialKeyFromEnv, encryptCredential, fromPostgresBytea, toPostgresBytea } from "./crypto";
-import { validateMcpEndpoint } from "./endpoint-policy";
+import { mcpEndpointOptions, validateMcpEndpoint } from "./endpoint-policy";
 import { callMcpTool, checkMcpConnection, discoverTools } from "./gateway";
 import { authorizeToolCall, validateToolArguments } from "./policy";
 import { sanitizeTrace } from "./sanitize";
 import type { McpCallResult, McpConnectionSecret, McpHealth } from "./types";
 
 const uuid = z.uuid();
+const bearerCredential = z.string().trim().min(32);
 const toolMappingSchema = z.object({
   skillId: uuid,
   toolId: uuid,
@@ -245,11 +246,15 @@ export async function saveToolMappings(input: { actorId: string; institutionId: 
 
 export async function saveConnection(input: { actorId: string; institutionId: string; name: string; endpoint: string; authType: "none" | "bearer_token"; bearerToken?: string; referenceAdapter: boolean; id?: string }): Promise<{ id: string }> {
   const supabase = await assertAdmin(input.actorId, input.institutionId);
-  const endpoint = await validateMcpEndpoint(input.endpoint, { nodeEnv: process.env.NODE_ENV, referenceAdapter: input.referenceAdapter });
+  const endpoint = await validateMcpEndpoint(input.endpoint, mcpEndpointOptions(input.referenceAdapter));
   const common = { institution_id: input.institutionId, name: input.name.trim(), endpoint: endpoint.toString(), reference_adapter: input.referenceAdapter, auth_type: input.authType, updated_at: new Date().toISOString() };
   let credentials: Record<string, string | null> = {};
   if (input.authType === "none") credentials = { encrypted_credential: null, credential_iv: null, credential_tag: null };
-  else if (input.bearerToken?.trim()) { const encrypted = encryptCredential(input.bearerToken.trim(), credentialKeyFromEnv()); credentials = { encrypted_credential: toPostgresBytea(encrypted.ciphertext), credential_iv: toPostgresBytea(encrypted.iv), credential_tag: toPostgresBytea(encrypted.tag) }; }
+  else if (input.bearerToken?.trim()) {
+    bearerCredential.parse(input.bearerToken);
+    const encrypted = encryptCredential(input.bearerToken.trim(), credentialKeyFromEnv());
+    credentials = { encrypted_credential: toPostgresBytea(encrypted.ciphertext), credential_iv: toPostgresBytea(encrypted.iv), credential_tag: toPostgresBytea(encrypted.tag) };
+  }
   if (input.id) {
     const connectionId = uuid.parse(input.id);
     const { data, error } = await supabase.rpc("update_mcp_connection", {
@@ -356,4 +361,90 @@ export async function testTool(input: { actorId: string; institutionId: string; 
 }
 export async function callMappedTool(input: { institutionId: string; agentId: string; skillId: string; toolName: string; input: unknown; confirmed: boolean; idempotencyKey?: string }): Promise<McpCallResult> {
   return executeMapped({ institutionId: input.institutionId, agentId: input.agentId, skillId: input.skillId, toolName: input.toolName, value: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
+}
+
+export type PpidAdapterSyncPorts = {
+  findExisting(institutionId: string): Promise<{ id: string } | null>;
+  saveConnection(input: Parameters<typeof saveConnection>[0]): Promise<{ id: string }>;
+  checkConnection(input: Parameters<typeof checkConnection>[0]): Promise<McpHealth>;
+  discoverConnectionTools(input: Parameters<typeof discoverConnectionTools>[0]): Promise<{ revision: number; toolCount: number }>;
+  loadActiveTools(institutionId: string, connectionId: string): Promise<Array<{ id: string; name: string }>>;
+};
+
+export function createProductionPpidAdapterSyncPorts(
+  supabase: ReturnType<typeof createAdminSupabase>,
+): PpidAdapterSyncPorts {
+  return {
+    async findExisting(institutionId) {
+      const { data } = await supabase
+        .from("mcp_connections")
+        .select("id")
+        .eq("institution_id", institutionId)
+        .eq("name", "PPID Adapter")
+        .maybeSingle();
+      return data;
+    },
+    async saveConnection(input) {
+      return saveConnection(input);
+    },
+    async checkConnection(input) {
+      return checkConnection(input);
+    },
+    async discoverConnectionTools(input) {
+      return discoverConnectionTools(input);
+    },
+    async loadActiveTools(institutionId, connectionId) {
+      const { data } = await supabase
+        .from("mcp_tools")
+        .select("id, name")
+        .eq("institution_id", institutionId)
+        .eq("connection_id", connectionId)
+        .eq("is_active", true);
+      return data ?? [];
+    },
+  };
+}
+
+export async function syncPpidAdapterConnection(
+  input: {
+    actorId: string;
+    institutionId: string;
+    endpoint: string;
+    bearerToken: string;
+  },
+  ports: PpidAdapterSyncPorts,
+): Promise<{ connectionId: string; revision: number; toolsByName: Record<string, string> }> {
+  bearerCredential.parse(input.bearerToken);
+
+  const existing = await ports.findExisting(input.institutionId);
+
+  const saveInput: Parameters<typeof saveConnection>[0] = {
+    actorId: input.actorId,
+    institutionId: input.institutionId,
+    name: "PPID Adapter",
+    endpoint: input.endpoint,
+    authType: "bearer_token",
+    bearerToken: input.bearerToken,
+    referenceAdapter: false,
+  };
+  if (existing) saveInput.id = existing.id;
+
+  const { id: connectionId } = await ports.saveConnection(saveInput);
+
+  const health = await ports.checkConnection({ actorId: input.actorId, institutionId: input.institutionId, connectionId });
+  if (health.status !== "healthy") throw new Error("PPID Adapter health check failed");
+
+  const discovery = await ports.discoverConnectionTools({ actorId: input.actorId, institutionId: input.institutionId, connectionId });
+  if (discovery.toolCount !== 7) throw new Error(`PPID Adapter discovery returned ${discovery.toolCount} tools, expected 7`);
+
+  const activeTools = await ports.loadActiveTools(input.institutionId, connectionId);
+  const seen = new Set<string>();
+  const toolsByName: Record<string, string> = {};
+  for (const tool of activeTools) {
+    if (seen.has(tool.name)) throw new Error(`Duplicate tool name: ${tool.name}`);
+    seen.add(tool.name);
+    toolsByName[tool.name] = tool.id;
+  }
+
+  return { connectionId, revision: discovery.revision, toolsByName };
 }

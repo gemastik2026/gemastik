@@ -44,8 +44,8 @@
 
 Ownership boundary:
 - Platform team: platform-web, platform-knowledge-worker,
-  ai-plane-tunnel, ai-cloudflare-access, platform-mcp-runtime,
-  agent config, workspace keys, conversation data, Gov-Agent UI.
+  ai-plane-tunnel, ai-cloudflare-access, agent config,
+  workspace keys, conversation data, Gov-Agent UI.
 - AI-plane operator: lightrag-adapter, lightrag-postgres, mineru,
   vllm-reranker, Ollama host service.
 ```
@@ -53,7 +53,7 @@ Ownership boundary:
 ## Supported Versions
 
 | Component | Version |
-|-----------|---------|
+|---|---|
 | Docker | ≥24.0 |
 | Docker Compose | ≥2.24 |
 | NVIDIA driver | ≥550, CUDA ≥12.4 |
@@ -235,7 +235,7 @@ The pipeline configuration is frozen at the release SHA:
 ## Data Retention
 
 | Data | Retention | Cleanup |
-|------|-----------|---------|
+|---|---|---|
 | Upload artifacts (incoming/) | Deleted after processing or TTL | `purge_stale_uploads` runs at startup and every 600s |
 | Parser temporary files | Deleted after parse completes | MinerU internal cleanup |
 | Document status records | Retained until document deletion | Deleted on `DELETE /documents/{key}` |
@@ -247,7 +247,7 @@ The pipeline configuration is frozen at the release SHA:
 All structured logs are emitted as JSON to stdout with these fields only:
 
 | Field | Description |
-|-------|-------------|
+|---|---|
 | `correlationId` | Request correlation UUID |
 | `operation` | Operation name (query, ingest, delete, status) |
 | `outcome` | success, failure, timeout |

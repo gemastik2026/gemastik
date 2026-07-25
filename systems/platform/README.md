@@ -1,15 +1,29 @@
 # Platform
 
 Platform Layanan Publik berbasis AI dengan Gov-Agent concierge, agent management
-workspace, dan MCP runtime.
+workspace, dan PPID MCP adapter untuk integrasi dengan sistem PPID.
 
 ## Components
 
 | Component | Tech | Port |
 |---|---|---|
 | Web app | Next.js | 3000 |
-| MCP runtime | Express | 3100 |
 | Knowledge worker | Node.js | Profile: `worker` |
+
+## Architecture
+
+```text
+Platform web
+  -> encrypted mcp_connections (URL + Bearer credential)
+  -> HTTPS /mcp owned by PPID
+  -> ppid-mcp-server
+  -> private /integration/v1/* (different Bearer)
+  -> ppid-api
+```
+
+Platform does not operate institution MCP servers. The `platform-web` service
+stores encrypted MCP connection credentials and calls the PPID-owned MCP
+endpoint over HTTPS.
 
 ## LlamaIndex Gov-Agent
 
@@ -46,9 +60,7 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 | Service | URL |
 |---|---|
 | Platform web | `http://localhost:3000` |
-| MCP runtime | `http://localhost:3100` |
 | Web health | `http://localhost:3000/api/health` |
-| MCP health | `http://localhost:3100/healthz` |
 
 ## Environment
 
@@ -56,8 +68,12 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 cp systems/platform/.env.example systems/platform/.env
 ```
 
-Isi nilai Supabase URL, anon key, service role key, internal tokens, dan
-Gov-Agent secret keys pada file `.env` yang telah disalin.
+Isi nilai Supabase URL, anon key, service role key, PPID MCP connection
+credentials, dan Gov-Agent secret keys pada file `.env` yang telah disalin.
+
+Platform stores the PPID MCP URL and credential in its encrypted connection
+store. It does not hold the PPID Integration API token or any database
+credential.
 
 Lihat [LlamaIndex Gov-Agent Runbook](../../docs/operations/llamaindex-gov-agent.md)
 untuk panduan key generation.

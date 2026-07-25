@@ -7,20 +7,21 @@ diverifikasi.
 ## Arsitektur
 
 ```text
-                         ┌─────────────────────────┐
-                         │    Gemastik Monorepo     │
-                         └───────────┬─────────────┘
-                                     │
-              ┌──────────────────────┼──────────────────────┐
-              │                      │                      │
-   ┌──────────▼──────────┐ ┌────────▼────────┐ ┌───────────▼───────────┐
-   │ systems/platform/   │ │  contracts/     │ │ systems/ppid/          │
-   │                     │ │                 │ │                        │
-   │ • web (Next.js)     │ │ • ppid-         │ │ • api (FastAPI)        │
-   │ • mcp-runtime       │ │   integration   │ │ • web (Vite/React)     │
-   │ • knowledge-worker  │ │ • ppid-mcp       │ │ • docs (artifacts)     │
-   └─────────────────────┘ └─────────────────┘ └────────────────────────┘
+Platform web
+  -> encrypted mcp_connections URL + Bearer credential
+  -> HTTPS /mcp owned by PPID
+  -> ppid-mcp-server
+  -> private /integration/v1/* with a different Bearer credential
+  -> ppid-api domain services
+  -> PPID database and private uploads
 ```
+
+- Platform does not operate institution MCP servers.
+- PPID publishes and operates its own MCP endpoint.
+- Platform needs only the MCP URL and MCP credential.
+- The PPID Integration API is private to the PPID plane.
+- PPID remains the administrative source of truth.
+- PPID MCP unavailability does not mean a record or request does not exist.
 
 Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 (aggregate) melalui Compose.
@@ -53,19 +54,18 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 | Workspace | Package | Lokasi |
 |---|---|---|
 | Platform web app | `@gemastik/platform-web` | `systems/platform/web/` |
-| MCP runtime | `@gemastik/platform-mcp-runtime` | `systems/platform/mcp-runtime/` |
+| PPID MCP server | `@gemastik/ppid-mcp-server` | `systems/ppid/mcp-server/` |
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
 | PPID API | (Python) | `systems/ppid/api/` |
 
-## Service Names
+## Service Ownership
 
-| Service | Port | Health |
-|---|---|---|
-| `platform-web` | 3000 | `/api/health` |
-| `platform-mcp-runtime` | 3100 | `/healthz` |
-| `platform-knowledge-worker` | — | Profile: `worker` |
-| `ppid-api` | 8000 | `/api/health` |
-| `ppid-web` | 8080 (prod) / 5173 (dev) | `/healthz` |
+| Service | Owner | Container port | Public exposure |
+| --- | --- | ---: | --- |
+| `platform-web` | Platform | 3000 | Platform ingress |
+| `ppid-web` | PPID | 8080 | PPID TLS ingress |
+| `ppid-api` | PPID | 8000 | private network only |
+| `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
 
 ## Migration Ownership
 
@@ -79,10 +79,15 @@ docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
   --env-file systems/ppid/.env run ppid-api alembic upgrade head
 ```
 
-## Security Statement
+## Security Boundary
 
-> MCP runtime never accesses PPID database directly. All PPID data flows through
-> the integration API (`/integration/v1/*`) authenticated with a bearer token.
+Platform holds one credential per institution: the MCP token. No database
+credential, no Integration API token, no upload storage access.
+
+PPID holds every other credential including the Integration API token, database
+credentials, encryption keys, and upload storage. The `ppid-mcp-server` receives
+only the Integration API token (to call `ppid-api`) and never receives database
+credentials.
 
 ## Secret Ownership
 
@@ -92,12 +97,67 @@ docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web | — |
 | `SUPABASE_SECRET_KEY` | web, knowledge-worker | — |
 | `APP_URL` | web, knowledge-worker | — |
-| `PLATFORM_MCP_INTERNAL_TOKEN` | web, mcp-runtime | — |
-| `MCP_RUNTIME_INTERNAL_TOKEN` | mcp-runtime | — |
-| `POSTGRES_*` | — | ppid-api |
+| `POSTGRES_*` | — | ppid-api only |
 | `SECRET_KEY` | — | ppid-api |
-| `PPID_INTEGRATION_TOKEN` | mcp-runtime | ppid-api |
+| `PPID_INTEGRATION_TOKEN` | — | ppid-api, ppid-mcp-server |
+| `PPID_MCP_ACCESS_TOKEN` | web (credential value) | ppid-mcp-server |
+| `PPID_MCP_ACCESS_TOKEN_NEXT` | — | ppid-mcp-server |
 | `DATABASE_MIGRATION_URL` | — | ppid-api (one-shot) |
+
+Database credentials (`POSTGRES_*`, `DATABASE_*`) appear only on `ppid-api`.
+
+## PPID MCP Access Token
+
+Two distinct credentials control PPID MCP access:
+
+| Credential | Purpose | Owner |
+|---|---|---|
+| `PPID_MCP_ACCESS_TOKEN` | Platform-to-PPID MCP authentication | Platform web stores encrypted; PPID MCP server validates |
+| `PPID_INTEGRATION_TOKEN` | PPID MCP server-to-PPID API authentication | PPID MCP server and PPID API share |
+
+### Active/Next Overlap Rotation
+
+1. set the new value in `PPID_MCP_ACCESS_TOKEN_NEXT`;
+2. redeploy PPID MCP and verify both credentials;
+3. update the encrypted Platform connection credential;
+4. run health and discovery;
+5. promote the new credential to `PPID_MCP_ACCESS_TOKEN`;
+6. clear `PPID_MCP_ACCESS_TOKEN_NEXT`; and
+7. verify the old credential receives 401.
+
+## Bootstrap
+
+### Aggregate development
+
+```bash
+docker compose -f compose.yml -f compose.dev.yml --env-file .env exec \
+  -e PPID_MVP_FIXTURE_CONFIRMED=true \
+  -e PPID_ADAPTER_ENDPOINT=http://ppid-mcp-server:8001/mcp \
+  -e PPID_ADAPTER_BEARER_TOKEN \
+  platform-web \
+  npm run bootstrap:ppid-mvp --workspace @gemastik/platform-web -- \
+  pemkab-bojonegoro /usr/src/app/systems/platform/web/README.md
+```
+
+The command updates an existing `PPID Adapter`, invalidates stale discovery/mappings,
+checks health, discovers all seven tools at a new revision, rebuilds mappings, runs
+required scenarios, and republishes.
+
+### Deployed PPID endpoint
+
+```bash
+npm run bootstrap:ppid-mvp --workspace @gemastik/platform-web -- \
+  pemkab-bojonegoro https://<host-milik-ppid>/mcp
+```
+
+## Failure Behavior
+
+- Platform `/api/health` remains live when PPID stops.
+- The PPID connection becomes unhealthy and the citizen-facing response says the
+  service is temporarily unavailable.
+- Other institutions and agents continue operating.
+- After PPID returns, health and discovery recover without restarting Platform.
+- Unknown mutations are reconciled and never automatically resubmitted.
 
 ## Deployment Modes
 
@@ -141,11 +201,11 @@ Isi nilai sebenarnya pada setiap file `.env`.
 
 - [Monorepo Compose Operations](docs/operations/monorepo-compose.md)
 - [PPID Integration Guide](docs/operations/ppid-integration.md)
-- [LlamaIndex Gov-Agent Operations](docs/operations/llamaindex-gov-agent.md)
+- [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
 
 ## Contracts
 
-- `contracts/ppid-integration-v1.json` — PPID Integration API contract
+- `contracts/ppid-integration-v1.json` — PPID Integration API contract (moved to `systems/ppid/contracts/`)
 - `contracts/ppid-mcp-v2.json` — PPID MCP Tool contract

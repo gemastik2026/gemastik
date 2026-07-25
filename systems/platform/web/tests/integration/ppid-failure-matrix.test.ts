@@ -6,7 +6,7 @@ import { afterEach, expect, it } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 
-import { createPpidServer } from "../../../mcp-runtime/tests/fixtures/reference-ppid/server";
+import { createPpidServer } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/server";
 import { lookupStatusEnvelopeSchema } from "@/lib/integrations/ppid/contracts";
 
 const directories: string[] = [];

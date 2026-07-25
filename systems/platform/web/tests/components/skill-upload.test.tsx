@@ -84,7 +84,7 @@ describe("UploadSurface", () => {
     });
     const onApply = vi.fn();
 
-    render(<UploadSurface onInspect={onInspect as (formData: FormData) => Promise<ManagementActionResult<any>>} onApply={onApply} />);
+    render(<UploadSurface onInspect={onInspect as (formData: FormData) => Promise<ManagementActionResult<never>>} onApply={onApply} />);
 
     const fileInput = screen.getByLabelText("Pilih file paket skill");
     const file = new File(["x"], "big.zip", { type: "application/zip" });

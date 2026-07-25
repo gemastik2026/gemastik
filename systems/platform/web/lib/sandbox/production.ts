@@ -122,7 +122,7 @@ async function toolConfigurations(institutionId: string, draft: AgentDraft): Pro
     draft = parseVersionSnapshot(version.snapshot, input.institutionId, input.agentId);
   }
 
-  let ingestionBatchIds: string[] = [];
+  const ingestionBatchIds: string[] = [];
   let revisionIds: string[] = [];
   if (versionId) {
     const { data: mappings } = await supabase

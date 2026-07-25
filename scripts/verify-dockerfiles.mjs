@@ -6,7 +6,7 @@ const root = path.resolve(import.meta.dirname, "..");
 
 const dockerfiles = [
   "systems/platform/web/Dockerfile",
-  "systems/platform/mcp-runtime/Dockerfile",
+  "systems/ppid/mcp-server/Dockerfile",
   "systems/ppid/web/Dockerfile",
   "systems/ppid/api/Dockerfile",
 ];

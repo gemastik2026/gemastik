@@ -2,9 +2,15 @@ import fs from "node:fs";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
+export { verifyPpidMcpCutover } from "./verify-ppid-mcp-cutover.mjs";
 
 const ignoredDirectories = new Set(["node_modules", ".next", ".venv", "coverage", "dist", "build", ".worktrees"]);
-const legacyPaths = ["ppid/frontend/my-app", "ppid/backend", "adapters/ppid"];
+const legacyPaths = [
+  "ppid/frontend/my-app",
+  "ppid/backend",
+  "adapters/ppid",
+  "systems/platform/mcp-runtime",
+];
 
 function walk(root, relative = "") {
   const absolute = path.join(root, relative);
@@ -28,6 +34,12 @@ export function verifyRepositoryLayout(root) {
   if (locks.length !== 1 || locks[0] !== "package-lock.json") {
     failures.push(`expected only package-lock.json, found: ${locks.join(", ")}`);
   }
+  try {
+    const manifest = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
+    if (!manifest.workspaces.includes("systems/ppid/mcp-server")) {
+      failures.push("root manifest must include systems/ppid/mcp-server in workspaces");
+    }
+  } catch { failures.push("unable to read root package.json"); }
   for (const legacy of legacyPaths) {
     if (fs.existsSync(path.join(root, legacy))) failures.push(`legacy path exists: ${legacy}`);
   }

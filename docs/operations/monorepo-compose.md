@@ -77,9 +77,9 @@ kedua sistem.
 | Service | URL | Method |
 |---|---|---|
 | `platform-web` | `http://localhost:3000/api/health` | GET |
-| `platform-mcp-runtime` | `http://localhost:3100/healthz` | GET |
 | `ppid-api` | `http://localhost:8000/api/health` | GET |
 | `ppid-web` | `http://localhost:8080/healthz` | GET |
+| `ppid-mcp-server` | `http://localhost:8001/readyz` | GET |
 
 Semua service mengembalikan HTTP 200 saat sehat. Interval healthcheck Compose
 adalah 10 detik dengan timeout 5 detik dan 6 retry.
@@ -139,22 +139,17 @@ oleh reverse proxy atau load balancer yang berada di depan port yang
 diekspos. Internal container network tidak memerlukan TLS, tetapi
 koneksi ke Supabase eksternal menggunakan TLS (`DATABASE_SSLMODE=require`).
 
-## Credential Rotation
+## PPID MCP Credential Rotation
 
-Urutan rotasi kredensial yang aman:
+Urutan rotasi kredensial MCP yang aman (menggunakan overlap window):
 
-1. Buat credential baru di sistem target (Supabase project, dll.)
-2. Perbarui file `.env` dengan credential baru **tanpa** menghapus yang lama
-3. Restart service satu per satu:
-   ```bash
-   docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env up -d --no-deps ppid-api
-   docker compose -f systems/platform/compose.yml --env-file systems/platform/.env up -d --no-deps platform-mcp-runtime
-   ```
-4. Verifikasi health semua service
-5. Hapus credential lama dari sistem target
-6. Hapus credential lama dari file `.env`
-
-Lakukan rotasi secara terpisah untuk setiap sistem.
+1. set the new value in `PPID_MCP_ACCESS_TOKEN_NEXT`;
+2. redeploy PPID MCP and verify both credentials;
+3. update the encrypted Platform connection credential;
+4. run health and discovery;
+5. promote the new credential to `PPID_MCP_ACCESS_TOKEN`;
+6. clear `PPID_MCP_ACCESS_TOKEN_NEXT`; and
+7. verify the old credential receives 401.
 
 ## Graceful Shutdown
 
@@ -204,7 +199,7 @@ docker compose -f compose.yml --env-file .env ps
 # Uji health endpoint langsung
 curl http://localhost:8000/api/health
 curl http://localhost:3000/api/health
-curl http://localhost:3100/healthz
+curl http://localhost:8001/readyz
 ```
 
 ### PPID API tidak bisa konek ke Supabase
@@ -214,8 +209,8 @@ curl http://localhost:3100/healthz
 - Gunakan direct connection untuk IPv6
 - Jangan gunakan transaction mode (port 6543) untuk Alembic
 
-### MCP runtime tidak bisa menjangkau PPID API
+### PPID MCP tidak bisa menjangkau PPID API
 
-- Periksa `PPID_API_BASE_URL` di environment platform — harus `http://ppid-api:8000`
-- Periksa `PPID_INTEGRATION_TOKEN` konsisten antara platform dan PPID
-- Pastikan kedua system berada di Docker network yang sama (aggregate Compose)
+- Periksa `PPID_API_INTERNAL_URL` di environment `ppid-mcp-server` — harus `http://ppid-api:8000`
+- Periksa `PPID_INTEGRATION_TOKEN` konsisten antara `ppid-mcp-server` dan `ppid-api`
+- Pastikan kedua service berada di Docker network yang sama

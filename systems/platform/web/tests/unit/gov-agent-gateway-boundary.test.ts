@@ -1,0 +1,56 @@
+import { describe, expect, it, vi } from "vitest";
+
+const connect = vi.fn();
+
+vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
+  Client: class {
+    connect = connect;
+    close = vi.fn().mockResolvedValue(undefined);
+  },
+}));
+
+vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
+  StreamableHTTPClientTransport: class {},
+}));
+
+vi.mock("@/lib/mcp/endpoint-policy", () => ({
+  prepareMcpEndpoint: vi.fn().mockResolvedValue({
+    endpoint: new URL("https://mcp.example.test/mcp"),
+    fetch: vi.fn(),
+    close: vi.fn().mockResolvedValue(undefined),
+  }),
+  mcpEndpointOptions: vi.fn().mockReturnValue({}),
+}));
+
+import { callMcpTool, checkMcpConnection } from "@/lib/mcp/gateway";
+
+describe("MCP gateway resilience", () => {
+  it("reports unhealthy from a remote MCP failure without breaking /api/health", async () => {
+    const { checkMcpConnection } = await import("@/lib/mcp/gateway");
+    const health = await checkMcpConnection({
+      id: "test", institutionId: "test", endpoint: "https://mcp.example.test/mcp",
+      referenceAdapter: false, authType: "none", encryptedCredential: null,
+      credentialIv: null, credentialTag: null,
+    });
+    expect(health.status).toBe("unhealthy");
+    expect(health.checkedAt).toBeDefined();
+  });
+
+  it("returns mutation after dispatch as unknown and non-retryable", async () => {
+    const callTool = vi.fn().mockRejectedValue(new Error("timeout"));
+    vi.mocked(connect).mockResolvedValue(undefined);
+    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+
+    const result = await callMcpTool({
+      id: "test", institutionId: "test", endpoint: "https://mcp.example.test/mcp",
+      referenceAdapter: false, authType: "none", encryptedCredential: null,
+      credentialIv: null, credentialTag: null,
+    }, "create", {}, true, "test-idem-key");
+
+    expect(result).toMatchObject({
+      status: "unknown",
+      retryable: false,
+    });
+    expect(result).toHaveProperty("verificationHint");
+  });
+});

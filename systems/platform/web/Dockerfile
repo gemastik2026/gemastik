@@ -5,7 +5,7 @@ WORKDIR /usr/src/app
 COPY package.json package-lock.json ./
 
 COPY systems/platform/web/package.json systems/platform/web/
-COPY systems/platform/mcp-runtime/package.json systems/platform/mcp-runtime/
+COPY systems/ppid/mcp-server/package.json systems/ppid/mcp-server/
 COPY systems/ppid/web/package.json systems/ppid/web/
 
 RUN npm ci --legacy-peer-deps --include=optional
