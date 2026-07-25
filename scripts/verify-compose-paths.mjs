@@ -44,19 +44,19 @@ if (config.services?.["platform-web"]) {
       failures.push(`platform-web: missing required environment variable: ${variable}`);
     }
   }
-  if (platformEnvironment.OLLAMA_MODEL !== "gemma4:31b") {
+  if (platformEnvironment.OLLAMA_MODEL !== "qwen3:14b") {
     failures.push(
-      `platform-web: OLLAMA_MODEL must be gemma4:31b, found: ${platformEnvironment.OLLAMA_MODEL ?? "<missing>"}`,
+      `platform-web: OLLAMA_MODEL must be qwen3:14b, found: ${platformEnvironment.OLLAMA_MODEL ?? "<missing>"}`,
     );
   }
 }
 
 if (
   config.services?.["platform-knowledge-worker"]
-  && config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL !== "gemma4:31b"
+  && config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL !== "qwen3:14b"
 ) {
   failures.push(
-    `platform-knowledge-worker: OLLAMA_MODEL must be gemma4:31b, found: ${
+    `platform-knowledge-worker: OLLAMA_MODEL must be qwen3:14b, found: ${
       config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL ?? "<missing>"
     }`,
   );
@@ -134,6 +134,20 @@ if (development && config.services?.["platform-web"]) {
   }
   if (nextCacheVolume?.type !== "volume") {
     failures.push("platform-web: development must isolate the container .next cache from the host bind mount");
+  }
+}
+
+if (development && aggregate && config.services?.["platform-scraping-worker"]) {
+  const workerEnv = config.services["platform-scraping-worker"].environment ?? {};
+  if (workerEnv.NODE_ENV !== "development") {
+    failures.push("platform-scraping-worker: aggregate development must set NODE_ENV=development");
+  }
+  if (workerEnv.FIRECRAWL_BASE_URL !== "http://firecrawl-api:3002") {
+    failures.push(
+      `platform-scraping-worker: aggregate development FIRECRAWL_BASE_URL must be http://firecrawl-api:3002, found: ${
+        workerEnv.FIRECRAWL_BASE_URL ?? "<missing>"
+      }`,
+    );
   }
 }
 

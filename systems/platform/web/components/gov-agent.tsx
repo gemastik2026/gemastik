@@ -13,23 +13,30 @@ import { GovAgentProvider } from "./gov-agent/provider";
 
 type GovAgentRenderProps = {
   openAgent: (trigger?: HTMLElement | null) => void;
-  heroChatRef: RefObject<HTMLButtonElement | null>;
+  submitHeroMessage: (text: string, trigger?: HTMLElement | null) => void;
+  openHeroAttachmentPicker: (trigger?: HTMLElement | null) => void;
+  heroEntryRef: RefObject<HTMLFormElement | null>;
 };
 
 type GovAgentProps = {
   children: (props: GovAgentRenderProps) => ReactNode;
 };
 
+type AgentEntryView = "welcome" | "conversation";
+
 export function GovAgent({ children }: GovAgentProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [entryView, setEntryView] = useState<AgentEntryView>("welcome");
   const [hasPassedChat, setHasPassedChat] = useState(false);
   const [isFloatingTooltipVisible, setIsFloatingTooltipVisible] = useState(true);
-  const heroChatRef = useRef<HTMLButtonElement>(null);
+  const heroQueueRef = useRef<string | null>(null);
+  const heroEntryRef = useRef<HTMLFormElement>(null);
   const lastTriggerRef = useRef<HTMLElement | null>(null);
 
   const openAgent = useCallback((trigger?: HTMLElement | null) => {
     lastTriggerRef.current =
       trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setEntryView("welcome");
     setIsOpen(true);
   }, []);
 
@@ -38,8 +45,30 @@ export function GovAgent({ children }: GovAgentProps) {
     setIsOpen(false);
   }, []);
 
+  const submitHeroMessage = useCallback(
+    (text: string, trigger?: HTMLElement | null) => {
+      heroQueueRef.current = text;
+      lastTriggerRef.current =
+        trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      setEntryView("conversation");
+      setIsOpen(true);
+    },
+    [],
+  );
+
+  const openHeroAttachmentPicker = useCallback(
+    (trigger?: HTMLElement | null) => {
+      openAgent(trigger);
+    },
+    [openAgent],
+  );
+
+  const handleHeroMessageSent = useCallback(() => {
+    heroQueueRef.current = null;
+  }, []);
+
   useEffect(() => {
-    const trigger = heroChatRef.current;
+    const trigger = heroEntryRef.current;
     if (!trigger) return;
 
     const supportsIntersectionObserver =
@@ -78,8 +107,11 @@ export function GovAgent({ children }: GovAgentProps) {
     <GovAgentProvider
       isOpen={isOpen}
       onClose={closeAgent}
+      startInConversation={entryView === "conversation"}
+      heroQueueRef={heroQueueRef}
+      onHeroMessageSent={handleHeroMessageSent}
     >
-      {children({ openAgent, heroChatRef })}
+      {children({ openAgent, submitHeroMessage, openHeroAttachmentPicker, heroEntryRef })}
       {hasPassedChat && !isOpen ? (
         <FloatingAgent
           onOpen={openAgent}

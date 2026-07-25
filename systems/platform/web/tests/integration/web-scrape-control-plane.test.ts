@@ -37,6 +37,13 @@ suite("web scrape control plane", () => {
     });
     expect(created.error).toBeNull();
 
+    const stored = await (db as never as { from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) => { single: () => Promise<{ data: Record<string, unknown> | null; error: unknown }> } } } }).from("web_scrape_configs")
+      .select("target_agent_id")
+      .eq("id", created.data!)
+      .single();
+    expect(stored.error).toBeNull();
+    expect(stored.data?.target_agent_id).toBe(fixture.agentId);
+
     const first = await db.rpc("enqueue_web_scrape_run", {
       actor_id: fixture.adminId,
       target_institution_id: fixture.institutionId,

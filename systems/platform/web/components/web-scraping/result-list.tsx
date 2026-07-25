@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
@@ -13,12 +14,27 @@ type ResultItem = {
   domain: string;
 };
 
-export function ResultList({ items, selected, onToggle, onPreview }: {
+export function ResultList({ items }: {
   items: ResultItem[];
-  selected: Set<string>;
-  onToggle: (id: string) => void;
-  onPreview: (id: string) => void;
 }) {
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+
+  const onToggle = (id: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  };
+
+  const onPreview = (id: string) => {
+    window.open(`/api/scrape/revision/${id}/preview`, "_blank");
+  };
+
   return <Table>
     <TableHeader>
       <TableRow>

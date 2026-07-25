@@ -1,9 +1,9 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
-import { AgentEditor } from "@/components/agents/agent-editor";
+import { SkillCollection } from "@/components/agents/skill-collection";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { getAgentEditorData } from "@/lib/agents/service";
-import { saveAgentAction, loadLatestAgentAction, duplicateSkillWithPackageAction } from "../actions";
+import { getAgentSkillCollection } from "@/lib/agents/service";
+import { loadSkillCollectionAction, publishSkillAction, unpublishSkillAction, archiveSkillAction, restoreSkillAction, hardDeleteSkillAction, duplicateSkillAction } from "../actions";
 
 export default async function AgentEditorPage({
   params,
@@ -14,11 +14,31 @@ export default async function AgentEditorPage({
   const { membership } = await requireInstitutionAdmin(institutionSlug);
   let data;
   try {
-    data = await getAgentEditorData(membership.institutionId, agentId);
-  } catch {
-    notFound();
+    data = await getAgentSkillCollection(membership.institutionId, agentId);
+  } catch (error) {
+    if (error && typeof error === "object" && "code" in error && (error as { code: string }).code === "PGRST116") {
+      notFound();
+    }
+    throw error;
   }
-  if (!data.draft) notFound();
   const agentBase = `/workspace/${institutionSlug}/agent/${agentId}`;
-  return <div className="flex flex-col gap-6"><PageHeader title={data.draft.name} description="Simpan draf secara aman; konflik tidak akan menimpa perubahan orang lain." /><AgentEditor initialDraft={data.draft} sources={data.sources} tools={data.tools} agentBase={agentBase} onSave={saveAgentAction.bind(null, institutionSlug)} onReload={loadLatestAgentAction.bind(null, institutionSlug, agentId)} onDuplicateSkill={duplicateSkillWithPackageAction.bind(null, institutionSlug)} /></div>;
+  return (
+    <div className="management-frame--wide flex flex-col gap-6">
+      <PageHeader
+        title="Skills"
+        description="Kelola package Skill flat milik instansi. Setiap folder Skill berdiri sendiri dan berakar pada SKILL.md."
+      />
+      <SkillCollection
+        items={data.skills}
+        agentBase={agentBase}
+        onReloadCollection={loadSkillCollectionAction.bind(null, institutionSlug, agentId)}
+        onPublish={publishSkillAction.bind(null, institutionSlug, agentId)}
+        onUnpublish={unpublishSkillAction.bind(null, institutionSlug, agentId)}
+        onArchive={archiveSkillAction.bind(null, institutionSlug, agentId)}
+        onRestore={restoreSkillAction.bind(null, institutionSlug, agentId)}
+        onHardDelete={hardDeleteSkillAction.bind(null, institutionSlug, agentId)}
+        onDuplicate={duplicateSkillAction.bind(null, institutionSlug, agentId)}
+      />
+    </div>
+  );
 }

@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useForm, FormProvider, type FieldErrors } from "react-hook-form";
+import { useRouter } from "next/navigation";
 import { AlertCircleIcon, Check, Circle, LoaderCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -14,21 +15,17 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { agentDraftSchema } from "@/lib/agents/schema";
-import type { AgentDraft } from "@/lib/agents/types";
+import type { AgentDraft, AgentLiveConfig } from "@/lib/agents/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { IdentitySection } from "./identity-section";
-import { KnowledgeToolsSection } from "./knowledge-tools-section";
 import { ScenariosSection } from "./scenarios-section";
-import { SkillsSection } from "./skills-section";
+import { SkillCollection, type SkillCollectionItem } from "./skill-collection";
 
-type Source = { id: string; title: string; status: string };
-type Tool = { id: string; name: string; connectionName: string; active: boolean };
-type SectionId = "identity" | "skills" | "mappings" | "scenarios";
+type SectionId = "identity" | "skills" | "scenarios";
 
 const sections: Array<{ id: SectionId; label: string }> = [
   { id: "identity", label: "Identitas" },
-  { id: "skills", label: "Skill dan fields" },
-  { id: "mappings", label: "Knowledge dan tools" },
+  { id: "skills", label: "Skill" },
   { id: "scenarios", label: "Skenario" },
 ];
 
@@ -37,18 +34,23 @@ function firstError(errors: FieldErrors<AgentDraft>) {
   if (errors.description) return { path: "description" as const, label: "Deskripsi" };
   if (errors.instructions) return { path: "instructions" as const, label: "Instruksi agent" };
   if (errors.fallbackMessage) return { path: "fallbackMessage" as const, label: "Pesan fallback" };
-  if (errors.skills) return { path: "skills.0.name" as const, label: "Skill dan fields" };
   if (errors.scenarios) return { path: "scenarios.0.name" as const, label: "Skenario" };
   return null;
 }
 
-export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, onDuplicateSkill, agentBase }: {
+export function AgentEditor({ initialDraft, agent, skills, onSave, onReload, onReloadCollection, onPublish, onUnpublish, onArchive, onRestore, onHardDelete, onDuplicate, agentBase }: {
   initialDraft: AgentDraft;
-  sources: Source[];
-  tools: Tool[];
+  agent: AgentLiveConfig;
+  skills: SkillCollectionItem[];
   onSave: (draft: AgentDraft, expectedLockVersion: number) => Promise<ManagementActionResult<{ lockVersion: number }>>;
   onReload: () => Promise<AgentDraft>;
-  onDuplicateSkill?: (agentId: string, sourceSkillId: string, duplicateName: string, expectedLockVersion: number) => Promise<ManagementActionResult<AgentDraft>>;
+  onReloadCollection: () => Promise<unknown>;
+  onPublish: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onUnpublish: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onArchive: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onRestore: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onHardDelete: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onDuplicate: (skillId: string, lockVersion: number) => Promise<unknown>;
   agentBase: string;
 }) {
   const form = useForm<AgentDraft>({ resolver: zodResolver(agentDraftSchema), defaultValues: initialDraft, mode: "onSubmit", shouldFocusError: false });
@@ -59,7 +61,30 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
   const [pendingNav, setPendingNav] = useState<string | null>(null);
   const [savingForNav, setSavingForNav] = useState(false);
   const desktop = useMediaQuery("(min-width: 1024px)");
+  const router = useRouter();
   useUnsavedChanges(form.formState.isDirty);
+
+  const persistAndNavigate = async (href: string) => {
+    setSavingForNav(true);
+    try {
+      const draft = form.getValues();
+      const result = await onSave(draft, draft.lockVersion);
+      if (result.status === "success") {
+        form.reset({ ...draft, lockVersion: result.data.lockVersion });
+        router.push(href);
+      } else {
+        setOutcome(result);
+        if (result.status === "conflict") {
+          setConflict({ local: draft, latest: null });
+        }
+      }
+    } catch {
+      setOutcome({ status: "unavailable", message: "Gagal menyimpan draft." });
+    } finally {
+      setSavingForNav(false);
+      setPendingNav(null);
+    }
+  };
 
   useEffect(() => {
     if (outcome && outcome.status !== "success") {
@@ -86,20 +111,9 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
   });
 
   const saveAndNavigate = () => {
-    setSavingForNav(true);
     form.handleSubmit(
       async (draft) => {
-        const result = await onSave(draft, draft.lockVersion);
-        if (result.status === "success") {
-          window.location.href = pendingNav!;
-        } else {
-          setOutcome(result);
-          if (result.status === "conflict") {
-            setConflict({ local: form.getValues(), latest: null });
-          }
-        }
-        setSavingForNav(false);
-        setPendingNav(null);
+        await persistAndNavigate(pendingNav!);
       },
       () => {
         setSavingForNav(false);
@@ -108,18 +122,19 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
     )();
   };
 
-  const handleNavigateToStudio = (href: string) => {
-    if (form.formState.isDirty) {
-      setPendingNav(href);
-    } else {
-      window.location.href = href;
-    }
-  };
-
   const content: Record<SectionId, React.ReactNode> = {
     identity: <IdentitySection />,
-    skills: <SkillsSection sources={sources} tools={tools} agentBase={agentBase} onNavigateToStudio={handleNavigateToStudio} />,
-    mappings: <KnowledgeToolsSection sources={sources} />,
+    skills: <SkillCollection
+      items={skills}
+      agentBase={agentBase}
+      onPublish={onPublish}
+      onUnpublish={onUnpublish}
+      onArchive={onArchive}
+      onRestore={onRestore}
+      onHardDelete={onHardDelete}
+      onDuplicate={onDuplicate}
+      onReloadCollection={onReloadCollection}
+    />,
     scenarios: <ScenariosSection />,
   };
 
@@ -145,7 +160,7 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction variant="outline" onClick={() => { form.reset(); setPendingNav(null); window.location.href = pendingNav!; }}>
+          <AlertDialogAction variant="outline" onClick={() => { form.reset(); setPendingNav(null); router.push(pendingNav!); }}>
             Buang dan buka
           </AlertDialogAction>
           <AlertDialogAction onClick={saveAndNavigate}>

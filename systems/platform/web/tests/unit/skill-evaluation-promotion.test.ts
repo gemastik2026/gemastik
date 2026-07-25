@@ -173,7 +173,7 @@ describe("Skill evaluation promotion", () => {
     });
   });
 
-  it("commits revision with source ai and model gemma4:31b", async () => {
+  it("commits revision with source ai and model qwen3:14b", async () => {
     const deps = makeDeps();
 
     await promoteEvaluationCandidate(PROMOTION_INPUT, deps);
@@ -181,7 +181,7 @@ describe("Skill evaluation promotion", () => {
     expect(deps.repo.commit).toHaveBeenCalledWith(
       expect.objectContaining({
         source: "ai",
-        model: "gemma4:31b",
+        model: "qwen3:14b",
         lockVersion: 1,
       }),
     );

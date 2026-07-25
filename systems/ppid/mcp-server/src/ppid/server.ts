@@ -1,6 +1,6 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type {
-  CreateInput,
+  CreateWithDocumentsInput,
   CreateObjectionInput,
   InformationRequestDraft,
   LookupInput,
@@ -25,6 +25,29 @@ const draftSchema = z.object({
   cara_memperoleh: z.enum(["melihat_membaca", "mendengarkan", "salinan"]),
   cara_mendapatkan_salinan: z.enum(["ambil_langsung", "email", "pos", "kurir"]),
 });
+
+const documentAttachmentSchema = z.object({
+  data: z.string().min(1).max(14_000_000),
+  sha256: z.string().regex(/^[a-f0-9]{64}$/),
+  filename: z.string().min(1).max(255).refine(
+    (value) => !value.includes("/") && !value.includes("\\") && value !== "." && value !== "..",
+    "filename must not contain a path",
+  ),
+  mime_type: z.string().min(1).max(127),
+});
+
+const informationRequestDocumentPolicy = {
+  ktp: {
+    required: true,
+    format: ["pdf", "jpeg", "png"],
+    maxBytes: 5_242_880,
+  },
+  tor: {
+    required: false,
+    format: ["pdf", "docx"],
+    maxBytes: 10_485_760,
+  },
+} as const;
 
 const lookupInputSchema = z.union([
   z.object({ ticket_number: z.string().min(1).max(50) }),
@@ -143,12 +166,27 @@ function registerPpidTools(
     {
       title: "Create Information Request",
       description: "Submit an information request on behalf of a citizen",
-      inputSchema: draftSchema.extend({ idempotency_key: z.string().uuid() }).shape,
-      annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      inputSchema: draftSchema.extend({
+        idempotency_key: z.string().uuid(),
+        ktp: documentAttachmentSchema,
+        tor: documentAttachmentSchema.optional(),
+      }).shape,
+      annotations: {
+        readOnlyHint: false,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      _meta: {
+        "gov.gemastik/documentPolicy": informationRequestDocumentPolicy,
+      },
     },
     async (input, { signal }) => {
       try {
-        const data = await client.create(input as CreateInput, signal ?? new AbortController().signal);
+        const data = await client.createWithDocuments(
+          input as CreateWithDocumentsInput,
+          signal ?? new AbortController().signal,
+        );
         return result(contracts, "ppid.create_information_request", { success: true, data: toRecord(data) });
       } catch (err) {
         if (err instanceof PpidError) {

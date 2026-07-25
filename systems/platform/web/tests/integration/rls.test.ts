@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe : describe.skip;
 const password = "Only-for-confirmed-development-42!";
@@ -34,27 +35,25 @@ suite("hosted RLS isolation", () => {
     ]);
     if (profileError) throw profileError;
 
-    const { data: institutions, error: institutionError } = await admin!
-      .from("institutions")
-      .insert([
-        { name: `Tenant A ${suffix}`, slug: `tenant-a-${suffix}`, created_by: userIds[2] },
-        { name: `Tenant B ${suffix}`, slug: `tenant-b-${suffix}`, created_by: userIds[2] },
-      ])
-      .select("id");
-    if (institutionError) throw institutionError;
-    institutionIds.push(...institutions.map(({ id }) => id));
+    const tenantA = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Tenant A ${suffix}`,
+      slug: `tenant-a-${suffix}`,
+      createdBy: userIds[2],
+      agentName: "Agent A",
+    });
+    const tenantB = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Tenant B ${suffix}`,
+      slug: `tenant-b-${suffix}`,
+      createdBy: userIds[2],
+      agentName: "Agent B",
+    });
+    institutionIds.push(tenantA.institutionId, tenantB.institutionId);
 
     const { error: memberError } = await admin!.from("institution_members").insert([
       { institution_id: institutionIds[0], user_id: userIds[0] },
       { institution_id: institutionIds[1], user_id: userIds[1] },
     ]);
     if (memberError) throw memberError;
-
-    const { error: agentError } = await admin!.from("agents").insert([
-      { institution_id: institutionIds[0], name: "Agent A", created_by: userIds[0], updated_by: userIds[0] },
-      { institution_id: institutionIds[1], name: "Agent B", created_by: userIds[1], updated_by: userIds[1] },
-    ]);
-    if (agentError) throw agentError;
   });
 
   afterAll(async () => {

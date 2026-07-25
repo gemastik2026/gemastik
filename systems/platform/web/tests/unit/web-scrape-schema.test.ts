@@ -1,13 +1,13 @@
 import { describe, expect, it } from "vitest";
 import {
   bulkActionSchema,
+  scrapeConfigCreateSchema,
   scrapeConfigInputSchema,
   scrapeOperationSchema,
 } from "@/lib/web-scraping/schema";
 
 const bounded = {
   name: "Berita PPID",
-  targetAgentId: "00000000-0000-4000-8000-000000000001",
   operation: "crawl",
   seedUrls: ["https://ppid.bojonegorokab.go.id/berita"],
   allowedDomains: ["ppid.bojonegorokab.go.id"],
@@ -46,6 +46,18 @@ describe("web scrape schemas", () => {
       ...bounded,
       authenticationMode: "basic",
     })).toThrow();
+  });
+
+  it("keeps the browser input target-free and requires a target after enrichment", () => {
+    expect(scrapeConfigInputSchema.parse(bounded)).not.toHaveProperty("targetAgentId");
+    expect(() => scrapeConfigInputSchema.parse({
+      ...bounded,
+      targetAgentId: "00000000-0000-4000-8000-000000000001",
+    })).toThrow();
+    expect(scrapeConfigCreateSchema.parse({
+      ...bounded,
+      targetAgentId: "00000000-0000-4000-8000-000000000001",
+    }).targetAgentId).toBe("00000000-0000-4000-8000-000000000001");
   });
 
   it("rejects raw Firecrawl options and unsafe selector syntax", () => {

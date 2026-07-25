@@ -1,0 +1,32 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { describe, expect, it, vi } from "vitest";
+
+const { updateInstitutionLogo } = vi.hoisted(() => ({ updateInstitutionLogo: vi.fn() }));
+
+vi.mock("@/app/(management)/platform/actions", () => ({ updateInstitutionLogo }));
+
+import { InstitutionLogoForm } from "@/components/institutions/institution-logo-form";
+
+describe("InstitutionLogoForm", () => {
+  it("submits the selected logo for the intended institution", async () => {
+    const user = userEvent.setup();
+    updateInstitutionLogo.mockResolvedValueOnce({ ok: true });
+    render(<InstitutionLogoForm
+      institutionId="00000000-0000-4000-8000-000000000001"
+      institutionName="PPID"
+      logoUrl="https://cdn.example.go.id/ppid.png"
+    />);
+
+    expect(screen.getByRole("img", { name: "Logo PPID" })).toHaveAttribute("src", "https://cdn.example.go.id/ppid.png");
+    const input = screen.getByLabelText("Ganti logo");
+    const file = new File(["logo"], "ppid.png", { type: "image/png" });
+    await user.upload(input, file);
+    await user.click(screen.getByRole("button", { name: "Simpan logo" }));
+
+    expect(updateInstitutionLogo).toHaveBeenCalledOnce();
+    const data = updateInstitutionLogo.mock.calls[0][0] as FormData;
+    expect(data.get("institutionId")).toBe("00000000-0000-4000-8000-000000000001");
+    expect(data.has("logo")).toBe(true);
+  });
+});

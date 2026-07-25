@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 import type { Database } from "@/lib/supabase/database.types";
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -28,28 +29,21 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
       users.push(user.user.id);
       await admin!.from("profiles").upsert({ id: user.user.id, email });
 
-      const { data: institution, error: instError } = await admin!
-        .from("institutions")
-        .insert({ name: `Gov-Agent ${label} ${suffix}`, slug: `gov-agent-${label.toLowerCase()}-${suffix}`, created_by: user.user.id })
-        .select("id")
-        .single();
-      if (instError || !institution) throw instError ?? new Error("Institution missing");
-      institutions.push(institution.id);
+      const tenant = await insertInstitutionWithDefaultAgent(admin!, {
+        name: `Gov-Agent ${label} ${suffix}`,
+        slug: `gov-agent-${label.toLowerCase()}-${suffix}`,
+        createdBy: user.user.id,
+        agentName: `Gov-Agent ${label}`,
+      });
+      institutions.push(tenant.institutionId);
 
       await admin!.from("institution_members").insert({
-        institution_id: institution.id, user_id: user.user.id, role: "institution_admin", status: "active",
+        institution_id: tenant.institutionId, user_id: user.user.id, role: "institution_admin", status: "active",
       });
-
-      const { data: agent, error: agentError } = await admin!
-        .from("agents")
-        .insert({ institution_id: institution.id, name: `Gov-Agent ${label}`, created_by: user.user.id, updated_by: user.user.id })
-        .select("id")
-        .single();
-      if (agentError || !agent) throw agentError ?? new Error("Agent missing");
 
       const { data: version, error: verError } = await admin!
         .from("agent_versions")
-        .insert({ agent_id: agent.id, institution_id: institution.id, version_number: 1, published_by: user.user.id, snapshot: {} })
+        .insert({ agent_id: tenant.agentId, institution_id: tenant.institutionId, version_number: 1, published_by: user.user.id, snapshot: {} })
         .select("id")
         .single();
       if (verError || !version) throw verError ?? new Error("Version missing");
@@ -57,18 +51,18 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
       const sourceId = crypto.randomUUID();
       const { error: srcError } = await admin!
         .from("knowledge_sources")
-        .insert({ id: sourceId, institution_id: institution.id, kind: "text", title: `Source ${label}`, content_text: "Content", created_by: user.user.id, status: "ready" });
+        .insert({ id: sourceId, institution_id: tenant.institutionId, kind: "text", title: `Source ${label}`, content_text: "Content", created_by: user.user.id, status: "ready" });
       if (srcError) throw srcError;
 
       const revisionId = crypto.randomUUID();
       const { error: revError } = await admin!
         .from("knowledge_source_revisions")
-        .insert({ id: revisionId, institution_id: institution.id, source_id: sourceId, revision_number: 1, status: "ready" });
+        .insert({ id: revisionId, institution_id: tenant.institutionId, source_id: sourceId, revision_number: 1, status: "ready" });
       if (revError) throw revError;
 
       if (label === "A") {
-        institutionA = institution.id;
-        agentA = agent.id;
+        institutionA = tenant.institutionId;
+        agentA = tenant.agentId;
         versionA = version.id;
         sourceA = sourceId;
         revisionA = revisionId;

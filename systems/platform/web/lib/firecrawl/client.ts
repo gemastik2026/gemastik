@@ -91,6 +91,7 @@ export class FirecrawlClient {
   private normalizeDocument(data: {
     markdown: string;
     html: string;
+    links?: string[];
     metadata: Record<string, unknown> & {
       sourceURL?: string;
       url?: string;
@@ -116,7 +117,7 @@ export class FirecrawlClient {
       publicationDate,
       markdown: data.markdown,
       html: data.html,
-      links: [],
+      links: data.links ?? [],
       metadata: meta,
     };
   }
@@ -154,11 +155,21 @@ export class FirecrawlClient {
     };
     const response = await this.request("/map", payload, signal);
     const result = await this.parseJson(response, firecrawlMapResponseSchema);
-    return result.links.map((link) => ({
+    const discoveries = result.links.map((link) => ({
       url: link.url,
       title: link.title ?? null,
       description: link.description ?? null,
     }));
+    if (discoveries.length > 0) return discoveries;
+
+    // The self-hosted Map endpoint can return an empty list when a site has no
+    // sitemap, despite the page exposing links.  Scrape's `links` format is a
+    // reliable same-request fallback; scope enforcement still occurs in the
+    // pipeline before any discovery is stored.
+    const document = await this.scrape({ url: request.url, excludeTags: [] }, signal);
+    return [...new Set(document.links)]
+      .slice(0, request.limit)
+      .map((url) => ({ url, title: null, description: null }));
   }
 
   async startBatch(request: {
@@ -206,13 +217,32 @@ export class FirecrawlClient {
     return { jobId: result.id };
   }
 
-  async getJobPage(jobId: string, cursor: string | null, signal: AbortSignal): Promise<FirecrawlJobPage> {
-    const path = cursor ? `/crawl/${encodeURIComponent(jobId)}?cursor=${encodeURIComponent(cursor)}` : `/crawl/${encodeURIComponent(jobId)}`;
+  async getJobPage(
+    operation: "batch_scrape" | "crawl",
+    jobId: string,
+    cursor: string | null,
+    signal: AbortSignal,
+  ): Promise<FirecrawlJobPage> {
+    const resource = operation === "batch_scrape" ? "batch/scrape" : "crawl";
+    const baseUrl = new URL(this.options.baseUrl);
+    let url: string;
+    if (cursor?.startsWith("http://") || cursor?.startsWith("https://")) {
+      const nextUrl = new URL(cursor);
+      if (nextUrl.origin !== baseUrl.origin) {
+        throw new FirecrawlError("FIRECRAWL_CONTRACT", false, "Pagination Firecrawl berada di luar layanan internal.");
+      }
+      url = nextUrl.toString();
+    } else {
+      const path = cursor
+        ? `/${resource}/${encodeURIComponent(jobId)}?cursor=${encodeURIComponent(cursor)}`
+        : `/${resource}/${encodeURIComponent(jobId)}`;
+      url = `${this.options.baseUrl}/v2${path}`;
+    }
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30_000);
     const combined = AbortSignal.any?.([signal, controller.signal]) ?? signal;
     try {
-      const response = await this.fetch(`${this.options.baseUrl}/v2${path}`, {
+      const response = await this.fetch(url, {
         method: "GET",
         headers: { "Content-Type": "application/json" },
         signal: combined,
@@ -221,6 +251,8 @@ export class FirecrawlClient {
       const result = await this.parseJson(response, firecrawlJobPageResponseSchema);
       return {
         status: result.status,
+        total: result.total ?? null,
+        completed: result.completed ?? null,
         documents: result.data.map((d) => this.normalizeDocument(d)),
         failures: result.failures ?? [],
         nextCursor: result.next,

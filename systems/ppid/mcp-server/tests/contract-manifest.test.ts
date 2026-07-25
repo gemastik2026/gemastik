@@ -8,6 +8,7 @@ import type { PpidClient } from "../src/ppid/client.js";
 import type { PpidContractValidators } from "../src/ppid/contracts.js";
 import { createRequire } from "node:module";
 import { vi } from "vitest";
+import { createHash } from "node:crypto";
 
 const require = createRequire(import.meta.url);
 const { Ajv } = require("ajv") as typeof import("ajv");
@@ -46,6 +47,7 @@ function mockClient(): PpidClient {
   return {
     validate: vi.fn(),
     create: vi.fn(),
+    createWithDocuments: vi.fn(),
     createObjection: vi.fn(),
     lookup: vi.fn(),
     searchPublicInformation: vi.fn(),
@@ -158,6 +160,13 @@ describe("ppid-mcp-v2 contract manifest", () => {
 
 describe("server-to-manifest metadata alignment", () => {
   const contract = loadContract();
+  const validDocumentBytes = Buffer.from("%PDF-1.4\ncontract fixture\n%%EOF");
+  const validKtp = {
+    data: validDocumentBytes.toString("base64"),
+    sha256: createHash("sha256").update(validDocumentBytes).digest("hex"),
+    filename: "ktp.pdf",
+    mime_type: "application/pdf",
+  };
   const manifestTools = (contract.tools as Array<{
     name: string;
     annotations: Record<string, boolean>;
@@ -189,6 +198,7 @@ describe("server-to-manifest metadata alignment", () => {
       cara_memperoleh: "salinan",
       cara_mendapatkan_salinan: "email",
       idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
+      ktp: validKtp,
     },
     "ppid.create_objection": {
       nomor_permohonan: "PPID-001",

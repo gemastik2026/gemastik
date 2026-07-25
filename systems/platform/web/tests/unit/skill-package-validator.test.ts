@@ -57,7 +57,7 @@ describe("untrusted Skill package validation", () => {
       { path: "wrapped/scripts/read.ts", body: "export const value = 1;\n" },
       { path: "wrapped/assets/logo.png", body: Buffer.from([0, 1, 2, 3]) },
     ]);
-    const parsed = await parseSkillUpload({ fileName: "layanan.skill", bytes });
+    const parsed = await parseSkillUpload({ fileName: "layanan.zip", bytes });
     expect(parsed.files.map((file) => [file.path, file.isText])).toEqual([
       ["SKILL.md", true],
       ["assets/logo.png", false],
@@ -168,5 +168,22 @@ Body
     const parsed = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(skill) });
     expect(parsed.files).toHaveLength(1);
     expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
+  });
+
+  it("accepts .skill file as plain UTF-8 text, not ZIP", async () => {
+    const parsed = await parseSkillUpload({ fileName: "my-skill.skill", bytes: Buffer.from(skill) });
+    expect(parsed.files).toHaveLength(1);
+    expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
+  });
+
+  it("accepts .md file as plain UTF-8 text, not ZIP", async () => {
+    const parsed = await parseSkillUpload({ fileName: "my-skill.md", bytes: Buffer.from(skill) });
+    expect(parsed.files).toHaveLength(1);
+    expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
+  });
+
+  it("rejects .skill file with binary content", async () => {
+    await expect(parseSkillUpload({ fileName: "binary.skill", bytes: Buffer.from([0xff, 0xfe, 0x00, 0x00]) }))
+      .rejects.toMatchObject({ code: "SKILL_MD_BINARY" });
   });
 });

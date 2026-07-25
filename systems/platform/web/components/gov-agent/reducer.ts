@@ -1,4 +1,16 @@
 import type { ConversationView, PromptDescriptor } from "@/lib/gov-agent/contracts";
+import type { PendingTurn } from "@/lib/gov-agent/errors";
+import type { ClientAttachment } from "./types";
+
+export const INITIAL_STATE: GovAgentClientState = {
+  conversation: null,
+  draftAssistant: null,
+  toolStatuses: {},
+  status: "idle",
+  error: null,
+  lastPendingTurn: null,
+  attachments: [],
+};
 
 export type GovAgentClientState = {
   conversation: ConversationView | null;
@@ -9,6 +21,8 @@ export type GovAgentClientState = {
   toolStatuses: Record<string, string>;
   status: "idle" | "creating" | "streaming" | "reloading" | "error";
   error: { code: string; retryable: boolean } | null;
+  lastPendingTurn: PendingTurn | null;
+  attachments: ClientAttachment[];
 };
 
 export type ClientAction =
@@ -26,7 +40,18 @@ export type ClientAction =
   | { type: "field_sent"; label: string }
   | { type: "consent_sent"; accepted: boolean }
   | { type: "review_sent"; accepted: boolean }
-  | { type: "confirm_sent"; accepted: boolean };
+  | { type: "confirm_sent"; accepted: boolean }
+  | { type: "pending_turn_stored"; pending: PendingTurn }
+  | { type: "pending_turn_cleared" }
+  | { type: "reloading" }
+  | { type: "reset" }
+  | { type: "attachment_added"; attachment: ClientAttachment }
+  | { type: "attachment_upload_progress"; clientId: string; progress: number }
+  | { type: "attachment_uploaded"; clientId: string; attachmentId: string; uploadUrl: string }
+  | { type: "attachment_finalized"; clientId: string }
+  | { type: "attachment_failed"; clientId: string; error: string }
+  | { type: "attachment_removed"; clientId: string }
+  | { type: "attachment_retrying"; clientId: string };
 
 export function govAgentReducer(
   state: GovAgentClientState,
@@ -164,6 +189,82 @@ export function govAgentReducer(
     case "review_sent":
     case "confirm_sent":
       return { ...state, status: "streaming" };
+
+    case "pending_turn_stored":
+      return { ...state, lastPendingTurn: action.pending };
+
+    case "pending_turn_cleared":
+      return { ...state, lastPendingTurn: null };
+
+    case "reloading":
+      return { ...state, status: "reloading", error: null };
+
+    case "reset":
+      return { ...INITIAL_STATE };
+
+    case "attachment_added":
+      return {
+        ...state,
+        attachments: [...state.attachments, action.attachment],
+      };
+
+    case "attachment_upload_progress":
+      return {
+        ...state,
+        attachments: state.attachments.map((a) =>
+          a.clientId === action.clientId
+            ? { ...a, progress: action.progress }
+            : a,
+        ),
+      };
+
+    case "attachment_uploaded":
+      return {
+        ...state,
+        attachments: state.attachments.map((a) =>
+          a.clientId === action.clientId
+            ? { ...a, attachmentId: action.attachmentId, uploadUrl: action.uploadUrl, status: "finalizing" }
+            : a,
+        ),
+      };
+
+    case "attachment_finalized":
+      return {
+        ...state,
+        attachments: state.attachments.map((a) =>
+          a.clientId === action.clientId
+            ? { ...a, status: "ready" }
+            : a,
+        ),
+      };
+
+    case "attachment_failed":
+      return {
+        ...state,
+        attachments: state.attachments.map((a) =>
+          a.clientId === action.clientId
+            ? { ...a, status: "failed", error: action.error }
+            : a,
+        ),
+      };
+
+    case "attachment_removed":
+      return {
+        ...state,
+        attachments: state.attachments.filter(
+          (a) => a.clientId !== action.clientId,
+        ),
+      };
+
+    case "attachment_retrying":
+      return {
+        ...state,
+        attachments: state.attachments.map((a) =>
+          a.clientId === action.clientId
+            ? { ...a, status: "finalizing", error: null }
+            : a,
+        ),
+      };
 
     default:
       return state;

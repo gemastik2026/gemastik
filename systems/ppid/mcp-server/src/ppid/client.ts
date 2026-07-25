@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PpidError, SAFE_ERROR_MESSAGES } from "./errors.js";
 import type { PpidContractValidators } from "./contracts.js";
 
@@ -21,6 +22,18 @@ export interface ValidateOutput {
 
 export interface CreateInput extends InformationRequestDraft {
   idempotency_key: string;
+}
+
+export interface DocumentAttachment {
+  data: string;
+  sha256: string;
+  filename: string;
+  mime_type: string;
+}
+
+export interface CreateWithDocumentsInput extends CreateInput {
+  ktp: DocumentAttachment;
+  tor?: DocumentAttachment;
 }
 
 export interface ObjectionDraft {
@@ -327,6 +340,133 @@ export class PpidClient {
   async create(input: CreateInput, signal: AbortSignal): Promise<CreateOutput> {
     const { idempotency_key, ...draft } = input;
     return this.#request("create", draft, signal, idempotency_key) as Promise<CreateOutput>;
+  }
+
+  async createWithDocuments(
+    input: CreateWithDocumentsInput,
+    signal: AbortSignal,
+  ): Promise<CreateOutput> {
+    const { idempotency_key, ktp, tor, ...draft } = input;
+    this.#contracts?.assertIntegrationRequest("createInformationRequest", draft);
+
+    const decode = (attachment: DocumentAttachment, maximum: number): Uint8Array => {
+      if (
+        !/^[A-Za-z0-9+/]*={0,2}$/.test(attachment.data)
+        || attachment.data.length % 4 !== 0
+      ) {
+        throw new PpidError("INVALID_INPUT", "Invalid base64 document", false);
+      }
+      const bytes = new Uint8Array(Buffer.from(attachment.data, "base64"));
+      if (bytes.byteLength === 0 || bytes.byteLength > maximum) {
+        throw new PpidError("INVALID_INPUT", "Document size is invalid", false);
+      }
+      const checksum = createHash("sha256").update(bytes).digest("hex");
+      if (checksum !== attachment.sha256) {
+        throw new PpidError("INVALID_INPUT", "SHA-256 mismatch", false);
+      }
+      return bytes;
+    };
+
+    const ktpBytes = decode(ktp, 5 * 1024 * 1024);
+    const torBytes = tor ? decode(tor, 10 * 1024 * 1024) : null;
+    const form = new FormData();
+    form.set("draft", JSON.stringify(draft));
+    form.set(
+      "ktp",
+      new File(
+        [Uint8Array.from(ktpBytes).buffer],
+        ktp.filename,
+        { type: ktp.mime_type },
+      ),
+    );
+    if (tor && torBytes) {
+      form.set(
+        "tor",
+        new File(
+          [Uint8Array.from(torBytes).buffer],
+          tor.filename,
+          { type: tor.mime_type },
+        ),
+      );
+    }
+
+    const timeoutSignal = AbortSignal.timeout(this.#requestTimeoutMs);
+    const combinedSignal = AbortSignal.any([signal, timeoutSignal]);
+    let response: Response;
+    try {
+      response = await fetch(
+        `${this.#baseUrl}${getOperation("create").path}`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${this.#token}`,
+            Accept: "application/json",
+            "Idempotency-Key": idempotency_key,
+          },
+          body: form,
+          signal: combinedSignal,
+        },
+      );
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new PpidError(
+          "MUTATION_RESULT_UNKNOWN",
+          SAFE_ERROR_MESSAGES.MUTATION_RESULT_UNKNOWN,
+          false,
+        );
+      }
+      throw new PpidError(
+        "TEMPORARY_FAILURE",
+        SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
+        true,
+      );
+    }
+
+    const contentLength = Number(response.headers.get("content-length") ?? "0");
+    if (contentLength > MAX_BODY_BYTES) {
+      throw new PpidError(
+        "UPSTREAM_CONTRACT_INVALID",
+        SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+        false,
+      );
+    }
+    const text = await response.text();
+    if (text.length > MAX_BODY_BYTES) {
+      throw new PpidError(
+        "UPSTREAM_CONTRACT_INVALID",
+        SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+        false,
+      );
+    }
+    let data: unknown;
+    try {
+      data = text ? JSON.parse(text) : undefined;
+    } catch {
+      throw new PpidError(
+        "UPSTREAM_CONTRACT_INVALID",
+        SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+        false,
+      );
+    }
+
+    if (response.status === 401) {
+      throw new PpidError("AUTHENTICATION_FAILED", SAFE_ERROR_MESSAGES.AUTHENTICATION_FAILED, false);
+    }
+    if (response.status === 409) {
+      throw new PpidError("IDEMPOTENCY_CONFLICT", SAFE_ERROR_MESSAGES.IDEMPOTENCY_CONFLICT, false);
+    }
+    if (response.status === 429) {
+      throw new PpidError("RATE_LIMITED", SAFE_ERROR_MESSAGES.RATE_LIMITED, true);
+    }
+    if (response.status >= 500) {
+      throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
+    }
+    if (![200, 201].includes(response.status)) {
+      throw new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false);
+    }
+
+    this.#contracts?.assertIntegrationResponse("createInformationRequest", data);
+    return data as CreateOutput;
   }
 
   async createObjection(input: CreateObjectionInput, signal: AbortSignal): Promise<CreateOutput> {

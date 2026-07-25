@@ -4,6 +4,7 @@ import { describe, expect, it } from "vitest";
 const KNOWN_GATES = new Set([
   "gov_local", "hosted", "adapter", "e2e", "worker",
   "ppid_local", "ollama", "advisors",
+  "purge",
 ]);
 
 interface AcceptanceRow {
@@ -52,12 +53,12 @@ function parseMatrix(): AcceptanceRow[] {
 describe("MVP acceptance traceability matrix", () => {
   const rows = parseMatrix();
 
-  it("contains exactly 16 acceptance criteria (AC-01 through AC-16)", () => {
-    expect(rows).toHaveLength(16);
+  it("contains exactly 26 acceptance criteria (AC-01 through AC-26)", () => {
+    expect(rows).toHaveLength(26);
   });
 
-  it("has sequential AC-01 through AC-16 IDs", () => {
-    const expected = Array.from({ length: 16 }, (_, i) =>
+  it("has sequential AC-01 through AC-26 IDs", () => {
+    const expected = Array.from({ length: 26 }, (_, i) =>
       `AC-${String(i + 1).padStart(2, "0")}`,
     );
     expect(rows.map((r) => r.id)).toEqual(expected);

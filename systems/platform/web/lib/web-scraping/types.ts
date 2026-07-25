@@ -9,26 +9,14 @@ export type CandidateState =
 export type BulkAction = "keep" | "discard" | "reprocess" | "retry";
 export type AssetType = "pdf" | "png" | "jpeg" | "webp" | "docx" | "xlsx" | "pptx";
 
-export type ScrapeConfigInput = {
-  name: string;
-  targetAgentId: string;
-  operation: ScrapeOperation;
-  seedUrls: string[];
-  allowedDomains: string[];
-  includePaths: string[];
-  excludePaths: string[];
-  maxPages: number | null;
-  maxDepth: number | null;
-  maxItems: number | null;
-  maxDocumentBytes: number;
-  oldestContentDate: string | null;
-  assetTypes: AssetType[];
-  noiseSelectors: string[];
-  candidateRetentionDays: number;
-  scheduleCron: string | null;
-  timezone: string;
-  authenticationMode: "public";
-};
+import type { z } from "zod";
+import type {
+  scrapeConfigCreateSchema,
+  scrapeConfigInputSchema,
+} from "./schema";
+
+export type ScrapeConfigInput = z.infer<typeof scrapeConfigInputSchema>;
+export type ScrapeConfigCreateInput = z.infer<typeof scrapeConfigCreateSchema>;
 
 export type CandidateArtifact = {
   originalStorageKey: string;

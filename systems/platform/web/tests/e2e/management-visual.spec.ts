@@ -6,4 +6,10 @@ test.describe("management visual regression", () => {
     await page.waitForLoadState("networkidle");
     await expect(page).toHaveScreenshot({ maxDiffPixelRatio: 0.01 });
   });
+
+  test("platform skills page", async ({ page }) => {
+    await page.goto("/platform/skills");
+    await page.waitForLoadState("networkidle");
+    await expect(page).toHaveScreenshot({ maxDiffPixelRatio: 0.01 });
+  });
 });

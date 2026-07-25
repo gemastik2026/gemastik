@@ -55,6 +55,17 @@ export function projectSkillMarkdown(markdown: string): SkillProjection {
   };
 }
 
+export function createSkillMarkdownFromProjection(projection: SkillProjection) {
+  return serializeSkillMarkdown({
+    frontmatter: {
+      name: normalizeSkillName(projection.name),
+      description: projection.description.trim()
+        || "Jelaskan kapan Skill ini harus digunakan.",
+    },
+    body: projection.instructions,
+  });
+}
+
 export function createManualSkillMarkdown(initialName: string) {
   return serializeSkillMarkdown({
     frontmatter: {

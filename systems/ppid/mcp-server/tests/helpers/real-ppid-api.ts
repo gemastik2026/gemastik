@@ -1,6 +1,7 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -55,7 +56,7 @@ async function waitForHealth(baseUrl: string, timeoutMs: number): Promise<void> 
 
 export async function startRealPpidApi(): Promise<RealPpidApi> {
   const port = await reservePort();
-  const tmpDir = fs.mkdtempSync("ppid-real-test-");
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "ppid-real-test-"));
   const dbPath = path.join(tmpDir, "test.db");
   const uploadDir = path.join(tmpDir, "uploads");
   fs.mkdirSync(uploadDir, { recursive: true });

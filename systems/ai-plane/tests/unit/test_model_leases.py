@@ -22,6 +22,7 @@ class FakeConn:
     async def execute(self, query: str, *args):
         if "insert into gemastik_model_waiters" in query.lower():
             owner_id, workload, ttl_seconds = args
+            self._pool.waiter_ttl_argument = ttl_seconds
             self._pool.waiters[owner_id] = {
                 "workload": workload,
                 "expires_at": datetime.now(timezone.utc) + timedelta(seconds=int(ttl_seconds)),
@@ -50,6 +51,7 @@ class FakePool:
         self.leases: dict[UUID, dict] = {}
         self.waiters: dict[UUID, dict] = {}
         self.released: set[UUID] = set()
+        self.waiter_ttl_argument: object | None = None
 
     def _clean_expired(self):
         now = datetime.now(timezone.utc)
@@ -110,6 +112,7 @@ async def test_waiting_query_blocks_next_evaluation_but_not_inflight_evaluation(
     first = await leases.try_claim("evaluation", UUID(int=1))
     assert first is True
     await leases.register_waiter("query", UUID(int=2))
+    assert fake_pool.waiter_ttl_argument == "5"
     assert await leases.try_claim("evaluation", UUID(int=3)) is False
     assert await leases.try_claim("query", UUID(int=2)) is False
     await leases.release(UUID(int=1))

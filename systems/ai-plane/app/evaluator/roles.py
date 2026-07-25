@@ -14,7 +14,7 @@ from app.evaluator.contracts import (
 
 
 class RoleModel:
-    def __init__(self, ollama_client, lease_coordinator, model: str = "gemma4:31b"):
+    def __init__(self, ollama_client, lease_coordinator, model: str = "qwen3:14b"):
         self._ollama = ollama_client
         self._leases = lease_coordinator
         self._model = model
