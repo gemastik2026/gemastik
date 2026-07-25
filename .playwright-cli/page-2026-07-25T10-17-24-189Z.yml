@@ -1,0 +1,182 @@
+- generic [ref=e1]:
+  - generic [ref=e30]:
+    - link "Lewati ke konten utama" [ref=e31] [cursor=pointer]:
+      - /url: "#management-content"
+    - generic [ref=e32]:
+      - generic [ref=e35]:
+        - link "Gov-Agent PPID" [ref=e37] [cursor=pointer]:
+          - /url: /workspace/ppid
+          - img [ref=e39]
+          - generic [ref=e41]:
+            - strong [ref=e42]: Gov-Agent
+            - generic [ref=e43]: PPID
+        - generic [ref=e45]:
+          - generic [ref=e46]: Manajemen
+          - navigation "Navigasi workspace" [ref=e48]:
+            - list [ref=e49]:
+              - listitem [ref=e50]:
+                - link "Ringkasan" [ref=e51] [cursor=pointer]:
+                  - /url: /workspace/ppid
+                  - img [ref=e52]
+                  - generic [ref=e55]: Ringkasan
+              - listitem [ref=e56]:
+                - link "Agent & Skill" [active] [ref=e57] [cursor=pointer]:
+                  - /url: /workspace/ppid/agent
+                  - img [ref=e58]
+                  - generic [ref=e61]: Agent & Skill
+              - listitem [ref=e62]:
+                - link "Knowledge" [ref=e63] [cursor=pointer]:
+                  - /url: /workspace/ppid/knowledge
+                  - img [ref=e64]
+                  - generic [ref=e68]: Knowledge
+              - listitem [ref=e69]:
+                - link "Integrasi MCP" [ref=e70] [cursor=pointer]:
+                  - /url: /workspace/ppid/mcp
+                  - img [ref=e71]
+                  - generic [ref=e77]: Integrasi MCP
+              - listitem [ref=e78]:
+                - link "Sandbox" [ref=e79] [cursor=pointer]:
+                  - /url: /workspace/ppid/sandbox
+                  - img [ref=e80]
+                  - generic [ref=e82]: Sandbox
+              - listitem [ref=e83]:
+                - link "Versi" [ref=e84] [cursor=pointer]:
+                  - /url: /workspace/ppid/versions
+                  - img [ref=e85]
+                  - generic [ref=e95]: Versi
+              - listitem [ref=e96]:
+                - link "Audit" [ref=e97] [cursor=pointer]:
+                  - /url: /workspace/ppid/audit
+                  - img [ref=e98]
+                  - generic [ref=e101]: Audit
+        - generic [ref=e103]: chadlebased@gmail.com
+      - main [ref=e104]:
+        - generic [ref=e105]:
+          - button "Buka navigasi" [ref=e106]:
+            - img
+            - generic [ref=e107]: Toggle Sidebar
+          - navigation "Breadcrumb" [ref=e109]:
+            - list [ref=e110]:
+              - generic [ref=e111]:
+                - listitem [ref=e112]:
+                  - link "PPID" [ref=e226] [cursor=pointer]:
+                    - /url: /workspace/ppid
+                - listitem [ref=e227]:
+                  - img [ref=e228]
+              - listitem [ref=e231]:
+                - link "Agent & Skill" [disabled] [ref=e232]
+          - button "Bantuan" [ref=e114]:
+            - img
+            - generic [ref=e115]: Bantuan
+          - button "Menu akun chadlebased@gmail.com" [ref=e116]:
+            - generic [ref=e117]:
+              - img
+            - generic [ref=e118]: chadlebased@gmail.com
+        - generic [ref=e233]:
+          - generic [ref=e234]:
+            - generic [ref=e235]:
+              - heading "Agent & Skill" [level=1] [ref=e237]
+              - paragraph [ref=e238]: Kelola setiap agent, versi aktif, keahlian, sumber, dan skenario uji.
+            - button "Buat agent" [ref=e241]
+          - search [ref=e242]:
+            - generic [ref=e243]:
+              - text: Cari nama atau deskripsi agent
+              - generic [ref=e244]:
+                - img [ref=e245]
+                - textbox "Cari nama atau deskripsi agent" [ref=e248]
+            - generic [ref=e249]:
+              - generic [ref=e250]: Status
+              - combobox "Status" [ref=e251]:
+                - generic [ref=e252]: all
+                - img: ▼
+              - textbox [ref=e253]: all
+            - button "Terapkan" [ref=e254]
+          - region "Daftar agent" [ref=e255]:
+            - table [ref=e258]:
+              - rowgroup [ref=e259]:
+                - row "Agent Status Versi Diperbarui Tindakan" [ref=e260]:
+                  - columnheader "Agent" [ref=e261]
+                  - columnheader "Status" [ref=e262]
+                  - columnheader "Versi" [ref=e263]
+                  - columnheader "Diperbarui" [ref=e264]
+                  - columnheader "Tindakan" [ref=e265]
+              - rowgroup [ref=e266]:
+                - row "Agent baru Belum ada deskripsi. Draft Belum ada versi aktif 25/7/2026, 10.04.34 Buka Agent baru" [ref=e267]:
+                  - cell "Agent baru Belum ada deskripsi." [ref=e268]:
+                    - strong [ref=e269]: Agent baru
+                    - generic [ref=e270]: Belum ada deskripsi.
+                  - cell "Draft" [ref=e271]:
+                    - generic [ref=e272]:
+                      - img
+                      - text: Draft
+                  - cell "Belum ada versi aktif" [ref=e273]
+                  - cell "25/7/2026, 10.04.34" [ref=e274]:
+                    - time [ref=e275]: 25/7/2026, 10.04.34
+                  - cell "Buka Agent baru" [ref=e276]:
+                    - button "Buka Agent baru" [ref=e277] [cursor=pointer]:
+                      - text: Buka editor
+                      - img
+                - row "Agent baru Belum ada deskripsi. Draft Belum ada versi aktif 25/7/2026, 10.01.07 Buka Agent baru" [ref=e278]:
+                  - cell "Agent baru Belum ada deskripsi." [ref=e279]:
+                    - strong [ref=e280]: Agent baru
+                    - generic [ref=e281]: Belum ada deskripsi.
+                  - cell "Draft" [ref=e282]:
+                    - generic [ref=e283]:
+                      - img
+                      - text: Draft
+                  - cell "Belum ada versi aktif" [ref=e284]
+                  - cell "25/7/2026, 10.01.07" [ref=e285]:
+                    - time [ref=e286]: 25/7/2026, 10.01.07
+                  - cell "Buka Agent baru" [ref=e287]:
+                    - button "Buka Agent baru" [ref=e288] [cursor=pointer]:
+                      - text: Buka editor
+                      - img
+                - row "Agent baru Belum ada deskripsi. Draft Belum ada versi aktif 23/7/2026, 14.44.06 Buka Agent baru" [ref=e289]:
+                  - cell "Agent baru Belum ada deskripsi." [ref=e290]:
+                    - strong [ref=e291]: Agent baru
+                    - generic [ref=e292]: Belum ada deskripsi.
+                  - cell "Draft" [ref=e293]:
+                    - generic [ref=e294]:
+                      - img
+                      - text: Draft
+                  - cell "Belum ada versi aktif" [ref=e295]
+                  - cell "23/7/2026, 14.44.06" [ref=e296]:
+                    - time [ref=e297]: 23/7/2026, 14.44.06
+                  - cell "Buka Agent baru" [ref=e298]:
+                    - button "Buka Agent baru" [ref=e299] [cursor=pointer]:
+                      - text: Buka editor
+                      - img
+                - row "Agent baru Belum ada deskripsi. Draft Belum ada versi aktif 23/7/2026, 14.43.05 Buka Agent baru" [ref=e300]:
+                  - cell "Agent baru Belum ada deskripsi." [ref=e301]:
+                    - strong [ref=e302]: Agent baru
+                    - generic [ref=e303]: Belum ada deskripsi.
+                  - cell "Draft" [ref=e304]:
+                    - generic [ref=e305]:
+                      - img
+                      - text: Draft
+                  - cell "Belum ada versi aktif" [ref=e306]
+                  - cell "23/7/2026, 14.43.05" [ref=e307]:
+                    - time [ref=e308]: 23/7/2026, 14.43.05
+                  - cell "Buka Agent baru" [ref=e309]:
+                    - button "Buka Agent baru" [ref=e310] [cursor=pointer]:
+                      - text: Buka editor
+                      - img
+                - row "Agent baru Belum ada deskripsi. Draft Belum ada versi aktif 22/7/2026, 18.14.35 Buka Agent baru" [ref=e311]:
+                  - cell "Agent baru Belum ada deskripsi." [ref=e312]:
+                    - strong [ref=e313]: Agent baru
+                    - generic [ref=e314]: Belum ada deskripsi.
+                  - cell "Draft" [ref=e315]:
+                    - generic [ref=e316]:
+                      - img
+                      - text: Draft
+                  - cell "Belum ada versi aktif" [ref=e317]
+                  - cell "22/7/2026, 18.14.35" [ref=e318]:
+                    - time [ref=e319]: 22/7/2026, 18.14.35
+                  - cell "Buka Agent baru" [ref=e320]:
+                    - button "Buka Agent baru" [ref=e321] [cursor=pointer]:
+                      - text: Buka editor
+                      - img
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=e25] [cursor=pointer]:
+    - img [ref=e26]
+  - alert [ref=e29]

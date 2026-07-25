@@ -29,7 +29,7 @@ export function createInitialAgentDraft(identity: AgentIdentity): AgentDraft {
     skills: [{
       id: randomUUID(),
       name: "Skill utama",
-      packageRevisionId: null,
+      packageRevisionId: randomUUID(),
       description: "",
       instructions: "",
       active: true,

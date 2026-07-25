@@ -242,7 +242,7 @@ const agentVersionSnapshotV3Schema = z.object({
 });
 
 const snapshotSkillV4Schema = snapshotSkillSchemaV2.extend({
-  packageRevisionId: z.string().uuid().nullable().default(null),
+  packageRevisionId: z.string().uuid(),
 });
 
 const snapshotRuntimeV5Schema = snapshotRuntimeSchema.extend({
@@ -323,7 +323,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
       schemaVersion: 4,
       skills: snapshot.skills.map((skill) => ({
         ...skill,
-        packageRevisionId: null,
+        packageRevisionId: crypto.randomUUID(),
       })),
     });
   }
@@ -339,7 +339,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
       lockVersion: 0,
       skills: snapshot.skills.map((s) => ({
         ...s,
-        packageRevisionId: null,
+        packageRevisionId: crypto.randomUUID(),
       })),
       agentKnowledge: snapshot.agentKnowledge,
       scenarios: snapshot.scenarios.map((scenario) => ({ ...scenario, sortOrder: 1 })),
@@ -360,7 +360,7 @@ export function normalizeAgentVersionSnapshot(value: unknown): AgentVersionSnaps
     lockVersion: 0,
     skills: v1.skills.map((s) => ({
       ...s,
-      packageRevisionId: null,
+      packageRevisionId: crypto.randomUUID(),
       intentExamples: [],
       outputSchema: {},
       humanHandoff: { enabled: true, reason: "" },

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { buildAgentSnapshot } from "@/lib/agents/snapshot";
 import type { AgentDraft, SkillFieldDraft, TestScenarioDraft } from "@/lib/agents/types";
@@ -132,8 +133,13 @@ function productionPort(): PublicationPort {
             validation: field.validation as SkillFieldDraft["validation"],
           })),
           knowledge: (scopesBySkill.get(skill.id) ?? []).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),
-          tools: [],
-          packageRevisionId: packageBySkill.get(skill.id) ?? null,
+          tools: (mappingsBySkill.get(skill.id) ?? []).map((mapping) => ({
+            toolId: mapping.tool_id,
+            required: mapping.is_required,
+            mutation: mapping.is_mutation,
+            requiresConfirmation: mapping.requires_confirmation,
+          })),
+          packageRevisionId: packageBySkill.get(skill.id) ?? randomUUID(),
         })),
         agentKnowledge: scopes.filter((scope) => scope.skill_id === null).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),
         scenarios: (scenariosResult.data ?? []).map((scenario) => ({

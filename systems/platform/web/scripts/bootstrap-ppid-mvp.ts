@@ -81,7 +81,7 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         ],
         outputSchema: {},
         humanHandoff: { enabled: true, reason: "Laporan tidak ditemukan" },
-        packageRevisionId: null,
+        packageRevisionId: randomUUID(),
       },
       {
         id: skillPermohonanId,
@@ -194,7 +194,7 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
         ],
         outputSchema: {},
         humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
-        packageRevisionId: null,
+        packageRevisionId: randomUUID(),
       },
     ],
     agentKnowledge: [],

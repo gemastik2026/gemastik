@@ -1,0 +1,139 @@
+- generic [ref=e1]:
+  - generic [ref=e2]:
+    - link [ref=e145] [cursor=pointer]:
+      - /url: "#management-content"
+      - text: Lewati ke konten utama
+    - generic [ref=e4]:
+      - generic [ref=e7]:
+        - link [ref=e146] [cursor=pointer]:
+          - /url: /workspace/ppid
+          - img [ref=e11]
+          - generic [ref=e13]:
+            - strong [ref=e14]: Gov-Agent
+            - generic [ref=e15]: PPID
+        - generic [ref=e17]:
+          - generic [ref=e18]: Manajemen
+          - navigation [ref=e147]:
+            - list [ref=e21]:
+              - listitem [ref=e22]:
+                - link [ref=e148] [cursor=pointer]:
+                  - /url: /workspace/ppid
+                  - img [ref=e24]
+                  - generic [ref=e27]: Ringkasan
+              - listitem [ref=e28]:
+                - link [ref=e149] [cursor=pointer]:
+                  - /url: /workspace/ppid/agent
+                  - img [ref=e30]
+                  - generic [ref=e33]: Agent & Skill
+              - listitem [ref=e34]:
+                - link [ref=e150] [cursor=pointer]:
+                  - /url: /workspace/ppid/knowledge
+                  - img [ref=e36]
+                  - generic [ref=e40]: Knowledge
+              - listitem [ref=e41]:
+                - link [ref=e151] [cursor=pointer]:
+                  - /url: /workspace/ppid/mcp
+                  - img [ref=e43]
+                  - generic [ref=e49]: Integrasi MCP
+              - listitem [ref=e50]:
+                - link [ref=e152] [cursor=pointer]:
+                  - /url: /workspace/ppid/sandbox
+                  - img [ref=e52]
+                  - generic [ref=e54]: Sandbox
+              - listitem [ref=e55]:
+                - link [ref=e153] [cursor=pointer]:
+                  - /url: /workspace/ppid/versions
+                  - img [ref=e57]
+                  - generic [ref=e67]: Versi
+              - listitem [ref=e68]:
+                - link [ref=e154] [cursor=pointer]:
+                  - /url: /workspace/ppid/audit
+                  - img [ref=e70]
+                  - generic [ref=e73]: Audit
+        - generic [ref=e75]: chadlebased@gmail.com
+      - main [ref=e76]:
+        - generic [ref=e77]:
+          - button [ref=e155]:
+            - img
+            - generic [ref=e79]: Toggle Sidebar
+          - navigation [ref=e156]:
+            - list [ref=e82]:
+              - generic [ref=e83]:
+                - listitem [ref=e84]:
+                  - link [ref=e157] [cursor=pointer]:
+                    - /url: /workspace/ppid
+                    - text: PPID
+                - listitem [ref=e86]:
+                  - img [ref=e87]
+              - listitem [ref=e90]:
+                - link [disabled] [ref=e158]: Knowledge
+          - button [ref=e159]:
+            - img
+            - generic [ref=e93]: Bantuan
+          - button [ref=e160]:
+            - generic [ref=e95]:
+              - img
+            - generic [ref=e96]: chadlebased@gmail.com
+        - navigation [ref=e161]:
+          - link [ref=e162] [cursor=pointer]:
+            - /url: /workspace/ppid/knowledge
+            - text: Sumber
+          - link [ref=e163] [cursor=pointer]:
+            - /url: /workspace/ppid/knowledge/web-scraping
+            - text: Web Scraping
+        - generic [ref=e101]:
+          - generic [ref=e102]:
+            - generic [ref=e103]:
+              - heading [level=1] [ref=e164]: Sumber pengetahuan
+              - paragraph [ref=e106]: Tambahkan dokumen privat, teks, atau URL resmi untuk pencarian agent.
+            - button [expanded] [ref=e165]:
+              - img
+              - text: Tambah sumber
+          - search [ref=e109]:
+            - generic [ref=e110]:
+              - text: Cari judul sumber
+              - generic [ref=e111]:
+                - img [ref=e112]
+                - textbox [ref=e166]
+            - generic [ref=e116]:
+              - generic [ref=e117]: Tipe
+              - combobox [ref=e167]:
+                - generic [ref=e119]: all
+                - img: ▼
+              - textbox [ref=e120]: all
+            - generic [ref=e121]:
+              - generic [ref=e122]: Status
+              - combobox [ref=e168]:
+                - generic [ref=e124]: all
+                - img: ▼
+              - textbox [ref=e125]: all
+            - button [ref=e169]: Terapkan
+          - status [ref=e127]:
+            - img [ref=e128]
+            - generic [ref=e131]:
+              - paragraph [ref=e132]: Belum ada sumber
+              - paragraph [ref=e133]: Tambahkan sumber untuk mulai menyiapkan pengetahuan agent.
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=e139] [cursor=pointer]:
+    - img [ref=e140]
+  - alert [ref=e143]
+  - dialog "Tambahkan sumber" [ref=e173]:
+    - heading "Tambahkan sumber" [level=2] [ref=e175]
+    - generic [ref=e176]:
+      - generic [ref=e177]:
+        - tablist [ref=e178]:
+          - tab "File" [active] [selected] [ref=e179]
+          - tab "Teks" [ref=e180]
+          - tab "URL" [ref=e181]
+        - generic [ref=e182]:
+          - generic [ref=e183]:
+            - generic [ref=e184]: Judul sumber
+            - textbox "Judul sumber" [ref=e185]
+          - tabpanel "File" [ref=e186]:
+            - generic [ref=e187]: File sumber
+            - button "File sumber" [ref=e188]
+            - paragraph [ref=e189]: "Maksimal 20 MB. Format: PDF, Markdown, atau TXT."
+      - button "Tambahkan sumber" [ref=e191]
+    - button "Close" [ref=e192]:
+      - img
+      - generic [ref=e193]: Close

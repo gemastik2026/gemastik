@@ -24,7 +24,7 @@ export type SkillDraft = {
   intentExamples?: string[];
   outputSchema?: Record<string, unknown>;
   humanHandoff?: { enabled: boolean; reason: string };
-  packageRevisionId?: string | null;
+  packageRevisionId: string;
 };
 
 export type TestScenarioDraft = {

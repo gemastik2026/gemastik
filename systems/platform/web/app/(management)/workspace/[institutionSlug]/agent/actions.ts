@@ -5,6 +5,7 @@ import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { agentDraftSchema } from "@/lib/agents/schema";
 import { saveAgentDraft, getAgentEditorData } from "@/lib/agents/service";
+import { getWorkspaceAgent } from "@/lib/agents/workspace-agent";
 import type { AgentDraft } from "@/lib/agents/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
@@ -79,6 +80,14 @@ export async function duplicateSkillWithPackageAction(
     }
     return managementFailure("unavailable", "Skill tidak dapat diduplikasi.");
   }
+}
+
+export async function resolveAgentRedirectAction(
+  institutionSlug: string,
+): Promise<string> {
+  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const agent = await getWorkspaceAgent(membership.institutionId);
+  return agent.id;
 }
 
 

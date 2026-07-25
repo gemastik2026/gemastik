@@ -111,11 +111,19 @@ describe("AgentEditor staged builder", () => {
     expect(screen.getByText("Paket tersimpan")).toBeInTheDocument();
   });
 
-  it("shows skill legacy badge when no package revision", async () => {
+  it("navigates to Skill Studio when Tambah Skill is clicked", async () => {
     const user = userEvent.setup();
+    const originalLocation = window.location;
+    // @ts-expect-error - reassignable in test
+    delete window.location;
+    // @ts-expect-error - mock location for test
+    window.location = { ...originalLocation, href: "" };
     render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Skill dan fields" }));
-    expect(screen.getByText("Skill legacy")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Tambah Skill" }));
+    expect(window.location.href).toContain("/skills/new?mode=manual");
+    // @ts-expect-error - restore
+    window.location = originalLocation;
   });
 
   it("persists a clean legacy skill before opening its editor", async () => {

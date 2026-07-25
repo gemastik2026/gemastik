@@ -39,7 +39,7 @@ export const validDraft: AgentDraft = {
     }],
     knowledge: [{ sourceId: ids.source, required: true }],
     tools: [{ toolId: ids.tool, required: false, mutation: false, requiresConfirmation: false }],
-    packageRevisionId: null,
+    packageRevisionId: "00000000-0000-4000-8000-000000000101",
   }],
   agentKnowledge: [],
   scenarios: [{

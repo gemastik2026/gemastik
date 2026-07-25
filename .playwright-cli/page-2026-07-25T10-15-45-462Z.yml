@@ -1,0 +1,107 @@
+- generic [active] [ref=e1]:
+  - generic [ref=e30]:
+    - link "Lewati ke konten utama" [ref=e31] [cursor=pointer]:
+      - /url: "#management-content"
+    - generic [ref=e32]:
+      - generic [ref=e35]:
+        - link "Gov-Agent Platform" [ref=e37] [cursor=pointer]:
+          - /url: /platform
+          - img [ref=e39]
+          - generic [ref=e41]:
+            - strong [ref=e42]: Gov-Agent
+            - generic [ref=e43]: Platform
+        - generic [ref=e45]:
+          - generic [ref=e46]: Manajemen
+          - navigation "Navigasi platform" [ref=e48]:
+            - list [ref=e49]:
+              - listitem [ref=e50]:
+                - link "Instansi" [ref=e51] [cursor=pointer]:
+                  - /url: /platform
+                  - img [ref=e52]
+                  - generic [ref=e54]: Instansi
+              - listitem [ref=e55]:
+                - link "Kesehatan" [ref=e56] [cursor=pointer]:
+                  - /url: /platform/health
+                  - img [ref=e57]
+                  - generic [ref=e60]: Kesehatan
+        - generic [ref=e62]: i9f18@slmail.me
+      - main [ref=e63]:
+        - generic [ref=e64]:
+          - button "Buka navigasi" [ref=e65]:
+            - img
+            - generic [ref=e66]: Toggle Sidebar
+          - navigation "Breadcrumb" [ref=e68]:
+            - list [ref=e69]:
+              - listitem [ref=e71]:
+                - link "Instansi" [disabled] [ref=e72]
+          - button "Bantuan" [ref=e73]:
+            - img
+            - generic [ref=e74]: Bantuan
+          - button "Menu akun i9f18@slmail.me" [ref=e75]:
+            - generic [ref=e76]:
+              - img
+            - generic [ref=e77]: i9f18@slmail.me
+        - generic [ref=e79]:
+          - generic [ref=e80]:
+            - generic [ref=e81]:
+              - heading "Instansi" [level=1] [ref=e83]
+              - paragraph [ref=e84]: Kelola instansi pemerintah dan akses adminnya.
+            - button "Buat instansi" [ref=e86]
+          - generic [ref=e87]:
+            - search [ref=e88]:
+              - generic [ref=e89]:
+                - text: Cari instansi
+                - generic [ref=e90]:
+                  - img [ref=e91]
+                  - textbox "Cari instansi" [ref=e94]
+              - generic [ref=e95]:
+                - text: Status
+                - combobox "Status" [ref=e96]:
+                  - option "Semua" [selected]
+                  - option "Aktif"
+                  - option "Nonaktif"
+              - button "Terapkan" [ref=e97]
+            - region "Daftar instansi" [ref=e98]:
+              - table [ref=e101]:
+                - rowgroup [ref=e102]:
+                  - row "Instansi Slug Status Aksi" [ref=e103]:
+                    - columnheader "Instansi" [ref=e104]
+                    - columnheader "Slug" [ref=e105]
+                    - columnheader "Status" [ref=e106]
+                    - columnheader "Aksi" [ref=e107]
+                - rowgroup [ref=e108]:
+                  - row "PPID ppid Aktif Nonaktifkan PPID" [ref=e109]:
+                    - cell "PPID" [ref=e110]:
+                      - link "PPID" [ref=e111] [cursor=pointer]:
+                        - /url: /platform/institutions/8daa0c01-21bd-453f-bb06-431fd92021b7
+                    - cell "ppid" [ref=e112]
+                    - cell "Aktif" [ref=e113]:
+                      - generic [ref=e114]:
+                        - img
+                        - text: Aktif
+                    - cell "Nonaktifkan PPID" [ref=e115]:
+                      - button "Nonaktifkan PPID" [ref=e116]
+                  - row "test nnn Nonaktif Aktifkan test" [ref=e117]:
+                    - cell "test" [ref=e118]:
+                      - link "test" [ref=e119] [cursor=pointer]:
+                        - /url: /platform/institutions/228490ec-3b62-4163-8b8c-20ad747a1ce1
+                    - cell "nnn" [ref=e120]
+                    - cell "Nonaktif" [ref=e121]:
+                      - generic [ref=e122]:
+                        - img
+                        - text: Nonaktif
+                    - cell "Aktifkan test" [ref=e123]:
+                      - button "Aktifkan test" [ref=e124]
+  - region "Notifications alt+T"
+  - generic [ref=e24] [cursor=pointer]:
+    - button "Open Next.js Dev Tools" [ref=e25]:
+      - img [ref=e26]
+    - generic [ref=e125]:
+      - button "Open issues overlay" [ref=e126]:
+        - generic [ref=e127]:
+          - generic [ref=e128]: "0"
+          - generic [ref=e129]: "1"
+        - generic [ref=e130]: Issue
+      - button "Collapse issues badge" [ref=e131]:
+        - img [ref=e132]
+  - alert [ref=e29]

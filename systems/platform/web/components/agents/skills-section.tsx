@@ -1,17 +1,10 @@
 "use client";
 
-import { useState } from "react";
 import { useFormContext, useWatch } from "react-hook-form";
-import { FileUpIcon, PlusIcon, SparklesIcon, WrenchIcon } from "lucide-react";
+import { PlusIcon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import type { AgentDraft } from "@/lib/agents/types";
 import { duplicateField, moveSkills } from "@/lib/agents/draft-operations";
 import { DraftItemActions } from "./draft-item-actions";
@@ -35,12 +28,6 @@ export function SkillsSection({ sources, tools, agentBase, onNavigateToStudio }:
 }) {
   const { control, formState: { errors }, getValues, register, setValue } = useFormContext<AgentDraft>();
   const skills = useWatch({ control, name: "skills" }) ?? [];
-
-  const addSkill = () => {
-    const current = getValues("skills");
-    const next = [...current, { id: draftId(), name: "Skill baru", description: "", instructions: "", active: true, sortOrder: current.length + 1, fields: [], knowledge: [], tools: [], packageRevisionId: null }];
-    setValue("skills", next, { shouldDirty: true, shouldValidate: true });
-  };
 
   const removeSkill = (index: number) => {
     const current = getValues("skills");
@@ -70,20 +57,9 @@ export function SkillsSection({ sources, tools, agentBase, onNavigateToStudio }:
       onDuplicate={() => doDuplicateSkill(index)}
       onDelete={() => removeSkill(index)}
     />)}
-    <DropdownMenu>
-      <DropdownMenuTrigger render={<Button type="button" variant="outline"><PlusIcon data-icon="inline-start" />Tambah Skill</Button>} />
-      <DropdownMenuContent align="start">
-        <DropdownMenuItem onSelect={() => onNavigateToStudio(`${agentBase}/skills/new?mode=manual`)}>
-          <WrenchIcon data-icon="inline-start" />Buat manual
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onNavigateToStudio(`${agentBase}/skills/new?mode=ai`)}>
-          <SparklesIcon data-icon="inline-start" />Buat dengan AI
-        </DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onNavigateToStudio(`${agentBase}/skills/new?mode=upload`)}>
-          <FileUpIcon data-icon="inline-start" />Unggah Skill
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <Button type="button" variant="outline" onClick={() => onNavigateToStudio(`${agentBase}/skills/new?mode=manual`)}>
+      <PlusIcon data-icon="inline-start" />Tambah Skill
+    </Button>
   </div>;
 }
 
@@ -114,13 +90,8 @@ function SkillCard({ index, sources, tools, agentBase, onNavigateToStudio, first
       <DraftItemActions kind="keahlian" label={skill.name} first={first} last={last} configured={false} onUp={onUp} onDown={onDown} onDuplicate={onDuplicate} onDelete={onDelete} />
     </CardHeader>
     <CardContent className="flex flex-wrap items-center gap-3">
-      <Badge variant={skill.packageRevisionId ? "secondary" : "outline"}>
-        {skill.packageRevisionId ? "Paket tersimpan" : "Skill legacy"}
-      </Badge>
-      <Button type="button" variant="outline" onClick={() => onNavigateToStudio(
-        `${agentBase}/skills/${skill.id}`,
-        { ensurePersisted: !skill.packageRevisionId },
-      )}>
+      <Badge variant="secondary">Paket tersimpan</Badge>
+      <Button type="button" variant="outline" onClick={() => onNavigateToStudio(`${agentBase}/skills/${skill.id}`)}>
         Buka Skill editor
       </Button>
     </CardContent>

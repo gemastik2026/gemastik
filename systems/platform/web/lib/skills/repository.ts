@@ -146,56 +146,55 @@ export function createSupabaseSkillRepository(): SkillRepository {
       let validation: SkillValidationResult = { status: "valid", errors: [], warnings: [] };
       let source: SkillPackageSource = "manual";
 
-      if (skill.package_revision_id) {
-        const { data: revision, error: revError } = await supabase
-          .from("skill_package_revisions")
-          .select("source, spec_flavor, validation_status, warnings, model_name, root_checksum")
-          .eq("id", skill.package_revision_id)
-          .eq("institution_id", input.institutionId)
-          .maybeSingle();
-        if (!revError && revision) {
-          source = revision.source as SkillPackageSource;
-          specFlavor = (revision.spec_flavor as "openai" | "anthropic" | "generic") ?? "generic";
-          validation = {
-            status: revision.validation_status === "valid" ? "valid" : revision.validation_status === "invalid" ? "invalid" : "warning",
-            errors: [],
-            warnings: (revision.warnings ?? []) as SkillValidationResult["warnings"],
-          };
-        }
+      // package_revision_id is guaranteed NOT NULL after migration
+      const { data: revision, error: revError } = await supabase
+        .from("skill_package_revisions")
+        .select("source, spec_flavor, validation_status, warnings, model_name, root_checksum")
+        .eq("id", skill.package_revision_id!)
+        .eq("institution_id", input.institutionId)
+        .maybeSingle();
+      if (!revError && revision) {
+        source = revision.source as SkillPackageSource;
+        specFlavor = (revision.spec_flavor as "openai" | "anthropic" | "generic") ?? "generic";
+        validation = {
+          status: revision.validation_status === "valid" ? "valid" : revision.validation_status === "invalid" ? "invalid" : "warning",
+          errors: [],
+          warnings: (revision.warnings ?? []) as SkillValidationResult["warnings"],
+        };
+      }
 
-        const { data: fileRows, error: fileError } = await supabase
-          .from("skill_package_files")
-          .select("id, path, storage_key, mime_type, byte_size, checksum, is_text")
-          .eq("revision_id", skill.package_revision_id)
-          .eq("institution_id", input.institutionId)
-          .order("path");
-        if (!fileError && fileRows) {
-          files = await Promise.all(fileRows.map(async (row) => {
-            let text: string | null = null;
-            if (row.is_text) {
-              const { data, error } = await supabase.storage
-                .from(BUCKET)
-                .download(row.storage_key);
-              if (error) throw error;
-              const bytes = new Uint8Array(await data.arrayBuffer());
-              if (sha256(bytes) !== row.checksum) {
-                throw new Error("Checksum file tersimpan tidak cocok.");
-              }
-              text = new TextDecoder().decode(bytes);
+      const { data: fileRows, error: fileError } = await supabase
+        .from("skill_package_files")
+        .select("id, path, storage_key, mime_type, byte_size, checksum, is_text")
+        .eq("revision_id", skill.package_revision_id!)
+        .eq("institution_id", input.institutionId)
+        .order("path");
+      if (!fileError && fileRows) {
+        files = await Promise.all(fileRows.map(async (row) => {
+          let text: string | null = null;
+          if (row.is_text) {
+            const { data, error } = await supabase.storage
+              .from(BUCKET)
+              .download(row.storage_key);
+            if (error) throw error;
+            const bytes = new Uint8Array(await data.arrayBuffer());
+            if (sha256(bytes) !== row.checksum) {
+              throw new Error("Checksum file tersimpan tidak cocok.");
             }
-            return {
-              id: row.id,
-              path: row.path,
-              mimeType: row.mime_type,
-              byteSize: row.byte_size,
-              checksum: row.checksum,
-              isText: row.is_text,
-              text,
-              stagedFileToken: null,
-              storageKey: row.storage_key,
-            };
-          }));
-        }
+            text = new TextDecoder().decode(bytes);
+          }
+          return {
+            id: row.id,
+            path: row.path,
+            mimeType: row.mime_type,
+            byteSize: row.byte_size,
+            checksum: row.checksum,
+            isText: row.is_text,
+            text,
+            stagedFileToken: null,
+            storageKey: row.storage_key,
+          };
+        }));
       }
 
       return {

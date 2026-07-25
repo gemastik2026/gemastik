@@ -34,7 +34,7 @@ function validContext(): PublishCheckContext {
         instructions: "Minta data yang diperlukan.",
         active: true,
         sortOrder: 1,
-        packageRevisionId: null,
+        packageRevisionId: "00000000-0000-4000-8000-000000000101",
         fields: [{
           id: ids.field,
           fieldKey: "email",
