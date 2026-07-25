@@ -52,7 +52,7 @@ describe("platform schema", () => {
     const sql = foundationSql();
     const tenantTables = [
       "institution_members", "invitations", "agents", "skills", "skill_fields",
-      "agent_knowledge_scopes", "skill_mcp_tools", "agent_test_scenarios",
+      "agent_knowledge_scopes", "agent_test_scenarios",
       "agent_versions", "knowledge_sources", "knowledge_source_revisions",
       "knowledge_chunks", "knowledge_jobs", "mcp_connections", "mcp_tools",
       "sandbox_runs", "audit_events",
@@ -105,8 +105,6 @@ describe("platform schema", () => {
       "sandbox_runs_scenario_institution_idx",
       "sandbox_runs_version_institution_idx",
       "skill_fields_skill_institution_idx",
-      "skill_mcp_tools_skill_institution_idx",
-      "skill_mcp_tools_tool_institution_idx",
       "skills_agent_institution_idx",
     ]) {
       expect(sql).toContain(`create index ${index}`);

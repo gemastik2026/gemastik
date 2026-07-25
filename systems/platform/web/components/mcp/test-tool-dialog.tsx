@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
@@ -11,10 +10,8 @@ import { Textarea } from "@/components/ui/textarea";
 import type { McpCallResult } from "@/lib/mcp/types";
 
 export type TestToolInput = {
-  skillId: string;
   toolId: string;
   input: unknown;
-  confirmed: boolean;
 };
 
 const sensitiveKey = /authorization|cookie|password|token|secret|credential|file|document|raw|binary/i;
@@ -27,15 +24,11 @@ function safeDisplay(value: unknown): unknown {
   ]));
 }
 
-export function TestToolDialog({ authorization, mutation, skillId, tool, onTest }: {
-  authorization: "allowed" | "denied";
-  mutation: boolean;
-  skillId: string;
+export function TestToolDialog({ tool, onTest }: {
   tool: { id: string; name: string; inputSchema?: unknown };
   onTest: (input: TestToolInput) => Promise<McpCallResult>;
 }) {
   const [json, setJson] = useState("{}");
-  const [confirmed, setConfirmed] = useState(false);
   const [error, setError] = useState("");
   const [dispatched, setDispatched] = useState(false);
   const [result, setResult] = useState<{ call: McpCallResult; input: unknown; latencyMs: number }>();
@@ -53,12 +46,10 @@ export function TestToolDialog({ authorization, mutation, skillId, tool, onTest 
       setError("Input JSON harus berupa objek.");
       return;
     }
-    if (authorization === "denied" || (mutation && !confirmed) || dispatched) return;
+    if (dispatched) return;
     const payload: TestToolInput = {
-      skillId,
       toolId: tool.id,
       input,
-      confirmed,
     };
     const startedAt = performance.now();
     setError("");
@@ -82,16 +73,12 @@ export function TestToolDialog({ authorization, mutation, skillId, tool, onTest 
         <DialogTitle>Uji tool {tool.name}</DialogTitle>
         <DialogDescription>Jalankan tool dengan JSON yang akan divalidasi sebelum dikirim.</DialogDescription>
       </DialogHeader>
-      <Badge variant={authorization === "denied" ? "destructive" : "secondary"}>{authorization === "allowed" ? "Diizinkan" : "Ditolak"}</Badge>
+      <Badge variant="secondary">Diizinkan</Badge>
       <Field data-invalid={Boolean(error) || undefined}>
-        <FieldLabel htmlFor={`tool-input-${tool.id}-${skillId}`}>Input JSON</FieldLabel>
-        <Textarea id={`tool-input-${tool.id}-${skillId}`} rows={8} value={json} onChange={(event) => setJson(event.target.value)} aria-invalid={Boolean(error) || undefined} />
+        <FieldLabel htmlFor={`tool-input-${tool.id}`}>Input JSON</FieldLabel>
+        <Textarea id={`tool-input-${tool.id}`} rows={8} value={json} onChange={(event) => setJson(event.target.value)} aria-invalid={Boolean(error) || undefined} />
         {error ? <FieldError>{error}</FieldError> : null}
       </Field>
-      {mutation ? <Field orientation="horizontal">
-        <Checkbox id={`confirm-${tool.id}-${skillId}`} checked={confirmed} onCheckedChange={(checked) => setConfirmed(Boolean(checked))} />
-        <FieldLabel htmlFor={`confirm-${tool.id}-${skillId}`}>Saya mengonfirmasi pemanggilan tool mutasi</FieldLabel>
-      </Field> : null}
       {result ? <div className="flex flex-col gap-3" aria-live="polite">
         <strong>Status: {visibleStatus}</strong>
         <span>Latensi: {Number(result.latencyMs.toFixed(2))} ms</span>
@@ -101,7 +88,7 @@ export function TestToolDialog({ authorization, mutation, skillId, tool, onTest 
         {result.call.verificationHint ? <p>{result.call.verificationHint}</p> : null}
       </div> : null}
       <DialogFooter>
-        <Button type="button" onClick={run} disabled={authorization === "denied" || pending || dispatched || (mutation && !confirmed)}>
+        <Button type="button" onClick={run} disabled={pending || dispatched}>
           {pending ? <Spinner data-icon="inline-start" /> : null}
           {pending ? "Menjalankan…" : "Jalankan pengujian"}
         </Button>

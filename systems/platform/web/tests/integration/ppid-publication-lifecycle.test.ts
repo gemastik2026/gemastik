@@ -130,23 +130,6 @@ suite("PPID publication lifecycle", () => {
         if (fieldError) throw fieldError;
       }
 
-      for (const [toolIndex, t] of skill.tools.entries()) {
-        const toolName = toolIndex === 0
-          ? (skill.name === "Pelacakan Status" ? "ppid.lookup_status" : "ppid.validate_information_request")
-          : (skill.name === "Pelacakan Status" ? "ppid.reconcile_information_request" : "ppid.create_information_request");
-        const realToolId = toolIds[toolName];
-        if (!realToolId) continue;
-        const { error: mappingError } = await admin!.from("skill_mcp_tools").insert({
-          institution_id: institutionId,
-          skill_id: skill.id,
-          tool_id: realToolId,
-          is_required: t.required,
-          is_mutation: t.mutation,
-          requires_confirmation: t.requiresConfirmation,
-        });
-        if (mappingError) throw mappingError;
-      }
-
       if (sourceId) {
         const { error: scopeError } = await admin!.from("agent_knowledge_scopes").insert({
           institution_id: institutionId,

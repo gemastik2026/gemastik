@@ -318,8 +318,8 @@ export const productionSandboxPorts: SandboxPorts = {
   async callTool(input) {
     if (input.target === "draft") {
       return testTool({
-        actorId: input.actorId, institutionId: input.institutionId, skillId: input.skillId,
-        toolId: input.toolId, input: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey,
+        actorId: input.actorId, institutionId: input.institutionId,
+        toolId: input.toolId, input: input.input, idempotencyKey: input.idempotencyKey,
       });
     }
     return callMappedTool({

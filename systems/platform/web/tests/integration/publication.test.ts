@@ -215,13 +215,6 @@ suite("hosted atomic agent publication", () => {
       is_active: true,
     });
     if (toolError) throw toolError;
-    const { error: mappingError } = await admin!.from("skill_mcp_tools").insert({
-      institution_id: institutionAId,
-      skill_id: ids.skill,
-      tool_id: ids.tool,
-      is_required: true,
-    });
-    if (mappingError) throw mappingError;
     const { error: scenarioError } = await admin!.from("agent_test_scenarios").insert({
       id: ids.scenario,
       institution_id: institutionAId,

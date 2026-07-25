@@ -86,7 +86,6 @@ function productionPort(): PublicationPort {
         supabase.from("skills").select("id,name,description,instructions,is_active,sort_order").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId).order("sort_order"),
         supabase.from("skill_fields").select("id,skill_id,field_key,label,field_type,is_required,sort_order,validation").eq("institution_id", targetInstitutionId).order("sort_order"),
         supabase.from("agent_knowledge_scopes").select("skill_id,source_id,is_required").eq("agent_id", targetAgentId).eq("institution_id", targetInstitutionId),
-        supabase.from("skill_mcp_tools").select("skill_id,tool_id,is_required,is_mutation,requires_confirmation").eq("institution_id", targetInstitutionId),
         supabase.from("knowledge_sources").select("id,is_active,status,active_revision_id").eq("institution_id", targetInstitutionId),
         supabase.from("mcp_tools").select("id,connection_id,is_active,discovery_revision").eq("institution_id", targetInstitutionId),
         supabase.from("mcp_connections").select("id,status,discovery_revision").eq("institution_id", targetInstitutionId),
@@ -96,20 +95,17 @@ function productionPort(): PublicationPort {
       ]);
       const error = results.find((result) => result.error)?.error;
       if (error) throw error;
-      const [agentResult, skillsResult, fieldsResult, scopesResult, mappingsResult, sourcesResult, toolsResult, connectionsResult, scenariosResult, runsResult, packagesResult] = results;
+      const [agentResult, skillsResult, fieldsResult, scopesResult, sourcesResult, toolsResult, connectionsResult, scenariosResult, runsResult, packagesResult] = results;
       const agent = agentResult.data;
       if (!agent || Array.isArray(agent)) throw new Error("Agent tidak ditemukan pada instansi ini.");
       const skills = skillsResult.data ?? [];
       const skillIds = new Set(skills.map((skill) => skill.id));
       const fields = (fieldsResult.data ?? []).filter((field) => skillIds.has(field.skill_id));
       const scopes = scopesResult.data ?? [];
-      const mappings = (mappingsResult.data ?? []).filter((mapping) => skillIds.has(mapping.skill_id));
       const fieldsBySkill = new Map<string, typeof fields>();
       for (const field of fields) fieldsBySkill.set(field.skill_id, [...(fieldsBySkill.get(field.skill_id) ?? []), field]);
       const scopesBySkill = new Map<string, typeof scopes>();
       for (const scope of scopes) if (scope.skill_id) scopesBySkill.set(scope.skill_id, [...(scopesBySkill.get(scope.skill_id) ?? []), scope]);
-      const mappingsBySkill = new Map<string, typeof mappings>();
-      for (const mapping of mappings) mappingsBySkill.set(mapping.skill_id, [...(mappingsBySkill.get(mapping.skill_id) ?? []), mapping]);
       const packageBySkill = new Map((packagesResult.data ?? []).map((row) => [row.skill_id, row.active_revision_id]));
       const draft: AgentDraft = {
         id: agent.id,
@@ -136,12 +132,7 @@ function productionPort(): PublicationPort {
             validation: field.validation as SkillFieldDraft["validation"],
           })),
           knowledge: (scopesBySkill.get(skill.id) ?? []).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),
-          tools: (mappingsBySkill.get(skill.id) ?? []).map((mapping) => ({
-            toolId: mapping.tool_id,
-            required: mapping.is_required,
-            mutation: mapping.is_mutation,
-            requiresConfirmation: mapping.requires_confirmation,
-          })),
+          tools: [],
           packageRevisionId: packageBySkill.get(skill.id) ?? null,
         })),
         agentKnowledge: scopes.filter((scope) => scope.skill_id === null).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),

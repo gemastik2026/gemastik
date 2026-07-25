@@ -12,36 +12,6 @@ import type { McpCallResult, McpConnectionSecret, McpHealth } from "./types";
 
 const uuid = z.uuid();
 const bearerCredential = z.string().trim().min(32);
-const toolMappingSchema = z.object({
-  skillId: uuid,
-  toolId: uuid,
-  isRequired: z.boolean(),
-  isMutation: z.boolean(),
-  requiresConfirmation: z.boolean(),
-}).superRefine((mapping, context) => {
-  if (mapping.isMutation && !mapping.requiresConfirmation) {
-    context.addIssue({ code: "custom", message: "Tool mutasi wajib memerlukan konfirmasi." });
-  }
-});
-const toolMappingSaveSchema = z.object({
-  institutionId: uuid,
-  connectionId: uuid,
-  mappings: z.array(toolMappingSchema).max(1000).superRefine((mappings, context) => {
-    const pairs = new Set<string>();
-    mappings.forEach((mapping, index) => {
-      const pair = `${mapping.skillId}:${mapping.toolId}`;
-      if (pairs.has(pair)) context.addIssue({ code: "custom", path: [index], message: "Pemetaan tool yang sama tidak boleh duplikat." });
-      pairs.add(pair);
-    });
-  }),
-});
-const activeVersionSnapshot = z.object({
-  skills: z.array(z.object({
-    id: uuid,
-    active: z.boolean(),
-    tools: z.array(z.object({ toolId: uuid, mutation: z.boolean(), requiresConfirmation: z.boolean() })),
-  })),
-});
 const asBuffer = (value: string | null) => value ? fromPostgresBytea(value) : null;
 async function assertAdmin(actorId: string, institutionId: string) {
   uuid.parse(actorId); uuid.parse(institutionId);
@@ -86,14 +56,6 @@ export type McpConnectionDetail = {
     discoveryRevision: number;
     active: boolean;
   }>;
-  skills: Array<{ id: string; name: string; agentName: string; active: boolean }>;
-  mappings: Array<{
-    skillId: string;
-    toolId: string;
-    isRequired: boolean;
-    isMutation: boolean;
-    requiresConfirmation: boolean;
-  }>;
 };
 
 export async function getMcpConnections(institutionId: string): Promise<McpConnectionListItem[]> {
@@ -132,25 +94,11 @@ export async function getMcpConnectionDetail(institutionId: string, connectionId
     .eq("institution_id", targetInstitutionId)
     .eq("is_active", true)
     .order("name");
-  const skillsPromise = supabase
-    .from("skills")
-    .select("id,name,is_active,agents!inner(name)")
-    .eq("institution_id", targetInstitutionId)
-    .order("name");
-  const mappingsPromise = supabase
-    .from("skill_mcp_tools")
-    .select("skill_id,tool_id,is_required,is_mutation,requires_confirmation,mcp_tools!inner(connection_id)")
-    .eq("institution_id", targetInstitutionId)
-    .eq("mcp_tools.connection_id", targetConnectionId)
-    .eq("mcp_tools.is_active", true)
-    .order("created_at");
-  const [connectionResult, toolsResult, skillsResult, mappingsResult] = await Promise.all([
+  const [connectionResult, toolsResult] = await Promise.all([
     connectionPromise,
     toolsPromise,
-    skillsPromise,
-    mappingsPromise,
   ]);
-  if (connectionResult.error || toolsResult.error || skillsResult.error || mappingsResult.error) {
+  if (connectionResult.error || toolsResult.error) {
     throw new Error("Detail koneksi MCP tidak dapat dimuat.");
   }
   if (!connectionResult.data) return null;
@@ -177,71 +125,7 @@ export async function getMcpConnectionDetail(institutionId: string, connectionId
       discoveryRevision: tool.discovery_revision,
       active: tool.is_active,
     })),
-    skills: skillsResult.data.map((skill) => ({ id: skill.id, name: skill.name, agentName: skill.agents.name, active: skill.is_active })),
-    mappings: mappingsResult.data.map((mapping) => ({
-      skillId: mapping.skill_id,
-      toolId: mapping.tool_id,
-      isRequired: mapping.is_required,
-      isMutation: mapping.is_mutation,
-      requiresConfirmation: mapping.requires_confirmation,
-    })),
   };
-}
-
-export type McpToolMapping = z.infer<typeof toolMappingSchema>;
-export type McpToolMappingSavePort = {
-  findSkillIds: (institutionId: string, skillIds: string[]) => Promise<string[]>;
-  findToolIds: (institutionId: string, connectionId: string, toolIds: string[]) => Promise<string[]>;
-  replaceMappings: (institutionId: string, connectionId: string, mappings: McpToolMapping[]) => Promise<void>;
-};
-
-export function createMcpToolMappingService(port: McpToolMappingSavePort) {
-  return {
-    async save(input: { institutionId: string; connectionId: string; mappings: McpToolMapping[] }) {
-      const parsed = toolMappingSaveSchema.parse(input);
-      const skillIds = [...new Set(parsed.mappings.map((mapping) => mapping.skillId))];
-      const toolIds = [...new Set(parsed.mappings.map((mapping) => mapping.toolId))];
-      const [ownedSkillIds, ownedToolIds] = await Promise.all([
-        port.findSkillIds(parsed.institutionId, skillIds),
-        port.findToolIds(parsed.institutionId, parsed.connectionId, toolIds),
-      ]);
-      const ownedSkills = new Set(ownedSkillIds);
-      const ownedTools = new Set(ownedToolIds);
-      if (skillIds.some((id) => !ownedSkills.has(id)) || toolIds.some((id) => !ownedTools.has(id))) {
-        throw new Error("Tool atau skill tidak berada dalam instansi yang diizinkan.");
-      }
-      await port.replaceMappings(parsed.institutionId, parsed.connectionId, parsed.mappings);
-    },
-  };
-}
-
-export async function saveToolMappings(input: { actorId: string; institutionId: string; connectionId: string; mappings: McpToolMapping[] }): Promise<void> {
-  const supabase = await assertAdmin(input.actorId, input.institutionId);
-  await loadConnection(input.institutionId, input.connectionId);
-  const service = createMcpToolMappingService({
-    async findSkillIds(institutionId, skillIds) {
-      if (!skillIds.length) return [];
-      const { data, error } = await supabase.from("skills").select("id").eq("institution_id", institutionId).in("id", skillIds);
-      if (error) throw new Error("Skill MCP tidak dapat divalidasi.");
-      return data.map((skill) => skill.id);
-    },
-    async findToolIds(institutionId, connectionId, toolIds) {
-      if (!toolIds.length) return [];
-      const { data, error } = await supabase.from("mcp_tools").select("id").eq("institution_id", institutionId).eq("connection_id", connectionId).eq("is_active", true).in("id", toolIds);
-      if (error) throw new Error("Tool MCP tidak dapat divalidasi.");
-      return data.map((tool) => tool.id);
-    },
-    async replaceMappings(institutionId, connectionId, mappings) {
-      const { error } = await supabase.rpc("replace_mcp_tool_mappings", {
-        actor_id: input.actorId,
-        target_institution_id: institutionId,
-        connection_id: connectionId,
-        mappings,
-      });
-      if (error) throw new Error("Pemetaan MCP tidak dapat disimpan.");
-    },
-  });
-  await service.save(input);
 }
 
 export async function saveConnection(input: { actorId: string; institutionId: string; name: string; endpoint: string; authType: "none" | "bearer_token"; bearerToken?: string; referenceAdapter: boolean; id?: string }): Promise<{ id: string }> {
@@ -304,60 +188,46 @@ export async function discoverConnectionTools(input: { actorId: string; institut
   return { revision: data, toolCount: tools.length };
 }
 
-async function executeMapped(input: { institutionId: string; skillId: string; toolId?: string; toolName?: string; value: unknown; confirmed: boolean; idempotencyKey?: string; agentId?: string; injectIdempotencyArgument?: boolean; allowReferenceAdapterReplay?: boolean }): Promise<McpCallResult> {
+async function executeMapped(input: { institutionId: string; skillId: string; toolId?: string; toolName?: string; value: unknown; confirmed: boolean; idempotencyKey?: string; agentId?: string; allowReferenceAdapterReplay?: boolean }): Promise<McpCallResult> {
   uuid.parse(input.institutionId); uuid.parse(input.skillId); if (input.toolId) uuid.parse(input.toolId); if (input.agentId) uuid.parse(input.agentId);
   const supabase = createAdminSupabase();
   if (input.agentId) {
     const { data: agent, error: agentError } = await supabase.from("agents").select("id,status,active_version_id").eq("id", input.agentId).eq("institution_id", input.institutionId).maybeSingle();
     if (agentError || !agent || agent.status !== "published" || !agent.active_version_id) throw new Error("AGENT_VERSION_NOT_ACTIVE");
-    const { data: version, error: versionError } = await supabase.from("agent_versions").select("snapshot").eq("id", agent.active_version_id).eq("agent_id", input.agentId).eq("institution_id", input.institutionId).maybeSingle();
-    const snapshot = version && !versionError ? activeVersionSnapshot.safeParse(version.snapshot) : undefined;
-    const skill = snapshot?.success ? snapshot.data.skills.find((candidate) => candidate.id === input.skillId) : undefined;
-    const mappedToolIds = skill?.tools.map((mapping) => mapping.toolId) ?? [];
-    if (!skill || mappedToolIds.length === 0 || (input.toolId && !mappedToolIds.includes(input.toolId))) {
-      authorizeToolCall({ mapped: false, active: false, schemaValid: false, mutation: false, confirmed: false });
-    }
-    const toolQuery = supabase.from("mcp_tools").select("id,name,input_schema,is_active,institution_id,connection_id,mcp_connections!inner(id,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag)").eq("institution_id", input.institutionId).in("id", mappedToolIds);
-    const scopedTool = input.toolId ? toolQuery.eq("id", input.toolId) : toolQuery.eq("name", input.toolName ?? "");
-    const { data: tool, error: toolError } = await scopedTool.maybeSingle();
-    const mapping = tool && skill?.tools.find((candidate) => candidate.toolId === tool.id);
-    if (toolError || !tool || !mapping) {
-      authorizeToolCall({ mapped: false, active: false, schemaValid: false, mutation: false, confirmed: false });
-    }
-    const argumentsValid = validateToolArguments(tool!.input_schema as object, input.value);
-    authorizeToolCall({ mapped: true, active: tool!.is_active && skill!.active, schemaValid: argumentsValid.valid, mutation: mapping!.mutation, confirmed: mapping!.requiresConfirmation ? input.confirmed : true, idempotencyKey: input.idempotencyKey });
-    const connection = secret(tool!.mcp_connections);
-    if (mapping!.mutation) {
-      const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, unknown>) => Promise<{ data: boolean | null; error: { message: string } | null }>;
-      const { data: claimed, error: claimError } = await rpc("claim_mcp_mutation_idempotency", { target_institution_id: input.institutionId, target_tool_id: tool!.id, idempotency_key: input.idempotencyKey });
-      if (claimError || !claimed) throw new Error(claimError?.message ?? "IDEMPOTENCY_KEY_REUSED");
-    }
-    return callMcpTool(connection, tool!.name, input.value, mapping!.mutation, input.idempotencyKey);
   }
-  const mappingQuery = supabase.from("skill_mcp_tools").select("is_mutation,requires_confirmation,skills!inner(id,agent_id,institution_id,is_active),mcp_tools!inner(id,name,input_schema,is_active,institution_id,connection_id,mcp_connections!inner(id,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag))").eq("skill_id", input.skillId).eq("institution_id", input.institutionId);
-  const scoped = input.toolId ? mappingQuery.eq("tool_id", input.toolId) : mappingQuery.eq("mcp_tools.name", input.toolName ?? "");
-  const { data, error } = await scoped.maybeSingle();
-  if (error || !data || (input.agentId && data.skills.agent_id !== input.agentId)) { authorizeToolCall({ mapped: false, active: false, schemaValid: false, mutation: false, confirmed: false }); }
-  const tool = data!.mcp_tools;
-  const schema = tool.input_schema as object;
-  const schemaProperties = "properties" in schema ? (schema as { properties?: Record<string, unknown> }).properties : undefined;
-  const callValue = data!.is_mutation && input.injectIdempotencyArgument && input.idempotencyKey && schemaProperties?.idempotencyKey && input.value && typeof input.value === "object" && !Array.isArray(input.value)
-    ? { ...(input.value as Record<string, unknown>), idempotencyKey: input.idempotencyKey }
-    : input.value;
-  const argumentsValid = validateToolArguments(schema, callValue);
-  authorizeToolCall({ mapped: true, active: tool.is_active && data!.skills.is_active, schemaValid: argumentsValid.valid, mutation: data!.is_mutation, confirmed: data!.requires_confirmation ? input.confirmed : true, idempotencyKey: input.idempotencyKey });
-  const connection = secret(tool.mcp_connections);
-  if (data!.is_mutation) {
-    const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, unknown>) => Promise<{ data: boolean | null; error: { message: string } | null }>;
-    const { data: claimed, error: claimError } = await rpc("claim_mcp_mutation_idempotency", { target_institution_id: input.institutionId, target_tool_id: tool.id, idempotency_key: input.idempotencyKey });
-    if (claimError || (!claimed && !(input.allowReferenceAdapterReplay && connection.referenceAdapter))) throw new Error(claimError?.message ?? "IDEMPOTENCY_KEY_REUSED");
+  const [skillResult, toolResult] = await Promise.all([
+    supabase.from("skills").select("is_active").eq("id", input.skillId).eq("institution_id", input.institutionId).maybeSingle(),
+    (() => {
+      const q = supabase.from("mcp_tools").select("id,name,input_schema,is_active,institution_id,connection_id,mcp_connections!inner(id,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag)").eq("institution_id", input.institutionId);
+      return input.toolId ? q.eq("id", input.toolId).maybeSingle() : q.eq("name", input.toolName ?? "").maybeSingle();
+    })(),
+  ]);
+  const skill = skillResult.data;
+  const tool = toolResult.data;
+  const toolError = toolResult.error;
+  if (toolError || !tool || !skill) {
+    authorizeToolCall({ mapped: false, active: false, schemaValid: false, mutation: false, confirmed: false });
   }
-  return callMcpTool(connection, tool.name, callValue, data!.is_mutation, input.idempotencyKey);
+  const argumentsValid = validateToolArguments(tool!.input_schema as object, input.value);
+  authorizeToolCall({ mapped: true, active: tool!.is_active && skill!.is_active, schemaValid: argumentsValid.valid, mutation: false, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
+  const connection = secret(tool!.mcp_connections);
+  return callMcpTool(connection, tool!.name, input.value, false, input.idempotencyKey);
 }
 
-export async function testTool(input: { actorId: string; institutionId: string; skillId: string; toolId: string; input: unknown; confirmed: boolean; idempotencyKey?: string }): Promise<McpCallResult> {
+export async function testTool(input: { actorId: string; institutionId: string; toolId: string; input: unknown; idempotencyKey?: string }): Promise<McpCallResult> {
   await assertAdmin(input.actorId, input.institutionId);
-  return executeMapped({ institutionId: input.institutionId, skillId: input.skillId, toolId: input.toolId, value: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey, injectIdempotencyArgument: true, allowReferenceAdapterReplay: true });
+  const supabase = createAdminSupabase();
+  const { data: tool, error: toolError } = await supabase
+    .from("mcp_tools")
+    .select("id,name,input_schema,is_active,institution_id,connection_id,mcp_connections!inner(id,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag)")
+    .eq("id", input.toolId)
+    .eq("institution_id", input.institutionId)
+    .maybeSingle();
+  if (toolError || !tool) throw new Error("MCP tool tidak ditemukan.");
+  const argumentsValid = validateToolArguments(tool.input_schema as object, input.input);
+  authorizeToolCall({ mapped: true, active: tool.is_active, schemaValid: argumentsValid.valid, mutation: false, confirmed: true, idempotencyKey: input.idempotencyKey });
+  const connection = secret(tool.mcp_connections);
+  return callMcpTool(connection, tool.name, input.input, false, input.idempotencyKey);
 }
 export async function callMappedTool(input: { institutionId: string; agentId: string; skillId: string; toolName: string; input: unknown; confirmed: boolean; idempotencyKey?: string }): Promise<McpCallResult> {
   return executeMapped({ institutionId: input.institutionId, agentId: input.agentId, skillId: input.skillId, toolName: input.toolName, value: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });

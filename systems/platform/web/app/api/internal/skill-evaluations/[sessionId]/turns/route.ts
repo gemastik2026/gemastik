@@ -105,17 +105,22 @@ export async function POST(
         validateManifest: async () => true,
         loadProductionConfig: async () => {
           const published = await loadPublishedGovAgent();
+          const supabase = (await import("@/lib/supabase/admin")).createAdminSupabase();
+          const { data: activeTools } = await supabase
+            .from("mcp_tools")
+            .select("name")
+            .eq("is_active", true)
+            .order("name");
+
           return {
             model: "qwen3:14b",
             knowledgeScopes: published.skills.flatMap((s) =>
               s.sourceScopes.map((sc) => sc.sourceId),
             ),
-            mcpMappings: published.skills.flatMap((s) =>
-              s.tools.map((t) => ({
-                toolName: t.name,
-                mutation: t.mutation,
-              })),
-            ),
+            mcpMappings: (activeTools ?? []).map((t) => ({
+              toolName: t.name,
+              mutation: false,
+            })),
             runtimePolicy: {},
           };
         },

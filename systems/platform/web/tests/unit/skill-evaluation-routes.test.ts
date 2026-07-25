@@ -49,6 +49,19 @@ vi.mock("@/lib/supabase/admin", () => ({
   })),
 }));
 
+const mockFactory = vi.hoisted(() => {
+  const client = { create: vi.fn(), command: vi.fn(), uploadInput: vi.fn(), confirm: vi.fn(), delete: vi.fn(), eventsRaw: vi.fn() };
+  return { client, Ctor: function() { return client; } };
+});
+
+vi.mock("@/lib/skill-evaluations/client", () => ({
+  SkillEvaluatorClient: mockFactory.Ctor,
+}));
+
+vi.mock("@/lib/skill-evaluations/callback-token", () => ({
+  mintEvaluationCallbackToken: vi.fn(() => "mock-callback-token"),
+}));
+
 function sseResponse(chunks: string[]): Response {
   const encoder = new TextEncoder();
   return new Response(
@@ -125,13 +138,12 @@ describe("eventsRoute", () => {
   });
 });
 
-describe("createSessionRoute", () => {
+describe("POST", () => {
   it("creates a session via the client", async () => {
-    const { createSessionRoute } = await import(
+    const { POST } = await import(
       "@/app/api/workspaces/[institutionSlug]/skill-evaluations/route"
     );
-    const client = makeClient();
-    vi.mocked(client.create).mockResolvedValue({
+    mockFactory.client.create.mockResolvedValue({
       sessionId: SESSION_ID,
       apiVersion: "1",
       status: "created",
@@ -150,19 +162,18 @@ describe("createSessionRoute", () => {
       },
     );
 
-    const response = await createSessionRoute(
+    const response = await POST(
       request,
-      { institutionSlug: "test-workspace" },
-      { client, institutionId: INSTITUTION_ID },
+      { params: Promise.resolve({ institutionSlug: "test-workspace" }) },
     );
 
-    expect(response.status).toBe(201);
     const body = await response.json();
+    expect(response.status).toBe(201);
     expect(body.sessionId).toBe(SESSION_ID);
   });
 
   it("rejects institution mismatch", async () => {
-    const { createSessionRoute } = await import(
+    const { POST } = await import(
       "@/app/api/workspaces/[institutionSlug]/skill-evaluations/route"
     );
     const client = makeClient();
@@ -180,10 +191,9 @@ describe("createSessionRoute", () => {
       },
     );
 
-    const response = await createSessionRoute(
+    const response = await POST(
       request,
-      { institutionSlug: "test-workspace" },
-      { client, institutionId: INSTITUTION_ID },
+      { params: Promise.resolve({ institutionSlug: "test-workspace" }) },
     );
 
     expect(response.status).toBe(403);

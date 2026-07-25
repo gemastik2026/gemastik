@@ -135,18 +135,15 @@ export async function requestEvaluationMcpCall(
     return toError("SKILL_REVISION_NOT_FOUND", "Revisi skill tidak ditemukan.");
   }
 
-  const { data: mapping, error: mappingError } = await supabase
-    .from("skill_mcp_tools")
+  const { data: toolData, error: toolError } = await supabase
+    .from("mcp_tools")
     .select(`
-      tool_id,
-      is_mutation,
-      requires_confirmation,
-      mcp_tools!inner(id, name, input_schema, is_active, institution_id, connection_id,
-        mcp_connections!inner(id, institution_id, endpoint, reference_adapter, auth_type, encrypted_credential, credential_iv, credential_tag))
+      id, name, input_schema, is_active, institution_id, connection_id,
+      mcp_connections!inner(id, institution_id, endpoint, reference_adapter, auth_type, encrypted_credential, credential_iv, credential_tag)
     `)
-    .eq("skill_id", skillRevision.skill_id)
     .eq("institution_id", input.institutionId)
-    .eq("mcp_tools.name", input.toolName)
+    .eq("name", input.toolName)
+    .eq("is_active", true)
     .maybeSingle();
 
   const revisionTools = (skillRevision.tools as Array<{
@@ -159,22 +156,22 @@ export async function requestEvaluationMcpCall(
   const revisionTool = revisionTools.find((t) => t.name === input.toolName);
 
   const effect = resolveEffect(
-    mapping
+    toolData
       ? {
-          serverName: mapping.mcp_tools.mcp_connections.endpoint,
-          toolId: mapping.tool_id,
-          toolName: mapping.mcp_tools.name,
-          inputSchema: mapping.mcp_tools.input_schema as object,
-          active: mapping.mcp_tools.is_active && skillRevision.skill_id !== null,
+          serverName: toolData.mcp_connections.endpoint,
+          toolId: toolData.id,
+          toolName: toolData.name,
+          inputSchema: toolData.input_schema as object,
+          active: toolData.is_active && skillRevision.skill_id !== null,
           mapped: true,
-          effect: mapping.is_mutation ? "mutation" : "read",
+          effect: "read",
           classificationRevision: session.classification_revision,
         }
       : null,
     session.classification_revision,
   );
 
-  const schema = mapping ? (mapping.mcp_tools.input_schema as object) : { type: "object" };
+  const schema = toolData ? (toolData.input_schema as object) : { type: "object" };
   const argumentsValid = validateToolArguments(schema, input.arguments);
   if (!argumentsValid.valid) {
     return toError("INVALID_ARGUMENTS", argumentsValid.errors.join("; "));
@@ -204,11 +201,11 @@ export async function requestEvaluationMcpCall(
       return toError("TOKEN_SESSION_MISMATCH", "Token konfirmasi tidak sesuai dengan sesi.");
     }
 
-    if (verified.toolId !== mapping?.tool_id) {
+    if (verified.toolId !== toolData?.id) {
       return toError("TOKEN_TOOL_MISMATCH", "Token konfirmasi tidak sesuai dengan tool.");
     }
 
-    if (!mapping) {
+    if (!toolData) {
       return toError("TOOL_NOT_MAPPED", "Tool tidak terpetakan.");
     }
 
@@ -225,7 +222,7 @@ export async function requestEvaluationMcpCall(
 
     authorizeToolCall({
       mapped: true,
-      active: mapping.mcp_tools.is_active,
+      active: toolData.is_active,
       schemaValid: true,
       mutation: true,
       confirmed: true,
@@ -241,7 +238,7 @@ export async function requestEvaluationMcpCall(
       "claim_mcp_mutation_idempotency",
       {
         target_institution_id: input.institutionId,
-        target_tool_id: mapping.tool_id,
+        target_tool_id: toolData.id,
         idempotency_key: input.idempotencyKey,
       },
     );
@@ -255,25 +252,25 @@ export async function requestEvaluationMcpCall(
     }
 
     const connection = {
-      id: mapping.mcp_tools.mcp_connections.id,
-      institutionId: mapping.mcp_tools.mcp_connections.institution_id,
-      endpoint: mapping.mcp_tools.mcp_connections.endpoint,
-      referenceAdapter: mapping.mcp_tools.mcp_connections.reference_adapter,
-      authType: mapping.mcp_tools.mcp_connections.auth_type as "none" | "bearer_token",
-      encryptedCredential: mapping.mcp_tools.mcp_connections.encrypted_credential
-        ? Buffer.from(mapping.mcp_tools.mcp_connections.encrypted_credential.replace(/\\x/, ""), "hex")
+      id: toolData.mcp_connections.id,
+      institutionId: toolData.mcp_connections.institution_id,
+      endpoint: toolData.mcp_connections.endpoint,
+      referenceAdapter: toolData.mcp_connections.reference_adapter,
+      authType: toolData.mcp_connections.auth_type as "none" | "bearer_token",
+      encryptedCredential: toolData.mcp_connections.encrypted_credential
+        ? Buffer.from(toolData.mcp_connections.encrypted_credential.replace(/\\x/, ""), "hex")
         : null,
-      credentialIv: mapping.mcp_tools.mcp_connections.credential_iv
-        ? Buffer.from(mapping.mcp_tools.mcp_connections.credential_iv.replace(/\\x/, ""), "hex")
+      credentialIv: toolData.mcp_connections.credential_iv
+        ? Buffer.from(toolData.mcp_connections.credential_iv.replace(/\\x/, ""), "hex")
         : null,
-      credentialTag: mapping.mcp_tools.mcp_connections.credential_tag
-        ? Buffer.from(mapping.mcp_tools.mcp_connections.credential_tag.replace(/\\x/, ""), "hex")
+      credentialTag: toolData.mcp_connections.credential_tag
+        ? Buffer.from(toolData.mcp_connections.credential_tag.replace(/\\x/, ""), "hex")
         : null,
     };
 
     let result: McpCallResult;
     try {
-      result = await callMcpTool(connection, mapping.mcp_tools.name, input.arguments, true, input.idempotencyKey);
+      result = await callMcpTool(connection, toolData.name, input.arguments, true, input.idempotencyKey);
     } catch (e) {
       return toError("MCP_CALL_FAILED", "Panggilan MCP gagal.");
     }
@@ -291,31 +288,31 @@ export async function requestEvaluationMcpCall(
   }
 
   if (effect === "read") {
-    if (!mapping) {
+    if (!toolData) {
       return toError("TOOL_NOT_MAPPED", "Tool tidak terpetakan.");
     }
 
     const connection = {
-      id: mapping.mcp_tools.mcp_connections.id,
-      institutionId: mapping.mcp_tools.mcp_connections.institution_id,
-      endpoint: mapping.mcp_tools.mcp_connections.endpoint,
-      referenceAdapter: mapping.mcp_tools.mcp_connections.reference_adapter,
-      authType: mapping.mcp_tools.mcp_connections.auth_type as "none" | "bearer_token",
-      encryptedCredential: mapping.mcp_tools.mcp_connections.encrypted_credential
-        ? Buffer.from(mapping.mcp_tools.mcp_connections.encrypted_credential.replace(/\\x/, ""), "hex")
+      id: toolData.mcp_connections.id,
+      institutionId: toolData.mcp_connections.institution_id,
+      endpoint: toolData.mcp_connections.endpoint,
+      referenceAdapter: toolData.mcp_connections.reference_adapter,
+      authType: toolData.mcp_connections.auth_type as "none" | "bearer_token",
+      encryptedCredential: toolData.mcp_connections.encrypted_credential
+        ? Buffer.from(toolData.mcp_connections.encrypted_credential.replace(/\\x/, ""), "hex")
         : null,
-      credentialIv: mapping.mcp_tools.mcp_connections.credential_iv
-        ? Buffer.from(mapping.mcp_tools.mcp_connections.credential_iv.replace(/\\x/, ""), "hex")
+      credentialIv: toolData.mcp_connections.credential_iv
+        ? Buffer.from(toolData.mcp_connections.credential_iv.replace(/\\x/, ""), "hex")
         : null,
-      credentialTag: mapping.mcp_tools.mcp_connections.credential_tag
-        ? Buffer.from(mapping.mcp_tools.mcp_connections.credential_tag.replace(/\\x/, ""), "hex")
+      credentialTag: toolData.mcp_connections.credential_tag
+        ? Buffer.from(toolData.mcp_connections.credential_tag.replace(/\\x/, ""), "hex")
         : null,
     };
 
     let lastError: ErrorResult | null = null;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
-        const result = await callMcpTool(connection, mapping.mcp_tools.name, input.arguments, false, undefined);
+        const result = await callMcpTool(connection, toolData.name, input.arguments, false, undefined);
         if (result.status === "success") {
           const output = typeof result.result === "string" ? result.result : JSON.stringify(result.result);
           return { type: "result", output };
@@ -346,7 +343,7 @@ export async function requestEvaluationMcpCall(
     input.institutionId,
     input.agentId,
     input.skillId,
-    mapping?.tool_id ?? "unknown",
+    toolData?.id ?? "unknown",
     argumentHash,
     confirmationId,
     expiresAt,

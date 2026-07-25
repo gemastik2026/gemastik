@@ -134,9 +134,6 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
   const scopesPromise = agentId
     ? supabase.from("agent_knowledge_scopes").select("skill_id,source_id,is_required").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
     : Promise.resolve({ data: [], error: null });
-  const mappingsPromise = agentId
-    ? supabase.from("skill_mcp_tools").select("skill_id,tool_id,is_required,is_mutation,requires_confirmation").eq("institution_id", targetInstitutionId)
-    : Promise.resolve({ data: [], error: null });
   const scenariosPromise = agentId
     ? supabase.from("agent_test_scenarios").select("id,name,input,is_required,assertions").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
     : Promise.resolve({ data: [], error: null });
@@ -144,10 +141,10 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     ? supabase.from("skill_packages").select("skill_id,active_revision_id").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
     : Promise.resolve({ data: [], error: null });
 
-  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult, scopesResult, mappingsResult, scenariosResult, packagesResult] = await Promise.all([
-    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise, scopesPromise, mappingsPromise, scenariosPromise, packagesPromise,
+  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult, scopesResult, scenariosResult, packagesResult] = await Promise.all([
+    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise, scopesPromise, scenariosPromise, packagesPromise,
   ]);
-  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error || scopesResult.error || mappingsResult.error || scenariosResult.error || packagesResult.error) {
+  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error || scopesResult.error || scenariosResult.error || packagesResult.error) {
     throw new Error("Data editor agent tidak dapat dimuat.");
   }
   if (!agentId) {
@@ -168,8 +165,6 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     const skillId = scope.skill_id!;
     scopesBySkill.set(skillId, [...(scopesBySkill.get(skillId) ?? []), scope]);
   });
-  const toolsBySkill = new Map<string, typeof mappingsResult.data>();
-  mappingsResult.data.forEach((mapping) => toolsBySkill.set(mapping.skill_id, [...(toolsBySkill.get(mapping.skill_id) ?? []), mapping]));
   const packageBySkill = new Map((packagesResult.data ?? []).map((row) => [row.skill_id, row.active_revision_id]));
 
   const identity: AgentIdentity = {
@@ -190,7 +185,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       sortOrder: skill.sort_order,
       fields: (fieldsBySkill.get(skill.id) ?? []).map((field) => ({ id: field.id, fieldKey: field.field_key, label: field.label, fieldType: field.field_type, required: field.is_required, sortOrder: field.sort_order, validation: field.validation })),
       knowledge: (scopesBySkill.get(skill.id) ?? []).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),
-      tools: (toolsBySkill.get(skill.id) ?? []).map((mapping) => ({ toolId: mapping.tool_id, required: mapping.is_required, mutation: mapping.is_mutation, requiresConfirmation: mapping.requires_confirmation })),
+      tools: [],
       packageRevisionId: packageBySkill.get(skill.id) ?? null,
     }));
   const draft = agentDraftSchema.parse(savedSkills.length ? {

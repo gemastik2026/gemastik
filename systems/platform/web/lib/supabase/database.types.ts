@@ -1863,54 +1863,6 @@ export type Database = {
           },
         ]
       }
-      skill_mcp_tools: {
-        Row: {
-          created_at: string
-          id: string
-          institution_id: string
-          is_mutation: boolean
-          is_required: boolean
-          requires_confirmation: boolean
-          skill_id: string
-          tool_id: string
-        }
-        Insert: {
-          created_at?: string
-          id?: string
-          institution_id: string
-          is_mutation?: boolean
-          is_required?: boolean
-          requires_confirmation?: boolean
-          skill_id: string
-          tool_id: string
-        }
-        Update: {
-          created_at?: string
-          id?: string
-          institution_id?: string
-          is_mutation?: boolean
-          is_required?: boolean
-          requires_confirmation?: boolean
-          skill_id?: string
-          tool_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "skill_mcp_tools_skill_id_institution_id_fkey"
-            columns: ["skill_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "skills"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "skill_mcp_tools_tool_id_institution_id_fkey"
-            columns: ["tool_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "mcp_tools"
-            referencedColumns: ["id", "institution_id"]
-          },
-        ]
-      }
       skill_package_cleanup_jobs: {
         Row: {
           actor_id: string
@@ -2636,15 +2588,6 @@ export type Database = {
           health: Json
           target_institution_id: string
           tools: Json
-        }
-        Returns: number
-      }
-      replace_mcp_tool_mappings: {
-        Args: {
-          actor_id: string
-          connection_id: string
-          mappings: Json
-          target_institution_id: string
         }
         Returns: number
       }

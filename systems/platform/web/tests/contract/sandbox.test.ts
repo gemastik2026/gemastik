@@ -99,7 +99,6 @@ contract("grounded sandbox contract", () => {
       const toolId = crypto.randomUUID();
       created.toolIds.set(tool.name, toolId);
       must((await admin.from("mcp_tools").insert({ id: toolId, institution_id: created.institutionId, connection_id: connectionId, name: tool.name, description: tool.description, input_schema: tool.inputSchema as Json, capability_metadata: tool.capabilityMetadata as Json, discovery_revision: 1, is_active: true })).error, `create tool ${tool.name}`);
-      must((await admin.from("skill_mcp_tools").insert({ institution_id: created.institutionId, skill_id: ids.skill, tool_id: toolId, is_mutation: tool.name === "create_test_application", requires_confirmation: tool.name === "create_test_application" })).error, `map tool ${tool.name}`);
     }
     must((await admin.from("agent_test_scenarios").insert({ id: ids.scenario, institution_id: created.institutionId, agent_id: created.agentId, name: "Prosedur PPID", input: "[PROCEDURAL] Bagaimana mengajukan permohonan?", assertions: { citationRequired: true, expectedSkillId: ids.skill, allowedToolIds: [...created.toolIds.values()], deniedToolIds: [], expectedStatus: "passed" }, is_required: true })).error, "create scenario");
 
