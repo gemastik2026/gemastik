@@ -4,6 +4,11 @@ import { ConfigurationList } from "@/components/web-scraping/configuration-list"
 import { PageHeader } from "@/components/admin/page-header";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
+import {
+  disableConfigurationAction,
+  pauseConfigurationAction,
+  runNowAction,
+} from "./actions";
 
 export default async function WebScrapingPage({ params }: {
   params: Promise<{ institutionSlug: string }>;
@@ -16,6 +21,11 @@ export default async function WebScrapingPage({ params }: {
       action={<Link href={`/workspace/${institutionSlug}/knowledge/web-scraping/new`}><Button>New Configuration</Button></Link>}
     />
     <ScrapingTabs institutionSlug={institutionSlug} active="configurations" />
-    <ConfigurationList items={[]} onRunNow={() => {}} onPause={() => {}} onDisable={() => {}} />
+    <ConfigurationList
+      items={[]}
+      onRunNow={runNowAction.bind(null, institutionSlug)}
+      onPause={pauseConfigurationAction.bind(null, institutionSlug)}
+      onDisable={disableConfigurationAction.bind(null, institutionSlug)}
+    />
   </div>;
 }

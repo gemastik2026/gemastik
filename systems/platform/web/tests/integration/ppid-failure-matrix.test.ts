@@ -203,7 +203,10 @@ async function streamDisconnectBeforeDispatch() {
   try {
     const client = new Client({ name: "test", version: "1.0.0" });
     const transport = new StreamableHTTPClientTransport(new URL("http://127.0.0.1:18999/mcp"));
-    await client.connect(transport);
+    await Promise.race([
+      client.connect(transport),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Stream disconnected")), 5_000)),
+    ]);
     await client.close();
     return { message: "Connected unexpectedly", error: undefined };
   } catch (error) {

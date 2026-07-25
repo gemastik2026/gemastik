@@ -8,12 +8,13 @@ from uuid import UUID
 
 import asyncpg
 import httpx
-from fastapi import FastAPI, Request
-from fastapi.responses import StreamingResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import JSONResponse, StreamingResponse
 
 from app.evaluator.config import EvaluatorSettings
 from app.evaluator.coordinator import EvaluationCoordinator
 from app.evaluator.events import EventRing
+from app.security import PostgresSecurityLedger, SecurityVerifier, SecurityError
 
 
 def create_evaluator_app(
@@ -43,6 +44,12 @@ def create_evaluator_app(
         app.state.session_semaphore = asyncio.Semaphore(1)
         app.state.event_ring = EventRing()
 
+        app.state.security_verifier = SecurityVerifier(
+            ledger=PostgresSecurityLedger(app.state.pool),
+            service_token=settings.service_token,
+            signing_secret=settings.signing_secret,
+        )
+
         coordinator = EvaluationCoordinator(
             working_dir=settings.evaluator_working_dir,
             active_session_limit=settings.active_session_limit,
@@ -64,6 +71,28 @@ def create_evaluator_app(
             active_session_limit=1,
         )
         app.state.coordinator = coordinator
+
+    @app.middleware("http")
+    async def hmac_middleware(request: Request, call_next):
+        if request.url.path in ("/health", "/ready"):
+            return await call_next(request)
+        verifier: SecurityVerifier | None = getattr(app.state, "security_verifier", None)
+        if verifier is None:
+            return JSONResponse({"error": "SECURITY_NOT_AVAILABLE"}, status_code=503)
+        body = await request.body()
+        try:
+            verified = await verifier.verify(
+                method=request.method,
+                path=request.url.path,
+                workspace=request.path_params.get("workspace", ""),
+                body=body,
+                headers=dict(request.headers),
+                mutation=request.method in ("POST", "PUT", "DELETE"),
+            )
+            request.state.verified = verified
+        except SecurityError as e:
+            return JSONResponse({"error": e.code}, status_code=e.status_code)
+        return await call_next(request)
 
     @app.get("/health")
     async def health():
@@ -194,6 +223,20 @@ def create_evaluator_app(
             "type": "accepted",
             "commandId": str(UUID(int=len(effects))),
         }
+
+    @app.post("/v1/workspaces/{workspace}/skill-evaluations/{session_id}/confirmations/{confirmation_id}")
+    async def resolve_confirmation(workspace: str, session_id: str, confirmation_id: str, request: Request):
+        coordinator: EvaluationCoordinator = getattr(app.state, "coordinator", None)
+        if coordinator is None:
+            return JSONResponse({"error": "EVALUATION_NOT_AVAILABLE"}, status_code=503)
+        uid = UUID(session_id)
+        cid = UUID(confirmation_id)
+        body = await request.json()
+        accepted = body.get("accepted", False)
+        result = await coordinator.resolve_confirmation(uid, cid, accepted)
+        if result is None:
+            return JSONResponse({"error": "CONFIRMATION_NOT_FOUND"}, status_code=404)
+        return {"status": "recorded"}
 
     @app.delete("/v1/workspaces/{workspace}/skill-evaluations/{session_id}")
     async def delete_evaluation(workspace: str, session_id: str):

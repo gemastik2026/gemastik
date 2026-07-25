@@ -16,6 +16,7 @@ function setValidServerEnvironment() {
     GOV_AGENT_AGENT_NAME: "PPID Agent",
     GOV_AGENT_VAULT_KEY: key,
     GOV_AGENT_COOKIE_HASH_KEY: key,
+    GOV_AGENT_ATTACHMENT_KEY: key,
     GOV_AGENT_TRUSTED_IP_HEADER: "x-real-ip",
     LIGHTRAG_ADAPTER_URL: "http://ai-plane-tunnel:19621",
     LIGHTRAG_SERVICE_TOKEN: "lightrag-service-token-at-least-32-characters",

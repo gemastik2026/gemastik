@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe.sequential : describe.skip;
 const suffix = crypto.randomUUID();
@@ -54,7 +55,7 @@ suite("hosted atomic agent publication", () => {
     return {
       schemaVersion: 1,
       model: "gemma4:31b",
-      embeddingModel: "nomic-embed-text",
+      embeddingModel: "bge-m3",
       id: agentAId,
       name: `Publication agent ${label}`,
       description: "Melayani pengujian publikasi atomik.",
@@ -123,28 +124,25 @@ suite("hosted atomic agent publication", () => {
     ]);
     if (profileError) throw profileError;
     const { data: institutions, error: institutionError } = await admin!.from("institutions").insert([
-      { name: `Publication tenant A ${suffix}`, slug: `publication-a-${suffix}`, created_by: adminAId },
       { name: `Publication tenant B ${suffix}`, slug: `publication-b-${suffix}`, created_by: adminBId },
     ]).select("id");
     if (institutionError || !institutions) throw institutionError ?? new Error("Publication institutions were not created.");
-    institutionIds.push(...institutions.map((institution) => institution.id));
-    [institutionAId, institutionBId] = institutionIds;
+    institutionIds.push(institutions[0].id);
+    institutionBId = institutions[0].id;
     const { error: membershipError } = await admin!.from("institution_members").insert([
       { institution_id: institutionAId, user_id: adminAId, role: "institution_admin", status: "active" },
       { institution_id: institutionBId, user_id: adminBId, role: "institution_admin", status: "active" },
     ]);
     if (membershipError) throw membershipError;
-    const { data: agent, error: agentError } = await admin!.from("agents").insert({
-      institution_id: institutionAId,
-      name: "Publication agent",
-      description: "Melayani pengujian publikasi atomik.",
-      instructions: "Jawab berdasarkan sumber resmi.",
-      fallback_message: "Informasi belum tersedia.",
-      created_by: adminAId,
-      updated_by: adminAId,
-    }).select("id").single();
-    if (agentError) throw agentError;
-    agentAId = agent.id;
+    institutionIds.push(institutionAId);
+    const tenantA = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Publication tenant A ${suffix}`,
+      slug: `publication-a-${suffix}`,
+      createdBy: adminAId,
+      agentName: "Publication agent",
+    });
+    institutionAId = tenantA.institutionId;
+    agentAId = tenantA.agentId;
     const { error: skillError } = await admin!.from("skills").insert({
       id: ids.skill,
       institution_id: institutionAId,

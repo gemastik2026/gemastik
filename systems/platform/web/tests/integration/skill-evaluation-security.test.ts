@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe : describe.skip;
 vi.mock("server-only", () => ({}));
@@ -31,30 +32,23 @@ suite("skill evaluation security", () => {
       { id: userIds[0], email: emails[0], global_role: "platform_admin" },
       { id: adminId, email: emails[1] },
     ]);
-    const { data: institution, error: institutionError } = await admin
-      .from("institutions").insert({
-        name: `Eval Sec ${tag}`, slug: `eval-sec-${tag}`,
-        created_by: userIds[0],
-      }).select("id").single();
-    if (institutionError || !institution) throw institutionError ?? new Error("Tenant not created");
-    institutionId = institution.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin, {
+      name: `Eval Sec ${tag}`,
+      slug: `eval-sec-${tag}`,
+      createdBy: userIds[0],
+      agentName: `Eval Sec Agent ${tag}`,
+    });
+    institutionId = tenant.institutionId;
+    agentId = tenant.agentId;
     await admin.from("institution_members").insert({
       institution_id: institutionId, user_id: adminId,
       role: "institution_admin", status: "active",
     });
-    const { data: agent, error: agentError } = await admin
-      .from("agents").insert({
-        institution_id: institutionId, name: `Eval Sec Agent ${tag}`,
-        created_by: adminId, updated_by: adminId,
-      }).select("id").single();
-    if (agentError || !agent) throw agentError ?? new Error("Agent not created");
-    agentId = agent.id;
   });
 
   afterAll(async () => {
     if (!admin) return;
     await admin.from("audit_events").delete().eq("institution_id", institutionId);
-    await admin.from("agents").delete().eq("id", agentId);
     await admin.from("institutions").delete().eq("id", institutionId);
     for (const id of userIds) await admin.auth.admin.deleteUser(id);
   });

@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
+import { adapterMediaTypeSchema } from "@/lib/lightrag/contracts";
 
 const root = resolve(process.cwd(), "../../..");
 const contractPath = resolve(root, "contracts/lightrag-adapter-v1.openapi.yaml");
@@ -71,7 +72,6 @@ describe("LightRAG adapter v1 contract", () => {
 
 describe("adapter media types schema", () => {
   it("accepts all 11 standard MIME types", () => {
-    const { adapterMediaTypeSchema } = require("@/lib/lightrag/contracts");
     const types = [
       "application/pdf",
       "text/plain",
@@ -91,7 +91,6 @@ describe("adapter media types schema", () => {
   });
 
   it("rejects unknown MIME types", () => {
-    const { adapterMediaTypeSchema } = require("@/lib/lightrag/contracts");
     expect(() => adapterMediaTypeSchema.parse("image/gif")).toThrow();
     expect(() => adapterMediaTypeSchema.parse("application/json")).toThrow();
     expect(() => adapterMediaTypeSchema.parse("video/mp4")).toThrow();

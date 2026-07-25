@@ -66,6 +66,8 @@ function snapshot(overrides: Partial<WorkflowSnapshot> = {}): WorkflowSnapshot {
     confirmationId: null,
     mutationActionId: null,
     caseReference: null,
+    reviewVersion: null,
+    operation: null,
     ...overrides,
   };
 }
@@ -93,7 +95,7 @@ function makeInput(overrides: {
   return {
     snapshot: null,
     engineSnapshot: null,
-    turn: { type: "message" as const, text: "Halo" },
+    turn: { type: "message" as const, text: "Halo", attachmentIds: [] },
     published: published(),
     conversationId: "00000000-0000-4000-8000-000000000001",
     correlationId: "corr-1",
@@ -108,7 +110,7 @@ function makeInput(overrides: {
 describe("routing + message → answering", () => {
   it("transitions to answering when intent is information", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Apa itu PPID?" },
+      turn: { type: "message", text: "Apa itu PPID?", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "information",
         selectedSkillId: null,
@@ -131,7 +133,7 @@ describe("routing + message → answering", () => {
 
   it("emits state events through the boundary", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Apa itu PPID?" },
+      turn: { type: "message", text: "Apa itu PPID?", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "information",
         selectedSkillId: null,
@@ -154,7 +156,7 @@ describe("routing + message → answering", () => {
 describe("routing + message (status with ticket) → executing_tool", () => {
   it("transitions through to executing_tool when intent is status with ticket", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Cek status tiket PPID-001" },
+      turn: { type: "message", text: "Cek status tiket PPID-001", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "status",
         selectedSkillId: "skill-1",
@@ -171,7 +173,7 @@ describe("routing + message (status with ticket) → executing_tool", () => {
 describe("routing + message (status with NIK) → awaiting_consent", () => {
   it("transitions to awaiting_consent when intent is status with NIK", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Cek status pakai NIK 3522010101010001" },
+      turn: { type: "message", text: "Cek status pakai NIK 3522010101010001", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "status",
         selectedSkillId: "skill-1",
@@ -186,7 +188,7 @@ describe("routing + message (status with NIK) → awaiting_consent", () => {
   it("redacts NIK from events and stores in vault", async () => {
     const vaultPut = vi.fn().mockResolvedValue(crypto.randomUUID());
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "NIK saya 3522010101010001" },
+      turn: { type: "message", text: "NIK saya 3522010101010001", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "status",
         selectedSkillId: "skill-1",
@@ -209,7 +211,7 @@ describe("routing + message (status with NIK) → awaiting_consent", () => {
 describe("routing + message (submit) → awaiting_consent", () => {
   it("transitions to awaiting_consent when intent is submit", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Saya mau mengajukan permohonan informasi" },
+      turn: { type: "message", text: "Saya mau mengajukan permohonan informasi", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "submit",
         selectedSkillId: "skill-1",
@@ -223,7 +225,7 @@ describe("routing + message (submit) → awaiting_consent", () => {
 
   it("includes a consent prompt event", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Saya mau mengajukan" },
+      turn: { type: "message", text: "Saya mau mengajukan", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "submit",
         selectedSkillId: "skill-1",
@@ -258,7 +260,7 @@ describe("awaiting_consent + consent-accepted → collecting_fields", () => {
 
   it("generates a server-side consentId stored in snapshot", async () => {
     const promptResult = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Saya mau mengajukan" },
+      turn: { type: "message", text: "Saya mau mengajukan", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "submit",
         selectedSkillId: "skill-1",
@@ -447,6 +449,8 @@ describe("awaiting_confirmation + confirmation-refused → completed", () => {
         pendingPrompt: {
           kind: "confirmation",
           confirmationId,
+          operation: "register:complaint",
+          reviewVersion: 1,
           summary: "Kirim permohonan?",
         },
       }),
@@ -471,6 +475,8 @@ describe("awaiting_confirmation + confirmation-accepted → executing_tool", () 
         pendingPrompt: {
           kind: "confirmation",
           confirmationId,
+          operation: "register:complaint",
+          reviewVersion: 1,
           summary: "Kirim permohonan?",
         },
       }),
@@ -492,7 +498,7 @@ describe("executing_tool rejects browser mutation messages", () => {
         completedFields: ["nik"],
         mutationActionId,
       }),
-      turn: { type: "message", text: "__mutation_success__" },
+      turn: { type: "message", text: "__mutation_success__", attachmentIds: [] },
     }));
 
     expect(result.snapshot.state).toBe("executing_tool");
@@ -510,7 +516,7 @@ describe("executing_tool rejects browser mutation messages", () => {
         completedFields: ["nik"],
         mutationActionId,
       }),
-      turn: { type: "message", text: "__mutation_unknown__" },
+      turn: { type: "message", text: "__mutation_unknown__", attachmentIds: [] },
     }));
 
     expect(result.snapshot.state).toBe("executing_tool");
@@ -542,7 +548,7 @@ describe("invalid transitions", () => {
   it("emits INVALID_REQUEST error for message input while awaiting_consent", async () => {
     const result = await runGovAgentWorkflow(makeInput({
       snapshot: snapshot({ state: "awaiting_consent" }),
-      turn: { type: "message", text: "Halo" },
+      turn: { type: "message", text: "Halo", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "information",
         selectedSkillId: null,
@@ -687,7 +693,7 @@ const citedAnswer = async ({
 
 function noEvidenceInput() {
   return makeInput({
-    turn: { type: "message", text: "Informasi tidak ada" },
+      turn: { type: "message", text: "Informasi tidak ada", attachmentIds: [] },
     classifyIntent: informationDecision,
     answerInformation: async ({ onToken }: { onToken(d: string): void }) => {
       onToken("Maaf, saya tidak dapat memproses permintaan Anda.");
@@ -700,7 +706,7 @@ describe("re-entrant information workflow", () => {
   it("returns to routing after a cited information answer", async () => {
     const result = await runGovAgentWorkflow(makeInput({
       snapshot: snapshot({ state: "routing" }),
-      turn: { type: "message", text: "Apa syarat KTP?" },
+      turn: { type: "message", text: "Apa syarat KTP?", attachmentIds: [] },
       classifyIntent: informationDecision,
       answerInformation: async ({ onCitation, onToken }) => {
         const citation = { sourceId: crypto.randomUUID(), title: "Syarat KTP", location: { page: 2 } };
@@ -720,7 +726,7 @@ describe("re-entrant information workflow", () => {
     expect(first.snapshot.state).toBe("routing");
     const second = await runGovAgentWorkflow(makeInput({
       snapshot: first.snapshot,
-      turn: { type: "message", text: "Bagaimana membayar PBB?" },
+      turn: { type: "message", text: "Bagaimana membayar PBB?", attachmentIds: [] },
       classifyIntent: informationDecision,
       answerInformation: citedAnswer,
     }));
@@ -729,14 +735,14 @@ describe("re-entrant information workflow", () => {
 
   it("accepts the next message after a cited information answer", async () => {
     const first = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Apa syarat KTP?" },
+      turn: { type: "message", text: "Apa syarat KTP?", attachmentIds: [] },
       classifyIntent: informationDecision,
       answerInformation: citedAnswer,
     }));
     expect(first.snapshot.state).toBe("routing");
     const second = await runGovAgentWorkflow(makeInput({
       snapshot: first.snapshot,
-      turn: { type: "message", text: "Bagaimana membayar PBB?" },
+      turn: { type: "message", text: "Bagaimana membayar PBB?", attachmentIds: [] },
       classifyIntent: informationDecision,
       answerInformation: citedAnswer,
     }));

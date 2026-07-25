@@ -1,13 +1,16 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 import { AgentEditor } from "@/components/agents/agent-editor";
 import type { AgentDraft } from "@/lib/agents/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { validDraft } from "../unit/agent-schema.test";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
+const { push } = vi.hoisted(() => ({ push: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ push }),
+}));
 
 const agentBase = "/workspace/test/agent/00000000-0000-4000-8000-000000000011";
 const sources = [{ id: "00000000-0000-4000-8000-000000000014", title: "FAQ PPID", status: "ready" }];
@@ -17,6 +20,8 @@ type SaveResult = ManagementActionResult<{ lockVersion: number }>;
 type SaveHandler = (draft: AgentDraft, expectedLockVersion: number) => Promise<SaveResult>;
 
 describe("AgentEditor staged builder", () => {
+  beforeEach(() => { push.mockReset(); });
+
   it("adds, duplicates, reorders, and confirms deletion of configured skills, fields, and scenarios", async () => {
     const user = userEvent.setup();
     render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
@@ -80,7 +85,7 @@ describe("AgentEditor staged builder", () => {
   it("shows locked models as metadata rather than read-only inputs", () => {
     render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
     expect(screen.getByText(GENERATION_MODEL)).toBeInTheDocument();
-    expect(screen.getByText("nomic-embed-text")).toBeInTheDocument();
+    expect(screen.getByText("bge-m3 (1024 dimensi)")).toBeInTheDocument();
     expect(screen.queryByLabelText(/model.*terkunci/i)).not.toBeInTheDocument();
   });
 
@@ -111,5 +116,40 @@ describe("AgentEditor staged builder", () => {
     render(<AgentEditor initialDraft={draft()} sources={sources} tools={tools} agentBase={agentBase} onSave={vi.fn()} onReload={vi.fn()} />);
     await user.click(screen.getByRole("button", { name: "Skill dan fields" }));
     expect(screen.getByText("Skill legacy")).toBeInTheDocument();
+  });
+
+  it("persists a clean legacy skill before opening its editor", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn<SaveHandler>().mockResolvedValue({
+      status: "success",
+      message: "Draft tersimpan.",
+      data: { lockVersion: 4 },
+    });
+
+    render(
+      <AgentEditor
+        initialDraft={draft()}
+        sources={sources}
+        tools={tools}
+        agentBase={agentBase}
+        onSave={onSave}
+        onReload={vi.fn()}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Skill dan fields" }));
+    await user.click(screen.getByRole("button", { name: "Buka Skill editor" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        skills: expect.arrayContaining([
+          expect.objectContaining({ id: validDraft.skills[0].id }),
+        ]),
+      }),
+      validDraft.lockVersion,
+    ));
+    await waitFor(() => expect(push).toHaveBeenCalledWith(
+      `${agentBase}/skills/${validDraft.skills[0].id}`,
+    ));
   });
 });

@@ -24,7 +24,7 @@ const serverSchema = publicSchema.extend({
   APP_URL: z.url(),
   OLLAMA_BASE_URL: z.string().url().refine((value) => {
     const host = new URL(value).hostname;
-    return host === "127.0.0.1" || host === "localhost" || host === "ollama";
+    return host === "127.0.0.1" || host === "localhost" || host === "ollama" || host === "ai-plane-tunnel";
   }, "OLLAMA_BASE_URL must be local"),
   OLLAMA_MODEL: z.literal(GENERATION_MODEL).default(GENERATION_MODEL),
   GOV_AGENT_INSTITUTION_SLUG: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),

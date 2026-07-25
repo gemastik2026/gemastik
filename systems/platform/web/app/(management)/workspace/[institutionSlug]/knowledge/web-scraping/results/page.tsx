@@ -10,6 +10,6 @@ export default async function WebScrapingResultsPage({ params }: {
 
   return <div className="flex flex-col gap-6">
     <ScrapingTabs institutionSlug={institutionSlug} active="results" />
-    <ResultList items={[]} selected={new Set()} onToggle={() => {}} onPreview={() => {}} />
+    <ResultList items={[]} />
   </div>;
 }

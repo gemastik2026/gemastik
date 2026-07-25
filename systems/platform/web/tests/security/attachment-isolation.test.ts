@@ -17,6 +17,12 @@ function nullRepo(): AttachmentRepository {
     deleteAttachment: async () => { throw new Error("unexpected"); },
     touchSession: async () => { throw new Error("unexpected"); },
     enqueueJob: async () => { throw new Error("unexpected"); },
+    saveReviewLinks: async () => { throw new Error("unexpected"); },
+    lockReview: async () => { throw new Error("unexpected"); },
+    loadAttachmentLinks: async () => [],
+    getCurrentReviewVersion: async () => 0,
+    loadDelivery: async () => null,
+    saveDelivery: async () => { throw new Error("unexpected"); },
   };
 }
 

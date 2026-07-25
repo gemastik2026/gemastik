@@ -1,7 +1,7 @@
 export const GENERATION_MODEL = "gemma4:31b" as const;
 export type GenerationModel = typeof GENERATION_MODEL;
-export const EMBEDDING_MODEL = "nomic-embed-text" as const;
-export const EMBEDDING_DIMENSIONS = 768 as const;
+export const EMBEDDING_MODEL = "bge-m3" as const;
+export const EMBEDDING_DIMENSIONS = 1024 as const;
 
 export type GenerateRequest = {
   prompt: string;

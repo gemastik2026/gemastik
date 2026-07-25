@@ -53,8 +53,8 @@ async function chooseOption(page: Page, label: string, option: string) {
 
 async function configureAgent(page: Page, fixture: PlatformFixture, base: string) {
   await page.goto(`${base}/agent`);
-  await page.getByRole("button", { name: "Buat agent" }).click();
   await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
+  await expect(page.getByRole("button", { name: "Buat agent" })).toHaveCount(0);
   const agentId = page.url().split("/").at(-1)!;
 
   await page.getByLabel("Nama agent").fill("x");

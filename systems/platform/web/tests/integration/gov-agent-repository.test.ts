@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 import { GovAgentRepository, GovAgentRepositoryImpl } from "@/lib/gov-agent/repository";
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -19,19 +20,17 @@ suite("Gov-Agent repository lifecycle", () => {
 
     await admin.from("profiles").upsert({ id: userId, email: `repo-test-${suffix}@example.invalid` });
 
-    const { data: inst } = await admin.from("institutions").insert({
-      name: `Repo-Test-${suffix}`, slug: `repo-test-${suffix}`, created_by: userId,
-    }).select("id").single();
-    institutionId = inst!.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin, {
+      name: `Repo-Test-${suffix}`,
+      slug: `repo-test-${suffix}`,
+      createdBy: userId,
+    });
+    institutionId = tenant.institutionId;
+    agentId = tenant.agentId;
 
     await admin.from("institution_members").insert({
       institution_id: institutionId, user_id: userId, role: "institution_admin", status: "active",
     });
-
-    const { data: agent } = await admin.from("agents").insert({
-      institution_id: institutionId, name: `Repo-Test-${suffix}`, created_by: userId, updated_by: userId,
-    }).select("id").single();
-    agentId = agent!.id;
 
     const { data: version } = await admin.from("agent_versions").insert({
       agent_id: agentId, institution_id: institutionId, version_number: 1, published_by: userId, snapshot: {},

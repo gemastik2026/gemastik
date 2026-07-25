@@ -127,7 +127,7 @@ const runtimeSchema = z.object({
 export const agentDraftSchema = z.object({
   id,
   institutionId: id,
-  name: z.string().trim().min(2).max(120),
+  name: z.string().trim().min(2).max(160),
   description: z.string().trim().max(1_000),
   instructions: z.string().trim().max(8_000),
   fallbackMessage: z.string().trim().min(1).max(2_000),

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createManualSkillMarkdown,
+  createSkillMarkdownFromProjection,
   normalizeSkillName,
   parseSkillMarkdown,
   projectSkillMarkdown,
@@ -83,5 +84,19 @@ Gunakan sumber resmi.
     const serialized = serializeSkillMarkdown(parsed);
     const reparsed = parseSkillMarkdown(serialized);
     expect(reparsed.body).toBe(parsed.body);
+  });
+
+  it("converts a legacy projection to canonical SKILL.md", () => {
+    const markdown = createSkillMarkdownFromProjection({
+      name: "Layanan PPID",
+      description: "",
+      instructions: "",
+    });
+
+    expect(projectSkillMarkdown(markdown)).toEqual({
+      name: "layanan-ppid",
+      description: "Jelaskan kapan Skill ini harus digunakan.",
+      instructions: "",
+    });
   });
 });

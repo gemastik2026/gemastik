@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 import { AttachmentRepositoryImpl } from "@/lib/gov-agent/attachments/repository";
 import { saveAttachmentReview, lockAttachmentReview } from "@/lib/gov-agent/attachments/review";
 
@@ -24,23 +25,17 @@ suite("attachment review integration", () => {
       email: `review-test-${suffix}@example.invalid`,
     });
 
-    const { data: inst } = await admin
-      .from("institutions")
-      .insert({ name: `Review-Test-${suffix}`, slug: `review-test-${suffix}`, created_by: userId })
-      .select("id")
-      .single();
-    const institutionId = inst!.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin, {
+      name: `Review-Test-${suffix}`,
+      slug: `review-test-${suffix}`,
+      createdBy: userId,
+    });
+    const institutionId = tenant.institutionId;
+    const agentId = tenant.agentId;
 
     await admin.from("institution_members").insert({
       institution_id: institutionId, user_id: userId, role: "institution_admin", status: "active",
     });
-
-    const { data: agent } = await admin
-      .from("agents")
-      .insert({ institution_id: institutionId, name: `Review-Test-${suffix}`, created_by: userId, updated_by: userId })
-      .select("id")
-      .single();
-    const agentId = agent!.id;
 
     const bindingHash = `review-binding-${suffix}`;
     const { data: conv } = await admin.rpc("resume_or_create_agent_conversation", {

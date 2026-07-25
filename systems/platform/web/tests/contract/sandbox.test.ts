@@ -9,6 +9,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import { createPpidServer } from "../../../../ppid/mcp-server/tests/fixtures/reference-ppid/server";
 import type { Database, Json } from "@/lib/supabase/database.types";
 import type { SandboxPorts } from "@/lib/sandbox/orchestrator";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const requested = process.env.RUN_SANDBOX_CONTRACT === "true";
 const hostedReady = Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SECRET_KEY && process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true");
@@ -63,21 +64,14 @@ contract("grounded sandbox contract", () => {
     if (!user.user) throw new Error("create user returned no user");
     created.userId = user.user.id;
     must((await admin.from("profiles").upsert({ id: created.userId, email })).error, "upsert profile");
-    const { data: institution, error: institutionError } = await admin.from("institutions").insert({ name: `Sandbox ${suffix}`, slug: `sandbox-${suffix}`, created_by: created.userId }).select("id").single();
-    must(institutionError, "create institution");
-    created.institutionId = institution!.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin, {
+      name: `Sandbox ${suffix}`,
+      slug: `sandbox-${suffix}`,
+      createdBy: created.userId,
+    });
+    created.institutionId = tenant.institutionId;
+    created.agentId = tenant.agentId;
     must((await admin.from("institution_members").insert({ institution_id: created.institutionId, user_id: created.userId, role: "institution_admin", status: "active" })).error, "create membership");
-    const { data: agent, error: agentError } = await admin.from("agents").insert({
-      institution_id: created.institutionId,
-      name: `PPID Sandbox ${suffix}`,
-      description: "Asisten pengujian PPID.",
-      instructions: "Jawab hanya dengan bukti resmi.",
-      fallback_message: "Informasi belum tersedia dari sumber resmi.",
-      created_by: created.userId,
-      updated_by: created.userId,
-    }).select("id").single();
-    must(agentError, "create agent");
-    created.agentId = agent!.id;
     must((await admin.from("skills").insert({ id: ids.skill, institution_id: created.institutionId, agent_id: created.agentId, name: "Layanan PPID", description: "Prosedur dan validasi PPID", instructions: "Gunakan evidence dan tool yang dipetakan.", is_active: true, sort_order: 1 })).error, "create skill");
 
     const dummyEmbedding = new Array(1024).fill(0).map(() => Math.random() * 2 - 1);
@@ -189,7 +183,7 @@ contract("grounded sandbox contract", () => {
     const snapshot = {
       schemaVersion: 1,
       model: "gemma4:31b",
-      embeddingModel: "nomic-embed-text",
+      embeddingModel: "bge-m3",
       id: created.agentId,
       name: `PPID Sandbox ${suffix}`,
       description: "Asisten pengujian PPID.",

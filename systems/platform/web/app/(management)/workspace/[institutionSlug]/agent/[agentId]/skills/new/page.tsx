@@ -1,11 +1,14 @@
 import { notFound } from "next/navigation";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { createManualSkillMarkdown, normalizeSkillName } from "@/lib/skills/skill-md";
-import { sha256 } from "@/lib/skills/checksum";
+import { createNewSkillEditorState, parseSkillCreationSource } from "@/lib/skills/editor-state";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
-import { inspectSkillUploadAction } from "../actions";
-import type { SkillEditorState } from "@/lib/skills/types";
+import {
+  saveSkillAction,
+  loadNewSkillAction,
+  generateSkillStudioAction,
+  inspectSkillUploadAction,
+} from "../actions";
 
 export default async function NewSkillPage({
   params,
@@ -25,44 +28,36 @@ export default async function NewSkillPage({
   });
   if (!agentContext) notFound();
 
-  const searchParamsResolved = await searchParams;
-  const source = searchParamsResolved.mode === "manual" ? "manual" : "manual";
-
-  const skillText = createManualSkillMarkdown("skill-baru");
-  const encoder = new TextEncoder();
-  const bytes = encoder.encode(skillText);
-
-  const initialState: SkillEditorState = {
-    mode: "create",
-    source,
+  const { mode } = await searchParams;
+  const source = parseSkillCreationSource(mode);
+  const initialState = createNewSkillEditorState({
     agentId,
-    skillId: null,
-    packageId: null,
-    packageRevisionId: null,
-    stagedUploadId: null,
-    expectedLockVersion: agentContext.lockVersion,
-    activePath: "SKILL.md",
-    files: [{
-      id: crypto.randomUUID(),
-      path: "SKILL.md",
-      mimeType: "text/markdown",
-      byteSize: bytes.byteLength,
-      checksum: sha256(bytes),
-      isText: true,
-      text: skillText,
-      stagedFileToken: null,
-    }],
-    validation: { status: "valid", errors: [], warnings: [] },
-    dirty: false,
-  };
+    lockVersion: agentContext.lockVersion,
+    source,
+  });
+
+  const onSave = saveSkillAction.bind(null, institutionSlug);
+  const onReload = loadNewSkillAction.bind(null, institutionSlug, agentId, source);
+  const onGenerate = generateSkillStudioAction.bind(
+    null,
+    institutionSlug,
+    "interview",
+  );
+  const onImproveDescription = generateSkillStudioAction.bind(
+    null,
+    institutionSlug,
+    "improve_description",
+  );
 
   return (
-      <SkillStudio
-        initialState={initialState}
-        onSave={async () => ({ status: "success", message: "", data: { lockVersion: initialState.expectedLockVersion } })}
-        onReload={async () => initialState}
-        onInspect={inspectSkillUploadAction.bind(null, institutionSlug)}
-        basePath={`/workspace/${institutionSlug}/agent/${agentId}`}
-      />
+    <SkillStudio
+      initialState={initialState}
+      onSave={onSave}
+      onReload={onReload}
+      onInspect={inspectSkillUploadAction.bind(null, institutionSlug)}
+      onAiGenerate={source === "ai" ? onGenerate : undefined}
+      onAiImproveDescription={source === "ai" ? onImproveDescription : undefined}
+      basePath={`/workspace/${institutionSlug}/agent/${agentId}`}
+    />
   );
 }

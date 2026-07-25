@@ -92,6 +92,39 @@ catalogSuite("confirmed hosted migration catalog", () => {
       where n.nspname='public' and t.typname='knowledge_batch_status'
     `)).toEqual(["0"]);
   });
+
+  it("enforces the workspace singleton agent catalog", () => {
+    expect(query(`
+      select conname
+      from pg_constraint
+      where conrelid = 'public.agents'::regclass
+        and conname = 'agents_one_per_institution_key'
+        and contype = 'u'
+    `)).toEqual(["agents_one_per_institution_key"]);
+
+    expect(query(`
+      select tgname
+      from pg_trigger
+      where tgrelid = 'public.institutions'::regclass
+        and tgname = 'institutions_create_default_agent'
+        and not tgisinternal
+    `)).toEqual(["institutions_create_default_agent"]);
+
+    expect(query(`
+      select pg_get_constraintdef(oid)
+      from pg_constraint
+      where conrelid = 'public.agents'::regclass
+        and conname = 'agents_name_check'
+    `)[0]).toMatch(/between 2 and 160/i);
+
+    expect(query(`
+      select institution.id::text
+      from public.institutions institution
+      left join public.agents agent on agent.institution_id = institution.id
+      group by institution.id
+      having count(agent.id) <> 1
+    `)).toEqual([]);
+  });
 });
 
 catalogSuite("agent skill package schema", () => {

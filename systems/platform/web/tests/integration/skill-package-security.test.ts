@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentDraft } from "@/lib/agents/types";
 import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe : describe.skip;
 const password = "Only-for-confirmed-development-42!";
@@ -41,27 +42,28 @@ suite("skill package security boundaries", () => {
     ]);
     if (profileError) throw profileError;
 
-    const { data: institutions, error: institutionError } = await admin!.from("institutions").insert([
-      { name: `Sec Tenant A ${suffix}`, slug: `sec-a-${suffix}`, created_by: platformId },
-      { name: `Sec Tenant B ${suffix}`, slug: `sec-b-${suffix}`, created_by: platformId },
-    ]).select("id");
-    if (institutionError || !institutions) throw institutionError ?? new Error("Tenant tidak dibuat.");
-    institutionIds.push(...institutions.map((i) => i.id));
-    [institutionAId, institutionBId] = institutionIds;
+    const tenantA = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Sec Tenant A ${suffix}`,
+      slug: `sec-a-${suffix}`,
+      createdBy: platformId,
+      agentName: "Sec Agent A",
+    });
+    const tenantB = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Sec Tenant B ${suffix}`,
+      slug: `sec-b-${suffix}`,
+      createdBy: platformId,
+      agentName: "Sec Agent B",
+    });
+    institutionIds.push(tenantA.institutionId, tenantB.institutionId);
+    [institutionAId, institutionBId] = [tenantA.institutionId, tenantB.institutionId];
+    agentIds.push(tenantA.agentId, tenantB.agentId);
+    [agentAId, agentBId] = [tenantA.agentId, tenantB.agentId];
 
     const { error: membershipError } = await admin!.from("institution_members").insert([
       { institution_id: institutionAId, user_id: adminAId, role: "institution_admin", status: "active" },
       { institution_id: institutionBId, user_id: adminBId, role: "institution_admin", status: "active" },
     ]);
     if (membershipError) throw membershipError;
-
-    const { data: agents, error: agentError } = await admin!.from("agents").insert([
-      { institution_id: institutionAId, name: "Sec Agent A", created_by: adminAId, updated_by: adminAId },
-      { institution_id: institutionBId, name: "Sec Agent B", created_by: adminBId, updated_by: adminBId },
-    ]).select("id");
-    if (agentError || !agents) throw agentError ?? new Error("Agent tidak dibuat.");
-    agentIds.push(...agents.map((a) => a.id));
-    [agentAId, agentBId] = agentIds;
   });
 
   afterAll(async () => {

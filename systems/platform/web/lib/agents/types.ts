@@ -60,6 +60,7 @@ export type AgentDraft = {
       uploadMode: "disabled" | "adapter_direct" | "platform_staging";
       maxBytes: number;
       mimeTypes: string[];
+      fields?: Record<string, { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }>;
     };
   };
 };
@@ -80,7 +81,7 @@ export type LegacyTestScenarioSnapshot = Omit<TestScenarioDraft, "sortOrder">;
 export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "scenarios" | "skills"> & {
   schemaVersion: 1;
   model: GenerationModel;
-  embeddingModel: "nomic-embed-text";
+  embeddingModel: "bge-m3";
   skills: Array<Omit<SkillDraft, "packageRevisionId">>;
   scenarios: LegacyTestScenarioSnapshot[];
 };
@@ -95,6 +96,7 @@ export type AgentVersionSnapshotV2 = Omit<AgentVersionSnapshotV1, "schemaVersion
       uploadMode: "disabled" | "adapter_direct" | "platform_staging";
       maxBytes: number;
       mimeTypes: string[];
+      fields?: Record<string, { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }>;
     };
   };
 };

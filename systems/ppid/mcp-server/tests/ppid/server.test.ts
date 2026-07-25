@@ -1,4 +1,3 @@
-import crypto from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
@@ -6,7 +5,7 @@ import { createPpidMcpServer } from "../../src/ppid/server.js";
 import type { PpidClient } from "../../src/ppid/client.js";
 import type { PpidContractValidators } from "../../src/ppid/contracts.js";
 import { PpidError } from "../../src/ppid/errors.js";
-import { createPpidServer } from "../../src/ppid/server.js";
+
 
 function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
   return {

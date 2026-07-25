@@ -62,7 +62,7 @@ export function buildWorkspaceOverview(input: OverviewInput): WorkspaceOverviewV
   const published = input.agents.some((agent) => agent.activeVersionId !== null);
   const prerequisites = [configured, knowledgeReady, mcpHealthy, scenariosReady, published];
   const blockers = [
-    ...(!input.agents.length ? [{ label: "Belum ada agent", href: `${base}/agent` }] : []),
+    ...(!input.agents.length ? [{ label: "Invariant agent workspace bermasalah", href: `${base}/agent` }] : []),
     ...(unconfiguredAgent ? [{ label: `${unconfiguredAgent.name} belum lengkap`, href: `${base}/agent/${unconfiguredAgent.id}` }] : []),
     ...(!knowledgeReady ? [{ label: "Belum ada knowledge siap", href: `${base}/knowledge` }] : []),
     ...(!mcpHealthy ? [{ label: "Koneksi MCP belum seluruhnya sehat", href: `${base}/mcp` }] : []),
@@ -70,7 +70,7 @@ export function buildWorkspaceOverview(input: OverviewInput): WorkspaceOverviewV
     ...(!published && unpublishedAgent ? [{ label: "Belum ada versi aktif", href: `${base}/versions?agentId=${unpublishedAgent.id}` }] : []),
   ];
   const nextAction = !input.agents.length
-    ? { label: "Buat agent pertama", href: `${base}/agent` }
+    ? { label: "Periksa Agent & Skill", href: `${base}/agent` }
     : unconfiguredAgent
       ? { label: `Lengkapi ${unconfiguredAgent.name}`, href: `${base}/agent/${unconfiguredAgent.id}` }
       : !knowledgeReady

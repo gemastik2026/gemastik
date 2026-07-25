@@ -19,13 +19,19 @@ import { DraftItemActions } from "./draft-item-actions";
 type Source = { id: string; title: string; status: string };
 type Tool = { id: string; name: string; connectionName: string; active: boolean };
 
+type StudioNavigationOptions = { ensurePersisted?: boolean };
+type StudioNavigation = (
+  href: string,
+  options?: StudioNavigationOptions,
+) => void;
+
 const draftId = () => crypto.randomUUID();
 
 export function SkillsSection({ sources, tools, agentBase, onNavigateToStudio }: {
   sources: Source[];
   tools: Tool[];
   agentBase: string;
-  onNavigateToStudio: (href: string) => void;
+  onNavigateToStudio: StudioNavigation;
 }) {
   const { control, formState: { errors }, getValues, register, setValue } = useFormContext<AgentDraft>();
   const skills = useWatch({ control, name: "skills" }) ?? [];
@@ -86,7 +92,7 @@ function SkillCard({ index, sources, tools, agentBase, onNavigateToStudio, first
   sources: Source[];
   tools: Tool[];
   agentBase: string;
-  onNavigateToStudio: (href: string) => void;
+  onNavigateToStudio: StudioNavigation;
   first: boolean;
   last: boolean;
   onUp: () => void;
@@ -111,7 +117,10 @@ function SkillCard({ index, sources, tools, agentBase, onNavigateToStudio, first
       <Badge variant={skill.packageRevisionId ? "secondary" : "outline"}>
         {skill.packageRevisionId ? "Paket tersimpan" : "Skill legacy"}
       </Badge>
-      <Button type="button" variant="outline" onClick={() => onNavigateToStudio(`${agentBase}/skills/${skill.id}`)}>
+      <Button type="button" variant="outline" onClick={() => onNavigateToStudio(
+        `${agentBase}/skills/${skill.id}`,
+        { ensurePersisted: !skill.packageRevisionId },
+      )}>
         Buka Skill editor
       </Button>
     </CardContent>

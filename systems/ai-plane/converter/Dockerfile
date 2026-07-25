@@ -4,6 +4,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 RUN addgroup --system app && adduser --system --ingroup app app
 USER app
-WORKDIR /work
-COPY converter/worker.py .
-CMD ["python3", "worker.py"]
+WORKDIR /app
+COPY converter/worker.py /app/worker.py
+CMD ["python3", "/app/worker.py"]

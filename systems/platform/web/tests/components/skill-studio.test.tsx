@@ -255,6 +255,51 @@ describe("SkillStudio manual editor", () => {
     expect(saveAttempts).toBe(2);
   });
 
+  it("reuses identifiers returned by the first create save", async () => {
+    const user = userEvent.setup();
+    const onSave = vi.fn()
+      .mockResolvedValueOnce({
+        status: "success",
+        message: "Skill tersimpan.",
+        data: {
+          lockVersion: 2,
+          skillId: "00000000-0000-4000-8000-000000000201",
+          packageId: "00000000-0000-4000-8000-000000000202",
+          revisionId: "00000000-0000-4000-8000-000000000203",
+        },
+      })
+      .mockResolvedValueOnce({
+        status: "success",
+        message: "Skill tersimpan.",
+        data: { lockVersion: 3 },
+      });
+
+    render(
+      <SkillStudio
+        initialState={createManualStudioFixture()}
+        onSave={onSave}
+        onReload={vi.fn()}
+        onInspect={vi.fn()}
+        basePath="/workspace/test/agent/123"
+      />,
+    );
+
+    await user.type(screen.getByLabelText("Edit SKILL.md"), " pertama");
+    await user.click(screen.getByRole("button", { name: "Simpan skill" }));
+    await waitFor(() => expect(screen.getByRole("status")).toHaveTextContent("Tersimpan"));
+
+    await user.type(screen.getByLabelText("Edit SKILL.md"), " kedua");
+    await user.click(screen.getByRole("button", { name: "Simpan skill" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(2));
+
+    expect(onSave.mock.calls[1][0]).toMatchObject({
+      skillId: "00000000-0000-4000-8000-000000000201",
+      packageId: "00000000-0000-4000-8000-000000000202",
+      packageRevisionId: "00000000-0000-4000-8000-000000000203",
+      expectedLockVersion: 2,
+    });
+  });
+
   it("links each validation issue to its file", async () => {
     const initialState = createManualStudioFixture();
     initialState.files.push({

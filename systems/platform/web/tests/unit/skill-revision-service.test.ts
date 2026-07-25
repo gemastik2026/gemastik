@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { projectSkillMarkdown } from "@/lib/skills/skill-md";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import type { SkillRepository } from "@/lib/skills/repository";
 import { GENERATION_MODEL } from "@/lib/ai/types";
@@ -116,5 +117,44 @@ describe("Skill revision service", () => {
     expect(repo.commitRevision).toHaveBeenCalledWith(
       expect.objectContaining({ source: "ai", modelName: GENERATION_MODEL }),
     );
+  });
+
+  it("opens a stored legacy skill as a canonical editable SKILL.md", async () => {
+    const repo = repository();
+    vi.mocked(repo.loadStudio).mockResolvedValue({
+      agentId: "00000000-0000-4000-8000-000000000003",
+      skillId: "00000000-0000-4000-8000-000000000004",
+      packageId: null,
+      revisionId: null,
+      lockVersion: 5,
+      source: "manual",
+      specFlavor: "generic",
+      validation: { status: "valid", errors: [], warnings: [] },
+      projection: {
+        name: "Layanan PPID",
+        description: "",
+        instructions: "",
+      },
+      files: [],
+    });
+
+    const state = await createSkillRevisionService(repo).load({
+      institutionId: "00000000-0000-4000-8000-000000000002",
+      agentId: "00000000-0000-4000-8000-000000000003",
+      skillId: "00000000-0000-4000-8000-000000000004",
+    });
+
+    expect(state).toMatchObject({
+      mode: "create",
+      skillId: "00000000-0000-4000-8000-000000000004",
+      packageId: null,
+      packageRevisionId: null,
+      activePath: "SKILL.md",
+    });
+    expect(projectSkillMarkdown(state.files[0].text!)).toEqual({
+      name: "layanan-ppid",
+      description: "Jelaskan kapan Skill ini harus digunakan.",
+      instructions: "",
+    });
   });
 });

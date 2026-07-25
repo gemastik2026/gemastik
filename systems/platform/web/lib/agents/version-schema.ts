@@ -200,7 +200,7 @@ const snapshotRuntimeSchema = z.object({
 const agentVersionSnapshotV1Schema = z.object({
   schemaVersion: z.literal(1),
   model: z.literal(GENERATION_MODEL),
-  embeddingModel: z.literal("nomic-embed-text"),
+  embeddingModel: z.literal("bge-m3"),
   id: z.string(),
   name: z.string(),
   description: z.string(),
@@ -214,7 +214,7 @@ const agentVersionSnapshotV1Schema = z.object({
 const agentVersionSnapshotV2Schema = z.object({
   schemaVersion: z.literal(2),
   model: z.literal(GENERATION_MODEL),
-  embeddingModel: z.literal("nomic-embed-text"),
+  embeddingModel: z.literal("bge-m3"),
   id: z.string(),
   name: z.string(),
   description: z.string(),
@@ -229,7 +229,7 @@ const agentVersionSnapshotV2Schema = z.object({
 const agentVersionSnapshotV3Schema = z.object({
   schemaVersion: z.literal(3),
   model: z.literal(GENERATION_MODEL),
-  embeddingModel: z.literal("nomic-embed-text"),
+  embeddingModel: z.literal("bge-m3"),
   id: z.string(),
   name: z.string(),
   description: z.string(),
@@ -252,7 +252,7 @@ const snapshotRuntimeV5Schema = snapshotRuntimeSchema.extend({
 const agentVersionSnapshotV4Schema = z.object({
   schemaVersion: z.literal(4),
   model: z.literal(GENERATION_MODEL),
-  embeddingModel: z.literal("nomic-embed-text"),
+  embeddingModel: z.literal("bge-m3"),
   id: z.string(),
   name: z.string(),
   description: z.string(),
@@ -267,7 +267,7 @@ const agentVersionSnapshotV4Schema = z.object({
 const agentVersionSnapshotV5Schema = z.object({
   schemaVersion: z.literal(5),
   model: z.literal(GENERATION_MODEL),
-  embeddingModel: z.literal("nomic-embed-text"),
+  embeddingModel: z.literal("bge-m3"),
   id: z.string(),
   name: z.string(),
   description: z.string(),
@@ -386,7 +386,7 @@ export function sortSnapshotData(normalized: NormalizedAgentDraft): AgentVersion
   return {
     schemaVersion: 4,
     model: GENERATION_MODEL,
-    embeddingModel: "nomic-embed-text",
+    embeddingModel: "bge-m3",
     id: normalized.id,
     name: normalized.name,
     description: normalized.description,

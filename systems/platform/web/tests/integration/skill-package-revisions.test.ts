@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe : describe.skip;
 const password = "Only-for-confirmed-development-42!";
@@ -32,22 +33,19 @@ suite("skill package revision lifecycle", () => {
     ]);
     if (profileError) throw profileError;
 
-    const { data: institutions, error: institutionError } = await admin!.from("institutions").insert([
-      { name: `Revision Tenant ${suffix}`, slug: `rev-${suffix}`, created_by: platformId },
-    ]).select("id");
-    if (institutionError || !institutions) throw institutionError ?? new Error("Tenant tidak dibuat.");
-    institutionId = institutions[0].id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Revision Tenant ${suffix}`,
+      slug: `rev-${suffix}`,
+      createdBy: platformId,
+      agentName: "Revision Agent",
+    });
+    institutionId = tenant.institutionId;
+    agentId = tenant.agentId;
 
     const { error: membershipError } = await admin!.from("institution_members").insert([
       { institution_id: institutionId, user_id: adminId, role: "institution_admin", status: "active" },
     ]);
     if (membershipError) throw membershipError;
-
-    const { data: agents, error: agentError } = await admin!.from("agents").insert([
-      { institution_id: institutionId, name: "Revision Agent", created_by: adminId, updated_by: adminId },
-    ]).select("id");
-    if (agentError || !agents) throw agentError ?? new Error("Agent tidak dibuat.");
-    agentId = agents[0].id;
 
     skillId = crypto.randomUUID();
     uploadId = crypto.randomUUID();

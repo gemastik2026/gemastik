@@ -42,10 +42,10 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
   return institution.data.id;
 }
 
-async function createAgent(page: Page, fixture: PlatformFixture, base: string) {
+async function configureWorkspaceAgent(page: Page, fixture: PlatformFixture, base: string) {
   await page.goto(`${base}/agent`);
-  await page.getByRole("button", { name: "Buat agent" }).click();
   await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
+  await expect(page.getByRole("button", { name: "Buat agent" })).toHaveCount(0);
   const agentId = page.url().split("/").at(-1)!;
   await page.getByLabel("Nama agent").fill(`Agent Studio ${fixture.tag}`);
   await page.getByLabel("Deskripsi").fill("Agent untuk test Skill Studio.");
@@ -68,7 +68,7 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/studio-${fixture.tag}`;
-      const agentId = await createAgent(page, fixture, base);
+      const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
       await expect(page.getByLabel("Nama skill")).toBeVisible();
@@ -95,7 +95,7 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/import-${fixture.tag}`;
-      const agentId = await createAgent(page, fixture, base);
+      const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       const tempDir = await mkdtemp(path.join(tmpdir(), `skill-import-${fixture.tag}-`));
       try {
@@ -157,7 +157,7 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/ai-${fixture.tag}`;
-      const agentId = await createAgent(page, fixture, base);
+      const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
       await page.getByLabel("Nama skill").fill(`skill-ai-${fixture.tag}`);
@@ -183,6 +183,37 @@ test.describe("Agent Skill Studio E2E", () => {
     });
   });
 
+  test("desktop opens manual, AI, and upload creation modes", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await createInstitutionAndInvite(page, fixture, {
+        name: `Mode Tenant ${fixture.tag}`,
+        slug: `modes-${fixture.tag}`,
+        email: fixture.emails.tenantA,
+      });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      const base = `/workspace/modes-${fixture.tag}`;
+      const agentId = await configureWorkspaceAgent(page, fixture, base);
+
+      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+      await expect(page.getByRole("heading", { name: "Buat Skill Baru" })).toBeVisible();
+      await expect(page.getByLabel("Nama skill")).toBeVisible();
+
+      await page.goto(`${base}/agent/${agentId}/skills/new?mode=ai`);
+      await expect(page.getByRole("textbox", { name: /Masukkan jawaban/i })).toBeVisible();
+
+      await page.goto(`${base}/agent/${agentId}/skills/new?mode=upload`);
+      await expect(page.getByLabel("Pilih file paket skill")).toBeVisible();
+
+      for (const mode of ["manual", "ai", "upload"]) {
+        await page.goto(`${base}/agent/${agentId}/skills/new?mode=${mode}`);
+        await expect(page.getByText("Halaman tidak dapat dimuat")).toHaveCount(0);
+      }
+    });
+  });
+
   test("desktop download and conflict resolution", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
@@ -195,7 +226,7 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/conflict-${fixture.tag}`;
-      const agentId = await createAgent(page, fixture, base);
+      const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
       await page.getByLabel("Nama skill").fill(`skill-conflict-${fixture.tag}`);
@@ -214,6 +245,73 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.getByRole("button", { name: "Simpan skill" }).click();
       await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
       await expectAccessible(page);
+    });
+  });
+
+  test("desktop opens Knowledge source and Web Scraping surfaces", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await createInstitutionAndInvite(page, fixture, {
+        name: `Boundary Tenant ${fixture.tag}`,
+        slug: `boundary-${fixture.tag}`,
+        email: fixture.emails.tenantA,
+      });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      const base = `/workspace/boundary-${fixture.tag}`;
+
+      await page.goto(`${base}/knowledge`);
+      await page.getByRole("button", { name: "Tambah sumber" }).click();
+      await expect(page.getByRole("dialog", { name: "Tambahkan sumber" })).toBeVisible();
+      await page.getByRole("button", { name: "Close" }).click();
+
+      await page.getByRole("link", { name: "Web Scraping" }).click();
+      await expect(page).toHaveURL(`${base}/knowledge/web-scraping`);
+      await expect(page.getByRole("heading", { name: "Web Scraping" })).toBeVisible();
+      await expect(page.getByText("Halaman tidak dapat dimuat")).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "New Configuration" })).toBeVisible();
+    });
+  });
+
+  test("desktop opens legacy skill editor without 404", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await createInstitutionAndInvite(page, fixture, {
+        name: `Legacy Tenant ${fixture.tag}`,
+        slug: `legacy-${fixture.tag}`,
+        email: fixture.emails.tenantA,
+      });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      const base = `/workspace/legacy-${fixture.tag}`;
+      const agentId = await configureWorkspaceAgent(page, fixture, base);
+
+      await page.goto(`${base}/agent/${agentId}`);
+      await page.getByRole("button", { name: "Skill dan fields" }).click();
+      await page.getByRole("button", { name: "Buka Skill editor" }).click();
+      await expect(page).toHaveURL(/\/skills\/[0-9a-f-]{36}$/i);
+      const legacyEditorUrl = page.url();
+      await expect(page.getByRole("heading", { name: "Buat Skill Baru" })).toBeVisible();
+      await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
+      await expect(page.getByText("Halaman tidak ditemukan")).toHaveCount(0);
+
+      const migratedText = `---
+name: migrated-${fixture.tag}
+description: Migrated legacy Skill.
+---
+Gunakan sumber resmi setelah migrasi.
+`;
+      await page.getByLabel("Edit SKILL.md").fill(migratedText);
+      await page.getByRole("button", { name: "Simpan skill" }).click();
+      await expect(page.getByRole("status")).toHaveText("Tersimpan", {
+        timeout: 15_000,
+      });
+
+      await page.goto(legacyEditorUrl);
+      await expect(page.getByRole("heading", { name: "Edit Skill" })).toBeVisible();
+      await expect(page.getByLabel("Edit SKILL.md")).toHaveValue(migratedText);
     });
   });
 });

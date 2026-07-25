@@ -1,5 +1,6 @@
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import type { SkillPackageFile, SkillPackageSource, SkillValidationResult } from "./types";
+import { sha256 } from "./checksum";
+import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillValidationResult } from "./types";
 
 export type CommitRevisionRecord = {
   actorId: string;
@@ -27,6 +28,7 @@ export type StoredStudioData = {
   source: SkillPackageSource;
   specFlavor: "openai" | "anthropic" | "generic";
   validation: SkillValidationResult;
+  projection: SkillProjection;
   files: Array<SkillPackageFile & { storageKey: string | null }>;
 };
 
@@ -131,7 +133,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
 
       const { data: skill, error: skillError } = await supabase
         .from("skills")
-        .select("id, package_id, package_revision_id")
+        .select("id, name, description, instructions, package_id, package_revision_id")
         .eq("id", input.skillId)
         .eq("institution_id", input.institutionId)
         .eq("agent_id", input.agentId)
@@ -168,16 +170,30 @@ export function createSupabaseSkillRepository(): SkillRepository {
           .eq("institution_id", input.institutionId)
           .order("path");
         if (!fileError && fileRows) {
-          files = fileRows.map((row) => ({
-            id: row.id,
-            path: row.path,
-            mimeType: row.mime_type,
-            byteSize: row.byte_size,
-            checksum: row.checksum,
-            isText: row.is_text,
-            text: null,
-            stagedFileToken: null,
-            storageKey: row.storage_key,
+          files = await Promise.all(fileRows.map(async (row) => {
+            let text: string | null = null;
+            if (row.is_text) {
+              const { data, error } = await supabase.storage
+                .from(BUCKET)
+                .download(row.storage_key);
+              if (error) throw error;
+              const bytes = new Uint8Array(await data.arrayBuffer());
+              if (sha256(bytes) !== row.checksum) {
+                throw new Error("Checksum file tersimpan tidak cocok.");
+              }
+              text = new TextDecoder().decode(bytes);
+            }
+            return {
+              id: row.id,
+              path: row.path,
+              mimeType: row.mime_type,
+              byteSize: row.byte_size,
+              checksum: row.checksum,
+              isText: row.is_text,
+              text,
+              stagedFileToken: null,
+              storageKey: row.storage_key,
+            };
           }));
         }
       }
@@ -191,6 +207,11 @@ export function createSupabaseSkillRepository(): SkillRepository {
         source,
         specFlavor,
         validation,
+        projection: {
+          name: skill.name,
+          description: skill.description,
+          instructions: skill.instructions,
+        },
         files,
       };
     },

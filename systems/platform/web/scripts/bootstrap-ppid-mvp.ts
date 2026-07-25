@@ -300,29 +300,29 @@ async function ensureAgent(
   institutionId: string,
   adminId: string,
 ): Promise<{ agentId: string; lockVersion: number }> {
-  const { data: existing } = await supabase
-    .from("agents")
+  const existing = await supabase.from("agents")
     .select("id,lock_version")
     .eq("institution_id", institutionId)
-    .eq("name", "PPID Agent")
-    .maybeSingle();
-  if (existing) return { agentId: existing.id, lockVersion: existing.lock_version };
-
-  const agentId = randomUUID();
-  const { error } = await supabase.from("agents").insert({
-    id: agentId,
-    institution_id: institutionId,
-    name: "PPID Agent",
-    description: "Asisten pelayanan informasi publik PPID Kabupaten Bojonegoro.",
-    instructions:
-      "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
-    fallback_message:
-      "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
-    created_by: adminId,
-    updated_by: adminId,
-  });
-  if (error) throw new Error(`Agent creation failed: ${error.message}`);
-  return { agentId, lockVersion: 1 };
+    .single();
+  if (existing.error) {
+    throw new Error(`Workspace agent lookup failed: ${existing.error.message}`);
+  }
+  const configured = await supabase.from("agents")
+    .update({
+      name: "PPID Agent",
+      description: "Asisten pelayanan informasi publik PPID Kabupaten Bojonegoro.",
+      instructions: "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
+      fallback_message: "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
+      updated_by: adminId,
+    })
+    .eq("id", existing.data.id)
+    .eq("institution_id", institutionId)
+    .select("id,lock_version")
+    .single();
+  if (configured.error) {
+    throw new Error(`Workspace agent configuration failed: ${configured.error.message}`);
+  }
+  return { agentId: configured.data.id, lockVersion: configured.data.lock_version };
 }
 
 async function ensureKnowledgeSource(

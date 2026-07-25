@@ -137,6 +137,20 @@ if (development && config.services?.["platform-web"]) {
   }
 }
 
+if (development && aggregate && config.services?.["platform-scraping-worker"]) {
+  const workerEnv = config.services["platform-scraping-worker"].environment ?? {};
+  if (workerEnv.NODE_ENV !== "development") {
+    failures.push("platform-scraping-worker: aggregate development must set NODE_ENV=development");
+  }
+  if (workerEnv.FIRECRAWL_BASE_URL !== "http://firecrawl-api:3002") {
+    failures.push(
+      `platform-scraping-worker: aggregate development FIRECRAWL_BASE_URL must be http://firecrawl-api:3002, found: ${
+        workerEnv.FIRECRAWL_BASE_URL ?? "<missing>"
+      }`,
+    );
+  }
+}
+
 if (config.name === "platform" && config.services?.["platform-mcp-runtime"]) {
   failures.push("platform: must not define an MCP server");
 }

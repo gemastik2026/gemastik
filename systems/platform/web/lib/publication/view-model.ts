@@ -84,6 +84,7 @@ const blockerRecoveryRoutes: Record<PublishCheckCode, string> = {
   REQUIRED_TOOLS_READY: "/workspace/${slug}/mcp",
   MCP_HEALTHY: "/workspace/${slug}/mcp",
   REQUIRED_SCENARIOS_PASSED: "/workspace/${slug}/agents/${agentId}/scenarios",
+  DOCUMENT_POLICY_MAPPINGS: "/workspace/${slug}/mcp",
 };
 
 export function publicationBlockerHref(

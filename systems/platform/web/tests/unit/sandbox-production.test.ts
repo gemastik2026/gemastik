@@ -66,7 +66,7 @@ describe("production sandbox target loading", () => {
     mocks.from.mockImplementation((table: string) => {
       if (table === "institution_members") return query({ data: { user_id: ids.actor, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null });
       if (table === "agents") return query({ data: { id: ids.agent, institution_id: ids.institution, name: "PPID", description: "Test", instructions: "Grounded", fallback_message: "Fallback", active_version_id: ids.version }, error: null });
-      if (table === "agent_versions") return query({ data: { id: ids.version, agent_id: ids.agent, institution_id: ids.institution, snapshot: { ...draft(ids.snapshotSource, ids.snapshotScenario), institutionId: undefined, lockVersion: undefined, schemaVersion: 1, model: "gemma4:31b", embeddingModel: "nomic-embed-text" } }, error: null });
+      if (table === "agent_versions") return query({ data: { id: ids.version, agent_id: ids.agent, institution_id: ids.institution, snapshot: { ...draft(ids.snapshotSource, ids.snapshotScenario), institutionId: undefined, lockVersion: undefined, schemaVersion: 1, model: "gemma4:31b", embeddingModel: "bge-m3" } }, error: null });
       if (table === "lightrag_document_mappings") return query({ data: [], error: null });
       if (table === "mcp_tools") return query({ data: [], error: null });
       if (table === "sandbox_runs") return { insert: vi.fn().mockImplementation(async (payload: Record<string, unknown>) => { mocks.insertedRuns.push(payload); return { error: null }; }) };

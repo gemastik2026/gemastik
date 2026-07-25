@@ -62,7 +62,7 @@ services:
     read_only: true
     tmpfs:
       - "/tmp:size=64m,mode=1777"
-      - "/var/lib/skill-evaluator:size=512m,mode=0700,exec"
+      - "/var/lib/skill-evaluator:size=512m,mode=0700,uid=${AI_PLANE_UID},gid=${AI_PLANE_GID},exec"
     pids_limit: 256
     mem_limit: 2g
     cpus: 2.0

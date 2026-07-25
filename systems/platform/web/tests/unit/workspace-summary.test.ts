@@ -63,7 +63,8 @@ describe("adaptive workspace overview", () => {
   it("never invents percentages and deep-links the earliest real blocker", () => {
     const view = buildWorkspaceOverview({ ...base, agents: [] });
     expect(view.progress).toEqual({ completed: 1, total: 5 });
-    expect(view.nextAction).toEqual({ label: "Buat agent pertama", href: "/workspace/ppid-bojonegoro/agent" });
+    expect(view.nextAction).toEqual({ label: "Periksa Agent & Skill", href: "/workspace/ppid-bojonegoro/agent" });
+    expect(view.blockers[0]?.label).toBe("Invariant agent workspace bermasalah");
     expect(JSON.stringify(view)).not.toContain("percent");
   });
 });

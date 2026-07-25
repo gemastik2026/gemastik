@@ -71,9 +71,10 @@ describe("AttachmentWorker", () => {
       downloadBytes,
       processFn,
       markComplete,
+      undefined,
+      "test-worker",
     );
 
-    worker.workerId = "test-worker";
     const promise = worker.run();
 
     await vi.waitFor(() => {
@@ -147,9 +148,9 @@ describe("AttachmentWorker", () => {
       processFn,
       undefined,
       markFailure,
+      "test-worker",
     );
 
-    worker.workerId = "test-worker";
     const promise = worker.run();
 
     await vi.waitFor(() => {
@@ -204,9 +205,9 @@ describe("AttachmentWorker", () => {
       downloadBytes,
       processFn,
       markComplete,
+      undefined,
+      "test-worker",
     );
-
-    worker.workerId = "test-worker";
     const promise = worker.run();
 
     await vi.waitFor(() => expect(processFn).toHaveBeenCalled());

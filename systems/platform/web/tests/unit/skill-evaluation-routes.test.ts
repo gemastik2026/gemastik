@@ -44,6 +44,7 @@ vi.mock("@/lib/supabase/admin", () => ({
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       order: vi.fn().mockResolvedValue({ data: [], error: null }),
+      insert: vi.fn().mockResolvedValue({ error: null }),
     })),
   })),
 }));

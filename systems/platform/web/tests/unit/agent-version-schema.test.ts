@@ -9,7 +9,7 @@ import { validDraft } from "./agent-schema.test";
 const v1Snapshot = {
   schemaVersion: 1 as const,
   model: "gemma4:31b",
-  embeddingModel: "nomic-embed-text",
+  embeddingModel: "bge-m3",
   id: validDraft.id,
   name: validDraft.name,
   description: validDraft.description,
@@ -161,7 +161,7 @@ describe("normalizeAgentVersionSnapshot", () => {
     const v5 = normalizeAgentVersionSnapshot(v1Snapshot);
     expect(v5.schemaVersion).toBe(5);
     expect(v5.model).toBe(GENERATION_MODEL);
-    expect(v5.embeddingModel).toBe("nomic-embed-text");
+    expect(v5.embeddingModel).toBe("bge-m3");
   });
 
   it("v5 round-trip is deterministic", () => {

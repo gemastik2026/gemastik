@@ -260,6 +260,28 @@ class EvaluationCoordinator:
                 "score": top_score,
             })
 
+    async def resolve_confirmation(self, session_id: UUID, confirmation_id: UUID, accepted: bool) -> dict | None:
+        session = self._sessions.get(session_id)
+        if session is None:
+            return None
+        if session.state != "waiting_confirmation":
+            return None
+        pending = session.pending_confirmation
+        if pending is None or pending.get("confirmationId") != str(confirmation_id):
+            return None
+        session.pending_confirmation = None
+        session.state = "running"
+        ring = self._event_rings.get(session_id)
+        if ring:
+            from datetime import datetime, timezone
+            await ring.publish({
+                "type": "session_state",
+                "sessionId": str(session_id),
+                "occurredAt": datetime.now(timezone.utc).isoformat(),
+                "state": "running",
+            })
+        return {"accepted": accepted}
+
     async def cancel(self, session_id: UUID) -> None:
         session = self._sessions.get(session_id)
         if session and session.state not in ("cancelled", "completed", "failed", "expired"):

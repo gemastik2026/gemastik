@@ -2,14 +2,35 @@ services:
   platform-web:
     build:
       target: development
+    depends_on: !reset []
     environment:
       NODE_ENV: development
       OLLAMA_BASE_URL: http://127.0.0.1:11434
       PLATFORM_MCP_AGGREGATE_DEV: "true"
+      MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
+    networks:
+      - platform-scraping
+      - default
     volumes:
       - ./systems/platform/web:/usr/src/app/systems/platform/web
       - platform_web_node_modules:/usr/src/app/node_modules
       - platform_web_next:/usr/src/app/systems/platform/web/.next
+
+  platform-scraping-worker:
+    build:
+      target: development
+    profiles: !reset []
+    environment:
+      NODE_ENV: development
+      FIRECRAWL_BASE_URL: http://firecrawl-api:3002
+      SCRAPING_GLOBAL_CONCURRENCY: ${SCRAPING_GLOBAL_CONCURRENCY:-2}
+      SCRAPING_INSTITUTION_CONCURRENCY: ${SCRAPING_INSTITUTION_CONCURRENCY:-1}
+    networks:
+      - platform-scraping
+      - default
+    volumes:
+      - ./systems/platform/web:/usr/src/app/systems/platform/web
+      - platform_web_node_modules:/usr/src/app/node_modules
 
   ppid-mcp-server:
     build:

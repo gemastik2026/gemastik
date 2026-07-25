@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 import type { Database } from "@/lib/supabase/database.types";
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -24,26 +25,19 @@ suite("attachment schema, RLS, and lifecycle", () => {
     users.push(user.user.id);
     await admin!.from("profiles").upsert({ id: user.user.id, email });
 
-    const { data: institution, error: instError } = await admin!
-      .from("institutions")
-      .insert({ name: `Attachment ${suffix}`, slug: `attachment-${suffix}`, created_by: user.user.id })
-      .select("id")
-      .single();
-    if (instError || !institution) throw instError ?? new Error("Institution missing");
-    institutions.push(institution.id);
-    institutionId = institution.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Attachment ${suffix}`,
+      slug: `attachment-${suffix}`,
+      createdBy: user.user.id,
+      agentName: `Attachment Agent ${suffix}`,
+    });
+    institutions.push(tenant.institutionId);
+    institutionId = tenant.institutionId;
+    agentId = tenant.agentId;
 
     await admin!.from("institution_members").insert({
       institution_id: institutionId, user_id: user.user.id, role: "institution_admin", status: "active",
     });
-
-    const { data: agent, error: agentError } = await admin!
-      .from("agents")
-      .insert({ institution_id: institutionId, name: `Attachment Agent ${suffix}`, created_by: user.user.id, updated_by: user.user.id })
-      .select("id")
-      .single();
-    if (agentError || !agent) throw agentError ?? new Error("Agent missing");
-    agentId = agent.id;
 
     const { data: version, error: verError } = await admin!
       .from("agent_versions")

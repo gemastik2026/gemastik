@@ -21,9 +21,9 @@ alter table public.knowledge_jobs
   add constraint knowledge_jobs_attempt_check check (attempt >= 0);
 
 update public.knowledge_sources
-set serving_state = case when active_revision_id is null then 'not_serving' else 'serving' end;
+set serving_state = case when active_revision_id is null then 'not_serving'::public.knowledge_serving_state else 'serving'::public.knowledge_serving_state end;
 update public.knowledge_source_revisions
-set serving_state = case when activated_at is null then 'not_serving' else 'serving' end;
+set serving_state = case when activated_at is null then 'not_serving'::public.knowledge_serving_state else 'serving'::public.knowledge_serving_state end;
 update public.knowledge_jobs set max_attempts = 3 where operation = 'index_revision';
 
 alter table public.knowledge_jobs

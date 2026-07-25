@@ -26,6 +26,7 @@ function mockPublishedAgent(): PublishedGovAgent {
     instructions: "Test instructions",
     fallbackMessage: "Maaf, ada kendala teknis.",
     accessPolicies: [],
+    documentPolicies: [],
     skills: [],
   };
 }
@@ -167,7 +168,7 @@ describe("GovAgentServiceImpl", () => {
       return {
         expectedVersion: 0,
         idempotencyKey: uuid(10),
-        input: { type: "message", text: "Halo" },
+        input: { type: "message", text: "Halo", attachmentIds: [] },
         ...overrides,
       };
     }
@@ -268,7 +269,7 @@ describe("GovAgentServiceImpl", () => {
           schemaVersion: 1, state: "completed", intent: null,
           selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
           pendingPrompt: null, confirmationId: null, mutationActionId: null,
-          caseReference: null,
+          caseReference: null, reviewVersion: null, operation: null,
         },
         engineSnapshot: {},
         events: [
@@ -319,7 +320,7 @@ describe("GovAgentServiceImpl", () => {
             schemaVersion: 1, state: "handoff", intent: null,
             selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
             pendingPrompt: null, confirmationId: null, mutationActionId: null,
-            caseReference: null,
+            caseReference: null, reviewVersion: null, operation: null,
           },
           engineSnapshot: {},
           events: [],
@@ -358,7 +359,7 @@ describe("GovAgentServiceImpl", () => {
           schemaVersion: 1, state: "completed", intent: null,
           selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
           pendingPrompt: null, confirmationId: null, mutationActionId: null,
-          caseReference: null,
+          caseReference: null, reviewVersion: null, operation: null,
         },
         engineSnapshot: {},
         events: [],

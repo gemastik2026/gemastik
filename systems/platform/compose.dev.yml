@@ -12,6 +12,7 @@ services:
       GOV_AGENT_AGENT_NAME: PPID Agent
       GOV_AGENT_TRUSTED_IP_HEADER: x-real-ip
     network_mode: host
+    networks: !reset []
     ports: !reset []
     volumes:
       - ./web:/usr/src/app/systems/platform/web

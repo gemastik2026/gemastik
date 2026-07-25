@@ -2,13 +2,11 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { agentDraftSchema } from "@/lib/agents/schema";
 import { saveAgentDraft, getAgentEditorData } from "@/lib/agents/service";
 import type { AgentDraft } from "@/lib/agents/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
-import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { createSkillRevisionService } from "@/lib/skills/service";
 
@@ -83,21 +81,4 @@ export async function duplicateSkillWithPackageAction(
   }
 }
 
-export async function createAgentAction(institutionSlug: string) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const { data, error } = await createAdminSupabase()
-    .from("agents")
-    .insert({
-      institution_id: membership.institutionId,
-      name: "Agent baru",
-      description: "",
-      instructions: "",
-      fallback_message: "Informasi ini belum dapat diverifikasi dari sumber resmi yang tersedia.",
-      created_by: actor.id,
-      updated_by: actor.id,
-    })
-    .select("id")
-    .single();
-  if (error || !data) throw new Error("Agent baru tidak dapat dibuat.");
-  redirect(`/workspace/${institutionSlug}/agent/${data.id}`);
-}
+

@@ -56,7 +56,7 @@ describe("Dispatcher", () => {
       transferMode: "direct",
     });
 
-    expect(result.status).toBe("failed");
+    if (result.status !== "failed") throw new Error("unexpected");
     expect(result.code).toBe("NOT_OWNED");
   });
 
@@ -82,7 +82,7 @@ describe("Dispatcher", () => {
       transferMode: "direct",
     });
 
-    expect(result.status).toBe("failed");
+    if (result.status !== "failed") throw new Error("unexpected");
     expect(result.code).toBe("NOT_CONSENTED");
   });
 
@@ -117,7 +117,7 @@ describe("Dispatcher", () => {
       transferMode: "direct",
     });
 
-    expect(result.status).toBe("failed");
+    if (result.status !== "failed") throw new Error("unexpected");
     expect(result.code).toBe("REVIEW_VERSION_MISMATCH");
   });
 
@@ -160,7 +160,7 @@ describe("Dispatcher", () => {
       transferMode: "direct",
     });
 
-    expect(result.status).toBe("success");
+    if (result.status !== "success") throw new Error("unexpected");
     expect(result.mode).toBe("direct");
     expect(callTool).toHaveBeenCalledOnce();
     expect(repo.saveDelivery).toHaveBeenCalledOnce();
@@ -228,7 +228,7 @@ describe("Dispatcher", () => {
       transferMode: "direct",
     });
 
-    expect(result.status).toBe("failed");
+    if (result.status !== "failed") throw new Error("unexpected");
     expect(result.code).toBe("IDEMPOTENCY_SNAPSHOT_CHANGED");
   });
 });

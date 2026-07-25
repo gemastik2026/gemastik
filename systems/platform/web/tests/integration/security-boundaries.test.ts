@@ -4,6 +4,7 @@ import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
 import type { Database } from "@/lib/supabase/database.types";
 import { runSandbox } from "@/lib/sandbox/orchestrator";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe : describe.skip;
 vi.mock("server-only", () => ({}));
@@ -28,25 +29,28 @@ suite("hosted security boundaries", () => {
     }
     const platform = await admin!.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[2]);
     if (platform.error) throw platform.error;
-    const institutions = await admin!.from("institutions").insert([
-      { name: `Task16 A ${tag}`, slug: `task16-a-${tag}`, created_by: userIds[2] },
+    const tenantA = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Task16 A ${tag}`,
+      slug: `task16-a-${tag}`,
+      createdBy: userIds[2],
+      agentName: `Task16 Agent ${tag}`,
+    });
+    const institutionsB = await admin!.from("institutions").insert([
       { name: `Task16 B ${tag}`, slug: `task16-b-${tag}`, created_by: userIds[2] },
     ]).select("id");
-    if (institutions.error) throw institutions.error;
-    institutionIds.push(...institutions.data.map((row) => row.id));
+    if (institutionsB.error) throw institutionsB.error;
+    institutionIds.push(tenantA.institutionId, institutionsB.data[0].id);
+    agentId = tenantA.agentId;
     const members = await admin!.from("institution_members").insert([
-      { institution_id: institutionIds[0], user_id: userIds[0] },
-      { institution_id: institutionIds[1], user_id: userIds[1] },
+      { institution_id: tenantA.institutionId, user_id: userIds[0] },
+      { institution_id: institutionsB.data[0].id, user_id: userIds[1] },
     ]);
     if (members.error) throw members.error;
     const invitation = await admin!.from("invitations").insert({
-      institution_id: institutionIds[0], email: `task16-invited-${tag}@example.invalid`,
+      institution_id: tenantA.institutionId, email: `task16-invited-${tag}@example.invalid`,
       invited_by: userIds[2], expires_at: new Date(Date.now() + 3_600_000).toISOString(),
     });
     if (invitation.error) throw invitation.error;
-    const agent = await admin!.from("agents").insert({ institution_id: institutionIds[0], name: `Task16 Agent ${tag}`, created_by: userIds[0], updated_by: userIds[0] }).select("id").single();
-    if (agent.error) throw agent.error;
-    agentId = agent.data.id;
     const version = await admin!.from("agent_versions").insert({ institution_id: institutionIds[0], agent_id: agentId, version_number: 1, published_by: userIds[0], snapshot: { tag } }).select("id").single();
     if (version.error) throw version.error;
     versionId = version.data.id;

@@ -48,9 +48,8 @@ describe("resolveAttachmentReference", () => {
       text: "dokumen tadi",
       allowedAttachments: [readyFile(a, "a.pdf"), readyFile(b, "b.pdf")],
     });
-    expect(result.kind).toBe("ambiguous");
-    expect(result.attachmentIds).toBeDefined();
-    expect(result.attachmentIds!.length).toBe(2);
+    if (result.kind !== "ambiguous") throw new Error("unexpected");
+    expect(result.attachmentIds.length).toBe(2);
   });
 
   it("selects the sole ready file for natural language reference", () => {

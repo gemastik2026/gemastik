@@ -131,6 +131,17 @@ describe("agentDraftSchema", () => {
     }).success).toBe(false);
   });
 
+  it("aligns editable agent names with the 160-character institution limit", () => {
+    expect(agentDraftSchema.safeParse({
+      ...validDraft,
+      name: "a".repeat(160),
+    }).success).toBe(true);
+    expect(agentDraftSchema.safeParse({
+      ...validDraft,
+      name: "a".repeat(161),
+    }).success).toBe(false);
+  });
+
   it("creates a valid editable default for an agent without saved skills", () => {
     const draft = createInitialAgentDraft({
       id: ids.agent,

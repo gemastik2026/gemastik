@@ -24,6 +24,7 @@ export interface ConversationRecord {
   publicState: string;
   version: number;
   expiresAt: string;
+  sessionStatus: string;
 }
 
 export interface PersistedTurn {
@@ -153,6 +154,7 @@ function toConversationRecord(row: {
   public_state: string;
   version: number;
   expires_at: string;
+  session_status?: string;
 }): ConversationRecord {
   return {
     id: row.id,
@@ -162,6 +164,7 @@ function toConversationRecord(row: {
     publicState: row.public_state,
     version: row.version,
     expiresAt: row.expires_at,
+    sessionStatus: row.session_status ?? row.public_state,
   };
 }
 

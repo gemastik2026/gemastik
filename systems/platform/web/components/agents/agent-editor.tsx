@@ -3,6 +3,7 @@
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useForm, FormProvider, type FieldErrors } from "react-hook-form";
+import { useRouter } from "next/navigation";
 import { AlertCircleIcon, Check, Circle, LoaderCircle } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion";
@@ -59,7 +60,30 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
   const [pendingNav, setPendingNav] = useState<string | null>(null);
   const [savingForNav, setSavingForNav] = useState(false);
   const desktop = useMediaQuery("(min-width: 1024px)");
+  const router = useRouter();
   useUnsavedChanges(form.formState.isDirty);
+
+  const persistAndNavigate = async (href: string) => {
+    setSavingForNav(true);
+    try {
+      const draft = form.getValues();
+      const result = await onSave(draft, draft.lockVersion);
+      if (result.status === "success") {
+        form.reset({ ...draft, lockVersion: result.data.lockVersion });
+        router.push(href);
+      } else {
+        setOutcome(result);
+        if (result.status === "conflict") {
+          setConflict({ local: draft, latest: null });
+        }
+      }
+    } catch {
+      setOutcome({ status: "unavailable", message: "Gagal menyimpan draft." });
+    } finally {
+      setSavingForNav(false);
+      setPendingNav(null);
+    }
+  };
 
   useEffect(() => {
     if (outcome && outcome.status !== "success") {
@@ -86,20 +110,9 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
   });
 
   const saveAndNavigate = () => {
-    setSavingForNav(true);
     form.handleSubmit(
       async (draft) => {
-        const result = await onSave(draft, draft.lockVersion);
-        if (result.status === "success") {
-          window.location.href = pendingNav!;
-        } else {
-          setOutcome(result);
-          if (result.status === "conflict") {
-            setConflict({ local: form.getValues(), latest: null });
-          }
-        }
-        setSavingForNav(false);
-        setPendingNav(null);
+        await persistAndNavigate(pendingNav!);
       },
       () => {
         setSavingForNav(false);
@@ -108,12 +121,19 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
     )();
   };
 
-  const handleNavigateToStudio = (href: string) => {
+  const handleNavigateToStudio = (
+    href: string,
+    options?: { ensurePersisted?: boolean },
+  ) => {
     if (form.formState.isDirty) {
       setPendingNav(href);
-    } else {
-      window.location.href = href;
+      return;
     }
+    if (options?.ensurePersisted) {
+      void persistAndNavigate(href);
+      return;
+    }
+    router.push(href);
   };
 
   const content: Record<SectionId, React.ReactNode> = {
@@ -145,7 +165,7 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction variant="outline" onClick={() => { form.reset(); setPendingNav(null); window.location.href = pendingNav!; }}>
+          <AlertDialogAction variant="outline" onClick={() => { form.reset(); setPendingNav(null); router.push(pendingNav!); }}>
             Buang dan buka
           </AlertDialogAction>
           <AlertDialogAction onClick={saveAndNavigate}>

@@ -19,6 +19,13 @@ import type { SkillProposal } from "@/lib/skills/proposal";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EvaluationWorkspace } from "./evaluation/evaluation-workspace";
 
+type SkillSaveData = {
+  lockVersion: number;
+  skillId?: string;
+  packageId?: string;
+  revisionId?: string;
+};
+
 type EditorAction =
   | { type: "select"; path: string }
   | { type: "edit-text"; path: string; text: string }
@@ -134,7 +141,7 @@ export function SkillStudio({
   revisionId,
 }: {
   initialState: SkillEditorState;
-  onSave: (state: SkillEditorState) => Promise<ManagementActionResult<{ lockVersion: number }>>;
+  onSave: (state: SkillEditorState) => Promise<ManagementActionResult<SkillSaveData>>;
   onReload: () => Promise<SkillEditorState>;
   onInspect: (formData: FormData) => Promise<ManagementActionResult<{
     files: Array<{
@@ -150,7 +157,7 @@ export function SkillStudio({
   revisionId?: string;
 }) {
   const [state, dispatch] = useReducer(editorReducer, initialState);
-  const [outcome, setOutcome] = useState<ManagementActionResult<{ lockVersion: number }> | null>(null);
+  const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
   const [conflict, setConflict] = useState<{ local: SkillEditorState; latest: SkillEditorState | null } | null>(null);
   const [pending, startTransition] = useTransition();
   const summaryRef = useRef<HTMLDivElement>(null);
@@ -173,7 +180,14 @@ export function SkillStudio({
     if (result.status === "success") {
       dispatch({
         type: "replace",
-        state: { ...state, expectedLockVersion: result.data.lockVersion, dirty: false },
+        state: {
+          ...state,
+          skillId: result.data.skillId ?? state.skillId,
+          packageId: result.data.packageId ?? state.packageId,
+          packageRevisionId: result.data.revisionId ?? state.packageRevisionId,
+          expectedLockVersion: result.data.lockVersion,
+          dirty: false,
+        },
       });
       setConflict(null);
     } else if (result.status === "conflict") {

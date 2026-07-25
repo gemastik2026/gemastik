@@ -3,9 +3,13 @@ import { z } from "zod";
 export const scrapeOperationSchema = z.enum(["scrape", "batch_scrape", "map", "crawl"]);
 export const bulkActionSchema = z.enum(["keep", "discard", "reprocess", "retry"]);
 const httpUrl = z.url().refine((value) => {
-  const url = new URL(value);
-  return (url.protocol === "http:" || url.protocol === "https:")
-    && !url.username && !url.password;
+  try {
+    const url = new URL(value);
+    return (url.protocol === "http:" || url.protocol === "https:")
+      && !url.username && !url.password;
+  } catch {
+    return false;
+  }
 }, "URL must be public HTTP(S) without credentials");
 const domain = z.string().trim().toLowerCase()
   .regex(/^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/);
@@ -13,9 +17,8 @@ const pathPattern = z.string().trim().regex(/^\/[A-Za-z0-9._~!$&'()*+,;=:@%/?-]*
 const safeSelector = z.string().trim().max(120)
   .regex(/^(?:[a-z][a-z0-9-]*|[.#][a-zA-Z_][\w-]*)(?:\s+(?:[a-z][a-z0-9-]*|[.#][a-zA-Z_][\w-]*))*$/);
 
-export const scrapeConfigInputSchema = z.object({
+const scrapeConfigFields = {
   name: z.string().trim().min(2).max(200),
-  targetAgentId: z.uuid(),
   operation: scrapeOperationSchema,
   seedUrls: z.array(httpUrl).min(1).max(100),
   allowedDomains: z.array(domain).min(1).max(100),
@@ -32,16 +35,27 @@ export const scrapeConfigInputSchema = z.object({
   scheduleCron: z.string().trim().min(9).max(100).nullable(),
   timezone: z.string().trim().min(1).max(100),
   authenticationMode: z.literal("public"),
-}).strict().superRefine((value, context) => {
+};
+
+type SharedScrapeConfig = z.infer<z.ZodObject<typeof scrapeConfigFields>>;
+
+function validateOperation(
+  value: SharedScrapeConfig,
+  context: z.RefinementCtx,
+) {
   if (
     (value.operation === "map" || value.operation === "crawl")
-    && value.maxPages === null && value.maxDepth === null
-    && value.maxItems === null && value.oldestContentDate === null
-  ) context.addIssue({
-    code: "custom",
-    path: ["maxPages"],
-    message: "A collection bound is required.",
-  });
+    && value.maxPages === null
+    && value.maxDepth === null
+    && value.maxItems === null
+    && value.oldestContentDate === null
+  ) {
+    context.addIssue({
+      code: "custom",
+      path: ["maxPages"],
+      message: "A collection bound is required.",
+    });
+  }
   if (value.operation !== "batch_scrape" && value.seedUrls.length !== 1) {
     context.addIssue({
       code: "custom",
@@ -49,4 +63,14 @@ export const scrapeConfigInputSchema = z.object({
       message: "Only batch scrape accepts multiple explicit URLs.",
     });
   }
-});
+}
+
+export const scrapeConfigInputSchema = z
+  .object(scrapeConfigFields)
+  .strict()
+  .superRefine(validateOperation);
+
+export const scrapeConfigCreateSchema = z
+  .object({ ...scrapeConfigFields, targetAgentId: z.uuid() })
+  .strict()
+  .superRefine(validateOperation);

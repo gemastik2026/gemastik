@@ -6,7 +6,7 @@ describe("agentVersionSnapshotSchema", () => {
     const snapshot = {
       schemaVersion: 3,
       model: "gemma4:31b",
-      embeddingModel: "nomic-embed-text",
+      embeddingModel: "bge-m3",
       id: crypto.randomUUID(),
       name: "Test Agent",
       description: "A test",

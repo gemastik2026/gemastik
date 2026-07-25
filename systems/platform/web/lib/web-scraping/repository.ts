@@ -1,15 +1,15 @@
 import "server-only";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { scrapeConfigInputSchema } from "./schema";
-import type { BulkAction, ScrapeConfigInput, ScrapeOperation, ScrapeRunTrigger } from "./types";
+import { scrapeConfigCreateSchema } from "./schema";
+import type { BulkAction, ScrapeConfigCreateInput, ScrapeOperation, ScrapeRunTrigger } from "./types";
 import type { ClaimedScrapeRun } from "./worker-types";
 
 export interface WebScrapeRepository {
   createConfig(input: {
     actorId: string;
     institutionId: string;
-    config: ScrapeConfigInput;
+    config: ScrapeConfigCreateInput;
   }): Promise<string>;
   enqueueRun(input: {
     actorId: string;
@@ -37,6 +37,7 @@ export interface WebScrapeRepository {
     revisionIds: string[];
     idempotencyKey: string;
   }): Promise<string>;
+  recordHeartbeat(workerId: string): Promise<void>;
   claimRun(workerId: string, leaseSeconds: number): Promise<ClaimedScrapeRun | null>;
   claimDueConfigs(workerId: string, leaseSeconds: number): Promise<Array<Record<string, unknown>>>;
   renewLease(runId: string, workerId: string, leaseSeconds: number): Promise<boolean>;
@@ -53,7 +54,7 @@ export function createWebScrapeRepository(): WebScrapeRepository {
   const db = createAdminSupabase();
   return {
     async createConfig(input) {
-      const config = scrapeConfigInputSchema.parse(input.config);
+      const config = scrapeConfigCreateSchema.parse(input.config);
       const result = await db.rpc("create_web_scrape_config", {
         actor_id: uuid.parse(input.actorId),
         target_institution_id: uuid.parse(input.institutionId),
@@ -100,6 +101,16 @@ export function createWebScrapeRepository(): WebScrapeRepository {
       });
       if (result.error || !result.data) throw new Error(result.error?.message ?? "Bulk action was not created.");
       return uuid.parse(result.data);
+    },
+    async recordHeartbeat(workerId: string) {
+      const workers = db.from("web_scrape_workers" as never) as unknown as {
+        upsert: (row: { worker_id: string; last_heartbeat_at: string }, options: { onConflict: string }) => Promise<{ error: unknown }>;
+      };
+      const result = await workers.upsert(
+        { worker_id: workerId, last_heartbeat_at: new Date().toISOString() },
+        { onConflict: "worker_id" },
+      );
+      if (result.error) throw result.error;
     },
     async claimRun(workerId: string, leaseSeconds: number): Promise<ClaimedScrapeRun | null> {
       const result = await (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>)(

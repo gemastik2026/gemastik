@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sha256, rootChecksum } from "./checksum";
 import type { GenerationModel } from "@/lib/ai/types";
-import { normalizeSkillName } from "./skill-md";
+import { createSkillMarkdownFromProjection, normalizeSkillName } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown } from "./skill-md";
 import type { SkillRepository } from "./repository";
@@ -312,7 +312,21 @@ export function createSkillRevisionService(repository: SkillRepository) {
       const studio = await repository.loadStudio(input);
       if (!studio) throw new Error("Skill tidak ditemukan.");
 
-      const files = studio.files.map(({ storageKey: _sk, ...rest }) => rest);
+      const files = studio.files.map(({ storageKey: _storageKey, ...file }) => file);
+      if (files.length === 0 && studio.packageId === null) {
+        const text = createSkillMarkdownFromProjection(studio.projection);
+        const bytes = new TextEncoder().encode(text);
+        files.push({
+          id: randomUUID(),
+          path: "SKILL.md",
+          mimeType: "text/markdown",
+          byteSize: bytes.byteLength,
+          checksum: sha256(bytes),
+          isText: true,
+          text,
+          stagedFileToken: null,
+        });
+      }
 
       return {
         mode: studio.packageId ? "edit" : "create",

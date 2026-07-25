@@ -8,7 +8,9 @@ import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { skillCommitInputSchema } from "@/lib/skills/schema";
 import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
-import type { SkillEditorState, SkillValidationResult, SkillPackageFile } from "@/lib/skills/types";
+import { createNewSkillEditorState } from "@/lib/skills/editor-state";
+import type { SkillEditorState, SkillValidationResult, SkillPackageFile, SkillPackageSource } from "@/lib/skills/types";
+import type { AiMessage, SkillGeneratorResponseData } from "@/components/skill-studio/ai-panel";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 import { promoteEvaluationCandidate } from "@/lib/skill-evaluations/promotion";
@@ -401,6 +403,43 @@ export async function promoteCandidate(
     }
     return managementFailure("unavailable", "Kandidat tidak dapat dipromosikan.");
   }
+}
+
+export async function loadNewSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  source: SkillPackageSource,
+): Promise<SkillEditorState> {
+  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const context = await repository.loadAgentContext({
+    institutionId: membership.institutionId,
+    agentId: z.string().uuid().parse(agentId),
+    skillId: null,
+  });
+  if (!context) throw new Error("Agent tidak ditemukan.");
+  return createNewSkillEditorState({
+    agentId,
+    lockVersion: context.lockVersion,
+    source,
+  });
+}
+
+export async function generateSkillStudioAction(
+  institutionSlug: string,
+  intent: "interview" | "improve_description",
+  conversation: AiMessage[],
+  files: SkillPackageFile[],
+): Promise<ManagementActionResult<SkillGeneratorResponseData>> {
+  return generateSkillAction(institutionSlug, {
+    intent,
+    conversation,
+    files: files.flatMap((file) =>
+      file.isText && file.text !== null
+        ? [{ path: file.path, text: file.text }]
+        : [],
+    ),
+  });
 }
 
 export async function deleteSkillAction(

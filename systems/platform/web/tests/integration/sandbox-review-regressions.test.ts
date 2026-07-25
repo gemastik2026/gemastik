@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { AgentDraft } from "@/lib/agents/types";
 import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe : describe.skip;
 const suffix = crypto.randomUUID();
@@ -29,19 +30,16 @@ suite("hosted sandbox review migration regressions", () => {
     userId = user.user.id;
     const { error: profileError } = await admin!.from("profiles").upsert({ id: userId, email });
     if (profileError) throw profileError;
-    const { data: institution, error: institutionError } = await admin!.from("institutions")
-      .insert({ name: `Sandbox review ${suffix}`, slug: `sandbox-review-${suffix}`, created_by: userId })
-      .select("id").single();
-    if (institutionError) throw institutionError;
-    institutionId = institution.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Sandbox review ${suffix}`,
+      slug: `sandbox-review-${suffix}`,
+      createdBy: userId,
+    });
+    institutionId = tenant.institutionId;
+    agentId = tenant.agentId;
     const { error: membershipError } = await admin!.from("institution_members")
       .insert({ institution_id: institutionId, user_id: userId, role: "institution_admin", status: "active" });
     if (membershipError) throw membershipError;
-    const { data: agent, error: agentError } = await admin!.from("agents")
-      .insert({ institution_id: institutionId, name: "Review agent", created_by: userId, updated_by: userId })
-      .select("id").single();
-    if (agentError) throw agentError;
-    agentId = agent.id;
     const { error: skillError } = await admin!.from("skills").insert({
       id: ids.skill, institution_id: institutionId, agent_id: agentId, name: "Review skill", sort_order: 1,
     });

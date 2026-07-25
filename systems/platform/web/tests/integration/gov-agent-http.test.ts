@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 import { GovAgentRepositoryImpl } from "@/lib/gov-agent/repository";
 import { GovAgentServiceImpl } from "@/lib/gov-agent/service";
 import {
@@ -33,16 +34,13 @@ suite("Gov-Agent HTTP integration", () => {
       email: `http-test-${suffix}@example.invalid`,
     });
 
-    const { data: inst } = await admin
-      .from("institutions")
-      .insert({
-        name: `HTTP-Test-${suffix}`,
-        slug: `http-test-${suffix}`,
-        created_by: userId,
-      })
-      .select("id")
-      .single();
-    institutionId = inst!.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin, {
+      name: `HTTP-Test-${suffix}`,
+      slug: `http-test-${suffix}`,
+      createdBy: userId,
+    });
+    institutionId = tenant.institutionId;
+    agentId = tenant.agentId;
 
     await admin.from("institution_members").insert({
       institution_id: institutionId,
@@ -50,18 +48,6 @@ suite("Gov-Agent HTTP integration", () => {
       role: "institution_admin",
       status: "active",
     });
-
-    const { data: agent } = await admin
-      .from("agents")
-      .insert({
-        institution_id: institutionId,
-        name: `HTTP-Test-${suffix}`,
-        created_by: userId,
-        updated_by: userId,
-      })
-      .select("id")
-      .single();
-    agentId = agent!.id;
 
     const { data: version } = await admin
       .from("agent_versions")

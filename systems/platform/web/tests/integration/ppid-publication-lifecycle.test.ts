@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 import { buildPpidMvpDraft } from "@/scripts/bootstrap-ppid-mvp";
 import { buildAgentSnapshot } from "@/lib/agents/snapshot";
 
@@ -225,16 +226,13 @@ suite("PPID publication lifecycle", () => {
     ]);
     if (profileError) throw profileError;
 
-    const { data: institution, error: instError } = await admin!.from("institutions")
-      .insert({
-        name: `PPID lifecycle ${suffix}`,
-        slug: `ppid-lifecycle-${suffix}`,
-        created_by: adminId,
-      })
-      .select("id")
-      .single();
-    if (instError || !institution) throw instError ?? new Error("Institution was not created");
-    institutionId = institution.id;
+    const tenant = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `PPID lifecycle ${suffix}`,
+      slug: `ppid-lifecycle-${suffix}`,
+      createdBy: adminId,
+    });
+    institutionId = tenant.institutionId;
+    agentId = tenant.agentId;
 
     const { error: memberError } = await admin!.from("institution_members").insert({
       institution_id: institutionId,
@@ -243,18 +241,6 @@ suite("PPID publication lifecycle", () => {
       status: "active",
     });
     if (memberError) throw memberError;
-
-    const { data: agent, error: agentError } = await admin!.from("agents").insert({
-      institution_id: institutionId,
-      name: "PPID Agent",
-      description: ids.description,
-      instructions: ids.instructions,
-      fallback_message: ids.fallbackMessage,
-      created_by: adminId,
-      updated_by: adminId,
-    }).select("id").single();
-    if (agentError) throw agentError;
-    agentId = agent.id;
 
     await createMcpConnection();
     const { sourceId } = await createKnowledgeSource();
