@@ -11,7 +11,6 @@ suite("Gov-Agent repository lifecycle", () => {
   let repo: GovAgentRepository;
   let institutionId = "";
   let agentId = "";
-  let agentVersionId = "";
   const bindingHash = Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
 
   beforeAll(async () => {
@@ -32,11 +31,6 @@ suite("Gov-Agent repository lifecycle", () => {
       institution_id: institutionId, user_id: userId, role: "institution_admin", status: "active",
     });
 
-    const { data: version } = await admin.from("agent_versions").insert({
-      agent_id: agentId, institution_id: institutionId, version_number: 1, published_by: userId, snapshot: {},
-    }).select("id").single();
-    agentVersionId = version!.id;
-
     repo = new GovAgentRepositoryImpl(admin);
   });
 
@@ -50,7 +44,6 @@ suite("Gov-Agent repository lifecycle", () => {
       bindingHash,
       institutionId,
       agentId,
-      agentVersionId,
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     expect(result.id).toBeTruthy();
@@ -62,7 +55,6 @@ suite("Gov-Agent repository lifecycle", () => {
       bindingHash,
       institutionId,
       agentId,
-      agentVersionId,
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const loaded = await repo.loadOwnedConversation({
@@ -82,7 +74,6 @@ suite("Gov-Agent repository lifecycle", () => {
       bindingHash,
       institutionId,
       agentId,
-      agentVersionId,
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const result = await repo.beginTurn({
@@ -102,7 +93,6 @@ suite("Gov-Agent repository lifecycle", () => {
       bindingHash,
       institutionId,
       agentId,
-      agentVersionId,
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const idempotencyKey = crypto.randomUUID();
@@ -130,7 +120,6 @@ suite("Gov-Agent repository lifecycle", () => {
       bindingHash,
       institutionId,
       agentId,
-      agentVersionId,
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const turn = await repo.beginTurn({
@@ -147,7 +136,6 @@ suite("Gov-Agent repository lifecycle", () => {
       bindingHash,
       institutionId,
       agentId,
-      agentVersionId,
       expiresAt: "2099-01-01T00:00:00.000Z",
     });
     const deleted = await repo.deleteConversation({

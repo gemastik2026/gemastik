@@ -48,8 +48,37 @@ export const skillCommitInputSchema = z.object({
   agentId: z.uuid(),
   skillId: z.uuid().nullable(),
   expectedLockVersion: z.number().int().positive(),
-  source: z.enum(["manual", "ai", "upload"]),
+  source: z.enum(["manual", "ai", "import", "duplicate", "evaluation", "migration"]),
   modelName: z.literal(GENERATION_MODEL).nullable(),
   files: z.array(skillPackageFileSchema).min(1).max(SKILL_PACKAGE_LIMITS.files),
-  stagedUploadId: z.uuid().nullable(),
-}).strict();
+});
+
+export const skillFileOriginSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("stored"), fileId: z.string().uuid(), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
+  z.object({ kind: z.literal("inline") }),
+  z.object({ kind: z.literal("import"), importId: z.string().uuid(), sourcePath: z.string().min(1), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
+]);
+
+export const skillWorkingFileSchema = skillPackageFileSchema.extend({
+  origin: skillFileOriginSchema,
+});
+
+export const skillValidationIssueSchema = z.object({
+  code: z.string(),
+  message: z.string(),
+  path: z.string().nullable(),
+});
+
+export const skillValidationResultSchema = z.object({
+  status: z.enum(["valid", "warning", "invalid"]),
+  errors: z.array(skillValidationIssueSchema),
+  warnings: z.array(skillValidationIssueSchema),
+});
+
+export const skillImportPreviewSchema = z.object({
+  importId: z.string().uuid(),
+  kind: z.enum(["entrypoint", "package"]),
+  files: z.array(skillWorkingFileSchema),
+  validation: skillValidationResultSchema,
+  rootChecksum: z.string().regex(/^[a-f0-9]{64}$/),
+});

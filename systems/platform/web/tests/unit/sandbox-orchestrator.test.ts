@@ -21,8 +21,7 @@ function target(overrides: Record<string, unknown> = {}) {
   return {
     institutionId: ids.institution,
     agentId: ids.agent,
-    target: "draft" as const,
-    versionId: null,
+    target: "live" as const,
     agent: {
       id: ids.agent,
       institutionId: ids.institution,
@@ -89,7 +88,7 @@ function harness(options: {
   return { ...createSandboxOrchestrator(ports), ports, saved, get generateCalls() { return generateCalls; } };
 }
 
-const baseInput = { actorId: ids.actor, institutionId: ids.institution, agentId: ids.agent, target: "draft" as const, input: "Bagaimana prosedurnya?" };
+const baseInput = { actorId: ids.actor, institutionId: ids.institution, agentId: ids.agent, target: "live" as const, input: "Bagaimana prosedurnya?" };
 
 describe("sandbox orchestration", () => {
   it("rejects tenant and agent scope mismatches before AI, retrieval, or tool network", async () => {
@@ -98,23 +97,6 @@ describe("sandbox orchestration", () => {
     expect(sandbox.ports.generate).not.toHaveBeenCalled();
     expect(sandbox.ports.retrieve).not.toHaveBeenCalled();
     expect(sandbox.ports.callTool).not.toHaveBeenCalled();
-  });
-
-  it("passes immutable active-version source IDs to retrieval instead of consulting live mappings", async () => {
-    const sandbox = harness({ loadedTarget: target({
-      target: "active_version",
-      versionId: "00000000-0000-4000-8000-000000000311",
-      agent: {
-        ...target().agent,
-        knowledgeSourceIds: [ids.snapshotSource],
-        skills: [{ ...target().agent.skills[0], knowledgeSourceIds: [ids.source] }],
-      },
-    }) });
-    await sandbox.runSandbox({ ...baseInput, target: "active_version" });
-    expect(sandbox.ports.retrieve).toHaveBeenCalledWith(expect.objectContaining({
-      sourceIds: [ids.snapshotSource, ids.source],
-      query: baseInput.input,
-    }));
   });
 
   it("retrieves against the original user input instead of the classifier summary", async () => {
@@ -138,32 +120,21 @@ describe("sandbox orchestration", () => {
     expect(sandbox.generateCalls).toBe(1);
   });
 
-  it("evaluates an immutable snapshot scenario without updating a live draft scenario", async () => {
-    const snapshotAssertions = { citationRequired: true, expectedSkillId: ids.skill, allowedToolIds: [], deniedToolIds: [], expectedStatus: "passed" as const };
+  it("evaluates a scenario and updates last_run_id", async () => {
+    const scenarioAssertions = { citationRequired: true, expectedSkillId: ids.skill, allowedToolIds: [], deniedToolIds: [], expectedStatus: "passed" as const };
     const sandbox = harness({ loadedTarget: target({
-      target: "active_version",
-      versionId: "00000000-0000-4000-8000-000000000311",
-      scenario: { id: ids.snapshotScenario, assertions: snapshotAssertions },
+      scenario: { id: ids.snapshotScenario, assertions: scenarioAssertions },
     }) });
     const result = await sandbox.runSandbox({
       ...baseInput,
-      target: "active_version",
       scenarioId: ids.snapshotScenario,
     });
     expect(result.assertions).toMatchObject({ passed: true });
     expect(sandbox.ports.saveRun).toHaveBeenCalledWith(expect.objectContaining({
-      target: "active_version",
+      target: "live",
       scenarioId: ids.snapshotScenario,
       assertions: expect.objectContaining({ passed: true }),
     }));
-    expect(sandbox.ports.updateScenario).not.toHaveBeenCalled();
-  });
-
-  it("continues updating last_run_id for a live draft scenario", async () => {
-    const sandbox = harness({ loadedTarget: target({
-      scenario: { id: ids.snapshotScenario, assertions: { citationRequired: true, expectedSkillId: ids.skill, allowedToolIds: [], deniedToolIds: [], expectedStatus: "passed" } },
-    }) });
-    await sandbox.runSandbox({ ...baseInput, scenarioId: ids.snapshotScenario });
     expect(sandbox.ports.updateScenario).toHaveBeenCalledWith({
       institutionId: ids.institution,
       scenarioId: ids.snapshotScenario,
@@ -179,8 +150,8 @@ describe("sandbox orchestration", () => {
     expect(result.citations[0]).toMatchObject({ sourceId: ids.source });
   });
 
-  it("denies an unmapped tool before network", async () => {
-    const sandbox = harness({ decision: { skillId: ids.skill, procedural: false, answerIntent: "Jawab", toolRequest: { name: "unmapped", input: {} } } });
+  it("denies an unoffered tool before network", async () => {
+    const sandbox = harness({ decision: { skillId: ids.skill, procedural: false, answerIntent: "Jawab", toolRequest: { name: "unoffered", input: {} } } });
     const result = await sandbox.runSandbox(baseInput);
     expect(result.toolTrace[0]).toMatchObject({ decision: "denied", reason: "TOOL_NOT_MAPPED" });
     expect(result.status).toBe("failed");

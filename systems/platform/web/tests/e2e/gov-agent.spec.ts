@@ -311,6 +311,20 @@ test("desktop Gov-Agent keyboard navigation", async ({ page }, testInfo) => {
   await expect(dialog).toBeHidden();
 });
 
+test("desktop Gov-Agent live runtime loads workspace snapshot per turn", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+  await page.goto("/");
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.fill("Apa syarat KTP?");
+  await composer.press("Enter");
+  await expect(dialog.getByText(/sumber resmi/i)).toBeVisible({ timeout: 30_000 });
+  const conversationId = await page.getByTestId("conversation-id").getAttribute("data-value");
+  expect(conversationId).toBeTruthy();
+});
+
 test("desktop Gov-Agent version conflict with two pages", async ({ context, page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
 

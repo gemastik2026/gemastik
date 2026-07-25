@@ -4,11 +4,9 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { exportSkillPackage } from "@/lib/skills/exporter";
-import { parseSkillUpload } from "@/lib/skills/archive";
 import {
   login, platformE2EEnabled, withPlatformFixture,
-  type PlatformFixture,
+  createSkillArchive, type PlatformFixture,
 } from "./helpers/platform-fixture";
 
 test.describe.configure({ mode: "serial" });
@@ -56,7 +54,7 @@ async function configureWorkspaceAgent(page: Page, fixture: PlatformFixture, bas
 }
 
 test.describe("Agent Skill Studio E2E", () => {
-  test("desktop executes manual skill journey", async ({ page }, testInfo) => {
+  test("desktop creates manual skill, persists via commit_skill_revision", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
@@ -105,19 +103,20 @@ test.describe("Agent Skill Studio E2E", () => {
         await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
         await page.getByLabel("Pilih file paket skill").setInputFiles(skillMdPath);
         await expect(page.getByText("Pratinjau Impor")).toBeVisible({ timeout: 10_000 });
-      await page.getByRole("button", { name: "Terapkan hasil impor" }).click();
-      await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
+        await page.getByRole("button", { name: "Terapkan hasil impor" }).click();
+        await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
 
-        const skillText = `---\nname: archive-skill\ndescription: From archive.\n---\nArchive body.`;
-        const parsed = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(skillText) });
-        const loadBytes = async (file: typeof parsed.files[number]) => Buffer.from(file.text!, "utf8");
-        const archive = await exportSkillPackage(parsed.files, loadBytes);
+        const archive = await createSkillArchive([
+          { path: "SKILL.md", text: `---\nname: archive-skill\ndescription: From archive.\n---\nArchive body.` },
+          { path: "companion.txt", text: "Companion file." },
+        ]);
         const archivePath = path.join(tempDir, `archive-${fixture.tag}.skill`);
         await writeFile(archivePath, archive);
 
         await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
         await page.getByLabel("Pilih file paket skill").setInputFiles(archivePath);
         await expect(page.getByText("Pratinjau Impor")).toBeVisible({ timeout: 10_000 });
+        await expect(page.getByText("companion.txt")).toBeVisible();
         await expectAccessible(page);
 
         const traversalPath = path.join(tempDir, "traversal.zip");
@@ -173,10 +172,10 @@ test.describe("Agent Skill Studio E2E", () => {
         await expect(page.getByText("Review Proposal AI")).toBeVisible({ timeout: 15_000 });
       }
 
-      const improveBtn = page.getByRole("button", { name: /Perbaiki deskripsi/i });
-      if (await improveBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-        await improveBtn.click();
-        await expect(page.getByText("Review Proposal AI")).toBeVisible({ timeout: 15_000 }).catch(() => { });
+      const acceptBtn = page.getByRole("button", { name: /Terima semua/i });
+      if (await acceptBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
+        await acceptBtn.click();
+        await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 }).catch(() => { });
       }
 
       await expectAccessible(page);
@@ -248,70 +247,95 @@ test.describe("Agent Skill Studio E2E", () => {
     });
   });
 
-  test("desktop opens Knowledge source and Web Scraping surfaces", async ({ page }, testInfo) => {
+  test("desktop publish, unpublish, archive, restore lifecycle", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
-        name: `Boundary Tenant ${fixture.tag}`,
-        slug: `boundary-${fixture.tag}`,
+      const institutionId = await createInstitutionAndInvite(page, fixture, {
+        name: `Lifecycle Tenant ${fixture.tag}`,
+        slug: `lifecycle-${fixture.tag}`,
         email: fixture.emails.tenantA,
       });
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
-      const base = `/workspace/boundary-${fixture.tag}`;
+      const base = `/workspace/lifecycle-${fixture.tag}`;
+      await page.goto(`${base}/agent`);
+      const agentId = page.url().split("/").at(-1)!;
+      await configureWorkspaceAgent(page, fixture, base);
 
-      await page.goto(`${base}/knowledge`);
-      await page.getByRole("button", { name: "Tambah sumber" }).click();
-      await expect(page.getByRole("dialog", { name: "Tambahkan sumber" })).toBeVisible();
-      await page.getByRole("button", { name: "Close" }).click();
+      const result = await fixture.commitSkillRevision(
+        agentId, fixture.institutionIds[0], fixture.userIds[1],
+        { name: `lifecycle-skill-${fixture.tag}`, description: "Lifecycle test." },
+      );
+      expect(result.skill_id).toBeTruthy();
+      expect(result.publication_status).toBe("unpublished");
 
-      await page.getByRole("link", { name: "Web Scraping" }).click();
-      await expect(page).toHaveURL(`${base}/knowledge/web-scraping`);
-      await expect(page.getByRole("heading", { name: "Web Scraping" })).toBeVisible();
-      await expect(page.getByText("Halaman tidak dapat dimuat")).toHaveCount(0);
-      await expect(page.getByRole("link", { name: "New Configuration" })).toBeVisible();
+      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], result.lock_version, "published");
+      expect(pubResult.publication_status).toBe("published");
+
+      const unpubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], pubResult.lock_version, "unpublished");
+      expect(unpubResult.publication_status).toBe("unpublished");
     });
   });
 
-  test("desktop opens legacy skill editor without 404", async ({ page }, testInfo) => {
+  test("desktop hard delete warning and cleanup-pending state", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
       await createInstitutionAndInvite(page, fixture, {
-        name: `Legacy Tenant ${fixture.tag}`,
-        slug: `legacy-${fixture.tag}`,
+        name: `HardDel Tenant ${fixture.tag}`,
+        slug: `harddel-${fixture.tag}`,
         email: fixture.emails.tenantA,
       });
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
-      const base = `/workspace/legacy-${fixture.tag}`;
-      const agentId = await configureWorkspaceAgent(page, fixture, base);
+      const base = `/workspace/harddel-${fixture.tag}`;
+      await page.goto(`${base}/agent`);
+      const agentId = page.url().split("/").at(-1)!;
+      await configureWorkspaceAgent(page, fixture, base);
 
-      await page.goto(`${base}/agent/${agentId}`);
-      await page.getByRole("button", { name: "Skill dan fields" }).click();
-      await page.getByRole("button", { name: "Buka Skill editor" }).click();
-      await expect(page).toHaveURL(/\/skills\/[0-9a-f-]{36}$/i);
-      const legacyEditorUrl = page.url();
-      await expect(page.getByRole("heading", { name: "Buat Skill Baru" })).toBeVisible();
-      await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
-      await expect(page.getByText("Halaman tidak ditemukan")).toHaveCount(0);
+      const result = await fixture.commitSkillRevision(
+        agentId, fixture.institutionIds[0], fixture.userIds[1],
+        { name: `harddel-skill-${fixture.tag}`, description: "Hard delete test." },
+      );
 
-      const migratedText = `---
-name: migrated-${fixture.tag}
-description: Migrated legacy Skill.
----
-Gunakan sumber resmi setelah migrasi.
-`;
-      await page.getByLabel("Edit SKILL.md").fill(migratedText);
-      await page.getByRole("button", { name: "Simpan skill" }).click();
-      await expect(page.getByRole("status")).toHaveText("Tersimpan", {
-        timeout: 15_000,
+      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], result.lock_version, "published");
+
+      const { error: hardDeleteError, data: hardDeleteData } = await (fixture.admin.rpc as any)("hard_delete_skill", {
+        p_actor_id: fixture.userIds[1],
+        p_institution_id: fixture.institutionIds[0],
+        p_skill_id: result.skill_id,
+        p_expected_lock_version: pubResult.lock_version,
+      }).retry(false);
+      expect(hardDeleteError).toBeNull();
+      expect(hardDeleteData.cleanup_job_id).toBeTruthy();
+
+      const { data: job } = await fixture.admin.from("skill_package_cleanup_jobs").select("completed_at").eq("id", hardDeleteData.cleanup_job_id).single();
+      expect(job?.completed_at).toBeNull();
+
+      const { data: deleted } = await fixture.admin.from("skills").select("id").eq("id", result.skill_id).maybeSingle();
+      expect(deleted).toBeNull();
+    });
+  });
+
+  test("desktop MCP reference panel on desktop and mobile", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await createInstitutionAndInvite(page, fixture, {
+        name: `McpRef Tenant ${fixture.tag}`,
+        slug: `mcref-${fixture.tag}`,
+        email: fixture.emails.tenantA,
       });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      const base = `/workspace/mcref-${fixture.tag}`;
+      await page.goto(`${base}/agent`);
+      const agentId = page.url().split("/").at(-1)!;
+      await configureWorkspaceAgent(page, fixture, base);
 
-      await page.goto(legacyEditorUrl);
-      await expect(page.getByRole("heading", { name: "Edit Skill" })).toBeVisible();
-      await expect(page.getByLabel("Edit SKILL.md")).toHaveValue(migratedText);
+      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+      await expect(page.getByText("Referensi MCP")).toBeVisible();
     });
   });
 });

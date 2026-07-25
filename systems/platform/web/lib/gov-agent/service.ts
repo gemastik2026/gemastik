@@ -1,8 +1,8 @@
 import "server-only";
 
 import type { GovAgentRepository, ConversationRecord } from "./repository";
-import { loadPublishedGovAgent, loadPublishedGovAgentVersion } from "./published-agent";
-import type { PublishedGovAgent } from "./published-agent";
+import { loadLiveGovAgent } from "./live-agent";
+import type { LiveGovAgent } from "./live-agent";
 import { sessionExpiry } from "./session";
 import type {
   TurnRequest,
@@ -16,7 +16,7 @@ import { encodeStreamEvent } from "./stream";
 
 export type ConfirmAndDispatchFn = (input: {
   conversationId: string;
-  published: PublishedGovAgent;
+  live: LiveGovAgent;
   snapshot: WorkflowSnapshot;
   operation: string;
   reviewVersion: number;
@@ -58,13 +58,12 @@ export class GovAgentServiceImpl implements GovAgentService {
   ) {}
 
   async createConversation(bindingHash: string): Promise<ConversationView> {
-    const published = await loadPublishedGovAgent();
+    const live = await loadLiveGovAgent("", "");
     const expiresAt = new Date(Date.now() + 86_400_000 * 30).toISOString();
     const result = await this.repo.createConversation({
       bindingHash,
-      institutionId: published.institutionId,
-      agentId: published.agentId,
-      agentVersionId: published.versionId,
+      institutionId: live.institutionId,
+      agentId: live.agentId,
       expiresAt,
     });
     return {
@@ -77,12 +76,11 @@ export class GovAgentServiceImpl implements GovAgentService {
   }
 
   async resumeConversation(bindingHash: string): Promise<ConversationView> {
-    const published = await loadPublishedGovAgent();
+    const live = await loadLiveGovAgent("", "");
     const result = await this.repo.resumeOrCreateConversation({
       bindingHash,
-      institutionId: published.institutionId,
-      agentId: published.agentId,
-      agentVersionId: published.versionId,
+      institutionId: live.institutionId,
+      agentId: live.agentId,
       expiresAt: sessionExpiry(),
     });
 
@@ -102,7 +100,7 @@ export class GovAgentServiceImpl implements GovAgentService {
   }
 
   async newConversation(bindingHash: string): Promise<ConversationView> {
-    const published = await loadPublishedGovAgent();
+    const live = await loadLiveGovAgent("", "");
 
     const current = await this.repo.loadOwnedConversationByBinding(bindingHash);
 
@@ -115,9 +113,8 @@ export class GovAgentServiceImpl implements GovAgentService {
 
     const result = await this.repo.resumeOrCreateConversation({
       bindingHash,
-      institutionId: published.institutionId,
-      agentId: published.agentId,
-      agentVersionId: published.versionId,
+      institutionId: live.institutionId,
+      agentId: live.agentId,
       expiresAt: sessionExpiry(),
     });
 
@@ -234,11 +231,10 @@ export class GovAgentServiceImpl implements GovAgentService {
     signal: AbortSignal,
   ): Promise<ReadableStream<Uint8Array>> {
     const storedSnapshot = await this.repo.loadSnapshot(conversationId);
-    const published = await loadPublishedGovAgentVersion({
-      institutionId: conversation.institutionId,
-      agentId: conversation.agentId,
-      versionId: conversation.agentVersionId,
-    });
+    const live = await loadLiveGovAgent(
+      conversation.institutionId,
+      conversation.agentId,
+    );
 
     let boundary: WorkflowBoundary | null = null;
 
@@ -265,7 +261,7 @@ export class GovAgentServiceImpl implements GovAgentService {
               : null,
             engineSnapshot: storedSnapshot?.workflowEngineSnapshot ?? null,
             turn: request.input,
-            published,
+            live,
             conversationId,
             correlationId,
             signal,

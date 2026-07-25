@@ -10,13 +10,8 @@ const uuid = z.uuid();
 const runSchema = z.object({
   agentId: uuid,
   target: sandboxTargetSchema,
-  versionId: uuid.optional(),
   scenarioId: uuid.optional(),
   input: z.string().trim().min(1).max(8_000),
-}).superRefine((input, context) => {
-  if (input.target === "draft" && input.versionId) {
-    context.addIssue({ code: "custom", path: ["versionId"], message: "Draf tidak boleh membawa ID versi." });
-  }
 });
 const confirmationSchema = z.object({ runId: uuid, idempotencyKey: uuid });
 

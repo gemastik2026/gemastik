@@ -3,6 +3,9 @@ import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
 import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
+// NOTE: Requires the new RPCs applied: commit_skill_revision, set_skill_publication,
+// archive_skill, restore_skill, hard_delete_skill, save_live_agent_config
+
 const suite = integrationEnabled ? describe : describe.skip;
 const password = "Only-for-confirmed-development-42!";
 const suffix = crypto.randomUUID();

@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { runGovAgentWorkflow } from "@/lib/gov-agent/workflow";
-import type { PublishedGovAgent } from "@/lib/gov-agent/published-agent";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 import type { TurnInput, WorkflowSnapshot } from "@/lib/gov-agent/contracts";
 
-function published(): PublishedGovAgent {
+function live(): LiveGovAgent {
   return {
     institutionId: "inst-1",
     agentId: "agent-1",
-    versionId: "ver-1",
+    agentLockVersion: 1,
     name: "Test Agent",
+    description: "",
     instructions: "You are a helpful government assistant.",
     fallbackMessage: "Maaf, saya tidak dapat memproses permintaan Anda.",
     accessPolicies: [],
@@ -30,27 +31,11 @@ function published(): PublishedGovAgent {
           { id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text" as const, required: true, sortOrder: 1, validation: {} },
           { id: "f2", fieldKey: "email", label: "Email", fieldType: "email" as const, required: false, sortOrder: 2, validation: {} },
         ],
-        sourceScopes: [],
-        tools: [
-          {
-            id: "tool-1",
-            name: "ppid_lookup_status",
-            mutation: false,
-            requiresConfirmation: false,
-            connection: {
-              id: "conn-1",
-              institutionId: "inst-1",
-              endpoint: "https://api.example.com",
-              referenceAdapter: true,
-              authType: "bearer_token",
-              encryptedCredential: null,
-              credentialIv: null,
-              credentialTag: null,
-            },
-          },
-        ],
+        packageRevisionId: "pkg-1",
       },
     ],
+    knowledge: [],
+    tools: [],
   };
 }
 
@@ -90,13 +75,13 @@ function makeInput(overrides: {
     onToken(delta: string): void;
   }) => Promise<{ text: string; citations: { sourceId: string; title: string; location: Record<string, unknown> }[] }>;
   vaultPut?: (fieldKey: string, value: string) => Promise<string>;
-  published?: PublishedGovAgent;
+  live?: LiveGovAgent;
 } = {}) {
   return {
     snapshot: null,
     engineSnapshot: null,
     turn: { type: "message" as const, text: "Halo", attachmentIds: [] },
-    published: published(),
+    live: live(),
     conversationId: "00000000-0000-4000-8000-000000000001",
     correlationId: "corr-1",
     signal: new AbortController().signal,
@@ -303,10 +288,10 @@ describe("awaiting_consent + consent-refused → completed", () => {
 
 describe("collecting_fields + field (incomplete) → collecting_fields", () => {
   it("stays in collecting_fields when not all required fields are complete", async () => {
-    const multiRequired: PublishedGovAgent = {
-      ...published(),
+    const multiRequired: LiveGovAgent = {
+      ...live(),
       skills: [{
-        ...published().skills[0],
+        ...live().skills[0],
         fields: [
           { id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text" as const, required: true, sortOrder: 1, validation: {} },
           { id: "f2", fieldKey: "email", label: "Email", fieldType: "email" as const, required: true, sortOrder: 2, validation: {} },
@@ -324,7 +309,7 @@ describe("collecting_fields + field (incomplete) → collecting_fields", () => {
       }),
       turn: { type: "field", fieldKey: "nik", value: "3522010101010001" },
       vaultPut,
-      published: multiRequired,
+      live: multiRequired,
     }));
 
     expect(result.snapshot.state).toBe("collecting_fields");

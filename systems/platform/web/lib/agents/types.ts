@@ -137,3 +137,14 @@ export type AgentVersionSnapshotV5 = Omit<AgentVersionSnapshotV4, "schemaVersion
 };
 
 export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3 | AgentVersionSnapshotV4 | AgentVersionSnapshotV5;
+
+export type AgentLiveConfig = {
+  id: string;
+  institutionId: string;
+  name: string;
+  description: string;
+  instructions: string;
+  fallbackMessage: string;
+  lockVersion: number;
+  scenarios: TestScenarioDraft[];
+};

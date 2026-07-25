@@ -5,20 +5,13 @@ import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import { agentDraftSchema } from "./schema";
-import type { AgentDraft } from "./types";
+import type { AgentDraft, AgentLiveConfig, TestScenarioDraft } from "./types";
 
 type EditorData = {
-  agents: Array<{ id: string; name: string; status: "draft" | "published"; updatedAt: string }>;
+  agents: Array<{ id: string; name: string; status: string; updatedAt: string }>;
   draft: AgentDraft | null;
   sources: Array<{ id: string; title: string; status: string }>;
   tools: Array<{ id: string; name: string; connectionName: string; active: boolean }>;
-};
-
-type SaveInput = {
-  actorId: string;
-  institutionId: string;
-  draft: AgentDraft;
-  expectedLockVersion: number;
 };
 
 type AgentIdentity = Pick<AgentDraft, "id" | "institutionId" | "name" | "description" | "instructions" | "fallbackMessage" | "lockVersion">;
@@ -51,15 +44,26 @@ export type EditConflict = {
 const saveInputSchema = z.object({
   actorId: z.uuid(),
   institutionId: z.uuid(),
-  draft: agentDraftSchema,
+  agentId: z.uuid(),
   expectedLockVersion: z.number().int().positive(),
-}).superRefine((input, context) => {
-  if (input.draft.institutionId !== input.institutionId) {
-    context.addIssue({ code: "custom", path: ["draft", "institutionId"], message: "Instansi draf tidak sesuai." });
-  }
-  if (input.draft.lockVersion !== input.expectedLockVersion) {
-    context.addIssue({ code: "custom", path: ["expectedLockVersion"], message: "Versi draf tidak sesuai." });
-  }
+  name: z.string().trim().min(2).max(160),
+  description: z.string().trim().max(1_000),
+  instructions: z.string().trim().max(8_000),
+  fallbackMessage: z.string().trim().min(1).max(2_000),
+  scenarios: z.array(z.object({
+    id: z.uuid(),
+    name: z.string().trim().min(1).max(200),
+    input: z.string().trim().min(1).max(8_000),
+    required: z.boolean(),
+    sortOrder: z.number().int().min(0).max(10_000),
+    assertions: z.object({
+      citationRequired: z.boolean(),
+      expectedSkillId: z.uuid().optional(),
+      allowedToolIds: z.array(z.uuid()).max(100),
+      deniedToolIds: z.array(z.uuid()).max(100),
+      expectedStatus: z.enum(["passed", "failed"]),
+    }),
+  })).max(100),
 });
 
 function isEditConflict(error: unknown) {
@@ -72,28 +76,106 @@ function conflict(): EditConflict {
   return { code: "EDIT_CONFLICT", message: "Draft telah berubah. Muat ulang sebelum menyimpan." };
 }
 
-export type AgentDraftSavePort = {
-  saveDraft: (input: SaveInput) => Promise<number>;
-};
+export async function saveLiveAgentConfig(input: {
+  actorId: string;
+  institutionId: string;
+  agentId: string;
+  expectedLockVersion: number;
+  name: string;
+  description: string;
+  instructions: string;
+  fallbackMessage: string;
+  scenarios: TestScenarioDraft[];
+}): Promise<{ lockVersion: number }> {
+  const parsed = saveInputSchema.parse(input);
+  const supabase = createAdminSupabase();
+  const { data, error } = await (supabase.rpc as any)("save_live_agent_config", {
+    p_actor_id: parsed.actorId,
+    p_institution_id: parsed.institutionId,
+    p_agent_id: parsed.agentId,
+    p_expected_lock_version: parsed.expectedLockVersion,
+    p_name: parsed.name,
+    p_description: parsed.description,
+    p_instructions: parsed.instructions,
+    p_fallback_message: parsed.fallbackMessage,
+    p_scenarios: parsed.scenarios as unknown as Json,
+  });
+  if (error) {
+    if (isEditConflict(error)) throw conflict();
+    throw error;
+  }
+  return { lockVersion: data as unknown as number };
+}
 
-/** A small seam around the atomic database RPC; it keeps conflict handling testable. */
-export function createAgentDraftSaveService(port: AgentDraftSavePort) {
-  return {
-    async save(draft: AgentDraft, expectedLockVersion: number, actorId?: string, institutionId?: string) {
-      const parsed = saveInputSchema.parse({
-        actorId: actorId ?? "00000000-0000-4000-8000-000000000001",
-        institutionId: institutionId ?? draft.institutionId,
-        draft,
-        expectedLockVersion,
-      });
-      try {
-        return { lockVersion: await port.saveDraft(parsed) };
-      } catch (error) {
-        if (isEditConflict(error)) throw conflict();
-        throw error;
-      }
-    },
+export async function getAgentSkillCollection(
+  institutionId: string,
+  agentId: string,
+): Promise<{
+  agent: AgentLiveConfig;
+  skills: Array<{
+    id: string;
+    name: string;
+    description: string;
+    publicationStatus: "published" | "unpublished";
+    archivedAt: string | null;
+    activePackageRevisionId: string;
+    lockVersion: number;
+    updatedAt: string;
+  }>;
+}> {
+  const targetInstitutionId = z.uuid().parse(institutionId);
+  const targetAgentId = z.string().uuid().parse(agentId);
+  const supabase = createAdminSupabase();
+
+  const agentPromise = supabase
+    .from("agents")
+    .select("id,institution_id,name,description,instructions,fallback_message,lock_version")
+    .eq("id", targetAgentId)
+    .eq("institution_id", targetInstitutionId)
+    .maybeSingle();
+
+  const skillsPromise = supabase
+    .from("skills")
+    .select("*")
+    .eq("agent_id", targetAgentId)
+    .eq("institution_id", targetInstitutionId)
+    .order("name");
+
+  const [agentResult, skillsResult] = await Promise.all([agentPromise, skillsPromise]);
+  if (agentResult.error || skillsResult.error) {
+    throw new Error("Data editor agent tidak dapat dimuat.");
+  }
+  if (!agentResult.data) throw new Error("Agent tidak ditemukan di instansi ini.");
+
+  const agent: AgentLiveConfig = {
+    id: agentResult.data.id,
+    institutionId: agentResult.data.institution_id,
+    name: agentResult.data.name,
+    description: agentResult.data.description,
+    instructions: agentResult.data.instructions,
+    fallbackMessage: agentResult.data.fallback_message,
+    lockVersion: agentResult.data.lock_version,
+    scenarios: [],
   };
+
+  const skillsData = (skillsResult.data ?? []) as unknown as Array<{
+    id: string; name: string; description: string | null;
+    publication_status: string | null; archived_at: string | null;
+    active_package_revision_id: string | null;
+    lock_version: number | null; updated_at: string;
+  }>;
+  const skills = skillsData.map((skill) => ({
+    id: skill.id,
+    name: skill.name,
+    description: skill.description ?? "",
+    publicationStatus: (skill.publication_status ?? "unpublished") as "published" | "unpublished",
+    archivedAt: skill.archived_at ?? null,
+    activePackageRevisionId: skill.active_package_revision_id ?? "",
+    lockVersion: skill.lock_version ?? 1,
+    updatedAt: skill.updated_at,
+  }));
+
+  return { agent, skills };
 }
 
 export async function getAgentEditorData(institutionId: string, agentId?: string): Promise<EditorData> {
@@ -101,7 +183,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
   const supabase = createAdminSupabase();
   const agentsPromise = supabase
     .from("agents")
-    .select("id,name,status,updated_at")
+    .select("id,name,updated_at")
     .eq("institution_id", targetInstitutionId)
     .order("updated_at", { ascending: false });
   const sourcesPromise = supabase
@@ -126,30 +208,24 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       .maybeSingle()
     : Promise.resolve({ data: null, error: null });
   const skillsPromise = agentId
-    ? supabase.from("skills").select("id,name,description,instructions,is_active,sort_order").eq("agent_id", agentId).eq("institution_id", targetInstitutionId).order("sort_order")
+    ? supabase.from("skills").select("id,name,description,instructions,package_revision_id").eq("agent_id", agentId).eq("institution_id", targetInstitutionId).order("name")
     : Promise.resolve({ data: [], error: null });
   const fieldsPromise = agentId
     ? supabase.from("skill_fields").select("id,skill_id,field_key,label,field_type,is_required,sort_order,validation").eq("institution_id", targetInstitutionId).order("sort_order")
     : Promise.resolve({ data: [], error: null });
-  const scopesPromise = agentId
-    ? supabase.from("agent_knowledge_scopes").select("skill_id,source_id,is_required").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
-    : Promise.resolve({ data: [], error: null });
   const scenariosPromise = agentId
     ? supabase.from("agent_test_scenarios").select("id,name,input,is_required,assertions").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
     : Promise.resolve({ data: [], error: null });
-  const packagesPromise = agentId
-    ? supabase.from("skill_packages").select("skill_id,active_revision_id").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
-    : Promise.resolve({ data: [], error: null });
 
-  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult, scopesResult, scenariosResult, packagesResult] = await Promise.all([
-    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise, scopesPromise, scenariosPromise, packagesPromise,
+  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult, scenariosResult] = await Promise.all([
+    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise, scenariosPromise,
   ]);
-  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error || scopesResult.error || scenariosResult.error || packagesResult.error) {
+  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error || scenariosResult.error) {
     throw new Error("Data editor agent tidak dapat dimuat.");
   }
   if (!agentId) {
     return {
-      agents: agentsResult.data.map((agent) => ({ id: agent.id, name: agent.name, status: agent.status, updatedAt: agent.updated_at })),
+      agents: agentsResult.data.map((agent) => ({ id: agent.id, name: agent.name, status: "live" as const, updatedAt: agent.updated_at })),
       draft: null,
       sources: sourcesResult.data.map((source) => ({ id: source.id, title: source.title, status: source.status })),
       tools: toolsResult.data.map((tool) => ({ id: tool.id, name: tool.name, connectionName: tool.mcp_connections.name, active: tool.is_active })),
@@ -159,13 +235,6 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
 
   const fieldsBySkill = new Map<string, typeof fieldsResult.data>();
   fieldsResult.data.forEach((field) => fieldsBySkill.set(field.skill_id, [...(fieldsBySkill.get(field.skill_id) ?? []), field]));
-  const scopesBySkill = new Map<string, typeof scopesResult.data>();
-  const agentKnowledge = scopesResult.data.filter((scope) => scope.skill_id === null).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required }));
-  scopesResult.data.filter((scope) => scope.skill_id).forEach((scope) => {
-    const skillId = scope.skill_id!;
-    scopesBySkill.set(skillId, [...(scopesBySkill.get(skillId) ?? []), scope]);
-  });
-  const packageBySkill = new Map((packagesResult.data ?? []).map((row) => [row.skill_id, row.active_revision_id]));
 
   const identity: AgentIdentity = {
     id: agentResult.data.id,
@@ -176,46 +245,31 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     fallbackMessage: agentResult.data.fallback_message,
     lockVersion: agentResult.data.lock_version,
   };
-  const savedSkills = skillsResult.data.map((skill) => ({
+  const savedSkills = (skillsResult.data as unknown as Array<{ id: string; name: string; description: string | null; instructions: string | null; sort_order: number | null; package_revision_id: string | null }>).map((skill) => ({
       id: skill.id,
       name: skill.name,
-      description: skill.description,
-      instructions: skill.instructions,
-      active: skill.is_active,
-      sortOrder: skill.sort_order,
+      description: skill.description ?? "",
+      instructions: skill.instructions ?? "",
+      active: true,
+      sortOrder: skill.sort_order ?? 0,
       fields: (fieldsBySkill.get(skill.id) ?? []).map((field) => ({ id: field.id, fieldKey: field.field_key, label: field.label, fieldType: field.field_type, required: field.is_required, sortOrder: field.sort_order, validation: field.validation })),
-      knowledge: (scopesBySkill.get(skill.id) ?? []).map((scope) => ({ sourceId: scope.source_id, required: scope.is_required })),
+      knowledge: [],
       tools: [],
-      packageRevisionId: packageBySkill.get(skill.id) ?? null,
+      packageRevisionId: skill.package_revision_id ?? null,
     }));
   const draft = agentDraftSchema.parse(savedSkills.length ? {
     ...identity,
     skills: savedSkills,
-    agentKnowledge,
+    agentKnowledge: [],
     scenarios: scenariosResult.data.map((scenario) => ({ id: scenario.id, name: scenario.name, input: scenario.input, required: scenario.is_required, assertions: scenario.assertions })),
   } : createInitialAgentDraft(identity));
 
   return {
-    agents: agentsResult.data.map((agent) => ({ id: agent.id, name: agent.name, status: agent.status, updatedAt: agent.updated_at })),
+    agents: agentsResult.data.map((agent) => ({ id: agent.id, name: agent.name, status: "live" as const, updatedAt: agent.updated_at })),
     draft,
     sources: sourcesResult.data.map((source) => ({ id: source.id, title: source.title, status: source.status })),
     tools: toolsResult.data.map((tool) => ({ id: tool.id, name: tool.name, connectionName: tool.mcp_connections.name, active: tool.is_active })),
   };
 }
 
-export async function saveAgentDraft(input: SaveInput): Promise<{ lockVersion: number }> {
-  const port: AgentDraftSavePort = {
-    async saveDraft(parsed) {
-      const { data, error } = await createAdminSupabase().rpc("save_agent_draft", {
-        actor_id: parsed.actorId,
-        target_institution_id: parsed.institutionId,
-        expected_lock_version: parsed.expectedLockVersion,
-        draft: parsed.draft as unknown as Json,
-      }).retry(false);
-      if (error) throw error;
-      if (typeof data !== "number") throw new Error("Versi draf tidak dikembalikan.");
-      return data;
-    },
-  };
-  return createAgentDraftSaveService(port).save(input.draft, input.expectedLockVersion, input.actorId, input.institutionId);
-}
+

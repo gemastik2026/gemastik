@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { McpCallResult } from "@/lib/mcp/types";
 
-export const sandboxTargetSchema = z.enum(["draft", "active_version"]);
+export const sandboxTargetSchema = z.enum(["live"]);
 export type SandboxTarget = z.infer<typeof sandboxTargetSchema>;
 
 export const modelDecisionSchema = z.object({
@@ -88,7 +88,6 @@ export type LoadedSandboxTarget = {
   institutionId: string;
   agentId: string;
   target: SandboxTarget;
-  versionId: string | null;
   agent: {
     id: string;
     institutionId: string;
@@ -117,7 +116,6 @@ export type StoredSandboxRun = SandboxRunResult & {
   actorId: string;
   institutionId: string;
   agentId: string;
-  versionId: string | null;
   scenarioId: string | null;
   input: string;
   selectedSkillId: string | null;
@@ -129,7 +127,6 @@ export type RunSandboxInput = {
   institutionId: string;
   agentId: string;
   target: SandboxTarget;
-  versionId?: string;
   scenarioId?: string;
   input: string;
 };

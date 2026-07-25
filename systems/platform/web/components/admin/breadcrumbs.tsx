@@ -21,7 +21,6 @@ const routeLabels: Record<string, string> = {
   "web-scraping": "Web Scraping",
   mcp: "Integrasi MCP",
   sandbox: "Sandbox",
-  versions: "Versi",
   audit: "Audit",
 };
 

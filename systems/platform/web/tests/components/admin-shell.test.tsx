@@ -40,6 +40,16 @@ describe("AdminShell", () => {
     expect(await screen.findByRole("button", { name: "Keluar" })).toBeInTheDocument();
   });
 
+  it("omits Versi from the workspace navigation", () => {
+    navigation.pathname = "/workspace/ppid/agent";
+    render(<AdminShell
+      scope="workspace"
+      actor={{ name: "Admin", email: "admin@example.go.id" }}
+      institution={{ slug: "ppid", name: "PPID" }}
+    ><h1>Agent</h1></AdminShell>);
+    expect(screen.queryByRole("link", { name: "Versi" })).not.toBeInTheDocument();
+  });
+
   it("exposes Web Scraping below the Knowledge area", () => {
     navigation.pathname = "/workspace/ppid/knowledge/web-scraping";
     render(<AdminShell

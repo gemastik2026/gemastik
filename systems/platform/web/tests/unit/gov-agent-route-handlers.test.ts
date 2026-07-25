@@ -50,9 +50,8 @@ const mockHttp = {
 
 vi.mock("@/lib/gov-agent/http", () => mockHttp);
 
-vi.mock("@/lib/gov-agent/published-agent", () => ({
-  loadPublishedGovAgent: vi.fn(),
-  loadPublishedGovAgentVersion: vi.fn(),
+vi.mock("@/lib/gov-agent/live-agent", () => ({
+  loadLiveGovAgent: vi.fn(),
 }));
 
 describe("POST /api/gov-agent/conversations", () => {

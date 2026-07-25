@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { verifyEvaluationCallbackToken } from "@/lib/skill-evaluations/callback-token";
 import { runEvaluationTurn, type RunEvaluationTurnInput } from "@/lib/gov-agent/evaluation";
-import { loadPublishedGovAgent } from "@/lib/gov-agent/published-agent";
+import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 
 const turnRequestBodySchema = z.object({
   runId: z.string().uuid(),
@@ -104,7 +104,7 @@ export async function POST(
         },
         validateManifest: async () => true,
         loadProductionConfig: async () => {
-          const published = await loadPublishedGovAgent();
+          const live = await loadLiveGovAgent("", "");
           const supabase = (await import("@/lib/supabase/admin")).createAdminSupabase();
           const { data: activeTools } = await supabase
             .from("mcp_tools")
@@ -112,11 +112,16 @@ export async function POST(
             .eq("is_active", true)
             .order("name");
 
+          const { data: knowledgeRows } = await supabase
+            .from("lightrag_document_mappings")
+            .select("source_id")
+            .eq("agent_id", live.agentId)
+            .eq("institution_id", live.institutionId)
+            .eq("state", "serving");
+
           return {
             model: "qwen3:14b",
-            knowledgeScopes: published.skills.flatMap((s) =>
-              s.sourceScopes.map((sc) => sc.sourceId),
-            ),
+            knowledgeScopes: (knowledgeRows ?? []).map((k) => k.source_id),
             mcpMappings: (activeTools ?? []).map((t) => ({
               toolName: t.name,
               mutation: false,

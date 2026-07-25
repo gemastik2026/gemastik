@@ -4,6 +4,8 @@ import { buildWorkspaceOverview } from "@/lib/workspace/overview";
 const base = {
   institutionName: "PPID Bojonegoro",
   institutionSlug: "ppid-bojonegoro",
+  agents: [],
+  skills: [] as Array<{ publication_status: string; archived_at: string | null }>,
   knowledge: [
     { status: "ready" as const },
     { status: "processing" as const },
@@ -18,51 +20,50 @@ const base = {
 };
 
 describe("adaptive workspace overview", () => {
-  it("uses onboarding mode and one next-best action when no active version exists", () => {
+  it("uses onboarding mode and shows skill lifecycle counts instead of agent version status", () => {
     const view = buildWorkspaceOverview({
       ...base,
       connections: [{ status: "healthy" as const }],
       agents: [{
         id: "00000000-0000-4000-8000-000000000101",
         name: "Agent PPID",
-        status: "draft" as const,
-        activeVersionId: null,
-        activeVersionNumber: null,
         identityComplete: true,
         activeSkillCount: 1,
         requiredScenariosReady: true,
       }],
-    });
-    expect(view.mode).toBe("onboarding");
-    expect(view.nextAction).toEqual({
-      label: "Publikasikan agent pertama",
-      href: "/workspace/ppid-bojonegoro/versions?agentId=00000000-0000-4000-8000-000000000101",
-    });
-    expect(view.progress).toEqual({ completed: 4, total: 5 });
-  });
-
-  it("aggregates every agent instead of using the first agent as a proxy", () => {
-    const view = buildWorkspaceOverview({
-      ...base,
-      agents: [
-        { id: "a", name: "Agent awal", status: "draft" as const, activeVersionId: null, activeVersionNumber: null, identityComplete: false, activeSkillCount: 0, requiredScenariosReady: false },
-        { id: "b", name: "Agent aktif", status: "published" as const, activeVersionId: "v2", activeVersionNumber: 2, identityComplete: true, activeSkillCount: 2, requiredScenariosReady: true },
-        { id: "c", name: "Agent lain", status: "published" as const, activeVersionId: "v4", activeVersionNumber: 4, identityComplete: true, activeSkillCount: 1, requiredScenariosReady: true },
+      skills: [
+        { publication_status: "published", archived_at: null },
+        { publication_status: "unpublished", archived_at: null },
+        { publication_status: "unpublished", archived_at: "2026-07-22T03:00:00.000Z" },
       ],
     });
     expect(view.mode).toBe("operational");
-    expect(view.agentCounts).toEqual({ draft: 1, published: 2 });
-    expect(view.activeVersions).toEqual([
-      { agentId: "b", agentName: "Agent aktif", versionNumber: 2 },
-      { agentId: "c", agentName: "Agent lain", versionNumber: 4 },
-    ]);
+    expect(view.skillCounts).toEqual({ published: 1, unpublished: 1, archived: 1 });
+  });
+
+  it("aggregates skill lifecycle states across all agents", () => {
+    const view = buildWorkspaceOverview({
+      ...base,
+      skills: [
+        { publication_status: "published", archived_at: null },
+        { publication_status: "published", archived_at: null },
+        { publication_status: "unpublished", archived_at: null },
+        { publication_status: "unpublished", archived_at: "2026-07-22T03:00:00.000Z" },
+      ],
+      agents: [
+        { id: "a", name: "Agent awal", identityComplete: false, activeSkillCount: 0, requiredScenariosReady: false },
+        { id: "b", name: "Agent aktif", identityComplete: true, activeSkillCount: 2, requiredScenariosReady: true },
+      ],
+    });
+    expect(view.mode).toBe("operational");
+    expect(view.skillCounts).toEqual({ published: 2, unpublished: 1, archived: 1 });
     expect(view.knowledgeCounts).toEqual({ ready: 1, processing: 1, failed: 1 });
     expect(view.connectionCounts).toEqual({ healthy: 1, degraded: 1, unknown: 1 });
   });
 
   it("never invents percentages and deep-links the earliest real blocker", () => {
     const view = buildWorkspaceOverview({ ...base, agents: [] });
-    expect(view.progress).toEqual({ completed: 1, total: 5 });
+    expect(view.progress).toEqual({ completed: 1, total: 4 });
     expect(view.nextAction).toEqual({ label: "Periksa Agent & Skill", href: "/workspace/ppid-bojonegoro/agent" });
     expect(view.blockers[0]?.label).toBe("Invariant agent workspace bermasalah");
     expect(JSON.stringify(view)).not.toContain("percent");

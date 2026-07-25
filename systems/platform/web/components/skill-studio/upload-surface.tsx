@@ -4,11 +4,13 @@ import { useCallback, useRef, useState } from "react";
 import { AlertCircleIcon, FileUpIcon, LoaderCircle, UploadIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { SkillPackageFile, SkillValidationResult } from "@/lib/skills/types";
+import type { SkillWorkingFile, SkillValidationResult } from "@/lib/skills/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 
-type UploadPreview = {
-  files: SkillPackageFile[];
+type ImportPreview = {
+  importId: string;
+  kind: "entrypoint" | "package";
+  files: SkillWorkingFile[];
   rootChecksum: string;
   validation: SkillValidationResult;
 };
@@ -17,20 +19,13 @@ export function UploadSurface({
   onInspect,
   onApply,
 }: {
-  onInspect: (formData: FormData) => Promise<ManagementActionResult<{
-    files: Array<{
-      id: string; path: string; mimeType: string; byteSize: number;
-      checksum: string; isText: boolean; text: string | null;
-    }>;
-    rootChecksum: string;
-    validation: SkillValidationResult;
-  }>>;
-  onApply: (files: SkillPackageFile[]) => void;
+  onInspect: (formData: FormData) => Promise<ManagementActionResult<ImportPreview>>;
+  onApply: (importData: ImportPreview) => void;
 }) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [dragOver, setDragOver] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [preview, setPreview] = useState<UploadPreview | null>(null);
+  const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const inspectFile = useCallback(async (file: File) => {
@@ -44,11 +39,7 @@ export function UploadSurface({
     try {
       const result = await onInspect(formData);
       if (result.status === "success") {
-        setPreview({
-          files: result.data.files as SkillPackageFile[],
-          rootChecksum: result.data.rootChecksum,
-          validation: result.data.validation,
-        });
+        setPreview(result.data);
       } else {
         setError(result.message);
       }
@@ -74,7 +65,7 @@ export function UploadSurface({
 
   const handleApply = useCallback(() => {
     if (!preview) return;
-    onApply(preview.files);
+    onApply(preview);
     setPreview(null);
   }, [preview, onApply]);
 
@@ -137,6 +128,9 @@ export function UploadSurface({
               {preview.files.length} berkas &middot; {formatBytes(totalBytes)}
             </span>
           </div>
+          <span className="text-xs text-muted-foreground">
+            {preview.kind === "entrypoint" ? "Impor entrypoint (file pendamping dipertahankan)" : "Impor paket ZIP (semua file akan diganti)"}
+          </span>
 
           {preview.validation.warnings.length > 0 ? (
             <Alert variant="default">

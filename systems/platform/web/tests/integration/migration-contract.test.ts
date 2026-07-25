@@ -214,6 +214,69 @@ catalogSuite("agent skill package schema", () => {
   });
 });
 
+catalogSuite("unified skill lifecycle schema", () => {
+  it("has skill_publication_status enum type", () => {
+    expect(query(`
+      select exists(
+        select 1 from pg_type t
+        join pg_namespace n on n.oid=t.typnamespace
+        where n.nspname='public' and t.typname='skill_publication_status'
+      )::text
+    `)).toEqual(["true"]);
+  });
+
+  it("has lifecycle columns on skills table", () => {
+    const cols = query(`
+      select column_name, data_type, is_nullable
+      from information_schema.columns
+      where table_schema='public' and table_name='skills'
+        and column_name in ('publication_status', 'archived_at', 'lock_version')
+      order by column_name
+    `);
+    expect(cols).toContain("archived_at|timestamp with time zone|YES");
+    expect(cols).toContain("lock_version|integer|NO");
+    expect(cols).toContain("publication_status|USER-DEFINED|NO");
+  });
+
+  it("has lifecycle indexes", () => {
+    expect(query(`
+      select indexname from pg_indexes
+      where schemaname='public' and tablename='skills'
+        and indexname in ('skills_institution_lifecycle_idx', 'skills_agent_runtime_idx')
+      order by 1
+    `)).toEqual(["skills_agent_runtime_idx", "skills_institution_lifecycle_idx"]);
+  });
+
+  it("has immutable triggers on package revisions and files", () => {
+    const triggers = query(`
+      select tgname from pg_trigger
+      where tgrelid in ('public.skill_package_revisions'::regclass, 'public.skill_package_files'::regclass)
+        and not tgisinternal and tgtype & 2 = 2
+      order by tgname
+    `);
+    expect(triggers).toEqual(["skill_package_files_immutable", "skill_package_revisions_immutable"]);
+  });
+
+  it("has new lifecycle RPCs", () => {
+    const rpcs = query(`
+      select proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+      from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname in (
+        'commit_skill_revision', 'save_live_agent_config', 'set_skill_publication',
+        'archive_skill', 'restore_skill', 'hard_delete_skill'
+      )
+      order by 1
+    `);
+    expect(rpcs).toContain("archive_skill(uuid,uuid,uuid,integer)");
+    expect(rpcs).toContain("commit_skill_revision(uuid,uuid,uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("hard_delete_skill(uuid,uuid,uuid,integer)");
+    expect(rpcs).toContain("restore_skill(uuid,uuid,uuid,integer)");
+    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("set_skill_publication(uuid,uuid,uuid,integer,public.skill_publication_status)");
+  });
+});
+
 const hostedSuite = integrationEnabled ? describe : describe.skip;
 hostedSuite("hosted Storage migration boundary", () => {
   it("blocks anonymous execution of privileged agent RPCs", async () => {

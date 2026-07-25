@@ -3,9 +3,9 @@ import { sha256, rootChecksum } from "./checksum";
 import type { GenerationModel } from "@/lib/ai/types";
 import { createSkillMarkdownFromProjection, normalizeSkillName } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
-import { projectSkillMarkdown } from "./skill-md";
-import type { SkillRepository } from "./repository";
-import type { SkillCommitResult, SkillEditorState, SkillPackageSource } from "./types";
+import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
+import type { SkillRepository, SkillMutationContext } from "./repository";
+import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus } from "./types";
 import { validatePackageFilesWithBytes } from "./validator";
 
 export async function commitEvaluationCandidate(
@@ -365,8 +365,8 @@ export function createSkillRevisionService(repository: SkillRepository) {
         bytesByPath.set(file.path, bytes);
       }
 
-      const bytes = await exportSkillPackage(studio.files, async (f) => bytesByPath.get(f.path)!);
-      return { bytes, safeName };
+      const result = await exportSkillPackage(safeName, studio.files, async (f) => bytesByPath.get(f.path)!);
+      return { bytes: result.bytes, safeName };
     },
 
     async duplicate(input: {
@@ -404,6 +404,327 @@ export function createSkillRevisionService(repository: SkillRepository) {
           ? rootChecksum(skillFile.files)
           : "",
       });
+    },
+  };
+
+  return service;
+}
+
+export type CreateSkillParams = {
+  agentId: string;
+  name: string;
+  description: string;
+  instructions: string;
+  files: Array<{ path: string; bytes: Uint8Array }>;
+  source: SkillPackageSource;
+  modelName: string | null;
+};
+
+export type SaveSkillParams = CreateSkillParams & {
+  expectedLockVersion: number;
+};
+
+export type DuplicateSkillParams = {
+  name: string;
+};
+
+export type LifecycleSuccess = {
+  status: "success";
+  skillId: string;
+  activePackageRevisionId: string;
+  publicationStatus: SkillPublicationStatus;
+  archivedAt: string | null;
+  lockVersion: number;
+};
+
+export type LifecycleResult =
+  | LifecycleSuccess
+  | { status: "conflict"; message: string }
+  | { status: "unknown"; message: string };
+
+export function createSkillLifecycleService(repository: SkillRepository) {
+  async function commitWithUpload(
+    ctx: SkillMutationContext,
+    params: {
+      skillId: string;
+      name: string;
+      description: string;
+      instructions: string;
+      files: Array<{ path: string; bytes: Uint8Array }>;
+      source: SkillPackageSource;
+      modelName: string | null;
+      expectedLockVersion: number;
+    },
+  ): Promise<LifecycleResult> {
+    const rawFiles = params.files.map((f) => ({ id: randomUUID(), path: f.path, bytes: f.bytes }));
+    const validated = validatePackageFilesWithBytes(rawFiles);
+    const skillFile = validated.package.files.find((f) => f.path === "SKILL.md")!;
+    const projection = projectSkillMarkdown(skillFile.text!);
+
+    const revisionId = randomUUID();
+    const uploadId = randomUUID();
+    const packageId = randomUUID();
+    const uploadedKeys: string[] = [];
+
+    try {
+      const expiresAt = new Date(Date.now() + 30 * 60 * 1000).toISOString();
+      await repository.createUpload({
+        id: uploadId,
+        institutionId: ctx.institutionId,
+        agentId: ctx.agentId,
+        skillId: params.skillId,
+        revisionId,
+        actorId: ctx.actorId,
+        expiresAt,
+      });
+
+      const fileEntries: Array<{
+        id: string; path: string; storageKey: string; mimeType: string;
+        byteSize: number; checksum: string; isText: boolean;
+      }> = [];
+
+      for (const file of validated.package.files) {
+        const fileId = file.id;
+        const storageKey = `skill-packages/${ctx.institutionId}/${ctx.agentId}/${params.skillId}/${revisionId}/${fileId}`;
+        const bytes = validated.bytesByPath.get(file.path)!;
+        await repository.uploadObject({ key: storageKey, bytes, contentType: file.mimeType });
+        uploadedKeys.push(storageKey);
+        fileEntries.push({
+          id: fileId,
+          path: file.path,
+          storageKey,
+          mimeType: file.mimeType,
+          byteSize: file.byteSize,
+          checksum: file.checksum,
+          isText: file.isText,
+        });
+      }
+
+      await repository.replaceUploadFiles(uploadId, fileEntries);
+
+      const receipt = await repository.commitSkillRevision(ctx, {
+        skillId: params.skillId,
+        packageId,
+        revisionId,
+        uploadId,
+        expectedLockVersion: params.expectedLockVersion,
+        source: params.source,
+        rootChecksum: validated.package.rootChecksum,
+        specFlavor: validated.package.specFlavor,
+        validation: validated.package.validation,
+        modelName: params.modelName,
+        projection: {
+          name: params.name,
+          description: params.description,
+          instructions: params.instructions,
+        },
+      });
+
+      return { status: "success", ...receipt };
+    } catch (error) {
+      if (error && typeof error === "object" && (error as { code?: string }).code === "40001") {
+        return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+      }
+
+      try {
+        if (uploadedKeys.length > 0) {
+          await repository.removeObjects(uploadedKeys);
+        }
+      } catch { /* non-fatal */ }
+
+      await repository.appendFailureAudit({
+        institutionId: ctx.institutionId,
+        actorId: ctx.actorId,
+        action: "skill_package.lifecycle_commit",
+        objectId: params.skillId,
+        result: "failure",
+        metadata: {
+          error: error instanceof Error ? error.message.slice(0, 200) : "unknown",
+        },
+      });
+
+      return { status: "unknown", message: "Layanan tidak tersedia." };
+    }
+  }
+
+  const service = {
+    async create(
+      ctx: SkillMutationContext,
+      params: CreateSkillParams,
+    ): Promise<LifecycleResult> {
+      const skillId = randomUUID();
+      return commitWithUpload(
+        { ...ctx, agentId: params.agentId },
+        { ...params, skillId, expectedLockVersion: 0 },
+      );
+    },
+
+    async save(
+      ctx: SkillMutationContext,
+      skillId: string,
+      params: SaveSkillParams,
+    ): Promise<LifecycleResult> {
+      return commitWithUpload(
+        { ...ctx, agentId: params.agentId },
+        { ...params, skillId, expectedLockVersion: params.expectedLockVersion },
+      );
+    },
+
+    async duplicate(
+      ctx: SkillMutationContext,
+      sourceSkillId: string,
+      params: DuplicateSkillParams,
+    ): Promise<LifecycleResult> {
+      const studio = await repository.loadStudio({
+        institutionId: ctx.institutionId,
+        agentId: ctx.agentId,
+        skillId: sourceSkillId,
+      });
+      if (!studio) {
+        return { status: "unknown", message: "Skill sumber tidak ditemukan." };
+      }
+
+      const files: Array<{ path: string; bytes: Uint8Array }> = [];
+      for (const f of studio.files) {
+        if (f.path === "SKILL.md" && f.isText && f.text !== null) {
+          const doc = parseSkillMarkdown(f.text);
+          const rewritten = `---\nname: ${params.name}\ndescription: ${studio.projection.description}\n---\n${doc.body}`;
+          files.push({ path: f.path, bytes: new TextEncoder().encode(rewritten) });
+        } else if (f.isText && f.text !== null) {
+          files.push({ path: f.path, bytes: new TextEncoder().encode(f.text) });
+        } else if (f.storageKey) {
+          const bytes = await repository.downloadObject(f.storageKey);
+          files.push({ path: f.path, bytes });
+        }
+      }
+
+      return service.create(ctx, {
+        agentId: ctx.agentId,
+        name: params.name,
+        description: studio.projection.description,
+        instructions: studio.projection.instructions,
+        files,
+        source: "duplicate",
+        modelName: null,
+      });
+    },
+
+    async publish(
+      ctx: SkillMutationContext,
+      skillId: string,
+      lockVersion: number,
+    ): Promise<LifecycleResult> {
+      try {
+        const receipt = await repository.setSkillPublication(ctx, {
+          skillId,
+          status: "published",
+          expectedLockVersion: lockVersion,
+        });
+        return { status: "success", ...receipt };
+      } catch (error) {
+        if (error && typeof error === "object" && (error as { code?: string }).code === "40001") {
+          return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+        }
+        return { status: "unknown", message: "Gagal mempublikasikan skill." };
+      }
+    },
+
+    async unpublish(
+      ctx: SkillMutationContext,
+      skillId: string,
+      lockVersion: number,
+    ): Promise<LifecycleResult> {
+      try {
+        const receipt = await repository.setSkillPublication(ctx, {
+          skillId,
+          status: "unpublished",
+          expectedLockVersion: lockVersion,
+        });
+        return { status: "success", ...receipt };
+      } catch (error) {
+        if (error && typeof error === "object" && (error as { code?: string }).code === "40001") {
+          return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+        }
+        return { status: "unknown", message: "Gagal menurunkan publikasi skill." };
+      }
+    },
+
+    async archive(
+      ctx: SkillMutationContext,
+      skillId: string,
+      lockVersion: number,
+    ): Promise<LifecycleResult> {
+      try {
+        const receipt = await repository.archiveSkill(ctx, {
+          skillId,
+          expectedLockVersion: lockVersion,
+        });
+        return { status: "success", ...receipt };
+      } catch (error) {
+        if (error && typeof error === "object" && (error as { code?: string }).code === "40001") {
+          return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+        }
+        return { status: "unknown", message: "Gagal mengarsipkan skill." };
+      }
+    },
+
+    async restore(
+      ctx: SkillMutationContext,
+      skillId: string,
+      lockVersion: number,
+    ): Promise<LifecycleResult> {
+      try {
+        const receipt = await repository.restoreSkill(ctx, {
+          skillId,
+          expectedLockVersion: lockVersion,
+        });
+        return { status: "success", ...receipt };
+      } catch (error) {
+        if (error && typeof error === "object" && (error as { code?: string }).code === "40001") {
+          return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+        }
+        return { status: "unknown", message: "Gagal memulihkan skill." };
+      }
+    },
+
+    async hardDelete(
+      ctx: SkillMutationContext,
+      skillId: string,
+      lockVersion: number,
+    ): Promise<LifecycleResult> {
+      let receipt: { skillId: string; cleanupJobId: string; objectKeys: string[] };
+      try {
+        receipt = await repository.hardDeleteSkill(ctx, {
+          skillId,
+          expectedLockVersion: lockVersion,
+        });
+      } catch (error) {
+        if (error && typeof error === "object" && (error as { code?: string }).code === "40001") {
+          return { status: "conflict", message: "Skill telah diubah oleh pengguna lain." };
+        }
+        return { status: "unknown", message: "Gagal menghapus skill." };
+      }
+
+      try {
+        if (receipt.objectKeys.length > 0) {
+          await repository.removeObjects(receipt.objectKeys);
+        }
+        await repository.completeCleanupJob(receipt.cleanupJobId);
+      } catch (error) {
+        return {
+          status: "unknown",
+          message: error instanceof Error ? error.message : "Gagal membersihkan penyimpanan.",
+        };
+      }
+
+      return {
+        status: "success",
+        skillId: receipt.skillId,
+        activePackageRevisionId: "",
+        publicationStatus: "unpublished",
+        archivedAt: null,
+        lockVersion: 0,
+      };
     },
   };
 

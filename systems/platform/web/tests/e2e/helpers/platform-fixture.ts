@@ -139,12 +139,9 @@ async function cleanupDatabase(institutionIds: string[]) {
   const ids = institutionIds.map((id) => `'${id}'::uuid`).join(",");
   const sql = `begin;
 alter table public.audit_events disable trigger audit_events_reject_mutation;
-alter table public.agent_versions disable trigger agent_versions_reject_mutation;
 delete from public.audit_events where institution_id = any(array[${ids}]);
-update public.agents set active_version_id = null, status = 'draft' where institution_id = any(array[${ids}]);
-delete from public.agent_versions where institution_id = any(array[${ids}]);
-alter table public.agent_versions enable trigger agent_versions_reject_mutation;
 alter table public.audit_events enable trigger audit_events_reject_mutation;
+delete from public.skill_package_cleanup_jobs where institution_id = any(array[${ids}]);
 delete from storage.objects where (storage.foldername(name))[1] = any(array[${ids}]::text[]);
 delete from public.institutions where id = any(array[${ids}]);
 do $$ begin if exists(select 1 from public.institutions where id = any(array[${ids}])) then raise exception 'institution cleanup incomplete'; end if;
@@ -291,11 +288,47 @@ export async function createPlatformFixture() {
     return client;
   }
 
+  async function commitSkillRevision(
+    agentId: string, institutionId: string, actorId: string,
+    input: { name: string; description: string; source?: string; rootChecksum?: string; fileManifest?: Array<{ path: string; mime_type: string; byte_size: number; checksum: string; is_text: boolean; storage_key: string }> },
+    skillId?: string,
+    expectedLockVersion?: number,
+  ) {
+    const { error, data } = await (admin.rpc as any)("commit_skill_revision", {
+      p_actor_id: actorId,
+      p_institution_id: institutionId,
+      p_agent_id: agentId,
+      p_skill_id: skillId ?? null,
+      p_expected_lock_version: expectedLockVersion ?? 0,
+      p_name: input.name,
+      p_description: input.description,
+      p_source: input.source ?? "manual",
+      p_root_checksum: input.rootChecksum ?? "0".repeat(64),
+      p_file_manifest: input.fileManifest ?? [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "0".repeat(64), is_text: true, storage_key: `${institutionId}/${agentId}/test.md` }],
+    }).retry(false);
+    if (error) throw error;
+    return data as { skill_id: string; revision_id: string; package_id: string; publication_status: string; lock_version: number };
+  }
+
+  async function setSkillPublication(skillId: string, institutionId: string, actorId: string, lockVersion: number, targetStatus: "published" | "unpublished") {
+    const { error, data } = await (admin.rpc as any)("set_skill_publication", {
+      p_actor_id: actorId,
+      p_institution_id: institutionId,
+      p_skill_id: skillId,
+      p_expected_lock_version: lockVersion,
+      p_target_status: targetStatus,
+    }).retry(false);
+    if (error) throw error;
+    return data as { lock_version: number; publication_status: string };
+  }
+
   return {
     tag, admin, emails, password: PASSWORD, userIds, institutionIds,
     slugs: { tenantA: `task16-a-${tag}`, tenantB: `task16-b-${tag}` },
     files,
     browserClient,
+    commitSkillRevision,
+    setSkillPublication,
     async bridgeInvitation(invitationId: string, email: string) {
       const users = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       if (users.error) throw users.error;

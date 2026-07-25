@@ -188,15 +188,11 @@ export async function discoverConnectionTools(input: { actorId: string; institut
   return { revision: data, toolCount: tools.length };
 }
 
-async function executeMapped(input: { institutionId: string; skillId: string; toolId?: string; toolName?: string; value: unknown; confirmed: boolean; idempotencyKey?: string; agentId?: string; allowReferenceAdapterReplay?: boolean }): Promise<McpCallResult> {
-  uuid.parse(input.institutionId); uuid.parse(input.skillId); if (input.toolId) uuid.parse(input.toolId); if (input.agentId) uuid.parse(input.agentId);
+async function executeTool(input: { institutionId: string; skillId: string; toolId?: string; toolName?: string; value: unknown; confirmed: boolean; idempotencyKey?: string; allowReferenceAdapterReplay?: boolean }): Promise<McpCallResult> {
+  uuid.parse(input.institutionId); uuid.parse(input.skillId); if (input.toolId) uuid.parse(input.toolId);
   const supabase = createAdminSupabase();
-  if (input.agentId) {
-    const { data: agent, error: agentError } = await supabase.from("agents").select("id,status,active_version_id").eq("id", input.agentId).eq("institution_id", input.institutionId).maybeSingle();
-    if (agentError || !agent || agent.status !== "published" || !agent.active_version_id) throw new Error("AGENT_VERSION_NOT_ACTIVE");
-  }
   const [skillResult, toolResult] = await Promise.all([
-    supabase.from("skills").select("is_active").eq("id", input.skillId).eq("institution_id", input.institutionId).maybeSingle(),
+    supabase.from("skills").select("publication_status").eq("id", input.skillId).eq("institution_id", input.institutionId).maybeSingle() as unknown as Promise<{ data: { publication_status: string } | null; error: unknown }>,
     (() => {
       const q = supabase.from("mcp_tools").select("id,name,input_schema,is_active,institution_id,connection_id,mcp_connections!inner(id,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag)").eq("institution_id", input.institutionId);
       return input.toolId ? q.eq("id", input.toolId).maybeSingle() : q.eq("name", input.toolName ?? "").maybeSingle();
@@ -206,10 +202,10 @@ async function executeMapped(input: { institutionId: string; skillId: string; to
   const tool = toolResult.data;
   const toolError = toolResult.error;
   if (toolError || !tool || !skill) {
-    authorizeToolCall({ mapped: false, active: false, schemaValid: false, mutation: false, confirmed: false });
+    authorizeToolCall({ offered: false, active: false, schemaValid: false, mutation: false, confirmed: false });
   }
   const argumentsValid = validateToolArguments(tool!.input_schema as object, input.value);
-  authorizeToolCall({ mapped: true, active: tool!.is_active && skill!.is_active, schemaValid: argumentsValid.valid, mutation: false, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
+  authorizeToolCall({ offered: true, active: tool!.is_active && (skill as any)?.publication_status === "published", schemaValid: argumentsValid.valid, mutation: false, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
   const connection = secret(tool!.mcp_connections);
   return callMcpTool(connection, tool!.name, input.value, false, input.idempotencyKey);
 }
@@ -225,12 +221,12 @@ export async function testTool(input: { actorId: string; institutionId: string; 
     .maybeSingle();
   if (toolError || !tool) throw new Error("MCP tool tidak ditemukan.");
   const argumentsValid = validateToolArguments(tool.input_schema as object, input.input);
-  authorizeToolCall({ mapped: true, active: tool.is_active, schemaValid: argumentsValid.valid, mutation: false, confirmed: true, idempotencyKey: input.idempotencyKey });
+  authorizeToolCall({ offered: true, active: tool.is_active, schemaValid: argumentsValid.valid, mutation: false, confirmed: true, idempotencyKey: input.idempotencyKey });
   const connection = secret(tool.mcp_connections);
   return callMcpTool(connection, tool.name, input.input, false, input.idempotencyKey);
 }
-export async function callMappedTool(input: { institutionId: string; agentId: string; skillId: string; toolName: string; input: unknown; confirmed: boolean; idempotencyKey?: string }): Promise<McpCallResult> {
-  return executeMapped({ institutionId: input.institutionId, agentId: input.agentId, skillId: input.skillId, toolName: input.toolName, value: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
+export async function callWorkspaceTool(input: { institutionId: string; agentId: string; skillId: string; toolName: string; input: unknown; confirmed: boolean; idempotencyKey?: string }): Promise<McpCallResult> {
+  return executeTool({ institutionId: input.institutionId, skillId: input.skillId, toolName: input.toolName, value: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
 }
 
 export type PpidAdapterSyncPorts = {

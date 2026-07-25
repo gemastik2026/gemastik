@@ -1,7 +1,7 @@
 import "server-only";
 
 import { z } from "zod";
-import type { PublishedGovAgent } from "./published-agent";
+import type { LiveGovAgent } from "./live-agent";
 import { redactCitizenText, assertSafePayload } from "./privacy";
 import { answerInformation as defaultAnswerInformation } from "@/lib/lightrag/information";
 import { putSensitiveValue } from "./vault";
@@ -56,7 +56,7 @@ export type WorkflowRunInput = {
   snapshot: WorkflowSnapshot | null;
   engineSnapshot: unknown;
   turn: TurnInput;
-  published: PublishedGovAgent;
+  live: LiveGovAgent;
   conversationId: string;
   correlationId: string;
   signal: AbortSignal;
@@ -80,7 +80,7 @@ export type WorkflowRunInput = {
   vaultPut?: (fieldKey: string, value: string) => Promise<string>;
   confirmAndDispatch?: (input: {
     conversationId: string;
-    published: PublishedGovAgent;
+    live: LiveGovAgent;
     snapshot: WorkflowSnapshot;
     operation: string;
     reviewVersion: number;
@@ -264,7 +264,7 @@ function maskValue(value: string, fieldKey: string): string {
 
 function buildReviewPrompt(
   snapshot: WorkflowSnapshot,
-  published: PublishedGovAgent,
+  published: LiveGovAgent,
   vaultRead?: (ref: string, fieldKey: string) => Promise<string>,
 ): PromptDescriptor {
   const skill = published.skills.find(
@@ -290,7 +290,7 @@ function buildReviewPrompt(
 
 async function buildReviewPromptWithValues(
   snapshot: WorkflowSnapshot,
-  published: PublishedGovAgent,
+  published: LiveGovAgent,
 ): Promise<PromptDescriptor> {
   const skill = published.skills.find(
     (s) => s.id === snapshot.selectedSkillId,
@@ -331,7 +331,7 @@ export async function runGovAgentWorkflow(
 ): Promise<WorkflowBoundary> {
   const {
     turn,
-    published,
+    live: published,
     conversationId,
     correlationId,
     signal,
@@ -961,7 +961,7 @@ export async function runGovAgentWorkflow(
         const reviewVersion = currentSnapshot.reviewVersion ?? 0;
         const dispatchResult = await confirmFn({
           conversationId,
-          published,
+          live: published,
           snapshot: currentSnapshot,
           operation,
           reviewVersion,

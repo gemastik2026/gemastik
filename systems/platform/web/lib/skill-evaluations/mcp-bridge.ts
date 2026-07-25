@@ -221,7 +221,7 @@ export async function requestEvaluationMcpCall(
     }
 
     authorizeToolCall({
-      mapped: true,
+      offered: true,
       active: toolData.is_active,
       schemaValid: true,
       mutation: true,

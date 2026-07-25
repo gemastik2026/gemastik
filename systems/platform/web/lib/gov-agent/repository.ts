@@ -20,7 +20,6 @@ export interface ConversationRecord {
   id: string;
   institutionId: string;
   agentId: string;
-  agentVersionId: string;
   publicState: string;
   version: number;
   expiresAt: string;
@@ -65,7 +64,6 @@ export interface GovAgentRepository {
     bindingHash: string;
     institutionId: string;
     agentId: string;
-    agentVersionId: string;
     expiresAt: string;
   }): Promise<{ id: string; version: 0 }>;
 
@@ -73,7 +71,6 @@ export interface GovAgentRepository {
     bindingHash: string;
     institutionId: string;
     agentId: string;
-    agentVersionId: string;
     expiresAt: string;
   }): Promise<{ id: string; version: number; sessionStatus: string; createdAt: string }>;
 
@@ -150,7 +147,6 @@ function toConversationRecord(row: {
   id: string;
   institution_id: string;
   agent_id: string;
-  agent_version_id: string;
   public_state: string;
   version: number;
   expires_at: string;
@@ -160,7 +156,6 @@ function toConversationRecord(row: {
     id: row.id,
     institutionId: row.institution_id,
     agentId: row.agent_id,
-    agentVersionId: row.agent_version_id,
     publicState: row.public_state,
     version: row.version,
     expiresAt: row.expires_at,
@@ -203,16 +198,14 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     bindingHash: string;
     institutionId: string;
     agentId: string;
-    agentVersionId: string;
     expiresAt: string;
   }): Promise<{ id: string; version: 0 }> {
-    const { data, error } = await this.client
-      .from("agent_conversations")
+    const { data, error } = await (this.client
+      .from("agent_conversations") as any)
       .insert({
         binding_hash: input.bindingHash,
         institution_id: input.institutionId,
         agent_id: input.agentId,
-        agent_version_id: input.agentVersionId,
         public_state: "routing",
         expires_at: input.expiresAt,
       })
@@ -227,14 +220,13 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     bindingHash: string;
     institutionId: string;
     agentId: string;
-    agentVersionId: string;
     expiresAt: string;
   }): Promise<{ id: string; version: number; sessionStatus: string; createdAt: string }> {
     const { data, error } = await this.client.rpc("resume_or_create_agent_conversation", {
       binding_hash: input.bindingHash,
       institution_id: input.institutionId,
       agent_id: input.agentId,
-      agent_version_id: input.agentVersionId,
+      agent_version_id: null as any,
       expires_at: input.expiresAt,
     });
 

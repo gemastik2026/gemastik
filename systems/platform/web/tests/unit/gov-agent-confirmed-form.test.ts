@@ -1,14 +1,15 @@
 import { describe, expect, it, vi } from "vitest";
 import { runGovAgentWorkflow } from "@/lib/gov-agent/workflow";
-import type { PublishedGovAgent } from "@/lib/gov-agent/published-agent";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 import type { TurnInput, WorkflowSnapshot, PromptDescriptor } from "@/lib/gov-agent/contracts";
 
-function published(overrides?: Partial<PublishedGovAgent>): PublishedGovAgent {
+function liveAgent(overrides?: Partial<LiveGovAgent>): LiveGovAgent {
   return {
     institutionId: "inst-1",
     agentId: "agent-1",
-    versionId: "ver-1",
+    agentLockVersion: 1,
     name: "Test Agent",
+    description: "",
     instructions: "You are a helpful government assistant.",
     fallbackMessage: "Maaf, saya tidak dapat memproses permintaan Anda.",
     accessPolicies: [],
@@ -29,27 +30,11 @@ function published(overrides?: Partial<PublishedGovAgent>): PublishedGovAgent {
         fields: [
           { id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text" as const, required: true, sortOrder: 1, validation: {} },
         ],
-        sourceScopes: [],
-        tools: [
-          {
-            id: "tool-1",
-            name: "ppid_create_request",
-            mutation: true,
-            requiresConfirmation: true,
-            connection: {
-              id: "conn-1",
-              institutionId: "inst-1",
-              endpoint: "https://api.example.com",
-              referenceAdapter: true,
-              authType: "bearer_token",
-              encryptedCredential: null,
-              credentialIv: null,
-              credentialTag: null,
-            },
-          },
-        ],
+        packageRevisionId: "pkg-1",
       },
     ],
+    knowledge: [],
+    tools: [],
     ...overrides,
   };
 }
@@ -77,18 +62,18 @@ function makeInput(overrides: {
   snapshot?: WorkflowSnapshot | null;
   confirmAndDispatch?: (input: {
     conversationId: string;
-    published: PublishedGovAgent;
+    live: LiveGovAgent;
     snapshot: WorkflowSnapshot;
     operation: string;
     reviewVersion: number;
   }) => Promise<{ outcome: "submitted" | "handoff"; message: string; mutationActionId: string | null }>;
-  published?: PublishedGovAgent;
+  live?: LiveGovAgent;
 } = {}) {
   return {
     snapshot: snapshot({ confirmationId: overrides.turn?.type === "confirmation" ? (overrides.turn as any).confirmationId : undefined }),
     engineSnapshot: null,
     turn: overrides.turn ?? { type: "confirmation" as const, confirmationId: crypto.randomUUID(), accepted: true },
-    published: published(),
+    live: liveAgent(),
     conversationId: "00000000-0000-4000-8000-000000000001",
     correlationId: "corr-1",
     signal: new AbortController().signal,
@@ -117,7 +102,7 @@ describe("confirmed form workflow - operation and reviewVersion in prompts", () 
       },
       engineSnapshot: null,
       turn: { type: "field", fieldKey: "nik", value: "3522010101010001" },
-      published: published(),
+      live: liveAgent(),
       conversationId: "00000000-0000-4000-8000-000000000001",
       correlationId: "corr-1",
       signal: new AbortController().signal,
@@ -150,7 +135,7 @@ describe("confirmed form workflow - operation and reviewVersion in prompts", () 
       },
       engineSnapshot: null,
       turn: { type: "review", accepted: true },
-      published: published(),
+      live: liveAgent(),
       conversationId: "00000000-0000-4000-8000-000000000001",
       correlationId: "corr-1",
       signal: new AbortController().signal,
@@ -361,7 +346,7 @@ describe("executing_tool rejects browser mutation messages", () => {
       },
       engineSnapshot: null,
       turn: { type: "message", text: "__mutation_success__", attachmentIds: [] },
-      published: published(),
+      live: liveAgent(),
       conversationId: "00000000-0000-4000-8000-000000000001",
       correlationId: "corr-1",
       signal: new AbortController().signal,
@@ -389,7 +374,7 @@ describe("executing_tool rejects browser mutation messages", () => {
       },
       engineSnapshot: null,
       turn: { type: "message", text: "__mutation_unknown__", attachmentIds: [] },
-      published: published(),
+      live: liveAgent(),
       conversationId: "00000000-0000-4000-8000-000000000001",
       correlationId: "corr-1",
       signal: new AbortController().signal,

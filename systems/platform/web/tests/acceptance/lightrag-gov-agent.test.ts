@@ -13,7 +13,8 @@ interface ToolResult {
 }
 
 interface RuntimePorts {
-  loadPublishedAgent: () => Promise<{ id: string; name: string; versionId: string; skills: Array<{ id: string; name: string }>; runtimeConfig: Record<string, string> }>;
+  loadLiveAgent: () => Promise<{ id: string; name: string; skills: Array<{ id: string; name: string; revisionId: string }>; runtimeConfig: Record<string, string> }>;
+  loadWorkspaceSnapshot: () => Promise<{ knowledgeRevisions: Array<{ sourceId: string; revisionId: string }> }>;
   generateModel: (sysPrompt: string, messages: Array<{ role: string; content: string }>) => Promise<{ role: string; content: string }>;
   retrieveScoped: (query: string, scope: unknown) => Promise<Array<{ documentKey: string; content: string; score: number }>>;
   resolveAccessPolicy: (operation: string) => Promise<{ operation: string; mode: string; lookupKeys: Array<string>; fieldSensitivity: Record<string, string>; publicProjection: Array<string>; documentVisibility: string; consentPurpose: string | null; adapterPolicyRef: string | null; fallback: string }>;
@@ -37,15 +38,19 @@ function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
   const vault = new Map<string, string>();
 
   return {
-    loadPublishedAgent: async () => ({
+    loadLiveAgent: async () => ({
       id: AGENT_ID,
       name: "Test LightRAG Agent",
-      versionId: "ver_lightrag_001",
       skills: [
-        { id: "informasi_ppid", name: "informasi_ppid" },
-        { id: "status_permohonan", name: "status_permohonan" },
+        { id: "informasi_ppid", name: "informasi_ppid", revisionId: "rev_lightrag_001" },
+        { id: "status_permohonan", name: "status_permohonan", revisionId: "rev_lightrag_002" },
       ],
       runtimeConfig: {},
+    }),
+    loadWorkspaceSnapshot: async () => ({
+      knowledgeRevisions: [
+        { sourceId: "src_ppid_001", revisionId: "kn_rev_001" },
+      ],
     }),
 
     generateModel: async (_sysPrompt, messages) => {

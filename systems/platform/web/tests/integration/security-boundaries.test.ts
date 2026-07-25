@@ -114,7 +114,7 @@ suite("hosted security boundaries", () => {
     vi.stubEnv("SANDBOX_MUTATION_KEY_BASE64", Buffer.alloc(32, 16).toString("base64"));
     await expect(runSandbox({
       actorId: userIds[0], institutionId: institutionIds[0], agentId,
-      target: "draft", input: "Execution must be denied before reaching Ollama.",
+      target: "live", input: "Execution must be denied before reaching Ollama.",
     })).rejects.toThrow("SANDBOX_ACTOR_SCOPE_MISMATCH");
     await admin!.from("institutions").update({ status: "active", deactivated_at: null }).eq("id", institutionIds[0]);
   });
@@ -126,7 +126,7 @@ suite("hosted security boundaries", () => {
     const tenant = await authenticatedClient(emails[0], password);
     for (const client of [anon, tenant]) {
       expect((await client.rpc("claim_knowledge_job", { worker_id: "task16", lease_seconds: 30 })).error).not.toBeNull();
-      expect((await client.rpc("publish_agent", { target_agent_id: agentId, target_institution_id: institutionIds[0], expected_lock_version: 1, actor_id: userIds[0], snapshot: { tag } })).error).not.toBeNull();
+      expect((await (client.rpc as any)("save_live_agent_config", { target_agent_id: agentId, target_institution_id: institutionIds[0], expected_lock_version: 1, actor_id: userIds[0], snapshot: { tag } })).error).not.toBeNull();
     }
   });
 

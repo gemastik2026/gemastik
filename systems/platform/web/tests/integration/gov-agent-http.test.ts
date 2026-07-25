@@ -25,8 +25,6 @@ suite("Gov-Agent HTTP integration", () => {
   const admin = adminClient();
   let institutionId: string;
   let agentId: string;
-  let agentVersionId: string;
-
   beforeAll(async () => {
     const userId = crypto.randomUUID();
     await admin.from("profiles").upsert({
@@ -48,19 +46,6 @@ suite("Gov-Agent HTTP integration", () => {
       role: "institution_admin",
       status: "active",
     });
-
-    const { data: version } = await admin
-      .from("agent_versions")
-      .insert({
-        agent_id: agentId,
-        institution_id: institutionId,
-        version_number: 1,
-        published_by: userId,
-        snapshot: {},
-      })
-      .select("id")
-      .single();
-    agentVersionId = version!.id;
   });
 
   afterAll(async () => {

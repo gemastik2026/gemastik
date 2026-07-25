@@ -1,21 +1,20 @@
 import { notFound } from "next/navigation";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { createNewSkillEditorState, parseSkillCreationSource } from "@/lib/skills/editor-state";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import {
-  saveSkillAction,
-  loadNewSkillAction,
+  saveSkillStudioAction,
+  loadNewSkillStudioAction,
   generateSkillStudioAction,
-  inspectSkillUploadAction,
+  inspectSkillUploadStudioAction,
+  validateSkillStudioAction,
 } from "../actions";
 
 export default async function NewSkillPage({
   params,
-  searchParams,
 }: {
   params: Promise<{ institutionSlug: string; agentId: string }>;
-  searchParams: Promise<{ mode?: string }>;
 }) {
   const { institutionSlug, agentId } = await params;
   const { membership } = await requireInstitutionAdmin(institutionSlug);
@@ -28,16 +27,13 @@ export default async function NewSkillPage({
   });
   if (!agentContext) notFound();
 
-  const { mode } = await searchParams;
-  const source = parseSkillCreationSource(mode);
-  const initialState = createNewSkillEditorState({
+  const initialState = createInitialSkillStudioState({
     agentId,
     lockVersion: agentContext.lockVersion,
-    source,
   });
 
-  const onSave = saveSkillAction.bind(null, institutionSlug);
-  const onReload = loadNewSkillAction.bind(null, institutionSlug, agentId, source);
+  const onSave = saveSkillStudioAction.bind(null, institutionSlug);
+  const onReload = loadNewSkillStudioAction.bind(null, institutionSlug, agentId);
   const onGenerate = generateSkillStudioAction.bind(
     null,
     institutionSlug,
@@ -54,9 +50,10 @@ export default async function NewSkillPage({
       initialState={initialState}
       onSave={onSave}
       onReload={onReload}
-      onInspect={inspectSkillUploadAction.bind(null, institutionSlug)}
-      onAiGenerate={source === "ai" ? onGenerate : undefined}
-      onAiImproveDescription={source === "ai" ? onImproveDescription : undefined}
+      onInspect={inspectSkillUploadStudioAction.bind(null, institutionSlug)}
+      onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
+      onAiGenerate={onGenerate}
+      onAiImproveDescription={onImproveDescription}
       basePath={`/workspace/${institutionSlug}/agent/${agentId}`}
     />
   );

@@ -40,7 +40,6 @@ function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationI
     { label: "Knowledge", href: `${base}/knowledge`, icon: Database },
     { label: "Integrasi MCP", href: `${base}/mcp`, icon: PlugZap },
     { label: "Sandbox", href: `${base}/sandbox`, icon: FlaskConical },
-    { label: "Versi", href: `${base}/versions`, icon: Boxes },
     { label: "Audit", href: `${base}/audit`, icon: ScrollText },
   ];
 }

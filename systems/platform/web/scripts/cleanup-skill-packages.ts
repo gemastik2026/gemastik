@@ -1,5 +1,16 @@
-import { runSkillPackageCleanup } from "@/lib/skills/cleanup";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 
-const result = await runSkillPackageCleanup(createSupabaseSkillRepository(), 25);
+const repository = createSupabaseSkillRepository();
+const jobs = await repository.claimCleanupJobs(25);
+for (const job of jobs) {
+  try {
+    await repository.removeObjects(job.objectKeys);
+    await repository.completeCleanupJob(job.id);
+  } catch (error) {
+    await repository.failCleanupJob(job.id,
+      error instanceof Error ? error.message.slice(0, 300) : "unknown error",
+    );
+  }
+}
+const result = { processed: jobs.length };
 process.stdout.write(`${JSON.stringify({ event: "SKILL_PACKAGE_CLEANUP", ...result })}\n`);

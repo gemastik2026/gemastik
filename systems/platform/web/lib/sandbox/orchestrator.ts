@@ -39,7 +39,6 @@ const runInputSchema = z.object({
   institutionId: uuid,
   agentId: uuid,
   target: sandboxTargetSchema,
-  versionId: uuid.optional(),
   scenarioId: uuid.optional(),
   input: z.string().trim().min(1).max(8_000),
 });
@@ -61,7 +60,7 @@ export type SandboxPorts = {
   loadTarget(input: RunSandboxInput): Promise<LoadedSandboxTarget>;
   generate(request: GenerateRequest): Promise<string>;
   retrieve(input: {
-    institutionId: string; agentId: string; agentVersionId?: string; skillId: string;
+    institutionId: string; agentId: string; skillId: string;
     query: string; sourceIds: string[]; revisionIds?: string[]; ingestionBatchIds?: string[];
   }): Promise<{
     chunks: RetrievedChunk[];
@@ -71,7 +70,7 @@ export type SandboxPorts = {
     actorId: string;
     institutionId: string;
     agentId: string;
-    target: "draft" | "active_version";
+    target: "live";
     skillId: string;
     toolId: string;
     toolName: string;
@@ -88,7 +87,7 @@ export type SandboxPorts = {
     actorId: string;
     institutionId: string;
     runId: string;
-    target: "draft" | "active_version";
+    target: "live";
     status: SandboxRunResult["status"];
     latencyMs: number;
     model: GenerationModel;
@@ -104,8 +103,8 @@ function parseJson(text: string) {
 }
 
 function publicResult(run: StoredSandboxRun): SandboxRunResult {
-  const { actorId, institutionId, agentId, versionId, scenarioId, input, selectedSkillId, pendingMutation, ...result } = run;
-  void actorId; void institutionId; void agentId; void versionId; void scenarioId; void input; void selectedSkillId; void pendingMutation;
+  const { actorId, institutionId, agentId, scenarioId, input, selectedSkillId, pendingMutation, ...result } = run;
+  void actorId; void institutionId; void agentId; void scenarioId; void input; void selectedSkillId; void pendingMutation;
   return result;
 }
 
@@ -164,14 +163,14 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
 
   async function persist(run: StoredSandboxRun) {
     await ports.saveRun(run);
-    if (run.target === "draft" && run.scenarioId) {
+    if (run.scenarioId) {
       await ports.updateScenario({ institutionId: run.institutionId, scenarioId: run.scenarioId, runId: run.runId });
     }
     await ports.appendAudit({
       actorId: run.actorId,
       institutionId: run.institutionId,
       runId: run.runId,
-      target: run.target,
+      target: "live",
       status: run.status,
       latencyMs: run.latencyMs,
       model: GENERATION_MODEL,
@@ -186,8 +185,8 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
     if (loaded.institutionId !== input.institutionId || loaded.agentId !== input.agentId || loaded.agent.id !== input.agentId || loaded.agent.institutionId !== input.institutionId) {
       throw new Error("AGENT_SCOPE_MISMATCH");
     }
-    if (loaded.target !== input.target || (input.target === "active_version" && (!loaded.versionId || (input.versionId && loaded.versionId !== input.versionId)))) {
-      throw new Error("AGENT_VERSION_SCOPE_MISMATCH");
+    if (loaded.target !== input.target) {
+      throw new Error("AGENT_TARGET_SCOPE_MISMATCH");
     }
     if (input.scenarioId && loaded.scenario?.id !== input.scenarioId) throw new Error("SCENARIO_SCOPE_MISMATCH");
 
@@ -230,7 +229,6 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       const retrieved = await ports.retrieve({
         institutionId: input.institutionId,
         agentId: input.agentId,
-        agentVersionId: loaded.versionId ?? undefined,
         skillId: skill.id,
         query: input.input,
         sourceIds: [...new Set([...loaded.agent.knowledgeSourceIds, ...skill.knowledgeSourceIds])],
@@ -242,7 +240,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       if (decision.procedural && retrievalTrace.length === 0) {
         const completed: StoredSandboxRun = {
           runId, actorId: input.actorId, institutionId: input.institutionId, agentId: input.agentId,
-          target: input.target, versionId: loaded.versionId, scenarioId: loaded.scenario?.id ?? null,
+          target: input.target, scenarioId: loaded.scenario?.id ?? null,
           input: input.input, selectedSkillId, pendingMutation: null, status: "completed",
           response: loaded.agent.fallbackMessage, citations: [], retrievalTrace, toolTrace,
           latencyMs: Math.max(0, now() - startedAt), error: null, assertions: null,
@@ -256,12 +254,12 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       if (decision.toolRequest && requestedTool && toolTrace.length === 0) {
         if (requestedTool.mutation) {
           try {
-            authorizeToolCall({ mapped: true, active: requestedTool.active, schemaValid: true, mutation: true, confirmed: false });
+            authorizeToolCall({ offered: true, active: requestedTool.active, schemaValid: true, mutation: true, confirmed: false });
           } catch (error) {
             if (!(error instanceof Error) || error.message !== "TOOL_CONFIRMATION_REQUIRED") throw error;
           }
         } else {
-          authorizeToolCall({ mapped: true, active: requestedTool.active, schemaValid: true, mutation: false, confirmed: false });
+          authorizeToolCall({ offered: true, active: requestedTool.active, schemaValid: true, mutation: false, confirmed: false });
           const called = await ports.callTool({
             actorId: input.actorId, institutionId: input.institutionId, agentId: input.agentId, target: input.target,
             skillId: skill.id, toolId: requestedTool.id, toolName: requestedTool.name,
@@ -279,7 +277,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       if (decision.toolRequest && requestedTool?.mutation && toolTrace.length === 0) {
         const pending: StoredSandboxRun = {
           runId, actorId: input.actorId, institutionId: input.institutionId, agentId: input.agentId,
-          target: input.target, versionId: loaded.versionId, scenarioId: loaded.scenario?.id ?? null,
+          target: input.target, scenarioId: loaded.scenario?.id ?? null,
           input: input.input, selectedSkillId, status: "confirmation_required",
           response: "Konfirmasi diperlukan sebelum tool mutasi dijalankan.", citations: [], retrievalTrace,
           toolTrace: [{ toolId: requestedTool.id, skillId: skill.id, name: requestedTool.name, decision: "pending", answerIntent: decision.answerIntent, input: sanitizeTrace(decision.toolRequest.input) }],
@@ -308,7 +306,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       }
       const completed: StoredSandboxRun = {
         runId, actorId: input.actorId, institutionId: input.institutionId, agentId: input.agentId,
-        target: input.target, versionId: loaded.versionId, scenarioId: loaded.scenario?.id ?? null,
+        target: input.target, scenarioId: loaded.scenario?.id ?? null,
         input: input.input, selectedSkillId, pendingMutation: null, status: "completed",
         response: answerResult.response, citations, retrievalTrace, toolTrace,
         latencyMs: Math.max(0, now() - startedAt), error: null, assertions: null,
@@ -324,7 +322,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       const status = safe.code === "MCP_RESULT_UNKNOWN" ? "unknown" as const : "failed" as const;
       const failed: StoredSandboxRun = {
         runId, actorId: input.actorId, institutionId: input.institutionId, agentId: input.agentId,
-        target: input.target, versionId: loaded.versionId, scenarioId: loaded.scenario?.id ?? null,
+        target: input.target, scenarioId: loaded.scenario?.id ?? null,
         input: input.input, selectedSkillId, pendingMutation: null, status,
         response: "", citations, retrievalTrace, toolTrace,
         latencyMs: Math.max(0, now() - startedAt), error: safe, assertions: null,
@@ -347,7 +345,6 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       institutionId: input.institutionId,
       agentId: existing.agentId,
       target: existing.target,
-      versionId: existing.versionId ?? undefined,
       scenarioId: existing.scenarioId ?? undefined,
       input: existing.input,
     });
@@ -362,7 +359,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
     const schemaValidation = currentTool ? validateToolArguments(currentTool.inputSchema, toolInput) : { valid: false as const };
     try {
       authorizeToolCall({
-        mapped: Boolean(currentTool), active: currentTool?.active ?? false, schemaValid: schemaValidation.valid,
+        offered: Boolean(currentTool), active: currentTool?.active ?? false, schemaValid: schemaValidation.valid,
         mutation: currentTool?.mutation ?? true, confirmed: true, idempotencyKey: input.idempotencyKey,
       });
     } catch (error) {
@@ -375,7 +372,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
       };
       if (loaded.scenario) failed.assertions = evaluateAssertions({ assertions: loaded.scenario.assertions, actual: failed });
       await ports.finishRun(failed);
-      await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: failed.runId, target: failed.target, status: failed.status, latencyMs: failed.latencyMs, model: GENERATION_MODEL });
+      await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: failed.runId, target: "live", status: failed.status, latencyMs: failed.latencyMs, model: GENERATION_MODEL });
       return publicResult(failed);
     }
 
@@ -445,7 +442,7 @@ export function createSandboxOrchestrator(ports: SandboxPorts) {
     } as StoredSandboxRun;
     if (loaded.scenario) finalized.assertions = evaluateAssertions({ assertions: loaded.scenario.assertions, actual: finalized });
     await ports.finishRun(finalized);
-    await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: finalized.runId, target: finalized.target, status: finalized.status, latencyMs: finalized.latencyMs, model: GENERATION_MODEL });
+    await ports.appendAudit({ actorId: input.actorId, institutionId: input.institutionId, runId: finalized.runId, target: "live", status: finalized.status, latencyMs: finalized.latencyMs, model: GENERATION_MODEL });
     return publicResult(finalized);
   }
 

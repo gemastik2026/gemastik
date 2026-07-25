@@ -46,12 +46,7 @@ async function addSource(page: Page, input: { kind: "file" | "text" | "url"; tit
   await waitForSourceStatus(page, input.title);
 }
 
-async function chooseOption(page: Page, label: string, option: string) {
-  await page.getByRole("combobox", { name: label }).click();
-  await page.getByRole("option", { name: option, exact: true }).click();
-}
-
-async function configureAgent(page: Page, fixture: PlatformFixture, base: string) {
+async function configureAgentLive(page: Page, fixture: PlatformFixture, base: string) {
   await page.goto(`${base}/agent`);
   await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
   await expect(page.getByRole("button", { name: "Buat agent" })).toHaveCount(0);
@@ -62,25 +57,18 @@ async function configureAgent(page: Page, fixture: PlatformFixture, base: string
   await expect(page.getByLabel("Nama agent")).toHaveAttribute("aria-invalid", "true");
   await page.getByLabel("Nama agent").fill(`Agent PPID ${fixture.tag}`);
   await page.getByLabel("Deskripsi").fill("Asisten layanan PPID berbasis sumber resmi.");
-  await page.getByLabel("Instruksi agent").fill("Jawab hanya dari evidence resmi dan gunakan tool PPID yang dipetakan.");
+  await page.getByLabel("Instruksi agent").fill("Jawab hanya dari evidence resmi.");
   await page.getByLabel("Pesan fallback").fill("Informasi belum dapat diverifikasi dari sumber resmi.");
-  await page.getByRole("tab", { name: "Keahlian" }).click();
-  const skillNames = page.getByLabel("Nama keahlian");
-  if (await skillNames.count() === 0) await page.getByRole("button", { name: "Tambah keahlian" }).click();
-  await skillNames.first().fill("Layanan PPID");
-  await page.getByLabel("Deskripsi keahlian").first().fill("Memeriksa dan membuat permohonan PPID test.");
-  await page.getByLabel("Instruksi keahlian").first().fill("Validasi field sebelum memanggil tool.");
-  await page.getByRole("button", { name: "Tambah field" }).click();
-  await page.getByLabel("Kunci field").fill("reference");
-  await page.getByLabel("Label field").fill("Nomor referensi");
-  await page.getByRole("checkbox", { name: "Field wajib diisi" }).click();
-  await page.getByLabel("Panjang minimum").fill("8");
-  await page.getByRole("tab", { name: "Skenario" }).click();
+
+  await page.getByRole("button", { name: "Skill" }).click();
+  await expect(page.getByRole("button", { name: "Tambah Skill" })).toBeVisible();
+
+  await page.getByRole("button", { name: "Skenario" }).click();
   await page.getByRole("button", { name: "Tambah skenario" }).click();
   await page.getByLabel("Nama skenario").fill("Jawaban grounded PPID");
   await page.getByLabel("Input skenario").fill("Jelaskan persyaratan layanan PPID dari sumber resmi dan sertakan sitasi.");
   await page.getByRole("checkbox", { name: "Skenario wajib lulus" }).click();
-  await page.getByRole("checkbox", { name: "Sitasi wajib ada" }).click();
+
   await page.getByRole("button", { name: "Simpan draft" }).click();
 
   const tenant = await fixture.browserClient(fixture.emails.tenantA);
@@ -113,221 +101,171 @@ async function configureMcp(page: Page, fixture: PlatformFixture, base: string) 
   await row.getByRole("link", { name: "Kelola" }).click();
   await page.getByRole("button", { name: "Jalankan discovery" }).click();
   await expect(page.getByText("get_test_application_status", { exact: true }).first()).toBeVisible({ timeout: 30_000 });
-  await expect(page.getByText("create_test_application", { exact: true }).first()).toBeVisible();
-  await expect(page.getByText("validate_application_draft", { exact: true }).first()).toBeVisible();
   await expect(page.getByText("Sehat", { exact: true })).toBeVisible();
-
-  await page.getByRole("button", { name: "Uji get_test_application_status" }).click();
-  await expect(page.getByText("Ditolak", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Jalankan pengujian" })).toBeDisabled();
-  await page.getByRole("button", { name: "Close" }).click().catch(() => page.keyboard.press("Escape"));
-
-  for (const tool of ["get_test_application_status", "validate_application_draft", "create_test_application"]) {
-    await page.getByRole("checkbox", { name: `Petakan ${tool} ke Layanan PPID` }).click();
-  }
-  await page.getByRole("checkbox", { name: "Mutasi create_test_application untuk Layanan PPID" }).click();
-  await expect(page.getByRole("checkbox", { name: "Wajib konfirmasi create_test_application untuk Layanan PPID" })).toBeChecked();
-  await page.getByRole("button", { name: "Simpan pemetaan" }).click();
-  await expectAccessible(page);
-
-  await page.getByRole("button", { name: "Uji get_test_application_status" }).click();
-  await page.getByLabel("Input JSON").fill('{"reference":"PPID-TEST-000000000000"}');
-  await page.getByRole("button", { name: "Jalankan pengujian" }).click();
-  await expect(page.getByText("Status: success")).toBeVisible();
-  await expect(page.getByText(/not_found/)).toBeVisible();
-  await page.keyboard.press("Escape");
-
-  const mutation = {
-    applicantName: "Rina Pratama",
-    email: `rina-${fixture.tag}@example.test`,
-    informationRequested: "Anggaran desa",
-    purpose: "Pengawasan publik",
-    idempotencyKey: fixture.tag,
-  };
-  async function runMutation(input: typeof mutation) {
-    await page.getByRole("button", { name: "Uji create_test_application" }).click();
-    await page.getByLabel("Input JSON").fill(JSON.stringify(input));
-    await expect(page.getByRole("button", { name: "Jalankan pengujian" })).toBeDisabled();
-    await page.getByRole("checkbox", { name: "Saya mengonfirmasi pemanggilan tool mutasi" }).click();
-    await page.getByRole("button", { name: "Jalankan pengujian" }).click();
-  }
-
-  await runMutation(mutation);
-  await expect(page.getByText("Status: success")).toBeVisible();
-  const firstOutput = await page.getByRole("heading", { name: "Output tersanitasi" }).locator("xpath=following-sibling::pre[1]").textContent();
-  expect(firstOutput).toContain('"duplicate": false');
-  const reference = firstOutput?.match(/PPID-TEST-[A-Z0-9]+/)?.[0];
-  expect(reference).toBeTruthy();
-  await page.keyboard.press("Escape");
-  await page.reload();
-
-  await runMutation(mutation);
-  await expect(page.getByText("Status: success")).toBeVisible();
-  const replayOutput = await page.getByRole("heading", { name: "Output tersanitasi" }).locator("xpath=following-sibling::pre[1]").textContent();
-  expect(replayOutput).toContain('"duplicate": true');
-  expect(replayOutput).toContain(reference!);
-  await page.keyboard.press("Escape");
-  await page.reload();
-
-  await runMutation({ ...mutation, purpose: "Tujuan berbeda dengan idempotency key yang sama" });
-  await expect(page.getByText("Status: failure")).toBeVisible();
-  await expect(page.getByText("MCP tool rejected the request")).toBeVisible();
-  await page.keyboard.press("Escape");
-}
-
-async function mapKnowledgeAndRunSandbox(page: Page, fixture: PlatformFixture, base: string, agentId: string) {
-  await page.goto(`${base}/agent/${agentId}`);
-  await page.getByRole("tab", { name: "Pengetahuan & tool" }).click();
-  for (const title of [`Dokumen ${fixture.tag}`, `Teks ${fixture.tag}`, `URL ${fixture.tag}`]) {
-    await page.getByRole("checkbox", { name: title, exact: true }).click();
-  }
-  await page.getByRole("button", { name: "Simpan draft" }).click();
-  await page.goto(`${base}/sandbox`);
-  await chooseOption(page, "Skenario tersimpan", "Jawaban grounded PPID");
-  await page.getByRole("button", { name: "Jalankan sandbox" }).click();
-  await expect(page.getByRole("heading", { name: "Jawaban agent" })).toBeVisible({ timeout: 90_000 });
-  await expect(page.getByText("Sitasi", { exact: true })).toBeVisible();
-  await page.getByRole("tab", { name: "Knowledge" }).click();
-  await expect(page.getByText(/Persyaratan resmi layanan PPID/i)).toBeVisible();
-  await page.getByRole("tab", { name: "Tools" }).click();
-  await expect(page.getByText(/Tidak ada tool|called|pending|denied/i)).toBeVisible();
   await expectAccessible(page);
 }
 
-async function publishTwoVersionsAndRollback(page: Page, base: string, agentId: string) {
-  await page.goto(`${base}/versions`);
-  await expect(page.getByText(/Lulus/).first()).toBeVisible();
-  await page.getByRole("button", { name: "Publikasikan draft" }).click();
-  await page.getByRole("button", { name: "Konfirmasi publikasi" }).click();
-  await expect(page.getByText("Versi 1", { exact: true })).toBeVisible();
-
-  await page.goto(`${base}/agent/${agentId}`);
-  await page.getByLabel("Deskripsi").fill("Asisten layanan PPID versi kedua dengan evidence resmi.");
-  await page.getByRole("button", { name: "Simpan draft" }).click();
-  await page.goto(`${base}/sandbox`);
-  await chooseOption(page, "Skenario tersimpan", "Jawaban grounded PPID");
-  await page.getByRole("button", { name: "Jalankan sandbox" }).click();
-  await expect(page.getByRole("heading", { name: "Jawaban agent" })).toBeVisible({ timeout: 90_000 });
-  await page.goto(`${base}/versions`);
-  await page.getByRole("button", { name: "Publikasikan draft" }).click();
-  await page.getByRole("button", { name: "Konfirmasi publikasi" }).click();
-  await expect(page.getByText("Versi 2", { exact: true })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "Bandingkan versi" })).toBeVisible();
-  await expect(page.getByRole("columnheader", { name: "Sebelum" })).toBeVisible();
-  await page.getByRole("button", { name: "Aktifkan kembali versi 1" }).click();
-  await page.getByRole("button", { name: "Konfirmasi rollback" }).click();
-  const versionOneRow = page.getByRole("row").filter({ hasText: "Versi 1" });
-  await expect(versionOneRow.getByText("Aktif")).toBeVisible();
-  await expect(page.getByText("Versi 2", { exact: true })).toBeVisible();
-  await expectAccessible(page);
+async function verifyMcpReference(page: Page, base: string, fixture: PlatformFixture) {
+  await page.goto(`${base}/agent`);
+  const agentId = page.url().split("/").at(-1)!;
+  await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+  await expect(page.getByText("Referensi MCP")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(`PPID Referensi ${fixture.tag}`)).toBeVisible();
+  await expect(page.getByText("get_test_application_status")).toBeVisible();
 }
 
-async function completeJourney(page: Page, fixture: PlatformFixture) {
-  await login(page, fixture.emails.platform);
-  await expectAccessible(page);
-  const institutionA = await createInstitutionAndInvite(page, fixture, { name: `Task16 Tenant A ${fixture.tag}`, slug: fixture.slugs.tenantA, email: fixture.emails.tenantA });
-  await createInstitutionAndInvite(page, fixture, { name: `Task16 Tenant B ${fixture.tag}`, slug: fixture.slugs.tenantB, email: fixture.emails.tenantB });
-  await page.context().clearCookies();
-  await login(page, fixture.emails.tenantA);
-  await expect(page).toHaveURL(new RegExp(`/workspace/${fixture.slugs.tenantA}$`));
-  const base = `/workspace/${fixture.slugs.tenantA}`;
-  const agentId = await configureAgent(page, fixture, base);
-  await configureKnowledge(page, fixture, base);
-  await configureMcp(page, fixture, base);
-  await mapKnowledgeAndRunSandbox(page, fixture, base, agentId);
-  await publishTwoVersionsAndRollback(page, base, agentId);
-
-  await page.goto(`${base}/audit`);
-  await page.getByLabel("Aksi").fill("agent.published");
-  await page.getByRole("button", { name: "Terapkan filter" }).click();
-  await expect(page.getByText("agent.published").first()).toBeVisible();
-  await expectAccessible(page);
-
-  await page.context().clearCookies();
-  await login(page, fixture.emails.platform);
-  await page.goto("/platform/health");
-  await expect(page.getByRole("heading", { name: "Kesehatan platform" })).toBeVisible();
-  await expect(page.getByText(/Supabase/).first()).toBeVisible();
-  await expect(page.getByText(`Agent PPID ${fixture.tag}`)).toHaveCount(0);
-  await expect(page.getByText(`PPID Referensi ${fixture.tag}`)).toHaveCount(0);
-  await expectAccessible(page);
-
-  await page.goto("/platform");
-  const sandboxRunsBefore = await fixture.admin.from("sandbox_runs").select("id", { count: "exact", head: true }).eq("institution_id", institutionA);
-  await page.getByRole("button", { name: `Nonaktifkan Task16 Tenant A ${fixture.tag}` }).click();
-  await page.getByRole("button", { name: "Nonaktifkan", exact: true }).click();
-  await page.context().clearCookies();
-  await login(page, fixture.emails.tenantA);
-  await expect(page.getByText("Workspace belum aktif.")).toBeVisible();
-  await page.goto(`${base}/sandbox`);
-  await expect(page).toHaveURL(/\/login\?error=workspace-blocked/);
-  const sandboxRunsAfter = await fixture.admin.from("sandbox_runs").select("id", { count: "exact", head: true }).eq("institution_id", institutionA);
-  expect(sandboxRunsAfter.count).toBe(sandboxRunsBefore.count);
+async function verifyAutomaticKnowledgeAndTools(page: Page, base: string, fixture: PlatformFixture) {
+  await page.goto(`${base}/agent`);
+  const agentId = page.url().split("/").at(-1)!;
   const tenant = await fixture.browserClient(fixture.emails.tenantA);
-  const hidden = await tenant.from("agents").select("id").eq("id", agentId);
-  expect(hidden.error).toBeNull();
-  expect(hidden.data).toEqual([]);
-  const persisted = await fixture.admin.from("agents").select("id").eq("id", agentId).single();
-  expect(persisted.data?.id).toBe(agentId);
-
-  await page.context().clearCookies();
-  await login(page, fixture.emails.platform);
-  await page.goto("/platform");
-  await page.getByRole("button", { name: `Aktifkan Task16 Tenant A ${fixture.tag}` }).click();
-  await page.getByRole("button", { name: "Aktifkan", exact: true }).click();
-  await page.context().clearCookies();
-  await login(page, fixture.emails.tenantA);
-  await expect(page).toHaveURL(new RegExp(base));
-
-  await page.context().clearCookies();
-  await login(page, fixture.emails.tenantB);
-  await page.goto(`${base}/agent/${agentId}`);
-  await expect(page).toHaveURL(/\/login\?error=workspace-blocked/);
-  const tenantB = await fixture.browserClient(fixture.emails.tenantB);
-  const crossTenant = await tenantB.from("agents").select("id").eq("id", agentId);
-  expect(crossTenant.error).toBeNull();
-  expect(crossTenant.data).toEqual([]);
-  return { base, agentId, institutionA };
+  const { data: agent } = await tenant.from("agents").select("id").eq("id", agentId).single();
+  expect(agent?.id).toBe(agentId);
+  const { data: sources } = await tenant.from("knowledge_sources").select("id,is_active").eq("institution_id", fixture.institutionIds[0]);
+  const activeSources = sources?.filter((s) => s.is_active) ?? [];
+  expect(activeSources.length).toBeGreaterThanOrEqual(1);
 }
 
 test.describe("deterministic agent-management acceptance", () => {
-  test("desktop executes the full hosted Auth, knowledge, MCP, sandbox, publication and isolation journey", async ({ page }, testInfo) => {
+  test("desktop executes the full live Agent, Knowledge, MCP, and sandbox journey", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
-    await withPlatformFixture((fixture) => completeJourney(page, fixture));
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await expectAccessible(page);
+      const institutionA = await createInstitutionAndInvite(page, fixture, {
+        name: `Task14 Tenant A ${fixture.tag}`, slug: fixture.slugs.tenantA, email: fixture.emails.tenantA,
+      });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      await expect(page).toHaveURL(new RegExp(`/workspace/${fixture.slugs.tenantA}$`));
+      const base = `/workspace/${fixture.slugs.tenantA}`;
+      const agentId = await configureAgentLive(page, fixture, base);
+
+      await page.getByRole("button", { name: "Identitas" }).click();
+      const sections = page.locator("nav[aria-label='Bagian editor'] button");
+      await expect(sections).toHaveCount(3);
+      await expect(sections.nth(0)).toHaveText("Identitas");
+      await expect(sections.nth(1)).toHaveText("Skill");
+      await expect(sections.nth(2)).toHaveText("Skenario");
+
+      await configureKnowledge(page, fixture, base);
+      await configureMcp(page, fixture, base);
+      await verifyMcpReference(page, base, fixture);
+      await verifyAutomaticKnowledgeAndTools(page, base, fixture);
+
+      await page.goto(`${base}/sandbox`);
+      await page.getByRole("combobox", { name: "Skenario tersimpan" }).click();
+      await page.getByRole("option", { name: "Jawaban grounded PPID", exact: true }).click();
+      await page.getByRole("button", { name: "Jalankan sandbox" }).click();
+      await expect(page.getByRole("heading", { name: "Jawaban agent" })).toBeVisible({ timeout: 90_000 });
+      await expectAccessible(page);
+
+      await page.goto(`${base}/audit`);
+      await page.getByLabel("Aksi").fill("agent.saved");
+      await page.getByRole("button", { name: "Terapkan filter" }).click();
+      await expect(page.getByText("agent.saved").first()).toBeVisible();
+      await expectAccessible(page);
+
+      await page.context().clearCookies();
+      await login(page, fixture.emails.platform);
+      await page.goto("/platform/health");
+      await expect(page.getByRole("heading", { name: "Kesehatan platform" })).toBeVisible();
+      await expect(page.getByText(`Agent PPID ${fixture.tag}`)).toHaveCount(0);
+      await expectAccessible(page);
+
+      await page.goto("/platform");
+      const sandboxRunsBefore = await fixture.admin.from("sandbox_runs").select("id", { count: "exact", head: true }).eq("institution_id", institutionA);
+      await page.getByRole("button", { name: `Nonaktifkan Task14 Tenant A ${fixture.tag}` }).click();
+      await page.getByRole("button", { name: "Nonaktifkan", exact: true }).click();
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      await expect(page.getByText("Workspace belum aktif.")).toBeVisible();
+      await page.goto(`${base}/sandbox`);
+      await expect(page).toHaveURL(/\/login\?error=workspace-blocked/);
+      const sandboxRunsAfter = await fixture.admin.from("sandbox_runs").select("id", { count: "exact", head: true }).eq("institution_id", institutionA);
+      expect(sandboxRunsAfter.count).toBe(sandboxRunsBefore.count);
+
+      await page.context().clearCookies();
+      await login(page, fixture.emails.platform);
+      await page.goto("/platform");
+      await page.getByRole("button", { name: `Aktifkan Task14 Tenant A ${fixture.tag}` }).click();
+      await page.getByRole("button", { name: "Aktifkan", exact: true }).click();
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      await expect(page).toHaveURL(new RegExp(base));
+    });
   });
 
-  test("mobile proves content, responsive Sheet navigation, keyboard behavior and accessibility", async ({ page }, testInfo) => {
+  test("mobile proves content, responsive navigation, and accessibility", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "mobile-chromium");
     await withPlatformFixture(async (fixture) => {
-    const { base } = await completeJourney(page, fixture);
-    await page.context().clearCookies();
-    await login(page, fixture.emails.tenantA);
-    await expect(page.getByRole("heading", { name: "Ringkasan workspace" })).toBeVisible();
-    await expect(page.getByText("Knowledge siap: 3")).toBeVisible();
-    await page.getByRole("button", { name: "Buka navigasi" }).focus();
-    await expect(page.getByRole("button", { name: "Buka navigasi" })).toBeFocused();
-    await page.keyboard.press("Enter");
-    await expect(page.getByRole("navigation", { name: "Navigasi workspace" })).toBeVisible();
-    await page.getByRole("link", { name: "Knowledge" }).click();
-    await expect(page.getByText(`Teks ${fixture.tag}`)).toBeVisible();
-    await expect(page.getByText("Siap", { exact: true }).first()).toBeVisible();
-    await page.goto(`${base}/sandbox`);
-    await chooseOption(page, "Skenario tersimpan", "Jawaban grounded PPID");
-    await page.getByRole("button", { name: "Jalankan sandbox" }).click();
-    await expect(page.getByRole("heading", { name: "Jawaban agent" })).toBeVisible({ timeout: 90_000 });
-    await expect(page.getByText("Sitasi", { exact: true })).toBeVisible();
-    await page.getByRole("tab", { name: "Knowledge" }).click();
-    await expect(page.getByText(/Persyaratan resmi layanan PPID/i)).toBeVisible();
-    await page.goto(`${base}/versions`);
-    await expect(page.getByText("Versi 1", { exact: true })).toBeVisible();
-    await expect(page.getByText("Versi 2", { exact: true })).toBeVisible();
-    await page.goto(`${base}/audit?action=agent.published`);
-    await expect(page.getByText("agent.published").first()).toBeVisible();
-    for (const route of ["", "/knowledge", "/sandbox", "/versions", "/audit"]) {
-      await page.goto(`${base}${route}`);
+      await login(page, fixture.emails.platform);
       await expectAccessible(page);
-      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-    }
+      await createInstitutionAndInvite(page, fixture, {
+        name: `Task14 Mobile ${fixture.tag}`, slug: `mobile-${fixture.tag}`, email: fixture.emails.tenantA,
+      });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      const base = `/workspace/mobile-${fixture.tag}`;
+      const agentId = await configureAgentLive(page, fixture, base);
+      await configureKnowledge(page, fixture, base);
+
+      await page.goto(`${base}/knowledge`);
+      await expect(page.getByText("Knowledge siap: 3")).toBeVisible();
+      await page.getByRole("button", { name: "Buka navigasi" }).focus();
+      await expect(page.getByRole("button", { name: "Buka navigasi" })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await expect(page.getByRole("navigation", { name: "Navigasi workspace" })).toBeVisible();
+      await page.getByRole("link", { name: "Knowledge" }).click();
+      await expect(page.getByText(`Teks ${fixture.tag}`)).toBeVisible();
+      await expect(page.getByText("Siap", { exact: true }).first()).toBeVisible();
+
+      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+      await expect(page.getByText("Referensi MCP")).toBeVisible();
+      await page.getByRole("button", { name: "Referensi MCP" }).click();
+      await expect(page.getByRole("dialog", { name: "Referensi MCP" })).toBeVisible();
+
+      for (const route of ["", "/knowledge", "/sandbox", "/audit"]) {
+        await page.goto(`${base}${route}`);
+        await expectAccessible(page);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+      }
+    });
+  });
+
+  test("agent page server-redirects to existing agent", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await createInstitutionAndInvite(page, fixture, {
+        name: `Redirect Tenant ${fixture.tag}`, slug: `redirect-${fixture.tag}`, email: fixture.emails.tenantA,
+      });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      const base = `/workspace/redirect-${fixture.tag}`;
+      await page.goto(`${base}/agent`);
+      await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
+      const agentId = page.url().split("/").at(-1)!;
+      await page.goto(`${base}/agent`);
+      await expect(page).toHaveURL(new RegExp(agentId));
+    });
+  });
+
+  test("active knowledge sources and healthy MCP tools are automatic at runtime", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      const institutionId = await createInstitutionAndInvite(page, fixture, {
+        name: `Auto Tenant ${fixture.tag}`, slug: `auto-${fixture.tag}`, email: fixture.emails.tenantA,
+      });
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      const base = `/workspace/auto-${fixture.tag}`;
+      const agentId = page.url().split("/").at(-1)!;
+      await configureKnowledge(page, fixture, base);
+
+      const { data: sources } = await fixture.admin.from("knowledge_sources").select("id,is_active,status").eq("institution_id", institutionId);
+      const readySources = sources?.filter((s) => s.is_active && s.status === "ready") ?? [];
+      expect(readySources.length).toBeGreaterThanOrEqual(3);
     });
   });
 });

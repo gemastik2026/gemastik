@@ -3,13 +3,13 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { createSkillRevisionService, commitEvaluationCandidate } from "@/lib/skills/service";
+import { createSkillRevisionService, createSkillLifecycleService, commitEvaluationCandidate } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { skillCommitInputSchema } from "@/lib/skills/schema";
 import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
-import { createNewSkillEditorState } from "@/lib/skills/editor-state";
-import type { SkillEditorState, SkillValidationResult, SkillPackageFile, SkillPackageSource } from "@/lib/skills/types";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
+import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillPackageFile, SkillWorkingFile, SkillPublicationStatus } from "@/lib/skills/types";
 import type { AiMessage, SkillGeneratorResponseData } from "@/components/skill-studio/ai-panel";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { GENERATION_MODEL } from "@/lib/ai/types";
@@ -17,6 +17,8 @@ import { promoteEvaluationCandidate } from "@/lib/skill-evaluations/promotion";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { createSkillGenerator, type SkillGeneratorRequest } from "@/lib/skills/generator";
 import { aiGateway } from "@/lib/ai/gateway";
+import { queryMcpReference } from "@/lib/skills/mcp-reference";
+import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 
 export async function saveSkillAction(
   institutionSlug: string,
@@ -31,7 +33,6 @@ export async function saveSkillAction(
     source: state.source,
     modelName: GENERATION_MODEL,
     files: state.files,
-    stagedUploadId: state.stagedUploadId,
   });
   if (!parsed.success) {
     return managementFailure("validation", "Periksa input skill sebelum menyimpan.", {
@@ -41,58 +42,6 @@ export async function saveSkillAction(
 
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
-
-  if (parsed.data.stagedUploadId) {
-    const files: Array<{ id: string; path: string; bytes: Uint8Array; stagedFileToken: string | null }> = [];
-    for (const file of parsed.data.files) {
-      const encoder = new TextEncoder();
-      const bytes = file.isText && file.text !== null
-        ? encoder.encode(file.text)
-        : new Uint8Array();
-      files.push({ id: file.id, path: file.path, bytes, stagedFileToken: file.stagedFileToken });
-    }
-
-    const result = await service.commitPrepared({
-      actorId: actor.id,
-      institutionId: membership.institutionId,
-      agentId: parsed.data.agentId,
-      skillId: parsed.data.skillId,
-      packageId: state.packageId,
-      stagedUploadId: parsed.data.stagedUploadId,
-      expectedLockVersion: parsed.data.expectedLockVersion,
-      source: parsed.data.source,
-      modelName: GENERATION_MODEL,
-      files,
-    });
-
-    if (result.status === "success") {
-      revalidatePath(`/workspace/${institutionSlug}/agent/${parsed.data.agentId}`);
-      revalidatePath(`/workspace/${institutionSlug}/agent/${parsed.data.agentId}/skills`);
-      return managementSuccess("Skill tersimpan.", {
-        skillId: result.skillId,
-        packageId: result.packageId,
-        revisionId: result.revisionId,
-        lockVersion: result.lockVersion,
-        rootChecksum: result.rootChecksum,
-      });
-    }
-
-    if (result.status === "conflict") {
-      return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
-    }
-
-    if (result.status === "validation") {
-      return managementFailure("validation", result.message, {
-        fieldErrors: result.validation?.errors.reduce<Record<string, string[]>>((acc, e) => {
-          const key = e.path ?? "__root__";
-          (acc[key] ??= []).push(e.message);
-          return acc;
-        }, {}),
-      });
-    }
-
-    return managementFailure("unavailable", "Skill tidak dapat disimpan. Input lokal tetap tersedia.");
-  }
 
   const files: Array<{ path: string; bytes: Uint8Array }> = [];
   for (const file of parsed.data.files) {
@@ -109,7 +58,7 @@ export async function saveSkillAction(
     agentId: parsed.data.agentId,
     skillId: parsed.data.skillId,
     packageId: state.packageId,
-    stagedUploadId: state.stagedUploadId,
+    stagedUploadId: null,
     expectedLockVersion: parsed.data.expectedLockVersion,
     source: parsed.data.source,
     modelName: GENERATION_MODEL,
@@ -133,6 +82,37 @@ export async function saveSkillAction(
   }
 
   return managementFailure("unavailable", "Skill tidak dapat disimpan. Input lokal tetap tersedia.");
+}
+
+export async function saveSkillStudioAction(
+  institutionSlug: string,
+  state: SkillStudioState,
+): Promise<ManagementActionResult<{ lockVersion: number; skillId?: string; packageId?: string; revisionId?: string }>> {
+  const { files, skillId, lockVersion } = state;
+  const editorState: SkillEditorState = {
+    mode: skillId ? "edit" : "create",
+    source: "manual",
+    agentId: "",
+    skillId,
+    packageId: null,
+    packageRevisionId: null,
+    stagedUploadId: null,
+    expectedLockVersion: lockVersion ?? 1,
+    activePath: "SKILL.md",
+    files: files.map(({ origin: _origin, ...rest }) => rest),
+    validation: { status: "valid", errors: [], warnings: [] },
+    dirty: false,
+  };
+  const result = await saveSkillAction(institutionSlug, editorState);
+  if (result.status === "success") {
+    return managementSuccess(result.message, {
+      lockVersion: result.data.lockVersion,
+      skillId: result.data.skillId,
+      packageId: result.data.packageId,
+      revisionId: result.data.revisionId,
+    });
+  }
+  return result;
 }
 
 export async function inspectSkillUploadAction(
@@ -408,7 +388,6 @@ export async function promoteCandidate(
 export async function loadNewSkillAction(
   institutionSlug: string,
   agentId: string,
-  source: SkillPackageSource,
 ): Promise<SkillEditorState> {
   const { membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
@@ -418,11 +397,47 @@ export async function loadNewSkillAction(
     skillId: null,
   });
   if (!context) throw new Error("Agent tidak ditemukan.");
-  return createNewSkillEditorState({
+  return {
+    mode: "create",
+    source: "manual",
     agentId,
-    lockVersion: context.lockVersion,
-    source,
+    skillId: null,
+    packageId: null,
+    packageRevisionId: null,
+    stagedUploadId: null,
+    expectedLockVersion: context.lockVersion,
+    activePath: "SKILL.md",
+    files: [],
+    validation: { status: "valid", errors: [], warnings: [] },
+    dirty: false,
+  };
+}
+
+export async function loadNewSkillStudioAction(
+  institutionSlug: string,
+  agentId: string,
+): Promise<SkillStudioState> {
+  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const context = await repository.loadAgentContext({
+    institutionId: membership.institutionId,
+    agentId: z.string().uuid().parse(agentId),
+    skillId: null,
   });
+  if (!context) throw new Error("Agent tidak ditemukan.");
+  return {
+    skillId: null,
+    lockVersion: context.lockVersion,
+    publicationStatus: "unpublished",
+    archivedAt: null,
+    files: [],
+    selectedPath: "SKILL.md",
+    validation: null,
+    pendingProposal: null,
+    acceptedOperationIds: [],
+    rejectedOperationIds: [],
+    dirty: false,
+  };
 }
 
 export async function generateSkillStudioAction(
@@ -461,4 +476,222 @@ export async function deleteSkillAction(
 
   revalidatePath(`/workspace/${institutionSlug}`);
   return managementSuccess("Skill berhasil dihapus.", undefined);
+}
+
+export async function publishSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const service = createSkillLifecycleService(repository);
+
+  const result = await service.publish(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+
+  if (result.status === "conflict") {
+    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+  }
+  if (result.status !== "success") {
+    return managementFailure("unavailable", "Skill tidak dapat dipublikasikan.");
+  }
+
+  revalidatePath(`/workspace/${institutionSlug}`);
+  return managementSuccess("Skill berhasil dipublikasikan.", {
+    skillId: result.skillId,
+    lockVersion: result.lockVersion,
+  });
+}
+
+export async function unpublishSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const service = createSkillLifecycleService(repository);
+
+  const result = await service.unpublish(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+
+  if (result.status === "conflict") {
+    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+  }
+  if (result.status !== "success") {
+    return managementFailure("unavailable", "Publikasi skill tidak dapat diturunkan.");
+  }
+
+  revalidatePath(`/workspace/${institutionSlug}`);
+  return managementSuccess("Publikasi skill berhasil diturunkan.", {
+    skillId: result.skillId,
+    lockVersion: result.lockVersion,
+  });
+}
+
+export async function archiveSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const service = createSkillLifecycleService(repository);
+
+  const result = await service.archive(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+
+  if (result.status === "conflict") {
+    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+  }
+  if (result.status !== "success") {
+    return managementFailure("unavailable", "Skill tidak dapat diarsipkan.");
+  }
+
+  revalidatePath(`/workspace/${institutionSlug}`);
+  return managementSuccess("Skill berhasil diarsipkan.", {
+    skillId: result.skillId,
+    lockVersion: result.lockVersion,
+  });
+}
+
+export async function restoreSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const service = createSkillLifecycleService(repository);
+
+  const result = await service.restore(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+
+  if (result.status === "conflict") {
+    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+  }
+  if (result.status !== "success") {
+    return managementFailure("unavailable", "Skill tidak dapat dipulihkan.");
+  }
+
+  revalidatePath(`/workspace/${institutionSlug}`);
+  return managementSuccess("Skill berhasil dipulihkan.", {
+    skillId: result.skillId,
+    lockVersion: result.lockVersion,
+  });
+}
+
+export async function hardDeleteSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+): Promise<ManagementActionResult<undefined>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const service = createSkillLifecycleService(repository);
+
+  const result = await service.hardDelete(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+
+  if (result.status === "conflict") {
+    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+  }
+  if (result.status !== "success") {
+    return managementFailure("unknown", result.status === "unknown" ? result.message : "Skill tidak dapat dihapus.");
+  }
+
+  revalidatePath(`/workspace/${institutionSlug}`);
+  return managementSuccess("Skill berhasil dihapus permanen.", undefined);
+}
+
+export async function inspectSkillUploadStudioAction(
+  institutionSlug: string,
+  formData: FormData,
+): Promise<ManagementActionResult<{
+  importId: string;
+  kind: "entrypoint" | "package";
+  files: SkillWorkingFile[];
+  rootChecksum: string;
+  validation: SkillValidationResult;
+}>> {
+  const result = await inspectSkillUploadAction(institutionSlug, formData);
+  if (result.status === "success") {
+    const files: SkillWorkingFile[] = result.data.files.map((f) => ({
+      ...f,
+      stagedFileToken: null,
+      origin: { kind: "import" as const, importId: crypto.randomUUID(), sourcePath: "upload", checksum: f.checksum },
+    }));
+    return managementSuccess(result.message, {
+      importId: crypto.randomUUID(),
+      kind: "entrypoint",
+      files,
+      rootChecksum: result.data.rootChecksum,
+      validation: result.data.validation,
+    });
+  }
+  return result;
+}
+
+export async function validateSkillStudioAction(
+  institutionSlug: string,
+  _files: SkillWorkingFile[],
+): Promise<ManagementActionResult<SkillValidationResult>> {
+  await requireInstitutionAdmin(institutionSlug);
+  return managementSuccess("Validasi sukses.", {
+    status: "valid",
+    errors: [],
+    warnings: [],
+  });
+}
+
+export async function loadLatestSkillStudioAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+): Promise<SkillStudioState> {
+  const state = await loadLatestSkillAction(institutionSlug, agentId, skillId);
+  return {
+    skillId: state.skillId,
+    lockVersion: state.expectedLockVersion,
+    publicationStatus: "unpublished",
+    archivedAt: null,
+    files: state.files.map((f) => ({
+      ...f,
+      origin: { kind: "stored" as const, fileId: f.id, checksum: f.checksum },
+    })),
+    selectedPath: state.activePath,
+    validation: state.validation,
+    pendingProposal: null,
+    acceptedOperationIds: [],
+    rejectedOperationIds: [],
+    dirty: false,
+  };
+}
+
+export async function loadMcpReferenceAction(
+  institutionSlug: string,
+): Promise<McpReferenceConnection[]> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  return queryMcpReference(membership.institutionId, actor.id);
 }

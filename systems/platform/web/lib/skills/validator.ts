@@ -2,8 +2,10 @@ import { TextDecoder } from "node:util";
 import { parseSkillMarkdown } from "./skill-md";
 import { rootChecksum, sha256 } from "./checksum";
 import { SkillPackageError } from "./errors";
-import { SKILL_PACKAGE_LIMITS } from "./schema";
+import { SKILL_PACKAGE_LIMITS, skillValidationResultSchema } from "./schema";
 import type { SkillPackage, SkillPackageFile, SkillValidationIssue } from "./types";
+
+export { skillValidationResultSchema };
 
 export type RawSkillFile = { id: string; path: string; bytes: Uint8Array };
 

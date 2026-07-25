@@ -7,20 +7,32 @@ drop index if exists public.knowledge_chunks_embedding_hnsw_idx;
 drop index if exists public.llamaindex_nodes_embedding_hnsw_idx;
 
 alter table public.knowledge_chunks
-  alter column embedding type vector using embedding::text::vector(1024);
+  alter column embedding type extensions.vector(1024) using embedding::text::extensions.vector(1024);
 
-alter table public.llamaindex_nodes
-  alter column embedding type vector using embedding::text::vector(1024);
+do $$
+begin
+  if to_regclass('public.llamaindex_nodes') is not null then
+    alter table public.llamaindex_nodes
+      alter column embedding type extensions.vector(1024) using embedding::text::extensions.vector(1024);
+  end if;
+end;
+$$;
 
-alter table public.knowledge_ingestion_batches
-  alter column embedding_dimensions set default 1024,
-  drop constraint if exists knowledge_ingestion_batches_embedding_dimensions_check,
-  add constraint knowledge_ingestion_batches_embedding_dimensions_check check (embedding_dimensions = 1024);
+do $$
+begin
+  if to_regclass('public.knowledge_ingestion_batches') is not null then
+    alter table public.knowledge_ingestion_batches
+      alter column embedding_dimensions set default 1024,
+      drop constraint if exists knowledge_ingestion_batches_embedding_dimensions_check,
+      add constraint knowledge_ingestion_batches_embedding_dimensions_check check (embedding_dimensions = 1024);
+  end if;
+end;
+$$;
 
 create or replace function public.match_knowledge_chunks_for_sources(
   target_institution_id uuid,
   allowed_source_ids uuid[],
-  query_embedding vector(1024),
+  query_embedding extensions.vector(1024),
   similarity_threshold double precision default 0.55,
   result_limit integer default 6
 )
@@ -59,16 +71,22 @@ as $$
 $$;
 
 revoke all on function public.match_knowledge_chunks_for_sources(
-  uuid, uuid[], vector, double precision, integer
+  uuid, uuid[], extensions.vector, double precision, integer
 ) from public, anon, authenticated;
 
 grant execute on function public.match_knowledge_chunks_for_sources(
-  uuid, uuid[], vector, double precision, integer
+  uuid, uuid[], extensions.vector, double precision, integer
 ) to service_role;
 
 create index knowledge_chunks_embedding_hnsw_idx
-  on public.knowledge_chunks using hnsw (embedding vector_cosine_ops);
-create index llamaindex_nodes_embedding_hnsw_idx
-  on public.llamaindex_nodes using hnsw (embedding vector_cosine_ops);
+  on public.knowledge_chunks using hnsw (embedding extensions.vector_cosine_ops);
+do $$
+begin
+  if to_regclass('public.llamaindex_nodes') is not null then
+    create index llamaindex_nodes_embedding_hnsw_idx
+      on public.llamaindex_nodes using hnsw (embedding extensions.vector_cosine_ops);
+  end if;
+end;
+$$;
 
 commit;

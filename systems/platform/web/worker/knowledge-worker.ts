@@ -82,7 +82,7 @@ export class KnowledgeWorker {
         if (error || !mapping) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
         await deleteMappedDocument({
           db: supabase,
-          client: clientFor(job.institution_id, mapping.agent_id),
+          client: clientFor(job.institution_id),
           jobId: job.id,
           workerId: this.workerId,
           mapping,
@@ -107,29 +107,16 @@ export class KnowledgeWorker {
       }
       if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
 
-      const { data: scopes, error: scopeError } = await supabase
-        .from("agent_knowledge_scopes")
-        .select("agent_id")
-        .eq("source_id", job.source_id)
-        .eq("institution_id", job.institution_id);
-      if (scopeError) throw scopeError;
-
-      const scopedAgentIds = [...new Set((scopes ?? []).map((scope) => scope.agent_id))];
-      const { data: agents, error: agentError } = scopedAgentIds.length === 0
-        ? { data: [], error: null }
-        : await supabase
-            .from("agents")
-            .select("id,active_version_id,status")
-            .eq("institution_id", job.institution_id)
-            .in("id", scopedAgentIds);
-      if (agentError) throw agentError;
-      const agentIds = (agents ?? [])
-        .filter((agent) => agent.active_version_id !== null && agent.status === "published")
-        .map((agent) => agent.id);
+      const { data: agentData, error: agentError } = await supabase
+        .from("agents")
+        .select("id")
+        .eq("institution_id", job.institution_id)
+        .maybeSingle();
+      if (agentError || !agentData) throw new InputFailure("NO_ACTIVE_AGENT", "Tidak ada agent aktif untuk instansi ini.");
 
       await indexRevisionForScopes({
         db: supabase,
-        clientForAgent: (agentId) => clientFor(job.institution_id, agentId),
+        clientForAgent: () => clientFor(job.institution_id),
         workspaceSecret: env.LIGHTRAG_WORKSPACE_SECRET,
         institutionId: job.institution_id,
         sourceId: job.source_id,
@@ -138,7 +125,7 @@ export class KnowledgeWorker {
         workerId: this.workerId,
         mediaType: normalizeKnowledgeMediaType(mimeType),
         bytes,
-        agentIds,
+        agentIds: [agentData.id],
         signal: controller.signal,
       });
 
@@ -161,7 +148,7 @@ export class KnowledgeWorker {
   }
 }
 
-function clientFor(institutionId: string, agentId: string) {
+function clientFor(institutionId: string) {
   return new LightRagClient({
     baseUrl: env.LIGHTRAG_ADAPTER_URL,
     token: env.LIGHTRAG_SERVICE_TOKEN,

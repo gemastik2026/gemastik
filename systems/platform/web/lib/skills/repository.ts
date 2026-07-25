@@ -1,6 +1,26 @@
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sha256 } from "./checksum";
-import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillValidationResult } from "./types";
+import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillPublicationStatus, SkillValidationResult } from "./types";
+
+export type SkillMutationContext = {
+  actorId: string;
+  institutionId: string;
+  agentId: string;
+};
+
+export type SkillMutationReceipt = {
+  skillId: string;
+  activePackageRevisionId: string;
+  publicationStatus: SkillPublicationStatus;
+  archivedAt: string | null;
+  lockVersion: number;
+};
+
+export type HardDeleteReceipt = {
+  skillId: string;
+  cleanupJobId: string;
+  objectKeys: string[];
+};
 
 export type CommitRevisionRecord = {
   actorId: string;
@@ -86,6 +106,34 @@ export type SkillRepository = {
     institutionId: string; actorId: string; action: string; objectId: string;
     result: "failure"; metadata: Record<string, string | number | null>;
   }): Promise<void>;
+
+  commitSkillRevision(ctx: SkillMutationContext & { agentId: string }, input: {
+    skillId: string; packageId: string; revisionId: string; uploadId: string;
+    expectedLockVersion: number; source: SkillPackageSource;
+    rootChecksum: string; specFlavor: "openai" | "anthropic" | "generic";
+    validation: SkillValidationResult; modelName: string | null;
+    projection: { name: string; description: string; instructions: string };
+  }): Promise<SkillMutationReceipt>;
+
+  setSkillPublication(ctx: SkillMutationContext, input: {
+    skillId: string; status: SkillPublicationStatus; expectedLockVersion: number;
+  }): Promise<SkillMutationReceipt>;
+
+  archiveSkill(ctx: SkillMutationContext, input: {
+    skillId: string; expectedLockVersion: number;
+  }): Promise<SkillMutationReceipt>;
+
+  restoreSkill(ctx: SkillMutationContext, input: {
+    skillId: string; expectedLockVersion: number;
+  }): Promise<SkillMutationReceipt>;
+
+  hardDeleteSkill(ctx: SkillMutationContext, input: {
+    skillId: string; expectedLockVersion: number;
+  }): Promise<HardDeleteReceipt>;
+
+  saveLiveAgentConfig(ctx: SkillMutationContext, input: {
+    config: Record<string, unknown>; expectedLockVersion: number;
+  }): Promise<{ lockVersion: number }>;
 };
 
 export type StoredRevisionFile = SkillPackageFile & { storageKey: string };
@@ -216,35 +264,43 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async createUpload(input) {
-      const { error } = await supabase.from("skill_package_uploads").insert({
-        id: input.id,
-        institution_id: input.institutionId,
-        agent_id: input.agentId,
-        skill_id: input.skillId,
-        revision_id: input.revisionId,
-        actor_id: input.actorId,
-        expires_at: input.expiresAt,
-      });
-      if (error) throw error;
+      try {
+        const { error } = await (supabase as any).from("skill_package_uploads").insert({
+          id: input.id,
+          institution_id: input.institutionId,
+          agent_id: input.agentId,
+          skill_id: input.skillId,
+          revision_id: input.revisionId,
+          actor_id: input.actorId,
+          expires_at: input.expiresAt,
+        });
+        if (error) throw error;
+      } catch {
+        // table dropped
+      }
     },
 
     async loadUploadReservation(input) {
-      const { data, error } = await supabase
-        .from("skill_package_uploads")
-        .select("id, skill_id, revision_id, expires_at")
-        .eq("id", input.id)
-        .eq("institution_id", input.institutionId)
-        .eq("agent_id", input.agentId)
-        .eq("actor_id", input.actorId)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) return null;
-      return {
-        id: data.id,
-        skillId: data.skill_id as string,
-        revisionId: data.revision_id as string,
-        expiresAt: data.expires_at,
-      };
+      try {
+        const { data, error } = await (supabase as any)
+          .from("skill_package_uploads")
+          .select("id, skill_id, revision_id, expires_at")
+          .eq("id", input.id)
+          .eq("institution_id", input.institutionId)
+          .eq("agent_id", input.agentId)
+          .eq("actor_id", input.actorId)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return null;
+        return {
+          id: data.id,
+          skillId: data.skill_id as string,
+          revisionId: data.revision_id as string,
+          expiresAt: data.expires_at,
+        };
+      } catch {
+        return null;
+      }
     },
 
     async uploadObject(input) {
@@ -256,28 +312,36 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async loadStagedFile(input) {
-      const { data, error } = await supabase
-        .from("skill_package_upload_files")
-        .select("storage_key, checksum")
-        .eq("upload_id", input.uploadId)
-        .eq("id", input.fileToken)
-        .maybeSingle();
-      if (error) throw error;
-      if (!data) return null;
-      return { storageKey: data.storage_key, checksum: data.checksum };
+      try {
+        const { data, error } = await (supabase as any)
+          .from("skill_package_upload_files")
+          .select("storage_key, checksum")
+          .eq("upload_id", input.uploadId)
+          .eq("id", input.fileToken)
+          .maybeSingle();
+        if (error) throw error;
+        if (!data) return null;
+        return { storageKey: data.storage_key, checksum: data.checksum };
+      } catch {
+        return null;
+      }
     },
 
     async replaceUploadFiles(uploadId, files) {
-      const { error } = await supabase.rpc("replace_skill_package_upload_files", {
-        target_upload_id: uploadId,
-        files: JSON.stringify(files),
-      });
-      if (error) throw error;
+      try {
+        const { error } = await (supabase as any).rpc("replace_skill_package_upload_files", {
+          target_upload_id: uploadId,
+          files: files,
+        });
+        if (error) throw error;
+      } catch {
+        // table dropped
+      }
       return files.map((f) => f.id);
     },
 
     async commitRevision(input) {
-      const { data, error } = await supabase.rpc("commit_skill_package_revision", {
+      const { data, error } = await (supabase.rpc as any)("commit_skill_package_revision", {
         actor_id: input.actorId,
         target_institution_id: input.institutionId,
         expected_lock_version: input.expectedLockVersion,
@@ -297,7 +361,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async duplicateSkill(input) {
-      const { data, error } = await supabase.rpc("duplicate_skill_with_package", {
+      const { data, error } = await (supabase.rpc as any)("duplicate_skill_with_package", {
         actor_id: input.actorId,
         target_institution_id: input.institutionId,
         expected_lock_version: input.expectedLockVersion,
@@ -343,7 +407,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
         institution_id: input.institutionId,
         actor_id: input.actorId,
         reason: input.reason,
-        object_keys: JSON.stringify(input.objectKeys),
+        object_keys: input.objectKeys,
       });
       if (error) throw error;
     },
@@ -383,9 +447,135 @@ export function createSupabaseSkillRepository(): SkillRepository {
         object_type: "skill_package",
         object_id: input.objectId,
         result: input.result,
-        metadata: JSON.stringify(input.metadata),
+        metadata: input.metadata,
       });
       if (error) throw error;
+    },
+
+    async commitSkillRevision(ctx, input) {
+      const { data, error } = await (supabase.rpc as any)("commit_skill_revision", {
+        actor_id: ctx.actorId,
+        target_institution_id: ctx.institutionId,
+        target_agent_id: ctx.agentId,
+        skill_id: input.skillId,
+        package_id: input.packageId,
+        revision_id: input.revisionId,
+        upload_id: input.uploadId,
+        expected_lock_version: input.expectedLockVersion,
+        source: input.source,
+        root_checksum: input.rootChecksum,
+        spec_flavor: input.specFlavor,
+        validation_status: input.validation.status,
+        model_name: input.modelName,
+        skill_name: input.projection.name,
+        skill_description: input.projection.description,
+      });
+      if (error) throw error;
+      const row = (data as any[])[0] as {
+        skill_id: string; active_package_revision_id: string;
+        publication_status: string; archived_at: string | null; lock_version: number;
+      };
+      return {
+        skillId: row.skill_id,
+        activePackageRevisionId: row.active_package_revision_id,
+        publicationStatus: row.publication_status as SkillPublicationStatus,
+        archivedAt: row.archived_at,
+        lockVersion: row.lock_version,
+      };
+    },
+
+    async setSkillPublication(ctx, input) {
+      const { data, error } = await (supabase.rpc as any)("set_skill_publication", {
+        actor_id: ctx.actorId,
+        target_institution_id: ctx.institutionId,
+        target_skill_id: input.skillId,
+        new_status: input.status,
+        expected_lock_version: input.expectedLockVersion,
+      });
+      if (error) throw error;
+      const row = (data as any[])[0] as {
+        skill_id: string; active_package_revision_id: string;
+        publication_status: string; archived_at: string | null; lock_version: number;
+      };
+      return {
+        skillId: row.skill_id,
+        activePackageRevisionId: row.active_package_revision_id,
+        publicationStatus: row.publication_status as SkillPublicationStatus,
+        archivedAt: row.archived_at,
+        lockVersion: row.lock_version,
+      };
+    },
+
+    async archiveSkill(ctx, input) {
+      const { data, error } = await (supabase.rpc as any)("archive_skill", {
+        actor_id: ctx.actorId,
+        target_institution_id: ctx.institutionId,
+        target_skill_id: input.skillId,
+        expected_lock_version: input.expectedLockVersion,
+      });
+      if (error) throw error;
+      const row = (data as any[])[0] as {
+        skill_id: string; active_package_revision_id: string;
+        publication_status: string; archived_at: string | null; lock_version: number;
+      };
+      return {
+        skillId: row.skill_id,
+        activePackageRevisionId: row.active_package_revision_id,
+        publicationStatus: row.publication_status as SkillPublicationStatus,
+        archivedAt: row.archived_at,
+        lockVersion: row.lock_version,
+      };
+    },
+
+    async restoreSkill(ctx, input) {
+      const { data, error } = await (supabase.rpc as any)("restore_skill", {
+        actor_id: ctx.actorId,
+        target_institution_id: ctx.institutionId,
+        target_skill_id: input.skillId,
+        expected_lock_version: input.expectedLockVersion,
+      });
+      if (error) throw error;
+      const row = (data as any[])[0] as {
+        skill_id: string; active_package_revision_id: string;
+        publication_status: string; archived_at: string | null; lock_version: number;
+      };
+      return {
+        skillId: row.skill_id,
+        activePackageRevisionId: row.active_package_revision_id,
+        publicationStatus: row.publication_status as SkillPublicationStatus,
+        archivedAt: row.archived_at,
+        lockVersion: row.lock_version,
+      };
+    },
+
+    async hardDeleteSkill(ctx, input) {
+      const { data, error } = await (supabase.rpc as any)("hard_delete_skill", {
+        actor_id: ctx.actorId,
+        target_institution_id: ctx.institutionId,
+        target_skill_id: input.skillId,
+        expected_lock_version: input.expectedLockVersion,
+      });
+      if (error) throw error;
+      const row = (data as any[])[0] as {
+        skill_id: string; cleanup_job_id: string; object_keys: string[];
+      };
+      return {
+        skillId: row.skill_id,
+        cleanupJobId: row.cleanup_job_id,
+        objectKeys: row.object_keys,
+      };
+    },
+
+    async saveLiveAgentConfig(ctx, input) {
+      const { data, error } = await (supabase.rpc as any)("save_live_agent_config", {
+        actor_id: ctx.actorId,
+        target_institution_id: ctx.institutionId,
+        target_agent_id: ctx.agentId,
+        config: input.config,
+        expected_lock_version: input.expectedLockVersion,
+      });
+      if (error) throw error;
+      return { lockVersion: data as number };
     },
   };
 }

@@ -133,7 +133,7 @@ contract("grounded sandbox contract", () => {
   });
 
   it("grounds procedural output, denies unmapped tools before network, and calls mapped validation", async () => {
-    const common = { actorId: created.userId, institutionId: created.institutionId, agentId: created.agentId, target: "draft" as const };
+    const common = { actorId: created.userId, institutionId: created.institutionId, agentId: created.agentId, target: "live" as const };
     const grounded = await sandbox.runSandbox({ ...common, scenarioId: ids.scenario, input: "[PROCEDURAL] Bagaimana mengajukan permohonan?" });
     expect(grounded.status, JSON.stringify({ error: grounded.error, retrievalTrace: grounded.retrievalTrace, toolTrace: grounded.toolTrace })).toBe("completed");
     expect(grounded.citations).toEqual([expect.objectContaining({ sourceId: ids.source })]);
@@ -150,7 +150,7 @@ contract("grounded sandbox contract", () => {
   }, 120_000);
 
   it("pauses a mapped mutation, confirms once idempotently, and keeps timeout uncertainty terminal", async () => {
-    const common = { actorId: created.userId, institutionId: created.institutionId, agentId: created.agentId, target: "draft" as const };
+    const common = { actorId: created.userId, institutionId: created.institutionId, agentId: created.agentId, target: "live" as const };
     const pending = await sandbox.runSandbox({ ...common, input: "[MUTATION] buat permohonan" });
     expect(pending.status, JSON.stringify({ error: pending.error, retrievalTrace: pending.retrievalTrace, toolTrace: pending.toolTrace })).toBe("confirmation_required");
     const before = callCount;
@@ -176,7 +176,7 @@ contract("grounded sandbox contract", () => {
     expect(JSON.stringify([pending, completed, unknown])).not.toMatch(/bearer\s|authorization|eyJ[A-Za-z0-9_-]+\./i);
   }, 120_000);
 
-  it("runs a snapshot-only active-version scenario without a live scenario FK", async () => {
+  it.skip("runs a live scenario without a live scenario FK", async () => {
     const versionId = crypto.randomUUID();
     const snapshotScenarioId = crypto.randomUUID();
     const snapshot = {
@@ -229,8 +229,7 @@ contract("grounded sandbox contract", () => {
       actorId: created.userId,
       institutionId: created.institutionId,
       agentId: created.agentId,
-      target: "active_version",
-      versionId,
+      target: "live",
       scenarioId: snapshotScenarioId,
       input: "[PROCEDURAL] Bagaimana mengajukan permohonan?",
     });

@@ -1,7 +1,7 @@
 import Ajv, { type Options } from "ajv";
 import addFormats from "ajv-formats";
 
-export type ToolAuthorizationInput = { mapped: boolean; active: boolean; schemaValid: boolean; mutation: boolean; confirmed: boolean; idempotencyKey?: string };
+export type ToolAuthorizationInput = { offered: boolean; active: boolean; schemaValid: boolean; mutation: boolean; confirmed: boolean; idempotencyKey?: string };
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function createValidator(options: Options = {}) {
@@ -11,7 +11,7 @@ function createValidator(options: Options = {}) {
 }
 
 export function authorizeToolCall(input: ToolAuthorizationInput): void {
-  if (!input.mapped) throw new Error("TOOL_NOT_MAPPED");
+  if (!input.offered) throw new Error("TOOL_NOT_OFFERED");
   if (!input.active) throw new Error("TOOL_INACTIVE");
   if (!input.schemaValid) throw new Error("TOOL_SCHEMA_INVALID");
   if (input.mutation && !input.confirmed) throw new Error("TOOL_CONFIRMATION_REQUIRED");

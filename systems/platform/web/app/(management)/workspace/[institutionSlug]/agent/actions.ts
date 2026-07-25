@@ -3,13 +3,13 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { agentDraftSchema } from "@/lib/agents/schema";
-import { saveAgentDraft, getAgentEditorData } from "@/lib/agents/service";
+import { saveLiveAgentConfig, getAgentEditorData, getAgentSkillCollection } from "@/lib/agents/service";
 import { getWorkspaceAgent } from "@/lib/agents/workspace-agent";
 import type { AgentDraft } from "@/lib/agents/types";
+import { agentDraftSchema } from "@/lib/agents/schema";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { createSkillRevisionService } from "@/lib/skills/service";
+import { createSkillRevisionService, createSkillLifecycleService } from "@/lib/skills/service";
 
 export async function saveAgentAction(
   institutionSlug: string,
@@ -23,14 +23,20 @@ export async function saveAgentAction(
       fieldErrors: parsed.error.flatten().fieldErrors,
     });
   }
+  const { id: agentId, name, description, instructions, fallbackMessage, scenarios } = parsed.data;
   try {
-    const result = await saveAgentDraft({
+    const result = await saveLiveAgentConfig({
       actorId: actor.id,
       institutionId: membership.institutionId,
-      draft: parsed.data,
+      agentId,
       expectedLockVersion,
+      name,
+      description,
+      instructions,
+      fallbackMessage,
+      scenarios,
     });
-    revalidatePath(`/workspace/${institutionSlug}/agent/${parsed.data.id}`);
+    revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
     revalidatePath(`/workspace/${institutionSlug}/agent`);
     return managementSuccess("Draft tersimpan.", result);
   } catch (error) {
@@ -46,6 +52,12 @@ export async function loadLatestAgentAction(institutionSlug: string, agentId: st
   const data = await getAgentEditorData(membership.institutionId, z.string().uuid().parse(agentId));
   if (!data.draft) throw new Error("Agent tidak ditemukan di instansi ini.");
   return data.draft;
+}
+
+export async function loadSkillCollectionAction(institutionSlug: string, agentId: string) {
+  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const data = await getAgentSkillCollection(membership.institutionId, agentId);
+  return data;
 }
 
 export async function duplicateSkillWithPackageAction(
@@ -90,4 +102,122 @@ export async function resolveAgentRedirectAction(
   return agent.id;
 }
 
+async function skillMutation<T>(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+  mutate: (ctx: { actorId: string; institutionId: string; agentId: string }) => Promise<T>,
+): Promise<T | { status: string; message: string }> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const ctx = { actorId: actor.id, institutionId: membership.institutionId, agentId };
+  return mutate(ctx);
+}
 
+export async function publishSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+) {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const lifecycle = createSkillLifecycleService(repository);
+  const result = await lifecycle.publish(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
+  return result;
+}
+
+export async function unpublishSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+) {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const lifecycle = createSkillLifecycleService(repository);
+  const result = await lifecycle.unpublish(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
+  return result;
+}
+
+export async function archiveSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+) {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const lifecycle = createSkillLifecycleService(repository);
+  const result = await lifecycle.archive(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
+  return result;
+}
+
+export async function restoreSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+) {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const lifecycle = createSkillLifecycleService(repository);
+  const result = await lifecycle.restore(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
+  return result;
+}
+
+export async function hardDeleteSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+) {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const lifecycle = createSkillLifecycleService(repository);
+  const result = await lifecycle.hardDelete(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    lockVersion,
+  );
+  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
+  return result;
+}
+
+export async function duplicateSkillAction(
+  institutionSlug: string,
+  agentId: string,
+  skillId: string,
+  lockVersion: number,
+) {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const repository = createSupabaseSkillRepository();
+  const lifecycle = createSkillLifecycleService(repository);
+  const result = await lifecycle.duplicate(
+    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    skillId,
+    { name: "" },
+  );
+  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
+  return result;
+}

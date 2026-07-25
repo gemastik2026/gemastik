@@ -8,7 +8,6 @@ const fixtures = vi.hoisted(() => ({
 
 const agentId = "00000000-0000-4000-8000-000000000001";
 const institutionId = "00000000-0000-4000-8000-000000000002";
-const versionId = "00000000-0000-4000-8000-000000000003";
 const skillId = "00000000-0000-4000-8000-000000000004";
 const toolId = "00000000-0000-4000-8000-000000000005";
 
@@ -39,7 +38,6 @@ function toolRow() {
 
 function result(table: string) {
   if (table === "institution_members") return { data: { user_id: agentId, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null };
-  if (table === "agents") return { data: { id: agentId, status: "published", active_version_id: versionId }, error: null };
   if (table === "skills") return { data: { is_active: true }, error: null };
   if (table === "mcp_tools") return { data: toolRow(), error: null };
   throw new Error(`Unexpected table ${table}`);
@@ -73,43 +71,23 @@ vi.mock("@/lib/mcp/gateway", () => ({
   discoverTools: vi.fn(),
 }));
 
-import { callMappedTool, testTool } from "@/lib/mcp/service";
+import { callWorkspaceTool, testTool } from "@/lib/mcp/service";
 
-describe("callMappedTool", () => {
+describe("callWorkspaceTool", () => {
   beforeEach(() => {
     referenceAdapter = false;
     fixtures.from.mockReset().mockImplementation(query);
     fixtures.callMcpTool.mockReset().mockResolvedValue({ status: "success", retryable: false });
   });
 
-  it("rejects when agent has no published version", async () => {
-    function noAgentResult(table: string) {
-      if (table === "agents") return { data: { id: agentId, status: "published", active_version_id: null }, error: null };
-      if (table === "skills") return { data: { is_active: true }, error: null };
-      if (table === "mcp_tools") return { data: toolRow(), error: null };
-      throw new Error(`Unexpected table ${table}`);
-    }
-    fixtures.from.mockReset().mockImplementation((table: string) => {
-      const b = { select: vi.fn(), eq: vi.fn(), in: vi.fn(), maybeSingle: vi.fn() };
-      b.select.mockReturnValue(b); b.eq.mockReturnValue(b); b.in.mockReturnValue(b);
-      b.maybeSingle.mockImplementation(async () => noAgentResult(table));
-      return b;
-    });
-
-    await expect(callMappedTool({ institutionId, agentId, skillId, toolName: "published-tool", input: {}, confirmed: false }))
-      .rejects.toThrow("AGENT_VERSION_NOT_ACTIVE");
-    expect(fixtures.callMcpTool).not.toHaveBeenCalled();
-  });
-
   it("calls tool when skill and tool are active", async () => {
-    await expect(callMappedTool({ institutionId, agentId, skillId, toolName: "published-tool", input: {}, confirmed: false }))
+    await expect(callWorkspaceTool({ institutionId, agentId, skillId, toolName: "published-tool", input: {}, confirmed: false }))
       .resolves.toMatchObject({ status: "success" });
     expect(fixtures.callMcpTool).toHaveBeenCalledWith(expect.objectContaining({ id: toolRow().connection_id }), "published-tool", {}, false, undefined);
   });
 
   it("rejects when tool is not found", async () => {
     function noToolResult(table: string) {
-      if (table === "agents") return { data: { id: agentId, status: "published", active_version_id: versionId }, error: null };
       if (table === "skills") return { data: { is_active: true }, error: null };
       if (table === "mcp_tools") return { data: null, error: null };
       throw new Error(`Unexpected table ${table}`);
@@ -121,8 +99,8 @@ describe("callMappedTool", () => {
       return b;
     });
 
-    await expect(callMappedTool({ institutionId, agentId, skillId, toolName: "nonexistent-tool", input: {}, confirmed: false }))
-      .rejects.toThrow("TOOL_NOT_MAPPED");
+    await expect(callWorkspaceTool({ institutionId, agentId, skillId, toolName: "nonexistent-tool", input: {}, confirmed: false }))
+      .rejects.toThrow("TOOL_NOT_OFFERED");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 });

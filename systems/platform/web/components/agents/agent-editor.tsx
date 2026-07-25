@@ -15,21 +15,17 @@ import {
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { agentDraftSchema } from "@/lib/agents/schema";
-import type { AgentDraft } from "@/lib/agents/types";
+import type { AgentDraft, AgentLiveConfig } from "@/lib/agents/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { IdentitySection } from "./identity-section";
-import { KnowledgeToolsSection } from "./knowledge-tools-section";
 import { ScenariosSection } from "./scenarios-section";
-import { SkillsSection } from "./skills-section";
+import { SkillCollection, type SkillCollectionItem } from "./skill-collection";
 
-type Source = { id: string; title: string; status: string };
-type Tool = { id: string; name: string; connectionName: string; active: boolean };
-type SectionId = "identity" | "skills" | "mappings" | "scenarios";
+type SectionId = "identity" | "skills" | "scenarios";
 
 const sections: Array<{ id: SectionId; label: string }> = [
   { id: "identity", label: "Identitas" },
-  { id: "skills", label: "Skill dan fields" },
-  { id: "mappings", label: "Knowledge dan tools" },
+  { id: "skills", label: "Skill" },
   { id: "scenarios", label: "Skenario" },
 ];
 
@@ -38,18 +34,23 @@ function firstError(errors: FieldErrors<AgentDraft>) {
   if (errors.description) return { path: "description" as const, label: "Deskripsi" };
   if (errors.instructions) return { path: "instructions" as const, label: "Instruksi agent" };
   if (errors.fallbackMessage) return { path: "fallbackMessage" as const, label: "Pesan fallback" };
-  if (errors.skills) return { path: "skills.0.name" as const, label: "Skill dan fields" };
   if (errors.scenarios) return { path: "scenarios.0.name" as const, label: "Skenario" };
   return null;
 }
 
-export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, onDuplicateSkill, agentBase }: {
+export function AgentEditor({ initialDraft, agent, skills, onSave, onReload, onReloadCollection, onPublish, onUnpublish, onArchive, onRestore, onHardDelete, onDuplicate, agentBase }: {
   initialDraft: AgentDraft;
-  sources: Source[];
-  tools: Tool[];
+  agent: AgentLiveConfig;
+  skills: SkillCollectionItem[];
   onSave: (draft: AgentDraft, expectedLockVersion: number) => Promise<ManagementActionResult<{ lockVersion: number }>>;
   onReload: () => Promise<AgentDraft>;
-  onDuplicateSkill?: (agentId: string, sourceSkillId: string, duplicateName: string, expectedLockVersion: number) => Promise<ManagementActionResult<AgentDraft>>;
+  onReloadCollection: () => Promise<unknown>;
+  onPublish: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onUnpublish: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onArchive: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onRestore: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onHardDelete: (skillId: string, lockVersion: number) => Promise<unknown>;
+  onDuplicate: (skillId: string, lockVersion: number) => Promise<unknown>;
   agentBase: string;
 }) {
   const form = useForm<AgentDraft>({ resolver: zodResolver(agentDraftSchema), defaultValues: initialDraft, mode: "onSubmit", shouldFocusError: false });
@@ -121,25 +122,19 @@ export function AgentEditor({ initialDraft, sources, tools, onSave, onReload, on
     )();
   };
 
-  const handleNavigateToStudio = (
-    href: string,
-    options?: { ensurePersisted?: boolean },
-  ) => {
-    if (form.formState.isDirty) {
-      setPendingNav(href);
-      return;
-    }
-    if (options?.ensurePersisted) {
-      void persistAndNavigate(href);
-      return;
-    }
-    router.push(href);
-  };
-
   const content: Record<SectionId, React.ReactNode> = {
     identity: <IdentitySection />,
-    skills: <SkillsSection sources={sources} tools={tools} agentBase={agentBase} onNavigateToStudio={handleNavigateToStudio} />,
-    mappings: <KnowledgeToolsSection sources={sources} />,
+    skills: <SkillCollection
+      items={skills}
+      agentBase={agentBase}
+      onPublish={onPublish}
+      onUnpublish={onUnpublish}
+      onArchive={onArchive}
+      onRestore={onRestore}
+      onHardDelete={onHardDelete}
+      onDuplicate={onDuplicate}
+      onReloadCollection={onReloadCollection}
+    />,
     scenarios: <ScenariosSection />,
   };
 

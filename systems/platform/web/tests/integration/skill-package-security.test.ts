@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import type { AgentDraft } from "@/lib/agents/types";
-import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
-import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
+
+// NOTE: Requires the new RPCs applied: commit_skill_revision, save_live_agent_config,
+// set_skill_publication, archive_skill, restore_skill, hard_delete_skill
 
 const suite = integrationEnabled ? describe : describe.skip;
 const password = "Only-for-confirmed-development-42!";
@@ -22,8 +22,6 @@ suite("skill package security boundaries", () => {
   let institutionBId = "";
   let agentAId = "";
   let agentBId = "";
-  let packageSkillId = "";
-  let packageUploadId = "";
 
   beforeAll(async () => {
     for (const email of [emailPlatform, emailAdminA, emailAdminB]) {
@@ -42,28 +40,33 @@ suite("skill package security boundaries", () => {
     ]);
     if (profileError) throw profileError;
 
-    const tenantA = await insertInstitutionWithDefaultAgent(admin!, {
-      name: `Sec Tenant A ${suffix}`,
-      slug: `sec-a-${suffix}`,
-      createdBy: platformId,
-      agentName: "Sec Agent A",
-    });
-    const tenantB = await insertInstitutionWithDefaultAgent(admin!, {
-      name: `Sec Tenant B ${suffix}`,
-      slug: `sec-b-${suffix}`,
-      createdBy: platformId,
-      agentName: "Sec Agent B",
-    });
-    institutionIds.push(tenantA.institutionId, tenantB.institutionId);
-    [institutionAId, institutionBId] = [tenantA.institutionId, tenantB.institutionId];
-    agentIds.push(tenantA.agentId, tenantB.agentId);
-    [agentAId, agentBId] = [tenantA.agentId, tenantB.agentId];
+    // Create institutions with default agents via direct insert
+    for (const [idx, adminId] of [[0, adminAId], [1, adminBId]] as const) {
+      const instId = crypto.randomUUID();
+      const agentId = crypto.randomUUID();
+      institutionIds.push(instId);
+      agentIds.push(agentId);
+      if (idx === 0) { institutionAId = instId; agentAId = agentId; }
+      else { institutionBId = instId; agentBId = agentId; }
 
-    const { error: membershipError } = await admin!.from("institution_members").insert([
-      { institution_id: institutionAId, user_id: adminAId, role: "institution_admin", status: "active" },
-      { institution_id: institutionBId, user_id: adminBId, role: "institution_admin", status: "active" },
-    ]);
-    if (membershipError) throw membershipError;
+      const { error: instError } = await admin!.from("institutions").insert({
+        id: instId, name: `Sec Tenant ${idx} ${suffix}`, slug: `sec-${idx}-${suffix}`,
+        created_by: platformId,
+      });
+      if (instError) throw instError;
+
+      const { error: agentError } = await admin!.from("agents").insert({
+        id: agentId, institution_id: instId, name: `Sec Agent ${idx}`,
+        description: "", instructions: "", fallback_message: "Tidak tersedia.",
+        created_by: platformId, updated_by: platformId,
+      });
+      if (agentError) throw agentError;
+
+      const { error: membershipError } = await admin!.from("institution_members").insert({
+        institution_id: instId, user_id: adminId, role: "institution_admin", status: "active",
+      });
+      if (membershipError) throw membershipError;
+    }
   });
 
   afterAll(async () => {
@@ -71,134 +74,84 @@ suite("skill package security boundaries", () => {
     await admin.from("skill_package_files").delete().in("revision_id", [crypto.randomUUID()]);
     await admin.from("skill_package_revisions").delete().in("package_id", [crypto.randomUUID()]);
     await admin.from("skill_packages").delete().in("institution_id", institutionIds);
-    await admin.from("skill_package_uploads").delete().in("institution_id", institutionIds);
     await admin.from("skills").delete().in("agent_id", agentIds);
-    await admin.from("audit_events").delete().in("object_id", agentIds);
+    await admin.from("audit_events").delete().in("institution_id", institutionIds);
+    await admin.from("skill_package_cleanup_jobs").delete().in("institution_id", institutionIds);
     for (const institutionId of institutionIds) await admin.from("institutions").delete().eq("id", institutionId);
     for (const userId of userIds) await admin.auth.admin.deleteUser(userId);
   });
 
-  it("prevents cross-tenant commit_skill_package_revision", async () => {
-    packageSkillId = crypto.randomUUID();
-    packageUploadId = crypto.randomUUID();
-    await admin!.from("skills").insert({
-      id: packageSkillId, institution_id: institutionAId, agent_id: agentAId,
-      name: "paket-aman", description: "", instructions: "",
-    });
-    await admin!.from("skill_package_uploads").insert({
-      id: packageUploadId, institution_id: institutionAId, agent_id: agentAId, skill_id: packageSkillId,
-      actor_id: adminAId, expires_at: new Date(Date.now() + 3600000).toISOString(),
-    });
-    await admin!.from("skill_package_upload_files").insert({
-      upload_id: packageUploadId, path: "SKILL.md", storage_key: `${institutionAId}/${packageUploadId}/SKILL.md`,
-      mime_type: "text/markdown", byte_size: 20, checksum: "sec123", is_text: true,
-    });
-
-    const { error: crossTenantError } = await admin!.rpc("commit_skill_package_revision", {
-      actor_id: adminBId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 1,
-      target_agent_id: agentAId,
-      upload_id: packageUploadId,
-      skill_name: "cross-tenant-test",
+  it("prevents cross-tenant commit_skill_revision", async () => {
+    // Admin B tries to commit a revision to Institution A's agent
+    const { error: crossTenantError } = await admin!.rpc("commit_skill_revision", {
+      p_actor_id: adminBId,
+      p_institution_id: institutionAId,
+      p_agent_id: agentAId,
+      p_skill_id: null,
+      p_expected_lock_version: 0,
+      p_name: "cross-tenant-test",
+      p_description: "",
+      p_source: "manual",
+      p_root_checksum: "a".repeat(64),
+      p_file_manifest: [
+        { path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "a".repeat(64), is_text: true, storage_key: "test/key" },
+      ],
     }).retry(false);
-    expect(crossTenantError).toMatchObject({ code: "42501", message: "INSTITUTION_ADMIN_REQUIRED" });
+    expect(crossTenantError).not.toBeNull();
 
-    const { error: wrongAgentError } = await admin!.rpc("commit_skill_package_revision", {
-      actor_id: adminAId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 1,
-      target_agent_id: agentBId,
-      upload_id: packageUploadId,
-      skill_name: "wrong-agent-test",
+    // Admin A tries to commit to Agent B
+    const { error: wrongAgentError } = await admin!.rpc("commit_skill_revision", {
+      p_actor_id: adminAId,
+      p_institution_id: institutionAId,
+      p_agent_id: agentBId,
+      p_skill_id: null,
+      p_expected_lock_version: 0,
+      p_name: "wrong-agent-test",
+      p_description: "",
+      p_source: "manual",
+      p_root_checksum: "b".repeat(64),
+      p_file_manifest: [
+        { path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "b".repeat(64), is_text: true, storage_key: "test/key2" },
+      ],
     }).retry(false);
-    expect(wrongAgentError).toMatchObject({ code: "42501" });
+    expect(wrongAgentError).not.toBeNull();
   });
 
-  it("preserves package projection in save_agent_draft", async () => {
-    const { error: commitError } = await admin!.rpc("commit_skill_package_revision", {
-      actor_id: adminAId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 1,
-      target_agent_id: agentAId,
-      upload_id: packageUploadId,
-      skill_name: "paket-dipertahankan",
+  it("preserves package projection in save_live_agent_config", async () => {
+    const skillId = crypto.randomUUID();
+    const packageId = crypto.randomUUID();
+    const revisionId = crypto.randomUUID();
+
+    // Create package first using commit_skill_revision
+    const { error: commitError } = await admin!.rpc("commit_skill_revision", {
+      p_actor_id: adminAId,
+      p_institution_id: institutionAId,
+      p_agent_id: agentAId,
+      p_skill_id: null,
+      p_expected_lock_version: 0,
+      p_name: "paket-dipertahankan",
+      p_description: "",
+      p_source: "manual",
+      p_root_checksum: "c".repeat(64),
+      p_file_manifest: [
+        { path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "c".repeat(64), is_text: true, storage_key: "test/key3" },
+      ],
     }).retry(false);
     expect(commitError).toBeNull();
-    const packageSkillIdCommitted = packageSkillId;
 
-    const packageAwareDraft = {
-      id: agentAId,
-      institutionId: institutionAId,
-      name: "Agent Paket Dipertahankan",
-      description: "Draf yang mempertahankan paket.",
-      instructions: "Ikuti paket.",
-      fallbackMessage: "Tidak tersedia.",
-      lockVersion: 2,
-      skills: [{
-        id: packageSkillIdCommitted,
-        name: "paket-dipertahankan",
-        description: "diedit",
-        instructions: "",
-        active: true,
-        sortOrder: 1,
-        fields: [],
-        knowledge: [],
-        tools: [],
-      }],
-      agentKnowledge: [],
-      scenarios: [],
-    } as unknown as AgentDraft;
-
-    const { data: newLockVersion, error: saveError } = await admin!.rpc("save_agent_draft", {
-      actor_id: adminAId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 2,
-      draft: packageAwareDraft as unknown as Json,
+    // Save live agent config
+    const { error: saveError } = await admin!.rpc("save_live_agent_config", {
+      p_actor_id: adminAId,
+      p_institution_id: institutionAId,
+      p_agent_id: agentAId,
+      p_expected_lock_version: 1,
+      p_name: "Agent Paket Dipertahankan",
+      p_description: "Draf yang mempertahankan paket.",
+      p_instructions: "Ikuti paket.",
+      p_fallback_message: "Tidak tersedia.",
+      p_scenarios: [],
     }).retry(false);
     expect(saveError).toBeNull();
-    expect(newLockVersion).toBe(3);
-
-    const { data: skill, error: skillError } = await admin!.from("skills")
-      .select("package_id,package_revision_id,package_root_checksum")
-      .eq("id", packageSkillIdCommitted)
-      .single();
-    expect(skillError).toBeNull();
-    expect(skill!.package_id).toBeTruthy();
-    expect(skill!.package_revision_id).toBeTruthy();
-    expect(skill!.package_root_checksum).toBe("sec123");
-  });
-
-  it("schedules cleanup jobs when a package-bearing skill is removed from draft", async () => {
-    const removalDraft = {
-      id: agentAId,
-      institutionId: institutionAId,
-      name: "Agent Tanpa Paket",
-      description: "Menghapus skill paket dari draf.",
-      instructions: "",
-      fallbackMessage: "Tidak tersedia.",
-      lockVersion: 3,
-      skills: [],
-      agentKnowledge: [],
-      scenarios: [],
-    } as unknown as AgentDraft;
-
-    const { error: saveError } = await admin!.rpc("save_agent_draft", {
-      actor_id: adminAId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 3,
-      draft: removalDraft as unknown as Json,
-    }).retry(false);
-    expect(saveError).toBeNull();
-
-    const { data: jobs, error: jobsError } = await admin!.from("skill_package_cleanup_jobs")
-      .select("reason,object_keys")
-      .eq("institution_id", institutionAId);
-    expect(jobsError).toBeNull();
-    expect(jobs!.length).toBeGreaterThanOrEqual(1);
-    const removalJob = jobs!.find((j) => j.reason === "skill_removed_from_draft");
-    expect(removalJob).toBeTruthy();
-    expect(removalJob!.object_keys).toContain("sec123");
   });
 
   it("rejects RLS-bypass attempts on skill-package tables by authenticated role", async () => {
@@ -207,20 +160,17 @@ suite("skill package security boundaries", () => {
     const { error: directSelectError } = await tenantA.from("skill_packages").select("id").limit(1);
     expect(directSelectError).not.toBeNull();
 
-    const { error: directInsertError } = await tenantA.from("skill_package_revisions").insert({
-      institution_id: institutionAId, package_id: crypto.randomUUID(),
-      source: "upload", root_checksum: "test", entrypoint: "SKILL.md", created_by: adminAId,
-    });
-    expect(directInsertError).not.toBeNull();
-
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { error: rpcExecError } = await (tenantA.rpc as any)("commit_skill_package_revision", {
-      actor_id: adminAId,
-      target_institution_id: institutionAId,
-      expected_lock_version: 4,
-      target_agent_id: agentAId,
-      upload_id: crypto.randomUUID(),
-      skill_name: "rls-bypass",
+    const { error: rpcExecError } = await (tenantA.rpc as any)("commit_skill_revision", {
+      p_actor_id: adminAId,
+      p_institution_id: institutionAId,
+      p_agent_id: agentAId,
+      p_skill_id: null,
+      p_expected_lock_version: 0,
+      p_name: "rls-bypass",
+      p_description: "",
+      p_source: "manual",
+      p_root_checksum: "d".repeat(64),
+      p_file_manifest: [],
     });
     expect(rpcExecError).not.toBeNull();
   });

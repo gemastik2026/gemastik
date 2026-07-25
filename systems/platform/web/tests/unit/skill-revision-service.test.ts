@@ -28,6 +28,12 @@ function repository(): SkillRepository {
     completeCleanupJob: vi.fn(),
     failCleanupJob: vi.fn(),
     appendFailureAudit: vi.fn().mockResolvedValue(undefined),
+    commitSkillRevision: vi.fn(),
+    setSkillPublication: vi.fn(),
+    archiveSkill: vi.fn(),
+    restoreSkill: vi.fn(),
+    hardDeleteSkill: vi.fn(),
+    saveLiveAgentConfig: vi.fn(),
   };
 }
 

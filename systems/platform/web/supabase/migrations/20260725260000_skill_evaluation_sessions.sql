@@ -20,11 +20,8 @@ create index if not exists idx_sessions_expires on public.skill_evaluation_sessi
 alter table public.skill_evaluation_sessions enable row level security;
 
 create policy "institution_admin_select"
-  on public.skill_evaluation_sessions for select
-  using (
-    institution_id = (select (auth.jwt() ->> 'institution_id')::uuid)
-    and auth.has_institution_role('institution_admin')
-  );
+  on public.skill_evaluation_sessions for select to authenticated
+  using ((select private.is_active_institution_member(institution_id)));
 
 create policy "service_role_all"
   on public.skill_evaluation_sessions for all

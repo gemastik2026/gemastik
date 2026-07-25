@@ -2,17 +2,17 @@ import { describe, expect, it } from "vitest";
 import { authorizeToolCall, validateToolArguments, validateToolSchema } from "@/lib/mcp/policy";
 
 describe("MCP tool authorization", () => {
-  it("fails unmapped tools before all other authorization state", () => {
-    expect(() => authorizeToolCall({ mapped: false, active: true, schemaValid: true, mutation: false, confirmed: false }))
-      .toThrow("TOOL_NOT_MAPPED");
+  it("fails unoffered tools before all other authorization state", () => {
+    expect(() => authorizeToolCall({ offered: false, active: true, schemaValid: true, mutation: false, confirmed: false }))
+      .toThrow("TOOL_NOT_OFFERED");
   });
 
-  it("requires confirmation and an idempotency key for mapped mutations", () => {
-    expect(() => authorizeToolCall({ mapped: true, active: true, schemaValid: true, mutation: true, confirmed: false }))
+  it("requires confirmation and an idempotency key for offered mutations", () => {
+    expect(() => authorizeToolCall({ offered: true, active: true, schemaValid: true, mutation: true, confirmed: false }))
       .toThrow("TOOL_CONFIRMATION_REQUIRED");
-    expect(() => authorizeToolCall({ mapped: true, active: true, schemaValid: true, mutation: true, confirmed: true }))
+    expect(() => authorizeToolCall({ offered: true, active: true, schemaValid: true, mutation: true, confirmed: true }))
       .toThrow("IDEMPOTENCY_KEY_REQUIRED");
-    expect(() => authorizeToolCall({ mapped: true, active: true, schemaValid: true, mutation: true, confirmed: true, idempotencyKey: "f63f095d-3d53-49a2-a7e8-110a88690e9e" }))
+    expect(() => authorizeToolCall({ offered: true, active: true, schemaValid: true, mutation: true, confirmed: true, idempotencyKey: "f63f095d-3d53-49a2-a7e8-110a88690e9e" }))
       .not.toThrow();
   });
 

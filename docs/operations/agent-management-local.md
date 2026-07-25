@@ -45,6 +45,15 @@ npm run bootstrap:platform-admin -- admin@example.test
 
 The account must already exist in Supabase Auth and should set its password through the normal Auth delivery flow.
 
+## Live Agent workflow
+
+Agent configuration is live: changes to name, description, instructions, fallback message, and scenarios take effect on the next chat turn without any publish or rollback step. There is no `agent_versions` table or version history for agent config.
+
+- To save agent config: use `save_live_agent_config` RPC with the expected `lock_version`.
+- On conflict: reload the current agent state, reapply changes, and retry with updated `lock_version`.
+- Agent `lock_version` is incremented on every save. Never backdate it.
+- Skills are managed separately through the Skill Studio (see `agent-skill-studio.md`).
+
 ## Configure hosted Auth email handoff
 
 The application callback at `/auth/confirm` is server-side and requires `token_hash` plus an OTP `type`. Supabase's default `{{ .ConfirmationURL }}` completes an implicit flow and returns access and refresh tokens in the URL fragment, which browsers never send to the server. Keep hosted Invite and Recovery templates aligned with `supabase/templates/invite.html` and `supabase/templates/recovery.html`.
@@ -122,8 +131,9 @@ If a local operator has Supabase plugin SQL access but no development database p
 - `tunnel/ollama/model`: confirm the SSH endpoint and loopback bind, then check `/api/tags`. A missing `gemma4:31b`, missing `nomic-embed-text`, non-768 embedding, or remote HTTP exposure is an environment/model failure.
 - `worker/retry`: inspect the knowledge job status, lease owner/expiry, attempt count, and sanitized error. Restart the worker only after an expired lease; three attempts are terminal until an explicit reindex.
 - `url-policy`: ingestion rejects credentials in URLs, non-HTTP(S), redirects to private/reserved/link-local addresses, and DNS rebinding. Use a stable public HTTPS test URL; never weaken the policy for a fixture.
-- `MCP unknown`: confirm the adapter is loopback, its Origin allowlist includes the app, the Streamable HTTP session/protocol headers match, and tool discovery returns the expected three tools. Timeout or ambiguous mutation results remain `unknown`; retry only with the same idempotency key.
-- `edit-conflict`: reload the draft and compare lock versions. Preserve the other writer's changes and intentionally reapply edits; do not overwrite with a stale lock version.
+- `MCP unknown`: confirm the adapter is loopback, its Origin allowlist includes the app, the Streamable HTTP session/protocol headers match, and tool discovery returns the expected tools. Timeout or ambiguous mutation results remain `unknown`; retry only with the same idempotency key. Unhealthy MCP connections are excluded from the runtime snapshot.
+- `edit-conflict`: reload the current state and compare lock versions. The agent uses optimistic locking via `lock_version`. Preserve the other writer's changes and intentionally reapply edits; do not overwrite with a stale lock version.
+- `live-config`: agent config is live immediately. There is no publish/rollback step. Verify changes by starting a new chat turn.
 
 ## Secret rotation
 

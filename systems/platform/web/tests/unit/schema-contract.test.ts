@@ -138,3 +138,58 @@ describe("platform schema", () => {
     expect(sql).toContain("object_type = 'institution'");
   });
 });
+
+function unifiedSkillLifecycleSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.existsSync(directory)
+    ? fs.readdirSync(directory).find((name) => name.endsWith("_unified_skill_lifecycle.sql"))
+    : undefined;
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
+describe("unified skill lifecycle migration", () => {
+  it("defines the publication_status enum", () => {
+    expect(unifiedSkillLifecycleSql()).toContain("create type public.skill_publication_status as enum");
+  });
+
+  it("adds lifecycle columns to skills", () => {
+    const sql = unifiedSkillLifecycleSql();
+    expect(sql).toContain("add column publication_status");
+    expect(sql).toContain("add column archived_at");
+    expect(sql).toContain("add column lock_version");
+  });
+
+  it("backfills existing skills", () => {
+    expect(unifiedSkillLifecycleSql()).toContain("update public.skills\nset publication_status");
+  });
+
+  it("creates lifecyle indexes", () => {
+    const sql = unifiedSkillLifecycleSql();
+    expect(sql).toContain("create index skills_institution_lifecycle_idx");
+    expect(sql).toContain("create index skills_agent_runtime_idx");
+  });
+
+  it("creates immutable triggers", () => {
+    const sql = unifiedSkillLifecycleSql();
+    expect(sql).toContain("reject_skill_package_update");
+    expect(sql).toContain("create trigger skill_package_revisions_immutable");
+    expect(sql).toContain("create trigger skill_package_files_immutable");
+  });
+
+  it("defines all lifecycle RPCs", () => {
+    const sql = unifiedSkillLifecycleSql();
+    expect(sql).toContain("create or replace function public.commit_skill_revision");
+    expect(sql).toContain("create or replace function public.save_live_agent_config");
+    expect(sql).toContain("create or replace function public.set_skill_publication");
+    expect(sql).toContain("create or replace function public.archive_skill");
+    expect(sql).toContain("create or replace function public.restore_skill");
+    expect(sql).toContain("create or replace function public.hard_delete_skill");
+  });
+
+  it("grants execute to service_role only", () => {
+    const sql = unifiedSkillLifecycleSql();
+    expect(sql).toContain("revoke execute on function public.commit_skill_revision from public, anon, authenticated");
+    expect(sql).toContain("grant execute on function public.commit_skill_revision to service_role");
+  });
+});
