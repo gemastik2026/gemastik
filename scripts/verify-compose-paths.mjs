@@ -90,6 +90,19 @@ if (!development && config.services?.["ppid-mcp-server"]) {
   }
 }
 
+if (config.services?.["skill-evaluator"]) {
+  const evaluator = config.services["skill-evaluator"];
+  if (evaluator.cap_add && evaluator.cap_add.length > 0) {
+    failures.push("skill-evaluator: must not add capabilities");
+  }
+  if (evaluator.ports && evaluator.ports.length > 0) {
+    failures.push("skill-evaluator: must not publish host ports");
+  }
+  if (!evaluator.read_only) {
+    failures.push("skill-evaluator: must be read_only");
+  }
+}
+
 if (development && config.services?.["platform-web"]) {
   const platformWeb = config.services["platform-web"];
   const environment = platformWeb.environment ?? {};

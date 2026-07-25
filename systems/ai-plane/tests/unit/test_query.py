@@ -1,13 +1,3 @@
-import sys
-from unittest.mock import MagicMock
-
-# tests/unit/conftest.py patches lightrag modules with MagicMock.
-# We need the real QueryParam dataclass, so remove the mocks.
-if "lightrag" in sys.modules and isinstance(sys.modules["lightrag"], MagicMock):
-    for key in list(sys.modules):
-        if key.startswith("lightrag"):
-            del sys.modules[key]
-
 import json
 from unittest.mock import AsyncMock
 

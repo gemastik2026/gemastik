@@ -2,6 +2,7 @@ import re
 from functools import partial
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
+from uuid import uuid4
 
 from lightrag import LightRAG, RoleLLMConfig
 from lightrag.llm.ollama import _ollama_model_if_cache, ollama_embed
@@ -39,12 +40,14 @@ def ollama_role(
     host: str,
     thinking: bool,
     timeout: int,
+    lease_coordinator=None,
+    workload: str = "query",
 ) -> Callable[..., Any]:
-    async def complete(
+    async def _call(
         prompt: str,
-        system_prompt: str | None = None,
-        history_messages: list[dict[str, str]] | None = None,
-        enable_cot: bool = False,
+        system_prompt: str | None,
+        history_messages: list[dict[str, str]] | None,
+        enable_cot: bool,
         **kwargs: Any,
     ) -> str | AsyncIterator[str]:
         options = dict(kwargs.pop("options", {}))
@@ -62,10 +65,25 @@ def ollama_role(
             **kwargs,
         )
 
+    async def complete(
+        prompt: str,
+        system_prompt: str | None = None,
+        history_messages: list[dict[str, str]] | None = None,
+        enable_cot: bool = False,
+        **kwargs: Any,
+    ) -> str | AsyncIterator[str]:
+        if lease_coordinator is not None:
+            owner_id = uuid4()
+            async with lease_coordinator.acquire(workload, owner_id):
+                return await _call(prompt, system_prompt, history_messages, enable_cot, **kwargs)
+        return await _call(prompt, system_prompt, history_messages, enable_cot, **kwargs)
+
     return complete
 
 
-def create_lightrag(workspace: str, settings: Settings | None = None) -> LightRAG:
+def create_lightrag(
+    workspace: str, settings: Settings | None = None, lease_coordinator=None
+) -> LightRAG:
     settings = settings or get_settings()
     enforce_mineru_high_effort()
     host = str(settings.ollama_url).rstrip("/")
@@ -77,6 +95,8 @@ def create_lightrag(workspace: str, settings: Settings | None = None) -> LightRA
                 host=host,
                 thinking=bool(values["thinking"]),
                 timeout=600 if role in {"extract", "vlm"} else settings.query_timeout_seconds,
+                lease_coordinator=lease_coordinator,
+                workload="ingestion" if role in {"extract", "vlm"} else "query",
             ),
             max_async=1 if role in {"extract", "vlm"} else 5,
             timeout=600 if role in {"extract", "vlm"} else settings.query_timeout_seconds,

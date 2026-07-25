@@ -22,6 +22,7 @@ from app.contracts import (
 )
 from app.documents import DocumentError, DocumentService, purge_stale_uploads
 from app.instances import WorkspaceCache
+from app.model_leases import PostgresModelLeaseCoordinator
 from app.models import create_lightrag
 from app.office import OfficeConverter
 from app.query import QueryService
@@ -92,6 +93,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 raise RuntimeError("REQUIRED_MODEL_UNAVAILABLE")
             app.state.model_digests[required] = digest
         app.state.background_tasks = set()
+        app.state.lease_coordinator = PostgresModelLeaseCoordinator(app.state.pool)
         app.state.ledger = PostgresSecurityLedger(app.state.pool)
         app.state.security = SecurityVerifier(
             app.state.ledger,
@@ -101,7 +103,9 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         app.state.admission = AdmissionController()
         app.state.cache = WorkspaceCache(
             settings.workspace_cache_limit,
-            lambda workspace: create_lightrag(workspace, settings),
+            lambda workspace: create_lightrag(
+                workspace, settings, lease_coordinator=app.state.lease_coordinator
+            ),
         )
         app.state.documents = DocumentService(
             settings.working_dir,

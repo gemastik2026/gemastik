@@ -25,3 +25,15 @@ export function validateToolArguments(schema: object, input: unknown): { valid: 
   } catch (error) { return { valid: false, errors: [error instanceof Error ? error.message : "schema invalid"] }; }
 }
 export function validateToolSchema(schema: unknown): schema is object { try { if (!schema || typeof schema !== "object" || Array.isArray(schema)) return false; createValidator().compile(schema); return true; } catch { return false; } }
+
+export type EvaluationEffect = "read" | "mutation";
+
+export function classifyEffect(
+  tool: { mutation: boolean } | null,
+  classificationRevision: number | null,
+  sessionClassificationRevision: number,
+): EvaluationEffect {
+  if (!tool) return "mutation";
+  if (classificationRevision === null || classificationRevision !== sessionClassificationRevision) return "mutation";
+  return tool.mutation ? "mutation" : "read";
+}

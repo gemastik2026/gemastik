@@ -1,6 +1,8 @@
 services:
   lightrag-postgres:
     ports: ["127.0.0.1:55432:5432"]
+  skill-evaluator:
+    ports: ["127.0.0.1:59631:9631"]
   mineru:
     ports: ["127.0.0.1:58000:8000"]
   vllm-reranker:

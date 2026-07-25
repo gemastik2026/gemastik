@@ -448,3 +448,25 @@ export async function syncPpidAdapterConnection(
 
   return { connectionId, revision: discovery.revision, toolsByName };
 }
+
+export async function claimEvaluationMutationIdempotency(
+  institutionId: string,
+  toolId: string,
+  idempotencyKey: string,
+): Promise<boolean> {
+  uuid.parse(institutionId);
+  uuid.parse(toolId);
+  uuid.parse(idempotencyKey);
+  const supabase = createAdminSupabase();
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ data: boolean | null; error: { message: string } | null }>;
+  const { data, error } = await rpc("claim_mcp_mutation_idempotency", {
+    target_institution_id: institutionId,
+    target_tool_id: toolId,
+    idempotency_key: idempotencyKey,
+  });
+  if (error) throw new Error(error.message);
+  return data === true;
+}

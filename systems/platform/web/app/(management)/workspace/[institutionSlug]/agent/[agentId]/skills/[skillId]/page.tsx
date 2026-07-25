@@ -40,6 +40,7 @@ export default async function EditSkillPage({
         onReload={loadLatestSkillAction.bind(null, institutionSlug, agentId, skillId)}
         onInspect={inspectSkillUploadAction.bind(null, institutionSlug)}
         basePath={`/workspace/${institutionSlug}/agent/${agentId}`}
+        revisionId={state.packageRevisionId ?? undefined}
       />
     </div>
   );

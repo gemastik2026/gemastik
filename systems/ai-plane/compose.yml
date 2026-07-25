@@ -46,6 +46,32 @@ services:
       timeout: 3s
       retries: 12
 
+  skill-evaluator:
+    <<: *runtime
+    user: "${AI_PLANE_UID:?AI_PLANE_UID required}:${AI_PLANE_GID:?AI_PLANE_GID required}"
+    image: "gemastik/skill-evaluator:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
+    build:
+      context: .
+      dockerfile: evaluator.Dockerfile
+    env_file: ["${AI_PLANE_ENV_FILE:-.env}"]
+    environment:
+      HOME: /tmp
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on:
+      lightrag-postgres: { condition: service_healthy }
+    read_only: true
+    tmpfs:
+      - "/tmp:size=64m,mode=1777"
+      - "/var/lib/skill-evaluator:size=512m,mode=0700,exec"
+    pids_limit: 256
+    mem_limit: 2g
+    cpus: 2.0
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9631/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
   lightrag-postgres:
     <<: *runtime
     image: "gemastik/lightrag-postgres:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"

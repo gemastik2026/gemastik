@@ -66,6 +66,7 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 | `ppid-web` | PPID | 8080 | PPID TLS ingress |
 | `ppid-api` | PPID | 8000 | private network only |
 | `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
+| `evaluator` | AI Plane | 9631 | private network only |
 
 ## Migration Ownership
 

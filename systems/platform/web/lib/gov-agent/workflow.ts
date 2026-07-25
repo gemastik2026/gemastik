@@ -13,6 +13,16 @@ import type {
   PublicWorkflowState,
 } from "./contracts";
 
+export type AgentExecutionMode =
+  | { kind: "production"; persistConversation: true }
+  | {
+      kind: "evaluation";
+      persistConversation: false;
+      configuration: "without_skill" | "with_skill";
+      manifest: object | null;
+      seed: number | null;
+    };
+
 export type NewSafeMessage = {
   id: string;
   role: "user" | "assistant";
