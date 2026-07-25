@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { InvitationForm } from "@/components/institutions/invitation-form";
+import { InstitutionLogoForm } from "@/components/institutions/institution-logo-form";
 import { MemberTable } from "@/components/institutions/member-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -41,6 +42,19 @@ export default async function InstitutionDetailPage({
         <CardContent className="flex flex-col gap-2">
           <p>Status: <StatusBadge status={detail.institution.status} /></p>
           <p>ID instansi: {detail.institution.id}</p>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Logo instansi</CardTitle>
+          <CardDescription>Logo akan tampil pada sidebar seluruh workspace instansi ini.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <InstitutionLogoForm
+            institutionId={detail.institution.id}
+            institutionName={detail.institution.name}
+            logoUrl={detail.institution.logoUrl}
+          />
         </CardContent>
       </Card>
       <Card>

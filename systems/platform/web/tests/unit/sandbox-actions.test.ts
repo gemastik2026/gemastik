@@ -32,7 +32,7 @@ describe("sandbox server actions", () => {
       actorId: "00000000-0000-4000-8000-000000000599",
       institutionId: "00000000-0000-4000-8000-000000000598",
       agentId: "00000000-0000-4000-8000-000000000503",
-      target: "draft",
+      target: "live",
       input: "Tes",
     } as never);
 

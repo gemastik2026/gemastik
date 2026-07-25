@@ -13,18 +13,25 @@ const agentId = "00000000-0000-4000-8000-000000000002";
 const sourceId = "00000000-0000-4000-8000-000000000003";
 const revisionId = "00000000-0000-4000-8000-000000000004";
 const runId = "00000000-0000-4000-8000-000000000006";
+const pipelineHash = "a".repeat(64);
+const ingestionId = "00000000-0000-4000-8000-000000000007";
 
 describe("opaque LightRAG keys", () => {
-  it("implements the approved workspace formula exactly", () => {
+  it("derives one workspace for the global Agent across institutions", () => {
     const expected = createHmac("sha256", Buffer.from(secret, "base64"))
-      .update(`${institutionId}:${agentId}`)
+      .update(`global-agent-workspace:v1:${agentId}`)
       .digest("hex");
     expect(deriveWorkspaceKey({ secret, institutionId, agentId })).toBe(expected);
+    expect(deriveWorkspaceKey({
+      secret,
+      institutionId: "00000000-0000-4000-8000-000000000099",
+      agentId,
+    })).toBe(expected);
   });
 
   it("domain-separates stable revision document keys", () => {
-    const first = deriveDocumentKey({ secret, institutionId, agentId, sourceId, revisionId });
-    const second = deriveDocumentKey({ secret, institutionId, agentId, sourceId, revisionId });
+    const first = deriveDocumentKey({ secret, institutionId, agentId, sourceId, revisionId, pipelineHash, ingestionId });
+    const second = deriveDocumentKey({ secret, institutionId, agentId, sourceId, revisionId, pipelineHash, ingestionId });
     expect(first).toBe(second);
     expect(first).toMatch(/^[a-f0-9]{64}$/);
     expect(first).not.toBe(deriveWorkspaceKey({ secret, institutionId, agentId }));
@@ -45,6 +52,6 @@ it("domain-separates candidate documents by run and revision", () => {
   });
   expect(key).toMatch(/^[a-f0-9]{64}$/);
   expect(key).not.toBe(deriveDocumentKey({
-    secret, institutionId, agentId, sourceId, revisionId,
+    secret, institutionId, agentId, sourceId, revisionId, pipelineHash, ingestionId,
   }));
 });

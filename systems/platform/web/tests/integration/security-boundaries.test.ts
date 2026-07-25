@@ -4,6 +4,7 @@ import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
 import type { Database } from "@/lib/supabase/database.types";
 import { runSandbox } from "@/lib/sandbox/orchestrator";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const suite = integrationEnabled ? describe : describe.skip;
 vi.mock("server-only", () => ({}));
@@ -28,25 +29,28 @@ suite("hosted security boundaries", () => {
     }
     const platform = await admin!.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[2]);
     if (platform.error) throw platform.error;
-    const institutions = await admin!.from("institutions").insert([
-      { name: `Task16 A ${tag}`, slug: `task16-a-${tag}`, created_by: userIds[2] },
+    const tenantA = await insertInstitutionWithDefaultAgent(admin!, {
+      name: `Task16 A ${tag}`,
+      slug: `task16-a-${tag}`,
+      createdBy: userIds[2],
+      agentName: `Task16 Agent ${tag}`,
+    });
+    const institutionsB = await admin!.from("institutions").insert([
       { name: `Task16 B ${tag}`, slug: `task16-b-${tag}`, created_by: userIds[2] },
     ]).select("id");
-    if (institutions.error) throw institutions.error;
-    institutionIds.push(...institutions.data.map((row) => row.id));
+    if (institutionsB.error) throw institutionsB.error;
+    institutionIds.push(tenantA.institutionId, institutionsB.data[0].id);
+    agentId = tenantA.agentId;
     const members = await admin!.from("institution_members").insert([
-      { institution_id: institutionIds[0], user_id: userIds[0] },
-      { institution_id: institutionIds[1], user_id: userIds[1] },
+      { institution_id: tenantA.institutionId, user_id: userIds[0] },
+      { institution_id: institutionsB.data[0].id, user_id: userIds[1] },
     ]);
     if (members.error) throw members.error;
     const invitation = await admin!.from("invitations").insert({
-      institution_id: institutionIds[0], email: `task16-invited-${tag}@example.invalid`,
+      institution_id: tenantA.institutionId, email: `task16-invited-${tag}@example.invalid`,
       invited_by: userIds[2], expires_at: new Date(Date.now() + 3_600_000).toISOString(),
     });
     if (invitation.error) throw invitation.error;
-    const agent = await admin!.from("agents").insert({ institution_id: institutionIds[0], name: `Task16 Agent ${tag}`, created_by: userIds[0], updated_by: userIds[0] }).select("id").single();
-    if (agent.error) throw agent.error;
-    agentId = agent.data.id;
     const version = await admin!.from("agent_versions").insert({ institution_id: institutionIds[0], agent_id: agentId, version_number: 1, published_by: userIds[0], snapshot: { tag } }).select("id").single();
     if (version.error) throw version.error;
     versionId = version.data.id;
@@ -110,7 +114,7 @@ suite("hosted security boundaries", () => {
     vi.stubEnv("SANDBOX_MUTATION_KEY_BASE64", Buffer.alloc(32, 16).toString("base64"));
     await expect(runSandbox({
       actorId: userIds[0], institutionId: institutionIds[0], agentId,
-      target: "draft", input: "Execution must be denied before reaching Ollama.",
+      target: "live", input: "Execution must be denied before reaching Ollama.",
     })).rejects.toThrow("SANDBOX_ACTOR_SCOPE_MISMATCH");
     await admin!.from("institutions").update({ status: "active", deactivated_at: null }).eq("id", institutionIds[0]);
   });
@@ -122,7 +126,7 @@ suite("hosted security boundaries", () => {
     const tenant = await authenticatedClient(emails[0], password);
     for (const client of [anon, tenant]) {
       expect((await client.rpc("claim_knowledge_job", { worker_id: "task16", lease_seconds: 30 })).error).not.toBeNull();
-      expect((await client.rpc("publish_agent", { target_agent_id: agentId, target_institution_id: institutionIds[0], expected_lock_version: 1, actor_id: userIds[0], snapshot: { tag } })).error).not.toBeNull();
+      expect((await (client.rpc as any)("save_live_agent_config", { target_agent_id: agentId, target_institution_id: institutionIds[0], expected_lock_version: 1, actor_id: userIds[0], snapshot: { tag } })).error).not.toBeNull();
     }
   });
 

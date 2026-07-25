@@ -34,6 +34,8 @@ export async function authenticatedClient(email: string, password: string) {
   return client;
 }
 
+import { insertInstitutionWithDefaultAgent } from "../../helpers/workspace-agent";
+
 export async function seedKnowledgeFixture(_options: { withPublishedAgent: true }) {
   const db = adminClient();
   const suffix = crypto.randomUUID();
@@ -45,40 +47,29 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
   if (userError) throw userError;
   const adminId = created.user.id;
   await db.from("profiles").upsert({ id: adminId, email });
-  const { data: institution, error: institutionError } = await db
-    .from("institutions")
-    .insert({
-      name: `LightRAG ${suffix}`,
-      slug: `lightrag-${suffix}`,
-      created_by: adminId,
-    })
-    .select("id")
-    .single();
-  if (institutionError) throw institutionError;
-  const institutionId = institution.id;
+  const workspace = await insertInstitutionWithDefaultAgent(db, {
+    name: `LightRAG ${suffix}`,
+    slug: `lightrag-${suffix}`,
+    createdBy: adminId,
+    agentName: `LightRAG Agent ${suffix}`,
+  });
+  const institutionId = workspace.institutionId;
+  const agentId = workspace.agentId;
   await db.from("institution_members").insert({
     institution_id: institutionId,
     user_id: adminId,
     role: "institution_admin",
     status: "active",
   });
-  const { data: agent, error: agentError } = await db
-    .from("agents")
-    .insert({
-      institution_id: institutionId,
-      name: `LightRAG Agent ${suffix}`,
-      created_by: adminId,
-      updated_by: adminId,
-      status: "published",
-    })
-    .select("id")
-    .single();
-  if (agentError) throw agentError;
+  await db.from("agents")
+    .update({ status: "published", updated_by: adminId })
+    .eq("id", agentId)
+    .eq("institution_id", institutionId);
   const { data: version, error: versionError } = await db
     .from("agent_versions")
     .insert({
       institution_id: institutionId,
-      agent_id: agent.id,
+      agent_id: agentId,
       version_number: 1,
       snapshot: {},
       published_by: adminId,
@@ -88,7 +79,7 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
     .single();
   if (versionError) throw versionError;
   await db.from("agents").update({ active_version_id: version.id })
-    .eq("id", agent.id).eq("institution_id", institutionId);
+    .eq("id", agentId).eq("institution_id", institutionId);
   const sourceId = crypto.randomUUID();
   await db.from("knowledge_sources").insert({
     id: sourceId,
@@ -130,7 +121,7 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
     .eq("id", sourceId).eq("institution_id", institutionId);
   await db.from("agent_knowledge_scopes").insert({
     institution_id: institutionId,
-    agent_id: agent.id,
+    agent_id: agentId,
     source_id: sourceId,
   });
   await db.from("knowledge_jobs").insert({
@@ -143,7 +134,7 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
   return {
     adminId,
     institutionId,
-    agentId: agent.id,
+    agentId,
     sourceId,
     activeRevisionId: active.id,
     pendingRevisionId: pending.id,

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import json
+
 from fastapi.testclient import TestClient
 
 
@@ -330,6 +332,94 @@ def test_create_objection_rejects_mismatched_identity(client: TestClient) -> Non
         headers={"Idempotency-Key": "objection-identity-key"},
     )
     assert result["status_code"] == 404
+
+
+def test_create_with_documents_via_multipart(client: TestClient, pdf_bytes: bytes) -> None:
+    draft_json = json.dumps(DRAFT)
+    response = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        files={
+            "ktp": ("ktp.pdf", pdf_bytes, "application/pdf"),
+        },
+        headers={
+            **AUTH,
+            "Idempotency-Key": "multipart-create-key",
+        },
+    )
+    assert response.status_code == 201
+    data = response.json()
+    assert data["status"] == "submitted"
+    assert data["ticket_number"] != ""
+
+
+def test_create_multipart_idempotency_same_hash(client: TestClient, pdf_bytes: bytes) -> None:
+    key = "multipart-dup-key"
+    draft_json = json.dumps(DRAFT)
+    first = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        files={"ktp": ("ktp.pdf", pdf_bytes, "application/pdf")},
+        headers={**AUTH, "Idempotency-Key": key},
+    )
+    assert first.status_code == 201
+
+    second = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        files={"ktp": ("ktp.pdf", pdf_bytes, "application/pdf")},
+        headers={**AUTH, "Idempotency-Key": key},
+    )
+    assert second.status_code == 200
+    assert second.json()["status"] == "duplicate"
+    assert second.json()["ticket_number"] == first.json()["ticket_number"]
+
+
+def test_create_multipart_rejects_invalid_file_type(client: TestClient) -> None:
+    draft_json = json.dumps(DRAFT)
+    response = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        files={"ktp": ("ktp.exe", b"fake-content", "application/x-msdownload")},
+        headers={**AUTH, "Idempotency-Key": "invalid-file-key"},
+    )
+    assert response.status_code == 422
+
+
+def test_create_multipart_rejects_large_file(client: TestClient) -> None:
+    draft_json = json.dumps(DRAFT)
+    response = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        files={"ktp": ("ktp.pdf", b"x" * (6 * 1024 * 1024), "application/pdf")},
+        headers={**AUTH, "Idempotency-Key": "large-file-key"},
+    )
+    assert response.status_code == 413
+
+
+def test_create_multipart_with_optional_tor(client: TestClient, pdf_bytes: bytes) -> None:
+    draft_json = json.dumps(DRAFT)
+    response = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        files={
+            "ktp": ("ktp.pdf", pdf_bytes, "application/pdf"),
+            "tor": ("tor.pdf", pdf_bytes, "application/pdf"),
+        },
+        headers={**AUTH, "Idempotency-Key": "multipart-with-tor-key"},
+    )
+    assert response.status_code == 201
+    assert response.json()["status"] == "submitted"
+
+
+def test_create_multipart_rejects_missing_ktp(client: TestClient) -> None:
+    draft_json = json.dumps(DRAFT)
+    response = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        headers={**AUTH, "Idempotency-Key": "missing-ktp-key"},
+    )
+    assert response.status_code == 422
 
 
 def test_search_public_information_and_service_statistics(

@@ -1,4 +1,4 @@
-FROM python:3.13.5-slim-bookworm AS builder
+FROM python:3.13.5-slim-bookworm@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419 AS builder
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libseccomp-dev \
  && rm -rf /var/lib/apt/lists/*
@@ -6,7 +6,10 @@ COPY sandbox-seccomp.json /opt/sandbox-seccomp.json
 COPY scripts/compile-sandbox-seccomp.py /tmp/compile-sandbox-seccomp.py
 RUN python3 /tmp/compile-sandbox-seccomp.py /opt/sandbox-seccomp.json /opt/sandbox-seccomp.bpf
 
-FROM python:3.13.5-slim-bookworm
+FROM python:3.13.5-slim-bookworm@sha256:4c2cf9917bd1cbacc5e9b07320025bdb7cdf2df7b0ceaccb55e9dd7e30987419
+ARG AI_PLANE_RELEASE_SHA=unknown
+LABEL org.opencontainers.image.revision="${AI_PLANE_RELEASE_SHA}" \
+      org.opencontainers.image.source="https://github.com/faishal/gemastik"
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PIP_NO_CACHE_DIR=1
 RUN apt-get update \
  && apt-get install -y --no-install-recommends bubblewrap git \
@@ -16,10 +19,11 @@ RUN addgroup --system --gid 10002 evaluator \
 WORKDIR /app
 
 COPY pyproject.toml /app/pyproject.toml
+COPY requirements.lock /app/requirements.lock
 COPY app /app/app
 COPY tests /app/tests
 COPY sandbox-seccomp.json /app/sandbox-seccomp.json
-RUN pip install -e ".[test]" \
+RUN pip install --constraint /app/requirements.lock -e ".[test]" \
  && apt-get purge -y --auto-remove git \
  && rm -rf /var/lib/apt/lists/*
 

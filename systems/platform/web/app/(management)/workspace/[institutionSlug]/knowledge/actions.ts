@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { createFileSource, createTextSource, createUrlSource, deleteSource, reindexSource, replaceFileSource } from "@/lib/knowledge/service";
+import { createFileSource, createTextSource, deleteSource, reindexSource, replaceFileSource } from "@/lib/knowledge/service";
 import type { AddSourceInput } from "@/components/knowledge/add-source-form";
 
 function refresh(slug: string, sourceId?: string) {
@@ -14,8 +14,7 @@ export async function addSourceAction(institutionSlug: string, input: AddSourceI
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const context = { actorId: actor.id, institutionId: membership.institutionId };
   if (input.kind === "file") await createFileSource({ ...context, title: input.title, file: input.file });
-  else if (input.kind === "text") await createTextSource({ ...context, title: input.title, text: input.text });
-  else await createUrlSource({ ...context, title: input.title, url: input.url });
+  else await createTextSource({ ...context, title: input.title, text: input.text });
   refresh(institutionSlug);
 }
 

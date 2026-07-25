@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
+import { adapterMediaTypeSchema } from "@/lib/lightrag/contracts";
 
 const root = resolve(process.cwd(), "../../..");
 const contractPath = resolve(root, "contracts/lightrag-adapter-v1.openapi.yaml");
@@ -30,11 +31,12 @@ describe("LightRAG adapter v1 contract", () => {
     expect(deleteParams.some(hasIdempotencyRef)).toBe(true);
   });
 
-  it("fixes query mode server-side by exposing no mode or filter field", () => {
+  it("fixes query mode server-side while allowing bounded response instructions", () => {
     const contract = YAML.parse(readFileSync(contractPath, "utf8"));
     const properties = contract.components.schemas.QueryRequest.properties;
-    expect(Object.keys(properties)).toEqual(["query"]);
+    expect(Object.keys(properties)).toEqual(["query", "responseInstructions"]);
     expect(contract.components.schemas.QueryRequest.additionalProperties).toBe(false);
+    expect(contract.components.schemas.QueryRequest.required).toEqual(["query"]);
   });
 
   it("accepts approved image and Office originals only", () => {
@@ -66,5 +68,32 @@ describe("LightRAG adapter v1 contract", () => {
       }],
     });
     expect(events.at(-1)).toEqual({ version: 1, type: "done", finishReason: "stop" });
+  });
+});
+
+describe("adapter media types schema", () => {
+  it("accepts all 11 standard MIME types", () => {
+    const types = [
+      "application/pdf",
+      "text/plain",
+      "text/markdown",
+      "text/x-markdown",
+      "text/html",
+      "image/png",
+      "image/jpeg",
+      "image/webp",
+      "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+      "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ];
+    for (const t of types) {
+      expect(adapterMediaTypeSchema.parse(t)).toBe(t);
+    }
+  });
+
+  it("rejects unknown MIME types", () => {
+    expect(() => adapterMediaTypeSchema.parse("image/gif")).toThrow();
+    expect(() => adapterMediaTypeSchema.parse("application/json")).toThrow();
+    expect(() => adapterMediaTypeSchema.parse("video/mp4")).toThrow();
   });
 });

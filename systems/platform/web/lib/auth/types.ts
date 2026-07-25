@@ -2,6 +2,7 @@ export type VerifiedMembership = {
   institutionId: string;
   institutionSlug: string;
   institutionName: string;
+  institutionLogoUrl: string;
   institutionStatus: "active" | "inactive";
   membershipStatus: "active" | "inactive";
   role: string;

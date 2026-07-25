@@ -1,15 +1,15 @@
 import "server-only";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { scrapeConfigInputSchema } from "./schema";
-import type { BulkAction, ScrapeConfigInput, ScrapeOperation, ScrapeRunTrigger } from "./types";
+import { scrapeConfigCreateSchema } from "./schema";
+import type { BulkAction, ScrapeConfigCreateInput, ScrapeOperation, ScrapeRunTrigger } from "./types";
 import type { ClaimedScrapeRun } from "./worker-types";
 
 export interface WebScrapeRepository {
   createConfig(input: {
     actorId: string;
     institutionId: string;
-    config: ScrapeConfigInput;
+    config: ScrapeConfigCreateInput;
   }): Promise<string>;
   enqueueRun(input: {
     actorId: string;
@@ -37,6 +37,7 @@ export interface WebScrapeRepository {
     revisionIds: string[];
     idempotencyKey: string;
   }): Promise<string>;
+  recordHeartbeat(workerId: string): Promise<void>;
   claimRun(workerId: string, leaseSeconds: number): Promise<ClaimedScrapeRun | null>;
   claimDueConfigs(workerId: string, leaseSeconds: number): Promise<Array<Record<string, unknown>>>;
   renewLease(runId: string, workerId: string, leaseSeconds: number): Promise<boolean>;
@@ -49,11 +50,42 @@ export interface WebScrapeRepository {
 
 const uuid = z.uuid();
 
+function configSnapshot(row: Record<string, unknown>): Record<string, unknown> {
+  const snapshot = row.config_snapshot;
+  if (!snapshot || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+    throw new Error("Claimed scrape run is missing its configuration snapshot.");
+  }
+  return snapshot as Record<string, unknown>;
+}
+
+function stringArray(snapshot: Record<string, unknown>, key: string): string[] {
+  const value = snapshot[key];
+  if (!Array.isArray(value) || value.some((item) => typeof item !== "string")) {
+    throw new Error(`Claimed scrape run has an invalid ${key} configuration.`);
+  }
+  return value;
+}
+
+function nullableNumber(snapshot: Record<string, unknown>, key: string): number | null {
+  const value = snapshot[key];
+  if (value === null || value === undefined) return null;
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    throw new Error(`Claimed scrape run has an invalid ${key} configuration.`);
+  }
+  return value;
+}
+
+function requiredNumber(snapshot: Record<string, unknown>, key: string): number {
+  const value = nullableNumber(snapshot, key);
+  if (value === null) throw new Error(`Claimed scrape run is missing its ${key} configuration.`);
+  return value;
+}
+
 export function createWebScrapeRepository(): WebScrapeRepository {
   const db = createAdminSupabase();
   return {
     async createConfig(input) {
-      const config = scrapeConfigInputSchema.parse(input.config);
+      const config = scrapeConfigCreateSchema.parse(input.config);
       const result = await db.rpc("create_web_scrape_config", {
         actor_id: uuid.parse(input.actorId),
         target_institution_id: uuid.parse(input.institutionId),
@@ -71,7 +103,7 @@ export function createWebScrapeRepository(): WebScrapeRepository {
         config_id: uuid.parse(input.configId),
         run_trigger: input.trigger,
         selected_urls: input.selectedUrls ?? null,
-        requested_parent_run_id: input.parentRunId ? uuid.parse(input.parentRunId) : null,
+        requested_parent_run_id: input.parentRunId ? uuid.parse(input.parentRunId) : undefined,
       });
       if (result.error || !result.data) throw new Error(result.error?.message ?? "Run was not queued.");
       return uuid.parse(result.data);
@@ -101,6 +133,16 @@ export function createWebScrapeRepository(): WebScrapeRepository {
       if (result.error || !result.data) throw new Error(result.error?.message ?? "Bulk action was not created.");
       return uuid.parse(result.data);
     },
+    async recordHeartbeat(workerId: string) {
+      const workers = db.from("web_scrape_workers" as never) as unknown as {
+        upsert: (row: { worker_id: string; last_heartbeat_at: string }, options: { onConflict: string }) => Promise<{ error: unknown }>;
+      };
+      const result = await workers.upsert(
+        { worker_id: workerId, last_heartbeat_at: new Date().toISOString() },
+        { onConflict: "worker_id" },
+      );
+      if (result.error) throw result.error;
+    },
     async claimRun(workerId: string, leaseSeconds: number): Promise<ClaimedScrapeRun | null> {
       const result = await (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>)(
         "claim_web_scrape_run",
@@ -110,25 +152,29 @@ export function createWebScrapeRepository(): WebScrapeRepository {
       const rows = result.data as Array<Record<string, unknown>> | undefined;
       if (!rows || !rows.length) return null;
       const row = rows[0];
+      // claim_web_scrape_run returns a web_scrape_runs row. The immutable
+      // configuration used by the worker is deliberately stored in its
+      // config_snapshot, rather than duplicated as columns on that table.
+      const snapshot = configSnapshot(row);
       return {
         id: uuid.parse(row.id as string),
         institutionId: uuid.parse(row.institution_id as string),
         configId: uuid.parse(row.config_id as string),
-        targetAgentId: uuid.parse(row.target_agent_id as string),
+        targetAgentId: uuid.parse(snapshot.target_agent_id),
         operation: row.operation as ScrapeOperation,
-        seedUrls: row.seed_urls as string[],
+        seedUrls: stringArray(snapshot, "seed_urls"),
         inputUrls: (row.input_urls as string[]) ?? null,
-        allowedDomains: row.allowed_domains as string[],
-        includePaths: row.include_paths as string[],
-        excludePaths: row.exclude_paths as string[],
-        maxPages: (row.max_pages as number) ?? null,
-        maxDepth: (row.max_depth as number) ?? null,
-        maxItems: (row.max_items as number) ?? null,
-        maxDocumentBytes: row.max_document_bytes as number,
-        oldestContentDate: (row.oldest_content_date as string) ?? null,
-        assetTypes: row.asset_types as string[],
-        noiseSelectors: row.noise_selectors as string[],
-        candidateRetentionDays: row.candidate_retention_days as number,
+        allowedDomains: stringArray(snapshot, "allowed_domains"),
+        includePaths: stringArray(snapshot, "include_paths"),
+        excludePaths: stringArray(snapshot, "exclude_paths"),
+        maxPages: nullableNumber(snapshot, "max_pages"),
+        maxDepth: nullableNumber(snapshot, "max_depth"),
+        maxItems: nullableNumber(snapshot, "max_items"),
+        maxDocumentBytes: requiredNumber(snapshot, "max_document_bytes"),
+        oldestContentDate: typeof snapshot.oldest_content_date === "string" ? snapshot.oldest_content_date : null,
+        assetTypes: stringArray(snapshot, "asset_types"),
+        noiseSelectors: stringArray(snapshot, "noise_selectors"),
+        candidateRetentionDays: requiredNumber(snapshot, "candidate_retention_days"),
         firecrawlJobId: (row.firecrawl_job_id as string) ?? null,
         cancelRequestedAt: (row.cancel_requested_at as string) ?? null,
       };

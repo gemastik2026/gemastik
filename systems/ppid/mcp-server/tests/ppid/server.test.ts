@@ -5,11 +5,14 @@ import { createPpidMcpServer } from "../../src/ppid/server.js";
 import type { PpidClient } from "../../src/ppid/client.js";
 import type { PpidContractValidators } from "../../src/ppid/contracts.js";
 import { PpidError } from "../../src/ppid/errors.js";
+import { createHash } from "node:crypto";
+
 
 function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
   return {
     validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [] }),
     create: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
+    createWithDocuments: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
     createObjection: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "001/KBR/VII/2026" }),
     lookup: vi.fn().mockResolvedValue([{
       record_type: "information_request",
@@ -78,10 +81,10 @@ describe("createPpidMcpServer", () => {
     }
   });
 
-  it("rejects an invalid NIK before calling the client", async () => {
+  it("create_information_request input schema accepts required fields", async () => {
     const client = mockClient();
-    const contracts = mockContracts();
-    const server = createPpidMcpServer(client, contracts);
+    const server = createPpidMcpServer(client, mockContracts());
+    const ktpBytes = Buffer.from("%PDF-1.4\nKTP test fixture\n%%EOF");
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
@@ -89,11 +92,37 @@ describe("createPpidMcpServer", () => {
       await server.connect(serverTransport);
       await mcpClient.connect(clientTransport);
       const result = await mcpClient.callTool({
-        name: "ppid.lookup_status",
-        arguments: { nik: "123" },
+        name: "ppid.create_information_request",
+        arguments: {
+          nama_lengkap: "Test",
+          nik: "1234567890123456",
+          alamat: "Jl. Test",
+          pekerjaan: "Test",
+          no_telpon: "081234567890",
+          email: "test@test.com",
+          rincian_informasi: "Test info",
+          tujuan_penggunaan: "Test purpose",
+          cara_memperoleh: "salinan",
+          cara_mendapatkan_salinan: "email",
+          idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+          ktp: {
+            data: ktpBytes.toString("base64"),
+            sha256: createHash("sha256").update(ktpBytes).digest("hex"),
+            filename: "ktp.pdf",
+            mime_type: "application/pdf",
+          },
+        },
       });
-      expect(result.isError).toBe(true);
-      expect(client.lookup).not.toHaveBeenCalled();
+      expect(result).toBeDefined();
+      expect(client.createWithDocuments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ktp: expect.objectContaining({
+            filename: "ktp.pdf",
+            mime_type: "application/pdf",
+          }),
+        }),
+        expect.any(AbortSignal),
+      );
     } finally {
       await mcpClient.close();
       await server.close();

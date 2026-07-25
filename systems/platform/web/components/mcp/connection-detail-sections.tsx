@@ -18,7 +18,6 @@ export function ConnectionDetailSections({
     credentialStored: boolean;
     status: string;
     healthMetadata: unknown;
-    discoveryRevision: number;
   };
 }) {
   return <Card>
@@ -29,7 +28,6 @@ export function ConnectionDetailSections({
       <div><dt className="text-sm text-muted-foreground">Kredensial</dt><dd>{connection.credentialStored ? "Tersimpan" : "Belum diatur"}</dd></div>
       <div><dt className="text-sm text-muted-foreground">Status</dt><dd><StatusBadge status={connection.status} /></dd></div>
       <div><dt className="text-sm text-muted-foreground">Alasan kesehatan</dt><dd>{connection.status === "unhealthy" ? healthReason(connection.healthMetadata) : "—"}</dd></div>
-      <div><dt className="text-sm text-muted-foreground">Revisi discovery</dt><dd>{connection.discoveryRevision}</dd></div>
     </dl></CardContent>
   </Card>;
 }

@@ -18,18 +18,19 @@ import {
 
 export interface ConversationRecord {
   id: string;
-  institutionId: string;
+  institutionId: string | null;
   agentId: string;
-  agentVersionId: string;
   publicState: string;
   version: number;
   expiresAt: string;
+  sessionStatus: string;
 }
 
 export interface PersistedTurn {
   id: string;
   conversationId: string;
   idempotencyKey: string;
+  requestHash: string;
   status: string;
   finalState: string | null;
   finalVersion: number | null;
@@ -58,19 +59,49 @@ export interface SafeAuditEvent {
   metadata: Record<string, unknown>;
 }
 
+// The workflow uses descriptive action names, while the persisted audit table
+// deliberately accepts a small, stable taxonomy. Keep that translation at the
+// repository boundary so a valid conversation can never fail to commit merely
+// because a new workflow action is introduced.
+function persistedEventType(action: string): string {
+  if (action.startsWith("information_")) return action === "information_no_evidence" ? "fallback" : "retrieval";
+  if (action.startsWith("mcp_") || action.includes("tool") || action.startsWith("status_lookup")) return "tool_execution";
+  if (action.startsWith("consent")) return "consent";
+  if (action.startsWith("confirmation")) return "confirmation";
+  if (action.includes("handoff")) return "handoff";
+  if (action.includes("error") || action.startsWith("invalid")) return "error";
+  if (action.includes("unknown") || action.startsWith("unhandled")) return "unknown";
+  return "routing";
+}
+
+function persistedEventOutcome(outcome: string): string {
+  if (outcome === "completed") return "success";
+  if (outcome === "handoff") return "handoff";
+  if (outcome === "failed") return "failure";
+  return "unknown";
+}
+
 export interface GovAgentRepository {
   createConversation(input: {
     bindingHash: string;
     institutionId: string;
     agentId: string;
-    agentVersionId: string;
     expiresAt: string;
   }): Promise<{ id: string; version: 0 }>;
+
+  resumeOrCreateConversation(input: {
+    bindingHash: string;
+    institutionId: string;
+    agentId: string;
+    expiresAt: string;
+  }): Promise<{ id: string; version: number; sessionStatus: string; createdAt: string }>;
 
   loadOwnedConversation(input: {
     conversationId: string;
     bindingHash: string;
   }): Promise<ConversationRecord | null>;
+
+  loadOwnedConversationByBinding(bindingHash: string): Promise<ConversationRecord | null>;
 
   loadView(input: {
     conversationId: string;
@@ -111,6 +142,16 @@ export interface GovAgentRepository {
     safeErrorCode: string | null;
   }): Promise<void>;
 
+  touchSession(input: {
+    conversationId: string;
+    bindingHash: string;
+  }): Promise<void>;
+
+  requestCleanup(input: {
+    conversationId: string;
+    bindingHash: string;
+  }): Promise<void>;
+
   deleteConversation(input: {
     conversationId: string;
     bindingHash: string;
@@ -126,21 +167,21 @@ function adminClient(): SupabaseClient<Database> {
 
 function toConversationRecord(row: {
   id: string;
-  institution_id: string;
+  institution_id: string | null;
   agent_id: string;
-  agent_version_id: string;
   public_state: string;
   version: number;
   expires_at: string;
+  session_status?: string;
 }): ConversationRecord {
   return {
     id: row.id,
     institutionId: row.institution_id,
     agentId: row.agent_id,
-    agentVersionId: row.agent_version_id,
     publicState: row.public_state,
     version: row.version,
     expiresAt: row.expires_at,
+    sessionStatus: row.session_status ?? row.public_state,
   };
 }
 
@@ -148,6 +189,7 @@ function toPersistedTurn(row: {
   id: string;
   conversation_id: string;
   idempotency_key: string;
+  request_hash: string;
   status: string;
   final_state: string | null;
   final_version: number | null;
@@ -158,6 +200,7 @@ function toPersistedTurn(row: {
     id: row.id,
     conversationId: row.conversation_id,
     idempotencyKey: row.idempotency_key,
+    requestHash: row.request_hash,
     status: row.status,
     finalState: row.final_state,
     finalVersion: row.final_version,
@@ -177,16 +220,14 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     bindingHash: string;
     institutionId: string;
     agentId: string;
-    agentVersionId: string;
     expiresAt: string;
   }): Promise<{ id: string; version: 0 }> {
-    const { data, error } = await this.client
-      .from("agent_conversations")
+    const { data, error } = await (this.client
+      .from("agent_conversations") as any)
       .insert({
         binding_hash: input.bindingHash,
         institution_id: input.institutionId,
         agent_id: input.agentId,
-        agent_version_id: input.agentVersionId,
         public_state: "routing",
         expires_at: input.expiresAt,
       })
@@ -195,6 +236,54 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     if (error) throw error;
     return { id: data.id, version: data.version as 0 };
+  }
+
+  async resumeOrCreateConversation(input: {
+    bindingHash: string;
+    institutionId: string;
+    agentId: string;
+    expiresAt: string;
+  }): Promise<{ id: string; version: number; sessionStatus: string; createdAt: string }> {
+    const { data, error } = await this.client.rpc("resume_or_create_agent_conversation", {
+      binding_hash: input.bindingHash,
+      institution_id: input.institutionId,
+      agent_id: input.agentId,
+      agent_version_id: null as any,
+      expires_at: input.expiresAt,
+    });
+
+    if (error) throw error;
+    const row = data?.[0];
+    if (!row) throw new Error("RESUME_OR_CREATE_FAILED");
+
+    return {
+      id: row.id,
+      version: row.version,
+      sessionStatus: row.session_status,
+      createdAt: row.created_at,
+    };
+  }
+
+  async touchSession(input: {
+    conversationId: string;
+    bindingHash: string;
+  }): Promise<void> {
+    const { error } = await this.client.rpc("touch_agent_session", {
+      conversation_id: input.conversationId,
+      binding_hash: input.bindingHash,
+    });
+    if (error) throw error;
+  }
+
+  async requestCleanup(input: {
+    conversationId: string;
+    bindingHash: string;
+  }): Promise<void> {
+    const { error } = await this.client.rpc("request_agent_conversation_cleanup", {
+      conversation_id: input.conversationId,
+      binding_hash: input.bindingHash,
+    });
+    if (error) throw error;
   }
 
   async loadOwnedConversation(input: {
@@ -206,6 +295,18 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       .select("*")
       .eq("id", input.conversationId)
       .eq("binding_hash", input.bindingHash)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return toConversationRecord(data);
+  }
+
+  async loadOwnedConversationByBinding(bindingHash: string): Promise<ConversationRecord | null> {
+    const { data, error } = await this.client
+      .from("agent_conversations")
+      .select("*")
+      .eq("binding_hash", bindingHash)
+      .eq("session_status", "active")
       .maybeSingle();
 
     if (error || !data) return null;
@@ -263,64 +364,54 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     | { kind: "conflict"; actualVersion: number }
     | { kind: "idempotency_conflict" }
   > {
-    const { data: existingTurn } = await this.client
-      .from("agent_turns")
-      .select("*")
-      .eq("conversation_id", input.conversationId)
-      .eq("idempotency_key", input.idempotencyKey)
-      .maybeSingle();
+    const { data, error } = await this.client.rpc("begin_agent_turn", {
+      conversation_id: input.conversationId,
+      expected_version: input.expectedVersion,
+      idempotency_key: input.idempotencyKey,
+      request_hash: input.requestHash,
+    });
 
-    if (existingTurn) {
+    if (error) throw error;
+
+    const result = data?.[0];
+    if (!result) throw new Error("BEGIN_TURN_FAILED");
+
+    if (result.kind === "started") {
+      const { data: conversation, error: convError } = await this.client
+        .from("agent_conversations")
+        .select("*")
+        .eq("id", input.conversationId)
+        .single();
+
+      if (convError || !conversation) throw new Error("CONVERSATION_NOT_FOUND");
+
       return {
-        kind: "existing",
-        turn: toPersistedTurn(existingTurn),
+        kind: "started",
+        turnId: result.turn_id!,
+        conversation: toConversationRecord(conversation),
       };
     }
 
-    const { data: conversation, error: lockError } = await this.client
-      .from("agent_conversations")
-      .select("*")
-      .eq("id", input.conversationId)
-      .single();
+    if (result.kind === "existing") {
+      const { data: turnRow, error: turnError } = await this.client
+        .from("agent_turns")
+        .select("*")
+        .eq("id", result.turn_id!)
+        .single();
 
-    if (lockError || !conversation) {
-      throw new Error("CONVERSATION_NOT_FOUND");
+      if (turnError || !turnRow) throw new Error("TURN_NOT_FOUND");
+
+      return {
+        kind: "existing",
+        turn: toPersistedTurn(turnRow),
+      };
     }
 
-    if (conversation.version !== input.expectedVersion) {
-      return { kind: "conflict", actualVersion: conversation.version };
+    if (result.kind === "conflict") {
+      return { kind: "conflict", actualVersion: result.actual_version };
     }
 
-    const { data: hashConflict } = await this.client
-      .from("agent_turns")
-      .select("id")
-      .eq("conversation_id", input.conversationId)
-      .eq("request_hash", input.requestHash)
-      .maybeSingle();
-
-    if (hashConflict) {
-      return { kind: "idempotency_conflict" };
-    }
-
-    const { data: newTurn, error: insertError } = await this.client
-      .from("agent_turns")
-      .insert({
-        conversation_id: input.conversationId,
-        idempotency_key: input.idempotencyKey,
-        request_hash: input.requestHash,
-        expected_version: input.expectedVersion,
-        status: "running",
-      })
-      .select("id")
-      .single();
-
-    if (insertError || !newTurn) throw insertError ?? new Error("TURN_INSERT_FAILED");
-
-    return {
-      kind: "started",
-      turnId: newTurn.id,
-      conversation: toConversationRecord(conversation),
-    };
+    return { kind: "idempotency_conflict" };
   }
 
   async loadSnapshot(conversationId: string): Promise<StoredSnapshot | null> {
@@ -360,6 +451,10 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     const sanitizedMetadata = safeEventMetadata(input.event.metadata);
 
+    // The deployed legacy RPC casts message roles using an unqualified enum
+    // while running with an empty search_path. Commit state, audit data, and
+    // the optimistic version through that RPC, then insert the safe messages
+    // through PostgREST where enum values are resolved correctly.
     const { data, error } = await this.client.rpc("commit_agent_workflow_boundary", {
       p_conversation_id: input.conversationId,
       p_turn_id: input.turnId,
@@ -367,14 +462,9 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       p_state: input.state,
       p_workflow_snapshot: parsed as unknown as Json,
       p_workflow_engine_snapshot: input.workflowEngineSnapshot as unknown as Json,
-      p_messages: input.messages.map((m) => ({
-        id: m.id,
-        role: m.role,
-        content: m.content,
-        citations: m.citations as unknown as Json,
-      })) as unknown as Json,
-      p_event_type: input.event.eventType,
-      p_event_outcome: input.event.outcome,
+      p_messages: [] as unknown as Json,
+      p_event_type: persistedEventType(input.event.eventType),
+      p_event_outcome: persistedEventOutcome(input.event.outcome),
       p_event_metadata: sanitizedMetadata as unknown as Json,
       p_correlation_id: input.event.correlationId,
     });
@@ -384,7 +474,34 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     const result = data?.[0];
     if (!result) throw new Error("COMMIT_BOUNDARY_FAILED");
 
-    return { version: result.new_version, messageIds: result.message_ids };
+    if (input.messages.length > 0) {
+      const { data: existingMessages, error: existingMessagesError } = await this.client
+        .from("agent_messages")
+        .select("ordinal")
+        .eq("conversation_id", input.conversationId)
+        .order("ordinal", { ascending: false })
+        .limit(1);
+      if (existingMessagesError) throw existingMessagesError;
+
+      const nextOrdinal = (existingMessages?.[0]?.ordinal ?? -1) + 1;
+      const { error: messagesError } = await this.client
+        .from("agent_messages")
+        .insert(input.messages.map((message, index) => ({
+          id: message.id,
+          conversation_id: input.conversationId,
+          ordinal: nextOrdinal + index,
+          role: message.role,
+          content: message.content,
+          status: "committed" as const,
+          citations: message.citations as unknown as Json,
+        })));
+      if (messagesError) throw messagesError;
+    }
+
+    return {
+      version: result.new_version,
+      messageIds: input.messages.map((message) => message.id),
+    };
   }
 
   async finishTurn(input: {

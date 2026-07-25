@@ -146,9 +146,13 @@ export class LightRagClient {
     workspaceKey: string,
     query: string,
     signal?: AbortSignal,
+    responseInstructions?: string,
   ): AsyncGenerator<AdapterStreamEvent> {
     const path = `/v1/workspaces/${workspaceKey}/query/stream`;
-    const body = encoder.encode(JSON.stringify(queryRequestSchema.parse({ query })));
+    const body = encoder.encode(JSON.stringify(queryRequestSchema.parse({
+      query,
+      ...(responseInstructions ? { responseInstructions } : {}),
+    })));
     const response = await this.request(
       "POST", path, workspaceKey, body, "application/json", undefined, signal,
     );

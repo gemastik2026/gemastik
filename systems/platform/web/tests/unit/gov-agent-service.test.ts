@@ -3,11 +3,15 @@ import { GovAgentServiceImpl } from "@/lib/gov-agent/service";
 import type { GovAgentRepository } from "@/lib/gov-agent/repository";
 import type { TurnRequest, ConversationView } from "@/lib/gov-agent/contracts";
 import { runGovAgentWorkflow } from "@/lib/gov-agent/workflow";
-import { loadPublishedGovAgent } from "@/lib/gov-agent/published-agent";
-import type { PublishedGovAgent } from "@/lib/gov-agent/published-agent";
+import {
+  loadLiveGovAgent,
+  resolveConfiguredLiveGovAgent,
+} from "@/lib/gov-agent/live-agent";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
-vi.mock("@/lib/gov-agent/published-agent", () => ({
-  loadPublishedGovAgent: vi.fn(),
+vi.mock("@/lib/gov-agent/live-agent", () => ({
+  loadLiveGovAgent: vi.fn(),
+  resolveConfiguredLiveGovAgent: vi.fn(),
 }));
 
 vi.mock("@/lib/gov-agent/workflow", () => ({
@@ -16,16 +20,20 @@ vi.mock("@/lib/gov-agent/workflow", () => ({
 
 vi.mock("server-only", () => ({}));
 
-function mockPublishedAgent(): PublishedGovAgent {
+function mockLiveAgent(): LiveGovAgent {
   return {
     institutionId: "inst-1",
     agentId: "agent-1",
-    versionId: "ver-1",
+    agentLockVersion: 1,
     name: "Test Agent",
+    description: "",
     instructions: "Test instructions",
     fallbackMessage: "Maaf, ada kendala teknis.",
     accessPolicies: [],
+    documentPolicies: [],
     skills: [],
+    knowledge: [],
+    tools: [],
   };
 }
 
@@ -33,15 +41,32 @@ function uuid(id = 1): string {
   return `00000000-0000-4000-8000-${String(id).padStart(12, "0")}`;
 }
 
+function view(overrides?: Partial<ConversationView>): ConversationView {
+  return {
+    conversationId: uuid(1),
+    version: 1,
+    state: "routing",
+    messages: [],
+    prompt: null,
+    ...overrides,
+  };
+}
+
 function makeRepo(): GovAgentRepository {
   return {
     createConversation: vi.fn().mockResolvedValue({ id: uuid(1), version: 0 }),
+    resumeOrCreateConversation: vi.fn().mockResolvedValue({
+      id: uuid(1), version: 0, sessionStatus: "active", createdAt: new Date().toISOString(),
+    }),
     loadOwnedConversation: vi.fn(),
+    loadOwnedConversationByBinding: vi.fn(),
     loadView: vi.fn(),
     beginTurn: vi.fn(),
     loadSnapshot: vi.fn(),
     commitBoundary: vi.fn().mockResolvedValue({ version: 1, messageIds: [uuid(3)] }),
     finishTurn: vi.fn().mockResolvedValue(undefined),
+    touchSession: vi.fn().mockResolvedValue(undefined),
+    requestCleanup: vi.fn().mockResolvedValue(undefined),
     deleteConversation: vi.fn().mockResolvedValue(true),
   };
 }
@@ -60,7 +85,8 @@ async function collectStream(stream: ReadableStream<Uint8Array>): Promise<Record
 describe("GovAgentServiceImpl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(loadPublishedGovAgent).mockResolvedValue(mockPublishedAgent());
+    vi.mocked(loadLiveGovAgent).mockResolvedValue(mockLiveAgent());
+    vi.mocked(resolveConfiguredLiveGovAgent).mockResolvedValue(mockLiveAgent());
   });
 
   describe("createConversation", () => {
@@ -108,12 +134,47 @@ describe("GovAgentServiceImpl", () => {
     });
   });
 
+  describe("resumeConversation", () => {
+    it("resumes the cookie-owned active conversation", async () => {
+      const repo = makeRepo();
+      repo.resumeOrCreateConversation = vi.fn().mockResolvedValue({
+        id: uuid(1), version: 2, sessionStatus: "active", createdAt: "2026-07-25T00:00:00.000Z",
+      });
+      repo.loadView = vi.fn().mockResolvedValue(view({ version: 2 }));
+      await expect(new GovAgentServiceImpl(repo).resumeConversation("a".repeat(64)))
+        .resolves.toMatchObject({ conversationId: uuid(1), version: 2 });
+    });
+  });
+
+  describe("newConversation", () => {
+    it("marks current cleanup_pending and creates a new conversation", async () => {
+      const repo = makeRepo();
+      repo.loadOwnedConversationByBinding = vi.fn().mockResolvedValue({
+        id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
+        publicState: "routing", version: 2,
+        sessionStatus: "active", expiresAt: new Date().toISOString(),
+      });
+      repo.resumeOrCreateConversation = vi.fn().mockResolvedValue({
+        id: uuid(2), version: 0, sessionStatus: "active", createdAt: "2026-07-26T00:00:00.000Z",
+      });
+      repo.loadView = vi.fn().mockResolvedValue(view({ conversationId: uuid(2), version: 0 }));
+      const service = new GovAgentServiceImpl(repo);
+      const result = await service.newConversation("hash-1");
+      expect(repo.loadOwnedConversationByBinding).toHaveBeenCalledWith("hash-1");
+      expect(repo.requestCleanup).toHaveBeenCalledWith({
+        conversationId: uuid(1), bindingHash: "hash-1",
+      });
+      expect(result.conversationId).toBe(uuid(2));
+      expect(result.version).toBe(0);
+    });
+  });
+
   describe("runTurn", () => {
     function makeRequest(overrides?: Partial<TurnRequest>): TurnRequest {
       return {
         expectedVersion: 0,
         idempotencyKey: uuid(10),
-        input: { type: "message", text: "Halo" },
+        input: { type: "message", text: "Halo", attachmentIds: [] },
         ...overrides,
       };
     }
@@ -205,7 +266,7 @@ describe("GovAgentServiceImpl", () => {
         kind: "started",
         turnId: uuid(2),
         conversation: { id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
-          agentVersionId: "ver-1", publicState: "routing", version: 0, expiresAt: "" },
+          publicState: "routing", version: 0, expiresAt: "" },
       });
       repo.loadSnapshot = vi.fn().mockResolvedValue(null);
 
@@ -214,9 +275,9 @@ describe("GovAgentServiceImpl", () => {
           schemaVersion: 1, state: "completed", intent: null,
           selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
           pendingPrompt: null, confirmationId: null, mutationActionId: null,
-          caseReference: null,
+          caseReference: null, reviewVersion: null, operation: null,
         },
-        engineSnapshot: {},
+        engineSnapshot: null,
         events: [
           { version: 1, type: "state", state: "completed" },
           { version: 1, type: "done", messageId: uuid(3), finalState: "completed", snapshotVersion: 1 },
@@ -244,6 +305,9 @@ describe("GovAgentServiceImpl", () => {
       const doneEvents = events.filter((e) => e.type === "done");
       expect(doneEvents).toHaveLength(1);
       expect(repo.commitBoundary).toHaveBeenCalledTimes(1);
+      expect(repo.commitBoundary).toHaveBeenCalledWith(expect.objectContaining({
+        workflowEngineSnapshot: {},
+      }));
       expect(repo.finishTurn).toHaveBeenCalledTimes(1);
     });
 
@@ -253,7 +317,7 @@ describe("GovAgentServiceImpl", () => {
         kind: "started",
         turnId: uuid(2),
         conversation: { id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
-          agentVersionId: "ver-1", publicState: "routing", version: 0, expiresAt: "" },
+          publicState: "routing", version: 0, expiresAt: "" },
       });
       repo.loadSnapshot = vi.fn().mockResolvedValue(null);
 
@@ -265,7 +329,7 @@ describe("GovAgentServiceImpl", () => {
             schemaVersion: 1, state: "handoff", intent: null,
             selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
             pendingPrompt: null, confirmationId: null, mutationActionId: null,
-            caseReference: null,
+            caseReference: null, reviewVersion: null, operation: null,
           },
           engineSnapshot: {},
           events: [],
@@ -288,13 +352,50 @@ describe("GovAgentServiceImpl", () => {
       expect(repo.finishTurn).toHaveBeenCalled();
     });
 
+    it("loads live agent from workspace snapshot", async () => {
+      const repo = makeRepo();
+      repo.beginTurn = vi.fn().mockResolvedValue({
+        kind: "started",
+        turnId: uuid(2),
+        conversation: {
+          id: uuid(1), institutionId: uuid(2), agentId: uuid(3),
+          publicState: "routing", version: 0, expiresAt: "",
+        },
+      });
+      repo.loadSnapshot = vi.fn().mockResolvedValue(null);
+      vi.mocked(runGovAgentWorkflow).mockResolvedValue({
+        snapshot: {
+          schemaVersion: 1, state: "completed", intent: null,
+          selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
+          pendingPrompt: null, confirmationId: null, mutationActionId: null,
+          caseReference: null, reviewVersion: null, operation: null,
+        },
+        engineSnapshot: {},
+        events: [],
+        messages: [],
+        audit: { action: "information_answer", state: "completed", timestamp: new Date().toISOString(), correlationId: uuid(20) },
+        terminal: true,
+        mutationOutcome: "none" as const,
+      });
+
+      const service = new GovAgentServiceImpl(repo);
+      const stream = await service.runTurn({
+        conversationId: uuid(1), bindingHash: "hash-1",
+        request: makeRequest(), correlationId: uuid(20),
+        signal: new AbortController().signal,
+      });
+      await collectStream(stream);
+
+      expect(loadLiveGovAgent).toHaveBeenCalledWith(uuid(2), uuid(3));
+    });
+
     it("handles non-abort workflow failure", async () => {
       const repo = makeRepo();
       repo.beginTurn = vi.fn().mockResolvedValue({
         kind: "started",
         turnId: uuid(2),
         conversation: { id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
-          agentVersionId: "ver-1", publicState: "routing", version: 0, expiresAt: "" },
+          publicState: "routing", version: 0, expiresAt: "" },
       });
       repo.loadSnapshot = vi.fn().mockResolvedValue(null);
 
@@ -308,6 +409,7 @@ describe("GovAgentServiceImpl", () => {
       });
       const events = await collectStream(stream);
       expect(events.filter((e) => e.type === "error")).toHaveLength(1);
+      expect(events.filter((e) => e.type === "done")).toHaveLength(1);
       expect(repo.finishTurn).toHaveBeenCalledWith(
         expect.objectContaining({ status: "failed" }),
       );

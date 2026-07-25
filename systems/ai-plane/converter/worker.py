@@ -43,16 +43,24 @@ def process(job_dir: Path) -> None:
         )
 
 
+import time
+
+
 def main() -> None:
-    for job_dir in sorted(WORK.iterdir()):
-        if not job_dir.is_dir():
-            continue
-        request_file = job_dir / "request.json"
-        result_file = job_dir / "result.json"
-        if request_file.exists() and result_file.exists():
-            continue
-        if request_file.exists():
-            process(job_dir)
+    while True:
+        try:
+            for job_dir in sorted(WORK.iterdir()):
+                if not job_dir.is_dir():
+                    continue
+                request_file = job_dir / "request.json"
+                result_file = job_dir / "result.json"
+                if request_file.exists() and result_file.exists():
+                    continue
+                if request_file.exists():
+                    process(job_dir)
+        except Exception:
+            pass
+        time.sleep(1)
 
 
 if __name__ == "__main__":

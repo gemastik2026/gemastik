@@ -1,6 +1,6 @@
 export const SKILL_ENTRYPOINT = "SKILL.md" as const;
 
-export type SkillPackageSource = "manual" | "ai" | "upload";
+export type SkillPackageSource = "manual" | "ai" | "import" | "duplicate" | "evaluation" | "migration";
 export type SkillValidationStatus = "valid" | "warning" | "invalid";
 
 export type SkillPackageFile = {
@@ -62,6 +62,20 @@ export type SkillEditorState = {
   dirty: boolean;
 };
 
+export type SkillStudioState = {
+  skillId: string | null;
+  lockVersion: number | null;
+  publicationStatus: SkillPublicationStatus;
+  archivedAt: string | null;
+  files: SkillWorkingFile[];
+  selectedPath: string;
+  validation: SkillValidationResult | null;
+  pendingProposal: SkillProposal | null;
+  acceptedOperationIds: string[];
+  rejectedOperationIds: string[];
+  dirty: boolean;
+};
+
 export type SkillCommitSuccess = {
   status: "success";
   skillId: string;
@@ -86,3 +100,59 @@ export type SkillCommitResult =
   | SkillCommitSuccess
   | SkillCommitConflict
   | SkillCommitFailure;
+
+export type SkillPublicationStatus = "published" | "unpublished";
+export type SkillCollectionFilter = "all" | "published" | "unpublished" | "archived";
+
+export type SkillLifecycleState = {
+  publicationStatus: SkillPublicationStatus;
+  archivedAt: string | null;
+};
+
+export type SkillSummary = {
+  id: string;
+  agentId: string;
+  name: string;
+  description: string;
+  publicationStatus: SkillPublicationStatus;
+  archivedAt: string | null;
+  activePackageRevisionId: string;
+  lockVersion: number;
+  updatedAt: string;
+};
+
+export type SkillFileOrigin =
+  | { kind: "stored"; fileId: string; checksum: string }
+  | { kind: "inline" }
+  | {
+      kind: "import";
+      importId: string;
+      sourcePath: string;
+      checksum: string;
+    };
+
+export type SkillWorkingFile = SkillPackageFile & {
+  origin: SkillFileOrigin;
+};
+
+export type SkillProposalOperation = {
+  id: string;
+  kind: "create" | "update" | "delete";
+  path: string;
+  before: string | null;
+  after: string | null;
+};
+
+export type SkillProposal = {
+  operations: SkillProposalOperation[];
+};
+
+export type SkillImportPreview = {
+  importId: string;
+  kind: "entrypoint" | "package";
+  files: SkillWorkingFile[];
+  validation: SkillValidationResult;
+  rootChecksum: string;
+};
+
+export type SkillExportFormat = "skill" | "zip";

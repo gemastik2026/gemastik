@@ -17,3 +17,20 @@ export type GovAgentViewState = {
   status: "idle" | "creating" | "streaming" | "reloading" | "error";
   error: { code: string; retryable: boolean } | null;
 };
+
+export type ClientAttachment = {
+  clientId: string;
+  file: File;
+  status:
+    | "pending"
+    | "uploading"
+    | "finalizing"
+    | "ready"
+    | "failed"
+    | "deleting";
+  progress: number;
+  attachmentId: string | null;
+  uploadUrl: string | null;
+  idempotencyKey: string;
+  error: string | null;
+};

@@ -39,7 +39,7 @@ export const validDraft: AgentDraft = {
     }],
     knowledge: [{ sourceId: ids.source, required: true }],
     tools: [{ toolId: ids.tool, required: false, mutation: false, requiresConfirmation: false }],
-    packageRevisionId: null,
+    packageRevisionId: "00000000-0000-4000-8000-000000000101",
   }],
   agentKnowledge: [],
   scenarios: [{
@@ -128,6 +128,17 @@ describe("agentDraftSchema", () => {
         mutation: true,
         requiresConfirmation: false,
       }] }],
+    }).success).toBe(false);
+  });
+
+  it("aligns editable agent names with the 160-character institution limit", () => {
+    expect(agentDraftSchema.safeParse({
+      ...validDraft,
+      name: "a".repeat(160),
+    }).success).toBe(true);
+    expect(agentDraftSchema.safeParse({
+      ...validDraft,
+      name: "a".repeat(161),
     }).success).toBe(false);
   });
 

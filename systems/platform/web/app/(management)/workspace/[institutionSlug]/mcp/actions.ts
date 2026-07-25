@@ -8,12 +8,10 @@ import {
   checkConnection,
   discoverConnectionTools,
   saveConnection,
-  saveToolMappings,
   testTool,
 } from "@/lib/mcp/service";
 import type { ConnectionFormInput } from "@/components/mcp/connection-form";
 import type { TestToolInput } from "@/components/mcp/test-tool-dialog";
-import type { ToolMappingInput } from "@/components/mcp/tool-mapping-form";
 
 const uuid = z.uuid();
 const connectionSchema = z.object({
@@ -24,22 +22,9 @@ const connectionSchema = z.object({
   bearerToken: z.string().trim().min(1).max(8192).optional(),
   referenceAdapter: z.boolean(),
 });
-const mappingSchema = z.object({
-  skillId: uuid,
-  toolId: uuid,
-  isRequired: z.boolean(),
-  isMutation: z.boolean(),
-  requiresConfirmation: z.boolean(),
-}).superRefine((mapping, context) => {
-  if (mapping.isMutation && !mapping.requiresConfirmation) {
-    context.addIssue({ code: "custom", message: "Tool mutasi wajib memerlukan konfirmasi." });
-  }
-});
 const testInputSchema = z.object({
-  skillId: uuid,
   toolId: uuid,
   input: z.record(z.string(), z.unknown()),
-  confirmed: z.boolean(),
 });
 
 function refresh(institutionSlug: string, connectionId?: string) {
@@ -85,19 +70,6 @@ export async function discoverToolsAction(institutionSlug: string, connectionId:
   return { health, discovery };
 }
 
-export async function saveToolMappingsAction(institutionSlug: string, connectionId: string, mappings: ToolMappingInput[]) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const targetConnectionId = uuid.parse(connectionId);
-  const parsedMappings = z.array(mappingSchema).max(1000).parse(mappings);
-  await saveToolMappings({
-    actorId: actor.id,
-    institutionId: membership.institutionId,
-    connectionId: targetConnectionId,
-    mappings: parsedMappings,
-  });
-  refresh(institutionSlug, targetConnectionId);
-}
-
 export async function testToolAction(institutionSlug: string, input: TestToolInput) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const parsed = testInputSchema.parse(input);
@@ -108,7 +80,8 @@ export async function testToolAction(institutionSlug: string, input: TestToolInp
   return testTool({
     actorId: actor.id,
     institutionId: membership.institutionId,
-    ...parsed,
+    toolId: parsed.toolId,
+    input: parsed.input,
     idempotencyKey,
   });
 }

@@ -39,8 +39,8 @@ describe("management page patterns", () => {
       <CursorPagination previousHref="?cursor=prev" nextHref="?cursor=next" />
       <PageState kind="filtered-empty" title="Tidak ada hasil" description="Ubah filter untuk melihat item lain." />
     </>);
-    expect(screen.getByRole("link", { name: "Halaman sebelumnya" })).toHaveAttribute("href", "?cursor=prev");
-    expect(screen.getByRole("link", { name: "Halaman berikutnya" })).toHaveAttribute("href", "?cursor=next");
+    expect(screen.getByRole("button", { name: "Halaman sebelumnya" })).toHaveAttribute("href", "?cursor=prev");
+    expect(screen.getByRole("button", { name: "Halaman berikutnya" })).toHaveAttribute("href", "?cursor=next");
     expect(screen.getByRole("status")).toHaveTextContent("Tidak ada hasil");
   });
 });

@@ -5,6 +5,7 @@ import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { indexRevisionForScopes, deleteMappedDocument } from "@/lib/lightrag/lifecycle";
 import { serverEnv } from "@/lib/env";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 const BUCKET = "knowledge-files";
 const LEASE_SECONDS = 90;
@@ -82,7 +83,7 @@ export class KnowledgeWorker {
         if (error || !mapping) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
         await deleteMappedDocument({
           db: supabase,
-          client: clientFor(job.institution_id, mapping.agent_id),
+          client: clientFor(job.institution_id),
           jobId: job.id,
           workerId: this.workerId,
           mapping,
@@ -107,29 +108,9 @@ export class KnowledgeWorker {
       }
       if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
 
-      const { data: scopes, error: scopeError } = await supabase
-        .from("agent_knowledge_scopes")
-        .select("agent_id")
-        .eq("source_id", job.source_id)
-        .eq("institution_id", job.institution_id);
-      if (scopeError) throw scopeError;
-
-      const scopedAgentIds = [...new Set((scopes ?? []).map((scope) => scope.agent_id))];
-      const { data: agents, error: agentError } = scopedAgentIds.length === 0
-        ? { data: [], error: null }
-        : await supabase
-            .from("agents")
-            .select("id,active_version_id,status")
-            .eq("institution_id", job.institution_id)
-            .in("id", scopedAgentIds);
-      if (agentError) throw agentError;
-      const agentIds = (agents ?? [])
-        .filter((agent) => agent.active_version_id !== null && agent.status === "published")
-        .map((agent) => agent.id);
-
       await indexRevisionForScopes({
         db: supabase,
-        clientForAgent: (agentId) => clientFor(job.institution_id, agentId),
+        clientForAgent: () => clientFor(job.institution_id),
         workspaceSecret: env.LIGHTRAG_WORKSPACE_SECRET,
         institutionId: job.institution_id,
         sourceId: job.source_id,
@@ -138,7 +119,7 @@ export class KnowledgeWorker {
         workerId: this.workerId,
         mediaType: normalizeKnowledgeMediaType(mimeType),
         bytes,
-        agentIds,
+        agentIds: [GLOBAL_AGENT_ID],
         signal: controller.signal,
       });
 
@@ -161,12 +142,15 @@ export class KnowledgeWorker {
   }
 }
 
-function clientFor(institutionId: string, agentId: string) {
+function clientFor(institutionId: string) {
   return new LightRagClient({
     baseUrl: env.LIGHTRAG_ADAPTER_URL,
     token: env.LIGHTRAG_SERVICE_TOKEN,
     signingSecret: env.LIGHTRAG_SIGNING_SECRET,
-    timeoutMs: 20_000,
+    // Initial workspace setup and PDF admission can exceed the normal API
+    // request budget. Keep this aligned with candidate ingestion so a valid
+    // source is not retried while LightRAG is still accepting it.
+    timeoutMs: 120_000,
   });
 }
 

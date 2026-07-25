@@ -65,6 +65,30 @@ describe("pinned Firecrawl v2 adapter", () => {
     expect(JSON.stringify(body)).not.toContain("robotsUserAgent");
   });
 
+  it("falls back to Scrape links when self-hosted Map returns no discoveries", async () => {
+    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
+      if (url.endsWith("/map")) return Response.json({ success: true, links: [] });
+      return Response.json({
+        success: true,
+        data: {
+          markdown: "# Index",
+          html: "<a href='/public'>Public</a>",
+          links: ["https://example.go.id/public", "https://example.go.id/public"],
+          metadata: {
+            sourceURL: "https://example.go.id",
+            url: "https://example.go.id",
+            statusCode: 200,
+          },
+        },
+      });
+    });
+    const client = new FirecrawlClient({ baseUrl: "http://firecrawl-api:3002", fetchImpl });
+
+    await expect(client.map({ url: "https://example.go.id", limit: 10 }, AbortSignal.timeout(1000))).resolves.toEqual([
+      { url: "https://example.go.id/public", title: null, description: null },
+    ]);
+  });
+
   it("normalizes transient and permanent upstream failures", async () => {
     const transient = new FirecrawlClient({
       baseUrl: "http://firecrawl-api:3002",
@@ -77,5 +101,41 @@ describe("pinned Firecrawl v2 adapter", () => {
       code: "FIRECRAWL_UNAVAILABLE",
       retryable: true,
     });
+  });
+
+  it("uses the correct status endpoint for each asynchronous operation", async () => {
+    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-page.json")));
+    const client = new FirecrawlClient({
+      baseUrl: "http://firecrawl-api:3002",
+      fetchImpl,
+    });
+
+    await client.getJobPage("batch_scrape", "batch-1", null, AbortSignal.timeout(1000));
+    await client.getJobPage("crawl", "crawl-1", null, AbortSignal.timeout(1000));
+
+    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
+      "http://firecrawl-api:3002/v2/batch/scrape/batch-1",
+      "http://firecrawl-api:3002/v2/crawl/crawl-1",
+    ]);
+  });
+
+  it("follows Firecrawl's same-origin next URL without rewriting it as a cursor", async () => {
+    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-page.json")));
+    const client = new FirecrawlClient({
+      baseUrl: "http://firecrawl-api:3002",
+      fetchImpl,
+    });
+
+    await client.getJobPage(
+      "crawl",
+      "crawl-1",
+      "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=10",
+      AbortSignal.timeout(1000),
+    );
+
+    expect(fetchImpl).toHaveBeenCalledWith(
+      "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=10",
+      expect.objectContaining({ method: "GET" }),
+    );
   });
 });

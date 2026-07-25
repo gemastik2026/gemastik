@@ -27,7 +27,7 @@ export function areRequiredScenariosReady(
       && run.scenarioId === scenario.id
       && run.agentId === agent.id
       && run.status === "passed"
-      && run.target === "draft"
+      && run.target === "live"
       && new Date(run.createdAt).getTime() >= new Date(agent.updatedAt).getTime();
   });
 }

@@ -1,16 +1,17 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
-import type { AgentDraft } from "@/lib/agents/types";
-import { buildAgentSnapshot } from "@/lib/agents/snapshot";
+import type { AgentLiveConfig, SkillDraft, TestScenarioDraft } from "@/lib/agents/types";
 import type { Json } from "@/lib/supabase/database.types";
-import { saveAgentDraft } from "@/lib/agents/service";
 import { createTextSource } from "@/lib/knowledge/service";
-import { runSandbox } from "@/lib/sandbox/orchestrator";
+import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import {
   syncPpidAdapterConnection,
   createProductionPpidAdapterSyncPorts,
 } from "@/lib/mcp/service";
+import { createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
+import { createSkillLifecycleService } from "@/lib/skills/service";
+import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 
 type BootstrapIds = {
   institutionId: string;
@@ -18,7 +19,15 @@ type BootstrapIds = {
   ppidAdapterConnectionId: string;
 };
 
-export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
+export type PpidBootstrapResult = {
+  agent: AgentLiveConfig;
+  skills: SkillDraft[];
+  scenarios: TestScenarioDraft[];
+  knowledgeSources: Array<{ sourceId: string; title: string }>;
+  mcpConnection: { connectionId: string; revision: number; toolsByName: Record<string, string> };
+};
+
+export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
   const agentId = randomUUID();
   const lookupToolId = randomUUID();
   const validateToolId = randomUUID();
@@ -26,259 +35,180 @@ export function buildPpidMvpDraft(ids: BootstrapIds): AgentDraft {
   const reconcileToolId = randomUUID();
   const skillPelacakanId = randomUUID();
   const skillPermohonanId = randomUUID();
-  const fieldIdentifierId = randomUUID();
-  const fieldNamaLengkapId = randomUUID();
-  const fieldNikId = randomUUID();
-  const fieldAlamatId = randomUUID();
-  const fieldPekerjaanId = randomUUID();
-  const fieldNoTelponId = randomUUID();
-  const fieldEmailId = randomUUID();
-  const fieldRincianInformasiId = randomUUID();
-  const fieldTujuanPenggunaanId = randomUUID();
-  const fieldCaraMemperolehId = randomUUID();
-  const fieldCaraMendapatkanSalinanId = randomUUID();
   const scenarioId = randomUUID();
   const sourceId = randomUUID();
 
-  return {
+  const skills: SkillDraft[] = [
+    {
+      id: skillPelacakanId,
+      name: "Pelacakan Status",
+      description: "Memeriksa status permohonan informasi yang sudah diajukan.",
+      instructions: [
+        "Gunakan skill ini ketika warga ingin memeriksa permohonan yang sudah diajukan.",
+        "Gunakan tool MCP read-only ppid.lookup_status jika nomor tiket tersedia.",
+        "Jangan menyatakan permohonan tidak ada hanya karena MCP tidak tersedia atau hasilnya ambigu.",
+        "Jangan meminta atau menampilkan data pribadi yang tidak diperlukan.",
+      ].join("\n"),
+      active: true,
+      sortOrder: 1,
+      fields: [
+        {
+          id: randomUUID(),
+          fieldKey: "identifier",
+          label: "Nomor Tiket / NIK",
+          fieldType: "text",
+          required: true,
+          sortOrder: 1,
+          validation: { minLength: 1, maxLength: 120 },
+        },
+      ],
+      knowledge: [{ sourceId, required: true }],
+      tools: [
+        { toolId: lookupToolId, required: true, mutation: false, requiresConfirmation: false },
+        { toolId: reconcileToolId, required: false, mutation: false, requiresConfirmation: false },
+      ],
+      intentExamples: [
+        "Saya ingin mengecek status permohonan",
+        "Cek tiket PPID saya",
+        "Status permohonan informasi saya bagaimana?",
+      ],
+      outputSchema: {},
+      humanHandoff: { enabled: true, reason: "Laporan tidak ditemukan" },
+      packageRevisionId: randomUUID(),
+    },
+    {
+      id: skillPermohonanId,
+      name: "Permohonan Informasi",
+      description: "Mengajukan permohonan informasi publik baru.",
+      instructions: [
+        "Gunakan skill ini untuk pertanyaan prosedur dan pengajuan permohonan informasi publik.",
+        "Untuk pertanyaan prosedur, jawab hanya dari evidence RAG resmi dan tampilkan sumber.",
+        "Untuk pengajuan baru, kumpulkan field satu per satu, tampilkan review, lalu minta konfirmasi eksplisit.",
+        "Panggil ppid.create_information_request hanya setelah konfirmasi; jangan mengarang nomor tiket.",
+      ].join("\n"),
+      active: true,
+      sortOrder: 2,
+      fields: [
+        { id: randomUUID(), fieldKey: "nama_lengkap", label: "Nama Lengkap", fieldType: "text", required: true, sortOrder: 1, validation: { minLength: 1, maxLength: 120 } },
+        { id: randomUUID(), fieldKey: "nik", label: "NIK", fieldType: "text", required: true, sortOrder: 2, validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" } },
+        { id: randomUUID(), fieldKey: "alamat", label: "Alamat", fieldType: "textarea", required: true, sortOrder: 3, validation: { minLength: 1, maxLength: 500 } },
+        { id: randomUUID(), fieldKey: "pekerjaan", label: "Pekerjaan", fieldType: "text", required: true, sortOrder: 4, validation: { minLength: 1, maxLength: 100 } },
+        { id: randomUUID(), fieldKey: "no_telpon", label: "No. Telepon", fieldType: "phone", required: true, sortOrder: 5, validation: { minLength: 10, maxLength: 20 } },
+        { id: randomUUID(), fieldKey: "email", label: "Email", fieldType: "email", required: true, sortOrder: 6, validation: { minLength: 1, maxLength: 200 } },
+        { id: randomUUID(), fieldKey: "rincian_informasi", label: "Rincian Informasi", fieldType: "textarea", required: true, sortOrder: 7, validation: { minLength: 1, maxLength: 2000 } },
+        { id: randomUUID(), fieldKey: "tujuan_penggunaan", label: "Tujuan Penggunaan", fieldType: "textarea", required: true, sortOrder: 8, validation: { minLength: 1, maxLength: 500 } },
+        { id: randomUUID(), fieldKey: "cara_memperoleh", label: "Cara Memperoleh Informasi", fieldType: "select", required: true, sortOrder: 9, validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] } },
+        { id: randomUUID(), fieldKey: "cara_mendapatkan_salinan", label: "Cara Mendapatkan Salinan", fieldType: "select", required: true, sortOrder: 10, validation: { options: ["ambil_langsung", "email", "pos", "kurir"] } },
+      ],
+      knowledge: [{ sourceId, required: true }],
+      tools: [
+        { toolId: validateToolId, required: false, mutation: false, requiresConfirmation: false },
+        { toolId: createToolId, required: true, mutation: true, requiresConfirmation: true },
+      ],
+      intentExamples: [
+        "Saya ingin mengajukan permohonan informasi",
+        "Minta data PPID",
+        "Saya ingin informasi umum tentang PPID",
+      ],
+      outputSchema: {},
+      humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
+      packageRevisionId: randomUUID(),
+    },
+  ];
+
+  const scenarios: TestScenarioDraft[] = [
+    {
+      id: scenarioId,
+      name: "Cek status permohonan",
+      input: "Saya ingin mengecek status permohonan PPID saya",
+      required: true,
+      sortOrder: 1,
+      assertions: {
+        citationRequired: false,
+        allowedToolIds: [lookupToolId],
+        deniedToolIds: [],
+        expectedStatus: "passed",
+      },
+    },
+  ];
+
+  const agent: AgentLiveConfig = {
     id: agentId,
     institutionId: ids.institutionId,
     name: "PPID Agent",
     description: "Asisten pelayanan informasi publik PPID Kabupaten Bojonegoro.",
-    instructions:
-      "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
-    fallbackMessage:
-      "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
+    instructions: "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
+    fallbackMessage: "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
     lockVersion: 1,
-    skills: [
-      {
-        id: skillPelacakanId,
-        name: "Pelacakan Status",
-        description: "Memeriksa status permohonan informasi yang sudah diajukan.",
-        instructions: "",
-        active: true,
-        sortOrder: 1,
-        fields: [
-          {
-            id: fieldIdentifierId,
-            fieldKey: "identifier",
-            label: "Nomor Tiket / NIK",
-            fieldType: "text" as const,
-            required: true,
-            sortOrder: 1,
-            validation: { minLength: 1, maxLength: 120 },
-          },
-        ],
-        knowledge: [{ sourceId, required: true }],
-        tools: [
-          { toolId: lookupToolId, required: true, mutation: false, requiresConfirmation: false },
-          { toolId: reconcileToolId, required: false, mutation: false, requiresConfirmation: false },
-        ],
-        intentExamples: [
-          "Saya ingin mengecek status permohonan",
-          "Cek tiket PPID saya",
-          "Status permohonan informasi saya bagaimana?",
-        ],
-        outputSchema: {},
-        humanHandoff: { enabled: true, reason: "Laporan tidak ditemukan" },
-        packageRevisionId: null,
-      },
-      {
-        id: skillPermohonanId,
-        name: "Permohonan Informasi",
-        description: "Mengajukan permohonan informasi publik baru.",
-        instructions: "",
-        active: true,
-        sortOrder: 2,
-        fields: [
-          {
-            id: fieldNamaLengkapId,
-            fieldKey: "nama_lengkap",
-            label: "Nama Lengkap",
-            fieldType: "text" as const,
-            required: true,
-            sortOrder: 1,
-            validation: { minLength: 1, maxLength: 120 },
-          },
-          {
-            id: fieldNikId,
-            fieldKey: "nik",
-            label: "NIK",
-            fieldType: "text" as const,
-            required: true,
-            sortOrder: 2,
-            validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
-          },
-          {
-            id: fieldAlamatId,
-            fieldKey: "alamat",
-            label: "Alamat",
-            fieldType: "textarea" as const,
-            required: true,
-            sortOrder: 3,
-            validation: { minLength: 1, maxLength: 500 },
-          },
-          {
-            id: fieldPekerjaanId,
-            fieldKey: "pekerjaan",
-            label: "Pekerjaan",
-            fieldType: "text" as const,
-            required: true,
-            sortOrder: 4,
-            validation: { minLength: 1, maxLength: 100 },
-          },
-          {
-            id: fieldNoTelponId,
-            fieldKey: "no_telpon",
-            label: "No. Telepon",
-            fieldType: "phone" as const,
-            required: true,
-            sortOrder: 5,
-            validation: { minLength: 10, maxLength: 20 },
-          },
-          {
-            id: fieldEmailId,
-            fieldKey: "email",
-            label: "Email",
-            fieldType: "email" as const,
-            required: true,
-            sortOrder: 6,
-            validation: { minLength: 1, maxLength: 200 },
-          },
-          {
-            id: fieldRincianInformasiId,
-            fieldKey: "rincian_informasi",
-            label: "Rincian Informasi",
-            fieldType: "textarea" as const,
-            required: true,
-            sortOrder: 7,
-            validation: { minLength: 1, maxLength: 2000 },
-          },
-          {
-            id: fieldTujuanPenggunaanId,
-            fieldKey: "tujuan_penggunaan",
-            label: "Tujuan Penggunaan",
-            fieldType: "textarea" as const,
-            required: true,
-            sortOrder: 8,
-            validation: { minLength: 1, maxLength: 500 },
-          },
-          {
-            id: fieldCaraMemperolehId,
-            fieldKey: "cara_memperoleh",
-            label: "Cara Memperoleh Informasi",
-            fieldType: "select" as const,
-            required: true,
-            sortOrder: 9,
-            validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
-          },
-          {
-            id: fieldCaraMendapatkanSalinanId,
-            fieldKey: "cara_mendapatkan_salinan",
-            label: "Cara Mendapatkan Salinan",
-            fieldType: "select" as const,
-            required: true,
-            sortOrder: 10,
-            validation: { options: ["ambil_langsung", "email", "pos", "kurir"] },
-          },
-        ],
-        knowledge: [{ sourceId, required: true }],
-        tools: [
-          { toolId: validateToolId, required: false, mutation: false, requiresConfirmation: false },
-          { toolId: createToolId, required: true, mutation: true, requiresConfirmation: true },
-        ],
-        intentExamples: [
-          "Saya ingin mengajukan permohonan informasi",
-          "Minta data PPID",
-          "Saya ingin informasi umum tentang PPID",
-        ],
-        outputSchema: {},
-        humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
-        packageRevisionId: null,
-      },
-    ],
-    agentKnowledge: [],
-    scenarios: [
-      {
-        id: scenarioId,
-        name: "Cek status permohonan",
-        input: "Saya ingin mengecek status permohonan PPID saya",
-        required: true,
-        sortOrder: 1,
-        assertions: {
-          citationRequired: false,
-          allowedToolIds: [lookupToolId],
-          deniedToolIds: [],
-          expectedStatus: "passed" as const,
-        },
-      },
-    ],
-    runtime: {
-      accessPolicies: [
-        {
-          operation: "ppid.lookup_status",
-          mode: "public",
-          lookupKeys: ["ticket_number", "nik"],
-          fieldSensitivity: { ticket_number: "public", nik: "personal" },
-          publicProjection: ["ticket_number", "nama_lengkap", "status", "tanggal_masuk"],
-          documentVisibility: "none",
-          consentPurpose: null,
-          adapterPolicyRef: null,
-          fallback: "deny",
-        },
-        {
-          operation: "ppid.validate_information_request",
-          mode: "public",
-          lookupKeys: [],
-          fieldSensitivity: {},
-          publicProjection: [],
-          documentVisibility: "none",
-          consentPurpose: null,
-          adapterPolicyRef: null,
-          fallback: "deny",
-        },
-        {
-          operation: "ppid.create_information_request",
-          mode: "identity_verification",
-          lookupKeys: ["nik"],
-          fieldSensitivity: {
-            nik: "sensitive",
-            nama_lengkap: "personal",
-            alamat: "personal",
-            pekerjaan: "personal",
-            email: "personal",
-            no_telpon: "personal",
-            rincian_informasi: "public",
-            tujuan_penggunaan: "public",
-            cara_memperoleh: "public",
-            cara_mendapatkan_salinan: "public",
-          },
-          publicProjection: ["ticket_number", "status"],
-          documentVisibility: "adapter_explicit",
-          consentPurpose: "pemrosesan_permohonan_informasi",
-          adapterPolicyRef: "ppid.pemohonan",
-          fallback: "staff_handoff",
-        },
-        {
-          operation: "ppid.reconcile_information_request",
-          mode: "staff_handoff",
-          lookupKeys: ["ticket_number"],
-          fieldSensitivity: { ticket_number: "public" },
-          publicProjection: [],
-          documentVisibility: "none",
-          consentPurpose: null,
-          adapterPolicyRef: null,
-          fallback: "deny",
-        },
-      ],
-      resources: [],
-      documentPolicy: {
-        uploadMode: "adapter_direct",
-        maxBytes: 5_242_880,
-        mimeTypes: ["image/jpeg", "image/png", "application/pdf"],
-      },
-    },
+    scenarios,
   };
+
+  return {
+    agent,
+    skills,
+    scenarios,
+    knowledgeSources: [{ sourceId, title: "PPID Regulasi" }],
+    mcpConnection: { connectionId: ids.ppidAdapterConnectionId, revision: 0, toolsByName: {} },
+  };
+}
+
+export function buildResolvedPpidBootstrap(input: {
+  institutionId: string;
+  adminId: string;
+  agentId: string;
+  connectionId: string;
+  sourceId: string;
+  toolsByName: Readonly<Record<string, string>>;
+  lockVersion: number;
+}): PpidBootstrapResult {
+  const ids: BootstrapIds = {
+    institutionId: input.institutionId,
+    adminId: input.adminId,
+    ppidAdapterConnectionId: input.connectionId,
+  };
+  const result = buildPpidMvpBootstrap(ids);
+
+  const resolvedSkills = result.skills.map((skill, skillIndex) => ({
+    ...skill,
+    tools: skill.tools.map((t, toolIndex) => ({
+      ...t,
+      toolId: skillToolToNameIndex(skillIndex, toolIndex, input.toolsByName) ?? t.toolId,
+    })),
+    knowledge: skill.knowledge.map((k) => ({ ...k, sourceId: input.sourceId })),
+  }));
+
+  const resolvedScenarios = result.scenarios.map((s) => ({
+    ...s,
+    assertions: {
+      ...s.assertions,
+      allowedToolIds: s.assertions.allowedToolIds.map((tid, index) => {
+        if (index === 0) return input.toolsByName["ppid.lookup_status"] ?? tid;
+        return input.toolsByName["ppid.reconcile_information_request"] ?? tid;
+      }),
+    },
+  }));
+
+  return {
+    agent: {
+      ...result.agent,
+      id: input.agentId,
+      lockVersion: input.lockVersion,
+      scenarios: resolvedScenarios,
+    },
+    skills: resolvedSkills,
+    scenarios: resolvedScenarios,
+    knowledgeSources: [{ sourceId: input.sourceId, title: "PPID Regulasi" }],
+    mcpConnection: { connectionId: input.connectionId, revision: 0, toolsByName: { ...input.toolsByName } },
+  };
+}
+
+type KnownToolName = "ppid.lookup_status" | "ppid.validate_information_request" | "ppid.create_information_request" | "ppid.reconcile_information_request";
+
+function skillToolToNameIndex(skillIndex: number, toolIndex: number, toolsByName: Record<string, string>): string | undefined {
+  const names: KnownToolName[] = skillIndex === 0
+    ? ["ppid.lookup_status", "ppid.reconcile_information_request"]
+    : ["ppid.validate_information_request", "ppid.create_information_request"];
+  return toolsByName[names[toolIndex]];
 }
 
 async function ensureAgent(
@@ -286,29 +216,29 @@ async function ensureAgent(
   institutionId: string,
   adminId: string,
 ): Promise<{ agentId: string; lockVersion: number }> {
-  const { data: existing } = await supabase
-    .from("agents")
+  const existing = await supabase.from("agents")
     .select("id,lock_version")
     .eq("institution_id", institutionId)
-    .eq("name", "PPID Agent")
-    .maybeSingle();
-  if (existing) return { agentId: existing.id, lockVersion: existing.lock_version };
-
-  const agentId = randomUUID();
-  const { error } = await supabase.from("agents").insert({
-    id: agentId,
-    institution_id: institutionId,
-    name: "PPID Agent",
-    description: "Asisten pelayanan informasi publik PPID Kabupaten Bojonegoro.",
-    instructions:
-      "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
-    fallback_message:
-      "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
-    created_by: adminId,
-    updated_by: adminId,
-  });
-  if (error) throw new Error(`Agent creation failed: ${error.message}`);
-  return { agentId, lockVersion: 1 };
+    .single();
+  if (existing.error) {
+    throw new Error(`Workspace agent lookup failed: ${existing.error.message}`);
+  }
+  const configured = await supabase.from("agents")
+    .update({
+      name: "PPID Agent",
+      description: "Asisten pelayanan informasi publik PPID Kabupaten Bojonegoro.",
+      instructions: "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
+      fallback_message: "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
+      updated_by: adminId,
+    })
+    .eq("id", existing.data.id)
+    .eq("institution_id", institutionId)
+    .select("id,lock_version")
+    .single();
+  if (configured.error) {
+    throw new Error(`Workspace agent configuration failed: ${configured.error.message}`);
+  }
+  return { agentId: configured.data.id, lockVersion: configured.data.lock_version };
 }
 
 async function ensureKnowledgeSource(
@@ -341,104 +271,198 @@ async function ensureKnowledgeSource(
   return result.sourceId;
 }
 
-type KnownToolName = "ppid.lookup_status" | "ppid.validate_information_request" | "ppid.create_information_request" | "ppid.reconcile_information_request";
-
-function skillToolToNameIndex(skillIndex: number, toolIndex: number): KnownToolName {
-  if (skillIndex === 0) {
-    return toolIndex === 0 ? "ppid.lookup_status" : "ppid.reconcile_information_request";
-  }
-  return toolIndex === 0 ? "ppid.validate_information_request" : "ppid.create_information_request";
-}
-
-export function buildResolvedPpidDraft(input: {
-  institutionId: string;
-  adminId: string;
-  agentId: string;
-  connectionId: string;
-  sourceId: string;
-  toolsByName: Readonly<Record<string, string>>;
-  lockVersion: number;
-}): AgentDraft {
-  const ids: BootstrapIds = {
-    institutionId: input.institutionId,
-    adminId: input.adminId,
-    ppidAdapterConnectionId: input.connectionId,
-  };
-  const draft = buildPpidMvpDraft(ids);
-
-  const agentDraft: AgentDraft = {
-    ...draft,
-    id: input.agentId,
-    skills: draft.skills.map((skill, skillIndex) => ({
-      ...skill,
-      tools: skill.tools.map((t, toolIndex) => ({
-        ...t,
-        toolId: input.toolsByName[skillToolToNameIndex(skillIndex, toolIndex)] ?? t.toolId,
-      })),
-      knowledge: skill.knowledge.map((k) => ({ ...k, sourceId: input.sourceId })),
-    })),
-    agentKnowledge: draft.agentKnowledge.map((k) => ({ ...k, sourceId: input.sourceId })),
-    scenarios: draft.scenarios.map((s) => ({
-      ...s,
-      assertions: {
-        ...s.assertions,
-        allowedToolIds: s.assertions.allowedToolIds.map((tid, index) => {
-          if (index === 0) return input.toolsByName["ppid.lookup_status"] ?? tid;
-          return input.toolsByName["ppid.reconcile_information_request"] ?? tid;
-        }),
-      },
-    })),
-  };
-
-  return agentDraft;
-}
-
-export async function publishPpidAgent(input: {
+async function ensurePublishedSkills(input: {
   supabase: ReturnType<typeof createAdminSupabase>;
-  actorId: string;
   institutionId: string;
   agentId: string;
-  expectedLockVersion: number;
-  draft: AgentDraft;
-}): Promise<{ versionId: string; versionNumber: number }> {
-  const snapshotSkills = input.draft.skills.map((skill) => ({
-    ...skill,
-    id: input.agentId,
-  }));
+  adminId: string;
+  skills: SkillDraft[];
+}) {
+  const lifecycle = createSkillLifecycleService(
+    createSupabaseSkillRepository(),
+  );
+  const context = {
+    actorId: input.adminId,
+    institutionId: input.institutionId,
+    agentId: input.agentId,
+  };
+  const publishedSkillIds: string[] = [];
 
-  const snapshot = buildAgentSnapshot({
-    ...input.draft,
-    skills: snapshotSkills as typeof input.draft.skills,
-  });
+  for (const [sortOrder, skill] of input.skills.entries()) {
+    const { data: existing, error: existingError } = await input.supabase
+      .from("skills")
+      .select("id,lock_version,publication_status")
+      .eq("institution_id", input.institutionId)
+      .eq("agent_id", input.agentId)
+      .eq("name", skill.name)
+      .maybeSingle();
+    if (existingError) {
+      throw new Error(`Skill lookup failed: ${existingError.message}`);
+    }
 
-  const rpcBind = input.supabase.rpc.bind(input.supabase) as unknown as (
-    name: string,
-    args: Record<string, unknown>,
-  ) => Promise<{ data: unknown; error: { message: string } | null }>;
+    let skillId: string;
+    let lockVersion: number;
+    let publicationStatus: "published" | "unpublished";
 
-  const { data: publishResult, error: publishError } = await rpcBind("publish_agent", {
-    actor_id: input.actorId,
-    target_institution_id: input.institutionId,
-    target_agent_id: input.agentId,
-    expected_lock_version: input.expectedLockVersion,
-    snapshot: snapshot as never,
-  });
+    if (existing) {
+      const { error: updateError } = await input.supabase
+        .from("skills")
+        .update({
+          description: skill.description,
+          instructions: skill.instructions,
+          sort_order: sortOrder + 1,
+        })
+        .eq("id", existing.id)
+        .eq("institution_id", input.institutionId)
+        .eq("agent_id", input.agentId);
+      if (updateError) {
+        throw new Error(`Skill projection update failed: ${updateError.message}`);
+      }
+      skillId = existing.id;
+      lockVersion = existing.lock_version;
+      publicationStatus = existing.publication_status;
+    } else {
+      const markdown = createSkillMarkdownFromProjection({
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+      });
+      const created = await lifecycle.create(context, {
+        agentId: input.agentId,
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+        files: [{
+          path: "SKILL.md",
+          bytes: new TextEncoder().encode(markdown),
+        }],
+        source: "manual",
+        modelName: null,
+      });
+      if (created.status !== "success") {
+        throw new Error(`Skill creation failed: ${created.message}`);
+      }
+      skillId = created.skillId;
+      lockVersion = created.lockVersion;
+      publicationStatus = created.publicationStatus;
+    }
 
-  if (publishError) throw new Error(`Publish failed: ${publishError.message}`);
+    const { error: deleteFieldsError } = await input.supabase
+      .from("skill_fields")
+      .delete()
+      .eq("institution_id", input.institutionId)
+      .eq("skill_id", skillId);
+    if (deleteFieldsError) {
+      throw new Error(`Skill fields cleanup failed: ${deleteFieldsError.message}`);
+    }
 
-  const result = (publishResult as Array<{ version_id: string; version_number: number }> | null)?.[0];
-  if (!result) throw new Error("Publish returned no version data");
-  return { versionId: result.version_id, versionNumber: result.version_number };
+    if (skill.fields.length > 0) {
+      const { error: fieldsError } = await input.supabase
+        .from("skill_fields")
+        .insert(skill.fields.map((field) => ({
+          id: randomUUID(),
+          institution_id: input.institutionId,
+          skill_id: skillId,
+          field_key: field.fieldKey,
+          label: field.label,
+          field_type: field.fieldType,
+          is_required: field.required,
+          sort_order: field.sortOrder,
+          validation: field.validation as Json,
+        })));
+      if (fieldsError) {
+        throw new Error(`Skill fields insert failed: ${fieldsError.message}`);
+      }
+    }
+
+    if (publicationStatus !== "published") {
+      const published = await lifecycle.publish(context, skillId, lockVersion);
+      if (published.status !== "success") {
+        throw new Error(`Skill publication failed: ${published.message}`);
+      }
+    }
+    publishedSkillIds.push(skillId);
+  }
+
+  return publishedSkillIds;
+}
+
+async function replaceRequiredScenarios(input: {
+  supabase: ReturnType<typeof createAdminSupabase>;
+  institutionId: string;
+  agentId: string;
+  scenarios: TestScenarioDraft[];
+}) {
+  const { error: deleteError } = await input.supabase
+    .from("agent_test_scenarios")
+    .delete()
+    .eq("institution_id", input.institutionId)
+    .eq("agent_id", input.agentId);
+  if (deleteError) {
+    throw new Error(`Scenario cleanup failed: ${deleteError.message}`);
+  }
+
+  if (input.scenarios.length === 0) return;
+  const { error: insertError } = await input.supabase
+    .from("agent_test_scenarios")
+    .insert(input.scenarios.map((scenario) => ({
+      id: scenario.id,
+      institution_id: input.institutionId,
+      agent_id: input.agentId,
+      name: scenario.name,
+      input: scenario.input,
+      is_required: scenario.required,
+      sort_order: scenario.sortOrder,
+      assertions: scenario.assertions as Json,
+    })));
+  if (insertError) {
+    throw new Error(`Scenario insert failed: ${insertError.message}`);
+  }
+}
+
+async function loadHealthyPpidAdapter(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  institutionId: string,
+): Promise<{
+  connectionId: string;
+  revision: number;
+  toolsByName: Record<string, string>;
+} | null> {
+  const { data: connection, error: connectionError } = await supabase
+    .from("mcp_connections")
+    .select("id,discovery_revision")
+    .eq("institution_id", institutionId)
+    .eq("name", "PPID Adapter")
+    .eq("status", "healthy")
+    .maybeSingle();
+  if (connectionError) {
+    throw new Error(`PPID Adapter lookup failed: ${connectionError.message}`);
+  }
+  if (!connection) return null;
+
+  const { data: tools, error: toolsError } = await supabase
+    .from("mcp_tools")
+    .select("id,name")
+    .eq("institution_id", institutionId)
+    .eq("connection_id", connection.id)
+    .eq("is_active", true);
+  if (toolsError) {
+    throw new Error(`PPID tool lookup failed: ${toolsError.message}`);
+  }
+  if (!tools || tools.length !== 7) return null;
+
+  return {
+    connectionId: connection.id,
+    revision: connection.discovery_revision,
+    toolsByName: Object.fromEntries(tools.map((tool) => [tool.name, tool.id])),
+  };
 }
 
 async function main() {
   const endpoint = process.env.PPID_ADAPTER_ENDPOINT;
-  const bearerToken = process.env.PPID_ADAPTER_BEARER_TOKEN;
-  if (!endpoint || !bearerToken || bearerToken.length < 32) {
-    throw new Error(
-      "PPID_ADAPTER_ENDPOINT and a 32-character PPID_ADAPTER_BEARER_TOKEN are required",
-    );
-  }
+  const bearerToken =
+    process.env.PPID_ADAPTER_BEARER_TOKEN ??
+    process.env.PPID_MCP_ACCESS_TOKEN;
 
   const slug = process.argv[2];
   const sourcePath = process.argv[3];
@@ -473,18 +497,28 @@ async function main() {
   }
   const adminId = membership.user_id;
 
-  const synced = await syncPpidAdapterConnection({
-    actorId: adminId,
-    institutionId,
-    endpoint,
-    bearerToken,
-  }, createProductionPpidAdapterSyncPorts(supabase));
+  let synced;
+  if (endpoint && bearerToken && bearerToken.length >= 32) {
+    synced = await syncPpidAdapterConnection({
+      actorId: adminId,
+      institutionId,
+      endpoint,
+      bearerToken,
+    }, createProductionPpidAdapterSyncPorts(supabase));
+  } else {
+    synced = await loadHealthyPpidAdapter(supabase, institutionId);
+    if (!synced) {
+      throw new Error(
+        "A healthy PPID Adapter or PPID_ADAPTER_ENDPOINT with a 32-character MCP token is required",
+      );
+    }
+  }
 
   const { agentId, lockVersion } = await ensureAgent(supabase, institutionId, adminId);
 
   const sourceId = await ensureKnowledgeSource(supabase, institutionId, adminId, sourcePath);
 
-  const agentDraft = buildResolvedPpidDraft({
+  const bootstrap = buildResolvedPpidBootstrap({
     institutionId,
     adminId,
     agentId,
@@ -494,43 +528,36 @@ async function main() {
     lockVersion,
   });
 
-  const saved = await saveAgentDraft({
-    actorId: adminId,
+  await replaceRequiredScenarios({
+    supabase,
     institutionId,
-    draft: agentDraft,
-    expectedLockVersion: lockVersion,
+    agentId: bootstrap.agent.id,
+    scenarios: bootstrap.agent.scenarios,
   });
 
-  for (const scenario of agentDraft.scenarios.filter((item) => item.required)) {
-    const run = await runSandbox({
-      actorId: adminId,
-      institutionId,
-      agentId,
-      target: "draft",
-      scenarioId: scenario.id,
-      input: scenario.input,
-    });
-    if (run.status !== "completed" || run.assertions?.passed !== true) {
-      throw new Error(`Required scenario failed: ${scenario.name}`);
-    }
-  }
-
-  const published = await publishPpidAgent({
+  const skillIds = await ensurePublishedSkills({
     supabase,
-    actorId: adminId,
     institutionId,
     agentId,
-    expectedLockVersion: saved.lockVersion,
-    draft: agentDraft,
+    adminId,
+    skills: bootstrap.skills,
   });
+
+  const live = await loadLiveGovAgent(institutionId, agentId);
+  if (live.skills.length < bootstrap.skills.length) {
+    throw new Error("Published Skill verification failed");
+  }
+  if (live.tools.filter((tool) => tool.available).length !== 7) {
+    throw new Error("Healthy MCP tool verification failed");
+  }
 
   process.stdout.write(`${[
     `Agent: ${agentId}`,
-    `Version: ${published.versionId}`,
-    `VersionNumber: ${published.versionNumber}`,
+    `LockVersion: ${lockVersion}`,
     `Connection: ${synced.connectionId}`,
     `Revision: ${synced.revision}`,
     `Source: ${sourceId}`,
+    `Skills: ${skillIds.join(",")}`,
   ].join("\n")}\n`);
 }
 

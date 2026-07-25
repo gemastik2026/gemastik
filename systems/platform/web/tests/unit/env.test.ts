@@ -16,6 +16,7 @@ function setValidServerEnvironment() {
     GOV_AGENT_AGENT_NAME: "PPID Agent",
     GOV_AGENT_VAULT_KEY: key,
     GOV_AGENT_COOKIE_HASH_KEY: key,
+    GOV_AGENT_ATTACHMENT_KEY: key,
     GOV_AGENT_TRUSTED_IP_HEADER: "x-real-ip",
     LIGHTRAG_ADAPTER_URL: "http://ai-plane-tunnel:19621",
     LIGHTRAG_SERVICE_TOKEN: "lightrag-service-token-at-least-32-characters",
@@ -33,17 +34,17 @@ describe("serverEnv locked generation model", () => {
     Object.assign(process.env, originalEnv);
   });
 
-  it("defaults OLLAMA_MODEL to gemma4:31b", () => {
+  it("defaults OLLAMA_MODEL to qwen3:14b", () => {
     expect(serverEnv().OLLAMA_MODEL).toBe(GENERATION_MODEL);
   });
 
-  it("accepts the exact Gemma tag", () => {
+  it("accepts the exact Qwen tag", () => {
     process.env.OLLAMA_MODEL = GENERATION_MODEL;
     expect(serverEnv().OLLAMA_MODEL).toBe(GENERATION_MODEL);
   });
 
-  it("rejects the former Qwen tag", () => {
-    process.env.OLLAMA_MODEL = "qwen3:14b";
+  it("rejects the former Gemma tag", () => {
+    process.env.OLLAMA_MODEL = "gemma4:31b";
     expect(() => serverEnv()).toThrow();
   });
 });

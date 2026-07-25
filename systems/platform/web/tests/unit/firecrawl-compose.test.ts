@@ -22,7 +22,9 @@ describe("self-hosted Firecrawl deployment", () => {
       expect(compose.services[name].ports ?? []).toEqual([]);
     }
     expect(JSON.stringify(compose)).toContain("ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5");
-    expect(compose.services["platform-web"].environment.FIRECRAWL_BASE_URL).toBeUndefined();
+    expect(compose.services["platform-web"].environment.FIRECRAWL_BASE_URL)
+      .toBe("http://firecrawl-api:3002");
+    expect(compose.services["platform-web"].networks).toContain("platform-scraping");
     expect(compose.services["platform-knowledge-worker"].environment.FIRECRAWL_BASE_URL).toBeUndefined();
     expect(compose.services["platform-scraping-worker"].environment.FIRECRAWL_BASE_URL)
       .toBe("http://firecrawl-api:3002");

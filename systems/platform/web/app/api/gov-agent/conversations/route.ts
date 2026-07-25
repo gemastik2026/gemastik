@@ -4,7 +4,9 @@ import { NextRequest, NextResponse } from "next/server";
 import type { GovAgentService } from "@/lib/gov-agent/service";
 import {
   getBindingCookie,
-  setBindingCookie,
+  generateBindingToken,
+  applyBindingCookie,
+  refreshBindingCookie,
 } from "@/lib/gov-agent/http";
 
 let service: GovAgentService | null = null;
@@ -25,15 +27,21 @@ async function getService(): Promise<GovAgentService> {
 export async function POST(request: NextRequest) {
   const svc = await getService();
 
-  const bindingHash =
-    getBindingCookie(request) ?? setBindingCookie(NextResponse.next());
+  const existingCookie = getBindingCookie(request);
+  let bindingHash: string;
+  let response: NextResponse;
 
-  const view = await svc.createConversation(bindingHash);
-
-  const response = NextResponse.json(view, { status: 201 });
-
-  if (!getBindingCookie(request)) {
-    setBindingCookie(response);
+  if (!existingCookie) {
+    const { token, hash } = generateBindingToken();
+    bindingHash = hash;
+    const view = await svc.createConversation(bindingHash);
+    response = NextResponse.json(view, { status: 201 });
+    applyBindingCookie(response, token);
+  } else {
+    bindingHash = existingCookie;
+    const view = await svc.createConversation(bindingHash);
+    response = NextResponse.json(view, { status: 201 });
+    refreshBindingCookie(response, request);
   }
 
   return response;

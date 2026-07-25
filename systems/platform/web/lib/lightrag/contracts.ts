@@ -56,6 +56,7 @@ export const documentStatusResponseSchema = z.object({
 
 export const queryRequestSchema = z.object({
   query: z.string().trim().min(1).max(8000),
+  responseInstructions: z.string().trim().min(1).max(8000).optional(),
 }).strict();
 
 export const referenceSchema = z.object({
@@ -120,11 +121,11 @@ export const readinessSchema = z.object({
     documentStatus: z.literal("PGDocStatusStorage"),
   }).strict(),
   models: z.object({
-    extract: z.literal("gemma4:31b"),
-    query: z.literal("gemma4:31b"),
-    keyword: z.literal("qwen3:8b"),
-    vlm: z.literal("gemma4:31b"),
-    reranker: z.literal("BAAI/bge-reranker-v2-m3"),
+    extract: z.string().trim().min(1).max(200),
+    query: z.string().trim().min(1).max(200),
+    keyword: z.string().trim().min(1).max(200),
+    vlm: z.string().trim().min(1).max(200),
+    reranker: z.string().trim().min(1).max(200),
   }).strict(),
   embedding: z.object({
     model: z.literal("bge-m3"),
