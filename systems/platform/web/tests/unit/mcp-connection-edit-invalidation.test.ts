@@ -41,16 +41,10 @@ function terminal(table: string) {
     return { data: { user_id: actorId, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null };
   }
   if (table === "mcp_connections") return { data: { id: connectionId }, error: null };
-  if (table === "skill_mcp_tools") {
-    return {
-      data: staleMappingExists ? {
-        is_mutation: false,
-        requires_confirmation: false,
-        skills: { id: skillId, agent_id: "00000000-0000-4000-8000-000000000506", institution_id: institutionId, is_active: true },
-        mcp_tools: mappedTool(),
-      } : null,
-      error: null,
-    };
+  if (table === "mcp_tools") {
+    const tool = mappedTool();
+    tool.is_active = staleMappingExists;
+    return { data: tool, error: null };
   }
   throw new Error(`Unexpected table ${table}`);
 }
@@ -101,19 +95,19 @@ describe("MCP connection edit invalidation", () => {
       referenceAdapter: false,
     });
 
-    await expect(testTool({ actorId, institutionId, skillId, toolId, input: {}, confirmed: false }))
-      .rejects.toThrow("TOOL_NOT_MAPPED");
+    await expect(testTool({ actorId, institutionId, toolId, input: {} }))
+      .rejects.toThrow("TOOL_INACTIVE");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 
   it("updates connection state and invalidates tools and mappings in one guarded transaction", () => {
-    const sql = readFileSync(path.resolve("supabase/migrations/20260719123621_update_mcp_connection.sql"), "utf8").toLowerCase();
+    const sql = readFileSync(path.resolve("supabase/migrations/20260725224000_remove_skill_mcp_tools.sql"), "utf8").toLowerCase();
+    expect(sql).toContain("drop table if exists public.skill_mcp_tools");
     expect(sql).toContain("create or replace function public.update_mcp_connection");
     expect(sql).toContain("security definer");
     expect(sql).toContain("for update");
     expect(sql).toContain("status = 'unknown'");
     expect(sql).toContain("last_checked_at = null");
-    expect(sql).toContain("delete from public.skill_mcp_tools");
     expect(sql).toContain("update public.mcp_tools");
     expect(sql).toContain("set is_active = false");
     expect(sql).toContain("grant execute on function public.update_mcp_connection");

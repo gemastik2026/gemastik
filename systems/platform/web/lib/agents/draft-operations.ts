@@ -17,7 +17,7 @@ export function createField(sortOrder: number): SkillFieldDraft {
 }
 
 export function createSkill(sortOrder: number): SkillDraft {
-  return { id: freshId(), name: "Skill baru", description: "", instructions: "", active: true, sortOrder, fields: [], knowledge: [], tools: [], packageRevisionId: null };
+  return { id: freshId(), name: "Skill baru", description: "", instructions: "", active: true, sortOrder, fields: [], knowledge: [], tools: [], packageRevisionId: freshId() };
 }
 
 export function createScenario(sortOrder: number): TestScenarioDraft {

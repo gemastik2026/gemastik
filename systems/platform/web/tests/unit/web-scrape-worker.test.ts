@@ -149,6 +149,8 @@ describe("processScrapeRun", () => {
         } else if (operation === "batch_scrape") {
           const jobPage: FirecrawlJobPage = {
             status: "completed",
+            total: 1,
+            completed: 1,
             documents: [doc],
             failures: [],
             nextCursor: null,
@@ -158,6 +160,8 @@ describe("processScrapeRun", () => {
         } else {
           const jobPage: FirecrawlJobPage = {
             status: "completed",
+            total: 1,
+            completed: 1,
             documents: [doc],
             failures: [],
             nextCursor: null,
@@ -268,12 +272,16 @@ describe("collectDocuments", () => {
 
     const page1: FirecrawlJobPage = {
       status: "scraping",
+      total: 2,
+      completed: 1,
       documents: [doc1],
       failures: [],
       nextCursor: "cursor-1",
     };
     const page2: FirecrawlJobPage = {
       status: "completed",
+      total: 2,
+      completed: 2,
       documents: [doc2],
       failures: [],
       nextCursor: null,
@@ -290,5 +298,37 @@ describe("collectDocuments", () => {
     }
     expect(results).toHaveLength(2);
     expect(ports.firecrawl.getJobPage).toHaveBeenCalledTimes(2);
+  });
+
+  it("waits for an asynchronous crawl before following its pagination URL", async () => {
+    const ports = workerPortsFixture();
+    const doc = makeDoc();
+    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "crawl-1" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        status: "scraping",
+        total: 0,
+        completed: 0,
+        documents: [],
+        failures: [],
+        nextCursor: "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=0",
+      })
+      .mockResolvedValueOnce({
+        status: "scraping",
+        total: 1,
+        completed: 1,
+        documents: [doc],
+        failures: [],
+        nextCursor: "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=1",
+      });
+
+    const results: AcquiredDocument[] = [];
+    for await (const result of collectDocuments(runFixture("crawl"), ports, new AbortController().signal)) {
+      results.push(result);
+    }
+
+    expect(results).toHaveLength(1);
+    expect(ports.firecrawl.getJobPage).toHaveBeenNthCalledWith(1, "crawl", "crawl-1", null, expect.any(AbortSignal));
+    expect(ports.firecrawl.getJobPage).toHaveBeenNthCalledWith(2, "crawl", "crawl-1", null, expect.any(AbortSignal));
   });
 });

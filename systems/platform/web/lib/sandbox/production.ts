@@ -2,16 +2,15 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
-import { agentDraftSchema } from "@/lib/agents/schema";
 import { getAgentEditorData } from "@/lib/agents/service";
-import type { AgentDraft } from "@/lib/agents/types";
-import { callMappedTool, testTool } from "@/lib/mcp/service";
+import { callWorkspaceTool, testTool } from "@/lib/mcp/service";
 import { fromPostgresBytea, toPostgresBytea } from "@/lib/mcp/crypto";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { serverEnv } from "@/lib/env";
+import { aiGateway } from "@/lib/ai/gateway";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import { answerInformation } from "@/lib/lightrag/information";
+import { retrieveInformation } from "@/lib/lightrag/information";
 import type { Json } from "@/lib/supabase/database.types";
 import type { SandboxPorts } from "./orchestrator";
 import type {
@@ -55,17 +54,12 @@ async function assertSandboxAdmin(actorId: string, institutionId: string) {
   return supabase;
 }
 
-function parseVersionSnapshot(snapshot: unknown, institutionId: string, agentId: string) {
-  const candidate = record(snapshot);
-  if (candidate.schemaVersion !== 1 || candidate.model !== GENERATION_MODEL) {
-    throw new Error("AGENT_VERSION_SNAPSHOT_INVALID");
-  }
-  const parsed = agentDraftSchema.parse({ ...candidate, institutionId, lockVersion: 1 });
-  if (parsed.id !== agentId) throw new Error("AGENT_VERSION_SCOPE_MISMATCH");
-  return parsed;
-}
-
-async function toolConfigurations(institutionId: string, draft: AgentDraft): Promise<SandboxToolConfiguration[]> {
+async function toolConfigurations(institutionId: string, draft: {
+  skills: Array<{
+    id: string;
+    tools: Array<{ toolId: string; mutation: boolean; requiresConfirmation: boolean }>;
+  }>;
+}): Promise<SandboxToolConfiguration[]> {
   const mappings = draft.skills.flatMap((skill) => skill.tools.map((mapping) => ({ skillId: skill.id, ...mapping })));
   const toolIds = [...new Set(mappings.map((mapping) => mapping.toolId))];
   if (!toolIds.length) return [];
@@ -96,51 +90,31 @@ async function toolConfigurations(institutionId: string, draft: AgentDraft): Pro
   const supabase = await assertSandboxAdmin(input.actorId, input.institutionId);
   const { data: agent, error: agentError } = await supabase
     .from("agents")
-    .select("id,institution_id,name,description,instructions,fallback_message,active_version_id")
+    .select("id,institution_id,name,description,instructions,fallback_message")
     .eq("id", input.agentId)
     .eq("institution_id", input.institutionId)
     .maybeSingle();
   if (agentError || !agent) throw new Error("AGENT_SCOPE_MISMATCH");
 
-  let draft: AgentDraft;
-  let versionId: string | null = null;
-  if (input.target === "draft") {
-    const editor = await getAgentEditorData(input.institutionId, input.agentId);
-    if (!editor.draft) throw new Error("AGENT_SCOPE_MISMATCH");
-    draft = editor.draft;
-  } else {
-    versionId = input.versionId ?? agent.active_version_id;
-    if (!versionId || versionId !== agent.active_version_id) throw new Error("AGENT_VERSION_SCOPE_MISMATCH");
-    const { data: version, error: versionError } = await supabase
-      .from("agent_versions")
-      .select("id,agent_id,institution_id,snapshot")
-      .eq("id", versionId)
-      .eq("agent_id", input.agentId)
-      .eq("institution_id", input.institutionId)
-      .maybeSingle();
-    if (versionError || !version) throw new Error("AGENT_VERSION_SCOPE_MISMATCH");
-    draft = parseVersionSnapshot(version.snapshot, input.institutionId, input.agentId);
-  }
+  const editor = await getAgentEditorData(input.institutionId, input.agentId);
+  if (!editor.draft) throw new Error("AGENT_SCOPE_MISMATCH");
+  const draft = editor.draft;
 
-  const ingestionBatchIds: string[] = [];
-  let revisionIds: string[] = [];
-  if (versionId) {
-    const { data: mappings } = await supabase
-      .from("lightrag_document_mappings")
-      .select("id, revision_id")
-      .eq("institution_id", input.institutionId);
-    if (mappings) {
-      revisionIds = [...new Set(mappings.map((m) => m.revision_id))];
-    }
-  }
+  const { data: sources } = await supabase
+    .from("knowledge_sources")
+    .select("id")
+    .eq("institution_id", input.institutionId)
+    .eq("is_active", true)
+    .eq("status", "ready")
+    .not("active_revision_id", "is", null);
+  const activeSourceIds = (sources ?? []).map((s) => s.id);
 
   const scenario = input.scenarioId ? draft.scenarios.find((candidate) => candidate.id === input.scenarioId) : undefined;
   if (input.scenarioId && !scenario) throw new Error("SCENARIO_SCOPE_MISMATCH");
   return {
     institutionId: input.institutionId,
     agentId: input.agentId,
-    target: input.target,
-    versionId,
+    target: "live",
     agent: {
       id: draft.id,
       institutionId: draft.institutionId,
@@ -148,21 +122,28 @@ async function toolConfigurations(institutionId: string, draft: AgentDraft): Pro
       description: draft.description,
       instructions: draft.instructions,
       fallbackMessage: draft.fallbackMessage,
-      knowledgeSourceIds: draft.agentKnowledge.map((scope) => scope.sourceId),
+      knowledgeSourceIds: [...draft.agentKnowledge.map((scope) => scope.sourceId), ...activeSourceIds],
       skills: draft.skills.map(({ id, name, description, instructions, active, knowledge }) => ({
         id, name, description, instructions, active,
-        knowledgeSourceIds: knowledge.map((scope) => scope.sourceId),
+        knowledgeSourceIds: [...knowledge.map((scope) => scope.sourceId), ...activeSourceIds],
       })),
     },
     tools: await toolConfigurations(input.institutionId, draft),
     scenario: scenario ? { id: scenario.id, assertions: scenario.assertions } : null,
-    ingestionBatchIds,
-    revisionIds,
+    ingestionBatchIds: [],
+    revisionIds: [],
   };
 }
 
 function databaseStatus(status: SandboxRunResult["status"]) {
   return status === "completed" ? "passed" as const : status;
+}
+
+function databaseTarget() {
+  // The UI's single live target is stored using the legacy database enum's
+  // equivalent name. Keeping this translation at the persistence boundary
+  // avoids leaking the legacy representation into the sandbox contract.
+  return "active_version" as const;
 }
 
 function publicStatus(status: "passed" | "failed" | "unknown" | "confirmation_required") {
@@ -187,9 +168,9 @@ function insertPayload(run: StoredSandboxRun) {
     id: run.runId,
     institution_id: run.institutionId,
     agent_id: run.agentId,
-    scenario_id: run.target === "draft" ? run.scenarioId : null,
-    target: run.target,
-    version_id: run.versionId,
+    scenario_id: run.scenarioId,
+    target: databaseTarget(),
+    version_id: null,
     input: run.input,
     response: run.response,
     status: databaseStatus(run.status),
@@ -212,13 +193,15 @@ function insertPayload(run: StoredSandboxRun) {
   };
 }
 
-function rowToStored(row: {
+type SandboxRunRow = {
   id: string; institution_id: string; agent_id: string; scenario_id: string | null;
-  target: "draft" | "active_version"; version_id: string | null; input: string; response: string | null;
+  target: string; version_id: string | null; input: string; response: string | null;
   status: "passed" | "failed" | "unknown" | "confirmation_required"; assertions: Json;
   citations: Json; retrieval_trace: Json; tool_trace: Json; latency_ms: number | null; error: Json | null; created_by: string;
   pending_mutation: Json | null; pending_input_ciphertext: string | null; pending_input_iv: string | null; pending_input_tag: string | null;
-}): StoredSandboxRun {
+};
+
+function rowToStored(row: SandboxRunRow): StoredSandboxRun {
   const assertionRecord = record(row.assertions);
   const evaluation = record(assertionRecord.evaluation);
   const rawToolTrace = Array.isArray(row.tool_trace) ? row.tool_trace.map(record) : [];
@@ -232,8 +215,7 @@ function rowToStored(row: {
     institutionId: row.institution_id,
     agentId: row.agent_id,
     scenarioId: typeof assertionRecord.selectedScenarioId === "string" ? assertionRecord.selectedScenarioId : row.scenario_id,
-    target: row.target,
-    versionId: row.version_id,
+    target: "live",
     input: row.input,
     response: row.response ?? "",
     status,
@@ -284,18 +266,13 @@ export const productionSandboxPorts: SandboxPorts = {
   newRunId: randomUUID,
   loadTarget,
   async generate(request) {
-    const result = await answerInformation({
-      query: `${request.system ?? ""}\n\n${request.prompt}`,
-      institutionId: "sandbox",
-      agentId: "sandbox",
-      signal: request.signal ?? new AbortController().signal,
-      onCitation: () => {},
-      onToken: () => {},
-    });
+    // Classification and answer formatting require schema-constrained JSON.
+    // LightRAG is the evidence layer; Ollama is the local generation layer.
+    const result = await aiGateway.generate(request);
     return result.text;
   },
   retrieve: async (input) => {
-    const result = await answerInformation({
+    const citations = await retrieveInformation({
       query: input.query,
       institutionId: input.institutionId,
       agentId: input.agentId,
@@ -304,7 +281,7 @@ export const productionSandboxPorts: SandboxPorts = {
       onToken: () => {},
     });
     return {
-      chunks: result.citations.map((c) => ({
+      chunks: citations.map((c) => ({
         chunkId: c.sourceId,
         sourceId: c.sourceId,
         sourceTitle: c.title,
@@ -312,17 +289,11 @@ export const productionSandboxPorts: SandboxPorts = {
         location: c.location,
         similarity: 1,
       })),
-      citations: result.citations,
+      citations,
     };
   },
   async callTool(input) {
-    if (input.target === "draft") {
-      return testTool({
-        actorId: input.actorId, institutionId: input.institutionId, skillId: input.skillId,
-        toolId: input.toolId, input: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey,
-      });
-    }
-    return callMappedTool({
+    return callWorkspaceTool({
       institutionId: input.institutionId, agentId: input.agentId, skillId: input.skillId,
       toolName: input.toolName, input: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey,
     });

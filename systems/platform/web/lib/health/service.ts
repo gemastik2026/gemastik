@@ -4,6 +4,7 @@ import { getAiHealth } from "@/lib/ai/health";
 import type { AiHealth } from "@/lib/ai/types";
 import { authorizePlatform } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
+import { checkFirecrawlHealth } from "@/lib/firecrawl/health";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { PlatformHealth, PlatformHealthSummary, ScrapingHealth, SubsystemHealth } from "./types";
 
@@ -130,8 +131,8 @@ async function safeHeartbeat(): Promise<string | null> {
 }
 
 async function defaultScrapingCheck(): Promise<ScrapingHealth> {
-  const [firecrawlOk, lastHeartbeatAt, candidateDepth, promotionDepth] = await Promise.all([
-    safeCount("web_scrape_configs").then((n) => n > 0),
+  const [firecrawl, lastHeartbeatAt, candidateDepth, promotionDepth] = await Promise.all([
+    checkFirecrawlHealth(),
     safeHeartbeat(),
     safeCount("web_scrape_candidates", { state: "discovered" }),
     safeCount("web_scrape_candidates", { state: "ready_for_review" }),
@@ -143,7 +144,7 @@ async function defaultScrapingCheck(): Promise<ScrapingHealth> {
     : "unknown";
 
   return {
-    firecrawl: { status: firecrawlOk ? "healthy" : "unhealthy" },
+    firecrawl,
     scrapingWorker: { status: workerStatus, lastHeartbeatAt },
     candidateQueue: { status: candidateDepth > 50 ? "backlogged" : "healthy", depth: candidateDepth },
     promotionQueue: { status: promotionDepth > 50 ? "backlogged" : "healthy", depth: promotionDepth },

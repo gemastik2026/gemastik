@@ -151,7 +151,7 @@ export function EvaluationWorkspace({ slug, agentId, skillId, revisionId }: Prop
                 <AlertCircleIcon />
                 <AlertTitle>Kandidat siap dipromosikan</AlertTitle>
                 <AlertDescription>
-                  Kandidat yang dipilih akan menjadi revisi baru skill. Revisi ini tidak mengubah versi Agent secara otomatis.
+                  Kandidat yang dipilih akan memperbarui skill. Perubahan ini tidak mengubah versi Agent secara otomatis.
                 </AlertDescription>
               </Alert>
               <Button

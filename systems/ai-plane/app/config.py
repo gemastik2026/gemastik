@@ -8,6 +8,12 @@ from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 LIGHTRAG_COMMIT = "950161873b5b6f133cc9c2913a0fd0e61120c207"
+MODELS_LOCK_PATH = Path(__file__).resolve().parent.parent / "models.lock.json"
+MODELS_LOCK_SHA256 = hashlib.sha256(MODELS_LOCK_PATH.read_bytes()).hexdigest()
+
+
+def load_models_lock() -> dict[str, object]:
+    return json.loads(MODELS_LOCK_PATH.read_text())
 
 
 class Settings(BaseSettings):
@@ -35,10 +41,10 @@ class Settings(BaseSettings):
     postgres_database: str = Field(default="lightrag", alias="POSTGRES_DATABASE")
     postgres_max_connections: int = Field(default=20, ge=8, le=40)
 
-    extract_model: Literal["gemma4:31b"] = "gemma4:31b"
-    query_model: Literal["gemma4:31b"] = "gemma4:31b"
-    keyword_model: Literal["qwen3:8b"] = "qwen3:8b"
-    vlm_model: Literal["gemma4:31b"] = "gemma4:31b"
+    extract_model: Literal["qwen3:14b"] = "qwen3:14b"
+    query_model: Literal["qwen3:14b"] = "qwen3:14b"
+    keyword_model: Literal["qwen3:14b"] = "qwen3:14b"
+    vlm_model: Literal["qwen3:14b"] = "qwen3:14b"
     embedding_model: Literal["bge-m3"] = "bge-m3"
     embedding_dimensions: Literal[1024] = 1024
     embedding_prefix_policy: Literal["none"] = "none"
@@ -50,16 +56,22 @@ class Settings(BaseSettings):
         default="hybrid-auto-engine", alias="MINERU_LOCAL_BACKEND"
     )
     mineru_hybrid_effort: Literal["high"] = "high"
-    mineru_local_image_analysis: Literal[True] = Field(
-        default=True, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
+    mineru_local_image_analysis: bool = Field(
+        default=False, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
     )
     mineru_enable_table: Literal[True] = Field(default=True, alias="MINERU_ENABLE_TABLE")
     mineru_enable_formula: Literal[True] = Field(default=True, alias="MINERU_ENABLE_FORMULA")
+    # Fast ingestion is text/OCR-first. Visual enrichment can be enabled in a
+    # separate workflow without making ordinary PDFs wait for a VLM pass.
+    vlm_process_enable: bool = Field(default=False, alias="VLM_PROCESS_ENABLE")
     workspace_cache_limit: int = Field(default=16, ge=1, le=128)
     query_limit: Literal[5] = 5
     ingestion_limit: Literal[1] = 1
-    query_timeout_seconds: int = Field(default=20, ge=1, le=20)
-    parse_timeout_seconds: int = Field(default=600, ge=60, le=900)
+    # The query model may need longer than the initial retrieval pass to
+    # generate a grounded response.  Keep the cap bounded, but do not abort a
+    # valid response after the former 20-second window.
+    query_timeout_seconds: int = Field(default=90, ge=1, le=120)
+    parse_timeout_seconds: int = Field(default=900, ge=60, le=900)
     max_file_bytes: Literal[20971520] = 20 * 1024 * 1024
     max_pdf_pages: Literal[500] = 500
     max_pdf_images: Literal[500] = 500
@@ -69,6 +81,7 @@ class Settings(BaseSettings):
         "mineru_local_image_analysis",
         "mineru_enable_table",
         "mineru_enable_formula",
+        "vlm_process_enable",
         mode="before",
     )
     @classmethod
@@ -130,6 +143,8 @@ class Settings(BaseSettings):
                 "table": self.mineru_enable_table,
                 "formula": self.mineru_enable_formula,
             },
+            "vlm_process_enable": self.vlm_process_enable,
+            "models_lock_sha256": MODELS_LOCK_SHA256,
             "query_mode": self.query_mode,
         }
         return hashlib.sha256(

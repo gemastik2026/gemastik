@@ -8,16 +8,13 @@ export default async function NewConfigurationPage({ params }: {
 }) {
   const { institutionSlug } = await params;
   await requireInstitutionAdmin(institutionSlug);
-  const agents: { id: string; name: string }[] = [];
-
-  async function handleSubmit(input: Parameters<typeof createConfigurationAction>[1]): Promise<{ ok: true }> {
-    "use server";
-    await createConfigurationAction(institutionSlug, input);
-    return { ok: true as const };
-  }
+  const onSubmit = createConfigurationAction.bind(null, institutionSlug);
 
   return <div className="flex flex-col gap-6">
     <ScrapingTabs institutionSlug={institutionSlug} active="configurations" />
-    <ConfigurationWizard agents={agents} onSubmit={handleSubmit} />
+    <ConfigurationWizard
+      configurationsHref={`/workspace/${institutionSlug}/knowledge/web-scraping`}
+      onSubmit={onSubmit}
+    />
   </div>;
 }

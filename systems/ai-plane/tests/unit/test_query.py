@@ -23,7 +23,16 @@ async def test_query_is_fixed_mix_reranked_and_references_precede_tokens() -> No
         },
         "llm_response": {"is_streaming": True, "response_iterator": tokens()},
     }
-    lines = [json.loads(line) async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))]
+    lines = [
+        json.loads(line)
+        async for line in QueryService(20).stream(
+            rag,
+            QueryRequest(
+                query="Apa?",
+                responseInstructions="Jawab sesuai skill layanan yang aktif.",
+            ),
+        )
+    ]
     assert lines[0] == {
         "version": 1,
         "type": "references",
@@ -36,6 +45,7 @@ async def test_query_is_fixed_mix_reranked_and_references_precede_tokens() -> No
     assert params.stream is True
     assert params.enable_rerank is True
     assert params.include_references is True
+    assert params.user_prompt == "Jawab sesuai skill layanan yang aktif."
 
 
 @pytest.mark.asyncio

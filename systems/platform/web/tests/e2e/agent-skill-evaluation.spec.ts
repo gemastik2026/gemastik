@@ -31,8 +31,8 @@ async function adminCreatesSkillWithAi(page: Page, fixture: PlatformFixture, bas
   await login(page, fixture.emails.tenantA);
 
   await page.goto(`${base}/agent`);
-  await page.getByRole("button", { name: "Buat agent" }).click();
   await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
+  await expect(page.getByRole("button", { name: "Buat agent" })).toHaveCount(0);
   const agentId = page.url().split("/").at(-1)!;
   await page.getByLabel("Nama agent").fill(`Agent Eval ${fixture.tag}`);
   await page.getByLabel("Deskripsi").fill("Agent evaluasi test.");
@@ -41,8 +41,7 @@ async function adminCreatesSkillWithAi(page: Page, fixture: PlatformFixture, bas
   await page.getByRole("button", { name: "Simpan draft" }).click();
 
   await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
-  await expect(page.getByLabel("Nama skill")).toBeVisible();
-  await page.getByLabel("Nama skill").fill(`skill-eval-${fixture.tag}`);
+  await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
   await page.getByLabel("Edit SKILL.md").fill(
     `---\nname: skill-eval-${fixture.tag}\ndescription: E2E eval test.\n---\nInstruksi evaluasi.`
   );

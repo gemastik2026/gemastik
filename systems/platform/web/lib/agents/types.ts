@@ -24,7 +24,7 @@ export type SkillDraft = {
   intentExamples?: string[];
   outputSchema?: Record<string, unknown>;
   humanHandoff?: { enabled: boolean; reason: string };
-  packageRevisionId?: string | null;
+  packageRevisionId: string;
 };
 
 export type TestScenarioDraft = {
@@ -60,6 +60,7 @@ export type AgentDraft = {
       uploadMode: "disabled" | "adapter_direct" | "platform_staging";
       maxBytes: number;
       mimeTypes: string[];
+      fields?: Record<string, { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }>;
     };
   };
 };
@@ -80,7 +81,7 @@ export type LegacyTestScenarioSnapshot = Omit<TestScenarioDraft, "sortOrder">;
 export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "scenarios" | "skills"> & {
   schemaVersion: 1;
   model: GenerationModel;
-  embeddingModel: "nomic-embed-text";
+  embeddingModel: "bge-m3";
   skills: Array<Omit<SkillDraft, "packageRevisionId">>;
   scenarios: LegacyTestScenarioSnapshot[];
 };
@@ -95,6 +96,7 @@ export type AgentVersionSnapshotV2 = Omit<AgentVersionSnapshotV1, "schemaVersion
       uploadMode: "disabled" | "adapter_direct" | "platform_staging";
       maxBytes: number;
       mimeTypes: string[];
+      fields?: Record<string, { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }>;
     };
   };
 };
@@ -104,9 +106,45 @@ export type AgentVersionSnapshotV3 = Omit<AgentVersionSnapshotV2, "schemaVersion
   scenarios: TestScenarioDraft[];
 };
 
+export type DocumentRequirement = {
+  fieldKey: string;
+  label: string;
+  required: boolean;
+  minFiles: number;
+  maxFiles: number;
+  allowedMimeTypes: string[];
+  maxBytesPerFile: number;
+  maxTotalBytes: number;
+  uploadMode: "direct" | "upload_intent" | "opaque_reference";
+  adapterPolicyRef: string | null;
+};
+
+export type OperationDocumentPolicy = {
+  operation: string;
+  documentFields: DocumentRequirement[];
+};
+
 export type AgentVersionSnapshotV4 = Omit<AgentVersionSnapshotV3, "schemaVersion" | "skills"> & {
   schemaVersion: 4;
   skills: Array<NormalizedSkillDraft>;
 };
 
-export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3 | AgentVersionSnapshotV4;
+export type AgentVersionSnapshotV5 = Omit<AgentVersionSnapshotV4, "schemaVersion" | "runtime"> & {
+  schemaVersion: 5;
+  runtime: AgentVersionSnapshotV4["runtime"] & {
+    documentPolicies: OperationDocumentPolicy[];
+  };
+};
+
+export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3 | AgentVersionSnapshotV4 | AgentVersionSnapshotV5;
+
+export type AgentLiveConfig = {
+  id: string;
+  institutionId: string;
+  name: string;
+  description: string;
+  instructions: string;
+  fallbackMessage: string;
+  lockVersion: number;
+  scenarios: TestScenarioDraft[];
+};

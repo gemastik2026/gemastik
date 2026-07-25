@@ -11,13 +11,11 @@ import {
 } from "@/components/ui/dropdown-menu";
 
 export function StudioHeader({
-  mode,
   basePath,
   pending,
   conflict,
   onSave,
 }: {
-  mode: "create" | "edit";
   basePath: string;
   dirty: boolean;
   pending: boolean;
@@ -32,7 +30,7 @@ export function StudioHeader({
           <ArrowLeftIcon />
         </Button>
         <h1 className="text-lg font-semibold">
-          {mode === "create" ? "Buat Skill Baru" : "Edit Skill"}
+          Skill Studio
         </h1>
       </div>
 

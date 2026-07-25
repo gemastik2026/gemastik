@@ -6,6 +6,7 @@ import type { LightRagClient } from "@/lib/lightrag/client";
 import {
   indexRevisionForScopes,
   deleteMappedDocument,
+  mutationIdempotencyKey,
 } from "@/lib/lightrag/lifecycle";
 
 const IDS = {
@@ -156,10 +157,11 @@ describe("LightRAG lifecycle", () => {
 
   it("does not switch the old revision when one new scope fails", async () => {
     const db = lifecycleDb();
-    const client = lifecycleClient([], "agent", ["failed"]);
+    const client = lifecycleClient([], "agent", ["failed", "deleted"]);
     await expect(indexRevisionForScopes(baseIndexInput(db, client)))
       .rejects.toMatchObject({ code: "PROCESSING_FAILED" });
     expect(db.activate).not.toHaveBeenCalled();
+    expect(client.deleteDocument).toHaveBeenCalledOnce();
   });
 
   it("completes source deletion only after adapter deletion is observed", async () => {
@@ -174,5 +176,20 @@ describe("LightRAG lifecycle", () => {
       signal: AbortSignal.timeout(5_000),
     });
     expect(db.completeDelete).toHaveBeenCalledOnce();
+  });
+
+  it("uses a fresh idempotency generation when a purged document is retried", () => {
+    const args = [
+      "insert",
+      IDS.mapping,
+      "b".repeat(64),
+      "c".repeat(64),
+      "d".repeat(64),
+    ] as const;
+    const first = mutationIdempotencyKey(...args, "2026-07-26T00:00:00Z");
+    const retry = mutationIdempotencyKey(...args, "2026-07-26T00:01:00Z");
+
+    expect(first).not.toBe(retry);
+    expect(mutationIdempotencyKey(...args, "2026-07-26T00:01:00Z")).toBe(retry);
   });
 });

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "version": "1",
-  "maxBodyBytes": 65536,
+  "maxBodyBytes": 16777216,
   "security": {
     "type": "http",
     "scheme": "bearer",
@@ -23,7 +23,12 @@
         "Idempotency-Key": { "type": "string", "format": "uuid", "required": true }
       },
       "requestSchema": { "$ref": "#/$defs/draft" },
-      "responseSchema": { "$ref": "#/$defs/createResult" }
+      "responseSchema": { "$ref": "#/$defs/createResult" },
+      "multipartFields": {
+        "draft": { "description": "JSON string of draft fields", "required": true },
+        "ktp": { "description": "KTP document (PDF/JPEG/PNG, max 5 MiB)", "required": true },
+        "tor": { "description": "TOR document (PDF/DOCX, max 10 MiB)", "required": false }
+      }
     },
     {
       "operationId": "createObjection",

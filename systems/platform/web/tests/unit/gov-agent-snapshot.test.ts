@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { workflowSnapshotSchema } from "@/lib/gov-agent/contracts";
 
+const BASE = {
+  reviewVersion: null,
+  operation: null,
+};
+
 describe("WorkflowSnapshot schema validation", () => {
   it("accepts a valid routing snapshot", () => {
     const snapshot = {
@@ -14,6 +19,7 @@ describe("WorkflowSnapshot schema validation", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     };
     expect(() => workflowSnapshotSchema.parse(snapshot)).not.toThrow();
   });
@@ -30,6 +36,7 @@ describe("WorkflowSnapshot schema validation", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     };
     expect(() => workflowSnapshotSchema.parse(snapshot)).not.toThrow();
   });
@@ -51,6 +58,7 @@ describe("WorkflowSnapshot schema validation", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     };
     expect(() => workflowSnapshotSchema.parse(snapshot)).not.toThrow();
   });
@@ -65,6 +73,8 @@ describe("WorkflowSnapshot schema validation", () => {
       completedFields: ["nik", "email"],
       pendingPrompt: {
         kind: "review" as const,
+        operation: "register:complaint",
+        reviewVersion: 1,
         fields: [
           { fieldKey: "nik", label: "NIK", maskedValue: "************0001" },
         ],
@@ -72,6 +82,7 @@ describe("WorkflowSnapshot schema validation", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     };
     expect(() => workflowSnapshotSchema.parse(snapshot)).not.toThrow();
   });
@@ -88,6 +99,7 @@ describe("WorkflowSnapshot schema validation", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     })).toThrow();
   });
 
@@ -103,6 +115,7 @@ describe("WorkflowSnapshot schema validation", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     })).toThrow();
   });
 
@@ -113,11 +126,12 @@ describe("WorkflowSnapshot schema validation", () => {
       intent: "submit",
       selectedSkillId: null,
       sensitiveRefs: {},
-      completedFields: ["NIK"], // uppercase, should lowercase with underscore
+      completedFields: ["NIK"],
       pendingPrompt: null,
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     })).toThrow();
   });
 
@@ -132,11 +146,15 @@ describe("WorkflowSnapshot schema validation", () => {
       pendingPrompt: {
         kind: "confirmation" as const,
         confirmationId: "00000000-0000-4000-8000-000000000003",
+        operation: "register:complaint",
+        reviewVersion: 2,
         summary: "Kirim permohonan informasi?",
       },
       confirmationId: "00000000-0000-4000-8000-000000000003",
       mutationActionId: null,
       caseReference: null,
+      reviewVersion: 2,
+      operation: "register:complaint",
     };
 
     const serialized = JSON.parse(JSON.stringify(snapshot));
@@ -163,6 +181,7 @@ describe("WorkflowSnapshot schema validation", () => {
         confirmationId: null,
         mutationActionId: null,
         caseReference: null,
+        ...BASE,
       })).not.toThrow();
     }
   });
@@ -179,6 +198,7 @@ describe("WorkflowSnapshot schema validation", () => {
       confirmationId: null,
       mutationActionId: null,
       caseReference: null,
+      ...BASE,
     })).toThrow();
   });
 });

@@ -331,6 +331,7 @@ components:
       required: [query]
       properties:
         query: { type: string, minLength: 1, maxLength: 8000 }
+        responseInstructions: { type: string, minLength: 1, maxLength: 8000 }
     Reference:
       type: object
       additionalProperties: false
@@ -449,10 +450,10 @@ components:
           additionalProperties: false
           required: [extract, query, keyword, vlm, reranker]
           properties:
-            extract: { const: "gemma4:31b" }
-            query: { const: "gemma4:31b" }
-            keyword: { const: "qwen3:8b" }
-            vlm: { const: "gemma4:31b" }
+            extract: { const: "qwen3:14b" }
+            query: { const: "qwen3:14b" }
+            keyword: { const: "qwen3:14b" }
+            vlm: { const: "qwen3:14b" }
             reranker: { const: "BAAI/bge-reranker-v2-m3" }
         embedding:
           type: object

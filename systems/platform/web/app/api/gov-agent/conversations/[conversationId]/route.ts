@@ -4,7 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 import type { GovAgentService } from "@/lib/gov-agent/service";
 import {
   getBindingCookie,
-  clearBindingCookie,
+  refreshBindingCookie,
 } from "@/lib/gov-agent/http";
 
 let service: GovAgentService | null = null;
@@ -35,7 +35,9 @@ export async function GET(
 
   const { conversationId } = await params;
   const view = await svc.getConversation(conversationId, bindingHash);
-  return NextResponse.json(view);
+  const response = NextResponse.json(view);
+  refreshBindingCookie(response, request);
+  return response;
 }
 
 export async function DELETE(
@@ -52,7 +54,5 @@ export async function DELETE(
   const { conversationId } = await params;
   await svc.deleteConversation(conversationId, bindingHash);
 
-  const response = new NextResponse(null, { status: 204 });
-  clearBindingCookie(response);
-  return response;
+  return new NextResponse(null, { status: 204 });
 }

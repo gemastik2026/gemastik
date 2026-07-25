@@ -140,15 +140,15 @@ export async function parseSkillUpload(input: SkillUploadInput) {
 
 export async function parseSkillUploadWithBytes(input: SkillUploadInput) {
   let rawFiles: RawSkillFile[];
-  if (input.fileName === "SKILL.md") {
+  if (input.fileName === "SKILL.md" || /\.(?:md|skill)$/i.test(input.fileName)) {
     if (input.bytes.byteLength > SKILL_PACKAGE_LIMITS.archiveBytes) {
-      throw new SkillPackageError("ARCHIVE_SIZE", "SKILL.md melebihi 20 MB.");
+      throw new SkillPackageError("ARCHIVE_SIZE", "File melebihi 20 MB.");
     }
     rawFiles = [{ id: randomUUID(), path: "SKILL.md", bytes: Buffer.from(input.bytes) }];
-  } else if (/\.(?:zip|skill)$/i.test(input.fileName)) {
+  } else if (/\.zip$/i.test(input.fileName)) {
     rawFiles = await readZip(input.bytes);
   } else {
-    throw new SkillPackageError("UPLOAD_TYPE", "Pilih SKILL.md, .zip, atau .skill.");
+    throw new SkillPackageError("UPLOAD_TYPE", "Pilih SKILL.md, .md, .zip, atau .skill.");
   }
   const validated = validatePackageFilesWithBytes(rawFiles);
   return validated;

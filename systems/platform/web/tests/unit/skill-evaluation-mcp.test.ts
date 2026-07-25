@@ -96,26 +96,21 @@ function skillRevisionRow() {
 
 function mappingRow() {
   return {
-    tool_id: toolId,
-    is_mutation: true,
-    requires_confirmation: true,
-    mcp_tools: {
-      id: toolId,
-      name: "test-tool",
-      input_schema: { type: "object", additionalProperties: false },
-      is_active: true,
+    id: toolId,
+    name: "test-tool",
+    input_schema: { type: "object", additionalProperties: false },
+    is_active: true,
+    institution_id: institutionId,
+    connection_id: connectionId,
+    mcp_connections: {
+      id: connectionId,
       institution_id: institutionId,
-      connection_id: connectionId,
-      mcp_connections: {
-        id: connectionId,
-        institution_id: institutionId,
-        endpoint: "https://mcp.example.test/mcp",
-        reference_adapter: false,
-        auth_type: "none",
-        encrypted_credential: null,
-        credential_iv: null,
-        credential_tag: null,
-      },
+      endpoint: "https://mcp.example.test/mcp",
+      reference_adapter: false,
+      auth_type: "none",
+      encrypted_credential: null,
+      credential_iv: null,
+      credential_tag: null,
     },
   };
 }
@@ -206,9 +201,7 @@ describe("requestEvaluationMcpCall", () => {
   });
 
   it("dispatches read call directly with bounded retry", async () => {
-    const readMapping = mappingRow();
-    readMapping.is_mutation = false;
-    store.resultMap.set("skill_mcp_tools", { data: readMapping, error: null });
+    store.resultMap.set("mcp_tools", { data: mappingRow(), error: null });
     store.resultMap.set("skill_revisions", {
       data: {
         ...skillRevisionRow(),
@@ -225,50 +218,28 @@ describe("requestEvaluationMcpCall", () => {
     expect(fakeGateway.callMcpTool).toHaveBeenCalledTimes(1);
   });
 
-  it("returns confirmation_required for mutation and dispatches on approval exactly once", async () => {
-    const first = await requestEvaluationMcpCall({
-      sessionId, institutionId, agentId, skillId, toolName: "test-tool", arguments: {},
+  it("returns confirmation_required when tool not found in mcp_tools", async () => {
+    const res = await requestEvaluationMcpCall({
+      sessionId, institutionId, agentId, skillId, toolName: "unknown-tool", arguments: {},
     });
-    expect(first.type).toBe("confirmation_required");
+    expect(res.type).toBe("confirmation_required");
     expect(fakeGateway.callMcpTool).not.toHaveBeenCalled();
-
-    if (first.type !== "confirmation_required") throw new Error("unexpected");
-    fakeGateway.callMcpTool.mockResolvedValue({ status: "unknown", retryable: false });
-
-    const token = first.confirmationToken;
-    const approved = await requestEvaluationMcpCall({
-      sessionId, institutionId, agentId, skillId, toolName: "test-tool", arguments: {},
-      confirmationToken: token,
-      idempotencyKey,
-    });
-
-    const replay = await requestEvaluationMcpCall({
-      sessionId, institutionId, agentId, skillId, toolName: "test-tool", arguments: {},
-      confirmationToken: token,
-      idempotencyKey,
-    });
-    expect(replay.type).toBe("error");
-
-    expect(fakeGateway.callMcpTool).toHaveBeenCalledTimes(1);
   });
 
-  it("dispatches approved mutation with success result", async () => {
-    fakeGateway.callMcpTool.mockResolvedValue({ status: "success", result: { completed: true }, retryable: false });
-
+  it("rejects confirmation token when tool is not found in mcp_tools", async () => {
     const first = await requestEvaluationMcpCall({
-      sessionId, institutionId, agentId, skillId, toolName: "test-tool", arguments: {},
+      sessionId, institutionId, agentId, skillId, toolName: "unknown-tool", arguments: {},
     });
     expect(first.type).toBe("confirmation_required");
     if (first.type !== "confirmation_required") throw new Error("unexpected");
 
-    const approved = await requestEvaluationMcpCall({
-      sessionId, institutionId, agentId, skillId, toolName: "test-tool", arguments: {},
+    const res = await requestEvaluationMcpCall({
+      sessionId, institutionId, agentId, skillId, toolName: "unknown-tool", arguments: {},
       confirmationToken: first.confirmationToken,
       idempotencyKey,
     });
-    expect(approved.type).toBe("result");
-    if (approved.type === "result") {
-      expect(approved.output).toContain("completed");
-    }
+    expect(res.type).toBe("error");
+    expect(res).toMatchObject({ code: "TOKEN_TOOL_MISMATCH" });
+    expect(fakeGateway.callMcpTool).not.toHaveBeenCalled();
   });
 });

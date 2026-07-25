@@ -1,17 +1,28 @@
 import { describe, expect, it, vi } from "vitest";
 import { runGovAgentWorkflow } from "@/lib/gov-agent/workflow";
-import type { PublishedGovAgent } from "@/lib/gov-agent/published-agent";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 import type { TurnInput, WorkflowSnapshot } from "@/lib/gov-agent/contracts";
+import type { WorkflowMessageDecision } from "@/lib/gov-agent/runtime-ai";
+import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 
-function published(): PublishedGovAgent {
+function live(): LiveGovAgent {
   return {
     institutionId: "inst-1",
     agentId: "agent-1",
-    versionId: "ver-1",
+    agentLockVersion: 1,
     name: "Test Agent",
+    description: "",
     instructions: "You are a helpful government assistant.",
     fallbackMessage: "Maaf, saya tidak dapat memproses permintaan Anda.",
     accessPolicies: [],
+    documentPolicies: [
+      {
+        operation: "register:complaint",
+        documentFields: [
+          { fieldKey: "ktp_scan", label: "Scan KTP", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg", "application/pdf"], maxBytesPerFile: 10_485_760, maxTotalBytes: 10_485_760, uploadMode: "direct" as const, adapterPolicyRef: null },
+        ],
+      },
+    ],
     skills: [
       {
         id: "skill-1",
@@ -22,27 +33,11 @@ function published(): PublishedGovAgent {
           { id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text" as const, required: true, sortOrder: 1, validation: {} },
           { id: "f2", fieldKey: "email", label: "Email", fieldType: "email" as const, required: false, sortOrder: 2, validation: {} },
         ],
-        sourceScopes: [],
-        tools: [
-          {
-            id: "tool-1",
-            name: "ppid_lookup_status",
-            mutation: false,
-            requiresConfirmation: false,
-            connection: {
-              id: "conn-1",
-              institutionId: "inst-1",
-              endpoint: "https://api.example.com",
-              referenceAdapter: true,
-              authType: "bearer_token",
-              encryptedCredential: null,
-              credentialIv: null,
-              credentialTag: null,
-            },
-          },
-        ],
+        packageRevisionId: "pkg-1",
       },
     ],
+    knowledge: [],
+    tools: [],
   };
 }
 
@@ -58,6 +53,8 @@ function snapshot(overrides: Partial<WorkflowSnapshot> = {}): WorkflowSnapshot {
     confirmationId: null,
     mutationActionId: null,
     caseReference: null,
+    reviewVersion: null,
+    operation: null,
     ...overrides,
   };
 }
@@ -70,6 +67,11 @@ function makeInput(overrides: {
     selectedSkillId: string | null;
     statusLookupKind: "ticket" | "nik" | null;
     safeNextQuestion: string | null;
+    operation?: string | null;
+    toolRequest?: {
+      name: string;
+      input: Record<string, unknown>;
+    } | null;
   }>;
   answerInformation?: (input: {
     query: string;
@@ -80,13 +82,40 @@ function makeInput(overrides: {
     onToken(delta: string): void;
   }) => Promise<{ text: string; citations: { sourceId: string; title: string; location: Record<string, unknown> }[] }>;
   vaultPut?: (fieldKey: string, value: string) => Promise<string>;
-  published?: PublishedGovAgent;
+  executeReadOnlyMcpTool?: (input: {
+    live: LiveGovAgent;
+    toolName: string;
+    arguments: Record<string, unknown>;
+  }) => Promise<unknown>;
+  synthesizeToolAnswer?: (input: {
+    userText: string;
+    toolName: string;
+    toolResult: unknown;
+    live: LiveGovAgent;
+    selectedSkillId: string | null;
+    signal?: AbortSignal;
+  }) => Promise<string>;
+  live?: LiveGovAgent;
+  interpretWorkflowMessage?: () => Promise<WorkflowMessageDecision>;
+  turnAttachments?: TurnAttachment[];
+  answerAttachments?: (input: {
+    query: string;
+    conversationId: string;
+    attachments: TurnAttachment[];
+    signal?: AbortSignal;
+    onCitation(citation: {
+      sourceId: string;
+      title: string;
+      location: Record<string, unknown>;
+    }): void;
+    onToken(delta: string): void;
+  }) => Promise<{ text: string }>;
 } = {}) {
   return {
     snapshot: null,
     engineSnapshot: null,
-    turn: { type: "message" as const, text: "Halo" },
-    published: published(),
+    turn: { type: "message" as const, text: "Halo", attachmentIds: [] },
+    live: live(),
     conversationId: "00000000-0000-4000-8000-000000000001",
     correlationId: "corr-1",
     signal: new AbortController().signal,
@@ -98,9 +127,145 @@ function makeInput(overrides: {
 }
 
 describe("routing + message → answering", () => {
+  it("routes a greeting through the published skill instructions", async () => {
+    const classifyIntent = vi.fn().mockResolvedValue({
+      intent: "information",
+      selectedSkillId: "skill-1",
+      statusLookupKind: null,
+      safeNextQuestion: null,
+      directResponse:
+        "Halo! Ada yang bisa saya bantu terkait layanan publik hari ini?",
+    });
+    const answerInformation = vi.fn();
+
+    const result = await runGovAgentWorkflow(makeInput({
+      turn: { type: "message", text: "Halo!", attachmentIds: [] },
+      classifyIntent,
+      answerInformation,
+    }));
+
+    expect(classifyIntent).toHaveBeenCalledWith("Halo!");
+    expect(answerInformation).not.toHaveBeenCalled();
+    expect(result.messages.map((message) => message.content)).toEqual([
+      "Halo!",
+      "Halo! Ada yang bisa saya bantu terkait layanan publik hari ini?",
+    ]);
+    expect(result.messages.at(-1)?.citations).toEqual([]);
+    expect(result.audit.action).toBe("skill_direct_answer");
+  });
+
+  it("executes an AI-selected read-only MCP tool and streams its synthesized answer", async () => {
+    const executeReadOnlyMcpTool = vi.fn().mockResolvedValue({
+      success: true,
+      data: { total_requests: 42 },
+    });
+    const synthesizeToolAnswer = vi.fn().mockResolvedValue(
+      "Total permohonan yang tercatat adalah 42.",
+    );
+
+    const result = await runGovAgentWorkflow(makeInput({
+      turn: {
+        type: "message",
+        text: "Berapa statistik layanan PPID?",
+        attachmentIds: [],
+      },
+      classifyIntent: async () => ({
+        intent: "information",
+        selectedSkillId: "skill-1",
+        statusLookupKind: null,
+        safeNextQuestion: null,
+        operation: null,
+        toolRequest: {
+          name: "ppid.get_service_statistics",
+          input: {},
+        },
+      }),
+      executeReadOnlyMcpTool,
+      synthesizeToolAnswer,
+    }));
+
+    expect(executeReadOnlyMcpTool).toHaveBeenCalledWith({
+      live: expect.objectContaining({ agentId: "agent-1" }),
+      toolName: "ppid.get_service_statistics",
+      arguments: {},
+    });
+    expect(synthesizeToolAnswer).toHaveBeenCalledWith(
+      expect.objectContaining({
+        toolName: "ppid.get_service_statistics",
+        selectedSkillId: "skill-1",
+      }),
+    );
+    expect(result.events).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: "tool_status",
+          tool: "ppid.get_service_statistics",
+          status: "started",
+        }),
+        expect.objectContaining({
+          type: "tool_status",
+          tool: "ppid.get_service_statistics",
+          status: "succeeded",
+        }),
+        expect.objectContaining({
+          type: "token",
+          delta: "Total permohonan yang tercatat adalah 42.",
+        }),
+      ]),
+    );
+    expect(result.messages.at(-1)?.content).toBe(
+      "Total permohonan yang tercatat adalah 42.",
+    );
+    expect(result.audit.action).toBe("mcp_read_answer");
+  });
+
+  it("starts the skill form for a submission even when the router also proposes a read-only tool", async () => {
+    const executeReadOnlyMcpTool = vi.fn();
+
+    const result = await runGovAgentWorkflow(makeInput({
+      turn: {
+        type: "message",
+        text: "Saya ingin mengajukan permohonan informasi.",
+        attachmentIds: [],
+      },
+      classifyIntent: async () => ({
+        intent: "submit",
+        selectedSkillId: "skill-1",
+        statusLookupKind: null,
+        safeNextQuestion: null,
+        operation: "ppid.create_information_request",
+        toolRequest: {
+          name: "ppid.validate_information_request",
+          input: {},
+        },
+      }),
+      executeReadOnlyMcpTool,
+    }));
+
+    expect(executeReadOnlyMcpTool).not.toHaveBeenCalled();
+    expect(result.snapshot.state).toBe("awaiting_consent");
+    expect(result.snapshot.selectedSkillId).toBe("skill-1");
+    expect(result.messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        role: "user",
+        content: "Saya ingin mengajukan permohonan informasi.",
+      }),
+      expect.objectContaining({
+        role: "assistant",
+        content: expect.stringContaining("Jawab lewat chat biasa"),
+      }),
+    ]));
+    expect(result.events).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        type: "prompt",
+        prompt: expect.objectContaining({ kind: "consent" }),
+      }),
+    ]));
+  });
+
   it("transitions to answering when intent is information", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Apa itu PPID?" },
+      turn: { type: "message", text: "Apa itu PPID?", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "information",
         selectedSkillId: null,
@@ -113,14 +278,40 @@ describe("routing + message → answering", () => {
       }),
     }));
 
-    expect(result.snapshot.state).toBe("completed" as string);
+    expect(result.snapshot.state).toBe("routing" as string);
+    expect(result.snapshot.intent).toBeNull();
+    expect(result.snapshot.selectedSkillId).toBeNull();
+    expect(result.snapshot.pendingPrompt).toBeNull();
     expect(result.terminal).toBe(true);
     expect(result.events.some((e) => e.type === "state" && e.state === "answering")).toBe(true);
   });
 
+  it("returns the configured fallback when the information service fails", async () => {
+    const result = await runGovAgentWorkflow(makeInput({
+      turn: { type: "message", text: "Apa itu PPID?", attachmentIds: [] },
+      classifyIntent: async () => ({
+        intent: "information",
+        selectedSkillId: null,
+        statusLookupKind: null,
+        safeNextQuestion: null,
+      }),
+      answerInformation: async () => {
+        throw new Error("retrieval unavailable");
+      },
+    }));
+
+    expect(result.messages.map((message) => message.content)).toEqual([
+      "Apa itu PPID?",
+      "Maaf, saya tidak dapat memproses permintaan Anda.",
+    ]);
+    expect(result.snapshot.state).toBe("routing");
+    expect(result.events.some((event) => event.type === "error")).toBe(false);
+    expect(result.audit.action).toBe("information_no_evidence");
+  });
+
   it("emits state events through the boundary", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Apa itu PPID?" },
+      turn: { type: "message", text: "Apa itu PPID?", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "information",
         selectedSkillId: null,
@@ -143,7 +334,7 @@ describe("routing + message → answering", () => {
 describe("routing + message (status with ticket) → executing_tool", () => {
   it("transitions through to executing_tool when intent is status with ticket", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Cek status tiket PPID-001" },
+      turn: { type: "message", text: "Cek status tiket PPID-001", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "status",
         selectedSkillId: "skill-1",
@@ -160,7 +351,7 @@ describe("routing + message (status with ticket) → executing_tool", () => {
 describe("routing + message (status with NIK) → awaiting_consent", () => {
   it("transitions to awaiting_consent when intent is status with NIK", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Cek status pakai NIK 3522010101010001" },
+      turn: { type: "message", text: "Cek status pakai NIK 3522010101010001", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "status",
         selectedSkillId: "skill-1",
@@ -175,7 +366,7 @@ describe("routing + message (status with NIK) → awaiting_consent", () => {
   it("redacts NIK from events and stores in vault", async () => {
     const vaultPut = vi.fn().mockResolvedValue(crypto.randomUUID());
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "NIK saya 3522010101010001" },
+      turn: { type: "message", text: "NIK saya 3522010101010001", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "status",
         selectedSkillId: "skill-1",
@@ -198,7 +389,7 @@ describe("routing + message (status with NIK) → awaiting_consent", () => {
 describe("routing + message (submit) → awaiting_consent", () => {
   it("transitions to awaiting_consent when intent is submit", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Saya mau mengajukan permohonan informasi" },
+      turn: { type: "message", text: "Saya mau mengajukan permohonan informasi", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "submit",
         selectedSkillId: "skill-1",
@@ -212,7 +403,7 @@ describe("routing + message (submit) → awaiting_consent", () => {
 
   it("includes a consent prompt event", async () => {
     const result = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Saya mau mengajukan" },
+      turn: { type: "message", text: "Saya mau mengajukan", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "submit",
         selectedSkillId: "skill-1",
@@ -247,7 +438,7 @@ describe("awaiting_consent + consent-accepted → collecting_fields", () => {
 
   it("generates a server-side consentId stored in snapshot", async () => {
     const promptResult = await runGovAgentWorkflow(makeInput({
-      turn: { type: "message", text: "Saya mau mengajukan" },
+      turn: { type: "message", text: "Saya mau mengajukan", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "submit",
         selectedSkillId: "skill-1",
@@ -290,10 +481,10 @@ describe("awaiting_consent + consent-refused → completed", () => {
 
 describe("collecting_fields + field (incomplete) → collecting_fields", () => {
   it("stays in collecting_fields when not all required fields are complete", async () => {
-    const multiRequired: PublishedGovAgent = {
-      ...published(),
+    const multiRequired: LiveGovAgent = {
+      ...live(),
       skills: [{
-        ...published().skills[0],
+        ...live().skills[0],
         fields: [
           { id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text" as const, required: true, sortOrder: 1, validation: {} },
           { id: "f2", fieldKey: "email", label: "Email", fieldType: "email" as const, required: true, sortOrder: 2, validation: {} },
@@ -311,7 +502,7 @@ describe("collecting_fields + field (incomplete) → collecting_fields", () => {
       }),
       turn: { type: "field", fieldKey: "nik", value: "3522010101010001" },
       vaultPut,
-      published: multiRequired,
+      live: multiRequired,
     }));
 
     expect(result.snapshot.state).toBe("collecting_fields");
@@ -436,6 +627,8 @@ describe("awaiting_confirmation + confirmation-refused → completed", () => {
         pendingPrompt: {
           kind: "confirmation",
           confirmationId,
+          operation: "register:complaint",
+          reviewVersion: 1,
           summary: "Kirim permohonan?",
         },
       }),
@@ -460,6 +653,8 @@ describe("awaiting_confirmation + confirmation-accepted → executing_tool", () 
         pendingPrompt: {
           kind: "confirmation",
           confirmationId,
+          operation: "register:complaint",
+          reviewVersion: 1,
           summary: "Kirim permohonan?",
         },
       }),
@@ -470,8 +665,8 @@ describe("awaiting_confirmation + confirmation-accepted → executing_tool", () 
   });
 });
 
-describe("executing_tool + mutation-success → completed", () => {
-  it("transitions to completed on mutation success", async () => {
+describe("executing_tool rejects browser mutation messages", () => {
+  it("rejects any message in executing_tool state", async () => {
     const mutationActionId = crypto.randomUUID();
     const result = await runGovAgentWorkflow(makeInput({
       snapshot: snapshot({
@@ -481,27 +676,15 @@ describe("executing_tool + mutation-success → completed", () => {
         completedFields: ["nik"],
         mutationActionId,
       }),
-      turn: { type: "message", text: "__mutation_success__" },
-      classifyIntent: async () => ({
-        intent: "information",
-        selectedSkillId: null,
-        statusLookupKind: null,
-        safeNextQuestion: "Permohonan berhasil dikirim.",
-      }),
-      answerInformation: async (_input) => ({
-        text: "Permohonan berhasil dikirim.",
-        citations: [],
-      }),
+      turn: { type: "message", text: "__mutation_success__", attachmentIds: [] },
     }));
 
-    expect(result.snapshot.state).toBe("completed");
-    expect(result.mutationOutcome).toBe("known");
-    expect(result.terminal).toBe(true);
+    expect(result.snapshot.state).toBe("executing_tool");
+    expect(result.mutationOutcome).toBe("none");
+    expect(result.events.some((e) => e.type === "error" && e.code === "INVALID_REQUEST")).toBe(true);
   });
-});
 
-describe("executing_tool + mutation-unknown → handoff", () => {
-  it("transitions to handoff on mutation unknown", async () => {
+  it("rejects mutation_unknown message in executing_tool state", async () => {
     const mutationActionId = crypto.randomUUID();
     const result = await runGovAgentWorkflow(makeInput({
       snapshot: snapshot({
@@ -511,21 +694,12 @@ describe("executing_tool + mutation-unknown → handoff", () => {
         completedFields: ["nik"],
         mutationActionId,
       }),
-      turn: { type: "message", text: "__mutation_unknown__" },
-      classifyIntent: async () => ({
-        intent: "information",
-        selectedSkillId: null,
-        statusLookupKind: null,
-        safeNextQuestion: null,
-      }),
-      answerInformation: async (_input) => ({
-        text: "Status tidak diketahui.",
-        citations: [],
-      }),
+      turn: { type: "message", text: "__mutation_unknown__", attachmentIds: [] },
     }));
 
-    expect(result.snapshot.state).toBe("handoff");
-    expect(result.mutationOutcome).toBe("unknown");
+    expect(result.snapshot.state).toBe("executing_tool");
+    expect(result.mutationOutcome).toBe("none");
+    expect(result.events.some((e) => e.type === "error" && e.code === "INVALID_REQUEST")).toBe(true);
   });
 });
 
@@ -552,7 +726,7 @@ describe("invalid transitions", () => {
   it("emits INVALID_REQUEST error for message input while awaiting_consent", async () => {
     const result = await runGovAgentWorkflow(makeInput({
       snapshot: snapshot({ state: "awaiting_consent" }),
-      turn: { type: "message", text: "Halo" },
+      turn: { type: "message", text: "Halo", attachmentIds: [] },
       classifyIntent: async () => ({
         intent: "information",
         selectedSkillId: null,
@@ -672,5 +846,317 @@ describe("raw NIK never reaches events or snapshots", () => {
     expect(result.snapshot.sensitiveRefs["nik"]).toMatch(
       /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
     );
+  });
+});
+
+const informationDecision = async () => ({
+  intent: "information" as const,
+  selectedSkillId: null,
+  statusLookupKind: null,
+  safeNextQuestion: null,
+});
+
+const citedAnswer = async ({
+  onCitation,
+  onToken,
+}: {
+  onCitation(c: { sourceId: string; title: string; location: Record<string, unknown> }): void;
+  onToken(d: string): void;
+}) => {
+  const citation = { sourceId: crypto.randomUUID(), title: "Syarat KTP", location: { page: 2 } };
+  onCitation(citation);
+  onToken("Bayar melalui kanal resmi.");
+  return { text: "Bayar melalui kanal resmi.", citations: [citation] };
+};
+
+function noEvidenceInput() {
+  return makeInput({
+      turn: { type: "message", text: "Informasi tidak ada", attachmentIds: [] },
+    classifyIntent: informationDecision,
+    answerInformation: async ({ onToken }: { onToken(d: string): void }) => {
+      onToken("Maaf, saya tidak dapat memproses permintaan Anda.");
+      return { text: "", citations: [] };
+    },
+  });
+}
+
+describe("re-entrant information workflow", () => {
+  it("returns to routing after a cited information answer", async () => {
+    const result = await runGovAgentWorkflow(makeInput({
+      snapshot: snapshot({ state: "routing" }),
+      turn: { type: "message", text: "Apa syarat KTP?", attachmentIds: [] },
+      classifyIntent: informationDecision,
+      answerInformation: async ({ onCitation, onToken }) => {
+        const citation = { sourceId: crypto.randomUUID(), title: "Syarat KTP", location: { page: 2 } };
+        onCitation(citation);
+        onToken("Bawa KK.");
+        return { text: "Bawa KK.", citations: [citation] };
+      },
+    }));
+    expect(result.snapshot).toMatchObject({
+      state: "routing", intent: null, selectedSkillId: null, pendingPrompt: null,
+    });
+    expect(result.terminal).toBe(true);
+  });
+
+  it("accepts the next message after an information fallback", async () => {
+    const first = await runGovAgentWorkflow(noEvidenceInput());
+    expect(first.snapshot.state).toBe("routing");
+    const second = await runGovAgentWorkflow(makeInput({
+      snapshot: first.snapshot,
+      turn: { type: "message", text: "Bagaimana membayar PBB?", attachmentIds: [] },
+      classifyIntent: informationDecision,
+      answerInformation: citedAnswer,
+    }));
+    expect(second.messages.at(-1)?.content).toBe("Bayar melalui kanal resmi.");
+  });
+
+  it("accepts the next message after a cited information answer", async () => {
+    const first = await runGovAgentWorkflow(makeInput({
+      turn: { type: "message", text: "Apa syarat KTP?", attachmentIds: [] },
+      classifyIntent: informationDecision,
+      answerInformation: citedAnswer,
+    }));
+    expect(first.snapshot.state).toBe("routing");
+    const second = await runGovAgentWorkflow(makeInput({
+      snapshot: first.snapshot,
+      turn: { type: "message", text: "Bagaimana membayar PBB?", attachmentIds: [] },
+      classifyIntent: informationDecision,
+      answerInformation: citedAnswer,
+    }));
+    expect(second.snapshot.state).toBe("routing");
+  });
+});
+
+describe("chat-only skill workflow", () => {
+  it("accepts consent through the ordinary message turn", async () => {
+    const consentId = crypto.randomUUID();
+    const result = await runGovAgentWorkflow(makeInput({
+      snapshot: snapshot({
+        state: "awaiting_consent",
+        intent: "submit",
+        selectedSkillId: "skill-1",
+        pendingPrompt: {
+          kind: "consent",
+          consentId,
+          purpose: "Kumpulkan data",
+          fields: ["nik"],
+        },
+      }),
+      turn: { type: "message", text: "Setuju", attachmentIds: [] },
+    }));
+
+    expect(result.snapshot.state).toBe("collecting_fields");
+    expect(result.messages.at(-1)?.content).toContain("lewat chat biasa");
+  });
+
+  it("accepts a natural-language review approval through the ordinary message turn", async () => {
+    const result = await runGovAgentWorkflow(makeInput({
+      snapshot: snapshot({
+        state: "awaiting_review",
+        intent: "submit",
+        selectedSkillId: "skill-1",
+        completedFields: ["nik"],
+        pendingPrompt: {
+          kind: "review",
+          operation: "register:complaint",
+          reviewVersion: 0,
+          fields: [],
+          attachments: [],
+        },
+      }),
+      turn: { type: "message", text: "data sudah benar", attachmentIds: [] },
+      interpretWorkflowMessage: async () => ({
+        decision: "unclear",
+        editField: null,
+        values: [],
+      }),
+    }));
+
+    expect(result.snapshot.state).toBe("awaiting_confirmation");
+  });
+
+  it("extracts multiple skill fields from one ordinary chat message", async () => {
+    const formLive: LiveGovAgent = {
+      ...live(),
+      skills: [{
+        ...live().skills[0],
+        fields: [
+          { id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text", required: true, sortOrder: 1, validation: { pattern: "^\\d{16}$" } },
+          { id: "f2", fieldKey: "email", label: "Email", fieldType: "email", required: true, sortOrder: 2, validation: {} },
+        ],
+      }],
+    };
+    const result = await runGovAgentWorkflow(makeInput({
+      snapshot: snapshot({
+        state: "collecting_fields",
+        intent: "submit",
+        selectedSkillId: "skill-1",
+      }),
+      turn: {
+        type: "message",
+        text: "NIK 3522010101010001 dan email saya warga@example.go.id",
+        attachmentIds: [],
+      },
+      live: formLive,
+      interpretWorkflowMessage: async () => ({
+        decision: "provide",
+        editField: null,
+        values: [
+          { fieldKey: "nik", value: "3522010101010001" },
+          { fieldKey: "email", value: "warga@example.go.id" },
+        ],
+      }),
+    }));
+
+    expect(result.snapshot.state).toBe("awaiting_review");
+    expect(result.snapshot.completedFields).toEqual(
+      expect.arrayContaining(["nik", "email"]),
+    );
+    expect(JSON.stringify(result.snapshot)).not.toContain("3522010101010001");
+  });
+
+  it("collects multiple labeled non-sensitive fields from ordinary chat without model values", async () => {
+    const formLive: LiveGovAgent = {
+      ...live(),
+      documentPolicies: [],
+      skills: [{
+        ...live().skills[0],
+        fields: [
+          { id: "f1", fieldKey: "nama_lengkap", label: "Nama Lengkap", fieldType: "text", required: true, sortOrder: 1, validation: {} },
+          { id: "f2", fieldKey: "alamat", label: "Alamat", fieldType: "text", required: true, sortOrder: 2, validation: {} },
+        ],
+      }],
+    };
+    const result = await runGovAgentWorkflow(makeInput({
+      snapshot: snapshot({
+        state: "collecting_fields",
+        intent: "submit",
+        selectedSkillId: "skill-1",
+      }),
+      turn: {
+        type: "message",
+        text: "Nama Lengkap: Warga E2E; Alamat: Jalan E2E 1 Bojonegoro",
+        attachmentIds: [],
+      },
+      live: formLive,
+      interpretWorkflowMessage: async () => ({
+        decision: "provide",
+        editField: null,
+        values: [],
+      }),
+    }));
+
+    expect(result.snapshot.state).toBe("awaiting_review");
+    expect(result.snapshot.completedFields).toEqual(
+      expect.arrayContaining(["nama_lengkap", "alamat"]),
+    );
+  });
+
+  it("honors a submission decision even when the turn has an attachment", async () => {
+    const attachment: TurnAttachment = {
+      id: crypto.randomUUID(),
+      state: "ready",
+      displayName: "surat.pdf",
+      detectedMime: "application/pdf",
+      byteSize: 512,
+      checksum: "a".repeat(64),
+    };
+    const answerInformation = vi.fn();
+    const answerAttachments = vi.fn(async ({ onCitation, onToken }) => {
+      onCitation({
+        sourceId: attachment.id,
+        title: "Dokumen Anda: surat.pdf",
+        location: {},
+      });
+      onToken("Dokumen ini berisi jadwal layanan.");
+      return { text: "Dokumen ini berisi jadwal layanan." };
+    });
+    const result = await runGovAgentWorkflow(makeInput({
+      turn: {
+        type: "message",
+        text: "Apa isi dokumen ini?",
+        attachmentIds: [attachment.id],
+      },
+      turnAttachments: [attachment],
+      classifyIntent: async () => ({
+        intent: "submit",
+        selectedSkillId: "skill-1",
+        statusLookupKind: null,
+        safeNextQuestion: null,
+        operation: "register:complaint",
+        toolRequest: null,
+      }),
+      answerInformation,
+      answerAttachments,
+    }));
+
+    expect(answerAttachments).not.toHaveBeenCalled();
+    expect(answerInformation).not.toHaveBeenCalled();
+    expect(result.snapshot.state).toBe("awaiting_consent");
+    expect(result.snapshot.selectedSkillId).toBe("skill-1");
+    expect(result.messages.at(-1)?.content).toContain("setuju");
+  });
+
+  it("binds an eligible attachment to a required MCP document field", async () => {
+    const attachment: TurnAttachment = {
+      id: crypto.randomUUID(),
+      state: "ready",
+      displayName: "ktp.pdf",
+      detectedMime: "application/pdf",
+      byteSize: 512,
+      checksum: "b".repeat(64),
+    };
+    const formLive: LiveGovAgent = {
+      ...live(),
+      tools: [{
+        id: "tool-1",
+        connectionId: "connection-1",
+        name: "register:complaint",
+        runtimeName: "bojonegoro/register:complaint",
+        description: "Submit complaint",
+        inputSchema: {
+          type: "object",
+          properties: { nik: { type: "string" }, ktp_scan: { type: "object" } },
+        },
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: live().documentPolicies,
+        available: true,
+        unavailableReason: null,
+      }],
+    };
+    const result = await runGovAgentWorkflow(makeInput({
+      snapshot: snapshot({
+        state: "collecting_fields",
+        intent: "submit",
+        selectedSkillId: "skill-1",
+        operation: "bojonegoro/register:complaint",
+        completedFields: ["nik"],
+        sensitiveRefs: { nik: crypto.randomUUID() },
+      }),
+      turn: {
+        type: "message",
+        text: "Gunakan KTP terlampir",
+        attachmentIds: [attachment.id],
+      },
+      turnAttachments: [attachment],
+      live: formLive,
+      interpretWorkflowMessage: async () => ({
+        decision: "provide",
+        editField: null,
+        values: [],
+      }),
+    }));
+
+    expect(result.snapshot.state).toBe("awaiting_review");
+    expect(result.snapshot.attachmentRefs).toEqual([
+      expect.objectContaining({
+        attachmentId: attachment.id,
+        fieldKey: "ktp_scan",
+        purpose: "form",
+      }),
+    ]);
   });
 });

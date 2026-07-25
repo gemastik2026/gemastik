@@ -51,7 +51,19 @@ export async function prepareMcpEndpoint(raw: string, options: McpEndpointOption
   const addresses = devReference ? [{ address: "127.0.0.1", family: 4 }] : await resolve(options.dnsLookup, endpoint.hostname, options.timeoutMs ?? 10_000).catch((error) => { if (error instanceof McpEndpointError) throw error; return fail("MCP_DNS", "MCP endpoint hostname could not be resolved"); });
   if (!addresses.length || (!devReference && !aggregateDevelopment && addresses.some((address) => !allowedAddress(address.address)))) return fail("MCP_PRIVATE_ADDRESS", "MCP endpoint resolves to a blocked address");
   const pinned = addresses[0];
-  const dispatcher = new Agent({ connect: { lookup: (_host, _opts, callback) => callback(null, pinned.address, pinned.family) } });
+  const dispatcher = new Agent({
+    connect: {
+      lookup: (_host, opts, callback) => {
+        const cb = typeof opts === "function" ? opts : callback;
+        const options = typeof opts === "object" && opts !== null ? opts : {};
+        if (options.all) {
+          cb(null, [{ address: pinned.address, family: pinned.family }]);
+        } else {
+          cb(null, pinned.address, pinned.family);
+        }
+      },
+    },
+  });
   const pinnedFetch: typeof fetch = async (input, init) => {
     const requestUrl = new URL(typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url);
     if (requestUrl.protocol !== endpoint.protocol || requestUrl.hostname !== endpoint.hostname || requestUrl.port !== endpoint.port) return fail("MCP_REDIRECT_FORBIDDEN", "MCP transport left the approved endpoint");

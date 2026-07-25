@@ -9,7 +9,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import type { SkillPackageFile } from "@/lib/skills/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { ProposalDialog } from "./proposal-dialog";
-import type { SkillProposal } from "@/lib/skills/proposal";
+import { normalizeAiProposal } from "@/lib/skills/proposal";
+import type { SkillProposal } from "@/lib/skills/types";
 
 export type AiMessage = {
   role: "user" | "assistant";
@@ -24,10 +25,14 @@ export type AiState = {
   warnings: string[];
 };
 
+export type AiRawProposal = {
+  operations: Array<{ op: "create" | "update" | "delete"; path: string; text?: string }>;
+};
+
 export type SkillGeneratorResponseData = {
   nextQuestion: string | null;
   understandingSummary: string;
-  proposal: SkillProposal | null;
+  proposal: AiRawProposal | null;
   warnings: string[];
   readyToGenerate: boolean;
 };
@@ -41,7 +46,7 @@ export function AiPanel({
   files: SkillPackageFile[];
   onGenerate: (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>;
   onImproveDescription: (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>;
-  onApplyProposal: (proposal: SkillProposal, selected: Set<string>) => void;
+  onApplyProposal: (proposal: SkillProposal) => void;
 }) {
   const [state, setState] = useState<AiState>({
     messages: [],
@@ -56,6 +61,8 @@ export function AiPanel({
   const [showProposal, setShowProposal] = useState(false);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const transcriptRef = useRef<HTMLDivElement>(null);
+  const [acceptedIds, setAcceptedIds] = useState<string[]>([]);
+  const [rejectedIds, setRejectedIds] = useState<string[]>([]);
 
   const addMessage = useCallback((role: "user" | "assistant", content: string) => {
     setState((prev) => ({ ...prev, messages: [...prev.messages, { role, content }] }));
@@ -75,15 +82,18 @@ export function AiPanel({
       const result = await onGenerate(conversation, files);
       if (result.status === "success") {
         const data = result.data;
+        const normalizedProposal = data.proposal
+          ? normalizeAiProposal(data.proposal, files)
+          : null;
         setState((prev) => ({
           ...prev,
           messages: [...prev.messages, { role: "assistant", content: data.nextQuestion ?? data.understandingSummary }],
           understandingSummary: data.understandingSummary,
           readyToGenerate: data.readyToGenerate,
-          proposal: data.proposal,
+          proposal: normalizedProposal,
           warnings: data.warnings,
         }));
-        if (data.proposal) {
+        if (normalizedProposal) {
           setShowProposal(true);
         }
       } else {
@@ -111,6 +121,8 @@ export function AiPanel({
     });
     setError(null);
     setShowProposal(false);
+    setAcceptedIds([]);
+    setRejectedIds([]);
   }, []);
 
   const handleBuatDraft = useCallback(async () => {
@@ -122,14 +134,17 @@ export function AiPanel({
       const result = await onGenerate(state.messages, files);
       if (result.status === "success") {
         const data = result.data;
+        const normalizedProposal = data.proposal
+          ? normalizeAiProposal(data.proposal, files)
+          : null;
         setState((prev) => ({
           ...prev,
           understandingSummary: data.understandingSummary,
           readyToGenerate: data.readyToGenerate,
-          proposal: data.proposal,
+          proposal: normalizedProposal,
           warnings: data.warnings,
         }));
-        if (data.proposal) {
+        if (normalizedProposal) {
           setShowProposal(true);
         }
       } else {
@@ -151,14 +166,17 @@ export function AiPanel({
       const result = await onImproveDescription(state.messages, files);
       if (result.status === "success") {
         const data = result.data;
+        const normalizedProposal = data.proposal
+          ? normalizeAiProposal(data.proposal, files)
+          : null;
         setState((prev) => ({
           ...prev,
           understandingSummary: data.understandingSummary,
           readyToGenerate: data.readyToGenerate,
-          proposal: data.proposal,
+          proposal: normalizedProposal,
           warnings: data.warnings,
         }));
-        if (data.proposal) {
+        if (normalizedProposal) {
           setShowProposal(true);
         }
       } else {
@@ -171,10 +189,17 @@ export function AiPanel({
     }
   }, [pending, state.messages, files, onImproveDescription]);
 
-  const handleApplyProposal = useCallback((proposal: SkillProposal, selected: Set<string>) => {
-    onApplyProposal(proposal, selected);
+  const handleApplyProposal = useCallback((_proposal: SkillProposal) => {
+    const filtered: SkillProposal = {
+      operations: (_proposal.operations ?? state.proposal?.operations ?? []).filter(
+        (op) => acceptedIds.includes(op.id),
+      ),
+    };
+    onApplyProposal(filtered);
     setShowProposal(false);
-  }, [onApplyProposal]);
+    setAcceptedIds([]);
+    setRejectedIds([]);
+  }, [onApplyProposal, state.proposal, acceptedIds]);
 
   const latestAssistantMessage = [...state.messages].reverse().find((m) => m.role === "assistant");
 
@@ -292,6 +317,20 @@ export function AiPanel({
       {showProposal && state.proposal ? (
         <ProposalDialog
           proposal={state.proposal}
+          acceptedOperationIds={acceptedIds}
+          rejectedOperationIds={rejectedIds}
+          onAccept={(id) => {
+            setAcceptedIds((prev) =>
+              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+            );
+            setRejectedIds((prev) => prev.filter((x) => x !== id));
+          }}
+          onReject={(id) => {
+            setRejectedIds((prev) =>
+              prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
+            );
+            setAcceptedIds((prev) => prev.filter((x) => x !== id));
+          }}
           onApply={handleApplyProposal}
           onClose={() => setShowProposal(false)}
         />

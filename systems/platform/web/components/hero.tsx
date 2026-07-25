@@ -1,14 +1,32 @@
+"use client";
+
 import Image from "next/image";
 import { ArrowRight, MessageSquareText, Paperclip } from "lucide-react";
-import type { RefObject } from "react";
+import { type FormEvent, type RefObject, useCallback, useState } from "react";
 import { SiteHeader } from "./site-header";
 
 type HeroProps = {
   openAgent: (trigger?: HTMLElement | null) => void;
-  heroChatRef: RefObject<HTMLButtonElement | null>;
+  submitHeroMessage: (text: string, trigger?: HTMLElement | null) => void;
+  openHeroAttachmentPicker: (trigger?: HTMLElement | null) => void;
+  heroEntryRef: RefObject<HTMLFormElement | null>;
 };
 
-export function Hero({ openAgent, heroChatRef }: HeroProps) {
+export function Hero({
+  openAgent,
+  submitHeroMessage,
+  openHeroAttachmentPicker,
+  heroEntryRef,
+}: HeroProps) {
+  const [draft, setDraft] = useState("");
+
+  const submit = useCallback(() => {
+    const trimmed = draft.trim();
+    if (!trimmed) return;
+    submitHeroMessage(trimmed, heroEntryRef.current);
+    setDraft("");
+  }, [draft, submitHeroMessage, heroEntryRef]);
+
   return (
     <section id="beranda" className="official-hero" data-testid="official-hero">
       <SiteHeader />
@@ -23,26 +41,41 @@ export function Hero({ openAgent, heroChatRef }: HeroProps) {
         <p>SELAMAT DATANG DI SITUS RESMI</p>
         <h1>PEMKAB BOJONEGORO</h1>
         <div className="agent-entry" aria-label="Mulai percakapan Gov-Agent">
-          <button
-            ref={heroChatRef}
-            className="agent-entry__button"
-            type="button"
-            aria-label="Ceritakan kebutuhan Anda kepada Gov-Agent"
-            onClick={(event) => openAgent(event.currentTarget)}
-          >
+          <form ref={heroEntryRef} className="agent-entry__form" onSubmit={(event: FormEvent) => { event.preventDefault(); submit(); }}>
             <span className="agent-entry__leading">
               <MessageSquareText aria-hidden="true" size={20} />
             </span>
-            <span className="agent-entry__placeholder">
-              Ceritakan kebutuhan Anda…
-            </span>
-            <span className="agent-entry__attachment" aria-hidden="true">
-              <Paperclip size={20} />
-            </span>
-            <span className="agent-entry__send" aria-hidden="true">
-              <ArrowRight size={22} />
-            </span>
-          </button>
+            <textarea
+              className="agent-entry__textarea"
+              aria-label="Tanyakan layanan publik"
+              rows={1}
+              maxLength={500}
+              value={draft}
+              onChange={(event) => setDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.shiftKey) {
+                  event.preventDefault();
+                  submit();
+                }
+              }}
+            />
+            <button
+              className="agent-entry__attachment"
+              type="button"
+              aria-label="Lampirkan berkas"
+              onClick={() => openHeroAttachmentPicker(heroEntryRef.current)}
+            >
+              <Paperclip aria-hidden="true" size={20} />
+            </button>
+            <button
+              className="agent-entry__send"
+              type="submit"
+              aria-label="Kirim pertanyaan"
+              disabled={!draft.trim()}
+            >
+              <ArrowRight aria-hidden="true" size={22} />
+            </button>
+          </form>
         </div>
       </div>
     </section>

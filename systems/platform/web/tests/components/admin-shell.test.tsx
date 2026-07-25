@@ -22,6 +22,7 @@ describe("AdminShell", () => {
     const instansiLinks = screen.getAllByRole("link", { name: "Instansi" });
     expect(instansiLinks[0]).not.toHaveAttribute("aria-current");
     expect(screen.queryByRole("link", { name: "Knowledge" })).not.toBeInTheDocument();
+    expect(document.querySelector(".management-institution-mark--platform")).toBeInTheDocument();
   });
 
   it("shows breadcrumbs, help, account, logout, and a skip link", async () => {
@@ -38,6 +39,17 @@ describe("AdminShell", () => {
     await user.click(screen.getByRole("button", { name: "Menu akun Admin Platform" }));
     expect(await screen.findByText("platform@example.go.id")).toBeInTheDocument();
     expect(await screen.findByRole("button", { name: "Keluar" })).toBeInTheDocument();
+  });
+
+  it("omits Versi from the workspace navigation", () => {
+    navigation.pathname = "/workspace/ppid/agent";
+    render(<AdminShell
+      scope="workspace"
+      actor={{ name: "Admin", email: "admin@example.go.id" }}
+      institution={{ slug: "ppid", name: "PPID", logoUrl: "https://cdn.example.go.id/ppid.png" }}
+    ><h1>Agent</h1></AdminShell>);
+    expect(screen.queryByRole("link", { name: "Versi" })).not.toBeInTheDocument();
+    expect(screen.getByRole("img", { name: "Logo PPID" })).toHaveAttribute("src", "https://cdn.example.go.id/ppid.png");
   });
 
   it("exposes Web Scraping below the Knowledge area", () => {

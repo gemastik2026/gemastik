@@ -9,11 +9,13 @@ import { classifyKnowledgeFailure } from "@/lib/knowledge/retry";
 const LEASE_SECONDS = 90;
 const RENEW_INTERVAL_MS = 30_000;
 const POLL_MS = 1_000;
+const HEARTBEAT_INTERVAL_MS = 30_000;
 
 export class ScrapingWorker {
   readonly workerId: string;
   private stopping = false;
   private active: Promise<void> | undefined;
+  private nextHeartbeatAt = 0;
 
   constructor(private repository: WebScrapeRepository) {
     this.workerId = `scraping-${process.pid}-${crypto.randomUUID()}`;
@@ -24,6 +26,7 @@ export class ScrapingWorker {
 
   async run() {
     while (!this.stopping) {
+      await this.recordHeartbeatIfDue();
       await this.processBulkIfPending();
       const claimed = await this.repository.claimRun(this.workerId, LEASE_SECONDS);
       if (!claimed) {
@@ -32,6 +35,16 @@ export class ScrapingWorker {
       }
       this.active = this.processWithLease(claimed);
       await this.active.finally(() => { this.active = undefined; });
+    }
+  }
+
+  private async recordHeartbeatIfDue() {
+    if (Date.now() < this.nextHeartbeatAt) return;
+    this.nextHeartbeatAt = Date.now() + HEARTBEAT_INTERVAL_MS;
+    try {
+      await this.repository.recordHeartbeat(this.workerId);
+    } catch (error) {
+      console.warn("scraping-worker heartbeat failed", error);
     }
   }
 
@@ -80,11 +93,21 @@ export class ScrapingWorker {
       if (leaseLost) return;
       const failure = classifyKnowledgeFailure(error);
       try {
-        await (db as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> }).rpc("fail_web_scrape_run", {
+        const failed = await (db as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> }).rpc("fail_web_scrape_run", {
           run_id: run.id,
           worker_id: this.workerId,
           failure: { code: failure.code, message: error instanceof Error ? error.message : String(error) },
         });
+        if (failed.error) {
+          await db.from("web_scrape_runs").update({
+            state: "failed",
+            failure_code: failure.code,
+            failure_summary: error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500),
+            completed_at: new Date().toISOString(),
+            lease_owner: null,
+            lease_expires_at: null,
+          }).eq("id", run.id).eq("lease_owner", this.workerId);
+        }
       } catch {
         // best-effort failure reporting
       }
@@ -116,10 +139,10 @@ export class ScrapingWorker {
           const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
           return client.startCrawl(input, signal);
         },
-        getJobPage: async (jobId, cursor, signal) => {
+        getJobPage: async (operation, jobId, cursor, signal) => {
           const { FirecrawlClient } = await import("@/lib/firecrawl/client");
           const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.getJobPage(jobId, cursor, signal);
+          return client.getJobPage(operation, jobId, cursor, signal);
         },
         cancel: async (jobId, signal) => {
           const { FirecrawlClient } = await import("@/lib/firecrawl/client");
@@ -237,4 +260,17 @@ export class ScrapingWorker {
       },
     };
   }
+}
+
+if (process.argv[1]?.includes("scraping-worker")) {
+  const { createWebScrapeRepository } = require("@/lib/web-scraping/repository");
+  const repo = createWebScrapeRepository(createAdminSupabase());
+  const worker = new ScrapingWorker(repo);
+  const shutdown = () => { worker.stop(); void worker.drain().finally(() => process.exit(0)); };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+  void worker.run().catch((error: unknown) => {
+    console.error("scraping-worker terminated", error);
+    process.exitCode = 1;
+  });
 }
