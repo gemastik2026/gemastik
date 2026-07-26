@@ -90,11 +90,18 @@ CREATE TABLE IF NOT EXISTS nuq.group_crawl (
   status nuq.group_status NOT NULL DEFAULT 'active'::nuq.group_status,
   data jsonb,
   created_at timestamp with time zone NOT NULL DEFAULT now(),
+  ttl bigint NOT NULL DEFAULT 86400000,
   finished_at timestamp with time zone,
   expires_at timestamp with time zone,
   owner_id uuid,
   CONSTRAINT group_crawl_pkey PRIMARY KEY (id)
 );
+
+-- Firecrawl's NuQ worker persists the retention window alongside each crawl
+-- group.  Keep this upgrade idempotent because existing Docker volumes only
+-- execute init scripts on their first creation.
+ALTER TABLE nuq.group_crawl
+  ADD COLUMN IF NOT EXISTS ttl bigint NOT NULL DEFAULT 86400000;
 
 CREATE INDEX IF NOT EXISTS queue_scrape_active_locked_at_idx ON nuq.queue_scrape USING btree (locked_at) WHERE (status = 'active'::nuq.job_status);
 CREATE INDEX IF NOT EXISTS nuq_queue_scrape_queued_optimal_2_idx ON nuq.queue_scrape (priority ASC, created_at ASC, id) WHERE (status = 'queued'::nuq.job_status);

@@ -23,6 +23,13 @@ function sourceFirstWorkerSql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function retryInPlaceSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) => name.endsWith("_retry_knowledge_source_in_place.sql"));
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("knowledge job lifecycle migration", () => {
   it("keeps an active source ready when a replacement revision is claimed", () => {
     const sql = lifecycleGuardSql();
@@ -60,5 +67,14 @@ describe("knowledge job lifecycle migration", () => {
     expect(failureSourceLock).toBeGreaterThan(-1);
     expect(failureJobLock).toBeGreaterThan(failureSourceLock);
     expect(sql).toContain("retryable and job.attempt < 3");
+  });
+
+  it("retries a source in place without creating another user-facing revision", () => {
+    const sql = retryInPlaceSql();
+    expect(sql).toContain("create or replace function public.retry_knowledge_source");
+    expect(sql).toContain("order by revision.revision_number desc");
+    expect(sql).toContain("insert into public.knowledge_jobs");
+    expect(sql).toContain("'knowledge.reindex_requested'");
+    expect(sql).not.toContain("insert into public.knowledge_source_revisions");
   });
 });

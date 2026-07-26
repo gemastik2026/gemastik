@@ -25,6 +25,7 @@ vi.mock("@/components/gov-agent/client", () => ({
       dispatch({ type: "connected", conversation });
     },
   ),
+  startNewConversation: vi.fn(),
   reloadConversation: vi.fn(
     async (_conversationId: string, _dispatch: (action: ClientAction) => void) => {
       /* noop */
@@ -94,6 +95,7 @@ describe("Pemkab Bojonegoro homepage", () => {
     await user.type(heroInput, "Apa syarat KTP?{enter}");
     expect(await screen.findByRole("dialog", { name: /gov-agent/i })).toBeVisible();
     expect(await screen.findByText("Apa syarat KTP?")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "Halo!" })).not.toBeInTheDocument();
     await user.type(screen.getByRole("textbox", { name: /ketik pertanyaan/i }), "baris 1{shift>}{enter}{/shift}baris 2");
     expect(screen.getByRole("textbox", { name: /ketik pertanyaan/i })).toHaveValue("baris 1\nbaris 2");
   });

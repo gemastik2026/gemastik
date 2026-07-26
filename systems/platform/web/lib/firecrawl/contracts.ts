@@ -5,6 +5,7 @@ export const firecrawlScrapeResponseSchema = z.object({
   data: z.object({
     markdown: z.string(),
     html: z.string(),
+    links: z.array(z.string()).optional(),
     metadata: z.object({
       title: z.string().nullable().optional(),
       sourceURL: z.string(),
@@ -43,6 +44,8 @@ export const firecrawlJobPageResponseSchema = z.object({
     }).passthrough(),
   })),
   status: z.enum(["scraping", "completed", "failed", "cancelled"]),
+  total: z.number().int().nonnegative().optional(),
+  completed: z.number().int().nonnegative().optional(),
   next: z.string().nullable(),
   failures: z.array(z.object({
     url: z.string(),
@@ -70,6 +73,8 @@ export type FirecrawlDiscovery = {
 
 export type FirecrawlJobPage = {
   status: "scraping" | "completed" | "failed" | "cancelled";
+  total: number | null;
+  completed: number | null;
   documents: FirecrawlDocument[];
   failures: Array<{ url: string; code: string; retryable: boolean }>;
   nextCursor: string | null;

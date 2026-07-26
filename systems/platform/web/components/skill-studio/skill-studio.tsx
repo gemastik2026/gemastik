@@ -12,7 +12,6 @@ import type { ManagementActionResult } from "@/lib/management/action-result";
 import { StudioHeader } from "./studio-header";
 import { FileTree } from "./file-tree";
 import { FileEditor } from "./file-editor";
-import { MetadataCard } from "./metadata-card";
 import { UploadSurface } from "./upload-surface";
 import { AiPanel, type AiMessage, type SkillGeneratorResponseData } from "./ai-panel";
 import type { SkillProposal } from "@/lib/skills/types";
@@ -223,100 +222,93 @@ export function SkillStudio({
 
   const editorContent = (
     <>
-      <StudioHeader
-        basePath={basePath}
-        dirty={state.dirty}
-        pending={pending}
-        conflict={Boolean(conflict)}
-        canSave={canSave}
-        onSave={save}
-      />
+      <div className="flex flex-col gap-4">
+        <StudioHeader
+          basePath={basePath}
+          dirty={state.dirty}
+          pending={pending}
+          conflict={Boolean(conflict)}
+          canSave={canSave}
+          onSave={save}
+        />
 
-      <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
-        <div className="flex flex-col gap-4">
-          <MetadataCard
-            skillFile={state.files.find((f) => f.path === "SKILL.md") ?? null}
-            onNameChange={(name) => {
-              dispatch({ type: "SET_DIRTY", dirty: true });
-            }}
-            onDescriptionChange={(description) => {
-              dispatch({ type: "SET_DIRTY", dirty: true });
-            }}
-          />
-          <FileTree
-            files={state.files}
-            activePath={state.selectedPath}
-            onSelect={(path) => dispatch({ type: "SET_SELECTED_PATH", path })}
-            onAdd={() => {
-              const name = window.prompt("Nama file baru:");
-              if (name) {
-                const files = [...state.files, {
-                  id: crypto.randomUUID(),
-                  path: name,
-                  mimeType: "text/plain",
-                  byteSize: 0,
-                  checksum: "",
-                  isText: true,
-                  text: "",
-                  stagedFileToken: null,
-                  origin: { kind: "inline" } as const,
-                } as SkillWorkingFile];
+        <div className="grid gap-6 lg:grid-cols-[240px_minmax(0,1fr)]">
+          <div className="flex flex-col gap-4">
+            <FileTree
+              files={state.files}
+              activePath={state.selectedPath}
+              onSelect={(path) => dispatch({ type: "SET_SELECTED_PATH", path })}
+              onAdd={() => {
+                const name = window.prompt("Nama file baru:");
+                if (name) {
+                  const files = [...state.files, {
+                    id: crypto.randomUUID(),
+                    path: name,
+                    mimeType: "text/plain",
+                    byteSize: 0,
+                    checksum: "",
+                    isText: true,
+                    text: "",
+                    stagedFileToken: null,
+                    origin: { kind: "inline" } as const,
+                  } as SkillWorkingFile];
+                  dispatch({ type: "SET_FILES", files });
+                  dispatch({ type: "SET_SELECTED_PATH", path: name });
+                }
+              }}
+              onRename={(from, to) => {
+                if (from === "SKILL.md") return;
+                const files = state.files.map((f) =>
+                  f.path === from ? { ...f, path: to } : f,
+                );
                 dispatch({ type: "SET_FILES", files });
-                dispatch({ type: "SET_SELECTED_PATH", path: name });
-              }
-            }}
-            onRename={(from, to) => {
-              if (from === "SKILL.md") return;
-              const files = state.files.map((f) =>
-                f.path === from ? { ...f, path: to } : f,
-              );
-              dispatch({ type: "SET_FILES", files });
-              const path = state.selectedPath === from ? to : state.selectedPath;
-              dispatch({ type: "SET_SELECTED_PATH", path });
-            }}
-            onDelete={(path) => {
-              if (path === "SKILL.md" || !window.confirm(`Hapus ${path}?`)) return;
-              const files = state.files.filter((f) => f.path !== path);
-              dispatch({ type: "SET_FILES", files });
-              if (state.selectedPath === path) {
-                dispatch({ type: "SET_SELECTED_PATH", path: files.length > 0 ? files[0].path : "SKILL.md" });
-              }
-            }}
-          />
-          <UploadSurface
-            onInspect={onInspect}
-            onApply={(importData) => {
-              dispatch({ type: "SET_FILES", files: importData.files });
-              dispatch({ type: "SET_SELECTED_PATH", path: importData.files.length > 0 ? importData.files[0].path : "SKILL.md" });
-              originalFilesRef.current.forEach((_, key) => originalFilesRef.current.delete(key));
-            }}
-          />
-          <AiPanel
-            files={state.files}
-            onGenerate={onAiGenerate as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
-            onImproveDescription={(onAiImproveDescription ?? onAiGenerate) as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
-            onApplyProposal={(proposal) => handleApplyProposal(proposal)}
-          />
-          {initialMcpConnections.length > 0 || mcpReferenceError || onRefreshMcpReference ? (
-            <McpReferencePanel
-              initialConnections={initialMcpConnections}
-              onRefresh={onRefreshMcpReference ?? (() => {})}
-              error={mcpReferenceError}
+                const path = state.selectedPath === from ? to : state.selectedPath;
+                dispatch({ type: "SET_SELECTED_PATH", path });
+              }}
+              onDelete={(path) => {
+                if (path === "SKILL.md" || !window.confirm(`Hapus ${path}?`)) return;
+                const files = state.files.filter((f) => f.path !== path);
+                dispatch({ type: "SET_FILES", files });
+                if (state.selectedPath === path) {
+                  dispatch({ type: "SET_SELECTED_PATH", path: files.length > 0 ? files[0].path : "SKILL.md" });
+                }
+              }}
             />
-          ) : null}
-        </div>
+            <UploadSurface
+              onInspect={onInspect}
+              onApply={(importData) => {
+                dispatch({ type: "SET_FILES", files: importData.files });
+                dispatch({ type: "SET_SELECTED_PATH", path: importData.files.length > 0 ? importData.files[0].path : "SKILL.md" });
+                originalFilesRef.current.forEach((_, key) => originalFilesRef.current.delete(key));
+              }}
+            />
+            <AiPanel
+              files={state.files}
+              onGenerate={onAiGenerate as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
+              onImproveDescription={(onAiImproveDescription ?? onAiGenerate) as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
+              onApplyProposal={(proposal) => handleApplyProposal(proposal)}
+            />
+            {initialMcpConnections.length > 0 || mcpReferenceError || onRefreshMcpReference ? (
+              <McpReferencePanel
+                initialConnections={initialMcpConnections}
+                onRefresh={onRefreshMcpReference ?? (() => {})}
+                error={mcpReferenceError}
+              />
+            ) : null}
+          </div>
 
-        <div className="min-w-0">
-          {activeFile ? (
-            <FileEditor
-              file={activeFile}
-              onTextChange={(text) => dispatch({ type: "UPDATE_FILE", path: activeFile.path, text })}
-            />
-          ) : (
-            <p className="text-muted-foreground p-4 text-center">
-              Pilih file dari daftar di samping.
-            </p>
-          )}
+          <div className="min-w-0">
+            {activeFile ? (
+              <FileEditor
+                file={activeFile}
+                onTextChange={(text) => dispatch({ type: "UPDATE_FILE", path: activeFile.path, text })}
+              />
+            ) : (
+              <p className="text-muted-foreground p-4 text-center">
+                Pilih file dari daftar di samping.
+              </p>
+            )}
+          </div>
         </div>
       </div>
 

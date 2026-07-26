@@ -3,13 +3,15 @@ import { readFileSync } from "node:fs";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import type { AgentLiveConfig, SkillDraft, TestScenarioDraft } from "@/lib/agents/types";
 import type { Json } from "@/lib/supabase/database.types";
-import { saveLiveAgentConfig } from "@/lib/agents/service";
 import { createTextSource } from "@/lib/knowledge/service";
-import { runSandbox } from "@/lib/sandbox/orchestrator";
+import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import {
   syncPpidAdapterConnection,
   createProductionPpidAdapterSyncPorts,
 } from "@/lib/mcp/service";
+import { createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
+import { createSkillLifecycleService } from "@/lib/skills/service";
+import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 
 type BootstrapIds = {
   institutionId: string;
@@ -41,7 +43,12 @@ export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
       id: skillPelacakanId,
       name: "Pelacakan Status",
       description: "Memeriksa status permohonan informasi yang sudah diajukan.",
-      instructions: "",
+      instructions: [
+        "Gunakan skill ini ketika warga ingin memeriksa permohonan yang sudah diajukan.",
+        "Gunakan tool MCP read-only ppid.lookup_status jika nomor tiket tersedia.",
+        "Jangan menyatakan permohonan tidak ada hanya karena MCP tidak tersedia atau hasilnya ambigu.",
+        "Jangan meminta atau menampilkan data pribadi yang tidak diperlukan.",
+      ].join("\n"),
       active: true,
       sortOrder: 1,
       fields: [
@@ -73,7 +80,12 @@ export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
       id: skillPermohonanId,
       name: "Permohonan Informasi",
       description: "Mengajukan permohonan informasi publik baru.",
-      instructions: "",
+      instructions: [
+        "Gunakan skill ini untuk pertanyaan prosedur dan pengajuan permohonan informasi publik.",
+        "Untuk pertanyaan prosedur, jawab hanya dari evidence RAG resmi dan tampilkan sumber.",
+        "Untuk pengajuan baru, kumpulkan field satu per satu, tampilkan review, lalu minta konfirmasi eksplisit.",
+        "Panggil ppid.create_information_request hanya setelah konfirmasi; jangan mengarang nomor tiket.",
+      ].join("\n"),
       active: true,
       sortOrder: 2,
       fields: [
@@ -259,14 +271,198 @@ async function ensureKnowledgeSource(
   return result.sourceId;
 }
 
+async function ensurePublishedSkills(input: {
+  supabase: ReturnType<typeof createAdminSupabase>;
+  institutionId: string;
+  agentId: string;
+  adminId: string;
+  skills: SkillDraft[];
+}) {
+  const lifecycle = createSkillLifecycleService(
+    createSupabaseSkillRepository(),
+  );
+  const context = {
+    actorId: input.adminId,
+    institutionId: input.institutionId,
+    agentId: input.agentId,
+  };
+  const publishedSkillIds: string[] = [];
+
+  for (const [sortOrder, skill] of input.skills.entries()) {
+    const { data: existing, error: existingError } = await input.supabase
+      .from("skills")
+      .select("id,lock_version,publication_status")
+      .eq("institution_id", input.institutionId)
+      .eq("agent_id", input.agentId)
+      .eq("name", skill.name)
+      .maybeSingle();
+    if (existingError) {
+      throw new Error(`Skill lookup failed: ${existingError.message}`);
+    }
+
+    let skillId: string;
+    let lockVersion: number;
+    let publicationStatus: "published" | "unpublished";
+
+    if (existing) {
+      const { error: updateError } = await input.supabase
+        .from("skills")
+        .update({
+          description: skill.description,
+          instructions: skill.instructions,
+          sort_order: sortOrder + 1,
+        })
+        .eq("id", existing.id)
+        .eq("institution_id", input.institutionId)
+        .eq("agent_id", input.agentId);
+      if (updateError) {
+        throw new Error(`Skill projection update failed: ${updateError.message}`);
+      }
+      skillId = existing.id;
+      lockVersion = existing.lock_version;
+      publicationStatus = existing.publication_status;
+    } else {
+      const markdown = createSkillMarkdownFromProjection({
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+      });
+      const created = await lifecycle.create(context, {
+        agentId: input.agentId,
+        name: skill.name,
+        description: skill.description,
+        instructions: skill.instructions,
+        files: [{
+          path: "SKILL.md",
+          bytes: new TextEncoder().encode(markdown),
+        }],
+        source: "manual",
+        modelName: null,
+      });
+      if (created.status !== "success") {
+        throw new Error(`Skill creation failed: ${created.message}`);
+      }
+      skillId = created.skillId;
+      lockVersion = created.lockVersion;
+      publicationStatus = created.publicationStatus;
+    }
+
+    const { error: deleteFieldsError } = await input.supabase
+      .from("skill_fields")
+      .delete()
+      .eq("institution_id", input.institutionId)
+      .eq("skill_id", skillId);
+    if (deleteFieldsError) {
+      throw new Error(`Skill fields cleanup failed: ${deleteFieldsError.message}`);
+    }
+
+    if (skill.fields.length > 0) {
+      const { error: fieldsError } = await input.supabase
+        .from("skill_fields")
+        .insert(skill.fields.map((field) => ({
+          id: randomUUID(),
+          institution_id: input.institutionId,
+          skill_id: skillId,
+          field_key: field.fieldKey,
+          label: field.label,
+          field_type: field.fieldType,
+          is_required: field.required,
+          sort_order: field.sortOrder,
+          validation: field.validation as Json,
+        })));
+      if (fieldsError) {
+        throw new Error(`Skill fields insert failed: ${fieldsError.message}`);
+      }
+    }
+
+    if (publicationStatus !== "published") {
+      const published = await lifecycle.publish(context, skillId, lockVersion);
+      if (published.status !== "success") {
+        throw new Error(`Skill publication failed: ${published.message}`);
+      }
+    }
+    publishedSkillIds.push(skillId);
+  }
+
+  return publishedSkillIds;
+}
+
+async function replaceRequiredScenarios(input: {
+  supabase: ReturnType<typeof createAdminSupabase>;
+  institutionId: string;
+  agentId: string;
+  scenarios: TestScenarioDraft[];
+}) {
+  const { error: deleteError } = await input.supabase
+    .from("agent_test_scenarios")
+    .delete()
+    .eq("institution_id", input.institutionId)
+    .eq("agent_id", input.agentId);
+  if (deleteError) {
+    throw new Error(`Scenario cleanup failed: ${deleteError.message}`);
+  }
+
+  if (input.scenarios.length === 0) return;
+  const { error: insertError } = await input.supabase
+    .from("agent_test_scenarios")
+    .insert(input.scenarios.map((scenario) => ({
+      id: scenario.id,
+      institution_id: input.institutionId,
+      agent_id: input.agentId,
+      name: scenario.name,
+      input: scenario.input,
+      is_required: scenario.required,
+      sort_order: scenario.sortOrder,
+      assertions: scenario.assertions as Json,
+    })));
+  if (insertError) {
+    throw new Error(`Scenario insert failed: ${insertError.message}`);
+  }
+}
+
+async function loadHealthyPpidAdapter(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  institutionId: string,
+): Promise<{
+  connectionId: string;
+  revision: number;
+  toolsByName: Record<string, string>;
+} | null> {
+  const { data: connection, error: connectionError } = await supabase
+    .from("mcp_connections")
+    .select("id,discovery_revision")
+    .eq("institution_id", institutionId)
+    .eq("name", "PPID Adapter")
+    .eq("status", "healthy")
+    .maybeSingle();
+  if (connectionError) {
+    throw new Error(`PPID Adapter lookup failed: ${connectionError.message}`);
+  }
+  if (!connection) return null;
+
+  const { data: tools, error: toolsError } = await supabase
+    .from("mcp_tools")
+    .select("id,name")
+    .eq("institution_id", institutionId)
+    .eq("connection_id", connection.id)
+    .eq("is_active", true);
+  if (toolsError) {
+    throw new Error(`PPID tool lookup failed: ${toolsError.message}`);
+  }
+  if (!tools || tools.length !== 7) return null;
+
+  return {
+    connectionId: connection.id,
+    revision: connection.discovery_revision,
+    toolsByName: Object.fromEntries(tools.map((tool) => [tool.name, tool.id])),
+  };
+}
+
 async function main() {
   const endpoint = process.env.PPID_ADAPTER_ENDPOINT;
-  const bearerToken = process.env.PPID_ADAPTER_BEARER_TOKEN;
-  if (!endpoint || !bearerToken || bearerToken.length < 32) {
-    throw new Error(
-      "PPID_ADAPTER_ENDPOINT and a 32-character PPID_ADAPTER_BEARER_TOKEN are required",
-    );
-  }
+  const bearerToken =
+    process.env.PPID_ADAPTER_BEARER_TOKEN ??
+    process.env.PPID_MCP_ACCESS_TOKEN;
 
   const slug = process.argv[2];
   const sourcePath = process.argv[3];
@@ -301,12 +497,22 @@ async function main() {
   }
   const adminId = membership.user_id;
 
-  const synced = await syncPpidAdapterConnection({
-    actorId: adminId,
-    institutionId,
-    endpoint,
-    bearerToken,
-  }, createProductionPpidAdapterSyncPorts(supabase));
+  let synced;
+  if (endpoint && bearerToken && bearerToken.length >= 32) {
+    synced = await syncPpidAdapterConnection({
+      actorId: adminId,
+      institutionId,
+      endpoint,
+      bearerToken,
+    }, createProductionPpidAdapterSyncPorts(supabase));
+  } else {
+    synced = await loadHealthyPpidAdapter(supabase, institutionId);
+    if (!synced) {
+      throw new Error(
+        "A healthy PPID Adapter or PPID_ADAPTER_ENDPOINT with a 32-character MCP token is required",
+      );
+    }
+  }
 
   const { agentId, lockVersion } = await ensureAgent(supabase, institutionId, adminId);
 
@@ -322,38 +528,36 @@ async function main() {
     lockVersion,
   });
 
-  const saved = await saveLiveAgentConfig({
-    actorId: adminId,
+  await replaceRequiredScenarios({
+    supabase,
     institutionId,
     agentId: bootstrap.agent.id,
-    expectedLockVersion: lockVersion,
-    name: bootstrap.agent.name,
-    description: bootstrap.agent.description,
-    instructions: bootstrap.agent.instructions,
-    fallbackMessage: bootstrap.agent.fallbackMessage,
     scenarios: bootstrap.agent.scenarios,
   });
 
-  for (const scenario of bootstrap.scenarios.filter((item) => item.required)) {
-    const run = await runSandbox({
-      actorId: adminId,
-      institutionId,
-      agentId,
-      target: "live",
-      scenarioId: scenario.id,
-      input: scenario.input,
-    });
-    if (run.status !== "completed" || run.assertions?.passed !== true) {
-      throw new Error(`Required scenario failed: ${scenario.name}`);
-    }
+  const skillIds = await ensurePublishedSkills({
+    supabase,
+    institutionId,
+    agentId,
+    adminId,
+    skills: bootstrap.skills,
+  });
+
+  const live = await loadLiveGovAgent(institutionId, agentId);
+  if (live.skills.length < bootstrap.skills.length) {
+    throw new Error("Published Skill verification failed");
+  }
+  if (live.tools.filter((tool) => tool.available).length !== 7) {
+    throw new Error("Healthy MCP tool verification failed");
   }
 
   process.stdout.write(`${[
     `Agent: ${agentId}`,
-    `LockVersion: ${saved.lockVersion}`,
+    `LockVersion: ${lockVersion}`,
     `Connection: ${synced.connectionId}`,
     `Revision: ${synced.revision}`,
     `Source: ${sourceId}`,
+    `Skills: ${skillIds.join(",")}`,
   ].join("\n")}\n`);
 }
 

@@ -57,11 +57,11 @@ begin
     return;
   end if;
 
-  update public.agent_conversations
+  update public.agent_conversations conversation
   set session_status = 'cleanup_pending', updated_at = now()
-  where binding_hash = resume_or_create_agent_conversation.binding_hash
-    and session_status = 'active'
-    and expires_at <= now()
+  where conversation.binding_hash = resume_or_create_agent_conversation.binding_hash
+    and conversation.session_status = 'active'
+    and conversation.expires_at <= now()
   returning id, version, session_status, created_at
   into v_id, v_version, v_session_status, v_created_at;
 

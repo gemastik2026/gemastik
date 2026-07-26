@@ -12,7 +12,7 @@ import {
   validateSkillStudioAction,
   generateSkillStudioAction,
   loadMcpReferenceAction,
-} from "../../actions";
+} from "../actions";
 
 export default async function EditSkillPage({
   params,

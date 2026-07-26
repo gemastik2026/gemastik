@@ -38,7 +38,7 @@ export async function commitEvaluationCandidate(
     stagedUploadId: null,
     expectedLockVersion: params.lockVersion,
     source: "ai",
-    modelName: "gemma4:31b",
+    modelName: "qwen3:14b",
     files,
   });
   if (result.status !== "success") {

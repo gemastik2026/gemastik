@@ -36,8 +36,7 @@
 │  Host services:                              │
 │  ┌──────────────┐                            │
 │  │ Ollama       │  port 11434 (0.0.0.0)      │
-│  │ (gemma4:31b, │                            │
-│  │  qwen3:8b,   │                            │
+│  │ (qwen3:14b, │                            │
 │  │  bge-m3)     │                            │
 │  └──────────────┘                            │
 └──────────────────────────────────────────────┘
@@ -89,10 +88,26 @@ sudo ss -ltnp | rg ':11434'
 ### Deploy
 
 ```bash
-# Requires: AI_PLANE_ENV_FILE, AI_PLANE_RELEASE_SHA, AI_PLANE_UID, AI_PLANE_GID
-export AI_PLANE_RELEASE_SHA=$(git rev-parse HEAD)
-docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
+# Release packaging refuses tracked or untracked worktree changes.
+scripts/ai-plane-release package /tmp/ai-plane-release.tar
+scripts/ai-plane-release deploy /tmp/ai-plane-release.tar
+
+# On the AI server, build and start using the archived commit.
+export AI_PLANE_RELEASE_SHA="$(cat ~/gemastik-ai-plane/current/RELEASE_COMMIT)"
+AI_PLANE_ENV_FILE="$HOME/gemastik-ai-plane/config/ai-plane.env" docker compose \
+  --env-file ~/gemastik-ai-plane/config/ai-plane.env \
+  -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.yml \
+  build
+AI_PLANE_ENV_FILE="$HOME/gemastik-ai-plane/config/ai-plane.env" docker compose \
+  --env-file ~/gemastik-ai-plane/config/ai-plane.env \
+  -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.yml \
+  up -d --remove-orphans
 ```
+
+`systems/ai-plane/models.lock.json` pins base-image digests, upstream source
+revisions, Ollama model digests, MinerU snapshots, and the reranker revision.
+Run `scripts/ai-plane-release verify` after every deployment; verification
+fails when an image label or mutable runtime model differs from the release.
 
 ### Verify
 
@@ -193,7 +208,7 @@ docker compose start lightrag-adapter
 ```bash
 # Full rebuild from scratch:
 # 1. Ensure Ollama has the required models
-ollama list  # should show gemma4:31b, qwen3:8b, bge-m3
+ollama list  # should show qwen3:14b, bge-m3
 
 # 2. Deploy fresh stack
 docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
@@ -212,10 +227,10 @@ import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/ready
 The pipeline configuration is frozen at the release SHA:
 
 - **Embedding model**: `bge-m3` (fixed, 1024 dimensions, no prefix)
-- **Query model**: `gemma4:31b` (thinking enabled, 32768 ctx)
-- **Extract model**: `gemma4:31b` (no thinking, 32768 ctx)
-- **Keyword model**: `qwen3:8b` (no thinking, 32768 ctx)
-- **VLM model**: `gemma4:31b` (no thinking, 32768 ctx)
+- **Query model**: `qwen3:14b` (thinking enabled, 32768 ctx)
+- **Extract model**: `qwen3:14b` (no thinking, 32768 ctx)
+- **Keyword model**: `qwen3:14b` (no thinking, 32768 ctx)
+- **VLM model**: `qwen3:14b` (no thinking, 32768 ctx)
 - **Reranker**: `BAAI/bge-reranker-v2-m3` (chunking enabled, 480 tokens/doc)
 - **Parser**: `pdf:mineru-iteP,*:legacy-R`
 - **LightRAG commit**: `950161873b5b6f133cc9c2913a0fd0e61120c207`
@@ -371,7 +386,7 @@ curl http://vllm-reranker:8000/health
 # Restart individual service
 docker compose restart mineru
 # Pull correct model if digest mismatch
-ollama pull gemma4:31b
+ollama pull qwen3:14b
 ```
 
 ### Pipeline/embedding fingerprint mismatch

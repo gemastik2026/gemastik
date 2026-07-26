@@ -1,6 +1,5 @@
 "use client";
 
-import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TestToolDialog, type TestToolInput } from "@/components/mcp/test-tool-dialog";
@@ -16,7 +15,7 @@ export function ToolTable({ tools, onTest }: {
     <CardContent>{tools.length ? <Table>
       <TableHeader><TableRow><TableHead>Tool</TableHead><TableHead>Schema input</TableHead><TableHead>Pengujian</TableHead></TableRow></TableHeader>
       <TableBody>{tools.map((tool) => <TableRow key={tool.id}>
-        <TableCell className="align-top"><strong>{tool.name}</strong><p className="max-w-72 whitespace-normal text-muted-foreground">{tool.description || "Tanpa deskripsi"}</p><Badge variant="secondary">Revisi {tool.discoveryRevision}</Badge></TableCell>
+        <TableCell className="align-top"><strong>{tool.name}</strong><p className="max-w-72 whitespace-normal text-muted-foreground">{tool.description || "Tanpa deskripsi"}</p></TableCell>
         <TableCell className="align-top"><pre aria-label={`Schema input ${tool.name}`} className="max-h-80 max-w-xl overflow-auto whitespace-pre text-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" tabIndex={0}>{JSON.stringify(tool.inputSchema, null, 2)}</pre></TableCell>
         <TableCell className="align-top">
           <TestToolDialog tool={{ id: tool.id, name: tool.name, inputSchema: tool.inputSchema }} onTest={onTest} />

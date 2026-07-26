@@ -24,6 +24,25 @@ export async function createConversation(
   }
 }
 
+export async function startNewConversation(
+  dispatch: (action: ClientAction) => void,
+): Promise<void> {
+  try {
+    const res = await fetch("/api/gov-agent/conversations/current", {
+      method: "DELETE",
+      credentials: "same-origin",
+    });
+    if (!res.ok) {
+      dispatch({ type: "error", code: "CREATE_FAILED", retryable: true });
+      return;
+    }
+    const conversation: ConversationView = await res.json();
+    dispatch({ type: "connected", conversation });
+  } catch {
+    dispatch({ type: "error", code: "NETWORK_ERROR", retryable: true });
+  }
+}
+
 export async function reloadConversation(
   conversationId: string,
   dispatch: (action: ClientAction) => void,
@@ -100,6 +119,7 @@ export async function sendTurn(
 
   const decoder = new TextDecoder();
   let buffer = "";
+  let receivedError = false;
 
   try {
     while (true) {
@@ -140,6 +160,7 @@ export async function sendTurn(
               });
               break;
             case "error":
+              receivedError = true;
               dispatch({
                 type: "error",
                 code: event.code,
@@ -171,5 +192,5 @@ export async function sendTurn(
     }
   }
 
-  return "done";
+  return receivedError ? "failed" : "done";
 }

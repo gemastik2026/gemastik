@@ -279,7 +279,7 @@ export async function promoteCandidate(
     .maybeSingle();
 
   if (!skill) {
-    return managementFailure("validation", "Revisi sumber tidak ditemukan.");
+    return managementFailure("validation", "Snapshot sumber tidak ditemukan.");
   }
 
   const client = new SkillEvaluatorClient({

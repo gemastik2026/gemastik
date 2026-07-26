@@ -8,6 +8,7 @@ import { createContractValidators } from "../../src/ppid/contracts.js";
 import { startRealPpidApi, type RealPpidApi } from "../helpers/real-ppid-api.js";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";
+import { createHash } from "node:crypto";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -131,6 +132,7 @@ describe("real PPID API integration", () => {
       const allTexts: string[] = [];
       const createKey = "11111111-1111-4111-8111-111111111111";
       const objectionKey = "22222222-2222-4222-8222-222222222222";
+      const ktpBytes = Buffer.from("%PDF-1.4\nreal PPID integration KTP\n%%EOF");
 
       const validation = await callTool(client, "ppid.validate_information_request", draft);
       const validationText = JSON.stringify(validation);
@@ -142,6 +144,12 @@ describe("real PPID API integration", () => {
       const created = await callTool(client, "ppid.create_information_request", {
         ...draft,
         idempotency_key: createKey,
+        ktp: {
+          data: ktpBytes.toString("base64"),
+          sha256: createHash("sha256").update(ktpBytes).digest("hex"),
+          filename: "ktp.pdf",
+          mime_type: "application/pdf",
+        },
       });
       const createdText = JSON.stringify(created);
       allTexts.push(createdText);
@@ -152,12 +160,28 @@ describe("real PPID API integration", () => {
 
       await wait(100);
 
+      const rawLookupResponse = await fetch(
+        `${realApi.baseUrl}/integration/v1/information-requests/lookup`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${realApi.token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ ticket_number: ticketNumber }),
+        },
+      );
+      const rawLookup = await rawLookupResponse.json();
+
       const lookedUp = await callTool(client, "ppid.lookup_status", {
         ticket_number: ticketNumber,
       });
       const lookedUpText = JSON.stringify(lookedUp);
       allTexts.push(lookedUpText);
-      expect(lookedUp.success).toBe(true);
+      expect(
+        lookedUp.success,
+        JSON.stringify({ lookedUp, rawLookup }),
+      ).toBe(true);
 
       await wait(100);
 

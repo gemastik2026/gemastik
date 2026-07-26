@@ -63,6 +63,67 @@ describe("callMcpTool", () => {
     })).rejects.toThrow("MCP discovery failed");
   });
 
+  it("keeps only validated attachment requirements from MCP metadata", async () => {
+    connect.mockResolvedValueOnce(undefined);
+    const listTools = vi.fn().mockResolvedValueOnce({
+      tools: [
+        {
+          name: "ppid.create_information_request",
+          description: "Create PPID request",
+          inputSchema: {
+            type: "object",
+            properties: { ktp: { type: "object" } },
+          },
+          annotations: {
+            readOnlyHint: false,
+            "gov.gemastik/documentPolicy": {
+              ignored_legacy_value: true,
+            },
+          },
+          _meta: {
+            "gov.gemastik/documentPolicy": {
+              ktp: {
+                required: true,
+                format: ["PDF", "exe"],
+                maxBytes: 5_242_880,
+              },
+              unsafe: {
+                required: true,
+                format: ["exe"],
+                maxBytes: 999_999_999,
+              },
+            },
+          },
+        },
+      ],
+    });
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).listTools = listTools;
+
+    const tools = await discoverTools({
+      id: "connection-1",
+      institutionId: "institution-1",
+      endpoint: "https://mcp.example.test/mcp",
+      referenceAdapter: false,
+      authType: "none",
+      encryptedCredential: null,
+      credentialIv: null,
+      credentialTag: null,
+    });
+
+    expect(tools[0]?.capabilityMetadata).toMatchObject({
+      attachmentRequirements: {
+        ktp: {
+          required: true,
+          format: ["pdf"],
+          maxBytes: 5_242_880,
+        },
+      },
+    });
+    expect(JSON.stringify(tools)).not.toContain("unsafe");
+  });
+
   it("surfaces a protocol rejection as a definite sanitized mutation failure", async () => {
     connect.mockResolvedValueOnce(undefined);
     const callTool = vi.fn().mockResolvedValueOnce({ isError: true, content: [{ type: "text", text: "IDEMPOTENCY_CONFLICT secret-payload" }] });

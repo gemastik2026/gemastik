@@ -125,7 +125,7 @@ export async function requestEvaluationMcpCall(
     return toError("AGENT_MISMATCH", "Agent tidak sesuai dengan sesi evaluasi.");
   }
 
-  const { data: skillRevision, error: revError } = await supabase
+  const { data: skillRevision, error: revError } = await (supabase as any)
     .from("skill_revisions")
     .select("id, skill_id, classification_revision, tools")
     .eq("id", session.skill_revision_id)
@@ -135,7 +135,7 @@ export async function requestEvaluationMcpCall(
     return toError("SKILL_REVISION_NOT_FOUND", "Revisi skill tidak ditemukan.");
   }
 
-  const { data: toolData, error: toolError } = await supabase
+  const { data: toolData, error: toolError } = await (supabase as any)
     .from("mcp_tools")
     .select(`
       id, name, input_schema, is_active, institution_id, connection_id,

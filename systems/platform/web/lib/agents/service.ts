@@ -131,12 +131,11 @@ export async function getAgentSkillCollection(
     .from("agents")
     .select("id,institution_id,name,description,instructions,fallback_message,lock_version")
     .eq("id", targetAgentId)
-    .eq("institution_id", targetInstitutionId)
     .maybeSingle();
 
   const skillsPromise = supabase
     .from("skills")
-    .select("*")
+    .select("id,name,description,publication_status,archived_at,package_revision_id,lock_version,updated_at")
     .eq("agent_id", targetAgentId)
     .eq("institution_id", targetInstitutionId)
     .order("name");
@@ -149,7 +148,7 @@ export async function getAgentSkillCollection(
 
   const agent: AgentLiveConfig = {
     id: agentResult.data.id,
-    institutionId: agentResult.data.institution_id,
+    institutionId: targetInstitutionId,
     name: agentResult.data.name,
     description: agentResult.data.description,
     instructions: agentResult.data.instructions,
@@ -161,7 +160,7 @@ export async function getAgentSkillCollection(
   const skillsData = (skillsResult.data ?? []) as unknown as Array<{
     id: string; name: string; description: string | null;
     publication_status: string | null; archived_at: string | null;
-    active_package_revision_id: string | null;
+    package_revision_id: string | null;
     lock_version: number | null; updated_at: string;
   }>;
   const skills = skillsData.map((skill) => ({
@@ -170,7 +169,7 @@ export async function getAgentSkillCollection(
     description: skill.description ?? "",
     publicationStatus: (skill.publication_status ?? "unpublished") as "published" | "unpublished",
     archivedAt: skill.archived_at ?? null,
-    activePackageRevisionId: skill.active_package_revision_id ?? "",
+    activePackageRevisionId: skill.package_revision_id ?? "",
     lockVersion: skill.lock_version ?? 1,
     updatedAt: skill.updated_at,
   }));
@@ -204,7 +203,6 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       .from("agents")
       .select("id,institution_id,name,description,instructions,fallback_message,lock_version")
       .eq("id", z.uuid().parse(agentId))
-      .eq("institution_id", targetInstitutionId)
       .maybeSingle()
     : Promise.resolve({ data: null, error: null });
   const skillsPromise = agentId
@@ -238,7 +236,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
 
   const identity: AgentIdentity = {
     id: agentResult.data.id,
-    institutionId: agentResult.data.institution_id,
+    institutionId: targetInstitutionId,
     name: agentResult.data.name,
     description: agentResult.data.description,
     instructions: agentResult.data.instructions,
@@ -261,7 +259,17 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     ...identity,
     skills: savedSkills,
     agentKnowledge: [],
-    scenarios: scenariosResult.data.map((scenario) => ({ id: scenario.id, name: scenario.name, input: scenario.input, required: scenario.is_required, assertions: scenario.assertions })),
+    // Legacy installations may not yet have persisted `sort_order` for test
+    // scenarios.  The editor contract still requires an order, so retain the
+    // returned order and normalize it to a stable one-based sequence.
+    scenarios: scenariosResult.data.map((scenario, index) => ({
+      id: scenario.id,
+      name: scenario.name,
+      input: scenario.input,
+      required: scenario.is_required,
+      assertions: scenario.assertions,
+      sortOrder: index + 1,
+    })),
   } : createInitialAgentDraft(identity));
 
   return {
@@ -271,5 +279,3 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     tools: toolsResult.data.map((tool) => ({ id: tool.id, name: tool.name, connectionName: tool.mcp_connections.name, active: tool.is_active })),
   };
 }
-
-

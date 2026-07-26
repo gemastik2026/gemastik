@@ -140,8 +140,48 @@ export type StoredRevisionFile = SkillPackageFile & { storageKey: string };
 
 const BUCKET = "skill-packages";
 
+type StagedManifestFile = {
+  id: string;
+  path: string;
+  storageKey: string;
+  mimeType: string;
+  byteSize: number;
+  checksum: string;
+  isText: boolean;
+};
+
+function rpcRecord(data: unknown): Record<string, unknown> {
+  const value = Array.isArray(data) ? data[0] : data;
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Respons RPC Skill tidak valid.");
+  }
+  return value as Record<string, unknown>;
+}
+
+function mutationReceipt(data: unknown): SkillMutationReceipt {
+  const row = rpcRecord(data);
+  const publicationStatus = row.publication_status ?? "unpublished";
+  if (
+    typeof row.skill_id !== "string"
+    || typeof row.active_package_revision_id !== "string"
+    || (publicationStatus !== "published"
+      && publicationStatus !== "unpublished")
+    || typeof row.lock_version !== "number"
+  ) {
+    throw new Error("Respons mutasi Skill tidak lengkap.");
+  }
+  return {
+    skillId: row.skill_id,
+    activePackageRevisionId: row.active_package_revision_id,
+    publicationStatus,
+    archivedAt: typeof row.archived_at === "string" ? row.archived_at : null,
+    lockVersion: row.lock_version,
+  };
+}
+
 export function createSupabaseSkillRepository(): SkillRepository {
   const supabase = createAdminSupabase();
+  const stagedManifests = new Map<string, StagedManifestFile[]>();
 
   return {
     async loadAgentContext(input) {
@@ -149,7 +189,6 @@ export function createSupabaseSkillRepository(): SkillRepository {
         .from("agents")
         .select("lock_version")
         .eq("id", input.agentId)
-        .eq("institution_id", input.institutionId)
         .maybeSingle();
       if (error) throw error;
       if (!data) return null;
@@ -158,12 +197,17 @@ export function createSupabaseSkillRepository(): SkillRepository {
       if (input.skillId) {
         const { data: skillData } = await supabase
           .from("skills")
-          .select("package_id")
+          .select("package_id,lock_version")
           .eq("id", input.skillId)
           .eq("institution_id", input.institutionId)
           .eq("agent_id", input.agentId)
           .maybeSingle();
-        if (skillData) packageId = skillData.package_id;
+        if (skillData) {
+          return {
+            lockVersion: skillData.lock_version,
+            packageId: skillData.package_id,
+          };
+        }
       }
 
       return { lockVersion: data.lock_version, packageId };
@@ -174,14 +218,13 @@ export function createSupabaseSkillRepository(): SkillRepository {
         .from("agents")
         .select("lock_version")
         .eq("id", input.agentId)
-        .eq("institution_id", input.institutionId)
         .maybeSingle();
       if (agentError) throw agentError;
       if (!agent) return null;
 
       const { data: skill, error: skillError } = await supabase
         .from("skills")
-        .select("id, name, description, instructions, package_id, package_revision_id")
+        .select("id, name, description, instructions, package_id, package_revision_id, lock_version")
         .eq("id", input.skillId)
         .eq("institution_id", input.institutionId)
         .eq("agent_id", input.agentId)
@@ -250,7 +293,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
         skillId: skill.id,
         packageId: skill.package_id,
         revisionId: skill.package_revision_id,
-        lockVersion: agent.lock_version,
+        lockVersion: skill.lock_version,
         source,
         specFlavor,
         validation,
@@ -328,34 +371,53 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async replaceUploadFiles(uploadId, files) {
-      try {
-        const { error } = await (supabase as any).rpc("replace_skill_package_upload_files", {
-          target_upload_id: uploadId,
-          files: files,
-        });
-        if (error) throw error;
-      } catch {
-        // table dropped
-      }
+      stagedManifests.set(uploadId, files);
       return files.map((f) => f.id);
     },
 
     async commitRevision(input) {
-      const { data, error } = await (supabase.rpc as any)("commit_skill_package_revision", {
-        actor_id: input.actorId,
-        target_institution_id: input.institutionId,
-        expected_lock_version: input.expectedLockVersion,
-        target_agent_id: input.agentId,
-        upload_id: input.uploadId,
-        skill_name: input.projection.name,
-        skill_description: input.projection.description,
+      const manifest = stagedManifests.get(input.uploadId);
+      if (!manifest) throw new Error("Manifest Skill tidak ditemukan.");
+
+      const { data, error } = await (supabase.rpc as any)("commit_skill_revision", {
+        p_actor_id: input.actorId,
+        p_institution_id: input.institutionId,
+        p_agent_id: input.agentId,
+        p_skill_id: input.skillId,
+        p_expected_lock_version: input.expectedLockVersion,
+        p_name: input.projection.name,
+        p_description: input.projection.description,
+        p_instructions: input.projection.instructions,
+        p_source: input.source,
+        p_root_checksum: input.rootChecksum,
+        p_file_manifest: manifest.map((file) => ({
+          path: file.path,
+          storage_key: file.storageKey,
+          mime_type: file.mimeType,
+          byte_size: file.byteSize,
+          checksum: file.checksum,
+          is_text: file.isText,
+        })),
+        p_spec_flavor: input.specFlavor,
+        p_validation_status: input.validation.status,
+        p_warnings: input.validation.warnings,
+        p_model_name: input.modelName,
       });
       if (error) throw error;
-      const row = data[0] as { skill_id: string; package_id: string; revision_id: string; lock_version: number };
+      stagedManifests.delete(input.uploadId);
+      const row = rpcRecord(data);
+      if (
+        typeof row.skill_id !== "string"
+        || typeof row.package_id !== "string"
+        || typeof row.active_package_revision_id !== "string"
+        || typeof row.lock_version !== "number"
+      ) {
+        throw new Error("Respons commit Skill tidak lengkap.");
+      }
       return {
         skillId: row.skill_id,
         packageId: row.package_id,
-        revisionId: row.revision_id,
+        revisionId: row.active_package_revision_id,
         lockVersion: row.lock_version,
       };
     },
@@ -453,57 +515,48 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async commitSkillRevision(ctx, input) {
+      const manifest = stagedManifests.get(input.uploadId);
+      if (!manifest) throw new Error("Manifest Skill tidak ditemukan.");
+
       const { data, error } = await (supabase.rpc as any)("commit_skill_revision", {
-        actor_id: ctx.actorId,
-        target_institution_id: ctx.institutionId,
-        target_agent_id: ctx.agentId,
-        skill_id: input.skillId,
-        package_id: input.packageId,
-        revision_id: input.revisionId,
-        upload_id: input.uploadId,
-        expected_lock_version: input.expectedLockVersion,
-        source: input.source,
-        root_checksum: input.rootChecksum,
-        spec_flavor: input.specFlavor,
-        validation_status: input.validation.status,
-        model_name: input.modelName,
-        skill_name: input.projection.name,
-        skill_description: input.projection.description,
+        p_actor_id: ctx.actorId,
+        p_institution_id: ctx.institutionId,
+        p_agent_id: ctx.agentId,
+        p_skill_id: input.skillId,
+        p_expected_lock_version: input.expectedLockVersion,
+        p_name: input.projection.name,
+        p_description: input.projection.description,
+        p_instructions: input.projection.instructions,
+        p_source: input.source,
+        p_root_checksum: input.rootChecksum,
+        p_file_manifest: manifest.map((file) => ({
+          path: file.path,
+          storage_key: file.storageKey,
+          mime_type: file.mimeType,
+          byte_size: file.byteSize,
+          checksum: file.checksum,
+          is_text: file.isText,
+        })),
+        p_spec_flavor: input.specFlavor,
+        p_validation_status: input.validation.status,
+        p_warnings: input.validation.warnings,
+        p_model_name: input.modelName,
       });
       if (error) throw error;
-      const row = (data as any[])[0] as {
-        skill_id: string; active_package_revision_id: string;
-        publication_status: string; archived_at: string | null; lock_version: number;
-      };
-      return {
-        skillId: row.skill_id,
-        activePackageRevisionId: row.active_package_revision_id,
-        publicationStatus: row.publication_status as SkillPublicationStatus,
-        archivedAt: row.archived_at,
-        lockVersion: row.lock_version,
-      };
+      stagedManifests.delete(input.uploadId);
+      return mutationReceipt(data);
     },
 
     async setSkillPublication(ctx, input) {
       const { data, error } = await (supabase.rpc as any)("set_skill_publication", {
-        actor_id: ctx.actorId,
-        target_institution_id: ctx.institutionId,
-        target_skill_id: input.skillId,
-        new_status: input.status,
-        expected_lock_version: input.expectedLockVersion,
+        p_actor_id: ctx.actorId,
+        p_institution_id: ctx.institutionId,
+        p_skill_id: input.skillId,
+        p_target_status: input.status,
+        p_expected_lock_version: input.expectedLockVersion,
       });
       if (error) throw error;
-      const row = (data as any[])[0] as {
-        skill_id: string; active_package_revision_id: string;
-        publication_status: string; archived_at: string | null; lock_version: number;
-      };
-      return {
-        skillId: row.skill_id,
-        activePackageRevisionId: row.active_package_revision_id,
-        publicationStatus: row.publication_status as SkillPublicationStatus,
-        archivedAt: row.archived_at,
-        lockVersion: row.lock_version,
-      };
+      return mutationReceipt(data);
     },
 
     async archiveSkill(ctx, input) {

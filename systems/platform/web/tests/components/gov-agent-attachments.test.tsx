@@ -12,6 +12,7 @@ vi.mock("@/components/gov-agent/attachment-client", () => ({
 
 vi.mock("@/components/gov-agent/client", () => ({
   createConversation: vi.fn(),
+  startNewConversation: vi.fn(),
   reloadConversation: vi.fn(),
   sendTurn: vi.fn(),
 }));

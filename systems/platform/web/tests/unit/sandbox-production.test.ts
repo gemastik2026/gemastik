@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   insertedRuns: [] as Array<Record<string, unknown>>,
   insertedAudits: [] as Array<Record<string, unknown>>,
   callWorkspaceTool: vi.fn(),
+  generate: vi.fn(),
 }));
 
 function query(result: unknown) {
@@ -54,6 +55,7 @@ function query(result: unknown) {
 vi.mock("@/lib/agents/service", () => ({ getAgentEditorData: mocks.getAgentEditorData }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: () => ({ from: mocks.from }) }));
 vi.mock("@/lib/mcp/service", () => ({ callWorkspaceTool: mocks.callWorkspaceTool }));
+vi.mock("@/lib/ai/gateway", () => ({ aiGateway: { generate: mocks.generate } }));
 
 import { productionSandboxPorts } from "@/lib/sandbox/production";
 
@@ -104,7 +106,23 @@ describe("production sandbox target loading", () => {
     await productionSandboxPorts.saveRun(result);
     expect(mocks.insertedRuns.at(-1)).toMatchObject({
       scenario_id: ids.draftScenario,
-      target: "live",
+      target: "active_version",
+    });
+  });
+
+  it("uses Ollama generation for schema-constrained sandbox prompts", async () => {
+    mocks.generate.mockResolvedValue({ text: '{"skillId":null}' });
+
+    await expect(productionSandboxPorts.generate({
+      prompt: "Classify this request",
+      system: "Return JSON only",
+      format: { type: "object" },
+    })).resolves.toBe('{"skillId":null}');
+
+    expect(mocks.generate).toHaveBeenCalledWith({
+      prompt: "Classify this request",
+      system: "Return JSON only",
+      format: { type: "object" },
     });
   });
 
@@ -116,7 +134,7 @@ describe("production sandbox target loading", () => {
       target: "live",
       status: "completed",
       latencyMs: 12,
-      model: "gemma4:31b",
+      model: "qwen3:14b",
     });
 
     expect(mocks.insertedAudits.at(-1)).toMatchObject({
@@ -125,7 +143,7 @@ describe("production sandbox target loading", () => {
         target: "live",
         status: "completed",
         latencyMs: 12,
-        model: "gemma4:31b",
+        model: "qwen3:14b",
       },
     });
   });

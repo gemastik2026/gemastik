@@ -12,6 +12,7 @@ const testVars = vi.hoisted(() => ({
     pending: PendingTurn;
   }>,
   failCount: 0,
+  newConversationCalls: 0,
 }));
 
 vi.mock("@/components/gov-agent/client", () => ({
@@ -25,6 +26,21 @@ vi.mock("@/components/gov-agent/client", () => ({
         prompt: null,
       };
       setTimeout(() => dispatch({ type: "connected", conversation }), 0);
+    },
+  ),
+  startNewConversation: vi.fn(
+    (dispatch: (action: ClientAction) => void) => {
+      testVars.newConversationCalls += 1;
+      dispatch({
+        type: "connected",
+        conversation: {
+          conversationId: `conv-new-${testVars.newConversationCalls}`,
+          version: 0,
+          state: "routing" as const,
+          messages: [],
+          prompt: null,
+        },
+      });
     },
   ),
   reloadConversation: vi.fn(
@@ -328,6 +344,8 @@ describe("Gov-Agent UI", () => {
 
     await user.click(floatingTrigger);
     expect(screen.getByRole("dialog", { name: /gov-agent/i })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Halo!" })).toBeVisible();
+    expect(screen.getByText(/coba tanyakan tentang/i)).toBeVisible();
     await waitFor(() => expect(floatingTrigger).not.toBeInTheDocument());
 
     await user.click(screen.getByRole("button", { name: /tutup gov-agent/i }));
@@ -368,10 +386,36 @@ describe("Gov-Agent UI", () => {
 
   it("confirms and starts a new empty conversation", async () => {
     const user = await openConversationWithMessage();
-    await user.click(screen.getByRole("button", { name: "Percakapan baru" }));
-    expect(screen.getByRole("alertdialog")).toHaveTextContent(/menghapus pesan/i);
+    const newConversationButton = screen.getByRole("button", {
+      name: "Buat chat baru",
+    });
+    const closeButton = screen.getByRole("button", { name: "Tutup Gov-Agent" });
+    const headerActions = closeButton.parentElement;
+
+    expect(headerActions).toContainElement(newConversationButton);
+    expect(
+      newConversationButton.compareDocumentPosition(closeButton) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+
+    await user.click(newConversationButton);
+    const confirmationDialog = screen.getByRole("alertdialog");
+    expect(confirmationDialog).toHaveClass("z-[110]");
+    expect(confirmationDialog).toHaveClass("gov-agent-confirmation");
+    expect(confirmationDialog).toHaveTextContent(/menghapus pesan/i);
+    expect(screen.getByRole("button", { name: "Batal" })).toHaveClass(
+      "gov-agent-confirmation__cancel",
+    );
+    expect(screen.getByRole("button", { name: "Hapus dan mulai baru" })).toHaveClass(
+      "gov-agent-confirmation__action",
+    );
     await user.click(screen.getByRole("button", { name: "Hapus dan mulai baru" }));
     expect(await screen.findByText(/coba tanyakan tentang/i)).toBeVisible();
+    expect(screen.getByTestId("conversation-id")).toHaveAttribute(
+      "data-value",
+      "conv-new-1",
+    );
+    expect(testVars.newConversationCalls).toBe(1);
   });
 
   it("retries with the same idempotency key and payload", async () => {

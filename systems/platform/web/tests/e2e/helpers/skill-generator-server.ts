@@ -1,7 +1,7 @@
 import http from "node:http";
 
 const PORT = 11435;
-const MODEL = "gemma4:31b";
+const MODEL = "qwen3:14b";
 
 const interviewResponses = [
   {

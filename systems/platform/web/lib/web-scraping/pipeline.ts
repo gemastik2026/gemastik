@@ -42,6 +42,22 @@ function getPublicationDate(doc: AcquiredDocument): string | null {
 
 type DocumentResult = "processed" | "unchanged" | "outside_date_bound";
 
+async function waitForFirecrawlProgress(signal: AbortSignal): Promise<void> {
+  await new Promise<void>((resolve, reject) => {
+    const cleanup = () => signal.removeEventListener("abort", abort);
+    const timer = setTimeout(() => {
+      cleanup();
+      resolve();
+    }, 1_000);
+    const abort = () => {
+      clearTimeout(timer);
+      cleanup();
+      reject(signal.reason ?? new Error("Scrape run cancelled"));
+    };
+    signal.addEventListener("abort", abort, { once: true });
+  });
+}
+
 async function processDocument(
   document: AcquiredDocument,
   run: ClaimedScrapeRun,
@@ -147,6 +163,7 @@ export async function* collectDocuments(
   }
 
   let jobId = run.firecrawlJobId;
+  const jobOperation = run.operation === "batch_scrape" ? "batch_scrape" : "crawl";
   if (!jobId) {
     let result: { jobId: string };
     if (run.operation === "batch_scrape") {
@@ -169,12 +186,25 @@ export async function* collectDocuments(
 
   let cursor: string | null = null;
   while (true) {
-    const page = await ports.firecrawl.getJobPage(jobId, cursor, signal);
+    const page = await ports.firecrawl.getJobPage(jobOperation, jobId, cursor, signal);
     for (const doc of page.documents) {
       yield { kind: "page", page: doc };
     }
-    if (page.status !== "scraping") break;
-    cursor = page.nextCursor;
+    // Recent self-hosted Firecrawl releases can keep the group status as
+    // `scraping` after every queued item has completed.  The completion counts
+    // are authoritative in that case and prevent the platform worker from
+    // polling an already-finished job forever.
+    if (page.status !== "scraping" || (page.total !== null && page.total > 0 && page.completed !== null && page.completed >= page.total)) break;
+    // A newly-created job often reports `scraping`, zero documents and a
+    // `next` URL with `skip=0`. Following that URL in a tight loop both hammers
+    // Firecrawl and can finish before its worker writes results. Poll the job
+    // again after a short delay until its first result is available.
+    if (page.documents.length === 0) {
+      await waitForFirecrawlProgress(signal);
+      cursor = null;
+    } else {
+      cursor = page.nextCursor;
+    }
   }
 }
 

@@ -66,7 +66,7 @@ export async function purgeExpiredSessionAttachments(input: {
           const paths: string[] = [];
           if (attachment.object_ref) paths.push(attachment.object_ref);
           if (paths.length > 0) {
-            const { error: rmError } = await db.storage.from("agent-attachments").remove(paths);
+            const { error: rmError } = await db.storage.from("attachments").remove(paths);
             if (rmError) report.errors.push(`remove storage ${paths.join(",")}: ${rmError.message}`);
             else report.storageFilesDeleted += paths.length;
           }

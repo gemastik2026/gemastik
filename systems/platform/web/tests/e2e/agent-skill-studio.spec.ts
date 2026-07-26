@@ -69,8 +69,7 @@ test.describe("Agent Skill Studio E2E", () => {
       const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
-      await expect(page.getByLabel("Nama skill")).toBeVisible();
-      await page.getByLabel("Nama skill").fill(`skill-manual-${fixture.tag}`);
+      await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
       await page.getByLabel("Edit SKILL.md").fill(`---\nname: skill-manual-${fixture.tag}\ndescription: Manual test.\n---\nInstruksi manual.`);
       await page.getByRole("button", { name: "Simpan skill" }).click();
       await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
@@ -159,7 +158,6 @@ test.describe("Agent Skill Studio E2E", () => {
       const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
-      await page.getByLabel("Nama skill").fill(`skill-ai-${fixture.tag}`);
 
       const textarea = page.getByRole("textbox", { name: /Masukkan jawaban/i });
       if (await textarea.isVisible()) {
@@ -198,7 +196,7 @@ test.describe("Agent Skill Studio E2E", () => {
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
       await expect(page.getByRole("heading", { name: "Buat Skill Baru" })).toBeVisible();
-      await expect(page.getByLabel("Nama skill")).toBeVisible();
+      await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=ai`);
       await expect(page.getByRole("textbox", { name: /Masukkan jawaban/i })).toBeVisible();
@@ -228,7 +226,6 @@ test.describe("Agent Skill Studio E2E", () => {
       const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
-      await page.getByLabel("Nama skill").fill(`skill-conflict-${fixture.tag}`);
       await page.getByRole("button", { name: "Simpan skill" }).click();
       await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
 

@@ -1,6 +1,11 @@
-FROM postgres:16.6-bookworm
+FROM postgres:16.6-bookworm@sha256:557fea37a744d5f4c8faab304b0a90858b53ab119735a88c131fd19dab802f36
+ARG AI_PLANE_RELEASE_SHA=unknown
 ARG PGVECTOR_REF=159b79aaad5983fb7459c1e3df2897fbb2d11788
 ARG AGE_REF=2db2f060c4c9265a14d40f007eb8c56febf31e4c
+LABEL org.opencontainers.image.revision="${AI_PLANE_RELEASE_SHA}" \
+      org.opencontainers.image.source="https://github.com/faishal/gemastik" \
+      org.opencontainers.image.pgvector-revision="${PGVECTOR_REF}" \
+      org.opencontainers.image.age-revision="${AGE_REF}"
 RUN apt-get update \
  && apt-get install -y --no-install-recommends \
       build-essential ca-certificates curl flex bison \

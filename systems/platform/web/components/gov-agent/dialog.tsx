@@ -22,21 +22,15 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Message } from "./message";
-import { Prompt } from "./prompt";
 import { AttachmentList } from "./attachment-list";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
 
 type GovAgentDialogProps = {
   state: GovAgentClientState;
+  startInConversation?: boolean;
   onClose: () => void;
   onSend: (text: string, attachmentIds?: string[]) => void;
-  onSubmitField: (key: string, value: string) => void;
-  onSubmitText: (text: string) => void;
-  onAcceptReview: () => void;
-  onEditReview: (fieldKey: string) => void;
-  onConfirm: (confirmationId: string, accepted: boolean) => void;
-  onConsent: (consentId: string, accepted: boolean) => void;
   onRetry?: () => void;
   onReload?: () => void;
   onNewConversation?: () => void;
@@ -50,16 +44,26 @@ type GovAgentDialogProps = {
 const FOCUSABLE =
   'button:not([disabled]), textarea:not([disabled]), [href], [tabindex]:not([tabindex="-1"])';
 
+function toolStatusLabel(tool: string, status: string) {
+  const readableTool = tool
+    .split(".")
+    .at(-1)
+    ?.replaceAll("_", " ") ?? tool;
+  const action = status === "started"
+    ? "Menghubungi"
+    : status === "succeeded"
+      ? "Data diterima dari"
+      : status === "unknown"
+        ? "Status belum pasti dari"
+        : "Gagal menghubungi";
+  return `${action} ${readableTool}`;
+}
+
 export function GovAgentDialog({
   state,
+  startInConversation = false,
   onClose,
   onSend,
-  onSubmitField,
-  onSubmitText,
-  onAcceptReview,
-  onEditReview,
-  onConfirm,
-  onConsent,
   onRetry,
   onReload,
   onNewConversation,
@@ -75,14 +79,20 @@ export function GovAgentDialog({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const messageEndRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-  const canSend = draft.trim().length > 0 && state.status !== "streaming";
   const { conversation, draftAssistant, status, error } = state;
   const isStreaming = status === "streaming";
   const hasConversation =
-    (conversation?.messages.length ?? 0) > 0 || isStreaming;
+    (startInConversation && !conversation) ||
+    (conversation?.messages.length ?? 0) > 0 ||
+    Boolean(conversation?.prompt) ||
+    isStreaming;
+  const latestToolStatus = Object.entries(state.toolStatuses).at(-1);
   const readyAttachmentIds = attachments
     .filter((a) => a.status === "ready" && a.attachmentId)
     .map((a) => a.attachmentId!);
+  const canSend =
+    (draft.trim().length > 0 || readyAttachmentIds.length > 0) &&
+    state.status !== "streaming";
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -114,7 +124,10 @@ export function GovAgentDialog({
 
   function submitDraft() {
     if (!canSend) return;
-    onSend(draft, readyAttachmentIds);
+    const message =
+      draft.trim() ||
+      "Tolong baca dan jelaskan dokumen yang saya lampirkan.";
+    onSend(message, readyAttachmentIds);
     setDraft("");
   }
 
@@ -181,7 +194,7 @@ export function GovAgentDialog({
             <button
               className="icon-button"
               type="button"
-              aria-label="Percakapan baru"
+              aria-label="Buat chat baru"
               onClick={handleNewConversation}
             >
               <Plus aria-hidden="true" size={22} />
@@ -198,16 +211,21 @@ export function GovAgentDialog({
         </header>
 
         <AlertDialog open={newConvOpen} onOpenChange={setNewConvOpen}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Percakapan baru</AlertDialogTitle>
-              <AlertDialogDescription>
+          <AlertDialogContent className="gov-agent-confirmation z-[110] w-[calc(100vw-32px)] max-w-[440px] gap-0 rounded-[20px] p-0 ring-0">
+            <AlertDialogHeader className="gov-agent-confirmation__header">
+              <AlertDialogTitle className="gov-agent-confirmation__title">
+                Percakapan baru
+              </AlertDialogTitle>
+              <AlertDialogDescription className="gov-agent-confirmation__description">
                 Anda akan menghapus pesan yang sudah terkirim dan memulai percakapan baru. Lanjutkan?
               </AlertDialogDescription>
             </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogFooter className="gov-agent-confirmation__footer">
+              <AlertDialogCancel className="gov-agent-confirmation__cancel">
+                Batal
+              </AlertDialogCancel>
               <AlertDialogAction
+                className="gov-agent-confirmation__action"
                 onClick={() => {
                   setNewConvOpen(false);
                   onNewConversation?.();
@@ -305,7 +323,17 @@ export function GovAgentDialog({
                     />
                   </div>
                 )}
-                {isStreaming && !draftAssistant && (
+                {isStreaming && latestToolStatus && (
+                  <p
+                    className={`message message--tool message--tool-${latestToolStatus[1]}`}
+                    data-testid="tool-status"
+                    role="status"
+                  >
+                    <span className="message__tool-dot" aria-hidden="true" />
+                    {toolStatusLabel(latestToolStatus[0], latestToolStatus[1])}
+                  </p>
+                )}
+                {isStreaming && !draftAssistant?.content && (
                   <p className="message message--typing" data-testid="typing-indicator">
                     Gov-Agent sedang menyiapkan jawaban…
                   </p>
@@ -334,17 +362,6 @@ export function GovAgentDialog({
                       </button>
                     )}
                   </div>
-                )}
-                {conversation?.prompt && (
-                  <Prompt
-                    prompt={conversation.prompt}
-                    onSubmitField={onSubmitField}
-                    onSubmitText={onSubmitText}
-                    onAcceptReview={onAcceptReview}
-                    onEditReview={onEditReview}
-                    onConfirm={onConfirm}
-                    onConsent={onConsent}
-                  />
                 )}
                 <div ref={messageEndRef} />
               </div>

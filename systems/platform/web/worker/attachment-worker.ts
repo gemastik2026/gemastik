@@ -1,7 +1,11 @@
+import { Buffer } from "node:buffer";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { decryptAttachmentObject } from "@/lib/gov-agent/attachments/crypto";
 import type { AttachmentAad } from "@/lib/gov-agent/attachments/crypto";
 import type { AttachmentState } from "@/lib/gov-agent/attachments/contracts";
+import { processAttachment } from "@/lib/gov-agent/attachments/ai-plane";
+import { serverEnv } from "@/lib/env";
+import { LightRagClient } from "@/lib/lightrag/client";
 
 const LEASE_SECONDS = 90;
 const RENEW_INTERVAL_MS = 30_000;
@@ -16,6 +20,7 @@ type ClaimedJob = {
 type AttachmentRow = {
   id: string;
   conversation_id: string;
+  display_name: string;
   object_ref: string;
   object_iv: string;
   object_authentication_tag: string;
@@ -29,8 +34,10 @@ export type DownloadFn = (path: string) => Promise<Uint8Array>;
 export type ProcessFn = (input: {
   bytes: Uint8Array;
   mime: string;
+  filename?: string;
   conversationId: string;
   attachmentId: string;
+  signal?: AbortSignal;
 }) => Promise<{ status: "processing" | "ready" | "failed" }>;
 export type MarkCompleteFn = (jobId: string) => Promise<void>;
 export type MarkFailureFn = (jobId: string, code: string) => Promise<void>;
@@ -146,24 +153,31 @@ export class AttachmentWorker {
       const result = await this.processFn({
         bytes: plaintext,
         mime: attachment.detected_mime ?? "application/octet-stream",
+        filename: attachment.display_name,
         conversationId: attachment.conversation_id,
         attachmentId: attachment.id,
+        signal: controller.signal,
       });
 
-      const isSuccess = result.status === "ready" || result.status === "processing";
-
-      await supabase
-        .from("agent_attachments")
-        .update({
-          state: (isSuccess ? "ready" : "failed") as unknown as AttachmentState,
-          safe_failure_code: isSuccess ? null : "PROCESSING_FAILED",
-        })
-        .eq("id", attachment.id);
-
-      if (isSuccess) {
-        if (this.markComplete) await this.markComplete(job.id);
+      if (result.status === "ready") {
+        if (this.markComplete) {
+          const { error } = await supabase
+            .from("agent_attachments")
+            .update({
+              state: "ready" as unknown as AttachmentState,
+              safe_failure_code: null,
+            })
+            .eq("id", attachment.id);
+          if (error) throw error;
+          await this.markComplete(job.id);
+        } else {
+          await this.completeJob(supabase, job.id);
+        }
       } else {
-        if (this.markFailure) await this.markFailure(job.id, "PROCESSING_FAILED");
+        const code = result.status === "processing"
+          ? "PROCESSING_TIMEOUT"
+          : "PROCESSING_FAILED";
+        await this.failJob(supabase, job.id, job.attachment_id, code);
       }
     } catch (error) {
       if (leaseLost) return;
@@ -173,17 +187,67 @@ export class AttachmentWorker {
         code,
         message: safeMessage(error),
       }));
-      await supabase
-        .from("agent_attachments")
-        .update({ state: "failed" as unknown as AttachmentState, safe_failure_code: code })
-        .eq("id", job.attachment_id);
-      if (this.markFailure) await this.markFailure(job.id, code);
+      try {
+        await this.failJob(supabase, job.id, job.attachment_id, code);
+      } catch (reportError) {
+        console.error("attachment-worker failure report failed", safeMessage(reportError));
+      }
     } finally {
       if (renewal) clearInterval(renewal);
       if (plaintext) {
         plaintext.fill(0);
         plaintext = null;
       }
+    }
+  }
+
+  private async completeJob(
+    supabase: ReturnType<typeof createAdminSupabase>,
+    jobId: string,
+  ): Promise<void> {
+    const { data, error } = await (supabase.rpc as unknown as (
+      name: string,
+      args: Record<string, unknown>,
+    ) => Promise<RpcResult>)("complete_attachment_job", {
+      job_id: jobId,
+      worker_id: this.workerId,
+    });
+    if (error || data !== true) {
+      throw Object.assign(new Error("Attachment job completion rejected"), {
+        code: "JOB_COMPLETION_FAILED",
+      });
+    }
+  }
+
+  private async failJob(
+    supabase: ReturnType<typeof createAdminSupabase>,
+    jobId: string,
+    attachmentId: string,
+    code: string,
+  ): Promise<void> {
+    if (this.markFailure) {
+      const { error } = await supabase
+        .from("agent_attachments")
+        .update({
+          state: "failed" as unknown as AttachmentState,
+          safe_failure_code: code,
+        })
+        .eq("id", attachmentId);
+      if (error) throw error;
+      await this.markFailure(jobId, code);
+      return;
+    }
+
+    const { data, error } = await (supabase.rpc as unknown as (
+      name: string,
+      args: Record<string, unknown>,
+    ) => Promise<RpcResult>)("fail_attachment_job", {
+      job_id: jobId,
+      worker_id: this.workerId,
+      failure_code: code,
+    });
+    if (error || data !== true) {
+      throw new Error("Attachment job failure report rejected");
     }
   }
 }
@@ -194,4 +258,63 @@ function hexToBytes(hex: string): Uint8Array {
     bytes[i] = Number.parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   }
   return bytes;
+}
+
+function productionWorker(): AttachmentWorker {
+  const env = serverEnv();
+  const attachmentKey = new Uint8Array(
+    Buffer.from(env.GOV_AGENT_ATTACHMENT_KEY, "base64"),
+  );
+  const lightRagClient = new LightRagClient({
+    baseUrl: env.LIGHTRAG_ADAPTER_URL,
+    token: env.LIGHTRAG_SERVICE_TOKEN,
+    signingSecret: env.LIGHTRAG_SIGNING_SECRET,
+    timeoutMs: 120_000,
+  });
+
+  return new AttachmentWorker(
+    createAdminSupabase,
+    attachmentKey,
+    async (attachmentId) => {
+      const db = createAdminSupabase();
+      const { data, error } = await db
+        .from("agent_attachments")
+        .select(
+          "id,conversation_id,display_name,object_ref,object_iv,object_authentication_tag,state,byte_size,detected_mime,safe_failure_code",
+        )
+        .eq("id", attachmentId)
+        .maybeSingle();
+      if (error) throw error;
+      return data as AttachmentRow | null;
+    },
+    async (path) => {
+      const db = createAdminSupabase();
+      const { data, error } = await db.storage.from("attachments").download(path);
+      if (error || !data) {
+        throw Object.assign(new Error("Encrypted attachment is unavailable"), {
+          code: "STORAGE_DOWNLOAD_FAILED",
+        });
+      }
+      return new Uint8Array(await data.arrayBuffer());
+    },
+    (input) => processAttachment({
+      ...input,
+      secret: env.LIGHTRAG_WORKSPACE_SECRET,
+      client: lightRagClient,
+    }),
+  );
+}
+
+if (import.meta.url === `file://${process.argv[1]}`) {
+  const worker = productionWorker();
+  const shutdown = () => {
+    worker.stop();
+    void worker.drain().finally(() => process.exit(0));
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
+  void worker.run().catch((error) => {
+    console.error("attachment-worker terminated", safeMessage(error));
+    process.exitCode = 1;
+  });
 }

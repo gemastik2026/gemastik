@@ -28,7 +28,12 @@ export function createMcpHttpHandler(options: McpHttpHandlerOptions): McpHttpHan
   const router = Router();
   let accepting = true;
 
-  router.use(json({ limit: "1mb" }));
+  // The create-information-request tool can carry a required KTP and an
+  // optional TOR as base64. Their decoded limits are 5 MiB and 10 MiB, so the
+  // JSON transport needs room for base64 expansion and the ordinary form
+  // fields. Validation in the tool and PPID API still enforces the per-file
+  // limits.
+  router.use(json({ limit: "24mb" }));
 
   router.post("/", async (req, res) => {
     const sessionId = req.headers["mcp-session-id"] as string | undefined;

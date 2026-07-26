@@ -9,7 +9,13 @@ import {
 } from "./types";
 
 const REQUEST_TIMEOUT_MS = 120_000;
-const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
+const TRUSTED_OLLAMA_HOSTS = new Set([
+  "127.0.0.1",
+  "localhost",
+  "[::1]",
+  "ai-plane-tunnel",
+  "ollama",
+]);
 
 export class AiGatewayError extends Error {
   constructor(
@@ -40,11 +46,16 @@ export function normalizeOllamaBaseUrl(baseUrl: string) {
   try {
     url = new URL(baseUrl);
   } catch {
-    throw new AiGatewayError("OLLAMA_BASE_URL harus loopback", "INVALID_BASE_URL");
+    throw new AiGatewayError("OLLAMA_BASE_URL tidak diizinkan", "INVALID_BASE_URL");
   }
 
-  if (url.protocol !== "http:" || !LOOPBACK_HOSTS.has(url.hostname)) {
-    throw new AiGatewayError("OLLAMA_BASE_URL harus loopback", "INVALID_BASE_URL");
+  if (
+    url.protocol !== "http:"
+    || !TRUSTED_OLLAMA_HOSTS.has(url.hostname)
+    || url.username
+    || url.password
+  ) {
+    throw new AiGatewayError("OLLAMA_BASE_URL tidak diizinkan", "INVALID_BASE_URL");
   }
 
   return url.toString().replace(/\/$/, "");

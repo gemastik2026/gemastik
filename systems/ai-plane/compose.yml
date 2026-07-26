@@ -14,17 +14,26 @@ services:
     build:
       context: .
       dockerfile: adapter.Dockerfile
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA}"
     env_file: ["${AI_PLANE_ENV_FILE:-.env}"]
     environment:
       HOME: /tmp
+      # Use MinerU for PDFs and preserve the legacy parser for the remaining
+      # supported source formats.
       LIGHTRAG_PARSER: "pdf:mineru-iteP,*:legacy-R"
       LIGHTRAG_COMMIT: "950161873b5b6f133cc9c2913a0fd0e61120c207"
       MINERU_API_MODE: local
       MINERU_LOCAL_ENDPOINT: http://mineru:8000
       MINERU_LOCAL_BACKEND: hybrid-auto-engine
-      MINERU_LOCAL_IMAGE_ANALYSIS: "true"
+      MINERU_LOCAL_IMAGE_ANALYSIS: "false"
       MINERU_ENABLE_TABLE: "true"
       MINERU_ENABLE_FORMULA: "true"
+      VLM_PROCESS_ENABLE: "false"
+      # LightRAG's pipeline resolves queued source files from INPUT_DIR. Keep
+      # that staging area on the writable data volume because the image itself
+      # is intentionally read-only at runtime.
+      INPUT_DIR: /var/lib/lightrag/inputs
       MAX_PARALLEL_INSERT: "1"
       MAX_PARALLEL_PARSE_MINERU: "1"
       MAX_PARALLEL_ANALYZE: "1"
@@ -53,6 +62,8 @@ services:
     build:
       context: .
       dockerfile: evaluator.Dockerfile
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA}"
     env_file: ["${AI_PLANE_ENV_FILE:-.env}"]
     environment:
       HOME: /tmp
@@ -77,6 +88,8 @@ services:
     image: "gemastik/lightrag-postgres:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
     build:
       context: postgres
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA}"
     env_file: ["${AI_PLANE_ENV_FILE:-.env}"]
     command:
       - postgres
@@ -104,11 +117,15 @@ services:
     image: "gemastik/mineru:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
     build:
       context: mineru
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA}"
     environment:
       HOME: /var/lib/mineru
       LOGNAME: ai-plane
       USER: ai-plane
-      MINERU_TOOLS_CONFIG_JSON: /etc/mineru/mineru.json
+      # The downloader writes the resolved local model paths here. This path
+      # lives on the persistent data volume rather than the read-only image.
+      MINERU_TOOLS_CONFIG_JSON: /var/lib/mineru/mineru.json
       MINERU_MODEL_SOURCE: local
       MINERU_API_ENABLE_FASTAPI_DOCS: "0"
       MINERU_API_DISABLE_ACCESS_LOG: "1"
@@ -135,7 +152,7 @@ services:
   vllm-reranker:
     <<: *runtime
     user: "${AI_PLANE_UID:?AI_PLANE_UID required}:${AI_PLANE_GID:?AI_PLANE_GID required}"
-    image: "vllm/vllm-openai:v0.25.1"
+    image: "vllm/vllm-openai:v0.25.1@sha256:e4f88a835143cd22aee2397a26ec6bb80b3a4a6fe0c882bcbc63822904766089"
     command:
       - --model
       - /models/bge-reranker-v2-m3
@@ -179,11 +196,11 @@ services:
     build:
       context: .
       dockerfile: converter/Dockerfile
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA}"
     network_mode: none
     volumes:
       - "${AI_PLANE_HOME}/data/converter:/work"
     pids_limit: 64
     mem_limit: 1g
     user: "${AI_PLANE_UID:?AI_PLANE_UID required}:${AI_PLANE_GID:?AI_PLANE_GID required}"
-
-

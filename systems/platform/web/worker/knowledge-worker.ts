@@ -5,6 +5,7 @@ import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { indexRevisionForScopes, deleteMappedDocument } from "@/lib/lightrag/lifecycle";
 import { serverEnv } from "@/lib/env";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 const BUCKET = "knowledge-files";
 const LEASE_SECONDS = 90;
@@ -107,13 +108,6 @@ export class KnowledgeWorker {
       }
       if (controller.signal.aborted || leaseLost) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
 
-      const { data: agentData, error: agentError } = await supabase
-        .from("agents")
-        .select("id")
-        .eq("institution_id", job.institution_id)
-        .maybeSingle();
-      if (agentError || !agentData) throw new InputFailure("NO_ACTIVE_AGENT", "Tidak ada agent aktif untuk instansi ini.");
-
       await indexRevisionForScopes({
         db: supabase,
         clientForAgent: () => clientFor(job.institution_id),
@@ -125,7 +119,7 @@ export class KnowledgeWorker {
         workerId: this.workerId,
         mediaType: normalizeKnowledgeMediaType(mimeType),
         bytes,
-        agentIds: [agentData.id],
+        agentIds: [GLOBAL_AGENT_ID],
         signal: controller.signal,
       });
 
@@ -153,7 +147,10 @@ function clientFor(institutionId: string) {
     baseUrl: env.LIGHTRAG_ADAPTER_URL,
     token: env.LIGHTRAG_SERVICE_TOKEN,
     signingSecret: env.LIGHTRAG_SIGNING_SECRET,
-    timeoutMs: 20_000,
+    // Initial workspace setup and PDF admission can exceed the normal API
+    // request budget. Keep this aligned with candidate ingestion so a valid
+    // source is not retried while LightRAG is still accepting it.
+    timeoutMs: 120_000,
   });
 }
 

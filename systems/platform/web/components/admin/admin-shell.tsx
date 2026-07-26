@@ -14,7 +14,7 @@ import { KnowledgeNavigation } from "@/components/knowledge/knowledge-navigation
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
-  Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent,
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent,
   SidebarGroupLabel, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton,
   SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar";
@@ -36,7 +36,7 @@ function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationI
   const base = `/workspace/${slug}`;
   return [
     { label: "Ringkasan", href: base, icon: Home },
-    { label: "Agent & Skill", href: `${base}/agent`, icon: Bot },
+    { label: "Skills", href: `${base}/agent`, icon: Bot },
     { label: "Knowledge", href: `${base}/knowledge`, icon: Database },
     { label: "Integrasi MCP", href: `${base}/mcp`, icon: PlugZap },
     { label: "Sandbox", href: `${base}/sandbox`, icon: FlaskConical },
@@ -68,7 +68,11 @@ export function AdminShell({ scope, actor, institution, workspaces = [], childre
       <Sidebar collapsible="offcanvas">
         <SidebarHeader className="gap-4 border-b border-sidebar-border p-4">
           <Link href={scope === "platform" ? "/platform" : `/workspace/${institution!.slug}`} className="flex min-w-0 items-center gap-3">
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground"><Activity aria-hidden="true" /></span>
+            <span className={`management-institution-mark${scope === "platform" ? " management-institution-mark--platform" : ""}`}>
+              {scope === "workspace" && institution!.logoUrl ? (
+                <img src={institution!.logoUrl} alt={`Logo ${institution!.name}`} />
+              ) : <Activity aria-hidden="true" />}
+            </span>
             <span className="min-w-0"><strong className="block truncate">Gov-Agent</strong><span className="block truncate text-xs text-muted-foreground">{scope === "platform" ? "Platform" : institution!.name}</span></span>
           </Link>
           {scope === "workspace" ? <WorkspaceSwitcher currentSlug={institution!.slug} workspaces={workspaces} /> : null}
@@ -81,10 +85,9 @@ export function AdminShell({ scope, actor, institution, workspaces = [], childre
             </SidebarMenu></nav></SidebarGroupContent>
           </SidebarGroup>
         </SidebarContent>
-        <SidebarFooter className="border-t border-sidebar-border p-4"><span className="truncate text-sm">{actor.name}</span></SidebarFooter>
       </Sidebar>
       <SidebarInset id="management-content" tabIndex={-1}>
-        <header className="flex min-h-16 items-center gap-3 border-b border-border px-4 md:px-8">
+        <header className="flex min-h-[72px] items-center gap-3 border-b border-border px-4 md:px-8">
           <SidebarTrigger aria-label="Buka navigasi" />
           <div className="min-w-0 flex-1"><ManagementBreadcrumbs institution={institution} /></div>
           <Dialog>

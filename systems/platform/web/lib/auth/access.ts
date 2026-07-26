@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
+import { institutionLogoUrl } from "@/lib/institutions/logo";
 import type { VerifiedActor, VerifiedMembership } from "./types";
 
 export function authorizePlatform(actor: VerifiedActor) {
@@ -42,7 +43,7 @@ export const getVerifiedActor = cache(async (): Promise<VerifiedActor | null> =>
     .single();
   const membershipPromise = supabase
     .from("institution_members")
-    .select("status,role,institutions!inner(id,slug,name,status)")
+    .select("status,role,institutions!inner(id,slug,name,status,logo_path)")
     .eq("user_id", userId);
   const [
     { data: profile, error: profileError },
@@ -60,6 +61,7 @@ export const getVerifiedActor = cache(async (): Promise<VerifiedActor | null> =>
       institutionId: institutions.id,
       institutionSlug: institutions.slug,
       institutionName: institutions.name,
+      institutionLogoUrl: institutionLogoUrl(institutions.logo_path),
       institutionStatus: institutions.status,
       membershipStatus: status,
       role,

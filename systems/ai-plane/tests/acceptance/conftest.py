@@ -11,7 +11,7 @@ from app.config import Settings
 
 sys.argv = ["lightrag", "--key", "test-key"]
 
-GOLDEN_PATH = Path(__file__).parents[3] / "docs" / "quality" / "lightrag-golden-evaluation.jsonl"
+GOLDEN_PATH = Path(__file__).parents[4] / "docs" / "quality" / "lightrag-golden-evaluation.jsonl"
 FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
 EXPECTED_DISTRIBUTION = {
     "text_fact": 35,
@@ -59,7 +59,7 @@ def load_golden_cases():
 GOLDEN_CASES = load_golden_cases()
 
 # Pipeline fingerprint guard
-_expected_pipeline_hash = "cf1d6a18d3d754ec1fe15d748d64b23c80a4aa61a24bb3bda473a110057551d5"
+_expected_pipeline_hash = "6330aa6580af6c3b627406c4a5a0f0888c0d2e055956a0c27444eb2a46697d8f"
 if os.getenv("AI_PLANE_INTEGRATION") == "1":
     try:
         from app.config import get_settings

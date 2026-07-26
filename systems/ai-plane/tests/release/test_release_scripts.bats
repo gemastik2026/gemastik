@@ -6,8 +6,10 @@
   run tar -tf "$BATS_TEST_TMPDIR/release.tar"
   [ "$status" -eq 0 ]
   [[ "$output" == *"systems/ai-plane/"* ]]
+  [[ "$output" == *"systems/ai-plane/models.lock.json"* ]]
   [[ "$output" == *"contracts/lightrag-adapter-v1.openapi.yaml"* ]]
   [[ "$output" != *"systems/platform/web/"* ]]
+  [[ "$output" != *".playwright-cli/"* ]]
   ! grep -Eq '(^|/)\.env$' <<<"$output"
 }
 

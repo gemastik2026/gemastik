@@ -36,6 +36,16 @@ def test_query_model_rejects_browser_mode_and_filter() -> None:
         raise AssertionError("mode/filter must be rejected")
 
 
+def test_query_model_accepts_bounded_response_instructions() -> None:
+    query = QueryRequest.model_validate(
+        {
+            "query": "aturan",
+            "responseInstructions": "Jawab sesuai skill yang aktif.",
+        }
+    )
+    assert query.responseInstructions == "Jawab sesuai skill yang aktif."
+
+
 def test_openapi_media_types_are_the_complete_approved_set() -> None:
     contract = yaml.safe_load(
         (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()

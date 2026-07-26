@@ -22,12 +22,12 @@ export function ResultPreview({ data }: { data: PreviewData }) {
       <dd>{data.mediaType}</dd>
       <dt className="text-muted-foreground">Size</dt>
       <dd>{(data.byteSize / 1024).toFixed(1)} KB</dd>
-      <dt className="text-muted-foreground">Revised</dt>
+      <dt className="text-muted-foreground">Diperbarui</dt>
       <dd>{new Date(data.revisedAt).toLocaleString()}</dd>
     </div>
 
     {data.diff ? <details>
-      <summary className="cursor-pointer text-sm font-medium">Diff from previous revision</summary>
+      <summary className="cursor-pointer text-sm font-medium">Perubahan dari hasil sebelumnya</summary>
       <pre className="mt-2 overflow-auto rounded-lg border bg-muted p-3 text-xs">{data.diff}</pre>
     </details> : null}
 

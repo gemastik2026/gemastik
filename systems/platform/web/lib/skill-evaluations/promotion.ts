@@ -71,7 +71,7 @@ export async function promoteEvaluationCandidate(
     archive,
     files: bundle.files,
     source: "ai",
-    model: "gemma4:31b",
+    model: "qwen3:14b",
     lockVersion: deps.lockVersion,
   });
 

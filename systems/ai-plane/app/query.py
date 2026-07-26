@@ -55,6 +55,7 @@ class QueryService:
                         stream=True,
                         enable_rerank=True,
                         include_references=True,
+                        user_prompt=request.responseInstructions,
                     ),
                 )
                 if result.get("status") == "failure":

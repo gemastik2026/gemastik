@@ -94,7 +94,7 @@ export async function getKnowledgeCollection(
       async list(input) {
         const backwards = input.cursor?.direction === "previous";
         let request = supabase.from("knowledge_sources")
-          .select("id,title,kind,status,updated_at,knowledge_source_revisions!knowledge_source_revisions_source_id_institution_id_fkey(revision_number)")
+          .select("id,title,kind,status,updated_at")
           .eq("institution_id", z.uuid().parse(institutionId))
           .eq("is_active", true)
           .order(input.order[0].column, { ascending: input.order[0].ascending })
@@ -113,18 +113,13 @@ export async function getKnowledgeCollection(
         }
         const { data, error } = await request;
         if (error) throw new Error("Daftar sumber pengetahuan tidak dapat dimuat.");
-        return (data ?? []).map((row) => {
-          const related = row.knowledge_source_revisions;
-          const revisions = related ? (Array.isArray(related) ? related : [related]) : [];
-          return {
-            id: row.id,
-            title: row.title,
-            kind: row.kind as KnowledgeSourceKind,
-            status: row.status as KnowledgeProcessingStatus,
-            updatedAt: row.updated_at,
-            revisionNumber: Math.max(0, ...revisions.map((r) => r.revision_number)),
-          };
-        });
+        return (data ?? []).map((row) => ({
+          id: row.id,
+          title: row.title,
+          kind: row.kind as KnowledgeSourceKind,
+          status: row.status as KnowledgeProcessingStatus,
+          updatedAt: row.updated_at,
+        }));
       },
     },
   });

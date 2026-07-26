@@ -5,7 +5,12 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import { credentialKeyFromEnv, encryptCredential, fromPostgresBytea, toPostgresBytea } from "./crypto";
 import { mcpEndpointOptions, validateMcpEndpoint } from "./endpoint-policy";
-import { callMcpTool, checkMcpConnection, discoverTools } from "./gateway";
+import {
+  callMcpTool,
+  callMcpToolForServerParsing,
+  checkMcpConnection,
+  discoverTools,
+} from "./gateway";
 import { authorizeToolCall, validateToolArguments } from "./policy";
 import { sanitizeTrace } from "./sanitize";
 import type { McpCallResult, McpConnectionSecret, McpHealth } from "./types";
@@ -227,6 +232,91 @@ export async function testTool(input: { actorId: string; institutionId: string; 
 }
 export async function callWorkspaceTool(input: { institutionId: string; agentId: string; skillId: string; toolName: string; input: unknown; confirmed: boolean; idempotencyKey?: string }): Promise<McpCallResult> {
   return executeTool({ institutionId: input.institutionId, skillId: input.skillId, toolName: input.toolName, value: input.input, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
+}
+
+type RuntimeToolInput = {
+  institutionId: string;
+  toolName: string;
+  input: unknown;
+  mutation: boolean;
+  confirmed: boolean;
+  idempotencyKey?: string;
+};
+
+async function executeRuntimeTool(
+  input: RuntimeToolInput,
+  invoke: typeof callMcpTool,
+): Promise<McpCallResult> {
+  uuid.parse(input.institutionId);
+  const supabase = createAdminSupabase();
+  const { data: tool, error } = await supabase
+    .from("mcp_tools")
+    .select("id,name,input_schema,capability_metadata,is_active,mcp_connections!inner(id,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag,status)")
+    .eq("institution_id", input.institutionId)
+    .eq("name", input.toolName)
+    .eq("is_active", true)
+    .maybeSingle();
+
+  if (error || !tool) {
+    authorizeToolCall({
+      offered: false,
+      active: false,
+      schemaValid: false,
+      mutation: input.mutation,
+      confirmed: input.confirmed,
+      idempotencyKey: input.idempotencyKey,
+    });
+  }
+
+  const metadata =
+    tool!.capability_metadata &&
+    typeof tool!.capability_metadata === "object" &&
+    !Array.isArray(tool!.capability_metadata)
+      ? tool!.capability_metadata as Record<string, unknown>
+      : {};
+  const annotations =
+    metadata.annotations &&
+    typeof metadata.annotations === "object" &&
+    !Array.isArray(metadata.annotations)
+      ? metadata.annotations as Record<string, unknown>
+      : {};
+  const discoveredMutation = annotations.readOnlyHint !== true;
+  if (discoveredMutation !== input.mutation) {
+    throw new Error("TOOL_EFFECT_MISMATCH");
+  }
+
+  const connection = tool!.mcp_connections;
+  const argumentsValid = validateToolArguments(tool!.input_schema as object, input.input);
+  authorizeToolCall({
+    offered: true,
+    active: tool!.is_active && connection.status === "healthy",
+    schemaValid: argumentsValid.valid,
+    mutation: discoveredMutation,
+    confirmed: input.confirmed,
+    idempotencyKey: input.idempotencyKey,
+  });
+
+  return invoke(
+    secret(connection),
+    tool!.name,
+    input.input,
+    discoveredMutation,
+    input.idempotencyKey,
+  );
+}
+
+export function callRuntimeMcpTool(input: RuntimeToolInput): Promise<McpCallResult> {
+  return executeRuntimeTool(input, callMcpTool);
+}
+
+/**
+ * The caller must validate and project the raw structured result before it
+ * crosses the server trust boundary.
+ */
+export function callRuntimeMcpToolForServerParsing(
+  input: RuntimeToolInput,
+): Promise<McpCallResult> {
+  return executeRuntimeTool(input, callMcpToolForServerParsing);
 }
 
 export type PpidAdapterSyncPorts = {

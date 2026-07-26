@@ -2,9 +2,8 @@ import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Message } from "@/components/gov-agent/message";
-import { Prompt } from "@/components/gov-agent/prompt";
 import { GovAgentDialog } from "@/components/gov-agent/dialog";
-import type { ConversationView, PromptDescriptor } from "@/lib/gov-agent/contracts";
+import type { ConversationView } from "@/lib/gov-agent/contracts";
 import type { GovAgentClientState } from "@/components/gov-agent/reducer";
 
 vi.mock("next/image", () => ({
@@ -42,23 +41,26 @@ function makeConversation(
 }
 
 describe("Message component", () => {
-  it("renders message text", () => {
+  it("renders model Markdown safely", () => {
     render(
       <Message
         message={{
           id: "msg-1",
           role: "assistant",
-          content: "Ini adalah jawaban dari Gov-Agent.",
+          content: "**GEMASTIK** adalah kompetisi.\n\n### References\n\n- [1] gemastik.pdf\n\n<script>alert('xss')</script>",
           status: "committed",
           citations: [],
         }}
         error={null}
       />,
     );
-    expect(screen.getByText("Ini adalah jawaban dari Gov-Agent.")).toBeInTheDocument();
+    expect(screen.getByText("GEMASTIK").tagName).toBe("STRONG");
+    expect(screen.getByRole("heading", { name: "References" })).toBeInTheDocument();
+    expect(screen.getByText("[1] gemastik.pdf")).toBeInTheDocument();
+    expect(screen.queryByText("alert('xss')")).not.toBeInTheDocument();
   });
 
-  it("renders citations as numbered list", () => {
+  it("does not duplicate model references with structured citations", () => {
     render(
       <Message
         message={{
@@ -74,10 +76,9 @@ describe("Message component", () => {
         error={null}
       />,
     );
-    const citations = screen.getByTestId("message-citations");
-    expect(citations).toBeInTheDocument();
-    expect(screen.getByText("UU Pelayanan Publik")).toBeInTheDocument();
-    expect(screen.getByText("Peraturan Bupati No. 12/2023")).toBeInTheDocument();
+    expect(screen.queryByTestId("message-citations")).not.toBeInTheDocument();
+    expect(screen.queryByText("UU Pelayanan Publik")).not.toBeInTheDocument();
+    expect(screen.queryByText("Peraturan Bupati No. 12/2023")).not.toBeInTheDocument();
   });
 
   it("renders friendly error message instead of raw code", () => {
@@ -137,130 +138,6 @@ describe("Message component", () => {
   });
 });
 
-describe("Prompt component", () => {
-  const noop = vi.fn();
-
-  it("renders field prompt with input and submit button", () => {
-    const prompt: PromptDescriptor = {
-      kind: "field",
-      fieldKey: "nama",
-      label: "Nama Lengkap",
-      fieldType: "text",
-      required: true,
-      options: [],
-    };
-    render(
-      <Prompt
-        prompt={prompt}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
-      />,
-    );
-    expect(screen.getByText("Nama Lengkap")).toBeInTheDocument();
-    expect(screen.getByTestId("field-input")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Kirim" })).toBeDisabled();
-  });
-
-  it("renders review prompt with field list and accept button", () => {
-    const prompt: PromptDescriptor = {
-      kind: "review",
-      operation: "register:complaint",
-      reviewVersion: 1,
-      fields: [
-        { fieldKey: "nama", label: "Nama", maskedValue: "Budi" },
-        { fieldKey: "nik", label: "NIK", maskedValue: "********" },
-      ],
-    };
-    render(
-      <Prompt
-        prompt={prompt}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
-      />,
-    );
-    expect(screen.getByText("Budi")).toBeInTheDocument();
-    expect(screen.getByText("********")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Terima data" })).toBeInTheDocument();
-  });
-
-  it("renders confirmation prompt with confirm/cancel buttons", () => {
-    const prompt: PromptDescriptor = {
-      kind: "confirmation",
-      confirmationId: "conf-1",
-      operation: "register:complaint",
-      reviewVersion: 1,
-      summary: "Apakah Anda yakin ingin mengajukan permohonan?",
-    };
-    render(
-      <Prompt
-        prompt={prompt}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
-      />,
-    );
-    expect(screen.getByText("Apakah Anda yakin ingin mengajukan permohonan?")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Konfirmasi" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Batalkan" })).toBeInTheDocument();
-  });
-
-  it("renders consent prompt with accept/decline buttons", () => {
-    const prompt: PromptDescriptor = {
-      kind: "consent",
-      consentId: "cons-1",
-      purpose: "Kami akan menggunakan data Anda untuk verifikasi.",
-      fields: ["NIK", "Nama"],
-    };
-    render(
-      <Prompt
-        prompt={prompt}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
-      />,
-    );
-    expect(screen.getByText("Kami akan menggunakan data Anda untuk verifikasi.")).toBeInTheDocument();
-    expect(screen.getByText("NIK")).toBeInTheDocument();
-    expect(screen.getByText("Nama")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Setuju" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Tolak" })).toBeInTheDocument();
-  });
-
-  it("renders handoff prompt with proceed button", () => {
-    const prompt: PromptDescriptor = {
-      kind: "handoff",
-      reason: "Permohonan Anda memerlukan verifikasi manual oleh petugas.",
-    };
-    render(
-      <Prompt
-        prompt={prompt}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
-      />,
-    );
-    expect(screen.getByText("Permohonan Anda memerlukan verifikasi manual oleh petugas.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Lanjutkan" })).toBeInTheDocument();
-  });
-});
-
 describe("GovAgentDialog component", () => {
   const noop = vi.fn();
 
@@ -270,12 +147,6 @@ describe("GovAgentDialog component", () => {
         state={makeState()}
         onClose={noop}
         onSend={noop}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
       />,
     );
     expect(screen.getByText("Gov-Agent", { selector: "h2" })).toBeInTheDocument();
@@ -296,19 +167,13 @@ describe("GovAgentDialog component", () => {
         })}
         onClose={noop}
         onSend={noop}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
       />,
     );
     expect(screen.getByText("Apa itu KTP?")).toBeInTheDocument();
     expect(screen.getByText("Ini adalah jawaban dari Gov-Agent.")).toBeInTheDocument();
   });
 
-  it("renders citations in a message", () => {
+  it("does not render structured citations in a conversation", () => {
     render(
       <GovAgentDialog
         state={makeState({
@@ -327,15 +192,9 @@ describe("GovAgentDialog component", () => {
         })}
         onClose={noop}
         onSend={noop}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
       />,
     );
-    expect(screen.getByText("Sumber Data")).toBeInTheDocument();
+    expect(screen.queryByText("Sumber Data")).not.toBeInTheDocument();
   });
 
   it("renders field prompt with input and submit button", () => {
@@ -358,16 +217,13 @@ describe("GovAgentDialog component", () => {
         })}
         onClose={noop}
         onSend={noop}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
       />,
     );
-    expect(screen.getByText("Alamat")).toBeInTheDocument();
-    expect(screen.getByTestId("field-input")).toBeInTheDocument();
+    expect(screen.queryByTestId("prompt-field")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("field-input")).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" }),
+    ).toBeInTheDocument();
   });
 
   it("renders error state with friendly message", () => {
@@ -384,12 +240,6 @@ describe("GovAgentDialog component", () => {
         })}
         onClose={noop}
         onSend={noop}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
       />,
     );
     expect(screen.getByText("Koneksi terputus sebelum jawaban selesai. Silakan coba lagi.")).toBeInTheDocument();
@@ -409,14 +259,67 @@ describe("GovAgentDialog component", () => {
         })}
         onClose={noop}
         onSend={noop}
-        onSubmitField={noop}
-        onSubmitText={noop}
-        onAcceptReview={noop}
-        onEditReview={noop}
-        onConfirm={noop}
-        onConsent={noop}
       />,
     );
     expect(screen.getByText("Gov-Agent sedang menyiapkan jawaban…")).toBeInTheDocument();
+  });
+
+  it("shows the live MCP tool status while streaming", () => {
+    render(
+      <GovAgentDialog
+        state={makeState({
+          status: "streaming",
+          toolStatuses: {
+            "ppid.search_public_information": "started",
+          },
+          conversation: makeConversation({
+            messages: [
+              { id: "u-1", role: "user", content: "Cari DIP", status: "committed", citations: [] },
+            ],
+          }),
+        })}
+        onClose={noop}
+        onSend={noop}
+      />,
+    );
+
+    expect(screen.getByTestId("tool-status")).toHaveTextContent(
+      "Menghubungi search public information",
+    );
+  });
+
+  it("can send a ready document through the ordinary composer without typed text", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    render(
+      <GovAgentDialog
+        state={makeState({
+          conversation: makeConversation(),
+        })}
+        onClose={noop}
+        onSend={onSend}
+        attachments={[
+          {
+            clientId: "client-1",
+            file: new File(["document"], "dokumen.pdf", {
+              type: "application/pdf",
+            }),
+            status: "ready",
+            progress: 100,
+            attachmentId: "00000000-0000-4000-8000-000000000099",
+            uploadUrl: null,
+            idempotencyKey: "00000000-0000-4000-8000-000000000098",
+            error: null,
+          },
+        ]}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Kirim pesan" }));
+
+    expect(onSend).toHaveBeenCalledWith(
+      "Tolong baca dan jelaskan dokumen yang saya lampirkan.",
+      ["00000000-0000-4000-8000-000000000099"],
+    );
   });
 });

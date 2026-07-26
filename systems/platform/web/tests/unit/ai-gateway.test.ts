@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from "vitest";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import { createAiGateway } from "@/lib/ai/gateway";
+import {
+  AiGatewayError,
+  createAiGateway,
+  normalizeOllamaBaseUrl,
+} from "@/lib/ai/gateway";
 
 describe("AI gateway locked generation model", () => {
-  it("sends gemma4:31b to Ollama /api/generate", async () => {
+  it("sends qwen3:14b to Ollama /api/generate", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       response: "Jawaban resmi.",
       total_duration: 1_000,
@@ -28,5 +32,25 @@ describe("AI gateway locked generation model", () => {
       prompt: "Jawab berdasarkan sumber resmi.",
       stream: false,
     });
+  });
+
+  it("allows the internal AI-plane service name used by Compose", () => {
+    expect(normalizeOllamaBaseUrl("http://ai-plane-tunnel:11434/")).toBe(
+      "http://ai-plane-tunnel:11434",
+    );
+  });
+
+  it("rejects arbitrary remote Ollama hosts and embedded credentials", () => {
+    for (const baseUrl of [
+      "https://ollama.example.test",
+      "http://ollama.example.test:11434",
+      "http://user:secret@ollama:11434",
+    ]) {
+      expect(() => normalizeOllamaBaseUrl(baseUrl)).toThrowError(
+        expect.objectContaining<Partial<AiGatewayError>>({
+          code: "INVALID_BASE_URL",
+        }),
+      );
+    }
   });
 });

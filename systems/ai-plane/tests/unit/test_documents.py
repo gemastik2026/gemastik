@@ -21,6 +21,7 @@ from app.documents import (
     inspect_office,
     opaque_filename,
 )
+from app.main import register_document
 
 KEY = "a" * 64
 CHECKSUM = hashlib.sha256(b"plain text").hexdigest()
@@ -34,6 +35,24 @@ def metadata(checksum: str = CHECKSUM) -> DocumentMetadata:
         contentChecksum=checksum,
         pipelineHash="b" * 64,
     )
+
+
+@pytest.mark.asyncio
+async def test_register_document_revives_a_purged_retry() -> None:
+    pool = AsyncMock()
+    pool.fetchrow.return_value = {
+        "document_key": KEY,
+        "media_type": "text/plain",
+        "content_checksum": CHECKSUM,
+        "pipeline_hash": "b" * 64,
+        "deleted_at": object(),
+    }
+
+    await register_document(pool, "f" * 64, metadata())
+
+    assert pool.execute.await_count == 2
+    retry_statement = pool.execute.await_args_list[1].args[0]
+    assert "deleted_at = null" in retry_statement
 
 
 def test_rejects_checksum_mismatch_and_pdf_page_limit(tmp_path: Path) -> None:
@@ -76,10 +95,13 @@ async def test_enqueue_poll_and_delete_translate_the_lightrag_state(tmp_path: Pa
     rag.text_chunks.get_by_ids.return_value = [{"content": "plain text"}]
     rag.chunks_vdb.get_by_ids.return_value = [{"id": "chunk-1"}]
     background: set = set()
-    service = DocumentService(tmp_path, background, AdmissionController())
+    service = DocumentService(
+        tmp_path, background, AdmissionController(), input_root=tmp_path / "inputs"
+    )
     service._enqueue_file = AsyncMock(return_value=(False, "track-1"))
 
     accepted = await service.enqueue(rag, metadata(), b"plain text")
+    await asyncio.gather(*list(background))
     assert accepted.status == "pending"
     assert accepted.documentKey == KEY
     assert list(tmp_path.rglob("*")) != []
@@ -109,6 +131,7 @@ async def test_parse_timeout_requests_graceful_cancel_and_releases_admission(
         background,
         admission,
         parse_timeout_seconds=0.01,
+        input_root=tmp_path / "inputs",
     )
     service._enqueue_file = AsyncMock(return_value=(True, "track-1"))
 

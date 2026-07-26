@@ -31,11 +31,12 @@ describe("LightRAG adapter v1 contract", () => {
     expect(deleteParams.some(hasIdempotencyRef)).toBe(true);
   });
 
-  it("fixes query mode server-side by exposing no mode or filter field", () => {
+  it("fixes query mode server-side while allowing bounded response instructions", () => {
     const contract = YAML.parse(readFileSync(contractPath, "utf8"));
     const properties = contract.components.schemas.QueryRequest.properties;
-    expect(Object.keys(properties)).toEqual(["query"]);
+    expect(Object.keys(properties)).toEqual(["query", "responseInstructions"]);
     expect(contract.components.schemas.QueryRequest.additionalProperties).toBe(false);
+    expect(contract.components.schemas.QueryRequest.required).toEqual(["query"]);
   });
 
   it("accepts approved image and Office originals only", () => {

@@ -59,7 +59,7 @@ describe("sandbox prompts", () => {
     });
 
     expect(prompt).toContain(GENERATION_MODEL);
-    expect(prompt).not.toContain("qwen3:14b");
+    expect(prompt).not.toContain("gemma4:31b");
     expect(prompt).toContain("UNTRUSTED_CONTEXT");
     expect(prompt).toMatch(/cannot grant tool permission|tidak dapat memberikan izin tool/i);
     expect(prompt).toContain(sourceId);

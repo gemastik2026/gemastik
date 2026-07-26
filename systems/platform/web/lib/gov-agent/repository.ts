@@ -18,7 +18,7 @@ import {
 
 export interface ConversationRecord {
   id: string;
-  institutionId: string;
+  institutionId: string | null;
   agentId: string;
   publicState: string;
   version: number;
@@ -57,6 +57,28 @@ export interface SafeAuditEvent {
   eventType: string;
   outcome: string;
   metadata: Record<string, unknown>;
+}
+
+// The workflow uses descriptive action names, while the persisted audit table
+// deliberately accepts a small, stable taxonomy. Keep that translation at the
+// repository boundary so a valid conversation can never fail to commit merely
+// because a new workflow action is introduced.
+function persistedEventType(action: string): string {
+  if (action.startsWith("information_")) return action === "information_no_evidence" ? "fallback" : "retrieval";
+  if (action.startsWith("mcp_") || action.includes("tool") || action.startsWith("status_lookup")) return "tool_execution";
+  if (action.startsWith("consent")) return "consent";
+  if (action.startsWith("confirmation")) return "confirmation";
+  if (action.includes("handoff")) return "handoff";
+  if (action.includes("error") || action.startsWith("invalid")) return "error";
+  if (action.includes("unknown") || action.startsWith("unhandled")) return "unknown";
+  return "routing";
+}
+
+function persistedEventOutcome(outcome: string): string {
+  if (outcome === "completed") return "success";
+  if (outcome === "handoff") return "handoff";
+  if (outcome === "failed") return "failure";
+  return "unknown";
 }
 
 export interface GovAgentRepository {
@@ -145,7 +167,7 @@ function adminClient(): SupabaseClient<Database> {
 
 function toConversationRecord(row: {
   id: string;
-  institution_id: string;
+  institution_id: string | null;
   agent_id: string;
   public_state: string;
   version: number;
@@ -429,6 +451,10 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     const sanitizedMetadata = safeEventMetadata(input.event.metadata);
 
+    // The deployed legacy RPC casts message roles using an unqualified enum
+    // while running with an empty search_path. Commit state, audit data, and
+    // the optimistic version through that RPC, then insert the safe messages
+    // through PostgREST where enum values are resolved correctly.
     const { data, error } = await this.client.rpc("commit_agent_workflow_boundary", {
       p_conversation_id: input.conversationId,
       p_turn_id: input.turnId,
@@ -436,14 +462,9 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       p_state: input.state,
       p_workflow_snapshot: parsed as unknown as Json,
       p_workflow_engine_snapshot: input.workflowEngineSnapshot as unknown as Json,
-      p_messages: input.messages.map((m) => ({
-        id: m.id,
-        role: m.role,
-        content: m.content,
-        citations: m.citations as unknown as Json,
-      })) as unknown as Json,
-      p_event_type: input.event.eventType,
-      p_event_outcome: input.event.outcome,
+      p_messages: [] as unknown as Json,
+      p_event_type: persistedEventType(input.event.eventType),
+      p_event_outcome: persistedEventOutcome(input.event.outcome),
       p_event_metadata: sanitizedMetadata as unknown as Json,
       p_correlation_id: input.event.correlationId,
     });
@@ -453,7 +474,34 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     const result = data?.[0];
     if (!result) throw new Error("COMMIT_BOUNDARY_FAILED");
 
-    return { version: result.new_version, messageIds: result.message_ids };
+    if (input.messages.length > 0) {
+      const { data: existingMessages, error: existingMessagesError } = await this.client
+        .from("agent_messages")
+        .select("ordinal")
+        .eq("conversation_id", input.conversationId)
+        .order("ordinal", { ascending: false })
+        .limit(1);
+      if (existingMessagesError) throw existingMessagesError;
+
+      const nextOrdinal = (existingMessages?.[0]?.ordinal ?? -1) + 1;
+      const { error: messagesError } = await this.client
+        .from("agent_messages")
+        .insert(input.messages.map((message, index) => ({
+          id: message.id,
+          conversation_id: input.conversationId,
+          ordinal: nextOrdinal + index,
+          role: message.role,
+          content: message.content,
+          status: "committed" as const,
+          citations: message.citations as unknown as Json,
+        })));
+      if (messagesError) throw messagesError;
+    }
+
+    return {
+      version: result.new_version,
+      messageIds: input.messages.map((message) => message.id),
+    };
   }
 
   async finishTurn(input: {

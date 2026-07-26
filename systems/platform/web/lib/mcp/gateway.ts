@@ -11,6 +11,48 @@ import type { McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth }
 
 const HEALTH_TIMEOUT_MS = 10_000;
 const CALL_TIMEOUT_MS = 30_000;
+const DOCUMENT_FORMATS = new Set(["pdf", "jpeg", "jpg", "png", "docx", "txt"]);
+
+function normalizeAttachmentRequirements(value: unknown) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    return undefined;
+  }
+  const output: Record<string, {
+    required: boolean;
+    format: string[];
+    maxBytes: number;
+  }> = {};
+  for (const [fieldKey, raw] of Object.entries(value).slice(0, 10)) {
+    if (
+      !/^[a-z][a-z0-9_]{0,63}$/.test(fieldKey)
+      || !raw
+      || typeof raw !== "object"
+      || Array.isArray(raw)
+    ) continue;
+    const item = raw as Record<string, unknown>;
+    const format = Array.isArray(item.format)
+      ? [...new Set(item.format.filter(
+          (entry): entry is string =>
+            typeof entry === "string"
+            && DOCUMENT_FORMATS.has(entry.toLowerCase()),
+        ).map((entry) => entry.toLowerCase()))].slice(0, 8)
+      : [];
+    const maxBytes =
+      typeof item.maxBytes === "number"
+      && Number.isInteger(item.maxBytes)
+      && item.maxBytes > 0
+      && item.maxBytes <= 20 * 1024 * 1024
+        ? item.maxBytes
+        : null;
+    if (format.length === 0 || maxBytes === null) continue;
+    output[fieldKey] = {
+      required: item.required === true,
+      format,
+      maxBytes,
+    };
+  }
+  return Object.keys(output).length > 0 ? output : undefined;
+}
 
 function errorMessage(error: unknown) { void error; return "MCP request failed"; }
 async function withClient<T>(connection: McpConnectionSecret, timeout: number, work: (client: Client) => Promise<T>): Promise<T> {
@@ -44,8 +86,26 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
   return response.tools.map((tool) => {
     if (!/^[a-zA-Z0-9_.:-]{1,120}$/.test(tool.name) || !validateToolSchema(tool.inputSchema) || Buffer.byteLength(JSON.stringify(tool.inputSchema), "utf8") > 32 * 1024) throw new Error("MCP discovery returned an invalid tool schema");
     const meta = (tool as Record<string, unknown>)._meta as Record<string, unknown> | undefined;
-    const documentPolicy = meta?.["gov.gemastik/documentPolicy"];
-    return { name: tool.name, description: (tool.description ?? "").slice(0, 2000), inputSchema: tool.inputSchema, capabilityMetadata: sanitizeTrace({ annotations: tool.annotations, execution: tool.execution, title: tool.title, documentPolicy }) as Record<string, unknown> };
+    const annotations = tool.annotations as Record<string, unknown> | undefined;
+    const documentPolicy =
+      meta?.["gov.gemastik/documentPolicy"]
+      ?? annotations?.["gov.gemastik/documentPolicy"];
+    const safeMetadata = sanitizeTrace({
+      annotations: tool.annotations,
+      execution: tool.execution,
+      title: tool.title,
+    }) as Record<string, unknown>;
+    const attachmentRequirements =
+      normalizeAttachmentRequirements(documentPolicy);
+    return {
+      name: tool.name,
+      description: (tool.description ?? "").slice(0, 2000),
+      inputSchema: tool.inputSchema,
+      capabilityMetadata: {
+        ...safeMetadata,
+        ...(attachmentRequirements ? { attachmentRequirements } : {}),
+      },
+    };
   });
 }
 

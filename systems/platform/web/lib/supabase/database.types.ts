@@ -7,11 +7,6 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
-  }
   public: {
     Tables: {
       agent_attachment_actions: {
@@ -317,7 +312,7 @@ export type Database = {
           created_at: string
           expires_at: string
           id: string
-          institution_id: string
+          institution_id: string | null
           public_state: string
           session_status: string
           updated_at: string
@@ -330,7 +325,7 @@ export type Database = {
           created_at?: string
           expires_at: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           public_state: string
           session_status?: string
           updated_at?: string
@@ -343,7 +338,7 @@ export type Database = {
           created_at?: string
           expires_at?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           public_state?: string
           session_status?: string
           updated_at?: string
@@ -351,18 +346,18 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "agent_conversations_agent_id_institution_id_fkey"
-            columns: ["agent_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
             foreignKeyName: "agent_conversations_agent_version_id_institution_id_fkey"
             columns: ["agent_version_id", "institution_id"]
             isOneToOne: false
             referencedRelation: "agent_versions"
             referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "agent_conversations_global_agent_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "agent_conversations_institution_id_fkey"
@@ -565,11 +560,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "agent_test_scenarios_agent_id_institution_id_fkey"
-            columns: ["agent_id", "institution_id"]
+            foreignKeyName: "agent_test_scenarios_global_agent_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "agent_test_scenarios_last_run_fk"
@@ -670,11 +665,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "agent_versions_agent_id_institution_id_fkey"
-            columns: ["agent_id", "institution_id"]
+            foreignKeyName: "agent_versions_global_agent_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "agent_versions_published_by_fkey"
@@ -726,42 +721,42 @@ export type Database = {
       agents: {
         Row: {
           created_at: string
-          created_by: string
+          created_by: string | null
           description: string
           fallback_message: string
           id: string
-          institution_id: string
+          institution_id: string | null
           instructions: string
           lock_version: number
           name: string
           updated_at: string
-          updated_by: string
+          updated_by: string | null
         }
         Insert: {
           created_at?: string
-          created_by: string
+          created_by?: string | null
           description?: string
           fallback_message?: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           instructions?: string
           lock_version?: number
           name: string
           updated_at?: string
-          updated_by: string
+          updated_by?: string | null
         }
         Update: {
           created_at?: string
-          created_by?: string
+          created_by?: string | null
           description?: string
           fallback_message?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           instructions?: string
           lock_version?: number
           name?: string
           updated_at?: string
-          updated_by?: string
+          updated_by?: string | null
         }
         Relationships: [
           {
@@ -774,7 +769,7 @@ export type Database = {
           {
             foreignKeyName: "agents_institution_id_fkey"
             columns: ["institution_id"]
-            isOneToOne: true
+            isOneToOne: false
             referencedRelation: "institutions"
             referencedColumns: ["id"]
           },
@@ -786,18 +781,6 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
-      }
-      alembic_version: {
-        Row: {
-          version_num: string
-        }
-        Insert: {
-          version_num: string
-        }
-        Update: {
-          version_num?: string
-        }
-        Relationships: []
       }
       audit_events: {
         Row: {
@@ -846,85 +829,6 @@ export type Database = {
             columns: ["institution_id"]
             isOneToOne: false
             referencedRelation: "institutions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      berkas_dokumen: {
-        Row: {
-          id: number
-          jenis_berkas: string
-          nama_file_asli: string
-          permohonan_id: number
-          storage_path: string
-          tipe_mime: string
-          ukuran_file: number
-          uploaded_at: string
-        }
-        Insert: {
-          id?: number
-          jenis_berkas: string
-          nama_file_asli: string
-          permohonan_id: number
-          storage_path: string
-          tipe_mime: string
-          ukuran_file: number
-          uploaded_at?: string
-        }
-        Update: {
-          id?: number
-          jenis_berkas?: string
-          nama_file_asli?: string
-          permohonan_id?: number
-          storage_path?: string
-          tipe_mime?: string
-          ukuran_file?: number
-          uploaded_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fk_berkas_permohonan"
-            columns: ["permohonan_id"]
-            isOneToOne: false
-            referencedRelation: "permohonan_informasi"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      berkas_keberatan: {
-        Row: {
-          id: number
-          keberatan_id: number
-          nama_file_asli: string
-          storage_path: string
-          tipe_mime: string
-          ukuran_file: number
-          uploaded_at: string
-        }
-        Insert: {
-          id?: number
-          keberatan_id: number
-          nama_file_asli: string
-          storage_path: string
-          tipe_mime: string
-          ukuran_file: number
-          uploaded_at?: string
-        }
-        Update: {
-          id?: number
-          keberatan_id?: number
-          nama_file_asli?: string
-          storage_path?: string
-          tipe_mime?: string
-          ukuran_file?: number
-          uploaded_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fk_berkas_keberatan"
-            columns: ["keberatan_id"]
-            isOneToOne: true
-            referencedRelation: "keberatan_informasi"
             referencedColumns: ["id"]
           },
         ]
@@ -980,6 +884,7 @@ export type Database = {
           created_by: string
           deactivated_at: string | null
           id: string
+          logo_path: string | null
           name: string
           slug: string
           status: Database["public"]["Enums"]["institution_status"]
@@ -990,6 +895,7 @@ export type Database = {
           created_by: string
           deactivated_at?: string | null
           id?: string
+          logo_path?: string | null
           name: string
           slug: string
           status?: Database["public"]["Enums"]["institution_status"]
@@ -1000,6 +906,7 @@ export type Database = {
           created_by?: string
           deactivated_at?: string | null
           id?: string
+          logo_path?: string | null
           name?: string
           slug?: string
           status?: Database["public"]["Enums"]["institution_status"]
@@ -1011,41 +918,6 @@ export type Database = {
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      integration_idempotency: {
-        Row: {
-          created_at: string
-          id: number
-          idempotency_key: string
-          operation: string
-          permohonan_id: number | null
-          request_sha256: string
-        }
-        Insert: {
-          created_at?: string
-          id?: number
-          idempotency_key: string
-          operation: string
-          permohonan_id?: number | null
-          request_sha256: string
-        }
-        Update: {
-          created_at?: string
-          id?: number
-          idempotency_key?: string
-          operation?: string
-          permohonan_id?: number | null
-          request_sha256?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fk_integration_idempotency_permohonan"
-            columns: ["permohonan_id"]
-            isOneToOne: false
-            referencedRelation: "permohonan_informasi"
             referencedColumns: ["id"]
           },
         ]
@@ -1110,84 +982,6 @@ export type Database = {
             columns: ["invited_by"]
             isOneToOne: false
             referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      keberatan_informasi: {
-        Row: {
-          admin_response: string | null
-          alamat: string
-          alasan_keberatan: string
-          created_at: string
-          email: string
-          id: number
-          jenis_keberatan: string
-          kasus_posisi: string
-          nama_lengkap: string
-          no_telpon: string
-          nomor_permohonan: string
-          permohonan_id: number
-          pernyataan_disetujui: boolean
-          processed_at: string | null
-          processed_by_user_id: number | null
-          status: string
-          ticket_number: string
-          updated_at: string
-        }
-        Insert: {
-          admin_response?: string | null
-          alamat: string
-          alasan_keberatan: string
-          created_at?: string
-          email: string
-          id?: number
-          jenis_keberatan: string
-          kasus_posisi: string
-          nama_lengkap: string
-          no_telpon: string
-          nomor_permohonan: string
-          permohonan_id: number
-          pernyataan_disetujui: boolean
-          processed_at?: string | null
-          processed_by_user_id?: number | null
-          status?: string
-          ticket_number: string
-          updated_at?: string
-        }
-        Update: {
-          admin_response?: string | null
-          alamat?: string
-          alasan_keberatan?: string
-          created_at?: string
-          email?: string
-          id?: number
-          jenis_keberatan?: string
-          kasus_posisi?: string
-          nama_lengkap?: string
-          no_telpon?: string
-          nomor_permohonan?: string
-          permohonan_id?: number
-          pernyataan_disetujui?: boolean
-          processed_at?: string | null
-          processed_by_user_id?: number | null
-          status?: string
-          ticket_number?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fk_keberatan_permohonan"
-            columns: ["permohonan_id"]
-            isOneToOne: true
-            referencedRelation: "permohonan_informasi"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fk_keberatan_processed_by_user"
-            columns: ["processed_by_user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
             referencedColumns: ["id"]
           },
         ]
@@ -1520,11 +1314,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "lightrag_document_mappings_agent_id_institution_id_fkey"
-            columns: ["agent_id", "institution_id"]
+            foreignKeyName: "lightrag_document_mappings_global_agent_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "lightrag_document_mappings_institution_id_fkey"
@@ -1785,80 +1579,6 @@ export type Database = {
           },
         ]
       }
-      permohonan_informasi: {
-        Row: {
-          admin_response: string | null
-          alamat: string
-          cara_memperoleh: string
-          cara_mendapatkan_salinan: string
-          created_at: string
-          email: string
-          id: number
-          nama_lengkap: string
-          nik: string
-          no_telpon: string
-          pekerjaan: string
-          processed_at: string | null
-          processed_by_user_id: number | null
-          rejection_reason: string | null
-          rincian_informasi: string
-          status: string
-          ticket_number: string
-          tujuan_penggunaan: string
-          updated_at: string
-        }
-        Insert: {
-          admin_response?: string | null
-          alamat: string
-          cara_memperoleh: string
-          cara_mendapatkan_salinan: string
-          created_at?: string
-          email: string
-          id?: number
-          nama_lengkap: string
-          nik: string
-          no_telpon: string
-          pekerjaan: string
-          processed_at?: string | null
-          processed_by_user_id?: number | null
-          rejection_reason?: string | null
-          rincian_informasi: string
-          status?: string
-          ticket_number: string
-          tujuan_penggunaan: string
-          updated_at?: string
-        }
-        Update: {
-          admin_response?: string | null
-          alamat?: string
-          cara_memperoleh?: string
-          cara_mendapatkan_salinan?: string
-          created_at?: string
-          email?: string
-          id?: number
-          nama_lengkap?: string
-          nik?: string
-          no_telpon?: string
-          pekerjaan?: string
-          processed_at?: string | null
-          processed_by_user_id?: number | null
-          rejection_reason?: string | null
-          rincian_informasi?: string
-          status?: string
-          ticket_number?: string
-          tujuan_penggunaan?: string
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fk_permohonan_processed_by_user"
-            columns: ["processed_by_user_id"]
-            isOneToOne: false
-            referencedRelation: "users"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       profiles: {
         Row: {
           created_at: string
@@ -1961,17 +1681,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "sandbox_runs_agent_id_institution_id_fkey"
-            columns: ["agent_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
             foreignKeyName: "sandbox_runs_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "sandbox_runs_global_agent_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
             referencedColumns: ["id"]
           },
           {
@@ -1999,7 +1719,7 @@ export type Database = {
           created_at: string
           expires_at: string
           id: string
-          institution_id: string
+          institution_id: string | null
           mcp_confirmation_secret: string
           skill_revision_id: string
           state: string
@@ -2013,7 +1733,7 @@ export type Database = {
           created_at?: string
           expires_at: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           mcp_confirmation_secret: string
           skill_revision_id: string
           state?: string
@@ -2027,13 +1747,20 @@ export type Database = {
           created_at?: string
           expires_at?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           mcp_confirmation_secret?: string
           skill_revision_id?: string
           state?: string
           workspace_key?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "skill_evaluation_sessions_global_agent_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "skill_evaluation_sessions_institution_id_fkey"
             columns: ["institution_id"]
@@ -2101,7 +1828,7 @@ export type Database = {
           completed_at: string | null
           created_at: string
           id: string
-          institution_id: string
+          institution_id: string | null
           last_error: string | null
           object_keys: Json
           reason: string
@@ -2113,7 +1840,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           last_error?: string | null
           object_keys?: Json
           reason: string
@@ -2125,7 +1852,7 @@ export type Database = {
           completed_at?: string | null
           created_at?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           last_error?: string | null
           object_keys?: Json
           reason?: string
@@ -2153,7 +1880,7 @@ export type Database = {
           checksum: string
           created_at: string
           id: string
-          institution_id: string
+          institution_id: string | null
           is_text: boolean
           mime_type: string
           path: string
@@ -2165,7 +1892,7 @@ export type Database = {
           checksum: string
           created_at?: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           is_text?: boolean
           mime_type: string
           path: string
@@ -2177,7 +1904,7 @@ export type Database = {
           checksum?: string
           created_at?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           is_text?: boolean
           mime_type?: string
           path?: string
@@ -2186,11 +1913,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "skill_package_files_revision_id_institution_id_fkey"
-            columns: ["revision_id", "institution_id"]
+            foreignKeyName: "skill_package_files_revision_id_fkey"
+            columns: ["revision_id"]
             isOneToOne: false
             referencedRelation: "skill_package_revisions"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2200,7 +1927,7 @@ export type Database = {
           created_by: string
           entrypoint: string
           id: string
-          institution_id: string
+          institution_id: string | null
           model_name: string | null
           package_id: string
           root_checksum: string
@@ -2214,7 +1941,7 @@ export type Database = {
           created_by: string
           entrypoint: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           model_name?: string | null
           package_id: string
           root_checksum: string
@@ -2228,7 +1955,7 @@ export type Database = {
           created_by?: string
           entrypoint?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           model_name?: string | null
           package_id?: string
           root_checksum?: string
@@ -2246,11 +1973,11 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "skill_package_revisions_package_id_institution_id_fkey"
-            columns: ["package_id", "institution_id"]
+            foreignKeyName: "skill_package_revisions_package_id_fkey"
+            columns: ["package_id"]
             isOneToOne: false
             referencedRelation: "skill_packages"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2261,7 +1988,7 @@ export type Database = {
           created_at: string
           created_by: string
           id: string
-          institution_id: string
+          institution_id: string | null
           skill_id: string
           updated_at: string
           updated_by: string
@@ -2272,7 +1999,7 @@ export type Database = {
           created_at?: string
           created_by: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           skill_id: string
           updated_at?: string
           updated_by: string
@@ -2283,24 +2010,24 @@ export type Database = {
           created_at?: string
           created_by?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           skill_id?: string
           updated_at?: string
           updated_by?: string
         }
         Relationships: [
           {
-            foreignKeyName: "skill_packages_agent_id_institution_id_fkey"
-            columns: ["agent_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
             foreignKeyName: "skill_packages_created_by_fkey"
             columns: ["created_by"]
             isOneToOne: false
             referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "skill_packages_global_agent_fkey"
+            columns: ["agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
             referencedColumns: ["id"]
           },
           {
@@ -2311,11 +2038,11 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "skill_packages_skill_id_institution_id_fkey"
-            columns: ["skill_id", "institution_id"]
+            foreignKeyName: "skill_packages_skill_id_fkey"
+            columns: ["skill_id"]
             isOneToOne: false
             referencedRelation: "skills"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
             foreignKeyName: "skill_packages_updated_by_fkey"
@@ -2333,10 +2060,11 @@ export type Database = {
           created_at: string
           description: string
           id: string
-          institution_id: string
+          institution_id: string | null
           instructions: string
           lock_version: number
           name: string
+          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
           package_id: string | null
           package_revision_id: string
           package_root_checksum: string | null
@@ -2350,10 +2078,11 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
-          institution_id: string
+          institution_id?: string | null
           instructions?: string
           lock_version?: number
           name: string
+          owner_scope?: Database["public"]["Enums"]["skill_owner_scope"]
           package_id?: string | null
           package_revision_id: string
           package_root_checksum?: string | null
@@ -2367,10 +2096,11 @@ export type Database = {
           created_at?: string
           description?: string
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           instructions?: string
           lock_version?: number
           name?: string
+          owner_scope?: Database["public"]["Enums"]["skill_owner_scope"]
           package_id?: string | null
           package_revision_id?: string
           package_root_checksum?: string | null
@@ -2380,48 +2110,27 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "skills_agent_id_institution_id_fkey"
-            columns: ["agent_id", "institution_id"]
+            foreignKeyName: "skills_global_agent_fkey"
+            columns: ["agent_id"]
             isOneToOne: false
             referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "skills_package_id_institution_id_fkey"
-            columns: ["package_id", "institution_id"]
+            foreignKeyName: "skills_package_id_fkey"
+            columns: ["package_id"]
             isOneToOne: false
             referencedRelation: "skill_packages"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "skills_package_revision_id_package_institution_fkey"
-            columns: ["package_revision_id", "package_id", "institution_id"]
+            foreignKeyName: "skills_package_revision_id_fkey"
+            columns: ["package_revision_id"]
             isOneToOne: false
             referencedRelation: "skill_package_revisions"
-            referencedColumns: ["id", "package_id", "institution_id"]
+            referencedColumns: ["id"]
           },
         ]
-      }
-      users: {
-        Row: {
-          created_at: string
-          hashed_password: string
-          id: number
-          username: string
-        }
-        Insert: {
-          created_at?: string
-          hashed_password: string
-          id?: number
-          username: string
-        }
-        Update: {
-          created_at?: string
-          hashed_password?: string
-          id?: number
-          username?: string
-        }
-        Relationships: []
       }
       web_scrape_bulk_operation_items: {
         Row: {
@@ -2650,18 +2359,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "web_scrape_configs_global_agent_fkey"
+            columns: ["target_agent_id"]
+            isOneToOne: false
+            referencedRelation: "agents"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "web_scrape_configs_institution_id_fkey"
             columns: ["institution_id"]
             isOneToOne: false
             referencedRelation: "institutions"
             referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_configs_target_agent_id_institution_id_fkey"
-            columns: ["target_agent_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id", "institution_id"]
           },
           {
             foreignKeyName: "web_scrape_configs_updated_by_fkey"
@@ -3068,6 +2777,14 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { invitation_id: string }; Returns: string }
+      activate_lightrag_revision: {
+        Args: {
+          expected_mapping_ids: string[]
+          job_id: string
+          worker_id: string
+        }
+        Returns: undefined
+      }
       archive_skill: {
         Args: {
           p_actor_id: string
@@ -3115,6 +2832,27 @@ export type Database = {
         SetofOptions: {
           from: "*"
           to: "knowledge_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      claim_attachment_job: {
+        Args: { lease_seconds?: number; worker_id: string }
+        Returns: {
+          attachment_id: string
+          attempt: number
+          created_at: string
+          id: string
+          idempotency_key: string
+          job_kind: string
+          lease_expires_at: string | null
+          lease_owner: string | null
+          safe_failure_code: string | null
+          status: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "agent_attachment_jobs"
           isOneToOne: false
           isSetofReturn: true
         }
@@ -3244,7 +2982,7 @@ export type Database = {
           completed_at: string | null
           created_at: string
           id: string
-          institution_id: string
+          institution_id: string | null
           last_error: string | null
           object_keys: Json
           reason: string
@@ -3343,12 +3081,21 @@ export type Database = {
           p_expected_lock_version?: number
           p_file_manifest?: Json
           p_institution_id: string
+          p_instructions?: string
+          p_model_name?: string
           p_name?: string
           p_root_checksum?: string
           p_skill_id?: string
           p_source?: string
+          p_spec_flavor?: string
+          p_validation_status?: string
+          p_warnings?: Json
         }
         Returns: Json
+      }
+      complete_attachment_job: {
+        Args: { job_id: string; worker_id: string }
+        Returns: boolean
       }
       complete_knowledge_job: {
         Args: { job_id: string; worker_id: string }
@@ -3444,6 +3191,10 @@ export type Database = {
         }
         Returns: string
       }
+      fail_attachment_job: {
+        Args: { failure_code: string; job_id: string; worker_id: string }
+        Returns: boolean
+      }
       fail_knowledge_job: {
         Args: {
           failure: Json
@@ -3487,16 +3238,6 @@ export type Database = {
       mark_invitation_email_sent: {
         Args: { p_invitation_id: string }
         Returns: undefined
-      }
-      match_documents: {
-        Args: { filter: Json; match_count: number; query_embedding: string }
-        Returns: {
-          content: string
-          embedding: string
-          id: string
-          metadata: Json
-          similarity: number
-        }[]
       }
       match_knowledge_chunks_for_sources: {
         Args: {
@@ -3545,6 +3286,10 @@ export type Database = {
           revision_number: number
         }[]
       }
+      renew_attachment_job_lease: {
+        Args: { job_id: string; lease_seconds?: number; worker_id: string }
+        Returns: boolean
+      }
       renew_knowledge_job_lease: {
         Args: { job_id: string; lease_seconds?: number; worker_id: string }
         Returns: boolean
@@ -3584,37 +3329,31 @@ export type Database = {
         }
         Returns: Json
       }
-      resume_or_create_agent_conversation:
-        | {
-            Args: {
-              agent_id: string
-              agent_version_id: string
-              binding_hash: string
-              expires_at: string
-              institution_id: string
-            }
-            Returns: {
-              created_at: string
-              id: string
-              session_status: string
-              version: number
-            }[]
-          }
-        | {
-            Args: {
-              agent_id: string
-              agent_version_id?: string
-              binding_hash: string
-              expires_at: string
-              institution_id: string
-            }
-            Returns: {
-              created_at: string
-              id: string
-              session_status: string
-              version: number
-            }[]
-          }
+      resume_or_create_agent_conversation: {
+        Args: {
+          agent_id: string
+          agent_version_id?: string
+          binding_hash: string
+          expires_at: string
+          institution_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          session_status: string
+          version: number
+        }[]
+      }
+      retry_knowledge_source: {
+        Args: {
+          actor_id: string
+          source_id: string
+          target_institution_id: string
+        }
+        Returns: {
+          job_id: string
+        }[]
+      }
       revoke_undelivered_invitation: {
         Args: { p_invitation_id: string }
         Returns: undefined
@@ -3726,6 +3465,7 @@ export type Database = {
       processing_status: "pending" | "processing" | "ready" | "failed"
       run_status: "passed" | "failed" | "unknown" | "confirmation_required"
       run_target: "draft" | "active_version"
+      skill_owner_scope: "platform" | "institution"
       skill_publication_status: "published" | "unpublished"
       source_kind: "file" | "text" | "url" | "web"
       web_scrape_bulk_action: "keep" | "discard" | "reprocess" | "retry"
@@ -3939,6 +3679,7 @@ export const Constants = {
       processing_status: ["pending", "processing", "ready", "failed"],
       run_status: ["passed", "failed", "unknown", "confirmation_required"],
       run_target: ["draft", "active_version"],
+      skill_owner_scope: ["platform", "institution"],
       skill_publication_status: ["published", "unpublished"],
       source_kind: ["file", "text", "url", "web"],
       web_scrape_bulk_action: ["keep", "discard", "reprocess", "retry"],

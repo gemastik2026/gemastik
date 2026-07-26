@@ -1,4 +1,4 @@
-export const GENERATION_MODEL = "gemma4:31b" as const;
+export const GENERATION_MODEL = "qwen3:14b" as const;
 export type GenerationModel = typeof GENERATION_MODEL;
 export const EMBEDDING_MODEL = "bge-m3" as const;
 export const EMBEDDING_DIMENSIONS = 1024 as const;

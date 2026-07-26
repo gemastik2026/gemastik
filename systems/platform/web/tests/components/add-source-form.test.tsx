@@ -18,14 +18,10 @@ describe("AddSourceForm", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("Ukuran file maksimal 20 MB.");
   });
 
-  it("rejects non-HTTP URLs", async () => {
-    const user = userEvent.setup();
+  it("does not offer direct URL sources", () => {
     render(<AddSourceForm onSubmit={vi.fn()} />);
-    await user.click(screen.getByRole("tab", { name: "URL" }));
-    await user.type(screen.getByLabelText("Judul sumber"), "SOP");
-    await user.type(screen.getByLabelText("URL sumber"), "ftp://example.go.id/sop");
-    await user.click(screen.getByRole("button", { name: "Tambahkan sumber" }));
-    expect(screen.getByRole("alert")).toHaveTextContent("URL harus HTTP atau HTTPS");
+    expect(screen.queryByRole("tab", { name: "URL" })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("URL sumber")).not.toBeInTheDocument();
   });
 
   it("sanitizes pasted text before submission", async () => {

@@ -8,8 +8,9 @@ import { fromPostgresBytea, toPostgresBytea } from "@/lib/mcp/crypto";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { serverEnv } from "@/lib/env";
+import { aiGateway } from "@/lib/ai/gateway";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import { answerInformation } from "@/lib/lightrag/information";
+import { retrieveInformation } from "@/lib/lightrag/information";
 import type { Json } from "@/lib/supabase/database.types";
 import type { SandboxPorts } from "./orchestrator";
 import type {
@@ -89,7 +90,7 @@ async function toolConfigurations(institutionId: string, draft: {
   const supabase = await assertSandboxAdmin(input.actorId, input.institutionId);
   const { data: agent, error: agentError } = await supabase
     .from("agents")
-    .select("id,institution_id,name,description,instructions,fallback_message,active_version_id")
+    .select("id,institution_id,name,description,instructions,fallback_message")
     .eq("id", input.agentId)
     .eq("institution_id", input.institutionId)
     .maybeSingle();
@@ -138,6 +139,13 @@ function databaseStatus(status: SandboxRunResult["status"]) {
   return status === "completed" ? "passed" as const : status;
 }
 
+function databaseTarget() {
+  // The UI's single live target is stored using the legacy database enum's
+  // equivalent name. Keeping this translation at the persistence boundary
+  // avoids leaking the legacy representation into the sandbox contract.
+  return "active_version" as const;
+}
+
 function publicStatus(status: "passed" | "failed" | "unknown" | "confirmation_required") {
   return status === "passed" ? "completed" as const : status;
 }
@@ -161,7 +169,7 @@ function insertPayload(run: StoredSandboxRun) {
     institution_id: run.institutionId,
     agent_id: run.agentId,
     scenario_id: run.scenarioId,
-    target: "live" as "draft" | "active_version",
+    target: databaseTarget(),
     version_id: null,
     input: run.input,
     response: run.response,
@@ -258,18 +266,13 @@ export const productionSandboxPorts: SandboxPorts = {
   newRunId: randomUUID,
   loadTarget,
   async generate(request) {
-    const result = await answerInformation({
-      query: `${request.system ?? ""}\n\n${request.prompt}`,
-      institutionId: "sandbox",
-      agentId: "sandbox",
-      signal: request.signal ?? new AbortController().signal,
-      onCitation: () => {},
-      onToken: () => {},
-    });
+    // Classification and answer formatting require schema-constrained JSON.
+    // LightRAG is the evidence layer; Ollama is the local generation layer.
+    const result = await aiGateway.generate(request);
     return result.text;
   },
   retrieve: async (input) => {
-    const result = await answerInformation({
+    const citations = await retrieveInformation({
       query: input.query,
       institutionId: input.institutionId,
       agentId: input.agentId,
@@ -278,7 +281,7 @@ export const productionSandboxPorts: SandboxPorts = {
       onToken: () => {},
     });
     return {
-      chunks: result.citations.map((c) => ({
+      chunks: citations.map((c) => ({
         chunkId: c.sourceId,
         sourceId: c.sourceId,
         sourceTitle: c.title,
@@ -286,7 +289,7 @@ export const productionSandboxPorts: SandboxPorts = {
         location: c.location,
         similarity: 1,
       })),
-      citations: result.citations,
+      citations,
     };
   },
   async callTool(input) {

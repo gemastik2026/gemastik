@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { projectCitations } from "@/lib/lightrag/citations";
 
-function fakeCitationDb(rows: unknown[]) {
+function fakeCitationDb(...resultSets: unknown[][]) {
+  let query = 0;
   const chain = {
     select: () => chain,
     eq: () => chain,
     in: () => chain,
     then: (resolve: (value: unknown) => unknown) =>
-      Promise.resolve({ data: rows, error: null }).then(resolve),
+      Promise.resolve({ data: resultSets[query++] ?? [], error: null }).then(resolve),
   };
   return { from: () => chain } as never;
 }
@@ -17,6 +18,9 @@ const citationRows = (states: string[]) => states.map((state, index) => ({
   institution_id: "institution-1",
   agent_id: "agent-1",
   state,
+  source_id: `source-${index + 1}`,
+  revision_id: `revision-${index + 1}`,
+  content_checksum: `checksum-${index + 1}`,
   source: {
     id: `source-${index + 1}`,
     title: `Policy ${index + 1}`,
@@ -48,6 +52,9 @@ describe("projectCitations", () => {
         institution_id: "institution-1",
         agent_id: "agent-1",
         state: "serving",
+        source_id: "source-1",
+        revision_id: "revision-1",
+        content_checksum: "checksum-1",
         source: {
           id: "source-1", title: "Policy", kind: "url",
           source_url: "https://example.invalid/policy", storage_path: null,
@@ -72,5 +79,18 @@ describe("projectCitations", () => {
     expect(citations).toHaveLength(2);
     expect(JSON.stringify(citations)).not.toContain("documentKey");
     expect(citations[0]).toMatchObject({ sourceId: "source-1", title: "Policy 1" });
+  });
+
+  it("accepts only a pending, processing, or deleted adapter replica of a serving revision", async () => {
+    const serving = citationRows(["serving"])[0]!;
+    const staleReplica = {
+      ...serving,
+      document_key: "b".repeat(64),
+      state: "deleted",
+      revision: { ...serving.revision, serving_state: "serving" },
+    };
+    const db = fakeCitationDb([serving, staleReplica], [serving]);
+
+    await expect(projectCitations(db, citationInput())).resolves.toHaveLength(2);
   });
 });

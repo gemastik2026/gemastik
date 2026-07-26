@@ -73,7 +73,7 @@ export function InstitutionCollection({
         filters={
           <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
             Status
-            <select name="status" value={query.status || ""} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors">
+            <select name="status" defaultValue={query.status || ""} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors">
               <option value="">Semua</option>
               <option value="active">Aktif</option>
               <option value="inactive">Nonaktif</option>

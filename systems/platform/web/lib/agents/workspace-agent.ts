@@ -1,24 +1,13 @@
 import "server-only";
 
-import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { GLOBAL_AGENT_ID } from "./global-agent";
+import {
+  WorkspaceAgentInvariantError,
+  type WorkspaceAgent,
+} from "./workspace-agent-invariant";
 
-export type WorkspaceAgent = {
-  id: string;
-  name: string;
-};
-
-export class WorkspaceAgentInvariantError extends Error {
-  readonly code = "WORKSPACE_AGENT_INVARIANT" as const;
-
-  constructor(
-    readonly institutionId: string,
-    readonly count: number,
-  ) {
-    super(`Workspace ${institutionId} must contain exactly one agent; found ${count}.`);
-    this.name = "WorkspaceAgentInvariantError";
-  }
-}
+export { WorkspaceAgentInvariantError, type WorkspaceAgent } from "./workspace-agent-invariant";
 
 export function requireSingleWorkspaceAgent(
   institutionId: string,
@@ -31,14 +20,14 @@ export function requireSingleWorkspaceAgent(
 }
 
 export async function getWorkspaceAgent(
-  institutionId: string,
+  _institutionId: string,
 ): Promise<WorkspaceAgent> {
-  const parsedInstitutionId = z.uuid().parse(institutionId);
   const { data, error } = await createAdminSupabase()
     .from("agents")
     .select("id,name")
-    .eq("institution_id", parsedInstitutionId)
-    .limit(2);
+    .eq("id", GLOBAL_AGENT_ID)
+    .maybeSingle();
   if (error) throw new Error("Agent workspace tidak dapat dimuat.");
-  return requireSingleWorkspaceAgent(parsedInstitutionId, data);
+  if (!data) throw new WorkspaceAgentInvariantError("global", 0);
+  return data;
 }

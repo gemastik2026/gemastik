@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { GENERATION_MODEL } from "@/lib/ai/types";
 import { createSandboxOrchestrator, type SandboxPorts } from "@/lib/sandbox/orchestrator";
 import type { StoredSandboxRun } from "@/lib/sandbox/types";
 
@@ -235,19 +236,17 @@ describe("sandbox orchestration", () => {
     expect(sandbox.ports.callTool).toHaveBeenCalledTimes(1);
   });
 
-  it("records the locked Gemma identity in answer prompts and audit metadata", async () => {
+  it("records the locked Qwen identity in answer prompts and audit metadata", async () => {
     const sandbox = harness();
 
     await sandbox.runSandbox(baseInput);
 
     const generate = vi.mocked(sandbox.ports.generate);
     expect(generate).toHaveBeenCalledTimes(2);
-    expect(generate.mock.calls[1][0].prompt).toContain(
-      "Locked model identity: gemma4:31b.",
-    );
-    expect(generate.mock.calls[1][0].prompt).not.toContain("qwen3:14b");
+    expect(generate.mock.calls[1][0].prompt).toContain(`Locked model identity: ${GENERATION_MODEL}.`);
+    expect(generate.mock.calls[1][0].prompt).not.toContain("gemma4:31b");
     expect(sandbox.ports.appendAudit).toHaveBeenCalledWith(
-      expect.objectContaining({ model: "gemma4:31b" }),
+      expect.objectContaining({ model: GENERATION_MODEL }),
     );
   });
 });

@@ -22,8 +22,11 @@ type GovAgentProps = {
   children: (props: GovAgentRenderProps) => ReactNode;
 };
 
+type AgentEntryView = "welcome" | "conversation";
+
 export function GovAgent({ children }: GovAgentProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [entryView, setEntryView] = useState<AgentEntryView>("welcome");
   const [hasPassedChat, setHasPassedChat] = useState(false);
   const [isFloatingTooltipVisible, setIsFloatingTooltipVisible] = useState(true);
   const heroQueueRef = useRef<string | null>(null);
@@ -33,6 +36,7 @@ export function GovAgent({ children }: GovAgentProps) {
   const openAgent = useCallback((trigger?: HTMLElement | null) => {
     lastTriggerRef.current =
       trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+    setEntryView("welcome");
     setIsOpen(true);
   }, []);
 
@@ -44,9 +48,12 @@ export function GovAgent({ children }: GovAgentProps) {
   const submitHeroMessage = useCallback(
     (text: string, trigger?: HTMLElement | null) => {
       heroQueueRef.current = text;
-      openAgent(trigger);
+      lastTriggerRef.current =
+        trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null);
+      setEntryView("conversation");
+      setIsOpen(true);
     },
-    [openAgent],
+    [],
   );
 
   const openHeroAttachmentPicker = useCallback(
@@ -100,6 +107,7 @@ export function GovAgent({ children }: GovAgentProps) {
     <GovAgentProvider
       isOpen={isOpen}
       onClose={closeAgent}
+      startInConversation={entryView === "conversation"}
       heroQueueRef={heroQueueRef}
       onHeroMessageSent={handleHeroMessageSent}
     >

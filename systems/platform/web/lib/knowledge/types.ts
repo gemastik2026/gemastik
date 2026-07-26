@@ -6,7 +6,6 @@ export type KnowledgeSourceListItem = {
   title: string;
   kind: KnowledgeSourceKind;
   status: KnowledgeProcessingStatus;
-  revisionNumber: number;
   updatedAt: string;
 };
 

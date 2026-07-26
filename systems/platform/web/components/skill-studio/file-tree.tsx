@@ -20,7 +20,7 @@ export function FileTree({
   onDelete: (path: string) => void;
 }) {
   return (
-    <div className="rounded-lg border border-border">
+    <div className="mt-7 rounded-lg border border-border">
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <span className="text-sm font-medium">File</span>
         <Button type="button" variant="ghost" size="icon" onClick={onAdd} aria-label="Tambah file">

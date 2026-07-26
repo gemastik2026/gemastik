@@ -68,6 +68,9 @@ class DocumentStatusResponse(StrictModel):
 
 class QueryRequest(StrictModel):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)]
+    responseInstructions: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=8000)
+    ] | None = None
 
 
 class Reference(StrictModel):
@@ -132,10 +135,10 @@ class StorageInfo(StrictModel):
 
 
 class ModelsInfo(StrictModel):
-    extract: Literal["gemma4:31b"] = "gemma4:31b"
-    query: Literal["gemma4:31b"] = "gemma4:31b"
-    keyword: Literal["qwen3:8b"] = "qwen3:8b"
-    vlm: Literal["gemma4:31b"] = "gemma4:31b"
+    extract: Literal["qwen3:14b"] = "qwen3:14b"
+    query: Literal["qwen3:14b"] = "qwen3:14b"
+    keyword: Literal["qwen3:14b"] = "qwen3:14b"
+    vlm: Literal["qwen3:14b"] = "qwen3:14b"
     reranker: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
 
 

@@ -37,6 +37,7 @@ export type AttachmentRow = {
 
 export interface AttachmentRepository {
   createAttachment(input: {
+    id: string;
     conversationId: string;
     displayName: string;
     declaredMime: string;
@@ -150,6 +151,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
   }
 
   async createAttachment(input: {
+    id: string;
     conversationId: string;
     displayName: string;
     declaredMime: string;
@@ -163,6 +165,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     const { data, error } = await this.client
       .from("agent_attachments")
       .insert({
+        id: input.id,
         conversation_id: input.conversationId,
         display_name: input.displayName,
         declared_mime: input.declaredMime,

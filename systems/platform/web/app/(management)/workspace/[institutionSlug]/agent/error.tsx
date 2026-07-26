@@ -4,7 +4,7 @@ import { unstable_rethrow } from "next/navigation";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { WorkspaceAgentInvariantError } from "@/lib/agents/workspace-agent";
+import { WorkspaceAgentInvariantError } from "@/lib/agents/workspace-agent-invariant";
 
 export default function WorkspaceAgentError({
   error,

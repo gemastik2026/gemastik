@@ -93,11 +93,21 @@ export class ScrapingWorker {
       if (leaseLost) return;
       const failure = classifyKnowledgeFailure(error);
       try {
-        await (db as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> }).rpc("fail_web_scrape_run", {
+        const failed = await (db as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> }).rpc("fail_web_scrape_run", {
           run_id: run.id,
           worker_id: this.workerId,
           failure: { code: failure.code, message: error instanceof Error ? error.message : String(error) },
         });
+        if (failed.error) {
+          await db.from("web_scrape_runs").update({
+            state: "failed",
+            failure_code: failure.code,
+            failure_summary: error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500),
+            completed_at: new Date().toISOString(),
+            lease_owner: null,
+            lease_expires_at: null,
+          }).eq("id", run.id).eq("lease_owner", this.workerId);
+        }
       } catch {
         // best-effort failure reporting
       }
@@ -129,10 +139,10 @@ export class ScrapingWorker {
           const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
           return client.startCrawl(input, signal);
         },
-        getJobPage: async (jobId, cursor, signal) => {
+        getJobPage: async (operation, jobId, cursor, signal) => {
           const { FirecrawlClient } = await import("@/lib/firecrawl/client");
           const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.getJobPage(jobId, cursor, signal);
+          return client.getJobPage(operation, jobId, cursor, signal);
         },
         cancel: async (jobId, signal) => {
           const { FirecrawlClient } = await import("@/lib/firecrawl/client");

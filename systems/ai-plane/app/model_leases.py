@@ -40,7 +40,7 @@ class PostgresModelLeaseCoordinator:
                   workload = excluded.workload,
                   expires_at = excluded.expires_at
                 """,
-                owner_id, workload, self._waiter_ttl,
+                owner_id, workload, str(self._waiter_ttl),
             )
 
     async def release(self, owner_id: UUID) -> None:

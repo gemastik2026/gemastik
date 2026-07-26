@@ -78,7 +78,7 @@ async def test_grader_prompt_has_no_labels_generator_transcript_or_tools(fake_ol
     model = RoleModel(fake_ollama, fake_leases())
     await model.grade_artifact(GRADE_INPUT)
     sent = fake_ollama.last_request
-    assert sent["model"] == "gemma4:31b"
+    assert sent["model"] == "qwen3:14b"
     serialized = json.dumps(sent)
     assert "baseline" not in serialized.lower()
     assert "candidate" not in serialized.lower()

@@ -27,8 +27,6 @@ const serverSchema = publicSchema.extend({
     return host === "127.0.0.1" || host === "localhost" || host === "ollama" || host === "ai-plane-tunnel";
   }, "OLLAMA_BASE_URL must be local"),
   OLLAMA_MODEL: z.literal(GENERATION_MODEL).default(GENERATION_MODEL),
-  GOV_AGENT_INSTITUTION_SLUG: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
-  GOV_AGENT_AGENT_NAME: z.string().min(2).max(120),
   GOV_AGENT_VAULT_KEY: z.string().refine(
     (value) => Buffer.from(value, "base64").byteLength === 32,
     "GOV_AGENT_VAULT_KEY must decode to 32 bytes",
@@ -73,8 +71,6 @@ export function serverEnv() {
     APP_URL: process.env.APP_URL,
     OLLAMA_BASE_URL: process.env.OLLAMA_BASE_URL,
     OLLAMA_MODEL: process.env.OLLAMA_MODEL,
-    GOV_AGENT_INSTITUTION_SLUG: process.env.GOV_AGENT_INSTITUTION_SLUG,
-    GOV_AGENT_AGENT_NAME: process.env.GOV_AGENT_AGENT_NAME,
     GOV_AGENT_VAULT_KEY: process.env.GOV_AGENT_VAULT_KEY,
     GOV_AGENT_COOKIE_HASH_KEY: process.env.GOV_AGENT_COOKIE_HASH_KEY,
     GOV_AGENT_TRUSTED_IP_HEADER: process.env.GOV_AGENT_TRUSTED_IP_HEADER,

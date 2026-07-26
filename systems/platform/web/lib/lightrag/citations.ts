@@ -9,6 +9,38 @@ type CitationInput = {
   references: Reference[];
 };
 
+type CitationMapping = {
+  document_key: string;
+  institution_id: string;
+  agent_id: string;
+  state: string;
+  source_id: string;
+  revision_id: string;
+  content_checksum: string;
+  source: {
+    id: string;
+    title: string;
+    kind: "url" | "file" | "text";
+    source_url: string | null;
+    storage_path: string | null;
+    serving_state: string;
+  };
+  revision: { id: string; serving_state: string };
+};
+
+function replicaIdentity(row: Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">) {
+  return `${row.source_id}:${row.revision_id}:${row.content_checksum}`;
+}
+
+function isDirectlyCitable(row: CitationMapping, input: CitationInput) {
+  if (
+    row.agent_id !== input.agentId ||
+    !["serving", "pending_deactivation"].includes(row.source.serving_state)
+  ) return false;
+  if (row.state === "serving") return row.revision.serving_state === "serving";
+  return row.state === "deleting" && ["serving", "not_serving", "deactivated"].includes(row.revision.serving_state);
+}
+
 export async function projectCitations(
   supabase: SupabaseClient<Database>,
   input: CitationInput,
@@ -17,42 +49,49 @@ export async function projectCitations(
   const { data, error } = await supabase
     .from("lightrag_document_mappings")
     .select(`
-      document_key,institution_id,agent_id,state,
+      document_key,institution_id,agent_id,state,source_id,revision_id,content_checksum,
       source:knowledge_sources!inner(id,title,kind,source_url,storage_path,serving_state),
       revision:knowledge_source_revisions!inner(id,serving_state)
     `)
-    .eq("institution_id", input.institutionId)
     .eq("agent_id", input.agentId)
-    .in("document_key", keys)
-    .in("state", ["serving", "deleting"]);
+    .in("document_key", keys);
   if (error) throw error;
-  const byKey = new Map((data ?? []).map((row) => [row.document_key, row]));
+  const byKey = new Map((data ?? []).map((row) => [row.document_key, row as CitationMapping]));
   if (byKey.size !== keys.length) {
     throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
       code: "REFERENCE_SCOPE_MISMATCH",
     });
   }
-  return input.references.map((reference) => {
-    const row = byKey.get(reference.documentKey)!;
-    if (
-      row.institution_id !== input.institutionId ||
-      row.agent_id !== input.agentId ||
-      !["serving", "pending_deactivation"].includes(row.source.serving_state) ||
-      (
-        row.state === "serving" &&
-        row.revision.serving_state !== "serving"
-      ) ||
-      (
-        row.state === "deleting" &&
-        !["serving", "not_serving", "deactivated"].includes(
-          row.revision.serving_state,
-        )
-      )
-    ) {
+
+  const unresolved = [...byKey.values()].filter((row) => !isDirectlyCitable(row, input));
+  if (unresolved.length) {
+    // Some earlier adapter builds can retain a processing document ID after a
+    // replacement mapping for the identical revision has become serving. It is
+    // safe to project only that exact replica; every other non-serving or
+    // cross-scoped reference remains a hard failure.
+    if (unresolved.some((row) => !["pending", "processing", "deleted"].includes(row.state))) {
       throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
         code: "REFERENCE_SCOPE_MISMATCH",
       });
     }
+    const { data: servingReplicas, error: replicaError } = await supabase
+      .from("lightrag_document_mappings")
+      .select("source_id,revision_id,content_checksum")
+      .eq("agent_id", input.agentId)
+      .eq("state", "serving");
+    if (replicaError) throw replicaError;
+    const servingIdentities = new Set(
+      (servingReplicas ?? []).map((row) => replicaIdentity(row as Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">)),
+    );
+    if (unresolved.some((row) => !servingIdentities.has(replicaIdentity(row)))) {
+      throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
+        code: "REFERENCE_SCOPE_MISMATCH",
+      });
+    }
+  }
+
+  return input.references.map((reference) => {
+    const row = byKey.get(reference.documentKey)!;
     return {
       sourceId: row.source.id,
       title: row.source.title,

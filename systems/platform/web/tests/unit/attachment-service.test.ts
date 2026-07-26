@@ -49,7 +49,9 @@ describe("AttachmentService", () => {
       });
       expect(result.attachmentId).toBeDefined();
       expect(result.uploadUrl).toContain("http");
-      expect(repo.createAttachment).toHaveBeenCalledOnce();
+      expect(repo.createAttachment).toHaveBeenCalledWith(
+        expect.objectContaining({ id: result.attachmentId }),
+      );
       expect(storage.createSignedUploadUrl).toHaveBeenCalledOnce();
     });
 

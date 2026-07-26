@@ -120,7 +120,7 @@ export const streamEventSchema = z.discriminatedUnion("type", [
   }).strict(),
   z.object({
     version: z.literal(1), type: z.literal("tool_status"),
-    tool: z.enum(["knowledge_search", "ppid_lookup_status", "ppid_submit_request"]),
+    tool: z.string().regex(/^[a-zA-Z0-9_.:-]{1,120}$/),
     status: z.enum(["started", "succeeded", "failed", "unknown"]),
   }).strict(),
   z.object({
@@ -154,6 +154,15 @@ export const workflowSnapshotSchema = z.object({
   caseReference: z.string().max(200).nullable(),
   reviewVersion: z.number().int().nonnegative().nullable(),
   operation: z.string().max(200).nullable(),
+  attachmentRefs: z.array(z.object({
+    attachmentId: z.uuid(),
+    displayName: z.string().min(1).max(255),
+    detectedMime: z.string().min(1).max(127),
+    byteSize: z.number().int().nonnegative(),
+    checksum: z.string().regex(/^[a-f0-9]{64}$/),
+    fieldKey: z.string().regex(/^[a-z][a-z0-9_]*$/).nullable(),
+    purpose: z.enum(["context", "form"]),
+  }).strict()).max(10).optional(),
 }).strict();
 export type WorkflowSnapshot = z.infer<typeof workflowSnapshotSchema>;
 

@@ -10,6 +10,8 @@
   "scripts": {
     "dev": "docker compose -f compose.yml -f compose.dev.yml --env-file .env up --build",
     "dev:platform": "docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.yml --env-file systems/platform/.env up --build",
+    "start:platform:dev": "docker compose -f compose.yml -f compose.dev.yml --env-file .env up --detach --no-build platform-web",
+    "stop:platform": "docker compose -f compose.yml -f compose.dev.yml --env-file .env stop platform-web",
     "dev:ppid": "docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.dev.yml --env-file systems/ppid/.env up --build",
     "up": "docker compose -f compose.yml --env-file .env up -d --build",
     "up:platform": "docker compose -f systems/platform/compose.yml --env-file systems/platform/.env up -d --build",

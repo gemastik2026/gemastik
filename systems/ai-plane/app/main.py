@@ -12,7 +12,7 @@ from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
 from app.admission import AdmissionController, AdmissionRejected
-from app.config import LIGHTRAG_COMMIT, Settings
+from app.config import LIGHTRAG_COMMIT, Settings, load_models_lock
 from app.contracts import (
     DocumentMetadata,
     DocumentMutationResponse,
@@ -85,12 +85,16 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         available_model_digests = {
             item["name"]: item["digest"] for item in model_response.json()["models"]
         }
+        locked_models = load_models_lock()["ollama"]
         app.state.model_digests = {}
-        for required in ("gemma4:31b", "qwen3:8b", "bge-m3"):
+        for required in ("qwen3:14b", "bge-m3"):
             resolved = required if ":" in required else f"{required}:latest"
             digest = available_model_digests.get(required) or available_model_digests.get(resolved)
             if digest is None:
                 raise RuntimeError("REQUIRED_MODEL_UNAVAILABLE")
+            locked = locked_models.get(required) or locked_models.get(resolved)
+            if not isinstance(locked, dict) or digest != locked.get("digest"):
+                raise RuntimeError("MODEL_DIGEST_MISMATCH")
             app.state.model_digests[required] = digest
         app.state.background_tasks = set()
         app.state.lease_coordinator = PostgresModelLeaseCoordinator(app.state.pool)
@@ -409,7 +413,24 @@ async def register_document(
         metadata.contentChecksum,
         metadata.pipelineHash,
     )
-    existing, _deleted = await document_metadata(pool, workspace_key, metadata.documentKey)
+    existing, deleted = await document_metadata(pool, workspace_key, metadata.documentKey)
+    if deleted:
+        # A failed ingestion is deliberately purged before retry. Revive its
+        # immutable metadata row when the control plane retries the same
+        # document key with a fresh idempotency generation.
+        await pool.execute(
+            """
+            update gemastik_documents
+            set media_type = $3, content_checksum = $4, pipeline_hash = $5, deleted_at = null
+            where workspace_key = $1 and document_key = $2 and deleted_at is not null
+            """,
+            workspace_key,
+            metadata.documentKey,
+            metadata.mediaType,
+            metadata.contentChecksum,
+            metadata.pipelineHash,
+        )
+        return
     if (
         existing.documentKey,
         existing.mediaType,

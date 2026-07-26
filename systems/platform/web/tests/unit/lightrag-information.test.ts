@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { answerInformation } from "@/lib/lightrag/information";
+import { answerInformation, retrieveInformation } from "@/lib/lightrag/information";
 import type { LightRagClient } from "@/lib/lightrag/client";
 
 vi.mock("@/lib/env", () => ({
@@ -77,5 +77,21 @@ describe("answerInformation", () => {
     }));
     expect(client.queryStream.mock.calls[0][1]).toBe("status NIK [REDACTED]");
     expect(JSON.stringify(client.queryStream.mock.calls[0])).not.toContain("00000000");
+  });
+});
+
+describe("retrieveInformation", () => {
+  it("returns after validated references without waiting for answer tokens", async () => {
+    const project = vi.fn(async () => [{ sourceId: "source-1", title: "Policy", location: { type: "file" } }]);
+    const client = {
+      async *queryStream() {
+        yield { version: 1, type: "references", references: [{ referenceId: "1", documentKey: "a".repeat(64) }] };
+        throw new Error("tokens should not be read");
+      },
+    } as never;
+
+    await expect(retrieveInformation(infoInput({ client, projectCitations: project }))).resolves.toEqual([
+      { sourceId: "source-1", title: "Policy", location: { type: "file" } },
+    ]);
   });
 });

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import secrets
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
@@ -130,6 +130,14 @@ class IntegrationStatisticsResponse(BaseModel):
     objections: IntegrationObjectionStatistics
 
 
+def _as_utc(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+
 def _require_idempotency_key(request: Request) -> str:
     value = request.headers.get("Idempotency-Key", "").strip()
     if not value:
@@ -156,8 +164,8 @@ def _project_information_status(
         objection_type=None,
         objection_reason=None,
         status=status_read.status,
-        created_at=status_read.created_at,
-        processed_at=status_read.processed_at,
+        created_at=_as_utc(status_read.created_at),
+        processed_at=_as_utc(status_read.processed_at),
         admin_response=status_read.admin_response,
         rejection_reason=status_read.rejection_reason,
     )
@@ -181,8 +189,8 @@ def _project_objection_status(
         objection_type=objection.jenis_keberatan,
         objection_reason=objection.alasan_keberatan,
         status=objection.status,
-        created_at=objection.created_at,
-        processed_at=objection.processed_at,
+        created_at=_as_utc(objection.created_at),
+        processed_at=_as_utc(objection.processed_at),
         admin_response=objection.admin_response,
         rejection_reason=None,
     )

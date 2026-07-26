@@ -82,6 +82,32 @@ export async function finalizeUpload(
     const body = await res.json().catch(() => null);
     throw new Error(body?.error ?? "FINALIZE_UPLOAD_FAILED");
   }
+
+  await waitUntilAttachmentReady(conversationId, attachmentId);
+}
+
+async function waitUntilAttachmentReady(
+  conversationId: string,
+  attachmentId: string,
+): Promise<void> {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const statusResponse = await fetch(
+      `/api/gov-agent/conversations/${conversationId}/attachments/${attachmentId}`,
+      { credentials: "same-origin", cache: "no-store" },
+    );
+    if (!statusResponse.ok) throw new Error("ATTACHMENT_STATUS_FAILED");
+    const status = await statusResponse.json() as {
+      state?: string;
+      failureCode?: string | null;
+    };
+    if (status.state === "ready" || status.state === "attached_to_form") return;
+    if (status.state === "failed") {
+      throw new Error(status.failureCode ?? "ATTACHMENT_PROCESSING_FAILED");
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  throw new Error("ATTACHMENT_PROCESSING_TIMEOUT");
 }
 
 export async function deleteAttachment(
@@ -108,4 +134,5 @@ export async function retryAttachmentProcessing(
   if (!res.ok) {
     throw new Error("RETRY_ATTACHMENT_FAILED");
   }
+  await waitUntilAttachmentReady(conversationId, attachmentId);
 }

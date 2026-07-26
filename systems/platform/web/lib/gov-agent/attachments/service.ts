@@ -125,6 +125,7 @@ export class AttachmentServiceImpl implements AttachmentService {
     const checksum = await sha256(new TextEncoder().encode(input.idempotencyKey));
 
     await this.repo.createAttachment({
+      id,
       conversationId: input.conversationId,
       displayName: input.displayName,
       declaredMime: input.declaredMime,

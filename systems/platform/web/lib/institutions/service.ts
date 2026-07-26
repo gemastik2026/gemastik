@@ -3,6 +3,7 @@ import "server-only";
 import { appendAuditEvent, type AuditEventInput } from "@/lib/audit/service";
 import { serverEnv } from "@/lib/env";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { institutionLogoUrl } from "./logo";
 import {
   institutionInput,
   institutionStatusInput,
@@ -422,7 +423,7 @@ export async function listPlatformInstitutions(): Promise<PlatformInstitutionLis
 }
 
 export type PlatformInstitutionDetail = {
-  institution: PlatformInstitutionListItem;
+  institution: PlatformInstitutionListItem & { logoUrl: string };
   invitations: Array<Pick<ManagedInvitation, "id" | "email" | "status" | "expiresAt">>;
   members: Array<{ id: string; email: string; displayName: string | null; status: "active" | "inactive" }>;
 };
@@ -433,7 +434,7 @@ export async function getPlatformInstitutionDetail(
   const supabase = createAdminSupabase();
   const institutionPromise = supabase
     .from("institutions")
-    .select("id,name,slug,status,created_by,deactivated_at")
+    .select("id,name,slug,status,created_by,deactivated_at,logo_path")
     .eq("id", institutionId)
     .maybeSingle();
   const invitationsPromise = supabase
@@ -461,6 +462,7 @@ export async function getPlatformInstitutionDetail(
       id: institutionResult.data.id,
       name: institutionResult.data.name,
       slug: institutionResult.data.slug,
+      logoUrl: institutionLogoUrl(institutionResult.data.logo_path),
       status: institutionResult.data.status,
       createdBy: institutionResult.data.created_by,
       deactivatedAt: institutionResult.data.deactivated_at,

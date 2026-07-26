@@ -3,11 +3,15 @@ import { GovAgentServiceImpl } from "@/lib/gov-agent/service";
 import type { GovAgentRepository } from "@/lib/gov-agent/repository";
 import type { TurnRequest, ConversationView } from "@/lib/gov-agent/contracts";
 import { runGovAgentWorkflow } from "@/lib/gov-agent/workflow";
-import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
+import {
+  loadLiveGovAgent,
+  resolveConfiguredLiveGovAgent,
+} from "@/lib/gov-agent/live-agent";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
 vi.mock("@/lib/gov-agent/live-agent", () => ({
   loadLiveGovAgent: vi.fn(),
+  resolveConfiguredLiveGovAgent: vi.fn(),
 }));
 
 vi.mock("@/lib/gov-agent/workflow", () => ({
@@ -82,6 +86,7 @@ describe("GovAgentServiceImpl", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(loadLiveGovAgent).mockResolvedValue(mockLiveAgent());
+    vi.mocked(resolveConfiguredLiveGovAgent).mockResolvedValue(mockLiveAgent());
   });
 
   describe("createConversation", () => {
@@ -272,7 +277,7 @@ describe("GovAgentServiceImpl", () => {
           pendingPrompt: null, confirmationId: null, mutationActionId: null,
           caseReference: null, reviewVersion: null, operation: null,
         },
-        engineSnapshot: {},
+        engineSnapshot: null,
         events: [
           { version: 1, type: "state", state: "completed" },
           { version: 1, type: "done", messageId: uuid(3), finalState: "completed", snapshotVersion: 1 },
@@ -300,6 +305,9 @@ describe("GovAgentServiceImpl", () => {
       const doneEvents = events.filter((e) => e.type === "done");
       expect(doneEvents).toHaveLength(1);
       expect(repo.commitBoundary).toHaveBeenCalledTimes(1);
+      expect(repo.commitBoundary).toHaveBeenCalledWith(expect.objectContaining({
+        workflowEngineSnapshot: {},
+      }));
       expect(repo.finishTurn).toHaveBeenCalledTimes(1);
     });
 
@@ -401,6 +409,7 @@ describe("GovAgentServiceImpl", () => {
       });
       const events = await collectStream(stream);
       expect(events.filter((e) => e.type === "error")).toHaveLength(1);
+      expect(events.filter((e) => e.type === "done")).toHaveLength(1);
       expect(repo.finishTurn).toHaveBeenCalledWith(
         expect.objectContaining({ status: "failed" }),
       );

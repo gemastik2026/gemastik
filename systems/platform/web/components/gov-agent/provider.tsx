@@ -19,6 +19,7 @@ import {
   createConversation,
   reloadConversation,
   sendTurn,
+  startNewConversation,
 } from "./client";
 import { GovAgentDialog } from "./dialog";
 import {
@@ -32,10 +33,6 @@ import {
 type GovAgentContextValue = {
   state: GovAgentClientState;
   sendMessage: (text: string, attachmentIds?: string[]) => void;
-  submitField: (fieldKey: string, value: string) => void;
-  decideConsent: (consentId: string, accepted: boolean) => void;
-  review: (accepted: boolean, editField?: string) => void;
-  confirm: (confirmationId: string, accepted: boolean) => void;
   close: () => void;
   newConversation: () => void;
   addAttachments: (files: File[]) => void;
@@ -56,6 +53,7 @@ type GovAgentProviderProps = {
   children: ReactNode;
   isOpen: boolean;
   onClose: () => void;
+  startInConversation?: boolean;
   heroQueueRef?: MutableRefObject<string | null>;
   onHeroMessageSent?: () => void;
 };
@@ -64,16 +62,17 @@ export function GovAgentProvider({
   children,
   isOpen,
   onClose,
+  startInConversation = false,
   heroQueueRef,
   onHeroMessageSent,
 }: GovAgentProviderProps) {
   const [state, dispatch] = useReducer(govAgentReducer, INITIAL_STATE);
-  const [resetCounter, setResetCounter] = useState(0);
 
   const conversationIdRef = useRef<string | null>(null);
   const versionRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const lastPendingTurnRef = useRef<PendingTurn | null>(null);
+  const conversationRequestRef = useRef(0);
   const dispatchRef = useRef(dispatch);
   dispatchRef.current = dispatch;
 
@@ -153,10 +152,18 @@ export function GovAgentProvider({
   useEffect(() => {
     if (!isOpen) return;
     let cancelled = false;
+    const requestId = ++conversationRequestRef.current;
 
     (async () => {
       await createConversation((action) => {
-        if (cancelled) return;
+        if (cancelled || requestId !== conversationRequestRef.current) return;
+        if (action.type === "connected") {
+          // A hero message is queued while this request is in flight. Keep the
+          // connection details in refs before its follow-up send, rather than
+          // waiting for React to commit the state update.
+          conversationIdRef.current = action.conversation.conversationId;
+          versionRef.current = action.conversation.version;
+        }
         dispatch(action);
       });
 
@@ -174,7 +181,7 @@ export function GovAgentProvider({
     return () => {
       cancelled = true;
     };
-  }, [isOpen, resetCounter, doSend, heroQueueRef, onHeroMessageSent]);
+  }, [isOpen, doSend, heroQueueRef, onHeroMessageSent]);
 
   useEffect(() => {
     if (!isOpen) {
@@ -225,38 +232,20 @@ export function GovAgentProvider({
     abortRef.current?.abort();
     abortRef.current = null;
     conversationIdRef.current = null;
+    versionRef.current = 0;
     lastPendingTurnRef.current = null;
+    const requestId = ++conversationRequestRef.current;
     dispatch({ type: "reset" });
-    setResetCounter((c) => c + 1);
+
+    void startNewConversation((action) => {
+      if (requestId !== conversationRequestRef.current) return;
+      if (action.type === "connected") {
+        conversationIdRef.current = action.conversation.conversationId;
+        versionRef.current = action.conversation.version;
+      }
+      dispatch(action);
+    });
   }, []);
-
-  const submitField = useCallback(
-    (fieldKey: string, value: string) => {
-      doSend({ type: "field", fieldKey, value });
-    },
-    [doSend],
-  );
-
-  const decideConsent = useCallback(
-    (consentId: string, accepted: boolean) => {
-      doSend({ type: "consent", consentId, accepted });
-    },
-    [doSend],
-  );
-
-  const review = useCallback(
-    (accepted: boolean, editField?: string) => {
-      doSend({ type: "review", accepted, editField });
-    },
-    [doSend],
-  );
-
-  const confirm = useCallback(
-    (confirmationId: string, accepted: boolean) => {
-      doSend({ type: "confirmation", confirmationId, accepted });
-    },
-    [doSend],
-  );
 
   const addAttachments = useCallback(
     async (files: File[]) => {
@@ -368,10 +357,6 @@ export function GovAgentProvider({
   const ctxValue: GovAgentContextValue = {
     state,
     sendMessage,
-    submitField,
-    decideConsent,
-    review,
-    confirm,
     close: onClose,
     newConversation,
     addAttachments,
@@ -386,14 +371,9 @@ export function GovAgentProvider({
       {isOpen && (
         <GovAgentDialog
           state={state}
+          startInConversation={startInConversation}
           onClose={onClose}
           onSend={sendMessage}
-          onSubmitField={submitField}
-          onSubmitText={sendMessage}
-          onAcceptReview={() => review(true)}
-          onEditReview={(fieldKey: string) => review(false, fieldKey)}
-          onConfirm={confirm}
-          onConsent={decideConsent}
           onRetry={retryLastTurn}
           onReload={doReloadConversation}
           onNewConversation={newConversation}

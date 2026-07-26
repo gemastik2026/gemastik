@@ -26,7 +26,7 @@ restore/hard-delete), and the read-only MCP reference panel.
 - **Hard delete** via `hard_delete_skill` removes the skill row (and its
   packages, revisions, and files via cascading FK) and creates a cleanup job
   in `skill_package_cleanup_jobs` for async Storage object removal.
-- **AI skill generator** calls Ollama (`gemma4:31b`) via the AI gateway at
+- **AI skill generator** calls Ollama (`qwen3:14b`) via the AI gateway at
   `OLLAMA_BASE_URL` (default `http://127.0.0.1:11434`). The mock server for
   E2E tests listens on port 11435. The AI can propose file-level changes;
   each file can be accepted or rejected individually. An AI outage is
@@ -270,7 +270,7 @@ npx supabase db push --linked
 
 | Setting | Value |
 |---|---|
-| Generation model | `gemma4:31b` |
+| Generation model | `qwen3:14b` |
 | Embedding model | `nomic-embed-text` |
 | Embedding dimensions | 768 |
 | E2E mock port | 11435 |

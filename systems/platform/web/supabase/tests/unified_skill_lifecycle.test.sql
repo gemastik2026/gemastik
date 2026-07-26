@@ -23,7 +23,11 @@ select has_trigger('skill_package_revisions', 'skill_package_revisions_immutable
 select has_trigger('skill_package_files', 'skill_package_files_immutable');
 
 -- RPCs exist
-select has_function('commit_skill_revision', array['uuid', 'uuid', 'uuid', 'uuid', 'integer', 'text', 'text', 'text', 'text', 'jsonb']);
+select has_function('commit_skill_revision', array[
+  'uuid', 'uuid', 'uuid', 'uuid', 'integer',
+  'text', 'text', 'text', 'text', 'text', 'jsonb',
+  'text', 'text', 'jsonb', 'text'
+]);
 select has_function('save_live_agent_config', array['uuid', 'uuid', 'uuid', 'integer', 'text', 'text', 'text', 'text', 'jsonb']);
 select has_function('set_skill_publication', array['uuid', 'uuid', 'uuid', 'integer', 'public.skill_publication_status']);
 select has_function('archive_skill', array['uuid', 'uuid', 'uuid', 'integer']);

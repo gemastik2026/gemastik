@@ -10,9 +10,16 @@ logs="$root/logs"
 state="$root/state"
 current="$root/current"
 
+die() { printf '%s\n' "$*" >&2; exit 64; }
+
 [[ "$root" != "/" && "$root" != "$HOME" && "$(basename "$root")" == "gemastik-ai-plane" ]] || die "invalid root: $root"
 
-die() { printf '%s\n' "$*" >&2; exit 64; }
+compose() {
+  AI_PLANE_ENV_FILE="$config/ai-plane.env" docker compose \
+    --env-file "$config/ai-plane.env" \
+    -f "$current/systems/ai-plane/compose.yml" \
+    "$@"
+}
 
 case "${1:-help}" in
   deploy)
@@ -50,10 +57,10 @@ case "${1:-help}" in
 
   status)
     cd "$root" 2>/dev/null || die "no release directory"
-    if [[ -f "$current/current" ]]; then
-      echo "current release: $(readlink "$current")"
+    if [[ -L "$current" ]]; then
+      echo "current release: $(basename "$(readlink -f "$current")")"
     fi
-    if command -v docker &>/dev/null && docker compose -p faishal-gemastik-ai-plane ps --format json 2>/dev/null; then
+    if command -v docker &>/dev/null && compose ps --format json 2>/dev/null; then
       :
     else
       echo "AI plane not running"
@@ -63,15 +70,24 @@ case "${1:-help}" in
   logs)
     service="${2:-}"
     if [[ -n "$service" ]]; then
-      docker compose -p faishal-gemastik-ai-plane logs --tail=100 "$service" 2>/dev/null || echo "service not found: $service"
+      compose logs --tail=100 "$service" 2>/dev/null || echo "service not found: $service"
     else
-      docker compose -p faishal-gemastik-ai-plane logs --tail=50 2>/dev/null || echo "AI plane not running"
+      compose logs --tail=50 2>/dev/null || echo "AI plane not running"
     fi
     ;;
 
   verify)
-    if command -v docker &>/dev/null && docker compose -p faishal-gemastik-ai-plane ps --format json &>/dev/null; then
+    if command -v docker &>/dev/null && compose ps --format json &>/dev/null; then
       curl --fail --silent --show-error http://127.0.0.1:9621/health || die "health check failed"
+      expected_commit="$(cat "$current/RELEASE_COMMIT")"
+      for service in lightrag-adapter skill-evaluator lightrag-postgres mineru office-converter; do
+        container="$(compose ps -q "$service")"
+        [[ -n "$container" ]] || die "service not running: $service"
+        revision="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$container")"
+        [[ "$revision" == "$expected_commit" ]] || die "image revision mismatch: $service"
+      done
+      python3 "$current/systems/ai-plane/release/verify-runtime-models.py" \
+        --root "$root" || die "runtime model verification failed"
       echo "verify: AI plane is running and healthy"
     else
       die "AI plane is not running"
@@ -80,7 +96,7 @@ case "${1:-help}" in
 
   stop)
     cd "$root" 2>/dev/null || true
-    docker compose -p faishal-gemastik-ai-plane down 2>/dev/null || true
+    compose down 2>/dev/null || true
     echo "AI plane stopped"
     ;;
 

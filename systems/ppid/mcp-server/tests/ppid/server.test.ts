@@ -5,6 +5,7 @@ import { createPpidMcpServer } from "../../src/ppid/server.js";
 import type { PpidClient } from "../../src/ppid/client.js";
 import type { PpidContractValidators } from "../../src/ppid/contracts.js";
 import { PpidError } from "../../src/ppid/errors.js";
+import { createHash } from "node:crypto";
 
 
 function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
@@ -83,6 +84,7 @@ describe("createPpidMcpServer", () => {
   it("create_information_request input schema accepts required fields", async () => {
     const client = mockClient();
     const server = createPpidMcpServer(client, mockContracts());
+    const ktpBytes = Buffer.from("%PDF-1.4\nKTP test fixture\n%%EOF");
 
     const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
     const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
@@ -103,10 +105,24 @@ describe("createPpidMcpServer", () => {
           cara_memperoleh: "salinan",
           cara_mendapatkan_salinan: "email",
           idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+          ktp: {
+            data: ktpBytes.toString("base64"),
+            sha256: createHash("sha256").update(ktpBytes).digest("hex"),
+            filename: "ktp.pdf",
+            mime_type: "application/pdf",
+          },
         },
       });
       expect(result).toBeDefined();
-      expect(client.create).toHaveBeenCalled();
+      expect(client.createWithDocuments).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ktp: expect.objectContaining({
+            filename: "ktp.pdf",
+            mime_type: "application/pdf",
+          }),
+        }),
+        expect.any(AbortSignal),
+      );
     } finally {
       await mcpClient.close();
       await server.close();

@@ -16,7 +16,7 @@ const routeLabels: Record<string, string> = {
   health: "Kesehatan",
   institutions: "Instansi",
   workspace: "Workspace",
-  agent: "Agent & Skill",
+  agent: "Skills",
   knowledge: "Knowledge",
   "web-scraping": "Web Scraping",
   mcp: "Integrasi MCP",

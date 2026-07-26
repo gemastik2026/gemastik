@@ -1,5 +1,7 @@
 "use client";
 
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
 import type { ConversationView } from "@/lib/gov-agent/contracts";
 import { citizenError } from "@/lib/gov-agent/errors";
 
@@ -27,20 +29,11 @@ export function Message({ message, error, onRetry }: MessageProps) {
           )}
         </div>
       ) : (
-        <p className="message__text" data-testid="message-text">
-          {message.content}
-        </p>
-      )}
-
-      {message.citations.length > 0 && (
-        <ol className="message__citations" data-testid="message-citations">
-          {message.citations.map((citation, idx) => (
-            <li key={citation.sourceId} className="message__citation">
-              <span className="message__citation-number">{idx + 1}.</span>
-              <span className="message__citation-title">{citation.title}</span>
-            </li>
-          ))}
-        </ol>
+        <div className="message__markdown" data-testid="message-text">
+          <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>
+            {message.content}
+          </ReactMarkdown>
+        </div>
       )}
     </div>
   );

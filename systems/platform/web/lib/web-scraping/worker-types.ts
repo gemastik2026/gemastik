@@ -31,7 +31,7 @@ export type WorkerPorts = {
     map(input: { url: string; limit: number }, signal: AbortSignal): Promise<FirecrawlDiscovery[]>;
     startBatch(input: { urls: string[] }, signal: AbortSignal): Promise<{ jobId: string }>;
     startCrawl(input: { url: string; limit: number; maxDiscoveryDepth: number; includePaths: string[]; excludePaths: string[] }, signal: AbortSignal): Promise<{ jobId: string }>;
-    getJobPage(jobId: string, cursor: string | null, signal: AbortSignal): Promise<FirecrawlJobPage>;
+    getJobPage(operation: "batch_scrape" | "crawl", jobId: string, cursor: string | null, signal: AbortSignal): Promise<FirecrawlJobPage>;
     cancel(jobId: string, signal: AbortSignal): Promise<void>;
   };
   assets: {

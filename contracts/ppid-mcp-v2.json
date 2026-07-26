@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "version": "2",
-  "maxRequestBytes": 65536,
+  "maxRequestBytes": 25165824,
   "maxResponseBytes": 65536,
   "tools": [
     {
@@ -16,7 +16,9 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": true,
-        "openWorldHint": false,
+        "openWorldHint": false
+      },
+      "_meta": {
         "gov.gemastik/documentPolicy": {
           "ktp": { "required": true, "format": ["pdf", "jpeg", "png"], "maxBytes": 5242880 },
           "tor": { "required": false, "format": ["pdf", "docx"], "maxBytes": 10485760 }

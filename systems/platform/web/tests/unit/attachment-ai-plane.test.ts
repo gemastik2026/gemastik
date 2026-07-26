@@ -50,7 +50,9 @@ describe("processAttachment", () => {
     return {
       uploadDocument: vi.fn(),
       getDocument: vi.fn(),
-      getReadiness: vi.fn(),
+      getReadiness: vi.fn().mockResolvedValue({
+        pipelineHash: "b".repeat(64),
+      }),
       deleteDocument: vi.fn(),
       downloadDerivative: vi.fn(),
       queryStream: vi.fn(),
@@ -92,12 +94,17 @@ describe("processAttachment", () => {
       mime: "text/plain",
       conversationId,
       attachmentId,
+      filename: "policy.txt",
       secret,
       client,
     });
 
     expect(result).toEqual({ status: "ready" });
     expect(upload).toHaveBeenCalledOnce();
+    expect(upload.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
+      filename: "policy.txt",
+      pipelineHash: "b".repeat(64),
+    }));
     expect(getDoc).toHaveBeenCalledTimes(2);
   });
 

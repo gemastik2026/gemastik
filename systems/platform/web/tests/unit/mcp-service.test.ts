@@ -38,7 +38,7 @@ function toolRow() {
 
 function result(table: string) {
   if (table === "institution_members") return { data: { user_id: agentId, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null };
-  if (table === "skills") return { data: { is_active: true }, error: null };
+  if (table === "skills") return { data: { publication_status: "published" }, error: null };
   if (table === "mcp_tools") return { data: toolRow(), error: null };
   throw new Error(`Unexpected table ${table}`);
 }
@@ -88,7 +88,7 @@ describe("callWorkspaceTool", () => {
 
   it("rejects when tool is not found", async () => {
     function noToolResult(table: string) {
-      if (table === "skills") return { data: { is_active: true }, error: null };
+  if (table === "skills") return { data: { publication_status: "published" }, error: null };
       if (table === "mcp_tools") return { data: null, error: null };
       throw new Error(`Unexpected table ${table}`);
     }

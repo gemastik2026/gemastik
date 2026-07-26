@@ -5,7 +5,7 @@ services:
     depends_on: !reset []
     environment:
       NODE_ENV: development
-      OLLAMA_BASE_URL: http://127.0.0.1:11434
+      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
       PLATFORM_MCP_AGGREGATE_DEV: "true"
       MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
     networks:
@@ -19,6 +19,7 @@ services:
   platform-scraping-worker:
     build:
       target: development
+    command: ["sh", "-c", "cd /usr/src/app && if [ ! -x ./node_modules/.bin/tsx ]; then npm ci --legacy-peer-deps --include=dev --include=optional; fi && cd systems/platform/web && exec ../../../node_modules/.bin/tsx --conditions=react-server worker/scraping-worker.ts"]
     profiles: !reset []
     environment:
       NODE_ENV: development
@@ -27,6 +28,19 @@ services:
       SCRAPING_INSTITUTION_CONCURRENCY: ${SCRAPING_INSTITUTION_CONCURRENCY:-1}
     networks:
       - platform-scraping
+      - default
+    volumes:
+      - ./systems/platform/web:/usr/src/app/systems/platform/web
+      - platform_web_node_modules:/usr/src/app/node_modules
+
+  platform-attachment-worker:
+    build:
+      target: development
+    command: ["sh", "-c", "cd /usr/src/app && if [ ! -x ./node_modules/.bin/tsx ]; then npm ci --legacy-peer-deps --include=dev --include=optional; fi && cd systems/platform/web && exec ../../../node_modules/.bin/tsx --conditions=react-server worker/attachment-worker.ts"]
+    profiles: !reset []
+    environment:
+      NODE_ENV: development
+    networks:
       - default
     volumes:
       - ./systems/platform/web:/usr/src/app/systems/platform/web

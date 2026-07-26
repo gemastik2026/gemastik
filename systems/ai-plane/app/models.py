@@ -1,9 +1,13 @@
+import asyncio
+import hashlib
+import logging
 import re
 from functools import partial
 from pathlib import Path
 from typing import Any, AsyncIterator, Callable
 from uuid import uuid4
 
+import numpy as np
 from lightrag import LightRAG, RoleLLMConfig
 from lightrag.llm.ollama import _ollama_model_if_cache, ollama_embed
 from lightrag.rerank import cohere_rerank
@@ -12,15 +16,38 @@ from lightrag.utils import EmbeddingFunc
 from app.config import Settings, get_settings
 from app.mineru_compat import enforce_mineru_high_effort
 
+logger = logging.getLogger("uvicorn.error")
 OPAQUE_REFERENCE = re.compile(r"^([a-f0-9]{64})(?:\.\[[^\]]+\])?(?:\.[A-Za-z0-9]+)?$")
+
+
+def storage_workspace_name(workspace: str) -> str:
+    """Map the public opaque key to an AGE-safe internal workspace name.
+
+    LightRAG appends ``_chunk_entity_relation`` to its workspace when it
+    creates an Apache AGE graph. A public key is intentionally 64 characters,
+    which exceeds PostgreSQL's 63-byte identifier limit after that suffix is
+    added. A prefixed 128-bit digest keeps the name deterministic, starts with
+    a letter, and preserves tenant isolation without exposing the public key in
+    database identifiers.
+    """
+    return "w_" + hashlib.sha256(workspace.encode("ascii")).hexdigest()[:32]
 
 
 def model_profile() -> dict[str, dict[str, object]]:
     return {
-        "extract": {"model": "gemma4:31b", "thinking": False, "num_ctx": 32768},
-        "query": {"model": "gemma4:31b", "thinking": True, "num_ctx": 32768},
-        "keyword": {"model": "qwen3:8b", "thinking": False, "num_ctx": 32768},
-        "vlm": {"model": "gemma4:31b", "thinking": False, "num_ctx": 32768},
+        # Entity extraction only sees one 2k-token chunk at a time. A 32k
+        # context and unbounded completion waste GPU time and let OCR noise
+        # expand into hundreds of low-value graph records. Keep the same
+        # model and graph extraction feature with a bounded per-chunk budget.
+        "extract": {
+            "model": "qwen3:14b",
+            "thinking": False,
+            "num_ctx": 8192,
+            "max_output": 768,
+        },
+        "query": {"model": "qwen3:14b", "thinking": True, "num_ctx": 32768},
+        "keyword": {"model": "qwen3:14b", "thinking": False, "num_ctx": 32768},
+        "vlm": {"model": "qwen3:14b", "thinking": False, "num_ctx": 32768},
         "embedding": {"model": "bge-m3", "dimensions": 1024, "prefix_policy": "none"},
         "reranker": {"model": "BAAI/bge-reranker-v2-m3"},
     }
@@ -40,6 +67,8 @@ def ollama_role(
     host: str,
     thinking: bool,
     timeout: int,
+    num_ctx: int = 32768,
+    max_output: int | None = None,
     lease_coordinator=None,
     workload: str = "query",
 ) -> Callable[..., Any]:
@@ -50,8 +79,14 @@ def ollama_role(
         enable_cot: bool,
         **kwargs: Any,
     ) -> str | AsyncIterator[str]:
+        # LightRAG supplies llm_model_kwargs to role callbacks as well. The
+        # adapter owns the internal Ollama endpoint, so avoid forwarding a
+        # duplicate ``host`` keyword to its client.
+        kwargs.pop("host", None)
         options = dict(kwargs.pop("options", {}))
-        options.update({"num_ctx": 32768, "temperature": 0.1})
+        options.update({"num_ctx": num_ctx, "temperature": 0.1})
+        if max_output is not None:
+            options["num_predict"] = max_output
         kwargs["think"] = thinking
         return await _ollama_model_if_cache(
             model,
@@ -81,11 +116,73 @@ def ollama_role(
     return complete
 
 
+async def safe_ollama_embed(*args: Any, **kwargs: Any):
+    """Return finite vectors and isolate malformed Ollama embedding responses.
+
+    Ollama rejects an entire batch if one vector contains NaN while encoding
+    its JSON response. Retrying that batch one item at a time preserves the
+    usable vectors; only an irrecoverably malformed individual response gets
+    a neutral vector so the document pipeline can complete.
+    """
+    texts = args[0] if args else kwargs.get("texts", [])
+    try:
+        result = await ollama_embed.func(*args, **kwargs)
+    except Exception as error:
+        if "unsupported value: NaN" not in str(error) or len(texts) <= 1:
+            if "unsupported value: NaN" not in str(error):
+                raise
+            logger.warning("Embedding response was malformed; using a neutral vector")
+            return np.zeros((1, 1024), dtype=np.float32)
+
+        logger.warning(
+            "Embedding batch contained a malformed response; retrying %d item(s) individually",
+            len(texts),
+        )
+        vectors = await asyncio.gather(
+            *(safe_ollama_embed([text], **kwargs) for text in texts)
+        )
+        return np.concatenate(vectors, axis=0)
+
+    vectors = np.asarray(result, dtype=np.float32)
+    if np.isfinite(vectors).all():
+        return vectors
+    logger.warning("Embedding response contained non-finite values; sanitizing vectors")
+    return np.nan_to_num(vectors, nan=0.0, posinf=0.0, neginf=0.0)
+
+
+def enforce_postgres_age_compat() -> None:
+    """Ignore Apache AGE's duplicate-graph SQLSTATE during pool setup.
+
+    LightRAG treats a pre-existing graph as normal, but its pinned client only
+    catches a subset of duplicate errors. PostgreSQL reports ``42P06`` for
+    an existing AGE graph, so each new pooled connection otherwise retries
+    unnecessarily and can interrupt document indexing.
+    """
+    from lightrag.kg.postgres_impl import PostgreSQLDB
+
+    current = PostgreSQLDB.configure_age
+    if getattr(current, "_gemastik_duplicate_graph_compatible", False):
+        return
+
+    async def configure_age(connection: Any, graph_name: str) -> None:
+        try:
+            await current(connection, graph_name)
+        except Exception as error:
+            if getattr(error, "sqlstate", None) == "42P06":
+                return
+            raise
+
+    configure_age._gemastik_duplicate_graph_compatible = True  # type: ignore[attr-defined]
+    PostgreSQLDB.configure_age = staticmethod(configure_age)
+
+
 def create_lightrag(
     workspace: str, settings: Settings | None = None, lease_coordinator=None
 ) -> LightRAG:
     settings = settings or get_settings()
+    internal_workspace = storage_workspace_name(workspace)
     enforce_mineru_high_effort()
+    enforce_postgres_age_compat()
     host = str(settings.ollama_url).rstrip("/")
     profile = model_profile()
     role_configs = {
@@ -95,6 +192,12 @@ def create_lightrag(
                 host=host,
                 thinking=bool(values["thinking"]),
                 timeout=600 if role in {"extract", "vlm"} else settings.query_timeout_seconds,
+                num_ctx=int(values.get("num_ctx", 32768)),
+                max_output=(
+                    int(values["max_output"])
+                    if values.get("max_output") is not None
+                    else None
+                ),
                 lease_coordinator=lease_coordinator,
                 workload="ingestion" if role in {"extract", "vlm"} else "query",
             ),
@@ -116,7 +219,7 @@ def create_lightrag(
         model_name=settings.embedding_model,
         supports_asymmetric=False,
         func=partial(
-            ollama_embed.func,
+            safe_ollama_embed,
             embed_model=settings.embedding_model,
             host=host,
             query_prefix=None,
@@ -132,8 +235,8 @@ def create_lightrag(
         max_tokens_per_doc=480,
     )
     return LightRAG(
-        working_dir=str(settings.working_dir / workspace),
-        workspace=workspace,
+        working_dir=str(settings.working_dir / internal_workspace),
+        workspace=internal_workspace,
         kv_storage="PGKVStorage",
         vector_storage="PGVectorStorage",
         graph_storage="PGGraphStorage",
@@ -143,11 +246,23 @@ def create_lightrag(
         llm_model_kwargs={"host": host, "options": {"num_ctx": 32768}},
         role_llm_configs=role_configs,
         embedding_func=embedding,
+        # A scanned document can yield hundreds of entities and relations.
+        # Sending those embeddings one at a time turns the graph-merge stage
+        # into a multi-minute serial queue even after OCR has completed.
+        # Keep the same embedding model and graph semantics, but batch writes
+        # so the local embedding server can use the available GPU efficiently.
+        embedding_batch_num=32,
+        embedding_func_max_async=4,
         rerank_model_func=reranker,
         rerank_model_max_async=5,
         default_rerank_timeout=10,
         vector_db_storage_cls_kwargs={"cosine_better_than_threshold": 0.2},
-        vlm_process_enable=True,
+        entity_extract_max_gleaning=0,
+        entity_extract_max_records=40,
+        entity_extract_max_entities=20,
+        # MinerU marks figures that need semantic interpretation in its parsed
+        # output. LightRAG must run the configured VLM role for those sources.
+        vlm_process_enable=settings.vlm_process_enable,
         max_parallel_insert=1,
         max_parallel_parse_mineru=1,
         max_parallel_analyze=1,

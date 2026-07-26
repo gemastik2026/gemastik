@@ -6,13 +6,19 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { AuditListItem } from "@/lib/audit/service";
 import { AuditMetadataSheet } from "@/components/audit/audit-metadata-sheet";
 
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
+  dateStyle: "medium",
+  timeStyle: "medium",
+  timeZone: "Asia/Jakarta",
+});
+
 function Result({ value }: { value: string }) {
   return <Badge variant={value === "success" ? "default" : "destructive"}>{value === "success" ? "Berhasil" : "Gagal"}</Badge>;
 }
 
 export function AuditTable({ events }: { events: AuditListItem[] }) {
   return <>
-    <div className="hidden md:block"><Table aria-label="Audit aktivitas"><TableHeader><TableRow><TableHead scope="col">Waktu</TableHead><TableHead scope="col">Aktor</TableHead><TableHead scope="col">Aksi</TableHead><TableHead scope="col">Objek</TableHead><TableHead scope="col">Hasil</TableHead><TableHead scope="col">Detail</TableHead></TableRow></TableHeader><TableBody>{events.map((event) => <TableRow key={event.id}><TableCell>{new Date(event.createdAt).toLocaleString("id-ID")}</TableCell><TableCell>{event.actorName ?? event.actorEmail}<span className="block text-muted-foreground">{event.actorEmail}</span></TableCell><TableCell>{event.action}</TableCell><TableCell>{event.objectType} · {event.objectId}</TableCell><TableCell><Result value={event.result} /></TableCell>        <TableCell><AuditMetadataSheet event={event} /></TableCell></TableRow>)}</TableBody></Table></div>
-    <div className="flex flex-col gap-3 md:hidden" aria-label="Audit aktivitas mobile">{events.map((event) => <Card key={event.id}><CardHeader><CardTitle>{event.action}</CardTitle><CardDescription>{new Date(event.createdAt).toLocaleString("id-ID")}</CardDescription></CardHeader><CardContent className="flex flex-col gap-3"><p>{event.actorName ?? event.actorEmail}</p><p>{event.objectType} · {event.objectId}</p><Result value={event.result} /><AuditMetadataSheet event={event} /></CardContent></Card>)}</div>
+    <div className="hidden md:block"><Table aria-label="Audit aktivitas"><TableHeader><TableRow><TableHead scope="col">Waktu</TableHead><TableHead scope="col">Aktor</TableHead><TableHead scope="col">Aksi</TableHead><TableHead scope="col">Objek</TableHead><TableHead scope="col">Hasil</TableHead><TableHead scope="col">Detail</TableHead></TableRow></TableHeader><TableBody>{events.map((event) => <TableRow key={event.id}><TableCell>{dateTimeFormatter.format(new Date(event.createdAt))}</TableCell><TableCell>{event.actorName ?? event.actorEmail}<span className="block text-muted-foreground">{event.actorEmail}</span></TableCell><TableCell>{event.action}</TableCell><TableCell>{event.objectType} · {event.objectId}</TableCell><TableCell><Result value={event.result} /></TableCell><TableCell><AuditMetadataSheet event={event} /></TableCell></TableRow>)}</TableBody></Table></div>
+    <div className="flex flex-col gap-3 md:hidden" aria-label="Audit aktivitas mobile">{events.map((event) => <Card key={event.id}><CardHeader><CardTitle>{event.action}</CardTitle><CardDescription>{dateTimeFormatter.format(new Date(event.createdAt))}</CardDescription></CardHeader><CardContent className="flex flex-col gap-3"><p>{event.actorName ?? event.actorEmail}</p><p>{event.objectType} · {event.objectId}</p><Result value={event.result} /><AuditMetadataSheet event={event} /></CardContent></Card>)}</div>
   </>;
 }

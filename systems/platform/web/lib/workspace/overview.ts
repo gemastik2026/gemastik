@@ -107,7 +107,7 @@ export async function getWorkspaceOverview({
   const supabase = createAdminSupabase();
   const [agentsResult, skillsResult, knowledgeResult, connectionsResult, scenariosResult, activityResult] = await Promise.all([
     supabase.from("agents").select("id,name,description,instructions,fallback_message,updated_at").eq("institution_id", institutionId).order("updated_at", { ascending: false }),
-    (supabase.from("skills") as any).select("id,agent_id,is_active,publication_status,archived_at").eq("institution_id", institutionId),
+    supabase.from("skills").select("id,agent_id,publication_status,archived_at").eq("institution_id", institutionId),
     supabase.from("knowledge_sources").select("status").eq("institution_id", institutionId).eq("is_active", true),
     supabase.from("mcp_connections").select("status").eq("institution_id", institutionId),
     supabase.from("agent_test_scenarios").select("id,agent_id,is_required,last_run_id,sandbox_runs!agent_test_scenarios_last_run_fk(id,scenario_id,agent_id,status,target,created_at)").eq("institution_id", institutionId).eq("is_required", true),
@@ -116,7 +116,7 @@ export async function getWorkspaceOverview({
   const failure = [agentsResult, skillsResult, knowledgeResult, connectionsResult, scenariosResult, activityResult]
     .find((result) => result.error)?.error;
   if (failure) throw new Error("Ringkasan workspace tidak dapat dimuat.");
-  const skills = (skillsResult.data ?? []) as Array<{ id: string; agent_id: string; is_active: boolean; publication_status: string; archived_at: string | null }>;
+  const skills = skillsResult.data ?? [];
   const scenarios = scenariosResult.data ?? [];
   const agents = (agentsResult.data ?? []).map((agent) => {
     const required = scenarios.filter((scenario) => scenario.agent_id === agent.id).map((scenario) => ({
@@ -137,7 +137,11 @@ export async function getWorkspaceOverview({
       id: agent.id,
       name: agent.name,
       identityComplete: [agent.name, agent.description, agent.instructions, agent.fallback_message].every((value) => value.trim().length > 0),
-      activeSkillCount: skills.filter((skill) => skill.agent_id === agent.id && skill.is_active).length,
+      activeSkillCount: skills.filter((skill) => (
+        skill.agent_id === agent.id
+        && skill.publication_status === "published"
+        && skill.archived_at === null
+      )).length,
       requiredScenariosReady: areRequiredScenariosReady({ id: agent.id, updatedAt: agent.updated_at }, required),
     };
   });

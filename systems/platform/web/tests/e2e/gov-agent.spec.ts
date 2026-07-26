@@ -280,7 +280,23 @@ test("desktop Gov-Agent new conversation clears messages", async ({ page }, test
   await page.getByRole("button", { name: /persyaratan ktp/i }).click();
   await expect(dialog.getByText(/layanan Dukcapil/i)).toBeVisible({ timeout: 15_000 });
 
-  await page.getByRole("button", { name: /percakapan baru/i }).click();
+  const newConversationButton = dialog.getByRole("button", {
+    name: /buat chat baru/i,
+  });
+  const closeButton = dialog.getByRole("button", { name: /tutup gov-agent/i });
+  const [newConversationBox, closeBox] = await Promise.all([
+    newConversationButton.boundingBox(),
+    closeButton.boundingBox(),
+  ]);
+
+  expect(newConversationBox).not.toBeNull();
+  expect(closeBox).not.toBeNull();
+  expect(
+    (newConversationBox?.x ?? 0) + (newConversationBox?.width ?? 0),
+  ).toBeLessThanOrEqual(closeBox?.x ?? 0);
+
+  await newConversationButton.click();
+  await expect(page.getByRole("alertdialog")).toBeVisible();
   await page.getByRole("button", { name: /hapus dan mulai baru/i }).click();
 
   await expect(dialog.getByText(/layanan Dukcapil/i)).toHaveCount(0);

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
-export type WorkspaceOption = { slug: string; name: string };
+export type WorkspaceOption = { slug: string; name: string; logoUrl?: string };
 
 export function WorkspaceSwitcher({ currentSlug, workspaces }: { currentSlug: string; workspaces: WorkspaceOption[] }) {
   const router = useRouter();

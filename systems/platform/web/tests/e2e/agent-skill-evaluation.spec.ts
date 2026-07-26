@@ -41,8 +41,7 @@ async function adminCreatesSkillWithAi(page: Page, fixture: PlatformFixture, bas
   await page.getByRole("button", { name: "Simpan draft" }).click();
 
   await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
-  await expect(page.getByLabel("Nama skill")).toBeVisible();
-  await page.getByLabel("Nama skill").fill(`skill-eval-${fixture.tag}`);
+  await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
   await page.getByLabel("Edit SKILL.md").fill(
     `---\nname: skill-eval-${fixture.tag}\ndescription: E2E eval test.\n---\nInstruksi evaluasi.`
   );

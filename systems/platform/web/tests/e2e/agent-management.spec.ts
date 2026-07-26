@@ -36,12 +36,11 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
   return institution.data.id;
 }
 
-async function addSource(page: Page, input: { kind: "file" | "text" | "url"; title: string; value: string }) {
-  await page.getByRole("tab", { name: input.kind === "file" ? "File" : input.kind === "text" ? "Teks" : "URL" }).click();
+async function addSource(page: Page, input: { kind: "file" | "text"; title: string; value: string }) {
+  await page.getByRole("tab", { name: input.kind === "file" ? "File" : "Teks" }).click();
   await page.getByLabel("Judul sumber").fill(input.title);
   if (input.kind === "file") await page.getByLabel("File sumber").setInputFiles(input.value);
-  else if (input.kind === "text") await page.getByLabel("Isi sumber").fill(input.value);
-  else await page.getByLabel("URL sumber").fill(input.value);
+  else await page.getByLabel("Isi sumber").fill(input.value);
   await page.getByRole("button", { name: "Tambahkan sumber" }).click();
   await waitForSourceStatus(page, input.title);
 }
@@ -82,8 +81,6 @@ async function configureKnowledge(page: Page, fixture: PlatformFixture, base: st
   await addSource(page, { kind: "file", title: `Dokumen ${fixture.tag}`, value: fixture.files.txt });
   await page.goto(`${base}/knowledge`);
   await addSource(page, { kind: "text", title: `Teks ${fixture.tag}`, value: "Persyaratan resmi layanan PPID adalah identitas pemohon dan rincian informasi yang diminta." });
-  await page.goto(`${base}/knowledge`);
-  await addSource(page, { kind: "url", title: `URL ${fixture.tag}`, value: "https://example.com/" });
   await expectAccessible(page);
 }
 

@@ -15,10 +15,9 @@ export function deriveWorkspaceKey(input: {
   institutionId: string;
   agentId: string;
 }) {
-  const institutionId = uuid.parse(input.institutionId);
   const agentId = uuid.parse(input.agentId);
   return createHmac("sha256", key(input.secret))
-    .update(`${institutionId}:${agentId}`)
+    .update(`global-agent-workspace:v1:${agentId}`)
     .digest("hex");
 }
 
@@ -28,15 +27,19 @@ export function deriveDocumentKey(input: {
   agentId: string;
   sourceId: string;
   revisionId: string;
+  pipelineHash: string;
+  ingestionId: string;
 }) {
   const fields = [
     uuid.parse(input.institutionId),
     uuid.parse(input.agentId),
     uuid.parse(input.sourceId),
     uuid.parse(input.revisionId),
+    z.string().regex(/^[a-f0-9]{64}$/).parse(input.pipelineHash),
+    uuid.parse(input.ingestionId),
   ];
   return createHmac("sha256", key(input.secret))
-    .update(`document:v1:${fields.join(":")}`)
+    .update(`document:v3:${fields.join(":")}`)
     .digest("hex");
 }
 

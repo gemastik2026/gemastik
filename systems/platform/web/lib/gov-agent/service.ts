@@ -1,7 +1,7 @@
 import "server-only";
 
 import type { GovAgentRepository, ConversationRecord } from "./repository";
-import { loadLiveGovAgent } from "./live-agent";
+import { loadLiveGovAgent, resolveConfiguredLiveGovAgent } from "./live-agent";
 import type { LiveGovAgent } from "./live-agent";
 import { sessionExpiry } from "./session";
 import type {
@@ -13,6 +13,9 @@ import type {
 } from "./contracts";
 import { runGovAgentWorkflow, type WorkflowBoundary } from "./workflow";
 import { encodeStreamEvent } from "./stream";
+import { confirmAndDispatchMcp } from "./runtime-mcp";
+import { sanitizeTrace } from "@/lib/mcp/sanitize";
+import { resolveTurnAttachments } from "./attachments/runtime";
 
 export type ConfirmAndDispatchFn = (input: {
   conversationId: string;
@@ -58,7 +61,7 @@ export class GovAgentServiceImpl implements GovAgentService {
   ) {}
 
   async createConversation(bindingHash: string): Promise<ConversationView> {
-    const live = await loadLiveGovAgent("", "");
+    const live = await resolveConfiguredLiveGovAgent();
     const expiresAt = new Date(Date.now() + 86_400_000 * 30).toISOString();
     const result = await this.repo.createConversation({
       bindingHash,
@@ -76,7 +79,7 @@ export class GovAgentServiceImpl implements GovAgentService {
   }
 
   async resumeConversation(bindingHash: string): Promise<ConversationView> {
-    const live = await loadLiveGovAgent("", "");
+    const live = await resolveConfiguredLiveGovAgent();
     const result = await this.repo.resumeOrCreateConversation({
       bindingHash,
       institutionId: live.institutionId,
@@ -100,7 +103,7 @@ export class GovAgentServiceImpl implements GovAgentService {
   }
 
   async newConversation(bindingHash: string): Promise<ConversationView> {
-    const live = await loadLiveGovAgent("", "");
+    const live = await resolveConfiguredLiveGovAgent();
 
     const current = await this.repo.loadOwnedConversationByBinding(bindingHash);
 
@@ -254,6 +257,13 @@ export class GovAgentServiceImpl implements GovAgentService {
           });
 
           const liveEvents = new Set<StreamEvent>();
+          const turnAttachments = request.input.type === "message"
+            ? await resolveTurnAttachments({
+                conversationId,
+                bindingHash,
+                attachmentIds: request.input.attachmentIds,
+              })
+            : [];
 
           boundary = await runGovAgentWorkflow({
             snapshot: storedSnapshot
@@ -265,11 +275,13 @@ export class GovAgentServiceImpl implements GovAgentService {
             conversationId,
             correlationId,
             signal,
+            turnAttachments,
             onEvent: (event) => {
               liveEvents.add(event);
               enqueue(event);
             },
-            confirmAndDispatch: this.confirmAndDispatchFn,
+            confirmAndDispatch:
+              this.confirmAndDispatchFn ?? confirmAndDispatchMcp,
           });
 
           for (const event of boundary.events) {
@@ -296,7 +308,8 @@ export class GovAgentServiceImpl implements GovAgentService {
             expectedVersion: conversation.version,
             state: boundary.snapshot.state,
             workflowSnapshot: boundary.snapshot,
-            workflowEngineSnapshot: boundary.engineSnapshot as Record<string, unknown>,
+            workflowEngineSnapshot:
+              (boundary.engineSnapshot as Record<string, unknown> | null) ?? {},
             messages: boundary.messages.map((m) => ({
               id: m.id,
               role: m.role,
@@ -338,6 +351,20 @@ export class GovAgentServiceImpl implements GovAgentService {
             snapshotVersion: commitResult.version,
           });
         } catch (err) {
+          // Keep diagnostics safe: client messages and model prompts may carry
+          // personal data, while the sanitized error is enough to investigate
+          // a failed turn without exposing either of them in server logs.
+          console.error("Gov-Agent turn failed", sanitizeTrace({
+            conversationId,
+            correlationId,
+            name: err instanceof Error ? err.name : "UnknownError",
+            message: err instanceof Error ? err.message : String(err),
+            code:
+              err && typeof err === "object" && "code" in err
+                ? (err as { code?: unknown }).code
+                : undefined,
+          }));
+
           if (boundary) {
             await this.cleanupAbortedTurn(
               conversationId,
@@ -370,7 +397,14 @@ export class GovAgentServiceImpl implements GovAgentService {
                 version: 1,
                 type: "error",
                 code: "INTERNAL_ERROR",
-                retryable: false,
+                retryable: true,
+              });
+              enqueue({
+                version: 1,
+                type: "done",
+                messageId: null,
+                finalState: "failed",
+                snapshotVersion: conversation.version,
               });
             } catch {
               /* ignore */
@@ -401,7 +435,8 @@ export class GovAgentServiceImpl implements GovAgentService {
           expectedVersion: currentVersion,
           state: boundary.snapshot.state,
           workflowSnapshot: boundary.snapshot,
-          workflowEngineSnapshot: boundary.engineSnapshot as Record<string, unknown>,
+          workflowEngineSnapshot:
+            (boundary.engineSnapshot as Record<string, unknown> | null) ?? {},
           messages: [],
           event: {
             correlationId: "",

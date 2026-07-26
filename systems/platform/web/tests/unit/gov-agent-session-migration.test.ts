@@ -21,3 +21,15 @@ it("atomically resumes one active conversation per binding", () => {
   expect(sql).toContain("idempotency_conflict");
   expect(sql).toContain("request_agent_conversation_cleanup");
 });
+
+it("qualifies session function columns to avoid PL/pgSQL ambiguity", () => {
+  const sql = readFileSync(
+    "supabase/migrations/20260727000200_qualify_conversation_rpc_columns.sql",
+    "utf8",
+  ).toLowerCase();
+
+  expect(sql).toContain("conversation.binding_hash = touch_agent_session.binding_hash");
+  expect(sql).toContain(
+    "conversation.binding_hash =\n      request_agent_conversation_cleanup.binding_hash",
+  );
+});

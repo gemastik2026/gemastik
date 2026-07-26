@@ -22,6 +22,7 @@ export { deriveSessionWorkspaceKey, deriveSessionDocumentKey } from "@/lib/light
 export type ProcessAttachmentInput = {
   bytes: Uint8Array;
   mime: string;
+  filename?: string;
   conversationId: string;
   attachmentId: string;
   secret: string;
@@ -36,18 +37,28 @@ export type ProcessAttachmentResult = {
 export async function processAttachment(
   input: ProcessAttachmentInput,
 ): Promise<ProcessAttachmentResult> {
-  const { bytes, mime, conversationId, attachmentId, secret, client, signal } = input;
+  const {
+    bytes,
+    mime,
+    filename,
+    conversationId,
+    attachmentId,
+    secret,
+    client,
+    signal,
+  } = input;
   const documentKey = deriveDoc({ secret, conversationId, attachmentId });
   const workspaceKey = deriveWorkspace({ secret, conversationId });
+  const readiness = await client.getReadiness(workspaceKey, signal);
 
   const uploadResult = await client.uploadDocument(
     workspaceKey,
     {
       documentKey,
-      filename: attachmentId,
+      filename: filename ?? attachmentId,
       mediaType: mime as AdapterMediaType,
       contentChecksum: await sha256(bytes),
-      pipelineHash: workspaceKey,
+      pipelineHash: readiness.pipelineHash,
     },
     bytes,
     undefined,
@@ -57,7 +68,7 @@ export async function processAttachment(
   if (uploadResult.status === "failed") return { status: "failed" };
 
   const POLL_INTERVAL = 1000;
-  const MAX_POLLS = 60;
+  const MAX_POLLS = 100;
 
   for (let i = 0; i < MAX_POLLS; i++) {
     await sleep(POLL_INTERVAL);

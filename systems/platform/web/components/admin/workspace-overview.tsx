@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { WorkspaceOverviewViewModel } from "@/lib/workspace/overview";
 
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "medium", timeZone: "Asia/Jakarta" });
+
 function CountCard({ title, values, icon: Icon }: { title: string; values: Array<[string, number]>; icon: typeof Bot }) {
   return <Card><CardHeader><CardTitle className="flex items-center gap-2"><Icon aria-hidden="true" />{title}</CardTitle></CardHeader><CardContent><dl className="grid grid-cols-2 gap-3">{values.map(([label, count]) => <div key={label}><dt className="text-muted-foreground">{label}</dt><dd className="text-xl font-medium">{count}</dd></div>)}</dl></CardContent></Card>;
 }
@@ -28,6 +30,6 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
     <section aria-label="Ringkasan status" className="management-card-grid md:grid-cols-2 xl:grid-cols-3">
       <CountCard title="Skill" icon={Bot} values={[["Dipublikasikan", view.skillCounts.published], ["Tidak dipublikasi", view.skillCounts.unpublished], ["Diarsipkan", view.skillCounts.archived]]} />
     </section>
-    <section aria-labelledby="activity-title" className="management-frame"><h2 id="activity-title" className="text-xl">Aktivitas terbaru</h2><ol className="mt-4 grid gap-3">{view.activity.map((event) => <li key={event.id} className="rounded-[20px] border border-border p-4"><div className="flex flex-wrap items-center gap-2"><strong>{event.action}</strong><StatusBadge status={event.result} /></div><p className="text-sm text-muted-foreground">{event.objectType} · <time dateTime={event.createdAt}>{new Date(event.createdAt).toLocaleString("id-ID")}</time></p></li>)}</ol></section>
+    <section aria-labelledby="activity-title" className="management-frame"><h2 id="activity-title" className="text-xl">Aktivitas terbaru</h2><ol className="mt-4 grid gap-3">{view.activity.map((event) => <li key={event.id} className="rounded-[20px] border border-border p-4"><div className="flex flex-wrap items-center gap-2"><strong>{event.action}</strong><StatusBadge status={event.result} /></div><p className="text-sm text-muted-foreground">{event.objectType} · <time dateTime={event.createdAt}>{dateTimeFormatter.format(new Date(event.createdAt))}</time></p></li>)}</ol></section>
   </div>;
 }

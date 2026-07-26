@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import io
+import logging
 import shutil
 import time
 import zipfile
@@ -11,6 +12,7 @@ import magic
 from lightrag.api.routers.document_routes import pipeline_enqueue_file
 from lightrag.kg.shared_storage import get_namespace_data, get_namespace_lock
 from lightrag.utils import compute_mdhash_id
+from lightrag.utils_pipeline import input_dir_path
 from PIL import Image
 from pypdf import PdfReader
 
@@ -23,6 +25,9 @@ from app.contracts import (
     Failure,
 )
 from app.office import OfficeConverter
+
+
+logger = logging.getLogger("uvicorn.error")
 
 
 class DocumentError(RuntimeError):
@@ -55,6 +60,8 @@ MEDIA_EXTENSIONS = {
 STATUS_MAP = {
     "pending": "pending",
     "preprocessed": "processing",
+    "parsing": "processing",
+    "analyzing": "processing",
     "processing": "processing",
     "processed": "processed",
     "failed": "failed",
@@ -202,6 +209,7 @@ class DocumentService:
         converter_data_dir: Path | None = None,
         parse_timeout_seconds: float = 600,
         inspection_timeout_seconds: float = 10,
+        input_root: Path | None = None,
     ) -> None:
         self.working_dir = working_dir
         self.background_tasks = background_tasks
@@ -210,6 +218,7 @@ class DocumentService:
         self.converter_data_dir = converter_data_dir
         self.parse_timeout_seconds = parse_timeout_seconds
         self.inspection_timeout_seconds = inspection_timeout_seconds
+        self.input_root = input_root or input_dir_path()
         self.deleted: set[tuple[str, str]] = set()
         self.processing_failures: dict[tuple[str, str], str] = {}
         self.derivatives: dict[tuple[str, str], DerivativeInfo] = {}
@@ -239,12 +248,12 @@ class DocumentService:
     def _start_processing(
         self,
         rag,
-        source_dir: Path,
+        source_path: Path,
         admission_lease,
         on_complete: Callable[[], Awaitable[None]] | None,
     ) -> None:
         async def process() -> None:
-            identity = (rag.workspace, source_dir.name)
+            identity = (rag.workspace, source_path.stem)
             pipeline = asyncio.create_task(rag.apipeline_process_enqueue_documents())
             try:
                 try:
@@ -261,19 +270,23 @@ class DocumentService:
                         pipeline.cancel()
                         await asyncio.gather(pipeline, return_exceptions=True)
                 except Exception:
+                    logger.exception("LightRAG pipeline failed for document %s", identity[1])
                     self.processing_failures[identity] = "PROCESSING_FAILED"
             finally:
                 if not pipeline.done():
                     pipeline.cancel()
                     await asyncio.gather(pipeline, return_exceptions=True)
                 try:
-                    await asyncio.to_thread(shutil.rmtree, source_dir, True)
+                    # LightRAG archives successful sources itself.  Remove a
+                    # remaining staging file after the pipeline finishes,
+                    # without touching the parser's archive directory.
+                    await asyncio.to_thread(source_path.unlink, missing_ok=True)
                     await admission_lease.__aexit__(None, None, None)
                 finally:
                     if on_complete is not None:
                         await on_complete()
 
-        task = asyncio.create_task(process(), name=f"lightrag-ingest:{source_dir.name}")
+        task = asyncio.create_task(process(), name=f"lightrag-ingest:{source_path.name}")
         self.background_tasks.add(task)
 
         def completed(done: asyncio.Task) -> None:
@@ -319,7 +332,10 @@ class DocumentService:
         try:
             await admission_lease.__aenter__()
             admission_entered = True
-            source_dir = self.working_dir / rag.workspace / "incoming" / metadata.documentKey
+            # LightRAG resolves pending source files only from its configured
+            # input directory.  Keep files directly under the workspace input
+            # directory so the worker-stage parser can read them.
+            source_dir = self.input_root / rag.workspace
             await asyncio.to_thread(source_dir.mkdir, parents=True, exist_ok=True)
             source = source_dir / opaque_filename(metadata.documentKey, enqueue_media_type)
             await asyncio.to_thread(source.write_bytes, enqueue_body)
@@ -332,7 +348,7 @@ class DocumentService:
                     await asyncio.to_thread(shutil.rmtree, source_dir, True)
                     raise DocumentError("PROCESSING_FAILED", retryable=True)
             self.processing_failures.pop(identity, None)
-            self._start_processing(rag, source_dir, admission_lease, on_complete)
+            self._start_processing(rag, source, admission_lease, on_complete)
             admission_entered = False
             return DocumentMutationResponse(documentKey=metadata.documentKey, status="pending")
         finally:
@@ -344,17 +360,24 @@ class DocumentService:
         if identity in self.deleted:
             state = "deleted"
             row = None
-        elif identity in self.processing_failures:
-            state = "failed"
-            row = {"error_msg": self.processing_failures[identity]}
         else:
             row = await rag.doc_status.get_by_id(
                 self.internal_id(metadata.documentKey, metadata.mediaType)
             )
-            if row is None:
+            if row is None and identity in self.processing_failures:
+                state = "failed"
+                row = {"error_msg": self.processing_failures[identity]}
+            elif row is None:
                 raise DocumentError("NOT_FOUND")
-            raw = str(row.get("status", "")).lower().split(".")[-1]
-            state = STATUS_MAP.get(raw, "failed")
+            else:
+                raw = str(row.get("status", "")).lower().split(".")[-1]
+                state = STATUS_MAP.get(raw, "failed")
+                # LightRAG may return from its pipeline coordinator before
+                # its parser worker reaches a terminal state. Keep polling
+                # the authoritative document status in that case instead of
+                # surfacing a false failure to the control plane.
+                if state in {"pending", "processing", "processed"}:
+                    self.processing_failures.pop(identity, None)
         failure = None
         if state == "processed":
             chunk_ids = list(row.get("chunks_list") or [])

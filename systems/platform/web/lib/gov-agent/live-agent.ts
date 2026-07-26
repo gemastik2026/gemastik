@@ -2,6 +2,7 @@ import "server-only";
 
 import { createClient } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { Database } from "@/lib/supabase/database.types";
 import type { OperationAccessPolicy } from "@/lib/runtime/access-policy";
 import type { OperationDocumentPolicy } from "@/lib/agents/types";
@@ -18,6 +19,8 @@ export type LiveGovAgent = {
   documentPolicies: OperationDocumentPolicy[];
   skills: Array<{
     id: string;
+    ownerScope?: "platform" | "institution";
+    institutionId?: string | null;
     name: string;
     description: string;
     instructions: string;
@@ -39,8 +42,10 @@ export type LiveGovAgent = {
   }>;
   tools: Array<{
     id: string;
+    institutionId?: string;
     connectionId: string;
     name: string;
+    runtimeName?: string;
     description: string;
     inputSchema: Record<string, unknown>;
     mutation: boolean;
@@ -52,6 +57,73 @@ export type LiveGovAgent = {
   }>;
 };
 
+const DOCUMENT_FORMAT_MIME_TYPES: Record<string, string[]> = {
+  pdf: ["application/pdf"],
+  jpeg: ["image/jpeg"],
+  jpg: ["image/jpeg"],
+  png: ["image/png"],
+  docx: [
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  ],
+  txt: ["text/plain"],
+};
+
+function discoveredDocumentPolicy(
+  operation: string,
+  capabilityMetadata: unknown,
+): OperationDocumentPolicy | null {
+  if (
+    !capabilityMetadata
+    || typeof capabilityMetadata !== "object"
+    || Array.isArray(capabilityMetadata)
+  ) return null;
+  const metadata = capabilityMetadata as Record<string, unknown>;
+  const candidate =
+    metadata.attachmentRequirements ?? metadata.documentPolicy;
+  if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) {
+    return null;
+  }
+
+  const documentFields: OperationDocumentPolicy["documentFields"] = [];
+  for (const [fieldKey, raw] of Object.entries(candidate as Record<string, unknown>)) {
+    if (
+      !/^[a-z][a-z0-9_]*$/.test(fieldKey)
+      || !raw
+      || typeof raw !== "object"
+      || Array.isArray(raw)
+    ) continue;
+    const policy = raw as Record<string, unknown>;
+    const maximum =
+      typeof policy.maxBytes === "number"
+      && Number.isInteger(policy.maxBytes)
+      && policy.maxBytes > 0
+        ? Math.min(policy.maxBytes, 20 * 1024 * 1024)
+        : 20 * 1024 * 1024;
+    const allowedMimeTypes = Array.isArray(policy.format)
+      ? [...new Set(policy.format.flatMap((format) =>
+          typeof format === "string"
+            ? DOCUMENT_FORMAT_MIME_TYPES[format.toLowerCase()] ?? []
+            : []
+        ))]
+      : [];
+    if (allowedMimeTypes.length === 0) continue;
+    const required = policy.required === true;
+    documentFields.push({
+      fieldKey,
+      label: fieldKey.replaceAll("_", " "),
+      required,
+      minFiles: required ? 1 : 0,
+      maxFiles: 1,
+      allowedMimeTypes,
+      maxBytesPerFile: maximum,
+      maxTotalBytes: maximum,
+      uploadMode: "direct",
+      adapterPolicyRef: null,
+    });
+  }
+  return documentFields.length > 0 ? { operation, documentFields } : null;
+}
+
 function adminClient() {
   const env = serverEnv();
   return createClient<Database>(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
@@ -59,24 +131,26 @@ function adminClient() {
   });
 }
 
+export async function resolveConfiguredLiveGovAgent(): Promise<LiveGovAgent> {
+  return loadLiveGovAgent(GLOBAL_AGENT_ID, GLOBAL_AGENT_ID);
+}
+
 export async function loadLiveGovAgent(
-  institutionId: string,
-  agentId: string,
+  _institutionId: string | null,
+  _agentId: string,
 ): Promise<LiveGovAgent> {
   const supabase = adminClient();
 
   const agentPromise = supabase
     .from("agents")
     .select("id, name, description, instructions, fallback_message, lock_version")
-    .eq("id", agentId)
-    .eq("institution_id", institutionId)
+    .eq("id", GLOBAL_AGENT_ID)
     .single();
 
   const skillsPromise = (supabase as any)
     .from("skills")
-    .select("id, name, description, instructions, package_revision_id")
-    .eq("agent_id", agentId)
-    .eq("institution_id", institutionId)
+    .select("id, owner_scope, institution_id, name, description, instructions, package_revision_id")
+    .eq("agent_id", GLOBAL_AGENT_ID)
     .eq("publication_status", "published")
     .is("archived_at", null)
     .order("sort_order", { ascending: true });
@@ -84,35 +158,30 @@ export async function loadLiveGovAgent(
   const knowledgePromise = (supabase as any)
     .from("lightrag_document_mappings")
     .select("source_id, revision_id, document_key")
-    .eq("agent_id", agentId)
-    .eq("institution_id", institutionId)
+    .eq("agent_id", GLOBAL_AGENT_ID)
     .eq("state", "serving");
 
   const toolsPromise = supabase
     .from("mcp_tools")
-    .select("id, connection_id, name, description, input_schema, is_active")
-    .eq("institution_id", institutionId)
+    .select("id, institution_id, connection_id, name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(status)")
     .eq("is_active", true);
 
   const accessPoliciesPromise = (supabase as any)
     .from("mcp_tool_access_policies")
-    .select("tool_id, access_policy")
-    .eq("institution_id", institutionId);
+    .select("tool_id, access_policy");
 
   const documentPoliciesPromise = (supabase as any)
     .from("mcp_document_policy_mappings")
-    .select("tool_id, operation, document_policy")
-    .eq("institution_id", institutionId);
-
-  const skillMcpToolsPromise = (supabase as any)
-    .from("skill_mcp_tools")
-    .select("skill_id, tool_id, is_mutation, requires_confirmation")
-    .eq("institution_id", institutionId);
+    .select("tool_id, operation, document_policy");
 
   const skillFieldsPromise = (supabase as any)
     .from("skill_fields")
-    .select("id, skill_id, field_key, label, field_type, is_required, sort_order, validation")
-    .eq("institution_id", institutionId);
+    .select("id, skill_id, field_key, label, field_type, is_required, sort_order, validation");
+
+  const institutionsPromise = supabase
+    .from("institutions")
+    .select("id,slug")
+    .eq("status", "active");
 
   const [
     agentResult,
@@ -121,8 +190,8 @@ export async function loadLiveGovAgent(
     toolsResult,
     accessPoliciesResult,
     documentPoliciesResult,
-    skillMcpToolsResult,
     skillFieldsResult,
+    institutionsResult,
   ] = await Promise.all([
     agentPromise,
     skillsPromise,
@@ -130,8 +199,8 @@ export async function loadLiveGovAgent(
     toolsPromise,
     accessPoliciesPromise,
     documentPoliciesPromise,
-    skillMcpToolsPromise,
     skillFieldsPromise,
+    institutionsPromise,
   ]);
 
   if (agentResult.error || !agentResult.data) {
@@ -144,8 +213,11 @@ export async function loadLiveGovAgent(
   const toolRows = toolsResult.data ?? [];
   const accessPolicyRows = accessPoliciesResult.data ?? [];
   const documentPolicyRows = documentPoliciesResult.data ?? [];
-  const skillMcpToolRows = skillMcpToolsResult.data ?? [];
   const fieldRows = skillFieldsResult.data ?? [];
+  const institutionSlugById = new Map(
+    (institutionsResult.data ?? []).map((row) => [row.id, row.slug]),
+  );
+  const activeInstitutionIds = new Set(institutionSlugById.keys());
 
   const accessPolicyByTool = new Map<string, OperationAccessPolicy>();
   for (const row of accessPolicyRows) {
@@ -157,13 +229,6 @@ export async function loadLiveGovAgent(
     const existing = documentPoliciesByTool.get(row.tool_id) ?? [];
     existing.push(row.document_policy as OperationDocumentPolicy);
     documentPoliciesByTool.set(row.tool_id, existing);
-  }
-
-  const mutationByTool = new Map<string, boolean>();
-  const confirmByTool = new Map<string, boolean>();
-  for (const row of skillMcpToolRows) {
-    if (row.is_mutation) mutationByTool.set(row.tool_id, true);
-    if (row.requires_confirmation) confirmByTool.set(row.tool_id, true);
   }
 
   const fieldsBySkill = new Map<string, LiveGovAgent["skills"][0]["fields"]>();
@@ -181,38 +246,80 @@ export async function loadLiveGovAgent(
     fieldsBySkill.set(row.skill_id, existing);
   }
 
-  const tools: LiveGovAgent["tools"] = toolRows.map((t) => ({
-    id: t.id,
-    connectionId: t.connection_id,
-    name: t.name,
-    description: t.description,
-    inputSchema: t.input_schema as Record<string, unknown>,
-    mutation: mutationByTool.get(t.id) ?? false,
-    requiresConfirmation: confirmByTool.get(t.id) ?? false,
-    accessPolicy: accessPolicyByTool.get(t.id) ?? null,
-    documentPolicies: documentPoliciesByTool.get(t.id) ?? [],
-    available: t.is_active,
-    unavailableReason: t.is_active ? null : "Tool is inactive",
-  }));
+  const tools: LiveGovAgent["tools"] = toolRows
+    .filter((tool: any) => activeInstitutionIds.has(tool.institution_id))
+    .map((t: any) => {
+      const annotations =
+        t.capability_metadata &&
+        typeof t.capability_metadata === "object" &&
+        t.capability_metadata.annotations &&
+        typeof t.capability_metadata.annotations === "object"
+          ? t.capability_metadata.annotations as Record<string, unknown>
+          : {};
+      // Unknown effects default to mutation. Only an explicit read-only
+      // annotation may run without the confirmation boundary.
+      const mutation = annotations.readOnlyHint !== true;
+      const connectionHealthy = t.mcp_connections?.status === "healthy";
+      const institutionSlug =
+        institutionSlugById.get(t.institution_id) ?? t.institution_id;
+
+      const storedDocumentPolicies = documentPoliciesByTool.get(t.id) ?? [];
+      const discoveredPolicy = discoveredDocumentPolicy(
+        t.name,
+        t.capability_metadata,
+      );
+      return {
+        id: t.id,
+        institutionId: t.institution_id,
+        connectionId: t.connection_id,
+        name: t.name,
+        runtimeName: `${institutionSlug}/${t.name}`,
+        description: t.description,
+        inputSchema: t.input_schema as Record<string, unknown>,
+        mutation,
+        requiresConfirmation: mutation,
+        accessPolicy: accessPolicyByTool.get(t.id) ?? null,
+        documentPolicies: storedDocumentPolicies.length > 0
+          ? storedDocumentPolicies
+          : discoveredPolicy
+            ? [discoveredPolicy]
+            : [],
+        available: t.is_active && connectionHealthy,
+        unavailableReason: !t.is_active
+          ? "Tool is inactive"
+          : connectionHealthy
+            ? null
+            : "MCP connection is not healthy",
+      };
+    });
 
   return {
-    institutionId,
+    institutionId: GLOBAL_AGENT_ID,
     agentId: agent.id,
     agentLockVersion: agent.lock_version,
     name: agent.name,
     description: agent.description ?? "",
     instructions: agent.instructions ?? "",
     fallbackMessage: agent.fallback_message ?? "",
-    accessPolicies: [],
-    documentPolicies: [],
-    skills: skills.map((s: any) => ({
-      id: s.id,
-      name: s.name,
-      description: s.description ?? "",
-      instructions: s.instructions ?? "",
-      fields: fieldsBySkill.get(s.id) ?? [],
-      packageRevisionId: s.package_revision_id ?? "",
-    })),
+    accessPolicies: tools.flatMap((tool) =>
+      tool.accessPolicy ? [tool.accessPolicy] : []
+    ),
+    documentPolicies: tools.flatMap((tool) => tool.documentPolicies),
+    skills: skills
+      .filter((skill: any) =>
+        skill.owner_scope === "platform"
+        || activeInstitutionIds.has(skill.institution_id)
+      )
+      .map((s: any) => ({
+        id: s.id,
+        ownerScope: s.owner_scope,
+        institutionId: s.institution_id,
+        name: s.name,
+        description: s.description ?? "",
+        instructions: s.instructions ?? "",
+        fields: fieldsBySkill.get(s.id) ?? [],
+        packageRevisionId: s.package_revision_id ?? "",
+      })),
     knowledge: knowledgeRows.map((k: any) => ({
       sourceId: k.source_id,
       revisionId: k.revision_id,

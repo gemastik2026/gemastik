@@ -51,6 +51,7 @@ describe("AttachmentWorker", () => {
     const loadAttachment = vi.fn().mockResolvedValue({
       id: uid("att"),
       conversation_id: uid("conv"),
+      display_name: "test.txt",
       object_ref: "encrypted/conv/att",
       object_iv: fixture.iv,
       object_authentication_tag: fixture.authTag,
@@ -127,6 +128,7 @@ describe("AttachmentWorker", () => {
     const loadAttachment = vi.fn().mockResolvedValue({
       id: uid("att"),
       conversation_id: uid("conv"),
+      display_name: "test.txt",
       object_ref: "encrypted/conv/att",
       object_iv: fixture.iv,
       object_authentication_tag: fixture.authTag,
@@ -178,6 +180,7 @@ describe("AttachmentWorker", () => {
     const loadAttachment = vi.fn().mockResolvedValue({
       id: uid("att"),
       conversation_id: uid("conv"),
+      display_name: "test.txt",
       object_ref: "encrypted/conv/att",
       object_iv: fixture.iv,
       object_authentication_tag: fixture.authTag,
@@ -238,6 +241,7 @@ describe("AttachmentWorker", () => {
       const loadAttachment = vi.fn().mockResolvedValue({
         id: uid("att"),
         conversation_id: uid("conv"),
+        display_name: "test.txt",
         object_ref: "encrypted/conv/att",
         object_iv: fixture.iv,
         object_authentication_tag: fixture.authTag,
