@@ -84,7 +84,7 @@ function makeInput(overrides: {
   vaultPut?: (fieldKey: string, value: string) => Promise<string>;
   executeReadOnlyMcpTool?: (input: {
     live: LiveGovAgent;
-    toolName: string;
+    qualifiedName: string;
     arguments: Record<string, unknown>;
   }) => Promise<unknown>;
   synthesizeToolAnswer?: (input: {
@@ -186,7 +186,7 @@ describe("routing + message → answering", () => {
 
     expect(executeReadOnlyMcpTool).toHaveBeenCalledWith({
       live: expect.objectContaining({ agentId: "agent-1" }),
-      toolName: "ppid.get_service_statistics",
+      qualifiedName: "ppid.get_service_statistics",
       arguments: {},
     });
     expect(synthesizeToolAnswer).toHaveBeenCalledWith(
@@ -1111,6 +1111,7 @@ describe("chat-only skill workflow", () => {
       ...live(),
       tools: [{
         id: "tool-1",
+        ownerScope: "institution",
         connectionId: "connection-1",
         name: "register:complaint",
         runtimeName: "bojonegoro/register:complaint",

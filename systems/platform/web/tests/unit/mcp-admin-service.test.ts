@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { ResourceScope } from "@/lib/resources/scope";
 
 const bearerTestIds = vi.hoisted(() => ({
   actorId: "00000000-0000-4000-8000-000000000601",
@@ -8,29 +9,30 @@ const bearerTestIds = vi.hoisted(() => ({
   connectionId: "00000000-0000-4000-8000-000000000603",
 }));
 
-function bearerMockSupabase() {
-  const supabaseRpc = vi.fn().mockResolvedValue({ data: null, error: null });
-  const fromBuilder = {
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    insert: vi.fn().mockReturnThis(),
-    single: vi.fn().mockResolvedValue({ data: { id: crypto.randomUUID() }, error: null }),
-    maybeSingle: vi.fn().mockResolvedValue({
-      data: {
-        user_id: bearerTestIds.actorId,
-        status: "active",
-        role: "institution_admin",
-        institutions: { status: "active" },
-        profiles: { disabled_at: null },
-      },
-      error: null,
-    }),
-  };
-  return { from: () => fromBuilder, rpc: supabaseRpc };
+function makeRpc() {
+  return vi.fn().mockImplementation(async (name: string, args: Record<string, unknown>) => {
+    if (name === "create_mcp_connection" || name === "update_mcp_connection") {
+      return { data: crypto.randomUUID(), error: null };
+    }
+    return { data: null, error: null };
+  });
 }
 
+const rpc = makeRpc();
+
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabase: () => bearerMockSupabase(),
+  createAdminSupabase: () => ({ from: () => ({
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    is: vi.fn().mockReturnThis(),
+    insert: vi.fn().mockReturnThis(),
+    single: vi.fn().mockResolvedValue({ data: {}, error: null }),
+    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+    order: vi.fn().mockReturnThis(),
+    limit: vi.fn().mockReturnThis(),
+    ilike: vi.fn().mockReturnThis(),
+    or: vi.fn().mockReturnThis(),
+  }), rpc }),
 }));
 
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
@@ -50,6 +52,12 @@ vi.mock("@/lib/mcp/crypto", () => ({
 
 import { saveConnection } from "@/lib/mcp/service";
 
+const scope: ResourceScope = {
+  kind: "institution",
+  institutionId: bearerTestIds.institutionId,
+  institutionSlug: "test-institution",
+};
+
 describe("remove_skill_mcp_tools migration", () => {
   it("drops skill_mcp_tools table and replace_mcp_tool_mappings function", () => {
     const sql = readFileSync(path.resolve("supabase/migrations/20260725224000_remove_skill_mcp_tools.sql"), "utf8").toLowerCase();
@@ -62,7 +70,7 @@ describe("saveConnection bearer token validation", () => {
   it("rejects a 31-character bearer token before encryption", async () => {
     await expect(saveConnection({
       actorId: bearerTestIds.actorId,
-      institutionId: bearerTestIds.institutionId,
+      scope,
       name: "Test Adapter",
       endpoint: "https://test.example.test/mcp",
       authType: "bearer_token",
@@ -74,7 +82,7 @@ describe("saveConnection bearer token validation", () => {
   it("encrypts and saves a 32-character bearer token", async () => {
     const result = await saveConnection({
       actorId: bearerTestIds.actorId,
-      institutionId: bearerTestIds.institutionId,
+      scope,
       name: "Test Adapter",
       endpoint: "https://test.example.test/mcp",
       authType: "bearer_token",

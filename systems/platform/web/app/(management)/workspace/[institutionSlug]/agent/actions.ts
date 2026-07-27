@@ -5,11 +5,21 @@ import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { saveLiveAgentConfig, getAgentEditorData, getAgentSkillCollection } from "@/lib/agents/service";
 import { getWorkspaceAgent } from "@/lib/agents/workspace-agent";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { AgentDraft } from "@/lib/agents/types";
 import { agentDraftSchema } from "@/lib/agents/schema";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { createSkillRevisionService, createSkillLifecycleService } from "@/lib/skills/service";
+import { createSkillRevisionService } from "@/lib/skills/service";
+import { institutionScope } from "@/lib/resources/scope";
+import {
+  publishSkill as publishSkillService,
+  unpublishSkill as unpublishSkillService,
+  archiveSkill as archiveSkillService,
+  restoreSkill as restoreSkillService,
+  hardDeleteSkill as hardDeleteSkillService,
+  duplicateSkill as duplicateSkillService,
+} from "@/lib/skills/action-service";
 
 export async function saveAgentAction(
   institutionSlug: string,
@@ -72,9 +82,10 @@ export async function duplicateSkillWithPackageAction(
   const service = createSkillRevisionService(repository);
 
   try {
+    const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
     const result = await service.duplicate({
       actorId: actor.id,
-      institutionId: membership.institutionId,
+      scope,
       agentId,
       sourceSkillId,
       expectedLockVersion,
@@ -102,18 +113,6 @@ export async function resolveAgentRedirectAction(
   return agent.id;
 }
 
-async function skillMutation<T>(
-  institutionSlug: string,
-  agentId: string,
-  skillId: string,
-  lockVersion: number,
-  mutate: (ctx: { actorId: string; institutionId: string; agentId: string }) => Promise<T>,
-): Promise<T | { status: string; message: string }> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const ctx = { actorId: actor.id, institutionId: membership.institutionId, agentId };
-  return mutate(ctx);
-}
-
 export async function publishSkillAction(
   institutionSlug: string,
   agentId: string,
@@ -121,15 +120,13 @@ export async function publishSkillAction(
   lockVersion: number,
 ) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const repository = createSupabaseSkillRepository();
-  const lifecycle = createSkillLifecycleService(repository);
-  const result = await lifecycle.publish(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
-    skillId,
-    lockVersion,
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const result = await publishSkillService(
+    { context: { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID }, basePath: `/workspace/${institutionSlug}` },
+    { skillId, lockVersion },
   );
-  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
-  return result;
+  result.pathsToRevalidate.forEach((p) => revalidatePath(p));
+  return { status: result.status, skillId, lockVersion };
 }
 
 export async function unpublishSkillAction(
@@ -139,15 +136,13 @@ export async function unpublishSkillAction(
   lockVersion: number,
 ) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const repository = createSupabaseSkillRepository();
-  const lifecycle = createSkillLifecycleService(repository);
-  const result = await lifecycle.unpublish(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
-    skillId,
-    lockVersion,
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const result = await unpublishSkillService(
+    { context: { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID }, basePath: `/workspace/${institutionSlug}` },
+    { skillId, lockVersion },
   );
-  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
-  return result;
+  result.pathsToRevalidate.forEach((p) => revalidatePath(p));
+  return { status: result.status, skillId, lockVersion };
 }
 
 export async function archiveSkillAction(
@@ -157,15 +152,13 @@ export async function archiveSkillAction(
   lockVersion: number,
 ) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const repository = createSupabaseSkillRepository();
-  const lifecycle = createSkillLifecycleService(repository);
-  const result = await lifecycle.archive(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
-    skillId,
-    lockVersion,
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const result = await archiveSkillService(
+    { context: { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID }, basePath: `/workspace/${institutionSlug}` },
+    { skillId, lockVersion },
   );
-  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
-  return result;
+  result.pathsToRevalidate.forEach((p) => revalidatePath(p));
+  return { status: result.status, skillId, lockVersion };
 }
 
 export async function restoreSkillAction(
@@ -175,15 +168,13 @@ export async function restoreSkillAction(
   lockVersion: number,
 ) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const repository = createSupabaseSkillRepository();
-  const lifecycle = createSkillLifecycleService(repository);
-  const result = await lifecycle.restore(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
-    skillId,
-    lockVersion,
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const result = await restoreSkillService(
+    { context: { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID }, basePath: `/workspace/${institutionSlug}` },
+    { skillId, lockVersion },
   );
-  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
-  return result;
+  result.pathsToRevalidate.forEach((p) => revalidatePath(p));
+  return { status: result.status, skillId, lockVersion };
 }
 
 export async function hardDeleteSkillAction(
@@ -193,15 +184,13 @@ export async function hardDeleteSkillAction(
   lockVersion: number,
 ) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const repository = createSupabaseSkillRepository();
-  const lifecycle = createSkillLifecycleService(repository);
-  const result = await lifecycle.hardDelete(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
-    skillId,
-    lockVersion,
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const result = await hardDeleteSkillService(
+    { context: { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID }, basePath: `/workspace/${institutionSlug}` },
+    { skillId, lockVersion },
   );
-  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
-  return result;
+  result.pathsToRevalidate.forEach((p) => revalidatePath(p));
+  return { status: result.status, skillId, lockVersion };
 }
 
 export async function duplicateSkillAction(
@@ -211,13 +200,11 @@ export async function duplicateSkillAction(
   lockVersion: number,
 ) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const repository = createSupabaseSkillRepository();
-  const lifecycle = createSkillLifecycleService(repository);
-  const result = await lifecycle.duplicate(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
-    skillId,
-    { name: "" },
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const result = await duplicateSkillService(
+    { context: { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID }, basePath: `/workspace/${institutionSlug}` },
+    { skillId, lockVersion, name: "" },
   );
-  revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
-  return result;
+  result.pathsToRevalidate.forEach((p) => revalidatePath(p));
+  return { status: result.status, skillId, lockVersion };
 }

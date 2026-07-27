@@ -3,7 +3,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { getAgentEditorData } from "@/lib/agents/service";
-import { callWorkspaceTool, testTool } from "@/lib/mcp/service";
+import { callWorkspaceTool } from "@/lib/mcp/service";
 import { fromPostgresBytea, toPostgresBytea } from "@/lib/mcp/crypto";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";

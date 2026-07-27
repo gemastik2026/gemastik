@@ -9,6 +9,8 @@ import { skillCommitInputSchema } from "@/lib/skills/schema";
 import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { institutionScope } from "@/lib/resources/scope";
 import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillPackageFile, SkillWorkingFile, SkillPublicationStatus } from "@/lib/skills/types";
 import type { AiMessage, SkillGeneratorResponseData } from "@/components/skill-studio/ai-panel";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
@@ -52,9 +54,10 @@ export async function saveSkillAction(
     files.push({ path: file.path, bytes });
   }
 
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const result = await service.commit({
     actorId: actor.id,
-    institutionId: membership.institutionId,
+    scope,
     agentId: parsed.data.agentId,
     skillId: parsed.data.skillId,
     packageId: state.packageId,
@@ -171,8 +174,9 @@ export async function loadLatestSkillAction(
   const { membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   return service.load({
-    institutionId: membership.institutionId,
+    scope,
     agentId: z.string().uuid().parse(agentId),
     skillId: z.string().uuid().parse(skillId),
   });
@@ -234,11 +238,12 @@ export async function duplicateSkillAction(
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
 
   try {
     const result = await service.duplicate({
       actorId: actor.id,
-      institutionId: membership.institutionId,
+      scope,
       agentId,
       sourceSkillId,
       expectedLockVersion,
@@ -295,6 +300,8 @@ export async function promoteCandidate(
     agentId,
   });
 
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+
   try {
     const result = await promoteEvaluationCandidate(
       { sessionId, candidateId, agentId, institutionId: membership.institutionId, sourceRevisionId },
@@ -342,7 +349,7 @@ export async function promoteCandidate(
           commit: async (params: Record<string, unknown>) => {
             const r = await commitEvaluationCandidate(
               repository,
-              { actorId: actor.id, institutionId: membership.institutionId, agentId, skillId: skill.id, packageId: skill.package_id },
+              { actorId: actor.id, scope, agentId, skillId: skill.id, packageId: skill.package_id },
               { archive: params.archive as Buffer, lockVersion: params.lockVersion as number },
             );
             return { revisionId: r.revisionId };
@@ -391,8 +398,9 @@ export async function loadNewSkillAction(
 ): Promise<SkillEditorState> {
   const { membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const context = await repository.loadAgentContext({
-    institutionId: membership.institutionId,
+    scope,
     agentId: z.string().uuid().parse(agentId),
     skillId: null,
   });
@@ -419,8 +427,9 @@ export async function loadNewSkillStudioAction(
 ): Promise<SkillStudioState> {
   const { membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const context = await repository.loadAgentContext({
-    institutionId: membership.institutionId,
+    scope,
     agentId: z.string().uuid().parse(agentId),
     skillId: null,
   });
@@ -487,9 +496,10 @@ export async function publishSkillAction(
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
 
   const result = await service.publish(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
     skillId,
     lockVersion,
   );
@@ -517,9 +527,10 @@ export async function unpublishSkillAction(
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
 
   const result = await service.unpublish(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
     skillId,
     lockVersion,
   );
@@ -547,9 +558,10 @@ export async function archiveSkillAction(
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
 
   const result = await service.archive(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
     skillId,
     lockVersion,
   );
@@ -577,9 +589,10 @@ export async function restoreSkillAction(
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
 
   const result = await service.restore(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
     skillId,
     lockVersion,
   );
@@ -607,9 +620,10 @@ export async function hardDeleteSkillAction(
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
 
   const result = await service.hardDelete(
-    { actorId: actor.id, institutionId: membership.institutionId, agentId },
+    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
     skillId,
     lockVersion,
   );
@@ -693,5 +707,6 @@ export async function loadMcpReferenceAction(
   institutionSlug: string,
 ): Promise<McpReferenceConnection[]> {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  return queryMcpReference(membership.institutionId, actor.id);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  return queryMcpReference(scope, actor.id);
 }

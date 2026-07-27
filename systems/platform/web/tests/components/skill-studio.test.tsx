@@ -231,4 +231,34 @@ describe("SkillStudio unified editor", () => {
     expect(skillItem).toBeDefined();
     expect(skillItem!.querySelector('[aria-label^="Hapus"]')).toBeNull();
   });
+
+  it("mcpReferenceError shows alert but does not block save or dirty state", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <SkillStudio
+        initialState={createStudioFixture()}
+        onSave={vi.fn()}
+        onReload={vi.fn()}
+        onInspect={vi.fn()}
+        onValidate={vi.fn()}
+        onAiGenerate={vi.fn()}
+        basePath="/workspace/test/agent/123"
+        initialMcpConnections={[]}
+        onRefreshMcpReference={vi.fn()}
+        mcpReferenceError="Gagal memuat referensi MCP."
+      />,
+    );
+
+    expect(screen.getByText("Gagal memuat referensi MCP.")).toBeInTheDocument();
+
+    const editor = screen.getByLabelText("Edit SKILL.md");
+    await user.clear(editor);
+    await user.type(editor, "Saya tetap bisa edit manual dengan error MCP.");
+
+    expect(editor).toHaveValue("Saya tetap bisa edit manual dengan error MCP.");
+
+    expect(screen.getByText(/Belum disimpan/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Simpan skill" })).toBeEnabled();
+  });
 });

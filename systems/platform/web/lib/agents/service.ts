@@ -4,6 +4,9 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { scopeColumns, institutionScope, type ResourceScope } from "@/lib/resources/scope";
+import { getSkillCollection } from "@/lib/skills/queries";
 import { agentDraftSchema } from "./schema";
 import type { AgentDraft, AgentLiveConfig, TestScenarioDraft } from "./types";
 
@@ -89,9 +92,13 @@ export async function saveLiveAgentConfig(input: {
 }): Promise<{ lockVersion: number }> {
   const parsed = saveInputSchema.parse(input);
   const supabase = createAdminSupabase();
+  const { ownerScope, institutionId } = scopeColumns(
+    institutionScope({ institutionId: parsed.institutionId, institutionSlug: "" }),
+  );
   const { data, error } = await (supabase.rpc as any)("save_live_agent_config", {
     p_actor_id: parsed.actorId,
-    p_institution_id: parsed.institutionId,
+    p_owner_scope: ownerScope,
+    p_institution_id: institutionId,
     p_agent_id: parsed.agentId,
     p_expected_lock_version: parsed.expectedLockVersion,
     p_name: parsed.name,
@@ -133,15 +140,11 @@ export async function getAgentSkillCollection(
     .eq("id", targetAgentId)
     .maybeSingle();
 
-  const skillsPromise = supabase
-    .from("skills")
-    .select("id,name,description,publication_status,archived_at,package_revision_id,lock_version,updated_at")
-    .eq("agent_id", targetAgentId)
-    .eq("institution_id", targetInstitutionId)
-    .order("name");
+  const scope = institutionScope({ institutionId: targetInstitutionId, institutionSlug: "" });
+  const skillsPromise = getSkillCollection(scope);
 
   const [agentResult, skillsResult] = await Promise.all([agentPromise, skillsPromise]);
-  if (agentResult.error || skillsResult.error) {
+  if (agentResult.error) {
     throw new Error("Data editor agent tidak dapat dimuat.");
   }
   if (!agentResult.data) throw new Error("Agent tidak ditemukan di instansi ini.");
@@ -157,21 +160,15 @@ export async function getAgentSkillCollection(
     scenarios: [],
   };
 
-  const skillsData = (skillsResult.data ?? []) as unknown as Array<{
-    id: string; name: string; description: string | null;
-    publication_status: string | null; archived_at: string | null;
-    package_revision_id: string | null;
-    lock_version: number | null; updated_at: string;
-  }>;
-  const skills = skillsData.map((skill) => ({
+  const skills = skillsResult.skills.map((skill) => ({
     id: skill.id,
     name: skill.name,
-    description: skill.description ?? "",
-    publicationStatus: (skill.publication_status ?? "unpublished") as "published" | "unpublished",
-    archivedAt: skill.archived_at ?? null,
-    activePackageRevisionId: skill.package_revision_id ?? "",
-    lockVersion: skill.lock_version ?? 1,
-    updatedAt: skill.updated_at,
+    description: skill.description,
+    publicationStatus: skill.publicationStatus,
+    archivedAt: skill.archivedAt,
+    activePackageRevisionId: skill.activePackageRevisionId,
+    lockVersion: skill.lockVersion,
+    updatedAt: skill.updatedAt,
   }));
 
   return { agent, skills };
@@ -195,7 +192,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
   const toolsPromise = supabase
     .from("mcp_tools")
     .select("id,name,is_active,mcp_connections!inner(name)")
-    .eq("institution_id", targetInstitutionId)
+    .eq("mcp_connections.institution_id", targetInstitutionId)
     .eq("is_active", true)
     .order("name");
   const agentPromise = agentId
@@ -266,7 +263,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       id: scenario.id,
       name: scenario.name,
       input: scenario.input,
-      required: scenario.is_required,
+      required: scenario.required,
       assertions: scenario.assertions,
       sortOrder: index + 1,
     })),

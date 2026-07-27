@@ -1,6 +1,7 @@
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { createSkillRevisionService } from "@/lib/skills/service";
+import { institutionScope } from "@/lib/resources/scope";
 
 export async function GET(
   _request: Request,
@@ -13,8 +14,9 @@ export async function GET(
   const service = createSkillRevisionService(repository);
 
   try {
+    const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
     const result = await service.downloadArchive({
-      institutionId: membership.institutionId,
+      scope,
       agentId,
       skillId,
     });

@@ -13,6 +13,7 @@ import {
   type SearchParamValue,
   type StableCursor,
 } from "@/lib/management/query";
+import { scopeColumns, type ResourceScope } from "@/lib/resources/scope";
 import type { McpConnectionListItem } from "./service";
 
 export type McpCollectionHealth = "unknown" | "healthy" | "unhealthy";
@@ -30,7 +31,7 @@ export type McpCollectionPage = CursorPage<McpConnectionListItem> & {
 
 export type McpConnectionListPort = {
   list: (input: {
-    institutionId: string;
+    scope: ResourceScope;
     search?: string;
     health?: McpCollectionHealth;
     cursor: StableCursor | null;
@@ -58,11 +59,11 @@ export function parseMcpCollectionQuery(input: Record<string, SearchParamValue>)
 }
 
 export async function queryMcpConnectionPage({
-  institutionId,
+  scope,
   query,
   port,
 }: {
-  institutionId: string;
+  scope: ResourceScope;
   query: McpCollectionQuery;
   port: McpConnectionListPort;
 }): Promise<McpCollectionPage> {
@@ -72,7 +73,7 @@ export async function queryMcpConnectionPage({
     { column: "id", ascending: backwards ? false : true },
   ];
   const rows = await port.list({
-    institutionId,
+    scope,
     search: query.search,
     health: query.health,
     cursor: query.cursor,
@@ -92,16 +93,22 @@ export async function queryMcpConnectionPage({
 }
 
 export async function getMcpConnectionPage(
-  institutionId: string,
+  scope: ResourceScope,
   query: McpCollectionQuery,
 ): Promise<McpCollectionPage> {
   const supabase = createAdminSupabase();
-  const parsedInstitutionId = z.uuid().parse(institutionId);
+  const { ownerScope, institutionId } = scopeColumns(scope);
   const backwards = query.cursor?.direction === "previous";
-  let request = supabase
+  let request = (supabase
     .from("mcp_connections")
-    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at")
-    .eq("institution_id", parsedInstitutionId)
+    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at") as any)
+    .eq("owner_scope", ownerScope);
+  if (institutionId) {
+    request = request.eq("institution_id", institutionId);
+  } else {
+    request = request.is("institution_id", null);
+  }
+  request = request
     .order("name", { ascending: backwards ? false : true })
     .order("id", { ascending: backwards ? false : true })
     .limit(query.limit + 1);
@@ -121,7 +128,7 @@ export async function getMcpConnectionPage(
   }
   const { data, error } = await request;
   if (error) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-  const items: McpConnectionListItem[] = data.map((row) => ({
+  const items: McpConnectionListItem[] = data.map((row: any) => ({
     id: row.id,
     name: row.name,
     endpoint: row.endpoint,

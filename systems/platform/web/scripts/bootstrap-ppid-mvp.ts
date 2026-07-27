@@ -12,6 +12,8 @@ import {
 import { createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
 import { createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
+import { institutionScope } from "@/lib/resources/scope";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 type BootstrapIds = {
   institutionId: string;
@@ -281,10 +283,11 @@ async function ensurePublishedSkills(input: {
   const lifecycle = createSkillLifecycleService(
     createSupabaseSkillRepository(),
   );
+  const scope = institutionScope({ institutionId: input.institutionId, institutionSlug: "" });
   const context = {
     actorId: input.adminId,
-    institutionId: input.institutionId,
-    agentId: input.agentId,
+    scope,
+    agentId: GLOBAL_AGENT_ID,
   };
   const publishedSkillIds: string[] = [];
 

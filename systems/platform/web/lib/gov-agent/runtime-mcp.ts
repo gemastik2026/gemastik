@@ -52,23 +52,19 @@ function safeReference(envelope: Record<string, unknown>) {
 
 export async function executeReadOnlyMcpTool(input: {
   live: LiveGovAgent;
-  toolName: string;
+  qualifiedName: string;
   arguments: Record<string, unknown>;
 }) {
   const tool = input.live.tools.find(
     (candidate) =>
       candidate.available &&
       !candidate.mutation &&
-      (
-        candidate.runtimeName === input.toolName
-        || candidate.name === input.toolName
-      ),
+      candidate.runtimeName === input.qualifiedName,
   );
   if (!tool) throw new Error("TOOL_NOT_OFFERED");
 
   const result = await callRuntimeMcpTool({
-    institutionId: tool.institutionId ?? input.live.institutionId,
-    toolName: tool.name,
+    qualifiedName: tool.runtimeName,
     input: input.arguments,
     mutation: false,
     confirmed: false,
@@ -97,10 +93,7 @@ export async function confirmAndDispatchMcp(input: {
     (candidate) =>
       candidate.available &&
       candidate.mutation &&
-      (
-        candidate.runtimeName === input.operation
-        || candidate.name === input.operation
-      ),
+      candidate.runtimeName === input.operation,
   );
   if (!tool) {
     return {
@@ -137,9 +130,7 @@ export async function confirmAndDispatchMcp(input: {
   }
 
   const policy = tool.documentPolicies.find(
-    (candidate) =>
-      candidate.operation === input.operation
-      || candidate.operation === tool.name,
+    (candidate) => candidate.operation === input.operation,
   ) ?? null;
   const formAttachments = (input.snapshot.attachmentRefs ?? []).filter(
     (attachment) =>
@@ -192,8 +183,7 @@ export async function confirmAndDispatchMcp(input: {
     }
 
     const result = await callRuntimeMcpToolForServerParsing({
-      institutionId: tool.institutionId ?? input.live.institutionId,
-      toolName: tool.name,
+      qualifiedName: tool.runtimeName,
       input: argumentsForTool,
       mutation: true,
       confirmed: true,

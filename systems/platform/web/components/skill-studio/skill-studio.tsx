@@ -40,6 +40,7 @@ export function SkillStudio({
   initialMcpConnections = [],
   onRefreshMcpReference,
   mcpReferenceError = null,
+  evaluationContext,
 }: {
   initialState: SkillStudioState;
   onSave: (state: SkillStudioState) => Promise<ManagementActionResult<SkillSaveData>>;
@@ -59,6 +60,7 @@ export function SkillStudio({
   initialMcpConnections?: McpReferenceConnection[];
   onRefreshMcpReference?: () => void;
   mcpReferenceError?: string | null;
+  evaluationContext?: { institutionSlug: string; agentId: string };
 }) {
   const [state, dispatch] = useReducer(skillStudioReducer, initialState);
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
@@ -351,12 +353,14 @@ export function SkillStudio({
           {editorContent}
         </TabsContent>
         <TabsContent value="evaluation">
-          <EvaluationWorkspace
-            slug={basePath.split("/")[2]}
-            agentId={initialState.skillId ?? ""}
-            skillId={initialState.skillId ?? revisionId}
-            revisionId={revisionId}
-          />
+          {evaluationContext ? (
+            <EvaluationWorkspace
+              slug={evaluationContext.institutionSlug}
+              agentId={evaluationContext.agentId}
+              skillId={initialState.skillId ?? revisionId}
+              revisionId={revisionId}
+            />
+          ) : null}
         </TabsContent>
       </Tabs>
     </div>

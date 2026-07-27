@@ -1,12 +1,7 @@
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sha256 } from "./checksum";
+import { scopeColumns, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
 import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillPublicationStatus, SkillValidationResult } from "./types";
-
-export type SkillMutationContext = {
-  actorId: string;
-  institutionId: string;
-  agentId: string;
-};
 
 export type SkillMutationReceipt = {
   skillId: string;
@@ -68,21 +63,21 @@ export type DuplicateSkillRecord = {
 
 export type SkillRepository = {
   loadAgentContext(input: {
-    institutionId: string; agentId: string; skillId: string | null;
+    scope: ResourceScope; agentId: string; skillId: string | null;
   }): Promise<{ lockVersion: number; packageId: string | null } | null>;
-  loadStudio(input: { institutionId: string; agentId: string; skillId: string }): Promise<StoredStudioData | null>;
+  loadStudio(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<StoredStudioData | null>;
   createUpload(input: {
-    id: string; institutionId: string; agentId: string; skillId: string;
+    id: string; scope: ResourceScope; agentId: string; skillId: string;
     revisionId: string; actorId: string; expiresAt: string;
   }): Promise<void>;
   loadUploadReservation(input: {
-    id: string; institutionId: string; agentId: string; actorId: string;
+    id: string; scope: ResourceScope; agentId: string; actorId: string;
   }): Promise<{
     id: string; skillId: string; revisionId: string; expiresAt: string;
   } | null>;
   uploadObject(input: { key: string; bytes: Uint8Array; contentType: string }): Promise<void>;
   loadStagedFile(input: {
-    uploadId: string; fileToken: string; institutionId: string;
+    uploadId: string; fileToken: string; scope: ResourceScope;
     agentId: string; skillId: string; actorId: string;
   }): Promise<{ storageKey: string; checksum: string } | null>;
   replaceUploadFiles(uploadId: string, files: Array<{
@@ -94,20 +89,20 @@ export type SkillRepository = {
   }>;
   duplicateSkill(input: DuplicateSkillRecord): Promise<{ skillId: string; revisionId: string; lockVersion: number }>;
   loadStoredFile(input: {
-    institutionId: string; agentId: string; skillId: string; fileId: string;
+    scope: ResourceScope; agentId: string; skillId: string; fileId: string;
   }): Promise<{ storageKey: string; checksum: string } | null>;
   downloadObject(key: string): Promise<Uint8Array>;
   removeObjects(keys: string[]): Promise<void>;
-  enqueueCleanup(input: { institutionId: string; actorId: string; reason: "failed_commit"; objectKeys: string[] }): Promise<void>;
+  enqueueCleanup(input: { scope: ResourceScope; actorId: string; reason: "failed_commit"; objectKeys: string[] }): Promise<void>;
   claimCleanupJobs(limit: number): Promise<Array<{ id: string; objectKeys: string[] }>>;
   completeCleanupJob(id: string): Promise<void>;
   failCleanupJob(id: string, message: string): Promise<void>;
   appendFailureAudit(input: {
-    institutionId: string; actorId: string; action: string; objectId: string;
+    scope: ResourceScope; actorId: string; action: string; objectId: string;
     result: "failure"; metadata: Record<string, string | number | null>;
   }): Promise<void>;
 
-  commitSkillRevision(ctx: SkillMutationContext & { agentId: string }, input: {
+  commitSkillRevision(ctx: SkillMutationContext, input: {
     skillId: string; packageId: string; revisionId: string; uploadId: string;
     expectedLockVersion: number; source: SkillPackageSource;
     rootChecksum: string; specFlavor: "openai" | "anthropic" | "generic";
@@ -150,6 +145,25 @@ type StagedManifestFile = {
   isText: boolean;
 };
 
+function applySkillScope<T extends Record<string, unknown>>(
+  query: any,
+  scope: ResourceScope,
+): any {
+  const { ownerScope, institutionId } = scopeColumns(scope);
+  query = query.eq("owner_scope", ownerScope);
+  if (institutionId) {
+    query = query.eq("institution_id", institutionId);
+  } else {
+    query = query.is("institution_id", null);
+  }
+  return query;
+}
+
+function rpcScope(scope: ResourceScope) {
+  const { ownerScope, institutionId } = scopeColumns(scope);
+  return { p_owner_scope: ownerScope, p_institution_id: institutionId ?? null };
+}
+
 function rpcRecord(data: unknown): Record<string, unknown> {
   const value = Array.isArray(data) ? data[0] : data;
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -179,13 +193,15 @@ function mutationReceipt(data: unknown): SkillMutationReceipt {
   };
 }
 
-export function createSupabaseSkillRepository(): SkillRepository {
-  const supabase = createAdminSupabase();
+export function createSupabaseSkillRepository(
+  supabase?: ReturnType<typeof createAdminSupabase>,
+): SkillRepository {
+  const client = supabase ?? createAdminSupabase();
   const stagedManifests = new Map<string, StagedManifestFile[]>();
 
   return {
     async loadAgentContext(input) {
-      const { data, error } = await supabase
+      const { data, error } = await client
         .from("agents")
         .select("lock_version")
         .eq("id", input.agentId)
@@ -195,13 +211,13 @@ export function createSupabaseSkillRepository(): SkillRepository {
 
       let packageId: string | null = null;
       if (input.skillId) {
-        const { data: skillData } = await supabase
+        let query = client
           .from("skills")
           .select("package_id,lock_version")
           .eq("id", input.skillId)
-          .eq("institution_id", input.institutionId)
-          .eq("agent_id", input.agentId)
-          .maybeSingle();
+          .eq("agent_id", input.agentId);
+        query = applySkillScope(query, input.scope);
+        const { data: skillData } = await query.maybeSingle();
         if (skillData) {
           return {
             lockVersion: skillData.lock_version,
@@ -214,7 +230,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async loadStudio(input) {
-      const { data: agent, error: agentError } = await supabase
+      const { data: agent, error: agentError } = await client
         .from("agents")
         .select("lock_version")
         .eq("id", input.agentId)
@@ -222,13 +238,13 @@ export function createSupabaseSkillRepository(): SkillRepository {
       if (agentError) throw agentError;
       if (!agent) return null;
 
-      const { data: skill, error: skillError } = await supabase
+      let skillQuery = client
         .from("skills")
         .select("id, name, description, instructions, package_id, package_revision_id, lock_version")
         .eq("id", input.skillId)
-        .eq("institution_id", input.institutionId)
-        .eq("agent_id", input.agentId)
-        .maybeSingle();
+        .eq("agent_id", input.agentId);
+      skillQuery = applySkillScope(skillQuery, input.scope);
+      const { data: skill, error: skillError } = await skillQuery.maybeSingle();
       if (skillError) throw skillError;
       if (!skill) return null;
 
@@ -238,12 +254,12 @@ export function createSupabaseSkillRepository(): SkillRepository {
       let source: SkillPackageSource = "manual";
 
       // package_revision_id is guaranteed NOT NULL after migration
-      const { data: revision, error: revError } = await supabase
+      let revisionQuery = client
         .from("skill_package_revisions")
         .select("source, spec_flavor, validation_status, warnings, model_name, root_checksum")
-        .eq("id", skill.package_revision_id!)
-        .eq("institution_id", input.institutionId)
-        .maybeSingle();
+        .eq("id", skill.package_revision_id!);
+      revisionQuery = applySkillScope(revisionQuery, input.scope);
+      const { data: revision, error: revError } = await revisionQuery.maybeSingle();
       if (!revError && revision) {
         source = revision.source as SkillPackageSource;
         specFlavor = (revision.spec_flavor as "openai" | "anthropic" | "generic") ?? "generic";
@@ -254,17 +270,18 @@ export function createSupabaseSkillRepository(): SkillRepository {
         };
       }
 
-      const { data: fileRows, error: fileError } = await supabase
+      let fileQuery = client
         .from("skill_package_files")
         .select("id, path, storage_key, mime_type, byte_size, checksum, is_text")
         .eq("revision_id", skill.package_revision_id!)
-        .eq("institution_id", input.institutionId)
         .order("path");
+      fileQuery = applySkillScope(fileQuery, input.scope);
+      const { data: fileRows, error: fileError } = await fileQuery;
       if (!fileError && fileRows) {
         files = await Promise.all(fileRows.map(async (row) => {
           let text: string | null = null;
           if (row.is_text) {
-            const { data, error } = await supabase.storage
+            const { data, error } = await client.storage
               .from(BUCKET)
               .download(row.storage_key);
             if (error) throw error;
@@ -307,10 +324,12 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async createUpload(input) {
+      const { ownerScope, institutionId } = scopeColumns(input.scope);
       try {
-        const { error } = await (supabase as any).from("skill_package_uploads").insert({
+        const { error } = await (client as any).from("skill_package_uploads").insert({
           id: input.id,
-          institution_id: input.institutionId,
+          owner_scope: ownerScope,
+          institution_id: institutionId,
           agent_id: input.agentId,
           skill_id: input.skillId,
           revision_id: input.revisionId,
@@ -325,14 +344,14 @@ export function createSupabaseSkillRepository(): SkillRepository {
 
     async loadUploadReservation(input) {
       try {
-        const { data, error } = await (supabase as any)
+        let query = (client as any)
           .from("skill_package_uploads")
           .select("id, skill_id, revision_id, expires_at")
           .eq("id", input.id)
-          .eq("institution_id", input.institutionId)
           .eq("agent_id", input.agentId)
-          .eq("actor_id", input.actorId)
-          .maybeSingle();
+          .eq("actor_id", input.actorId);
+        query = applySkillScope(query, input.scope);
+        const { data, error } = await query.maybeSingle();
         if (error) throw error;
         if (!data) return null;
         return {
@@ -347,7 +366,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async uploadObject(input) {
-      const { error } = await supabase.storage.from(BUCKET).upload(input.key, input.bytes, {
+      const { error } = await client.storage.from(BUCKET).upload(input.key, input.bytes, {
         contentType: input.contentType,
         upsert: false,
       });
@@ -356,12 +375,13 @@ export function createSupabaseSkillRepository(): SkillRepository {
 
     async loadStagedFile(input) {
       try {
-        const { data, error } = await (supabase as any)
+        let query = (client as any)
           .from("skill_package_upload_files")
           .select("storage_key, checksum")
           .eq("upload_id", input.uploadId)
-          .eq("id", input.fileToken)
-          .maybeSingle();
+          .eq("id", input.fileToken);
+        query = applySkillScope(query, input.scope);
+        const { data, error } = await query.maybeSingle();
         if (error) throw error;
         if (!data) return null;
         return { storageKey: data.storage_key, checksum: data.checksum };
@@ -379,11 +399,12 @@ export function createSupabaseSkillRepository(): SkillRepository {
       const manifest = stagedManifests.get(input.uploadId);
       if (!manifest) throw new Error("Manifest Skill tidak ditemukan.");
 
-      const { data, error } = await (supabase.rpc as any)("commit_skill_revision", {
+      const { data, error } = await (client.rpc as any)("commit_skill_revision", {
         p_actor_id: input.actorId,
-        p_institution_id: input.institutionId,
+        p_owner_scope: "institution",
         p_agent_id: input.agentId,
         p_skill_id: input.skillId,
+        p_package_id: input.packageId,
         p_expected_lock_version: input.expectedLockVersion,
         p_name: input.projection.name,
         p_description: input.projection.description,
@@ -423,7 +444,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async duplicateSkill(input) {
-      const { data, error } = await (supabase.rpc as any)("duplicate_skill_with_package", {
+      const { data, error } = await (client.rpc as any)("duplicate_skill_with_package", {
         actor_id: input.actorId,
         target_institution_id: input.institutionId,
         expected_lock_version: input.expectedLockVersion,
@@ -441,32 +462,34 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async loadStoredFile(input) {
-      const { data, error } = await supabase
+      let query = client
         .from("skill_package_files")
         .select("storage_key, checksum")
-        .eq("id", input.fileId)
-        .eq("institution_id", input.institutionId)
-        .maybeSingle();
+        .eq("id", input.fileId);
+      query = applySkillScope(query, input.scope);
+      const { data, error } = await query.maybeSingle();
       if (error) throw error;
       if (!data) return null;
       return { storageKey: data.storage_key, checksum: data.checksum };
     },
 
     async downloadObject(key) {
-      const { data, error } = await supabase.storage.from(BUCKET).download(key);
+      const { data, error } = await client.storage.from(BUCKET).download(key);
       if (error) throw error;
       const buffer = await data.arrayBuffer();
       return new Uint8Array(buffer);
     },
 
     async removeObjects(keys) {
-      const { error } = await supabase.storage.from(BUCKET).remove(keys);
+      const { error } = await client.storage.from(BUCKET).remove(keys);
       if (error) throw error;
     },
 
     async enqueueCleanup(input) {
-      const { error } = await supabase.from("skill_package_cleanup_jobs").insert({
-        institution_id: input.institutionId,
+      const { ownerScope, institutionId } = scopeColumns(input.scope);
+      const { error } = await (client.from("skill_package_cleanup_jobs") as any).insert({
+        owner_scope: ownerScope,
+        institution_id: institutionId,
         actor_id: input.actorId,
         reason: input.reason,
         object_keys: input.objectKeys,
@@ -475,7 +498,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async claimCleanupJobs(limit) {
-      const { data, error } = await supabase.rpc("claim_skill_package_cleanup_jobs", {
+      const { data, error } = await client.rpc("claim_skill_package_cleanup_jobs", {
         max_count: limit,
       });
       if (error) throw error;
@@ -486,7 +509,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async completeCleanupJob(id) {
-      const { error } = await supabase
+      const { error } = await client
         .from("skill_package_cleanup_jobs")
         .update({ completed_at: new Date().toISOString() })
         .eq("id", id);
@@ -494,7 +517,7 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async failCleanupJob(id, message) {
-      const { error } = await supabase
+      const { error } = await client
         .from("skill_package_cleanup_jobs")
         .update({ last_error: message.slice(0, 300) })
         .eq("id", id);
@@ -502,8 +525,10 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async appendFailureAudit(input) {
-      const { error } = await supabase.from("audit_events").insert({
-        institution_id: input.institutionId,
+      const { ownerScope, institutionId } = scopeColumns(input.scope);
+      const { error } = await (client.from("audit_events") as any).insert({
+        owner_scope: ownerScope,
+        institution_id: institutionId,
         actor_id: input.actorId,
         action: input.action,
         object_type: "skill_package",
@@ -518,11 +543,13 @@ export function createSupabaseSkillRepository(): SkillRepository {
       const manifest = stagedManifests.get(input.uploadId);
       if (!manifest) throw new Error("Manifest Skill tidak ditemukan.");
 
-      const { data, error } = await (supabase.rpc as any)("commit_skill_revision", {
+      const { ownerScope, institutionId } = scopeColumns(ctx.scope);
+      const { data, error } = await (client.rpc as any)("commit_skill_revision", {
         p_actor_id: ctx.actorId,
-        p_institution_id: ctx.institutionId,
+        p_owner_scope: ownerScope,
         p_agent_id: ctx.agentId,
         p_skill_id: input.skillId,
+        p_package_id: input.packageId,
         p_expected_lock_version: input.expectedLockVersion,
         p_name: input.projection.name,
         p_description: input.projection.description,
@@ -548,9 +575,10 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async setSkillPublication(ctx, input) {
-      const { data, error } = await (supabase.rpc as any)("set_skill_publication", {
+      const scope = rpcScope(ctx.scope);
+      const { data, error } = await (client.rpc as any)("set_skill_publication", {
         p_actor_id: ctx.actorId,
-        p_institution_id: ctx.institutionId,
+        ...scope,
         p_skill_id: input.skillId,
         p_target_status: input.status,
         p_expected_lock_version: input.expectedLockVersion,
@@ -560,9 +588,10 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async archiveSkill(ctx, input) {
-      const { data, error } = await (supabase.rpc as any)("archive_skill", {
+      const scope = rpcScope(ctx.scope);
+      const { data, error } = await (client.rpc as any)("archive_skill", {
         actor_id: ctx.actorId,
-        target_institution_id: ctx.institutionId,
+        ...scope,
         target_skill_id: input.skillId,
         expected_lock_version: input.expectedLockVersion,
       });
@@ -581,9 +610,10 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async restoreSkill(ctx, input) {
-      const { data, error } = await (supabase.rpc as any)("restore_skill", {
+      const scope = rpcScope(ctx.scope);
+      const { data, error } = await (client.rpc as any)("restore_skill", {
         actor_id: ctx.actorId,
-        target_institution_id: ctx.institutionId,
+        ...scope,
         target_skill_id: input.skillId,
         expected_lock_version: input.expectedLockVersion,
       });
@@ -602,9 +632,10 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async hardDeleteSkill(ctx, input) {
-      const { data, error } = await (supabase.rpc as any)("hard_delete_skill", {
+      const scope = rpcScope(ctx.scope);
+      const { data, error } = await (client.rpc as any)("hard_delete_skill", {
         actor_id: ctx.actorId,
-        target_institution_id: ctx.institutionId,
+        ...scope,
         target_skill_id: input.skillId,
         expected_lock_version: input.expectedLockVersion,
       });
@@ -620,15 +651,55 @@ export function createSupabaseSkillRepository(): SkillRepository {
     },
 
     async saveLiveAgentConfig(ctx, input) {
-      const { data, error } = await (supabase.rpc as any)("save_live_agent_config", {
+      const scope = rpcScope(ctx.scope);
+      const { data, error } = await (client.rpc as any)("save_live_agent_config", {
         actor_id: ctx.actorId,
-        target_institution_id: ctx.institutionId,
+        ...scope,
         target_agent_id: ctx.agentId,
         config: input.config,
         expected_lock_version: input.expectedLockVersion,
       });
       if (error) throw error;
       return { lockVersion: data as number };
+    },
+  };
+}
+
+export function createAdminSkillCleanupRepository(
+  supabase?: ReturnType<typeof createAdminSupabase>,
+): Pick<SkillRepository, "claimCleanupJobs" | "completeCleanupJob" | "failCleanupJob" | "removeObjects"> {
+  const client = supabase ?? createAdminSupabase();
+  return {
+    async claimCleanupJobs(limit) {
+      const { data, error } = await client.rpc("claim_skill_package_cleanup_jobs", {
+        max_count: limit,
+      });
+      if (error) throw error;
+      return ((data ?? []) as Array<{ id: string; object_keys: string[] }>).map((job) => ({
+        id: job.id,
+        objectKeys: job.object_keys,
+      }));
+    },
+
+    async completeCleanupJob(id) {
+      const { error } = await client
+        .from("skill_package_cleanup_jobs")
+        .update({ completed_at: new Date().toISOString() })
+        .eq("id", id);
+      if (error) throw error;
+    },
+
+    async failCleanupJob(id, message) {
+      const { error } = await client
+        .from("skill_package_cleanup_jobs")
+        .update({ last_error: message.slice(0, 300) })
+        .eq("id", id);
+      if (error) throw error;
+    },
+
+    async removeObjects(keys) {
+      const { error } = await client.storage.from(BUCKET).remove(keys);
+      if (error) throw error;
     },
   };
 }

@@ -42,10 +42,11 @@ export type LiveGovAgent = {
   }>;
   tools: Array<{
     id: string;
+    ownerScope: string;
     institutionId?: string;
     connectionId: string;
     name: string;
-    runtimeName?: string;
+    runtimeName: string;
     description: string;
     inputSchema: Record<string, unknown>;
     mutation: boolean;
@@ -163,8 +164,9 @@ export async function loadLiveGovAgent(
 
   const toolsPromise = supabase
     .from("mcp_tools")
-    .select("id, institution_id, connection_id, name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(status)")
-    .eq("is_active", true);
+    .select("id, connection_id, name, qualified_name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(owner_scope,institution_id,status)")
+    .eq("is_active", true)
+    .eq("mcp_connections.status", "healthy");
 
   const accessPoliciesPromise = (supabase as any)
     .from("mcp_tool_access_policies")
@@ -178,11 +180,6 @@ export async function loadLiveGovAgent(
     .from("skill_fields")
     .select("id, skill_id, field_key, label, field_type, is_required, sort_order, validation");
 
-  const institutionsPromise = supabase
-    .from("institutions")
-    .select("id,slug")
-    .eq("status", "active");
-
   const [
     agentResult,
     skillsResult,
@@ -191,7 +188,6 @@ export async function loadLiveGovAgent(
     accessPoliciesResult,
     documentPoliciesResult,
     skillFieldsResult,
-    institutionsResult,
   ] = await Promise.all([
     agentPromise,
     skillsPromise,
@@ -200,7 +196,6 @@ export async function loadLiveGovAgent(
     accessPoliciesPromise,
     documentPoliciesPromise,
     skillFieldsPromise,
-    institutionsPromise,
   ]);
 
   if (agentResult.error || !agentResult.data) {
@@ -214,11 +209,6 @@ export async function loadLiveGovAgent(
   const accessPolicyRows = accessPoliciesResult.data ?? [];
   const documentPolicyRows = documentPoliciesResult.data ?? [];
   const fieldRows = skillFieldsResult.data ?? [];
-  const institutionSlugById = new Map(
-    (institutionsResult.data ?? []).map((row) => [row.id, row.slug]),
-  );
-  const activeInstitutionIds = new Set(institutionSlugById.keys());
-
   const accessPolicyByTool = new Map<string, OperationAccessPolicy>();
   for (const row of accessPolicyRows) {
     accessPolicyByTool.set(row.tool_id, row.access_policy as OperationAccessPolicy);
@@ -247,7 +237,6 @@ export async function loadLiveGovAgent(
   }
 
   const tools: LiveGovAgent["tools"] = toolRows
-    .filter((tool: any) => activeInstitutionIds.has(tool.institution_id))
     .map((t: any) => {
       const annotations =
         t.capability_metadata &&
@@ -260,20 +249,19 @@ export async function loadLiveGovAgent(
       // annotation may run without the confirmation boundary.
       const mutation = annotations.readOnlyHint !== true;
       const connectionHealthy = t.mcp_connections?.status === "healthy";
-      const institutionSlug =
-        institutionSlugById.get(t.institution_id) ?? t.institution_id;
 
       const storedDocumentPolicies = documentPoliciesByTool.get(t.id) ?? [];
       const discoveredPolicy = discoveredDocumentPolicy(
-        t.name,
+        t.qualified_name ?? t.name,
         t.capability_metadata,
       );
       return {
         id: t.id,
-        institutionId: t.institution_id,
+        ownerScope: t.mcp_connections.owner_scope,
+        institutionId: t.mcp_connections.institution_id,
         connectionId: t.connection_id,
         name: t.name,
-        runtimeName: `${institutionSlug}/${t.name}`,
+        runtimeName: t.qualified_name,
         description: t.description,
         inputSchema: t.input_schema as Record<string, unknown>,
         mutation,
@@ -305,12 +293,7 @@ export async function loadLiveGovAgent(
       tool.accessPolicy ? [tool.accessPolicy] : []
     ),
     documentPolicies: tools.flatMap((tool) => tool.documentPolicies),
-    skills: skills
-      .filter((skill: any) =>
-        skill.owner_scope === "platform"
-        || activeInstitutionIds.has(skill.institution_id)
-      )
-      .map((s: any) => ({
+    skills: skills.map((s: any) => ({
         id: s.id,
         ownerScope: s.owner_scope,
         institutionId: s.institution_id,

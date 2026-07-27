@@ -193,3 +193,112 @@ describe("unified skill lifecycle migration", () => {
     expect(sql).toContain("grant execute on function public.commit_skill_revision to service_role");
   });
 });
+
+function centralScopeSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.existsSync(directory)
+    ? fs.readdirSync(directory).find((name) => name.endsWith("_platform_central_skills_mcp_scope.sql"))
+    : undefined;
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
+describe("platform central skills and MCP scope migration", () => {
+  it("adds owner_scope to mcp_connections", () => {
+    expect(centralScopeSql()).toContain("add column if not exists owner_scope public.skill_owner_scope");
+  });
+
+  it("makes mcp_connections.institution_id nullable", () => {
+    expect(centralScopeSql()).toContain("alter column institution_id drop not null");
+  });
+
+  it("adds qualified_name to mcp_tools and removes institution_id", () => {
+    const sql = centralScopeSql();
+    expect(sql).toContain("add column if not exists qualified_name text");
+    expect(sql).toContain("drop column institution_id");
+  });
+
+  it("creates ownership shape check constraint", () => {
+    expect(centralScopeSql()).toContain("mcp_connections_owner_shape_check");
+    expect(centralScopeSql()).toContain("owner_scope = 'platform' and institution_id is null");
+    expect(centralScopeSql()).toContain("owner_scope = 'institution' and institution_id is not null");
+  });
+
+  it("creates unique partial indexes for qualified names and connection names", () => {
+    const sql = centralScopeSql();
+    expect(sql).toContain("mcp_tools_active_qualified_name_key");
+    expect(sql).toContain("mcp_connections_platform_name_key");
+    expect(sql).toContain("mcp_connections_institution_name_key");
+  });
+
+  it("creates reject_mcp_tool_connection_move trigger", () => {
+    expect(centralScopeSql()).toContain("create trigger mcp_tools_connection_immutable");
+    expect(centralScopeSql()).toContain("MCP_TOOL_CONNECTION_IMMUTABLE");
+  });
+
+  it("creates private.assert_resource_admin authorization helper", () => {
+    expect(centralScopeSql()).toContain("create or replace function private.assert_resource_admin");
+  });
+
+  it("rewrites scope into Skill lifecycle RPC signatures", () => {
+    const sql = centralScopeSql();
+    expect(sql).toContain("p_owner_scope public.skill_owner_scope");
+    expect(sql).toContain("create or replace function public.commit_skill_revision");
+    expect(sql).toContain("create or replace function public.set_skill_publication");
+    expect(sql).toContain("create or replace function public.archive_skill");
+    expect(sql).toContain("create or replace function public.restore_skill");
+    expect(sql).toContain("create or replace function public.hard_delete_skill");
+    expect(sql).toContain("create or replace function public.save_live_agent_config");
+  });
+
+  it("defines MCP lifecycle RPCs with scope authorization", () => {
+    const sql = centralScopeSql();
+    expect(sql).toContain("create or replace function public.create_mcp_connection");
+    expect(sql).toContain("create or replace function public.update_mcp_connection");
+    expect(sql).toContain("create or replace function public.delete_mcp_connection");
+    expect(sql).toContain("create or replace function public.replace_mcp_discovery");
+    expect(sql).toContain("create or replace function public.set_mcp_tool_active");
+    expect(sql).toContain("create or replace function public.record_mcp_health");
+  });
+
+  it("calls assert_resource_admin in every scope RPC", () => {
+    const sql = centralScopeSql();
+    const occurrences = sql.match(/private\.assert_resource_admin/g)?.length ?? 0;
+    expect(occurrences).toBeGreaterThanOrEqual(8);
+  });
+
+  it("adds RLS policies for platform and institution scoped rows", () => {
+    const sql = centralScopeSql();
+    expect(sql).toContain("mcp_connections_platform_select");
+    expect(sql).toContain("mcp_connections_institution_select");
+    expect(sql).toContain("mcp_tools_platform_select");
+    expect(sql).toContain("mcp_tools_institution_select");
+  });
+
+  it("adds Storage policies for skill-packages bucket", () => {
+    expect(centralScopeSql()).toContain("skill_packages_platform_all");
+    expect(centralScopeSql()).toContain("skill_packages_institution_all");
+  });
+
+  it("relaxes audit_events null institution_id for platform operations", () => {
+    const sql = centralScopeSql();
+    expect(sql).toContain("drop constraint if exists audit_events_institution_scope_check");
+    expect(sql).toContain("metadata ? 'owner_scope'");
+  });
+
+  it("reserves 'platform' from institution slugs", () => {
+    expect(centralScopeSql()).toContain("institutions_slug_platform_reserved");
+    expect(centralScopeSql()).toContain("slug::text <> 'platform'");
+  });
+
+  it("adds institution slug update trigger for qualified names", () => {
+    expect(centralScopeSql()).toContain("institutions_slug_update_mcp_tools");
+    expect(centralScopeSql()).toContain("recompute_mcp_tool_qualified_names");
+  });
+
+  it("drops composite FK and replaces with simple FK", () => {
+    const sql = centralScopeSql();
+    expect(sql).toContain("drop constraint if exists mcp_tools_connection_id_institution_id_fkey");
+    expect(sql).toContain("add constraint mcp_tools_connection_id_fkey");
+  });
+});

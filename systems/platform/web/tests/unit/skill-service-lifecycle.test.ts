@@ -32,10 +32,13 @@ function createMockRepo(): SkillRepository {
   };
 }
 
-const ctx = {
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import type { SkillMutationContext } from "@/lib/resources/scope";
+
+const ctx: SkillMutationContext = {
   actorId: "00000000-0000-4000-8000-000000000001",
-  institutionId: "00000000-0000-4000-8000-000000000002",
-  agentId: "00000000-0000-4000-8000-000000000003",
+  scope: { kind: "platform" },
+  agentId: GLOBAL_AGENT_ID,
 };
 
 const skillMd = new TextEncoder().encode(`---

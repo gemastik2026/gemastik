@@ -21,7 +21,7 @@ export default async function AgentEditorPage({
     }
     throw error;
   }
-  const agentBase = `/workspace/${institutionSlug}/agent/${agentId}`;
+  const skillsBasePath = `/workspace/${institutionSlug}/agent/${agentId}/skills`;
   return (
     <div className="management-frame--wide flex flex-col gap-6">
       <PageHeader
@@ -30,7 +30,7 @@ export default async function AgentEditorPage({
       />
       <SkillCollection
         items={data.skills}
-        agentBase={agentBase}
+        skillsBasePath={skillsBasePath}
         onReloadCollection={loadSkillCollectionAction.bind(null, institutionSlug, agentId)}
         onPublish={publishSkillAction.bind(null, institutionSlug, agentId)}
         onUnpublish={unpublishSkillAction.bind(null, institutionSlug, agentId)}
