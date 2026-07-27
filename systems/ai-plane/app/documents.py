@@ -4,9 +4,10 @@ import io
 import logging
 import shutil
 import time
+import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Awaitable, Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import magic
 from lightrag.api.routers.document_routes import pipeline_enqueue_file
@@ -24,8 +25,7 @@ from app.contracts import (
     DocumentStatusResponse,
     Failure,
 )
-from app.office import OfficeConverter
-
+from app.office import OFFICE_TYPES, OfficeConverter
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -38,11 +38,6 @@ class DocumentError(RuntimeError):
 
 
 IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
-OFFICE_TYPES = {
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
-    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
-    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
-}
 BLOCKED_OFFICE_SUFFIXES = frozenset({
     ".exe", ".dll", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
     ".class", ".swf", ".wsf", ".sh", ".bash", ".py", ".rb", ".hta", ".msi", ".msp",
@@ -97,6 +92,19 @@ def inspect_image(body: bytes, media_type: str, max_pixels: int) -> None:
         raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
 
 
+def unsafe_archive_path(name: str) -> bool:
+    normalized = name.replace("\\", "/")
+    path = PurePosixPath(normalized)
+    return path.is_absolute() or ".." in path.parts or "\x00" in normalized
+
+
+REQUIRED_OFFICE_MEMBERS = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "word/document.xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xl/workbook.xml",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "ppt/presentation.xml",
+}
+
+
 def inspect_office(
     body: bytes,
     media_type: str,
@@ -110,15 +118,64 @@ def inspect_office(
     entries = zf.infolist()
     if len(entries) > max_entries:
         raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+
+    has_macro = False
+    has_encrypted = False
+    rels_files: list[str] = []
     total = 0
+
     for info in entries:
-        path = Path(info.filename)
+        name = info.filename
+        if unsafe_archive_path(name):
+            raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+        path = PurePosixPath(name.replace("\\", "/"))
         suffix = path.suffix.lower()
         if suffix in BLOCKED_OFFICE_SUFFIXES:
             raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+        if info.file_size > max_expanded_bytes:
+            raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
         total += info.file_size
         if total > max_expanded_bytes:
             raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+        if "vbaproject.bin" in name.lower() or "embeddings/" in name.lower() or "oleobject" in name.lower():
+            has_macro = True
+        if "EncryptedPackage" in name or "EncryptionInfo" in name:
+            has_encrypted = True
+        if name.endswith(".rels"):
+            rels_files.append(name)
+
+    if has_macro:
+        raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+    if has_encrypted:
+        raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+
+    required = REQUIRED_OFFICE_MEMBERS.get(media_type)
+    if required and required not in [e.filename for e in entries]:
+        raise DocumentError("INVALID_DOCUMENT")
+
+    for rels in rels_files:
+        try:
+            data = zf.read(rels)
+            root = ET.fromstring(data)
+            ns = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
+            candidates: list[ET.Element] = []
+            raw_tag = root.tag.split("}")[-1] if "}" in root.tag else root.tag
+            if raw_tag == "Relationships":
+                candidates = root.findall("r:Relationship", ns) + root.findall("Relationship")
+            elif raw_tag == "Relationship":
+                candidates = [root]
+            for rel in candidates:
+                target_mode = rel.get("TargetMode", "")
+                if target_mode == "External":
+                    raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+        except ET.ParseError:
+            continue
+
+    total_file_size = sum(info.file_size for info in entries)
+    if body and len(body) > 0:
+        compression_ratio = total_file_size / len(body)
+        if compression_ratio > 100:
+            raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
 
 
 def inspect_document(
@@ -320,9 +377,9 @@ class DocumentService:
         identity = (rag.workspace, metadata.documentKey)
         if metadata.mediaType in OFFICE_TYPES and self.office_converter is not None:
             input_filename = opaque_filename(metadata.documentKey, metadata.mediaType)
-            derivative = await self.office_converter.convert(body, input_filename)
-            self.derivatives[identity] = derivative
-            enqueue_body = b""
+            converted = await self.office_converter.convert(body, input_filename)
+            self.derivatives[identity] = converted.info
+            enqueue_body = converted.body
             enqueue_media_type = "application/pdf"
         else:
             enqueue_body = body

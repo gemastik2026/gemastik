@@ -160,6 +160,140 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         "404":
           $ref: '#/components/responses/NotFound'
+  /v1/workspaces/{workspaceKey}/parse-jobs:
+    post:
+      operationId: createParseJob
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      requestBody:
+        required: true
+        content:
+          multipart/form-data:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [metadata, file]
+              properties:
+                metadata:
+                  type: string
+                  description: JSON-encoded ParseJobMetadata
+                file:
+                  type: string
+                  format: binary
+      responses:
+        "202":
+          description: Parse job accepted or replayed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseJobResponse"
+        "400": { $ref: "#/components/responses/BadRequest" }
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "413": { $ref: "#/components/responses/TooLarge" }
+        "429": { $ref: "#/components/responses/Overloaded" }
+        "503": { $ref: "#/components/responses/Unavailable" }
+  /v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}:
+    get:
+      operationId: getParseJob
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/ParseJobKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: Parse job state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseJobResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+    delete:
+      operationId: deleteParseJob
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/ParseJobKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+        - $ref: "#/components/parameters/IdempotencyKey"
+      responses:
+        "202":
+          description: Delete accepted or replayed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseJobResponse"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/manifest:
+    get:
+      operationId: getParseManifest
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/ParseJobKey"
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: Parse manifest
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ParseManifest"
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
+  /v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/artifacts/{artifactName}:
+    get:
+      operationId: getParseArtifact
+      parameters:
+        - $ref: "#/components/parameters/WorkspaceKey"
+        - $ref: "#/components/parameters/ParseJobKey"
+        - name: artifactName
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [markdown, derivative]
+        - $ref: "#/components/parameters/Authorization"
+        - $ref: "#/components/parameters/Timestamp"
+        - $ref: "#/components/parameters/Nonce"
+        - $ref: "#/components/parameters/CorrelationId"
+        - $ref: "#/components/parameters/WorkspaceHeader"
+        - $ref: "#/components/parameters/Signature"
+      responses:
+        "200":
+          description: Parse artifact
+          content:
+            text/markdown:
+              schema:
+                type: string
+                format: binary
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        "401": { $ref: "#/components/responses/Unauthorized" }
+        "404": { $ref: "#/components/responses/NotFound" }
   /v1/workspaces/{workspaceKey}/query/stream:
     post:
       operationId: queryStream
@@ -204,6 +338,11 @@ components:
     DocumentKey:
       in: path
       name: documentKey
+      required: true
+      schema: { $ref: "#/components/schemas/OpaqueKey" }
+    ParseJobKey:
+      in: path
+      name: parseJobKey
       required: true
       schema: { $ref: "#/components/schemas/OpaqueKey" }
     Authorization:
@@ -477,6 +616,125 @@ components:
             activeQueries: { type: integer, minimum: 0, maximum: 5 }
             waitingQueries: { type: integer, minimum: 0 }
             activeIngestions: { type: integer, minimum: 0, maximum: 1 }
+    ParseJobMetadata:
+      type: object
+      additionalProperties: false
+      required: [parseJobKey, filename, mediaType, inputChecksum]
+      properties:
+        parseJobKey: { $ref: "#/components/schemas/OpaqueKey" }
+        filename: { type: string, minLength: 1, maxLength: 180 }
+        mediaType:
+          enum:
+            - application/pdf
+            - text/plain
+            - text/markdown
+            - text/x-markdown
+            - text/html
+            - image/png
+            - image/jpeg
+            - image/webp
+            - application/vnd.openxmlformats-officedocument.wordprocessingml.document
+            - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
+            - application/vnd.openxmlformats-officedocument.presentationml.presentation
+        inputChecksum: { $ref: "#/components/schemas/OpaqueKey" }
+    ParseJobResponse:
+      type: object
+      additionalProperties: false
+      required: [apiVersion, parseJobKey, status, replayed, failure]
+      properties:
+        apiVersion: { const: "1" }
+        parseJobKey: { $ref: "#/components/schemas/OpaqueKey" }
+        status: { enum: [queued, parsing, completed, failed, deleted] }
+        replayed: { type: boolean }
+        failure:
+          oneOf:
+            - $ref: "#/components/schemas/ParseFailure"
+            - type: "null"
+    ParseFailure:
+      type: object
+      additionalProperties: false
+      required: [code, retryable]
+      properties:
+        code:
+          enum:
+            - INVALID_DOCUMENT
+            - UNSUPPORTED_MEDIA_TYPE
+            - DOCUMENT_LIMIT_EXCEEDED
+            - UNSAFE_OFFICE_DOCUMENT
+            - PARSER_UNAVAILABLE
+            - PROCESSING_TIMEOUT
+            - PROCESSING_FAILED
+            - QUALITY_FLOOR_NOT_MET
+        retryable: { type: boolean }
+    ParseManifest:
+      type: object
+      additionalProperties: false
+      required:
+        - apiVersion
+        - parseJobKey
+        - parserVersion
+        - pipelineVersion
+        - inputChecksum
+        - markdownChecksum
+        - canonicalMediaType
+        - sectionCount
+        - statistics
+        - artifacts
+        - warnings
+        - expiresAt
+      properties:
+        apiVersion: { const: "1" }
+        parseJobKey: { $ref: "#/components/schemas/OpaqueKey" }
+        parserVersion: { type: string, minLength: 1, maxLength: 100 }
+        pipelineVersion: { $ref: "#/components/schemas/OpaqueKey" }
+        inputChecksum: { $ref: "#/components/schemas/OpaqueKey" }
+        markdownChecksum: { $ref: "#/components/schemas/OpaqueKey" }
+        canonicalMediaType:
+          enum:
+            - application/pdf
+            - text/plain
+            - text/markdown
+            - text/x-markdown
+            - text/html
+            - image/png
+            - image/jpeg
+            - image/webp
+        sectionCount: { type: integer, minimum: 0 }
+        statistics:
+          type: object
+          additionalProperties: false
+          required:
+            - textLength
+            - headingCount
+            - tableCount
+            - formulaCount
+            - visualDescriptionCount
+          properties:
+            textLength: { type: integer, minimum: 0 }
+            headingCount: { type: integer, minimum: 0 }
+            tableCount: { type: integer, minimum: 0 }
+            formulaCount: { type: integer, minimum: 0 }
+            visualDescriptionCount: { type: integer, minimum: 0 }
+        artifacts:
+          type: object
+          additionalProperties: false
+          required: [markdown, derivative]
+          properties:
+            markdown: { const: markdown }
+            derivative:
+              type: string
+              const: derivative
+              nullable: true
+        warnings:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+            minLength: 1
+            maxLength: 300
+        expiresAt:
+          type: string
+          format: date-time
   responses:
     BadRequest:
       description: Invalid request

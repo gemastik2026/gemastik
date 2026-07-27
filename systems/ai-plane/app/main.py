@@ -7,7 +7,7 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
@@ -18,6 +18,8 @@ from app.contracts import (
     DocumentMutationResponse,
     DocumentStatusResponse,
     ErrorResponse,
+    ParseJobMetadata,
+    ParseJobResponse,
     QueryRequest,
 )
 from app.documents import DocumentError, DocumentService, purge_stale_uploads
@@ -25,6 +27,7 @@ from app.instances import WorkspaceCache
 from app.model_leases import PostgresModelLeaseCoordinator
 from app.models import create_lightrag
 from app.office import OfficeConverter
+from app.parse_jobs import ParseJobService
 from app.query import QueryService
 from app.security import PostgresSecurityLedger, SecurityError, SecurityVerifier
 from app.telemetry import Metrics, configure_safe_logging
@@ -121,6 +124,16 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             ),
             parse_timeout_seconds=settings.parse_timeout_seconds,
         )
+        app.state.parse_jobs = ParseJobService(
+            root=settings.working_dir / "parse-jobs",
+            admission=app.state.admission,
+            office_converter=OfficeConverter(
+                settings.working_dir,
+                settings.converter_dir,
+            ),
+            pipeline_version=settings.pipeline_hash,
+            ttl_seconds=settings.parse_artifact_ttl_seconds,
+        )
         app.state.query = QueryService(settings.query_timeout_seconds)
         app.state.metrics = Metrics()
         await purge_stale_uploads(settings.working_dir, settings.parse_timeout_seconds)
@@ -159,7 +172,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 body=raw_body,
                 headers={key.lower(): value for key, value in request.headers.items()},
                 mutation=request.method in {"POST", "DELETE"}
-                and "/documents" in request.url.path,
+                and ("/documents" in request.url.path or "/parse-jobs" in request.url.path),
             )
             request.state.security = context
             response = await call_next(request)
@@ -392,6 +405,62 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
 
         return StreamingResponse(body(), media_type="application/x-ndjson")
 
+    @app.post("/v1/workspaces/{workspace_key}/parse-jobs", status_code=202)
+    async def create_parse_job(workspace_key: str, request: Request):
+        if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
+            raise DocumentError("INVALID_DOCUMENT")
+        form = await request.form()
+        if set(form.keys()) != {"metadata", "file"}:
+            raise DocumentError("INVALID_DOCUMENT")
+        metadata_value = form["metadata"]
+        upload = form["file"]
+        if not isinstance(metadata_value, str) or not isinstance(upload, UploadFile):
+            raise DocumentError("INVALID_DOCUMENT")
+        try:
+            metadata = ParseJobMetadata.model_validate_json(metadata_value)
+        except ValidationError as e:
+            raise DocumentError("INVALID_DOCUMENT") from e
+        body = await upload.read()
+
+        async def operation():
+            return await request.app.state.parse_jobs.create(workspace_key, metadata, body)
+
+        return (await run_idempotent(
+            request.app.state.ledger,
+            request.state.security,
+            operation,
+            ParseJobResponse,
+        )).model_dump(mode="json")
+
+    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}")
+    async def get_parse_job(workspace_key: str, parse_job_key: str, request: Request):
+        result = await request.app.state.parse_jobs.status(workspace_key, parse_job_key)
+        return result.model_dump(mode="json")
+
+    @app.delete("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}", status_code=202)
+    async def delete_parse_job(workspace_key: str, parse_job_key: str, request: Request):
+        async def operation():
+            return await request.app.state.parse_jobs.delete(workspace_key, parse_job_key)
+
+        return (await run_idempotent(
+            request.app.state.ledger,
+            request.state.security,
+            operation,
+            ParseJobResponse,
+        )).model_dump(mode="json")
+
+    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/manifest")
+    async def get_parse_manifest(workspace_key: str, parse_job_key: str, request: Request):
+        result = await request.app.state.parse_jobs.manifest(workspace_key, parse_job_key)
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/artifacts/{artifact_name}")
+    async def get_parse_artifact(workspace_key: str, parse_job_key: str, artifact_name: str, request: Request):
+        path, media_type = await request.app.state.parse_jobs.artifact(
+            workspace_key, parse_job_key, artifact_name
+        )
+        return FileResponse(path=path, media_type=media_type)
+
     return app
 
 
@@ -473,7 +542,7 @@ async def document_metadata(
     )
 
 
-async def run_idempotent(ledger, verified, operation):
+async def run_idempotent(ledger, verified, operation, response_model=None):
     if not verified.idempotency_key:
         raise SecurityError("INVALID_REQUEST", 400)
     state, status_code, response = await ledger.begin_mutation(
@@ -481,7 +550,8 @@ async def run_idempotent(ledger, verified, operation):
         verified.request_hash,
     )
     if state == "completed":
-        replay = DocumentMutationResponse.model_validate(response)
+        model = response_model or DocumentMutationResponse
+        replay = model.model_validate(response)
         return replay.model_copy(update={"replayed": True})
     if state == "running":
         raise SecurityError("OVERLOADED", 409)

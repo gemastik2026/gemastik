@@ -412,5 +412,32 @@ The approved route list is:
 - `GET /v1/workspaces/{workspace_key}/documents/{document_key}`
 - `DELETE /v1/workspaces/{workspace_key}/documents/{document_key}`
 - `POST /v1/workspaces/{workspace_key}/query/stream`
+- `POST /v1/parse` (parse-only endpoint, no vector/index write)
 
 No additional ports (e.g. unauthenticated metrics endpoints) are opened. Infrastructure collects container logs, Docker health checks, and the `/ready` route for monitoring.
+
+## Knowledge Parse Review
+
+The parse-review pipeline separates document parsing from LightRAG indexing
+with an admin review gate. See the dedicated runbook for full operations:
+
+➡ [`docs/operations/knowledge-parse-review.md`](knowledge-parse-review.md)
+
+### Parse-only route
+
+`POST /v1/parse` accepts a file upload, runs MinerU/LibreOffice/VLM
+extraction, and returns a Markdown manifest + derivative PDF. The adapter
+does **not** write vectors, chunks, entities, relations, or document status
+to the LightRAG workspace during parse. Artifacts are temporary and cleaned
+up after TTL (`AI_PLANE_PARSE_ARTIFACT_TTL_SECONDS`, default 86400s).
+
+### Data retention additions
+
+In addition to the table in §Data Retention:
+
+| Data | Retention | Cleanup |
+|------|-----------|---------|
+| Parse artifacts (AI plane) | TTL after platform acknowledgement | Adapter cleanup job at startup and every 600s |
+| Original upload files (platform) | Retained until source deletion | Deleted on source deactivation |
+| Parse drafts | Retained until source deletion or reparse | Cascaded on source deletion |
+| Edited markdown | Retained until draft reset/reparse | Version history preserved until source deletion |

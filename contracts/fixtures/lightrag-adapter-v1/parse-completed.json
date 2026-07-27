@@ -1,0 +1,23 @@
+{
+  "apiVersion": "1",
+  "parseJobKey": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+  "parserVersion": "mineru-local",
+  "pipelineVersion": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+  "inputChecksum": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "markdownChecksum": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+  "canonicalMediaType": "application/pdf",
+  "sectionCount": 2,
+  "statistics": {
+    "textLength": 120,
+    "headingCount": 2,
+    "tableCount": 1,
+    "formulaCount": 0,
+    "visualDescriptionCount": 1
+  },
+  "artifacts": {
+    "markdown": "markdown",
+    "derivative": null
+  },
+  "warnings": [],
+  "expiresAt": "2026-07-28T00:00:00+00:00"
+}

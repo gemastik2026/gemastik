@@ -11,9 +11,9 @@ from pypdf import PdfWriter
 
 from app.admission import AdmissionController
 from app.contracts import DocumentMetadata
+from app.office import OFFICE_TYPES
 from app.documents import (
     IMAGE_TYPES,
-    OFFICE_TYPES,
     DocumentError,
     DocumentService,
     inspect_document,

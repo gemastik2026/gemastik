@@ -100,6 +100,25 @@ suite("private skill-packages storage", () => {
     for (const userId of userIds) await admin.auth.admin.deleteUser(userId);
   });
 
+  it("removes obsolete storage objects during source cleanup", async () => {
+    if (!admin) return;
+    const srcId = crypto.randomUUID();
+    const active = `${institutionA}/${srcId}/active.pdf`;
+    const obsolete1 = `${institutionA}/${srcId}/old.pdf`;
+    const obsolete2 = `${institutionA}/${srcId}/older.txt`;
+    await admin.storage.from("knowledge-files").upload(active, new Blob(["current"], { type: "application/pdf" }));
+    await admin.storage.from("knowledge-files").upload(obsolete1, new Blob(["old"], { type: "application/pdf" }));
+    await admin.storage.from("knowledge-files").upload(obsolete2, new Blob(["older"], { type: "text/plain" }));
+    const { data: listBefore } = await admin.storage.from("knowledge-files").list(`${institutionA}/${srcId}`);
+    expect(listBefore?.length).toBe(3);
+    const { error: removeError } = await admin.storage.from("knowledge-files").remove([obsolete1, obsolete2]);
+    expect(removeError).toBeNull();
+    const { data: listAfter } = await admin.storage.from("knowledge-files").list(`${institutionA}/${srcId}`);
+    expect(listAfter?.length).toBe(1);
+    expect(listAfter?.[0]?.name).toBe("active.pdf");
+    await admin.storage.from("knowledge-files").remove([active]);
+  });
+
   it("allows only the owning tenant to access its skill-packages objects", async () => {
     const tenantA = await authenticatedClient(emailA, password);
     const tenantB = await authenticatedClient(emailB, password);

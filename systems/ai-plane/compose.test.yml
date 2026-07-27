@@ -7,3 +7,5 @@ services:
     ports: ["127.0.0.1:58000:8000"]
   vllm-reranker:
     ports: ["127.0.0.1:58001:8000"]
+  lightrag-adapter:
+    ports: ["127.0.0.1:59621:9621"]

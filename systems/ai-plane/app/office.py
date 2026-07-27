@@ -2,9 +2,23 @@ import asyncio
 import hashlib
 import json
 import uuid
+from dataclasses import dataclass
 from pathlib import Path
 
 from app.contracts import DerivativeInfo
+
+
+@dataclass(frozen=True)
+class ConvertedOffice:
+    body: bytes
+    info: DerivativeInfo
+
+
+OFFICE_TYPES = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+}
 
 
 class OfficeConverter:
@@ -20,7 +34,7 @@ class OfficeConverter:
         self.poll_interval = poll_interval
         self.max_polls = max_polls
 
-    async def convert(self, body: bytes, input_filename: str) -> DerivativeInfo:
+    async def convert(self, body: bytes, input_filename: str) -> ConvertedOffice:
         job_id = uuid.uuid4().hex
         job_dir = self.converter_dir / job_id
         input_dir = job_dir / "input"
@@ -50,7 +64,7 @@ class OfficeConverter:
                             contentChecksum=checksum,
                             byteSize=len(pdf_bytes),
                         )
-                        return info
+                        return ConvertedOffice(body=pdf_bytes, info=info)
                     raise RuntimeError("Office conversion failed")
                 break
 

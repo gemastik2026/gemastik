@@ -37,9 +37,10 @@ async def test_office_converter_reads_successful_result(tmp_path: Path) -> None:
 
     task = asyncio.create_task(simulate_converter())
     try:
-        info = await converter.convert(b"fake content", "test.docx")
-        assert info.mediaType == "application/pdf"
-        assert info.byteSize > 0
+        converted = await converter.convert(b"fake content", "test.docx")
+        assert converted.info.mediaType == "application/pdf"
+        assert converted.info.byteSize > 0
+        assert converted.body == b"%PDF-1.4 fake pdf content"
     finally:
         task.cancel()
         try:

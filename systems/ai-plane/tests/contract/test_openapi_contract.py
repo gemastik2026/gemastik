@@ -6,6 +6,7 @@ import yaml
 from app.contracts import (
     DocumentStatusResponse,
     DoneEvent,
+    ParseManifest,
     QueryRequest,
     ReferenceEvent,
     TokenEvent,
@@ -79,3 +80,33 @@ def test_openapi_commit_and_embedding_are_immutable() -> None:
     assert ready["lightragCommit"]["const"] == "950161873b5b6f133cc9c2913a0fd0e61120c207"
     assert ready["embedding"]["properties"]["dimensions"]["const"] == 1024
     assert json.loads((FIXTURES / "document-processed.json").read_text())["apiVersion"] == "1"
+
+
+def test_openapi_includes_parse_job_paths() -> None:
+    contract = yaml.safe_load(
+        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
+    )
+    parse_paths = [
+        "/v1/workspaces/{workspaceKey}/parse-jobs",
+        "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}",
+        "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/manifest",
+        "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/artifacts/{artifactName}",
+    ]
+    for path in parse_paths:
+        assert path in contract["paths"], f"Missing parse path: {path}"
+
+
+def test_openapi_parse_models_are_closed() -> None:
+    contract = yaml.safe_load(
+        (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
+    )
+    assert contract["components"]["schemas"]["ParseManifest"]["additionalProperties"] is False
+
+
+def test_python_parse_models_accept_fixture() -> None:
+    manifest = ParseManifest.model_validate_json(
+        (FIXTURES / "parse-completed.json").read_text()
+    )
+    assert manifest.inputChecksum == "a" * 64
+    assert manifest.markdownChecksum == "b" * 64
+    assert manifest.artifacts.markdown == "markdown"

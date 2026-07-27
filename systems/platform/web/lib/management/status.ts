@@ -35,6 +35,14 @@ const statuses: Record<string, ManagementStatusView> = {
   ollama_unavailable: { label: "Layanan AI tidak tersedia", tone: "danger", icon: "error" },
   failed: { label: "Gagal", tone: "danger", icon: "error" },
   failure: { label: "Gagal", tone: "danger", icon: "error" },
+  uploaded: { label: "Terunggah", tone: "information", icon: "info" },
+  parsing: { label: "Memparsing", tone: "information", icon: "info" },
+  awaiting_review: { label: "Menunggu Review", tone: "warning", icon: "warning" },
+  rejected: { label: "Ditolak", tone: "danger", icon: "error" },
+  approved: { label: "Disetujui", tone: "success", icon: "check" },
+  indexing: { label: "Mengindeks", tone: "information", icon: "info" },
+  parse_failed: { label: "Gagal Parse", tone: "danger", icon: "error" },
+  index_failed: { label: "Gagal Indeks", tone: "danger", icon: "error" },
 };
 
 export function projectManagementStatus(status: string): ManagementStatusView {

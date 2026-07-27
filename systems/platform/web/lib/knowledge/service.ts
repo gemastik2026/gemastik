@@ -1,5 +1,6 @@
 import "server-only";
 
+import sanitizeHtml from "sanitize-html";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { normalizeKnowledgeMimeType, sourceIdSchema, sourceTitle, sanitizePastedText, textSourceSchema, urlSourceSchema, validateKnowledgeFile } from "./schema";
 import type { KnowledgeSourceDetail, KnowledgeSourceListItem } from "./types";
@@ -240,6 +241,18 @@ export async function getKnowledgeSources(institutionId: string): Promise<Knowle
   const { data, error } = await supabase.from("knowledge_sources").select("id,title,kind,status,updated_at").eq("institution_id", institutionId).eq("is_active", true).order("updated_at", { ascending: false });
   if (error) throw new Error("Sumber pengetahuan tidak dapat dimuat.");
   return data.map((source) => ({ id: source.id, title: source.title, kind: source.kind, status: source.status, updatedAt: source.updated_at }));
+}
+
+export function sanitizeKnowledgeHtml(html: string): string {
+  return sanitizeHtml(html, {
+    allowedTags: [
+      "article", "section", "header", "footer", "h1", "h2", "h3", "h4",
+      "h5", "h6", "p", "ul", "ol", "li", "blockquote", "pre", "code",
+      "table", "thead", "tbody", "tr", "th", "td", "strong", "em", "br",
+    ],
+    allowedAttributes: {},
+    disallowedTagsMode: "discard",
+  });
 }
 
 export async function getKnowledgeSourceDetail(institutionId: string, sourceId: string): Promise<KnowledgeSourceDetail> {

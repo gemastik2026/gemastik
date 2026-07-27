@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from "vitest";
 import { AddSourceForm } from "@/components/knowledge/add-source-form";
 
 describe("AddSourceForm", () => {
-  it("accepts PDF, Markdown, and TXT file extensions", () => {
+  it("accepts all 11 approved file extensions", () => {
     render(<AddSourceForm onSubmit={vi.fn()} />);
-    expect(screen.getByLabelText("File sumber")).toHaveAttribute("accept", ".pdf,.md,.markdown,.txt");
-    expect(screen.getByText("Maksimal 20 MB. Format: PDF, Markdown, atau TXT.")).toBeInTheDocument();
+    expect(screen.getByLabelText("File sumber")).toHaveAttribute("accept", ".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx");
+    expect(screen.getByText("Maksimal 20 MB. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.")).toBeInTheDocument();
   });
 
   it("rejects a file larger than 20 MB", async () => {
@@ -22,6 +22,11 @@ describe("AddSourceForm", () => {
     render(<AddSourceForm onSubmit={vi.fn()} />);
     expect(screen.queryByRole("tab", { name: "URL" })).not.toBeInTheDocument();
     expect(screen.queryByLabelText("URL sumber")).not.toBeInTheDocument();
+  });
+
+  it("offers a batch upload tab", () => {
+    render(<AddSourceForm onSubmit={vi.fn()} />);
+    expect(screen.getByRole("tab", { name: "Batch" })).toBeInTheDocument();
   });
 
   it("sanitizes pasted text before submission", async () => {

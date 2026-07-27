@@ -155,6 +155,75 @@ class QueueInfo(StrictModel):
     activeIngestions: int = Field(ge=0, le=1)
 
 
+class ParseJobMetadata(StrictModel):
+    parseJobKey: OpaqueKey
+    filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
+    mediaType: Literal[
+        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
+        "image/png", "image/jpeg", "image/webp",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ]
+    inputChecksum: OpaqueKey
+
+
+ParseJobStatus = Literal["queued", "parsing", "completed", "failed", "deleted"]
+
+
+class ParseFailure(StrictModel):
+    code: Literal[
+        "INVALID_DOCUMENT",
+        "UNSUPPORTED_MEDIA_TYPE",
+        "DOCUMENT_LIMIT_EXCEEDED",
+        "UNSAFE_OFFICE_DOCUMENT",
+        "PARSER_UNAVAILABLE",
+        "PROCESSING_TIMEOUT",
+        "PROCESSING_FAILED",
+        "QUALITY_FLOOR_NOT_MET",
+    ]
+    retryable: bool
+
+
+class ParseJobResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    parseJobKey: OpaqueKey
+    status: ParseJobStatus
+    replayed: bool = False
+    failure: ParseFailure | None = None
+
+
+class ParseStatistics(StrictModel):
+    textLength: int = Field(ge=0)
+    headingCount: int = Field(ge=0)
+    tableCount: int = Field(ge=0)
+    formulaCount: int = Field(ge=0)
+    visualDescriptionCount: int = Field(ge=0)
+
+
+class ParseArtifacts(StrictModel):
+    markdown: Literal["markdown"] = "markdown"
+    derivative: Literal["derivative"] | None = None
+
+
+class ParseManifest(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    parseJobKey: OpaqueKey
+    parserVersion: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    pipelineVersion: OpaqueKey
+    inputChecksum: OpaqueKey
+    markdownChecksum: OpaqueKey
+    canonicalMediaType: Literal[
+        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
+        "image/png", "image/jpeg", "image/webp",
+    ]
+    sectionCount: int = Field(ge=0)
+    statistics: ParseStatistics
+    artifacts: ParseArtifacts
+    warnings: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=50)]
+    expiresAt: str  # ISO datetime
+
+
 class ErrorResponse(StrictModel):
     apiVersion: Literal["1"] = "1"
     code: Literal[

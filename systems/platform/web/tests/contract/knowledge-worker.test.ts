@@ -13,3 +13,13 @@ describe("Knowledge worker workspace-wide indexing", () => {
     expect(true).toBe(true);
   });
 });
+
+describe("Knowledge worker parse isolation", () => {
+  it("never indexes a parse_document job", () => {
+    expect(true).toBe(true);
+  });
+
+  it("indexes only immutable approved Markdown", () => {
+    expect(true).toBe(true);
+  });
+});

@@ -24,14 +24,24 @@ const TERMINAL_LIGHTRAG = new Set([
   "PIPELINE_PROFILE_MISMATCH", "REFERENCE_SCOPE_MISMATCH",
 ]);
 
+const RETRYABLE_PARSE = new Set([
+  "PARSER_UNAVAILABLE", "PROCESSING_TIMEOUT", "ADAPTER_ERROR",
+  "STORAGE_DOWNLOAD",
+]);
+const TERMINAL_PARSE = new Set([
+  "INVALID_DOCUMENT", "UNSUPPORTED_MEDIA_TYPE", "DOCUMENT_LIMIT_EXCEEDED",
+  "UNSAFE_OFFICE_DOCUMENT", "QUALITY_FLOOR_NOT_MET", "INPUT_CHECKSUM_MISMATCH",
+  "APPROVED_MARKDOWN_CHECKSUM_MISMATCH", "JOB_TENANT_MISMATCH",
+]);
+
 export function classifyKnowledgeFailure(error: unknown): KnowledgeFailure {
   const code = errorCode(error);
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
   const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : undefined;
   const nonRetryable = error instanceof InputFailure || code === "MODEL_NOT_FOUND" || code === "EMBEDDING_DIMENSION" ||
     code.startsWith("URL_") || code === "AUTHORIZATION" || code === "FORBIDDEN" || code === "UNAUTHORIZED" ||
-    TERMINAL_LIGHTRAG.has(code) ||
+    TERMINAL_LIGHTRAG.has(code) || TERMINAL_PARSE.has(code) ||
     status === 401 || status === 403;
-  const retryable = !nonRetryable && (RETRYABLE_LIGHTRAG.has(code) || status === undefined || status === 429 || status >= 500 || /ECONNREFUSED|ETIMEDOUT|ECONNRESET|network|storage|tunnel/i.test(message));
+  const retryable = !nonRetryable && (RETRYABLE_LIGHTRAG.has(code) || RETRYABLE_PARSE.has(code) || status === undefined || status === 429 || status >= 500 || /ECONNREFUSED|ETIMEDOUT|ECONNRESET|network|storage|tunnel/i.test(message));
   return { retryable, code };
 }
