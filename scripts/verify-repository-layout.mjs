@@ -4,7 +4,20 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 export { verifyPpidMcpCutover } from "./verify-ppid-mcp-cutover.mjs";
 
-const ignoredDirectories = new Set(["node_modules", ".next", ".venv", "coverage", "dist", "build", ".worktrees"]);
+const ignoredDirectories = new Set([
+  "node_modules",
+  ".next",
+  ".venv",
+  "coverage",
+  "dist",
+  "build",
+  ".worktrees",
+  ".opencode",
+  ".playwright",
+  ".playwright-cli",
+  ".pytest_cache",
+  ".superpowers",
+]);
 const legacyPaths = [
   "ppid/frontend/my-app",
   "ppid/backend",

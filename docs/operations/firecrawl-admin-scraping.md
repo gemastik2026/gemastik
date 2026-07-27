@@ -1,281 +1,387 @@
 # Firecrawl Admin Scraping — Operations Runbook
 
-## 1. Environment variables
+## 1. Environment Ownership
 
-| Variable | Description | Default | Scope |
-|---|---|---|---|
-| `FIRECRAWL_BASE_URL` | Internal Firecrawl API URL (must resolve to `firecrawl-api` hostname) | `http://firecrawl-api:3002` | scraping-worker |
-| `FIRECRAWL_POSTGRES_PASSWORD` | Postgres password for Firecrawl database. Generate with `openssl rand -base64 32` (minimum 32 chars) | — | firecrawl-postgres, firecrawl-api |
-| `FIRECRAWL_CRAWL_CONCURRENCY` | Max concurrent HTTP requests from Firecrawl to target origin | `4` | firecrawl-api |
-| `FIRECRAWL_MAX_CONCURRENT_JOBS` | Max Firecrawl jobs processed simultaneously | `2` | firecrawl-api |
-| `FIRECRAWL_BROWSER_POOL_SIZE` | Playwright browser instances in pool | `2` | firecrawl-api |
-| `SCRAPING_GLOBAL_CONCURRENCY` | Max concurrent scrape runs across all institutions (1-16) | `2` | scraping-worker |
-| `SCRAPING_INSTITUTION_CONCURRENCY` | Max concurrent scrape runs per institution (1-4) | `1` | scraping-worker |
-| `SCRAPING_EGRESS_PROXY_HOST` | Egress proxy listen address | `0.0.0.0` | scraping-egress-proxy |
-| `SCRAPING_EGRESS_PROXY_PORT` | Egress proxy listen port (1024-65535) | `3128` | scraping-egress-proxy |
-| `SCRAPING_EGRESS_CONNECT_TIMEOUT_MS` | Connect timeout for outbound tunnels (1000-60000) | `10000` | scraping-egress-proxy |
-| `SCRAPING_EGRESS_IDLE_TIMEOUT_MS` | Idle timeout for tunnel sockets (5000-120000) | `30000` | scraping-egress-proxy |
-| `SCRAPING_EGRESS_MAX_TUNNEL_BYTES` | Max bytes transferred through a single tunnel (1MiB-1GiB) | `104857600` | scraping-egress-proxy |
-| `FIRECRAWL_TEST_FIXTURE_ORIGIN` | Allowed fixture origin for E2E tests. Only honored when `NODE_ENV=test` | none | scraping-egress-proxy |
+| Component | Owner | Location |
+|---|---|---|
+| `platform-scraping-worker` | Platform production | `systems/platform/compose.yml` (worker profile) |
+| Firecrawl module (5 services) | AI-plane operator | `systems/ai-plane/compose.firecrawl.yml` |
+| AI-plane tunnel (`ai-plane-tunnel`) | Platform production | `systems/platform/compose.yml` |
+| E2E test stack | Development | `systems/platform/compose.firecrawl-e2e.yml` |
 
-**Secret generation:**
-```bash
-FIRECRAWL_POSTGRES_PASSWORD=$(openssl rand -base64 32)
-# Then set in .env and deploy
-```
+**Platform production** owns the control-plane side: worker process, Supabase
+state, scheduler, candidate/revision lifecycle, and the SSH tunnel that forwards
+`ai-plane-tunnel:3002` to the AI server.
 
-## 2. Firecrawl build and upgrade
+**AI-plane operator** owns the Firecrawl data plane: five Docker services running
+on the AI server, digest-pinned images, persistent Postgres volume, and all
+internal networking. Only loopback port 3002 is published on the AI server.
 
-**Pinned commit:** `ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5` (tag `v2.11.0`).
+## 2. Digest Upgrade Workflow
 
-`upstream.lock.json` format (`systems/platform/firecrawl/upstream.lock.json`):
-```json
-{
-  "repository": "https://github.com/firecrawl/firecrawl",
-  "tag": "v2.11.0",
-  "commit": "ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5",
-  "license": "AGPL-3.0",
-  "reviewedAt": "2026-07-25",
-  "localModifications": false
-}
-```
+All Firecrawl images are pinned by SHA256 digest in
+`systems/ai-plane/compose.firecrawl.yml`:
+
+| Service | Image |
+|---|---|
+| `firecrawl-api` | `ghcr.io/firecrawl/firecrawl@sha256:474947...` |
+| `firecrawl-playwright` | `ghcr.io/firecrawl/playwright-service@sha256:bd504...` |
+| `firecrawl-redis` | `redis@sha256:0302cc...` |
+| `firecrawl-rabbitmq` | `rabbitmq@sha256:85908a...` |
+| `firecrawl-postgres` | `postgres@sha256:589f3b...` |
+
+Digest sizes are resolved via `docker manifest inspect` on each image. The
+`images.lock.json` records the uncompressed size of every layer to detect
+unexpected size changes during upgrades (e.g. a compromised base image
+ballooning by more than 10%).
 
 **Upgrade checklist:**
-1. Pin new commit in `compose.yml` (all 4 `context:` entries and dockerfiles)
-2. Update `upstream.lock.json` with new tag/commit/review date
-3. Run adapter contract fixtures against new version: `npm test -- tests/contract/firecrawl-adapter.test.ts`
-4. Run SSRF/egress policy tests: `npm test -- tests/unit/web-scrape-url-policy.test.ts tests/unit/web-scrape-egress-policy.test.ts`
-5. Run E2E scraping suite: `RUN_FIRECRAWL_E2E=true npm run test:e2e -- tests/e2e/web-scraping.spec.ts`
-6. Run recovery integration tests: `npm test -- tests/integration/web-scrape-control-plane.test.ts`
-7. Verify no regressions: `npm test`
-8. Compare AGPL-3.0 diff from upstream and review any new AGPL obligations
 
-## 3. AGPL-3.0 review checklist
+1. Update digest in `compose.firecrawl.yml` for each changed service
+2. Update `images.lock.json` with new digests and sizes
+3. Run adapter contract fixtures: `npm test -- tests/contract/firecrawl-adapter.test.ts`
+4. Run URL policy and blocklist tests: `npm test -- tests/unit/web-scrape-url-policy.test.ts`
+5. Run local E2E: `systems/platform/scripts/firecrawl-e2e`
+6. Package and deploy: `scripts/ai-plane-release package --output /tmp/ai-plane-release.tar && scripts/ai-plane-release deploy /tmp/ai-plane-release.tar`
+7. Run remote verification: `scripts/ai-plane-release verify`
+8. Verify no regressions: `npm run verify`
 
-- [ ] **Deployment:** Firecrawl runs as internal-only Docker containers; no public-facing API exposure of the modified AGPL code
-- [ ] **Network use:** Firecrawl services are on `firecrawl-backend` and `platform-scraping` internal bridge networks; only the egress proxy has outbound connectivity via `firecrawl-egress`
-- [ ] **Distribution:** No binary/source distribution of Firecrawl to third parties; used solely as internal infrastructure
-- [ ] **Local modifications:** `"localModifications": false` in `upstream.lock.json`. If modifications are required, update the field and ensure modified source is available to users per AGPL-3.0 §13
-
-## 4. Resource sizing
+## 3. Five-Service Resource Table
 
 | Service | CPU | RAM | Disk | PIDs | Replicas |
 |---|---|---|---|---|---|
-| `firecrawl-api` | 1.0 | 512m | tmpfs 128m | 256 | 1 |
-| `firecrawl-worker` | 1.0 | 512m | tmpfs 128m | 256 | 1 |
-| `firecrawl-nuq-worker` | 1.0 | 512m | tmpfs 128m | 256 | 1 |
-| `firecrawl-playwright` | 2.0 | 1g | tmpfs 256m | 512 | 1 |
-| `firecrawl-egress-proxy` | 0.5 | 128m | tmpfs 16m | 128 | 1 |
-| `firecrawl-redis` | 0.5 | 256m | tmpfs/data 256m | 128 | 1 |
-| `firecrawl-rabbitmq` | 1.0 | 512m | tmpfs 512m | 256 | 1 |
-| `firecrawl-postgres` | 1.0 | 1g | persistent volume | 256 | 1 |
+| `firecrawl-api` | 2.0 | 4g | tmpfs 256m | 512 | 1 |
+| `firecrawl-playwright` | 1.5 | 2g | tmpfs 1g | 512 | 1 |
+| `firecrawl-redis` | 0.25 | 256m | tmpfs 256m | 128 | 1 |
+| `firecrawl-rabbitmq` | 0.5 | 512m | tmpfs 512m | 256 | 1 |
+| `firecrawl-postgres` | 0.5 | 1g | persistent volume | 256 | 1 |
 | `platform-scraping-worker` | (host) | (host) | — | — | 1 (worker profile) |
 
-**Concurrency knobs:**
-- `FIRECRAWL_CRAWL_CONCURRENCY` — Firecrawl HTTP concurrency per job
-- `FIRECRAWL_MAX_CONCURRENT_JOBS` — Firecrawl job-level parallelism
-- `FIRECRAWL_BROWSER_POOL_SIZE` — Playwright headless browser count
-- `SCRAPING_GLOBAL_CONCURRENCY` — Platform-level scrape run parallelism
-- `SCRAPING_INSTITUTION_CONCURRENCY` — Per-institution throttle
+Total AI-plane Firecrawl allocation: 4.75 CPUs, 8 GiB RAM (approx. 20 GiB
+including overhead and headroom).
 
-## 5. Network topology
+## 4. Direct Outbound Residual Risk
 
-```
-platform-scraping (internal bridge):
-  - platform-scraping-worker → firecrawl-api:3002
+Firecrawl now connects **directly** to target origins — there is no egress proxy.
+The accepted controls are:
 
-firecrawl-backend (internal bridge):
-  - firecrawl-api:3002
-  - firecrawl-worker
-  - firecrawl-nuq-worker
-  - firecrawl-playwright:3000
-  - firecrawl-egress-proxy:3128
-  - firecrawl-redis:6379
-  - firecrawl-rabbitmq:5672
-  - firecrawl-postgres:5432
+| Risk | Control |
+|---|---|
+| SSRF to private addresses | URL validation rejects RFC1918, link-local, loopback, multicast, and `169.254.169.254`. DNS-pinned resolution at fetch time. |
+| DNS rebinding | `assertUrlAllowed` called per-redirect; hostname re-resolved on each hop. |
+| Firecrawl blocklist | Firecrawl's built-in URL blocklist is enabled and maintained. |
+| Data exfiltration | Firecrawl API only returns scraped content; no callback/custom-endpoint support in the pinned commit. |
+| Network ACL | AI-server host firewall restricts outbound to ports 80/443 only. |
 
-firecrawl-egress (bridge, attachable):
-  - firecrawl-egress-proxy:3128 → outbound internet
-  - firecrawl-playwright → proxy
-```
+The removed egress proxy eliminated the following controls:
+- Private-address filtering at the proxy layer (now done by URL validation in the worker)
+- Per-tunnel byte limits (now enforced at the document level)
+- Hostname-to-IP pinning at the proxy (still done by the worker's DNS resolution)
+- Tunnel-level DNS resolution (now uses container DNS)
 
-**Port verification:**
+These gaps are accepted because the worker's URL validation and Firecrawl's
+blocklist provide defense-in-depth at the application layer.
+
+## 5. Health / Readiness and Worker Claim Behavior
+
+### AI-plane Firecrawl health
+
+Each service has a Docker healthcheck:
+
+| Service | Healthcheck | Interval |
+|---|---|---|
+| `firecrawl-api` | `GET /` (HTTP 200) | 10s |
+| `firecrawl-playwright` | `GET /health` (HTTP 200) | 10s |
+| `firecrawl-redis` | `redis-cli ping` | 10s |
+| `firecrawl-rabbitmq` | `rabbitmq-diagnostics check_running` | 10s |
+| `firecrawl-postgres` | `pg_isready -U firecrawl -d firecrawl` | 10s |
+
+### Worker claim behavior
+
+The `platform-scraping-worker` polls the `web_scrape_runs` table every 1 second.
+Before claiming a run, the worker checks:
+
+1. The tunnel is reachable: `http://ai-plane-tunnel:3002/` responds
+2. The run is not already leased (lease TTL 90s, renewal every 30s)
+3. The institution's concurrency limit is not exceeded
+
+If the Firecrawl API is unreachable, the worker logs `FIRECRAWL_UNAVAILABLE`
+and retries with exponential backoff. Runs remain in `pending` state until the
+worker successfully claims them.
+
+**Pre-claim readiness:** The worker verifies Firecrawl health before claiming
+a run. This prevents runs from being claimed when the AI-server Firecrawl
+module is unhealthy.
+
+**Missing-job recovery:** If a worker loses its lease (e.g. container restart),
+the run remains in `running` state with an expired lease. A configurable
+recovery interval (default 60s) allows another worker instance to claim the
+orphaned run. The new worker checks the Firecrawl job status and either
+resumes or restarts the scrape.
+
+## 6. Local E2E Startup / Automatic Teardown
+
+The E2E stack starts an isolated Firecrawl with fixture server, Playwright,
+Redis, RabbitMQ, and Postgres for development testing:
+
 ```bash
-# Verify Firecrawl API responds
-docker compose exec firecrawl-api wget -qO- http://127.0.0.1:3002/health
-
-# Verify Redis
-docker compose exec firecrawl-redis redis-cli ping
-
-# Verify Postgres
-docker compose exec firecrawl-postgres pg_isready -U firecrawl
-
-# Verify RabbitMQ
-docker compose exec firecrawl-rabbitmq rabbitmq-diagnostics check_port_connectivity
-
-# Verify egress proxy
-docker compose exec firecrawl-egress-proxy nc -z 127.0.0.1 3128
-
-# Verify Playwright
-docker compose exec firecrawl-playwright wget -qO- http://127.0.0.1:3000/health
-
-# Verify scraping worker is connected to Firecrawl
-docker compose logs platform-scraping-worker | tail -20
+systems/platform/scripts/firecrawl-e2e
 ```
 
-## 6. Scheduler management
+This script:
+1. Starts `firecrawl-fixture`, `platform-scraping-worker`, `platform-knowledge-worker`,
+   and all Firecrawl infrastructure via `compose.firecrawl-e2e.yml`
+2. Runs the E2E test suite against the local stack
+3. Tears down all containers and networks automatically
 
-Schedules are managed through `web_scrape_configs` state transitions.
+The E2E stack does **not** use the AI-plane tunnel — it runs entirely on the
+development machine with isolated networks.
 
-**States:** `active` → `paused` → `disabled`
+**No persistent state:** The E2E Postgres volume is ephemeral and destroyed
+on teardown.
 
-- **Enable:** Set state to `active`. Worker will pick up due schedules on next poll cycle (1s).
-- **Pause:** Set state to `paused`. Existing runs continue; no new scheduled runs are enqueued.
-- **Disable:** Set state to `disabled`. Existing runs continue; no new runs enqueued. Config cannot trigger runs until re-enabled.
+## 7. Release Preflight and Disk Reports
 
-**Minimum interval:** 15 minutes between consecutive triggers. Configs violating this at creation receive `WEB_SCRAPE_SCHEDULE_TOO_FREQUENT`. Enforced in `schedule.ts` by comparing consecutive cron expansion results.
+Before every cutover, collect three disk reports:
 
-**Timezone handling:** Timezone is stored per-config. Cron expressions are evaluated client-side during config creation and worker-side during schedule polling using `cron-parser` with the configured `tz` value. The worker's system clock must be NTP-synchronized.
+### Preflight (before touching production)
 
-## 7. Queue, lease, retry behavior
+```bash
+docker system df
+df -h /var/lib/docker
+docker ps --format '{{.ID}} {{.Image}} {{.Names}} {{.Status}}'
+```
 
-**Lease TTL:** 90 seconds (`LEASE_SECONDS = 90` in `scraping-worker.ts`).
-**Lease renewal:** Every 30 seconds (`RENEW_INTERVAL_MS = 30_000`). If renewal fails (DB error or lease stolen) the lease is considered lost and the current run aborts.
-**Poll interval:** 1 second (no work → sleep 1s, then recheck).
+### Pre-removal (before stopping old Firecrawl)
 
-**Retry backoff:** Exponential + jitter, capped at 5 attempts. Retryable codes include network errors, 429/5xx HTTP statuses, `FIRECRAWL_UNAVAILABLE`, LightRAG transient failures (`OVERLOADED`, `DEPENDENCY_UNAVAILABLE`, `PROCESSING_TIMEOUT`, etc.). Non-retryable codes: all `URL_*` errors, `ASSET_*` input errors, `AUTHORIZATION`, `FORBIDDEN`, `UNAUTHORIZED`, `FIRECRAWL_REJECTED`, `FIRECRAWL_CONTRACT`, LightRAG terminal failures (`INVALID_DOCUMENT`, `UNSUPPORTED_MEDIA_TYPE`, `DOCUMENT_LIMIT_EXCEEDED`).
+```bash
+docker inspect $(docker ps -f name=firecrawl -q) --format \
+  '{{.Id}} {{.Config.Image}} {{.NetworkSettings.Networks}}' > /tmp/firecrawl-evidence/pre-removal-containers.txt
+docker images --digests --filter reference='*firecrawl*' > /tmp/firecrawl-evidence/pre-removal-images.txt
+docker volume ls -f name=firecrawl > /tmp/firecrawl-evidence/pre-removal-volumes.txt
+```
 
-**Cancellation flow:**
-1. Operator requests cancellation via `cancelRun` API → sets `cancel_requested_at` on the run
-2. Scraping worker checks `run.cancelRequestedAt` before each document/asset fetch
-3. If cancellation is detected and Firecrawl job is running, worker calls `firecrawl.cancel(jobId)`
-4. Worker marks run as `cancelled` in control plane
-5. Any candidates already ingested remain; partially processed items are rolled back
+### Post-cleanup
 
-## 8. Candidate retention
+```bash
+docker system df > /tmp/firecrawl-evidence/post-cleanup-disk.txt
+docker images --digests --filter reference='*firecrawl*' > /tmp/firecrawl-evidence/post-cleanup-images.txt
+```
 
-**Default retention:** 30 days (`candidateRetentionDays` in `scrape_configs`).
+## 8. Project-Scoped Cleanup
 
-Scrape run candidates expire `candidateRetentionDays` days after creation (`expiresAt` set to `Date.now() + retentionDays * 24 * 60 * 60 * 1000`). An expiry maintenance job (managed by the platform knowledge worker or separate cron) should periodically delete expired candidates from the `scrape_candidates` table and the corresponding `web-scrape-files` Storage bucket.
+AI-plane project-scoped cleanup removes only the release-specific artifacts:
 
-**What's preserved after expiry:**
-- Promoted (kept) revisions remain in the `scrape_revisions` table as permanent knowledge
-- LightRAG embeddings for kept content are retained; only candidate workspace keys for expired candidates are cleaned
-- Run metadata (config, schedule history, run summaries) is preserved — only candidate content payloads expire
+```bash
+scripts/ai-plane-release cleanup
+```
 
-## 9. Monitoring
+This removes:
+- Stopped Firecrawl containers (from the previous platform-host deployment)
+- Unused Firecrawl images
+- Orphaned networks matching `platform_firecrawl-*`
 
-| Service | Health check | Frequency | Action on failure |
-|---|---|---|---|
-| Firecrawl API | `GET /health` via `wget` | 10s | Restart container; check Postgres/Redis connectivity |
-| Postgres | `pg_isready -U firecrawl` | 10s | Check disk, connections; restart |
-| Redis | `redis-cli ping` | 10s | Restart; check persistence config |
-| RabbitMQ | `rabbitmq-diagnostics check_port_connectivity` | 10s | Restart; check queue depth |
-| Playwright | `GET /health` via `wget` | 10s | Restart; check memory/CPU |
-| Egress proxy | `nc -z 127.0.0.1 3128` | 10s | Restart; check DNS resolution |
-| Scraping worker | Run completion / lease renewal | 30s | Check logs; if stuck for >90s, restart |
-| SSH tunnel (AI plane) | `nc -z 127.0.0.1 19621` | 10s | Restart tunnel; verify Cloudflare Access |
-| Cloudflare Access | `cloudflared --version` | 30s | Restart; check cert directory |
+**Never removed:**
+- AI-plane Firecrawl Postgres volume (`ai-plane_firecrawl-postgres`)
+- Data from other Docker Compose projects
+- Platform Supabase data (runs, configs, candidates, revisions)
 
-**Logging:** All scraping services log at `info` level by default. The scraping worker and egress proxy use `console.log`/`console.error` to stdout. Logs contain only run IDs, item IDs, error codes, and progress counts — never scraped content, credentials, or secrets.
+Explicit failed-release abandonment:
 
-## 10. Failure codes and operator actions
+```bash
+scripts/ai-plane-release abandon 0123456789abcdef0123456789abcdef01234567
+```
 
-| Code | Meaning | Retryable | Operator action |
-|---|---|---|---|
-| `WEB_SCRAPE_RUN_ACTIVE` | Concurrent run exists for same config | no | Wait for active run to complete |
-| `WEB_SCRAPE_SCHEDULE_TOO_FREQUENT` | Schedule interval < 15 min | no | Increase cron interval |
-| `WEB_SCRAPE_TRANSITION_INVALID` | Revision state transition not allowed | no | Check current revision state; manual review |
-| `FIRECRAWL_UNAVAILABLE` | Firecrawl API timeout, connection refused, or 5xx | yes | Check Firecrawl health; restart if stuck |
-| `FIRECRAWL_REJECTED` | Firecrawl returned 4xx (non-429) | no | Check request; verify URL/format |
-| `FIRECRAWL_CONTRACT` | Firecrawl response violates contract | no | Upgrade adapter or Firecrawl version |
-| `URL_INVALID` | URL is malformed | no | Fix URL in config |
-| `URL_PROTOCOL` | URL is not HTTP/HTTPS | no | Use http:// or https:// |
-| `URL_CREDENTIALS` | URL contains username/password | no | Remove credentials from URL |
-| `URL_PORT` | URL uses non-standard port | no | Remove port from URL |
-| `URL_DOMAIN` | URL domain not in allowed list | no | Add domain to config |
-| `URL_PATH` | URL path excluded or not included | no | Adjust include/exclude paths |
-| `URL_DNS` | Hostname did not resolve | no | Check DNS; verify domain exists |
-| `URL_PRIVATE_ADDRESS` | URL resolves to private/reserved IP | no | Check DNS; private IPs are rejected |
-| `URL_TOO_LARGE` | Content exceeds byte limit | no | Increase `maxDocumentBytes` or reduce content |
-| `URL_CONTENT_TYPE` | Content type not supported | no | Use supported content type |
-| `URL_REDIRECT_LIMIT` | Too many redirects (>3) | no | Check URL chain |
-| `URL_HTTP` | HTTP error from upstream | depends on status | Check target server health |
-| `ASSET_TIMEOUT` | Asset fetch timed out | no | Check asset server availability |
-| `ASSET_TOO_LARGE` | Asset exceeds byte limit | no | Increase `maxDocumentBytes` |
-| `ASSET_TYPE_DISABLED` | Asset MIME type not enabled | no | Enable asset type in config |
-| `ASSET_MAGIC_INVALID` | Byte magic doesn't match declared type | no | Inspect file; fix server content-type |
-| `ASSET_REDIRECT_LIMIT` | Asset redirect chain > 3 hops | no | Check asset URL |
-| `ASSET_FETCH_FAILED` | Generic fetch failure | no | Check network; retry |
-| `REFERENCE_PROBE_FAILED` | Gov-Agent reference probe failed | no | Check Gov-Agent health |
-| `LEASE_LOST` | Worker lost lease to another instance | — | Check for duplicate workers; verify scaling config |
-| `EGRESS_PRIVATE_ADDRESS` | Egress proxy blocked private address | no | Check DNS; private egress is blocked |
-| `EGRESS_DNS_FAILED` | Egress proxy DNS resolution failed | no | Check DNS configuration |
-| `EGRESS_IP_LITERAL` | Egress proxy rejected IP literal | no | Use hostname; not IP |
-| `KNOWLEDGE_PROCESSING_FAILED` | Unclassified processing failure | yes | Check logs; inspect error details |
-| `MODEL_NOT_FOUND` | Embedding/generation model missing | no | Deploy required model to Ollama |
-| `OVERLOADED` | LightRAG service overloaded | yes | Scale AI plane or reduce concurrency |
-| `DEPENDENCY_UNAVAILABLE` | LightRAG dependency unavailable | yes | Check AI plane dependencies |
-| `PIPELINE_PROFILE_MISMATCH` | Pipeline profile changed since ingestion | no | Re-insert candidate |
-| `REFERENCE_SCOPE_MISMATCH` | Document scope doesn't match workspace | no | Check workspace configuration |
+This removes a failed release candidate directory without affecting the active
+release.
 
-## 11. Backup implications
+## 9. Step-by-Step Cutover
+
+**Prerequisites:**
+- `PREVIOUS_PLATFORM_COMMIT` resolves to the currently deployed 40-character commit
+- One platform-scraping-worker is stopped (prevent new runs)
+
+**Cutover order:**
+
+```text
+1. Package AI-plane release
+   → scripts/ai-plane-release package --output /tmp/ai-plane-release.tar
+
+2. Disk preflight / acquire
+   → Collect preflight disk report (§7)
+   → Capture old platform Firecrawl container IDs, image IDs/repo digests,
+     network IDs, and Postgres volume name in evidence directory
+   → Stop but retain those objects
+   → Record NUQ queued/active counts from AI-plane Postgres (expect zero)
+
+3. Start five AI-plane Firecrawl services
+   → scripts/ai-plane-release deploy /tmp/ai-plane-release.tar
+   → docker compose -f systems/ai-plane/compose.firecrawl.yml up -d
+
+4. Verify loopback / private exposure
+   → Confirm port 3002 is listening on 127.0.0.1 only
+   → sudo ss -ltnp | rg ':3002'  → expected: 127.0.0.1:3002
+
+5. Stop platform scraping worker
+   → docker compose --profile worker stop platform-scraping-worker
+
+6. Prepare Supabase retries
+   → Ensure any interrupted runs can be retried (no permanent failure state)
+
+7. Deploy tunnel endpoint
+   → docker compose up -d ai-plane-tunnel
+   → Verify tunnel forwards: docker compose exec ai-plane-tunnel nc -z 127.0.0.1 19621
+
+8. Tunnel fetch / JavaScript smoke
+   → curl http://ai-plane-tunnel:3002/  → expect HTTP 200
+   → Run JS smoke: node -e "fetch('http://ai-plane-tunnel:3002/').then(r=>console.log(r.ok))"
+
+9. Start exactly one scraping worker
+   → docker compose --profile worker up -d platform-scraping-worker
+
+10. Resume eligible runs
+    → Reset interrupted runs to 'pending' state
+    → Worker picks them up on next poll cycle
+
+11. Full acceptance suite
+    → scripts/verify-firecrawl-migration --evidence-dir /tmp/firecrawl-evidence
+
+12. Remove retained platform-host Firecrawl objects
+    → Remove stopped containers, images, networks, and Postgres volume
+      (only after acceptance and rollback smoke both pass)
+
+13. AI project-scoped cleanup
+    → scripts/ai-plane-release cleanup
+    → Collect post-cleanup disk report
+```
+
+## 10. Pull-Based Rollback
+
+**Rollback smoke (seven explicit actions):**
+
+```text
+1. Stop scraping worker
+   → docker compose --profile worker stop platform-scraping-worker
+
+2. Restore PREVIOUS_PLATFORM_COMMIT and local endpoint
+   → git checkout PREVIOUS_PLATFORM_COMMIT -- systems/platform/
+
+3. Pull/rebuild that revision's recorded images
+   → docker compose -f systems/platform/compose.yml build firecrawl-*
+
+4. Start old Firecrawl topology
+   → docker compose -f systems/platform/compose.yml up -d firecrawl-*
+
+5. Verify health and representative scrape
+   → Check all Firecrawl health endpoints
+   → Run a single representative scrape via the worker
+
+6. Start exactly one scraping worker
+   → docker compose --profile worker up -d platform-scraping-worker
+
+7. Requeue eligible interrupted platform runs
+   → Reset runs interrupted by cutover to 'pending'
+```
+
+After rollback smoke passes, redeploy the migration release and rerun remote
+verification. Only then remove the recorded stopped platform Firecrawl
+containers, `platform_firecrawl_postgres` volume, and unused
+`platform_firecrawl-*` networks — after revalidating that none is running or
+mounted. This one-time acceptance-gated removal is separate from the AI-plane
+artifact cleanup, whose volume exclusion remains absolute.
+
+## 11. No-Backup Implications
 
 | System | Backed up? | Notes |
 |---|---|---|
-| Firecrawl Postgres | No (ephemeral) | Firecrawl queue/job state is not durable. On data loss, active scrapes fail, and the platform retries. |
-| Firecrawl Redis | No (ephemeral) | Rate-limit state, job progress. Loss causes temporary congestion until repopulated. |
-| Firecrawl RabbitMQ | No (ephemeral, tmpfs) | Job message queue. Loss causes pending jobs to drop; platform detects via Firecrawl API polling. |
-| Supabase (control plane) | Yes | All scrape configs, runs, candidates, revisions, and knowledge source state are backed up as part of standard Supabase backup policy. |
-| Object storage (web-scrape-files bucket) | Yes | Raw and normalized content files are in Supabase Storage, covered by platform backup policy. |
-| AI-plane LightRAG data | Yes | Kept candidates' embeddings and document storage are backed up as part of AI-plane backup policy. |
-| `platform-scraping-worker` state | No | Stateless worker; run state is in Supabase. No local state to back up. |
+| AI-plane Firecrawl Postgres | No | Queue/job state is not durable. Active scrapes fail on data loss; platform retries from Supabase state. |
+| AI-plane Firecrawl Redis | No (tmpfs) | Rate-limit state, job progress. Loss causes temporary congestion. |
+| AI-plane Firecrawl RabbitMQ | No (tmpfs) | Job message queue. Loss drops pending jobs; platform detects via Firecrawl API polling. |
+| Supabase (control plane) | Yes | All scrape configs, runs, candidates, revisions, and knowledge source state. |
+| Object storage (web-scrape-files) | Yes | Raw and normalized content files in Supabase Storage. |
+| AI-plane LightRAG data | Yes | Kept candidates' embeddings and document storage. |
+| `platform-scraping-worker` state | No | Stateless; run state is in Supabase. |
 
-## 12. Upgrade order
+**No export, import, copy, or mount** of the platform-host Firecrawl Postgres,
+Redis, or RabbitMQ state into the AI server. The AI server starts with empty
+NUQ tables (queued/active counts verified zero before first smoke request).
 
-1. **Stop scraping worker** — `docker compose --profile worker stop platform-scraping-worker` (prevents new runs from claiming mid-upgrade)
-2. **Stop Firecrawl candidate services** — `docker compose stop firecrawl-api firecrawl-worker firecrawl-nuq-worker firecrawl-playwright firecrawl-egress-proxy`
-3. **Upgrade Firecrawl services** — Update compose.yml with new tag, rebuild: `docker compose build firecrawl-api firecrawl-worker firecrawl-nuq-worker firecrawl-playwright`
-4. **Start Firecrawl services** — `docker compose up -d firecrawl-api firecrawl-worker firecrawl-nuq-worker firecrawl-playwright firecrawl-egress-proxy`
-5. **Verify Firecrawl health** — Check `/health` on all services
-6. **Update adapter** — Update `FIRECRAWL_BASE_URL` or client code if API contract changed; run adapter contract tests
-7. **Start scraping worker** — `docker compose --profile worker up -d platform-scraping-worker`
+## 12. Recovery Procedures
 
-## 13. Rollback sequence
+### Tunnel loss
 
-```
-1. Disable configuration mutations in the web service
-   → Set all scrape config states to 'disabled' via Supabase dashboard or RPC
+```bash
+# Restart tunnel
+docker compose -f systems/platform/compose.yml restart ai-plane-tunnel
 
-2. Stop new schedule claims
-   → docker compose --profile worker stop platform-scraping-worker
-
-3. Request cancellation for long Firecrawl runs
-   → Identify active runs in Supabase (runs with state != 'completed'/'cancelled'/'failed')
-   → For each active run with a firecrawl_job_id, call Firecrawl cancel API
-   → Mark runs as cancelled in control plane: UPDATE scrape_runs SET state = 'cancelled'
-
-4. Let in-flight Storage/LightRAG/activation transactions settle
-   → Wait for any pending candidate uploads to complete (monitor worker logs)
-   → Verify no pending candidate.ingest calls are in-flight
-
-5. Stop platform-scraping-worker and Firecrawl candidate services
-   → docker compose stop platform-scraping-worker firecrawl-api firecrawl-worker \
-     firecrawl-nuq-worker firecrawl-playwright firecrawl-egress-proxy
-   → docker compose rm -f platform-scraping-worker firecrawl-api firecrawl-worker \
-     firecrawl-nuq-worker firecrawl-playwright firecrawl-egress-proxy
-
-6. Leave platform-knowledge-worker, LightRAG serving adapter, Gov-Agent query path running
-   → These are not affected by the rollback and continue serving existing knowledge
-
-7. Verify every active knowledge source still has a serving mapping
-   → Check knowledge_sources table: url_source entries should still reference
-     kept revisions (not candidates)
-   → Verify LightRAG serving still returns results for active knowledge sources
-   → Run smoke test: query Gov-Agent for content from scraped sources
+# Verify forwarding
+docker compose -f systems/platform/compose.yml exec ai-plane-tunnel \
+  nc -z 127.0.0.1 19621
+# Expected: exit 0
 ```
 
-**Post-rollback recovery:**
-- Candidate content in `web-scrape-files` bucket can be cleaned up after confirming rollback is stable
-- Firecrawl Postgres volume can be pruned: `docker compose down -v firecrawl-postgres`
-- To re-enable scraping after the blocking issue is resolved, reverse the steps: recreate Firecrawl services, start scraping worker, enable configs
+### Firecrawl API unhealthy
+
+```bash
+# Check API health via tunnel
+curl -f http://ai-plane-tunnel:3002/ || echo "API unreachable"
+
+# SSH to AI server and check container
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml ps"
+
+# Restart API
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml restart firecrawl-api"
+```
+
+### Playwright unhealthy
+
+```bash
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml restart firecrawl-playwright"
+
+# Check memory
+ssh ai-server "docker stats firecrawl-playwright --no-stream"
+```
+
+### Redis loss
+
+Redis is tmpfs-backed. Restart recreates empty state:
+
+```bash
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml restart firecrawl-redis"
+```
+
+Effect: Rate-limit counters reset, job progress cache cleared. No data loss.
+
+### RabbitMQ loss
+
+RabbitMQ is tmpfs-backed. Restart recreates empty state:
+
+```bash
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml restart firecrawl-rabbitmq"
+```
+
+Effect: Pending job messages dropped. Platform detects via Firecrawl API
+polling and retries interrupted runs.
+
+### Postgres loss
+
+Postgres uses a persistent volume. Recovery from backup:
+
+```bash
+# Stop Firecrawl API
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml stop firecrawl-api"
+
+# Restore from latest backup
+ssh ai-server "gunzip -c /backups/firecrawl-postgres/latest.sql.gz | docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml exec -T firecrawl-postgres psql -U firecrawl"
+
+# Restart
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml start firecrawl-api"
+```
+
+If no backup exists, Firecrawl internal state is lost. Active scrapes fail;
+platform retries from Supabase state. Recreate Firecrawl Postgres volume:
+
+```bash
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml down -v firecrawl-postgres"
+ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml up -d firecrawl-postgres"
+```

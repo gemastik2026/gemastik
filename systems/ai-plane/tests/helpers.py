@@ -81,10 +81,27 @@ def fake_runtime(test_settings):
         },
     }
 
-    class Cache:
+    class AcquireTracker:
+        def __init__(self, impl):
+            self.impl = impl
+            self.calls = 0
+
         @asynccontextmanager
-        async def acquire(self, _workspace):
-            yield rag
+        async def __call__(self, workspace):
+            self.calls += 1
+            async with self.impl(workspace) as result:
+                yield result
+
+    class Cache:
+        def __init__(self):
+            self._acquire_impl = self._make_acquire()
+            self.acquire = AcquireTracker(self._acquire_impl)
+
+        def _make_acquire(self):
+            @asynccontextmanager
+            async def _impl(_workspace):
+                yield rag
+            return _impl
 
         def snapshot(self):
             return {"size": 1}

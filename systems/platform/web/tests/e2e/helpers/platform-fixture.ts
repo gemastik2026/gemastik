@@ -12,6 +12,8 @@ const PASSWORD = "Task16-development-only-42!";
 const execFileAsync = promisify(execFile);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
+export type ResourceScope = "platform" | "institution";
+
 export type PlatformFixture = Awaited<ReturnType<typeof createPlatformFixture>>;
 
 export async function withPlatformFixture<T>(run: (fixture: PlatformFixture) => Promise<T>, create = createPlatformFixture) {
@@ -58,6 +60,136 @@ type FixtureStorage = { from(bucket: string): {
   remove(paths: string[]): StorageResult<unknown[]>;
 } };
 
+function pngChunk(type: string, data: Uint8Array): Uint8Array {
+  const typeBytes = new TextEncoder().encode(type);
+  const combined = new Uint8Array(typeBytes.length + data.length);
+  combined.set(typeBytes, 0);
+  combined.set(data, typeBytes.length);
+  const lenBuf = new Uint8Array(4);
+  new DataView(lenBuf.buffer).setUint32(0, data.length);
+  const crcInput = new Uint8Array(typeBytes.length + data.length);
+  crcInput.set(typeBytes, 0);
+  crcInput.set(data, typeBytes.length);
+  let crc = 0xffffffff;
+  for (let i = 0; i < crcInput.length; i++) {
+    crc ^= crcInput[i];
+    for (let j = 0; j < 8; j++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
+  }
+  crc = (crc ^ 0xffffffff) >>> 0;
+  const crcBytes = new Uint8Array(4);
+  new DataView(crcBytes.buffer).setUint32(0, crc);
+  const result = new Uint8Array(4 + combined.length + 4);
+  result.set(lenBuf, 0);
+  result.set(combined, 4);
+  result.set(crcBytes, 4 + combined.length);
+  return result;
+}
+
+function makePng(): Buffer {
+  const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
+  const ihdrData = new Uint8Array(13);
+  const dv = new DataView(ihdrData.buffer);
+  dv.setUint32(0, 1); dv.setUint32(4, 1);
+  ihdrData[8] = 8; ihdrData[9] = 2; ihdrData[10] = 0; ihdrData[11] = 0; ihdrData[12] = 0;
+  const ihdr = pngChunk("IHDR", ihdrData);
+  const iend = pngChunk("IEND", new Uint8Array(0));
+  const result = new Uint8Array(sig.length + ihdr.length + iend.length);
+  result.set(sig, 0); result.set(ihdr, sig.length); result.set(iend, sig.length + ihdr.length);
+  return Buffer.from(result);
+}
+
+function makeJpeg(): Buffer {
+  const parts: Buffer[] = [];
+  parts.push(Buffer.from([0xff, 0xd8]));
+  const app0Data = Buffer.alloc(16);
+  app0Data.write("JFIF\x00", 0); app0Data[5] = 0x01; app0Data[6] = 0x01; app0Data[7] = 0x00;
+  const app0Len = Buffer.alloc(2); app0Len.writeUInt16BE(app0Data.length + 2, 0);
+  parts.push(Buffer.concat([Buffer.from([0xff, 0xe0]), app0Len, app0Data]));
+  const sofData = Buffer.alloc(11);
+  sofData[0] = 8; sofData.writeUInt16BE(1, 1); sofData.writeUInt16BE(1, 3);
+  sofData[5] = 3; sofData[6] = 0x01; sofData[7] = 0x11; sofData[8] = 0x00; sofData[9] = 0x02; sofData[10] = 0x11;
+  const sofLen = Buffer.alloc(2); sofLen.writeUInt16BE(sofData.length + 2, 0);
+  parts.push(Buffer.concat([Buffer.from([0xff, 0xc0]), sofLen, sofData]));
+  const sosData = Buffer.alloc(6);
+  sosData[0] = 3; sosData[1] = 0x01; sosData[2] = 0x00; sosData[3] = 0x02; sosData[4] = 0x11; sosData[5] = 0x3f;
+  const sosLen = Buffer.alloc(2); sosLen.writeUInt16BE(sosData.length + 2, 0);
+  parts.push(Buffer.concat([Buffer.from([0xff, 0xda]), sosLen, sosData]));
+  parts.push(Buffer.from([0xff, 0xd9]));
+  return Buffer.concat(parts);
+}
+
+function makeWebp(): Buffer {
+  const header = Buffer.alloc(20);
+  header.write("RIFF", 0); header.writeUInt32LE(12, 4);
+  header.write("WEBP", 8); header.write("VP8 ", 12);
+  header.writeUInt32LE(4, 16);
+  return header;
+}
+
+async function makeOfficeDoc(name: string, contentXml: string, ctXml: string): Promise<Buffer> {
+  const { default: yazl } = await import("yazl");
+  const zip = new yazl.ZipFile();
+  zip.addBuffer(Buffer.from(ctXml, "utf8"), "[Content_Types].xml", { mtime: new Date("1980-01-01"), compress: true });
+  zip.addBuffer(Buffer.from(contentXml, "utf8"), name, { mtime: new Date("1980-01-01"), compress: true });
+  zip.end();
+  const chunks: Buffer[] = [];
+  zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
+  await new Promise<void>((r) => zip.outputStream.on("end", r));
+  return Buffer.concat(chunks);
+}
+
+export type SimpleKnowledgeFormat = "pdf" | "txt" | "md" | "html" | "png" | "jpeg" | "webp";
+export type KnowledgeFormat = SimpleKnowledgeFormat | "docx" | "xlsx" | "pptx";
+
+export function makeKnowledgeFormatFixture(format: SimpleKnowledgeFormat): Buffer {
+  switch (format) {
+    case "pdf":
+      return Buffer.from(
+        "%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Kids[3 0 R]/Count 1>>endobj\n3 0 obj<</Type/Page/Parent 2 0 R/MediaBox[0 0 100 100]/Contents 4 0 R/Resources<</Font<</F1 5 0 R>>>>>>endobj\n4 0 obj<</Length 22>>stream\nBT /F1 10 Tf 10 50 Td (test) Tj ET\nendstream endobj\n5 0 obj<</Type/Font/Subtype/Type1/BaseFont/Helvetica>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF",
+      );
+    case "txt":
+      return Buffer.from("Kebijakan Privasi\n\nIni adalah kebijakan privasi.\n");
+    case "md":
+      return Buffer.from("# SOP\n\n## Langkah 1\n\nLakukan ini.\n");
+    case "html":
+      return Buffer.from("<h1>Halaman</h1><p>Konten.</p>");
+    case "png":
+      return makePng();
+    case "jpeg":
+      return makeJpeg();
+    case "webp":
+      return makeWebp();
+  }
+}
+
+export async function generateKnowledgeParseFixtures(
+  directory: string,
+  formats: KnowledgeFormat[] = ["pdf", "txt", "md", "html", "png", "jpeg", "webp", "docx", "xlsx", "pptx"],
+): Promise<Record<string, string>> {
+  const paths: Record<string, string> = {};
+  const tasks = formats.map(async (fmt) => {
+    const ext = fmt === "md" ? "md" : fmt;
+    const p = path.join(directory, `fixture.${ext}`);
+    let buf: Buffer;
+    if (fmt === "docx" || fmt === "xlsx" || fmt === "pptx") {
+      const contentKey = fmt === "docx" ? "word/document.xml" : fmt === "xlsx" ? "xl/workbook.xml" : "ppt/presentation.xml";
+      const contentXml = fmt === "docx"
+        ? `<?xml version="1.0"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Test</w:t></w:r></w:p></w:body></w:document>`
+        : fmt === "xlsx"
+          ? `<?xml version="1.0"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheets><sheet name="Data" sheetId="1"/></sheets></workbook>`
+          : `<?xml version="1.0"?><p:presentation xmlns:p="http://schemas.openxmlformats.org/presentationml/2006/main"><p:sldIdLst/></p:presentation>`;
+      const ctXml = `<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"></Types>`;
+      buf = await makeOfficeDoc(contentKey, contentXml, ctXml);
+    } else {
+      buf = makeKnowledgeFormatFixture(fmt);
+    }
+    await writeFile(p, buf);
+    paths[fmt] = p;
+  });
+  await Promise.all(tasks);
+  return paths;
+}
+
 export async function createSkillArchive(files: Array<{ path: string; text: string }>) {
   const { default: yazl } = await import("yazl");
   const archive = new yazl.ZipFile();
@@ -75,7 +207,7 @@ export async function createSkillArchive(files: Array<{ path: string; text: stri
   return Buffer.concat(chunks);
 }
 
-async function removeBucketObjects(storage: FixtureStorage, bucketName: string, institutionIds: string[]) {
+async function removeBucketObjects(storage: FixtureStorage, bucketName: string, prefixes: string[]) {
   const bucket = storage.from(bucketName);
   async function filesBelow(prefix: string): Promise<string[]> {
     const files: string[] = [];
@@ -91,20 +223,30 @@ async function removeBucketObjects(storage: FixtureStorage, bucketName: string, 
     }
     return files;
   }
-  for (const id of institutionIds) {
-    if (!UUID.test(id)) throw new Error("Refusing Storage cleanup for an invalid institution UUID.");
-    const files = await filesBelow(id);
+  for (const prefix of prefixes) {
+    const fixtureId = prefix.startsWith("web-scrape/")
+      ? prefix.slice("web-scrape/".length)
+      : prefix;
+    if (!UUID.test(fixtureId) || (prefix !== fixtureId && prefix !== `web-scrape/${fixtureId}`)) {
+      throw new Error("Refusing Storage cleanup for an invalid fixture prefix.");
+    }
+    const files = await filesBelow(prefix);
     for (let offset = 0; offset < files.length; offset += 100) {
       const removed = await bucket.remove(files.slice(offset, offset + 100));
       if (removed.error) throw removed.error;
     }
-    if ((await filesBelow(id)).length) throw new Error("Storage cleanup verification failed.");
+    if ((await filesBelow(prefix)).length) throw new Error("Storage cleanup verification failed.");
   }
 }
 
 export async function removeFixtureStorageObjects(storage: FixtureStorage, institutionIds: string[]) {
   await removeBucketObjects(storage, "knowledge-files", institutionIds);
   await removeBucketObjects(storage, "skill-packages", institutionIds);
+  await removeBucketObjects(
+    storage,
+    "web-scrape-files",
+    institutionIds.map((id) => `web-scrape/${id}`),
+  );
 }
 
 export function platformE2EEnabled() {
@@ -158,85 +300,11 @@ export async function createPlatformFixture() {
   const admin = createClient<Database>(url, process.env.SUPABASE_SECRET_KEY!, { auth: { persistSession: false, autoRefreshToken: false } });
   const userIds: string[] = [];
   const institutionIds: string[] = [];
+  const platformSkillIds: string[] = [];
+  const mcpConnectionIds: string[] = [];
+  const storagePrefixes: string[] = [];
+  let platformAgentId: string | null = null;
   const filesDirectory = await mkdtemp(path.join(tmpdir(), `gov-agent-${tag}-`));
-  function pngChunk(type: string, data: Uint8Array): Uint8Array {
-    const typeBytes = new TextEncoder().encode(type);
-    const combined = new Uint8Array(typeBytes.length + data.length);
-    combined.set(typeBytes, 0);
-    combined.set(data, typeBytes.length);
-    const lenBuf = new Uint8Array(4);
-    new DataView(lenBuf.buffer).setUint32(0, data.length);
-    const crcInput = new Uint8Array(typeBytes.length + data.length);
-    crcInput.set(typeBytes, 0);
-    crcInput.set(data, typeBytes.length);
-    let crc = 0xffffffff;
-    for (let i = 0; i < crcInput.length; i++) {
-      crc ^= crcInput[i];
-      for (let j = 0; j < 8; j++) crc = crc & 1 ? (crc >>> 1) ^ 0xedb88320 : crc >>> 1;
-    }
-    crc = (crc ^ 0xffffffff) >>> 0;
-    const crcBytes = new Uint8Array(4);
-    new DataView(crcBytes.buffer).setUint32(0, crc);
-    const result = new Uint8Array(4 + combined.length + 4);
-    result.set(lenBuf, 0);
-    result.set(combined, 4);
-    result.set(crcBytes, 4 + combined.length);
-    return result;
-  }
-
-  function makePng(): Buffer {
-    const sig = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);
-    const ihdrData = new Uint8Array(13);
-    const dv = new DataView(ihdrData.buffer);
-    dv.setUint32(0, 1); dv.setUint32(4, 1);
-    ihdrData[8] = 8; ihdrData[9] = 2; ihdrData[10] = 0; ihdrData[11] = 0; ihdrData[12] = 0;
-    const ihdr = pngChunk("IHDR", ihdrData);
-    const iend = pngChunk("IEND", new Uint8Array(0));
-    const result = new Uint8Array(sig.length + ihdr.length + iend.length);
-    result.set(sig, 0); result.set(ihdr, sig.length); result.set(iend, sig.length + ihdr.length);
-    return Buffer.from(result);
-  }
-
-  function makeJpeg(): Buffer {
-    const parts: Buffer[] = [];
-    parts.push(Buffer.from([0xff, 0xd8]));
-    const app0Data = Buffer.alloc(16);
-    app0Data.write("JFIF\x00", 0); app0Data[5] = 0x01; app0Data[6] = 0x01; app0Data[7] = 0x00;
-    const app0Len = Buffer.alloc(2); app0Len.writeUInt16BE(app0Data.length + 2, 0);
-    parts.push(Buffer.concat([Buffer.from([0xff, 0xe0]), app0Len, app0Data]));
-    const sofData = Buffer.alloc(11);
-    sofData[0] = 8; sofData.writeUInt16BE(1, 1); sofData.writeUInt16BE(1, 3);
-    sofData[5] = 3; sofData[6] = 0x01; sofData[7] = 0x11; sofData[8] = 0x00; sofData[9] = 0x02; sofData[10] = 0x11;
-    const sofLen = Buffer.alloc(2); sofLen.writeUInt16BE(sofData.length + 2, 0);
-    parts.push(Buffer.concat([Buffer.from([0xff, 0xc0]), sofLen, sofData]));
-    const sosData = Buffer.alloc(6);
-    sosData[0] = 3; sosData[1] = 0x01; sosData[2] = 0x00; sosData[3] = 0x02; sosData[4] = 0x11; sosData[5] = 0x3f;
-    const sosLen = Buffer.alloc(2); sosLen.writeUInt16BE(sosData.length + 2, 0);
-    parts.push(Buffer.concat([Buffer.from([0xff, 0xda]), sosLen, sosData]));
-    parts.push(Buffer.from([0xff, 0xd9]));
-    return Buffer.concat(parts);
-  }
-
-  function makeWebp(): Buffer {
-    const header = Buffer.alloc(20);
-    header.write("RIFF", 0); header.writeUInt32LE(12, 4);
-    header.write("WEBP", 8); header.write("VP8 ", 12);
-    header.writeUInt32LE(4, 16);
-    return header;
-  }
-
-  const { default: yazl } = await import("yazl");
-
-  async function makeOfficeDoc(name: string, contentXml: string, ctXml: string): Promise<Buffer> {
-    const zip = new yazl.ZipFile();
-    zip.addBuffer(Buffer.from(ctXml, "utf8"), "[Content_Types].xml", { mtime: new Date("1980-01-01"), compress: true });
-    zip.addBuffer(Buffer.from(contentXml, "utf8"), name, { mtime: new Date("1980-01-01"), compress: true });
-    zip.end();
-    const chunks: Buffer[] = [];
-    zip.outputStream.on("data", (c: Buffer) => chunks.push(c));
-    await new Promise<void>((r) => zip.outputStream.on("end", r));
-    return Buffer.concat(chunks);
-  }
 
   const files = {
     txt: path.join(filesDirectory, "layanan.txt"),
@@ -281,6 +349,14 @@ export async function createPlatformFixture() {
   userIds.push(created.data.user.id);
   const role = await admin.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[0]);
   if (role.error) throw role.error;
+  const agentResult = await admin.from("agents").insert({
+    name: "Platform Global Agent",
+    description: "Platform-scope agent for cross-institution skills",
+    instructions: "",
+    fallback_message: "",
+  }).select("id").single();
+  if (agentResult.error) throw agentResult.error;
+  platformAgentId = agentResult.data.id;
   async function browserClient(email: string): Promise<SupabaseClient<Database>> {
     const client = createClient<Database>(url, publishableKey, { auth: { persistSession: false, autoRefreshToken: false } });
     const result = await client.auth.signInWithPassword({ email, password: PASSWORD });
@@ -289,14 +365,16 @@ export async function createPlatformFixture() {
   }
 
   async function commitSkillRevision(
-    agentId: string, institutionId: string, actorId: string,
+    agentId: string, institutionId: string | null, actorId: string,
     input: { name: string; description: string; source?: string; rootChecksum?: string; fileManifest?: Array<{ path: string; mime_type: string; byte_size: number; checksum: string; is_text: boolean; storage_key: string }> },
     skillId?: string,
     expectedLockVersion?: number,
+    ownerScope: ResourceScope = "institution",
   ) {
     const { error, data } = await (admin.rpc as any)("commit_skill_revision", {
       p_actor_id: actorId,
-      p_institution_id: institutionId,
+      p_owner_scope: ownerScope,
+      p_institution_id: institutionId ?? null,
       p_agent_id: agentId,
       p_skill_id: skillId ?? null,
       p_expected_lock_version: expectedLockVersion ?? 0,
@@ -304,16 +382,17 @@ export async function createPlatformFixture() {
       p_description: input.description,
       p_source: input.source ?? "manual",
       p_root_checksum: input.rootChecksum ?? "0".repeat(64),
-      p_file_manifest: input.fileManifest ?? [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "0".repeat(64), is_text: true, storage_key: `${institutionId}/${agentId}/test.md` }],
+      p_file_manifest: input.fileManifest ?? [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "0".repeat(64), is_text: true, storage_key: `${ownerScope === "platform" ? "platform" : institutionId}/${agentId}/test.md` }],
     }).retry(false);
     if (error) throw error;
     return data as { skill_id: string; revision_id: string; package_id: string; publication_status: string; lock_version: number };
   }
 
-  async function setSkillPublication(skillId: string, institutionId: string, actorId: string, lockVersion: number, targetStatus: "published" | "unpublished") {
+  async function setSkillPublication(skillId: string, institutionId: string | null, actorId: string, lockVersion: number, targetStatus: "published" | "unpublished", ownerScope: ResourceScope = "institution") {
     const { error, data } = await (admin.rpc as any)("set_skill_publication", {
       p_actor_id: actorId,
-      p_institution_id: institutionId,
+      p_owner_scope: ownerScope,
+      p_institution_id: institutionId ?? null,
       p_skill_id: skillId,
       p_expected_lock_version: lockVersion,
       p_target_status: targetStatus,
@@ -324,11 +403,97 @@ export async function createPlatformFixture() {
 
   return {
     tag, admin, emails, password: PASSWORD, userIds, institutionIds,
+    platformSkillIds, mcpConnectionIds, storagePrefixes, platformAgentId,
     slugs: { tenantA: `task16-a-${tag}`, tenantB: `task16-b-${tag}` },
     files,
     browserClient,
     commitSkillRevision,
     setSkillPublication,
+    createPlatformSkill: (input: { name: string; published: boolean }) => {
+      const fn = (async () => {
+        if (!platformAgentId) throw new Error("Platform agent not initialized");
+        const skillId = crypto.randomUUID();
+        const result = await commitSkillRevision(
+          platformAgentId, null, userIds[0],
+          { name: input.name, description: "Platform-scope skill" },
+          skillId, 0, "platform",
+        );
+        platformSkillIds.push(result.skill_id);
+        const storagePrefix = `platform/skills/${result.skill_id}`;
+        storagePrefixes.push(storagePrefix);
+        if (input.published) {
+          const pub = await setSkillPublication(result.skill_id, institutionIds[0] || "", userIds[0], result.lock_version, "published");
+        }
+        return { skillId: result.skill_id, revisionId: result.revision_id, storagePrefix };
+      })();
+      return fn;
+    },
+    createMcpConnection: (input: { scope: ResourceScope; name: string; status: "healthy" | "unhealthy"; tools: Array<{ name: string; active: boolean }> }) => {
+      const fn = (async () => {
+        const institutionId = input.scope === "institution" ? institutionIds[0] : null;
+        const connResult = await (admin.rpc as any)("create_mcp_connection", {
+          p_actor_id: userIds[0],
+          p_owner_scope: input.scope,
+          p_institution_id: institutionId ?? null,
+          p_name: input.name,
+          p_endpoint: "http://127.0.0.1:3100/mcp",
+          p_reference_adapter: true,
+          p_auth_type: "none",
+          p_encrypted_credential: null,
+          p_credential_iv: null,
+          p_credential_tag: null,
+        }).retry(false);
+        if (connResult.error) throw connResult.error;
+        const connectionId = connResult.data as string;
+        mcpConnectionIds.push(connectionId);
+        const toolsPayload = input.tools.map((t) => ({
+          name: t.name,
+          description: `Tool ${t.name}`,
+          input_schema: { type: "object", properties: {} },
+          is_active: t.active,
+        }));
+        const healthPayload = { status: input.status, checked_at: new Date().toISOString() };
+        const discResult = await (admin.rpc as any)("replace_mcp_discovery", {
+          p_actor_id: userIds[0],
+          p_owner_scope: input.scope,
+          p_institution_id: institutionId ?? null,
+          p_connection_id: connectionId,
+          p_tools: toolsPayload,
+          p_health: healthPayload,
+        }).retry(false);
+        if (discResult.error) throw discResult.error;
+        await (admin.rpc as any)("record_mcp_health", {
+          p_actor_id: userIds[0],
+          p_owner_scope: input.scope,
+          p_institution_id: institutionId ?? null,
+          p_connection_id: connectionId,
+          p_status: input.status,
+          p_health_metadata: healthPayload,
+        }).retry(false);
+        const toolIds: string[] = [];
+        for (const tool of input.tools) {
+          const { data: toolsList } = await admin.from("mcp_tools")
+            .select("id").eq("connection_id", connectionId).eq("name", tool.name);
+          if (toolsList) {
+            for (const t of toolsList) {
+              toolIds.push(t.id);
+              if (!tool.active) {
+                await (admin.rpc as any)("set_mcp_tool_active", {
+                  p_actor_id: userIds[0],
+                  p_owner_scope: input.scope,
+                  p_institution_id: institutionId ?? null,
+                  p_connection_id: connectionId,
+                  p_tool_id: t.id,
+                  p_is_active: false,
+                }).retry(false);
+              }
+            }
+          }
+        }
+        return { connectionId, toolIds };
+      })();
+      return fn;
+    },
     async bridgeInvitation(invitationId: string, email: string) {
       const users = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       if (users.error) throw users.error;
@@ -345,8 +510,32 @@ export async function createPlatformFixture() {
     async cleanup() {
       try {
         await removeFixtureStorageObjects(admin.storage, institutionIds);
+        for (const prefix of storagePrefixes) {
+          if (!/^platform\/skills\/[0-9a-f-]{36}$/.test(prefix)) throw new Error("Refusing Storage cleanup for an invalid platform prefix.");
+          const { error } = await admin.storage.from("skill-packages").remove([prefix]);
+          if (error) throw error;
+        }
         if (process.env.RUN_PLATFORM_E2E_CLEANUP === "true" && process.env.SUPABASE_DB_URL) {
           await cleanupDatabase(institutionIds);
+          if (platformSkillIds.length || mcpConnectionIds.length) {
+            const platformTables: string[] = [];
+            if (platformSkillIds.length) {
+              platformTables.push(`delete from public.skills where id = any(array[${platformSkillIds.map((id) => `'${id}'::uuid`).join(",")}]);`);
+              platformTables.push(`delete from public.skill_packages where skill_id = any(array[${platformSkillIds.map((id) => `'${id}'::uuid`).join(",")}]);`);
+            }
+            if (mcpConnectionIds.length) {
+              platformTables.push(`delete from public.mcp_tools where connection_id = any(array[${mcpConnectionIds.map((id) => `'${id}'::uuid`).join(",")}]);`);
+              platformTables.push(`delete from public.mcp_connections where id = any(array[${mcpConnectionIds.map((id) => `'${id}'::uuid`).join(",")}]);`);
+            }
+            if (platformTables.length) {
+              const sql = `begin;\n${platformTables.join("\n")}\ncommit;`;
+              await execFileAsync("psql", [process.env.SUPABASE_DB_URL!, "--set", "ON_ERROR_STOP=1", "--command", sql]);
+            }
+          }
+          if (platformAgentId) {
+            const deletedAgent = await admin.from("agents").delete().eq("id", platformAgentId);
+            if (deletedAgent.error) throw deletedAgent.error;
+          }
           for (const id of userIds) {
             if (!UUID.test(id)) throw new Error("Refusing cleanup for an invalid user UUID.");
             const deleted = await admin.auth.admin.deleteUser(id);
@@ -362,6 +551,8 @@ export async function createPlatformFixture() {
             tag,
             institutionIds,
             userIds,
+            platformSkillIds,
+            mcpConnectionIds,
           }));
         }
       } finally { await rm(filesDirectory, { recursive: true, force: true }); }
@@ -381,6 +572,10 @@ export async function waitForSourceStatus(page: Page, title: string, expected = 
   const source = page.getByText(title, { exact: true }).first()
     .locator("xpath=ancestor::*[self::tr or @data-slot='card'][1]");
   await expect(source, `Source ${title} did not reach ${expected}; visible state: ${await source.textContent().catch(() => "not rendered")}`).toContainText(new RegExp(expected, "i"), { timeout: 60_000 });
+}
+
+export function platformScopeEnabled(): boolean {
+  return process.env.RUN_PLATFORM_SCOPE_TESTS === "true";
 }
 
 export function govAgentE2EEnv(): { ready: boolean; reason: string } {

@@ -1,0 +1,132 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+die() { printf '%s\n' "$*" >&2; exit 64; }
+warn() { printf '%s\n' "$*" >&2; }
+
+: "${FIRECRAWL_SMOKE_FETCH_URL:?}" \
+  "${FIRECRAWL_SMOKE_JS_URL:?}" \
+  "${FIRECRAWL_SMOKE_JS_MARKER:?}" \
+  "${AI_SERVER_PUBLIC_ADDRESS:?}"
+
+EVIDENCE_DIR="${1:-/tmp/firecrawl-migration-evidence}"
+mkdir -p "$EVIDENCE_DIR"
+
+FAILURES=0
+
+# --- 1. AI-plane release verify ---
+warn "[1/8] ai-plane-release verify..."
+if output=$(scripts/ai-plane-release verify 2>&1); then
+  echo "  AI_PLANE_VERIFY_OK"
+else
+  warn "  AI_PLANE_VERIFY_FAIL"
+  warn "  $output"
+  ((FAILURES++))
+fi
+
+# --- 2. SSH ss -ltn for loopback binding ---
+warn "[2/8] SSH ss -ltn loopback check..."
+SSH_CONFIG="${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}"
+if ss_output=$(ssh -F "$SSH_CONFIG" ai-server "ss -ltn" 2>&1); then
+  if echo "$ss_output" | grep -q "127.0.0.1:3002"; then
+    echo "  LOOPBACK_BOUND 127.0.0.1:3002"
+  else
+    warn "  MISSING 127.0.0.1:3002 in listening sockets"
+    ((FAILURES++))
+  fi
+  if echo "$ss_output" | grep -qE "0\.0\.0\.0:3002|\\[::\\]:3002"; then
+    warn "  WIDE_BIND_FOUND 0.0.0.0:3002 or [::]:3002"
+    ((FAILURES++))
+  else
+    echo "  NO_WIDE_BIND ok"
+  fi
+else
+  warn "  SSH_FAILED"
+  ((FAILURES++))
+fi
+
+# --- 3. nc -z inside ai-plane-tunnel ---
+warn "[3/8] Tunnel reachability (nc -z)..."
+if docker compose exec -T ai-plane-tunnel nc -z 127.0.0.1 3002 2>&1; then
+  echo "  TUNNEL_REACHABLE 127.0.0.1:3002"
+else
+  warn "  TUNNEL_UNREACHABLE"
+  ((FAILURES++))
+fi
+
+# --- 4. POST /v2/scrape for fetch URL ---
+warn "[4/8] Scrape fetch URL..."
+http_code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+  "http://ai-plane-tunnel:3002/v2/scrape" \
+  -H "Content-Type: application/json" \
+  -d "$(cat <<JSON
+{"url":"${FIRECRAWL_SMOKE_FETCH_URL}","formats":["markdown"]}
+JSON
+)" 2>/dev/null || echo "000")
+echo "  SCRAPE_FETCH_URL status=${http_code}"
+if [[ "$http_code" =~ ^2[0-9][0-9]$ ]]; then
+  : ok
+else
+  warn "  SCRAPE_FETCH_URL unexpected HTTP ${http_code}"
+  ((FAILURES++))
+fi
+
+# --- 5. POST JavaScript URL, check marker ---
+warn "[5/8] JavaScript scrape marker check..."
+js_response=$(curl -s -X POST \
+  "http://ai-plane-tunnel:3002/v2/scrape" \
+  -H "Content-Type: application/json" \
+  -d "$(cat <<JSON
+{"url":"${FIRECRAWL_SMOKE_JS_URL}","formats":["markdown"]}
+JSON
+)" 2>/dev/null || echo "")
+if echo "$js_response" | grep -qF "$FIRECRAWL_SMOKE_JS_MARKER"; then
+  echo "  JS_MARKER_PRESENT ${FIRECRAWL_SMOKE_JS_MARKER}"
+else
+  warn "  JS_MARKER_MISSING expected=${FIRECRAWL_SMOKE_JS_MARKER}"
+  ((FAILURES++))
+fi
+
+# --- 6. POST http://127.0.0.1:3002 as target (blocklist) ---
+warn "[6/8] Blocklist rejection test..."
+blocklist_code=$(curl -s -o /dev/null -w '%{http_code}' -X POST \
+  "http://ai-plane-tunnel:3002/v2/scrape" \
+  -H "Content-Type: application/json" \
+  -d '{"url":"http://127.0.0.1:3002/","formats":["markdown"]}' 2>/dev/null || echo "000")
+echo "  BLOCKLIST_REJECT status=${blocklist_code}"
+if [[ "$blocklist_code" == "422" ]] || [[ "$blocklist_code" == "400" ]]; then
+  : expected rejection
+else
+  warn "  BLOCKLIST_REJECT unexpected HTTP ${blocklist_code} (expected 4xx)"
+  ((FAILURES++))
+fi
+
+# --- 7. nc -z AI_SERVER_PUBLIC_ADDRESS 3002 (must not connect) ---
+warn "[7/8] Direct outbound blocked check..."
+if nc -z -w 3 "$AI_SERVER_PUBLIC_ADDRESS" 3002 2>/dev/null; then
+  warn "  DIRECT_OUTBOUND_CONNECTS port 3002 reachable from platform"
+  ((FAILURES++))
+else
+  echo "  DIRECT_OUTBOUND_BLOCKED ${AI_SERVER_PUBLIC_ADDRESS}:3002"
+fi
+
+# --- 8. Copy disk reports + active inventory into evidence ---
+warn "[8/8] Collecting evidence..."
+docker compose exec -T ai-plane-tunnel ssh -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null ai-server \
+  "cat /var/log/ai-plane/disk-usage-*.txt 2>/dev/null || true" \
+  > "$EVIDENCE_DIR/disk-reports.txt" 2>/dev/null || true
+
+docker compose exec -T ai-plane-tunnel ssh -o StrictHostKeyChecking=no \
+  -o UserKnownHostsFile=/dev/null ai-server \
+  "cat /var/log/ai-plane/service-inventory.json 2>/dev/null || true" \
+  > "$EVIDENCE_DIR/service-inventory.json" 2>/dev/null || true
+
+warn "  Evidence collected in ${EVIDENCE_DIR}"
+
+# --- Summary ---
+if (( FAILURES > 0 )); then
+  die "FIRECRAWL_MIGRATION_VERIFY_FAILED ${FAILURES} gate(s) failed"
+else
+  echo "FIRECRAWL_MIGRATION_VERIFY_OK"
+fi

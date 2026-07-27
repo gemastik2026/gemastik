@@ -359,3 +359,57 @@ describe("Agent Skill Studio source contract", () => {
     expect(pkg.scripts["cleanup:skills"]).toContain("cleanup-skill-packages");
   });
 });
+
+function readAllOperationalDocs(): string {
+  const root = path.resolve(process.cwd(), "../../..");
+  const files = [
+    "README.md",
+    "systems/platform/README.md",
+    "docs/operations/firecrawl-admin-scraping.md",
+    "docs/operations/lightrag-ai-plane.md",
+    "docs/operations/monorepo-compose.md",
+    "docs/quality/firecrawl-admin-scraping-acceptance.md",
+  ];
+  return files
+    .map((f) => fs.readFileSync(path.join(root, f), "utf8"))
+    .join("\n");
+}
+
+describe("Firecrawl AI-server migration runbook", () => {
+  const allOperationalDocs = readAllOperationalDocs();
+
+  it("documents the AI-plane Compose file and tunnel URL", () => {
+    for (const token of [
+      "systems/ai-plane/compose.firecrawl.yml",
+      "http://ai-plane-tunnel:3002",
+    ]) {
+      expect(allOperationalDocs).toContain(token);
+    }
+  });
+
+  it("documents the harness command and direct outbound mode", () => {
+    for (const token of [
+      "node dist/src/harness.js --start-docker",
+      "direct outbound",
+    ]) {
+      expect(allOperationalDocs).toContain(token);
+    }
+  });
+
+  it("documents URL validation, blocklist, resource limits, and migration scripts", () => {
+    for (const token of [
+      "URL validation",
+      "Firecrawl blocklist",
+      "20 GiB",
+      "10%",
+      "scripts/ai-plane-release rollback",
+      "scripts/verify-firecrawl-migration",
+    ]) {
+      expect(allOperationalDocs).toContain(token);
+    }
+  });
+
+  it("does not reference the old egress proxy architecture", () => {
+    expect(allOperationalDocs).not.toContain("firecrawl-egress-proxy");
+  });
+});

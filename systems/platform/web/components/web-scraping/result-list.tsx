@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import type { ManagementActionResult } from "@/lib/management/action-result";
 
 type ResultItem = {
   revisionId: string;
@@ -14,10 +15,13 @@ type ResultItem = {
   domain: string;
 };
 
-export function ResultList({ items }: {
+export function ResultList({ items, onKeep }: {
   items: ResultItem[];
+  onKeep: (revisionIds: string[]) => Promise<ManagementActionResult<{ sourceIds: string[]; revisionIds: string[] }>>;
 }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [isPending, startTransition] = useTransition();
+  const [message, setMessage] = useState<string | null>(null);
 
   const onToggle = (id: string) => {
     setSelected((prev) => {
@@ -35,7 +39,21 @@ export function ResultList({ items }: {
     window.open(`/api/scrape/revision/${id}/preview`, "_blank");
   };
 
-  return <Table>
+  const readySelected = [...selected].filter((id) =>
+    items.some((item) => item.revisionId === id && item.state === "ready_for_review"),
+  );
+
+  return <div className="space-y-3">
+    {readySelected.length > 0 ? <div className="flex items-center gap-3 rounded-lg border bg-muted/50 p-3">
+      <span className="text-sm text-muted-foreground">{readySelected.length} kandidat siap ditinjau</span>
+      <Button size="sm" onClick={() => startTransition(async () => {
+        const result = await onKeep(readySelected);
+        setMessage(result.message);
+        if (result.status === "success") setSelected(new Set());
+      })} disabled={isPending}>{isPending ? "Promoting…" : "Keep"}</Button>
+    </div> : null}
+    {message ? <p role="status" className="text-sm text-muted-foreground">{message}</p> : null}
+  <Table>
     <TableHeader>
       <TableRow>
         <TableHead className="w-10"><input type="checkbox" disabled /></TableHead>
@@ -58,5 +76,6 @@ export function ResultList({ items }: {
         <TableCell><Button size="sm" variant="outline" onClick={() => onPreview(item.revisionId)}>Preview</Button></TableCell>
       </TableRow>)}
     </TableBody>
-  </Table>;
+  </Table>
+  </div>;
 }

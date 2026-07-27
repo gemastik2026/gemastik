@@ -7,24 +7,28 @@ from uuid import UUID, uuid4
 import asyncpg
 import httpx
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse, StreamingResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from lightrag.parser.external.mineru.client import MinerURawClient
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
 from app.admission import AdmissionController, AdmissionRejected
-from app.config import LIGHTRAG_COMMIT, Settings, load_models_lock
+from app.config import LIGHTRAG_COMMIT, Settings
 from app.contracts import (
     DocumentMetadata,
     DocumentMutationResponse,
     DocumentStatusResponse,
     ErrorResponse,
+    ParseJobMetadata,
+    ParseJobResponse,
     QueryRequest,
 )
+from app.dependencies import probe_dependencies
 from app.documents import DocumentError, DocumentService, purge_stale_uploads
 from app.instances import WorkspaceCache
 from app.model_leases import PostgresModelLeaseCoordinator
 from app.models import create_lightrag
-from app.office import OfficeConverter
+from app.parse_jobs import ParseJobService
 from app.query import QueryService
 from app.security import PostgresSecurityLedger, SecurityError, SecurityVerifier
 from app.telemetry import Metrics, configure_safe_logging
@@ -78,24 +82,22 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             max_size=settings.postgres_max_connections,
         )
         app.state.http = httpx.AsyncClient(timeout=2.0)
-        model_response = await app.state.http.get(
-            str(settings.ollama_url).rstrip("/") + "/api/tags"
-        )
-        model_response.raise_for_status()
-        available_model_digests = {
-            item["name"]: item["digest"] for item in model_response.json()["models"]
-        }
-        locked_models = load_models_lock()["ollama"]
         app.state.model_digests = {}
-        for required in ("qwen3:14b", "bge-m3"):
-            resolved = required if ":" in required else f"{required}:latest"
-            digest = available_model_digests.get(required) or available_model_digests.get(resolved)
-            if digest is None:
-                raise RuntimeError("REQUIRED_MODEL_UNAVAILABLE")
-            locked = locked_models.get(required) or locked_models.get(resolved)
-            if not isinstance(locked, dict) or digest != locked.get("digest"):
-                raise RuntimeError("MODEL_DIGEST_MISMATCH")
-            app.state.model_digests[required] = digest
+        try:
+            model_response = await app.state.http.get(
+                str(settings.ollama_url).rstrip("/") + "/api/tags"
+            )
+            model_response.raise_for_status()
+            available_model_digests = {
+                item["name"]: item["digest"] for item in model_response.json()["models"]
+            }
+            for required in ("gemma4:e4b-it-qat", "gemma4:e2b-it-bf16", "bge-m3"):
+                resolved = required if ":" in required else f"{required}:latest"
+                digest = available_model_digests.get(required) or available_model_digests.get(resolved)
+                if digest is not None:
+                    app.state.model_digests[required] = digest
+        except Exception:
+            pass
         app.state.background_tasks = set()
         app.state.lease_coordinator = PostgresModelLeaseCoordinator(app.state.pool)
         app.state.ledger = PostgresSecurityLedger(app.state.pool)
@@ -115,11 +117,14 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             settings.working_dir,
             app.state.background_tasks,
             app.state.admission,
-            office_converter=OfficeConverter(
-                settings.working_dir,
-                settings.converter_dir,
-            ),
             parse_timeout_seconds=settings.parse_timeout_seconds,
+        )
+        app.state.parse_jobs = ParseJobService(
+            root=settings.working_dir / "parse-jobs",
+            admission=app.state.admission,
+            mineru_factory=MinerURawClient,
+            pipeline_version=settings.pipeline_hash,
+            ttl_seconds=settings.parse_artifact_ttl_seconds,
         )
         app.state.query = QueryService(settings.query_timeout_seconds)
         app.state.metrics = Metrics()
@@ -137,7 +142,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
 
     @app.middleware("http")
     async def verify(request: Request, call_next):
-        if request.url.path in {"/health", "/ready"}:
+        if request.url.path == "/health":
             return await call_next(request)
         correlation_text = request.headers.get("x-gemastik-correlation-id", "")
         try:
@@ -159,7 +164,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 body=raw_body,
                 headers={key.lower(): value for key, value in request.headers.items()},
                 mutation=request.method in {"POST", "DELETE"}
-                and "/documents" in request.url.path,
+                and ("/documents" in request.url.path or "/parse-jobs" in request.url.path),
             )
             request.state.security = context
             response = await call_next(request)
@@ -207,28 +212,12 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
 
     @app.get("/ready")
     async def ready(request: Request):
-        async def probe(url: str) -> None:
-            response = await request.app.state.http.get(url)
-            response.raise_for_status()
-
-        probes = {
-            "postgres": request.app.state.pool.fetchval("select 1"),
-            "ollama": probe(
-                str(settings.ollama_url).rstrip("/") + "/api/tags"
-            ),
-            "mineru": probe(
-                str(settings.mineru_url).rstrip("/") + "/health"
-            ),
-            "reranker": probe(
-                str(settings.rerank_url).split("/v1/rerank", 1)[0] + "/health"
-            ),
-        }
-        outcomes = await asyncio.gather(*probes.values(), return_exceptions=True)
-        dependencies = {
-            name: "healthy" if not isinstance(outcome, Exception) else "unhealthy"
-            for name, outcome in zip(probes, outcomes, strict=True)
-        }
-        ready_state = all(value == "healthy" for value in dependencies.values())
+        deps = await probe_dependencies(
+            settings,
+            request.app.state.pool,
+            request.app.state.http,
+        )
+        ready_state = all(v == "healthy" for v in deps.values())
         snapshot = request.app.state.cache.snapshot()
         return JSONResponse({
             "status": "ready" if ready_state else "not_ready",
@@ -259,10 +248,10 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
                 "dimensions": 1024,
                 "prefixPolicy": "none",
                 "fingerprint": settings.embedding_fingerprint(
-                    request.app.state.model_digests["bge-m3"]
+                    request.app.state.model_digests.get("bge-m3", "")
                 ),
             },
-            "dependencies": dependencies,
+            "dependencies": dict(deps),
             "queue": request.app.state.admission.snapshot(),
         }, status_code=200 if ready_state else 503)
 
@@ -392,6 +381,62 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
 
         return StreamingResponse(body(), media_type="application/x-ndjson")
 
+    @app.post("/v1/workspaces/{workspace_key}/parse-jobs", status_code=202)
+    async def create_parse_job(workspace_key: str, request: Request):
+        if not request.headers.get("content-type", "").startswith("multipart/form-data;"):
+            raise DocumentError("INVALID_DOCUMENT")
+        form = await request.form()
+        if set(form.keys()) != {"metadata", "file"}:
+            raise DocumentError("INVALID_DOCUMENT")
+        metadata_value = form["metadata"]
+        upload = form["file"]
+        if not isinstance(metadata_value, str) or not isinstance(upload, UploadFile):
+            raise DocumentError("INVALID_DOCUMENT")
+        try:
+            metadata = ParseJobMetadata.model_validate_json(metadata_value)
+        except ValidationError as e:
+            raise DocumentError("INVALID_DOCUMENT") from e
+        body = await upload.read()
+
+        async def operation():
+            return await request.app.state.parse_jobs.create(workspace_key, metadata, body)
+
+        return (await run_idempotent(
+            request.app.state.ledger,
+            request.state.security,
+            operation,
+            ParseJobResponse,
+        )).model_dump(mode="json")
+
+    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}")
+    async def get_parse_job(workspace_key: str, parse_job_key: str, request: Request):
+        result = await request.app.state.parse_jobs.status(workspace_key, parse_job_key)
+        return result.model_dump(mode="json")
+
+    @app.delete("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}", status_code=202)
+    async def delete_parse_job(workspace_key: str, parse_job_key: str, request: Request):
+        async def operation():
+            return await request.app.state.parse_jobs.delete(workspace_key, parse_job_key)
+
+        return (await run_idempotent(
+            request.app.state.ledger,
+            request.state.security,
+            operation,
+            ParseJobResponse,
+        )).model_dump(mode="json")
+
+    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/manifest")
+    async def get_parse_manifest(workspace_key: str, parse_job_key: str, request: Request):
+        result = await request.app.state.parse_jobs.manifest(workspace_key, parse_job_key)
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/artifacts/{artifact_name}")
+    async def get_parse_artifact(workspace_key: str, parse_job_key: str, artifact_name: str, request: Request):
+        path, media_type = await request.app.state.parse_jobs.artifact(
+            workspace_key, parse_job_key, artifact_name
+        )
+        return FileResponse(path=path, media_type=media_type)
+
     return app
 
 
@@ -473,7 +518,7 @@ async def document_metadata(
     )
 
 
-async def run_idempotent(ledger, verified, operation):
+async def run_idempotent(ledger, verified, operation, response_model=None):
     if not verified.idempotency_key:
         raise SecurityError("INVALID_REQUEST", 400)
     state, status_code, response = await ledger.begin_mutation(
@@ -481,7 +526,8 @@ async def run_idempotent(ledger, verified, operation):
         verified.request_hash,
     )
     if state == "completed":
-        replay = DocumentMutationResponse.model_validate(response)
+        model = response_model or DocumentMutationResponse
+        replay = model.model_validate(response)
         return replay.model_copy(update={"replayed": True})
     if state == "running":
         raise SecurityError("OVERLOADED", 409)

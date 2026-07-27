@@ -7,7 +7,7 @@ import type { McpConnectionListItem } from "@/lib/mcp/service";
 
 const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 
-export function ConnectionTable({ connections, institutionSlug }: { connections: McpConnectionListItem[]; institutionSlug: string }) {
+export function ConnectionTable({ connections, basePath }: { connections: McpConnectionListItem[]; basePath: string }) {
   return <Card>
     <CardHeader><CardTitle>Koneksi terdaftar</CardTitle><CardDescription>Status dan waktu pemeriksaan terakhir setiap endpoint MCP.</CardDescription></CardHeader>
     <CardContent>
@@ -18,7 +18,7 @@ export function ConnectionTable({ connections, institutionSlug }: { connections:
         <TableCell className="max-w-80 truncate">{connection.endpoint}</TableCell>
         <TableCell><StatusBadge status={connection.status} /></TableCell>
         <TableCell>{connection.lastCheckedAt ? dateFormatter.format(new Date(connection.lastCheckedAt)) : "Belum pernah"}</TableCell>
-        <TableCell><Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`/workspace/${institutionSlug}/mcp/${connection.id}`}>Kelola</Link></TableCell>
+        <TableCell><Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`${basePath}/${connection.id}`}>Kelola</Link></TableCell>
       </TableRow>)}</TableBody>
     </Table>
   </CardContent></Card>;

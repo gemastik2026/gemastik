@@ -44,7 +44,7 @@ function skillFilter(item: SkillCollectionItem, filter: SkillCollectionFilter): 
 
 export function SkillCollection({
   items,
-  agentBase,
+  skillsBasePath,
   onPublish,
   onUnpublish,
   onArchive,
@@ -54,7 +54,7 @@ export function SkillCollection({
   onReloadCollection,
 }: {
   items: SkillCollectionItem[];
-  agentBase: string;
+  skillsBasePath: string;
   onPublish: (skillId: string, lockVersion: number) => Promise<unknown>;
   onUnpublish: (skillId: string, lockVersion: number) => Promise<unknown>;
   onArchive: (skillId: string, lockVersion: number) => Promise<unknown>;
@@ -115,7 +115,7 @@ export function SkillCollection({
           className="max-w-xs"
           aria-label="Cari Skill"
         />
-        <Button render={<a href={`${agentBase}/skills/new`} />}>
+        <Button render={<a href={`${skillsBasePath}/new`} />}>
           <PlusIcon data-icon="inline-start" />Tambah Skill
         </Button>
       </div>
@@ -159,7 +159,7 @@ export function SkillCollection({
                       <MoreHorizontalIcon />
                     </Button>} />
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => router.push(`${agentBase}/skills/${item.id}`)}>
+                      <DropdownMenuItem onClick={() => router.push(`${skillsBasePath}/${item.id}`)}>
                         <EyeIcon />Buka
                       </DropdownMenuItem>
                       {item.archivedAt === null ? (

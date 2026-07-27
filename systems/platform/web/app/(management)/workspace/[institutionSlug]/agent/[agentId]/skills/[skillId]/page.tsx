@@ -3,6 +3,7 @@ import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
+import { institutionScope } from "@/lib/resources/scope";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import {
@@ -22,47 +23,40 @@ export default async function EditSkillPage({
   const { institutionSlug, agentId, skillId } = await params;
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
 
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
 
-  let state: Parameters<typeof SkillStudio>[0]["initialState"];
-  let loaded: Awaited<ReturnType<typeof service.load>>;
-  let mcpConnections: McpReferenceConnection[] = [];
-  let mcpError: string | null = null;
+  const loadStudio = service.load({
+    scope,
+    agentId,
+    skillId,
+  });
 
-  try {
-    const [studioResult, mcpResult] = await Promise.all([
-      service.load({
-        institutionId: membership.institutionId,
-        agentId,
-        skillId,
-      }),
-      queryMcpReference(membership.institutionId, actor.id).catch((e) => {
-        mcpError = e instanceof Error ? e.message : "Gagal memuat referensi MCP.";
-        return [] as McpReferenceConnection[];
-      }),
-    ]);
-    loaded = studioResult;
-    mcpConnections = mcpResult;
-    state = {
-      skillId: loaded.skillId,
-      lockVersion: loaded.expectedLockVersion,
-      publicationStatus: "unpublished" as const,
-      archivedAt: null,
-      files: loaded.files.map((f) => ({
-        ...f,
-        origin: { kind: "stored" as const, fileId: f.id, checksum: f.checksum },
-      })),
-      selectedPath: loaded.activePath,
-      validation: loaded.validation,
-      pendingProposal: null,
-      acceptedOperationIds: [],
-      rejectedOperationIds: [],
-      dirty: false,
-    };
-  } catch {
-    notFound();
-  }
+  const [loaded, mcpConnections, mcpError] = await Promise.all([
+    loadStudio,
+    queryMcpReference(scope, actor.id).then(
+      (c): [McpReferenceConnection[], null] => [c, null],
+      (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
+    ),
+  ]).then(([studio, [connections, error]]) => [studio, connections, error] as const).catch(() => notFound());
+
+  const state = {
+    skillId: loaded.skillId,
+    lockVersion: loaded.expectedLockVersion,
+    publicationStatus: "unpublished" as const,
+    archivedAt: null,
+    files: loaded.files.map((f: { id: string; checksum: string }) => ({
+      ...f,
+      origin: { kind: "stored" as const, fileId: f.id, checksum: f.checksum },
+    })),
+    selectedPath: loaded.activePath,
+    validation: loaded.validation,
+    pendingProposal: null,
+    acceptedOperationIds: [],
+    rejectedOperationIds: [],
+    dirty: false,
+  };
 
   const onGenerate = generateSkillStudioAction.bind(
     null,
@@ -84,6 +78,7 @@ export default async function EditSkillPage({
         initialMcpConnections={mcpConnections}
         onRefreshMcpReference={loadMcpReferenceAction.bind(null, institutionSlug)}
         mcpReferenceError={mcpError}
+        evaluationContext={{ institutionSlug, agentId }}
       />
     </div>
   );

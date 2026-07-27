@@ -1,7 +1,8 @@
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { createHostnameLimiter } from "@/lib/web-scraping/hostname-limiter";
 import type { WebScrapeRepository } from "@/lib/web-scraping/repository";
-import type { ClaimedScrapeRun, WorkerPorts, RunSummary } from "@/lib/web-scraping/worker-types";
+import type { ClaimedScrapeRun, WorkerPorts, RunSummary, ScrapingWorkerDependencies } from "@/lib/web-scraping/worker-types";
+import { ScrapeDependencyError } from "@/lib/web-scraping/worker-types";
 import { processScrapeRun } from "@/lib/web-scraping/pipeline";
 import { processBulkItem } from "@/lib/web-scraping/bulk-worker";
 import { classifyKnowledgeFailure } from "@/lib/knowledge/retry";
@@ -11,14 +12,28 @@ const RENEW_INTERVAL_MS = 30_000;
 const POLL_MS = 1_000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 
+const HEALTH_POLL_MS = 5_000;
+
 export class ScrapingWorker {
   readonly workerId: string;
   private stopping = false;
   private active: Promise<void> | undefined;
   private nextHeartbeatAt = 0;
+  private dependencies: ScrapingWorkerDependencies;
 
-  constructor(private repository: WebScrapeRepository) {
+  constructor(
+    private repository: WebScrapeRepository,
+    dependencies?: Partial<ScrapingWorkerDependencies>,
+  ) {
     this.workerId = `scraping-${process.pid}-${crypto.randomUUID()}`;
+    this.dependencies = {
+      checkFirecrawl: dependencies?.checkFirecrawl ?? (async () => {
+        const { checkFirecrawlHealth } = await import("@/lib/firecrawl/health");
+        return checkFirecrawlHealth();
+      }),
+      sleep: dependencies?.sleep ?? ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms))),
+      processRun: dependencies?.processRun,
+    };
   }
 
   stop() { this.stopping = true; }
@@ -28,9 +43,14 @@ export class ScrapingWorker {
     while (!this.stopping) {
       await this.recordHeartbeatIfDue();
       await this.processBulkIfPending();
+      const firecrawl = await this.dependencies.checkFirecrawl();
+      if (firecrawl.status !== "healthy") {
+        await this.dependencies.sleep(HEALTH_POLL_MS);
+        continue;
+      }
       const claimed = await this.repository.claimRun(this.workerId, LEASE_SECONDS);
       if (!claimed) {
-        await new Promise((resolve) => setTimeout(resolve, POLL_MS));
+        await this.dependencies.sleep(POLL_MS);
         continue;
       }
       this.active = this.processWithLease(claimed);
@@ -84,32 +104,46 @@ export class ScrapingWorker {
       }
     };
 
-    const db = createAdminSupabase();
     const renewal = setInterval(() => { void renew(); }, RENEW_INTERVAL_MS);
     try {
-      const ports = await this.buildPorts(run, db);
-      await processScrapeRun(run, ports, controller.signal);
+      if (this.dependencies.processRun) {
+        await this.dependencies.processRun(run, controller.signal);
+      } else {
+        const db = createAdminSupabase();
+        const ports = await this.buildPorts(run, db);
+        await processScrapeRun(run, ports, controller.signal);
+      }
     } catch (error) {
       if (leaseLost) return;
       const failure = classifyKnowledgeFailure(error);
-      try {
-        const failed = await (db as unknown as { rpc: (name: string, args: Record<string, unknown>) => Promise<{ error: unknown }> }).rpc("fail_web_scrape_run", {
-          run_id: run.id,
-          worker_id: this.workerId,
-          failure: { code: failure.code, message: error instanceof Error ? error.message : String(error) },
-        });
-        if (failed.error) {
-          await db.from("web_scrape_runs").update({
-            state: "failed",
-            failure_code: failure.code,
-            failure_summary: error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500),
-            completed_at: new Date().toISOString(),
-            lease_owner: null,
-            lease_expires_at: null,
-          }).eq("id", run.id).eq("lease_owner", this.workerId);
+      const safeMessage = error instanceof Error ? error.message.slice(0, 500) : String(error).slice(0, 500);
+      const delaySeconds = Math.min(300, 5 * (2 ** Math.max(0, run.attempt - 1)));
+      if (failure.retryable && run.attempt < run.maxAttempts) {
+        try {
+          await this.repository.deferRun({
+            runId: run.id,
+            workerId: this.workerId,
+            code: failure.code,
+            summary: safeMessage,
+            delaySeconds,
+            clearFirecrawlJobId: error instanceof ScrapeDependencyError
+              ? error.clearFirecrawlJobId
+              : failure.code === "FIRECRAWL_JOB_MISSING",
+          });
+        } catch {
+          // best-effort deferral
         }
-      } catch {
-        // best-effort failure reporting
+      } else {
+        try {
+          await this.repository.failRun({
+            runId: run.id,
+            workerId: this.workerId,
+            code: failure.code,
+            summary: safeMessage,
+          });
+        } catch {
+          // best-effort failure reporting
+        }
       }
     } finally {
       clearInterval(renewal);
@@ -117,38 +151,16 @@ export class ScrapingWorker {
   }
 
   private async buildPorts(run: ClaimedScrapeRun, db: ReturnType<typeof createAdminSupabase>): Promise<WorkerPorts> {
+    const { FirecrawlClient } = await import("@/lib/firecrawl/client");
+    const firecrawlClient = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
     return {
       firecrawl: {
-        scrape: async (input, signal) => {
-          const { FirecrawlClient } = await import("@/lib/firecrawl/client");
-          const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.scrape(input, signal);
-        },
-        map: async (input, signal) => {
-          const { FirecrawlClient } = await import("@/lib/firecrawl/client");
-          const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.map(input, signal);
-        },
-        startBatch: async (input, signal) => {
-          const { FirecrawlClient } = await import("@/lib/firecrawl/client");
-          const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.startBatch(input, signal);
-        },
-        startCrawl: async (input, signal) => {
-          const { FirecrawlClient } = await import("@/lib/firecrawl/client");
-          const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.startCrawl(input, signal);
-        },
-        getJobPage: async (operation, jobId, cursor, signal) => {
-          const { FirecrawlClient } = await import("@/lib/firecrawl/client");
-          const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.getJobPage(operation, jobId, cursor, signal);
-        },
-        cancel: async (jobId, signal) => {
-          const { FirecrawlClient } = await import("@/lib/firecrawl/client");
-          const client = new FirecrawlClient({ baseUrl: process.env.FIRECRAWL_BASE_URL ?? "http://firecrawl:3002" });
-          return client.cancel(jobId, signal);
-        },
+        scrape: (input, signal) => firecrawlClient.scrape(input, signal),
+        map: (input, signal) => firecrawlClient.map(input, signal),
+        startBatch: (input, signal) => firecrawlClient.startBatch(input, signal),
+        startCrawl: (input, signal) => firecrawlClient.startCrawl(input, signal),
+        getJobPage: (operation, jobId, cursor, signal) => firecrawlClient.getJobPage(operation, jobId, cursor, signal),
+        cancel: (jobId, signal) => firecrawlClient.cancel(jobId, signal),
       },
       assets: {
         fetch: async (input, signal) => {

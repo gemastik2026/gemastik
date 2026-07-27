@@ -90,7 +90,7 @@ export type WorkflowRunInput = {
   }) => Promise<{ text: string; citations: NewSafeMessage["citations"] }>;
   executeReadOnlyMcpTool?: (input: {
     live: LiveGovAgent;
-    toolName: string;
+    qualifiedName: string;
     arguments: Record<string, unknown>;
   }) => Promise<unknown>;
   synthesizeToolAnswer?: (input: {
@@ -907,7 +907,7 @@ export async function runGovAgentWorkflow(
           const executeTool = executeReadOnlyMcpTool ?? defaultExecuteReadOnlyMcpTool;
           const toolResult = await executeTool({
             live: published,
-            toolName,
+            qualifiedName: toolName,
             arguments: decision.toolRequest.input,
           });
           record(emitToolStatus(toolName, "succeeded"));

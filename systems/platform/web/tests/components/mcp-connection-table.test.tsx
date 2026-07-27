@@ -4,7 +4,7 @@ import { ConnectionTable } from "@/components/mcp/connection-table";
 
 describe("ConnectionTable", () => {
   it("keeps the management action as a native link", () => {
-    render(<ConnectionTable institutionSlug="dinas-kominfo" connections={[{
+    render(<ConnectionTable basePath="/workspace/dinas-kominfo/mcp" connections={[{
       id: "00000000-0000-4000-8000-000000000101",
       name: "PPID",
       endpoint: "https://mcp.example.test/mcp",

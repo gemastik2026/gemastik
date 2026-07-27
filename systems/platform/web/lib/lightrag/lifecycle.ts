@@ -34,25 +34,60 @@ async function deleteRejectedDocument(input: {
   };
   signal: AbortSignal;
 }) {
-  await input.client.deleteDocument(
-    input.mapping.workspace_key,
-    input.mapping.document_key,
-    mutationIdempotencyKey(
-      "delete",
-      input.mapping.id,
-      input.mapping.document_key,
-      input.mapping.content_checksum,
-      input.mapping.pipeline_hash,
-    ),
-    input.signal,
-  );
-
-  for (;;) {
-    const status = await input.client.getDocument(
+  try {
+    await input.client.deleteDocument(
       input.mapping.workspace_key,
       input.mapping.document_key,
+      mutationIdempotencyKey(
+        "delete",
+        input.mapping.id,
+        input.mapping.document_key,
+        input.mapping.content_checksum,
+        input.mapping.pipeline_hash,
+      ),
       input.signal,
     );
+  } catch (error: unknown) {
+    const err = error as { code?: string };
+    if (err.code === "NOT_FOUND") {
+      const { error: updateError } = await input.db
+        .from("lightrag_document_mappings")
+        .update({
+          state: "deleted",
+          deleted_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", input.mapping.id);
+      if (updateError) throw updateError;
+      return;
+    }
+    throw error;
+  }
+
+  for (;;) {
+    let status;
+    try {
+      status = await input.client.getDocument(
+        input.mapping.workspace_key,
+        input.mapping.document_key,
+        input.signal,
+      );
+    } catch (error: unknown) {
+      const err = error as { code?: string };
+      if (err.code === "NOT_FOUND") {
+        const { error: updateError } = await input.db
+          .from("lightrag_document_mappings")
+          .update({
+            state: "deleted",
+            deleted_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          })
+          .eq("id", input.mapping.id);
+        if (updateError) throw updateError;
+        return;
+      }
+      throw error;
+    }
     if (status.status === "deleted") {
       const { error } = await input.db
         .from("lightrag_document_mappings")
@@ -292,24 +327,37 @@ export async function deleteMappedDocument(input: {
   };
   signal: AbortSignal;
 }) {
-  await input.client.deleteDocument(
-    input.mapping.workspace_key,
-    input.mapping.document_key,
-    mutationIdempotencyKey(
-      "delete",
-      input.mapping.id,
-      input.mapping.document_key,
-      input.mapping.content_checksum,
-      input.mapping.pipeline_hash,
-    ),
-    input.signal,
-  );
-  for (;;) {
-    const status = await input.client.getDocument(
+  try {
+    await input.client.deleteDocument(
       input.mapping.workspace_key,
       input.mapping.document_key,
+      mutationIdempotencyKey(
+        "delete",
+        input.mapping.id,
+        input.mapping.document_key,
+        input.mapping.content_checksum,
+        input.mapping.pipeline_hash,
+      ),
       input.signal,
     );
+  } catch (error: unknown) {
+    const err = error as { code?: string };
+    if (err.code === "NOT_FOUND") return;
+    throw error;
+  }
+  for (;;) {
+    let status;
+    try {
+      status = await input.client.getDocument(
+        input.mapping.workspace_key,
+        input.mapping.document_key,
+        input.signal,
+      );
+    } catch (error: unknown) {
+      const err = error as { code?: string };
+      if (err.code === "NOT_FOUND") return;
+      throw error;
+    }
     if (status.status === "deleted") break;
     if (status.status === "failed") {
       throw Object.assign(new Error("DELETE_FAILED"), { code: "DELETE_FAILED", retryable: true });

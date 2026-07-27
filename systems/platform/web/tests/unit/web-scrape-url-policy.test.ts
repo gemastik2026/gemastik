@@ -55,4 +55,30 @@ describe("web scrape URL policy", () => {
       { dnsLookup: publicDns },
     )).resolves.toBeNull();
   });
+
+  it("allows a private fixture only for the exact test origin", async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalOrigin = process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN;
+    process.env.NODE_ENV = "test";
+    process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN = "http://fixture.e2e.test:4100";
+    const fixturePolicy = { allowedDomains: ["fixture.e2e.test"], includePaths: [], excludePaths: [] };
+    const privateDns = vi.fn(async () => [{ address: "172.20.0.9", family: 4 }]);
+    await expect(assertUrlAllowed(
+      "http://fixture.e2e.test:4100/e2e/marker/scrape",
+      fixturePolicy,
+      { dnsLookup: privateDns },
+    )).resolves.toMatchObject({ hostname: "fixture.e2e.test" });
+    await expect(assertUrlAllowed(
+      "http://fixture.e2e.test:4101/e2e/marker/scrape",
+      fixturePolicy,
+      { dnsLookup: privateDns },
+    )).rejects.toMatchObject({ code: "URL_PORT" });
+    await expect(assertUrlAllowed(
+      "http://other.e2e.test/e2e/marker/scrape",
+      { ...fixturePolicy, allowedDomains: ["other.e2e.test"] },
+      { dnsLookup: privateDns },
+    )).rejects.toMatchObject({ code: "URL_PRIVATE_ADDRESS" });
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalNodeEnv;
+    if (originalOrigin === undefined) delete process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN; else process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN = originalOrigin;
+  });
 });

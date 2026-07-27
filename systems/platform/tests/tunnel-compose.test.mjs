@@ -14,6 +14,7 @@ assert.deepEqual(cloudflared.ports ?? [], []);
 assert.deepEqual(tunnel.ports ?? [], []);
 assert.match(tunnel.command.join(" "), /19621:127\.0\.0\.1:9621/);
 assert.match(tunnel.command.join(" "), /11434:127\.0\.0\.1:11434/);
+assert.match(tunnel.command.join(" "), /3002:127\.0\.0\.1:3002/);
 assert.equal(
   compose.services["platform-web"].environment.LIGHTRAG_ADAPTER_URL,
   "http://ai-plane-tunnel:19621",
@@ -21,4 +22,8 @@ assert.equal(
 assert.equal(
   compose.services["platform-knowledge-worker"].environment.LIGHTRAG_ADAPTER_URL,
   "http://ai-plane-tunnel:19621",
+);
+assert.equal(
+  compose.services["platform-scraping-worker"].environment.FIRECRAWL_BASE_URL,
+  "http://ai-plane-tunnel:3002",
 );

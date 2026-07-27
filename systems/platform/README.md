@@ -6,9 +6,10 @@ workspace, dan PPID MCP adapter untuk integrasi dengan sistem PPID.
 ## Components
 
 | Component | Tech | Port |
-|---|---|---|
+|---|---|---|---|
 | Web app | Next.js | 3000 |
 | Knowledge worker | Node.js | Profile: `worker` |
+| Scraping worker | Node.js | Profile: `worker` — connects to AI-plane Firecrawl via tunnel |
 
 ## Architecture
 
@@ -24,6 +25,25 @@ Platform web
 Platform does not operate institution MCP servers. The `platform-web` service
 stores encrypted MCP connection credentials and calls the PPID-owned MCP
 endpoint over HTTPS.
+
+## Firecrawl scraping
+
+Platform does **not** host Firecrawl services. The five-service Firecrawl module
+(`firecrawl-api`, `firecrawl-playwright`, `firecrawl-redis`, `firecrawl-rabbitmq`,
+`firecrawl-postgres`) runs on the AI server and is owned by the AI-plane operator.
+
+Platform runs only `platform-scraping-worker` (worker profile), which connects to
+the AI-plane Firecrawl API via the private SSH tunnel (`ai-plane-tunnel`:
+
+- Service URL: `http://ai-plane-tunnel:3002`
+- direct outbound mode (no egress proxy)
+- Loopback-only port 3002 exposed on the AI server
+
+### Local E2E
+
+For E2E testing, use `scripts/firecrawl-e2e` which starts a self-contained
+Firecrawl stack with fixture server, Playwright, Redis, RabbitMQ, and Postgres.
+See [Firecrawl Admin Scraping](../../docs/operations/firecrawl-admin-scraping.md).
 
 ## LlamaIndex Gov-Agent
 
@@ -43,6 +63,16 @@ Key operations:
 | `npm run build` | Build production |
 | `npm run lint` | Lint |
 | `npm test` | Unit & integration tests |
+| `scripts/firecrawl-e2e` | Local Firecrawl E2E stack (start + automatic teardown) |
+
+Related AI-plane commands (run from monorepo root):
+
+```bash
+scripts/ai-plane-release package --output /tmp/ai-plane-release.tar
+scripts/ai-plane-release deploy /tmp/ai-plane-release.tar
+scripts/ai-plane-release verify
+scripts/ai-plane-release rollback <40-char-commit>
+```
 
 ## Run Standalone
 
@@ -61,6 +91,7 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 |---|---|
 | Platform web | `http://localhost:3000` |
 | Web health | `http://localhost:3000/api/health` |
+| Firecrawl API (via tunnel) | `http://ai-plane-tunnel:3002` |
 
 ## Environment
 
