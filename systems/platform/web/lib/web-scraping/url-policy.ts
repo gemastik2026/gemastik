@@ -25,6 +25,30 @@ export type ValidatedUrl = {
 
 class ScrapeUrlError extends InputFailure {}
 
+/**
+ * The scraping fixture lives on a private Docker network.  It is deliberately
+ * never a general-purpose private-address escape hatch: the process must be a
+ * test process and the URL must match the complete configured origin.
+ */
+export function testFixtureOrigin(): URL | null {
+  const value = process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN;
+  if (!value || process.env.NODE_ENV !== "test") return null;
+  try {
+    const origin = new URL(value);
+    if (!/^https?:$/.test(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) {
+      return null;
+    }
+    return origin;
+  } catch {
+    return null;
+  }
+}
+
+function isExactTestFixture(url: URL) {
+  const origin = testFixtureOrigin();
+  return origin !== null && url.origin === origin.origin;
+}
+
 function glob(pattern: string) {
   const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replaceAll("*", ".*");
   return new RegExp(`^${escaped}$`);
@@ -74,8 +98,9 @@ export async function assertUrlAllowed(
 ): Promise<ValidatedUrl> {
   const canonicalUrl = canonicalizeUrl(rawUrl);
   const url = new URL(canonicalUrl);
-  if ((url.protocol === "http:" && url.port && url.port !== "80")
-    || (url.protocol === "https:" && url.port && url.port !== "443")) {
+  const fixtureUrl = isExactTestFixture(url);
+  if (!fixtureUrl && ((url.protocol === "http:" && url.port && url.port !== "80")
+    || (url.protocol === "https:" && url.port && url.port !== "443"))) {
     throw new ScrapeUrlError("URL_PORT", "URL port is not allowed.");
   }
   if (!hostAllowed(url.hostname, policy.allowedDomains.map((value) => value.toLowerCase()))) {
@@ -91,7 +116,7 @@ export async function assertUrlAllowed(
   const dnsLookup = dependencies.dnsLookup ?? (nodeLookup as unknown as (hostname: string, options: { all: true; verbatim: true }) => Promise<DnsAddress[]>);
   const addresses = await dnsLookup(url.hostname, { all: true, verbatim: true });
   if (!addresses.length) throw new ScrapeUrlError("URL_DNS", "URL hostname did not resolve.");
-  if (addresses.some(({ address }) => !publicAddress(address))) {
+  if (!fixtureUrl && addresses.some(({ address }) => !publicAddress(address))) {
     throw new ScrapeUrlError("URL_PRIVATE_ADDRESS", "URL address is not public.");
   }
   return { canonicalUrl, hostname: url.hostname, addresses };

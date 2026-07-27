@@ -7,6 +7,7 @@ export type Json =
   | Json[]
 
 export type Database = {
+
   public: {
     Tables: {
       agent_attachment_actions: {
@@ -1046,6 +1047,7 @@ export type Database = {
           available_at: string
           completed_at: string | null
           created_at: string
+          draft_id: string | null
           error: Json | null
           id: string
           idempotency_key: string
@@ -1066,6 +1068,7 @@ export type Database = {
           available_at?: string
           completed_at?: string | null
           created_at?: string
+          draft_id?: string | null
           error?: Json | null
           id?: string
           idempotency_key?: string
@@ -1086,6 +1089,7 @@ export type Database = {
           available_at?: string
           completed_at?: string | null
           created_at?: string
+          draft_id?: string | null
           error?: Json | null
           id?: string
           idempotency_key?: string
@@ -1103,6 +1107,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "knowledge_jobs_draft_id_fkey"
+            columns: ["draft_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_parse_drafts"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "knowledge_jobs_mapping_fkey"
             columns: ["mapping_id", "institution_id"]
             isOneToOne: false
@@ -1118,6 +1129,116 @@ export type Database = {
           },
           {
             foreignKeyName: "knowledge_jobs_source_id_institution_id_fkey"
+            columns: ["source_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id", "institution_id"]
+          },
+        ]
+      }
+      knowledge_parse_drafts: {
+        Row: {
+          approved_at: string | null
+          approved_by: string | null
+          batch_id: string | null
+          created_at: string
+          derivative_path: string | null
+          edited_markdown_path: string | null
+          error_code: string | null
+          error_message: string | null
+          final_markdown_checksum: string | null
+          final_markdown_path: string | null
+          id: string
+          institution_id: string
+          original_checksum: string
+          parse_metadata: Json
+          parse_statistics: Json
+          parser_markdown_path: string | null
+          parser_version: string | null
+          pipeline_version: string | null
+          review_status: Database["public"]["Enums"]["knowledge_review_status"]
+          revision_id: string
+          source_id: string
+          updated_at: string
+          version: number
+          warnings: Json
+        }
+        Insert: {
+          approved_at?: string | null
+          approved_by?: string | null
+          batch_id?: string | null
+          created_at?: string
+          derivative_path?: string | null
+          edited_markdown_path?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          final_markdown_checksum?: string | null
+          final_markdown_path?: string | null
+          id?: string
+          institution_id: string
+          original_checksum: string
+          parse_metadata?: Json
+          parse_statistics?: Json
+          parser_markdown_path?: string | null
+          parser_version?: string | null
+          pipeline_version?: string | null
+          review_status?: Database["public"]["Enums"]["knowledge_review_status"]
+          revision_id: string
+          source_id: string
+          updated_at?: string
+          version?: number
+          warnings?: Json
+        }
+        Update: {
+          approved_at?: string | null
+          approved_by?: string | null
+          batch_id?: string | null
+          created_at?: string
+          derivative_path?: string | null
+          edited_markdown_path?: string | null
+          error_code?: string | null
+          error_message?: string | null
+          final_markdown_checksum?: string | null
+          final_markdown_path?: string | null
+          id?: string
+          institution_id?: string
+          original_checksum?: string
+          parse_metadata?: Json
+          parse_statistics?: Json
+          parser_markdown_path?: string | null
+          parser_version?: string | null
+          pipeline_version?: string | null
+          review_status?: Database["public"]["Enums"]["knowledge_review_status"]
+          revision_id?: string
+          source_id?: string
+          updated_at?: string
+          version?: number
+          warnings?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_parse_drafts_approved_by_fkey"
+            columns: ["approved_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_parse_drafts_batch_id_institution_id_fkey"
+            columns: ["batch_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_upload_batches"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "knowledge_parse_drafts_revision_id_institution_id_fkey"
+            columns: ["revision_id", "institution_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "institution_id"]
+          },
+          {
+            foreignKeyName: "knowledge_parse_drafts_source_id_institution_id_fkey"
             columns: ["source_id", "institution_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
@@ -1250,6 +1371,54 @@ export type Database = {
           },
           {
             foreignKeyName: "knowledge_sources_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knowledge_upload_batches: {
+        Row: {
+          aggregate_status: Database["public"]["Enums"]["knowledge_batch_status"]
+          created_at: string
+          created_by: string
+          file_count: number
+          id: string
+          institution_id: string
+          total_bytes: number
+          updated_at: string
+        }
+        Insert: {
+          aggregate_status?: Database["public"]["Enums"]["knowledge_batch_status"]
+          created_at?: string
+          created_by: string
+          file_count: number
+          id?: string
+          institution_id: string
+          total_bytes: number
+          updated_at?: string
+        }
+        Update: {
+          aggregate_status?: Database["public"]["Enums"]["knowledge_batch_status"]
+          created_at?: string
+          created_by?: string
+          file_count?: number
+          id?: string
+          institution_id?: string
+          total_bytes?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_upload_batches_created_by_fkey"
+            columns: ["created_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_upload_batches_institution_id_fkey"
             columns: ["institution_id"]
             isOneToOne: false
             referencedRelation: "institutions"
@@ -2785,6 +2954,20 @@ export type Database = {
         }
         Returns: undefined
       }
+      approve_knowledge_draft: {
+        Args: {
+          p_actor_id: string
+          p_draft_id: string
+          p_expected_version: number
+          p_final_markdown_checksum: string
+          p_institution_id: string
+        }
+        Returns: {
+          final_checksum: string
+          job_id: string
+          revision_id: string
+        }[]
+      }
       archive_skill: {
         Args: {
           p_actor_id: string
@@ -2814,6 +2997,7 @@ export type Database = {
           available_at: string
           completed_at: string | null
           created_at: string
+          draft_id: string | null
           error: Json | null
           id: string
           idempotency_key: string
@@ -2943,6 +3127,7 @@ export type Database = {
           available_at: string
           completed_at: string | null
           created_at: string
+          draft_id: string | null
           error: Json | null
           id: string
           idempotency_key: string
@@ -3101,6 +3286,20 @@ export type Database = {
         Args: { job_id: string; worker_id: string }
         Returns: undefined
       }
+      complete_knowledge_parse: {
+        Args: {
+          p_derivative_path: string
+          p_draft_id: string
+          p_job_id: string
+          p_parse_metadata: Json
+          p_parse_statistics: Json
+          p_parser_markdown_path: string
+          p_parser_version: string
+          p_pipeline_version: string
+          p_warnings: Json
+        }
+        Returns: undefined
+      }
       complete_lightrag_document_delete: {
         Args: { job_id: string; mapping_id: string; worker_id: string }
         Returns: undefined
@@ -3117,6 +3316,25 @@ export type Database = {
         Args: { bucket_key: string; maximum: number; window_seconds: number }
         Returns: boolean
       }
+      create_knowledge_file_draft: {
+        Args: {
+          p_batch_id: string
+          p_byte_size: number
+          p_content_checksum: string
+          p_created_by: string
+          p_institution_id: string
+          p_mime_type: string
+          p_source_kind?: string
+          p_storage_path: string
+          p_title: string
+        }
+        Returns: {
+          draft_id: string
+          job_id: string
+          revision_id: string
+          source_id: string
+        }[]
+      }
       create_knowledge_revision: {
         Args: {
           actor_id: string
@@ -3128,6 +3346,15 @@ export type Database = {
           revision_id: string
           revision_number: number
         }[]
+      }
+      create_knowledge_upload_batch: {
+        Args: {
+          p_created_by: string
+          p_file_count: number
+          p_institution_id: string
+          p_total_bytes: number
+        }
+        Returns: string
       }
       create_pending_invitation: {
         Args: {
@@ -3274,6 +3501,10 @@ export type Database = {
         Args: { now_at?: string }
         Returns: undefined
       }
+      refresh_knowledge_batch_status: {
+        Args: { p_batch_id: string }
+        Returns: undefined
+      }
       reindex_knowledge_source: {
         Args: {
           actor_id: string
@@ -3286,6 +3517,15 @@ export type Database = {
           revision_number: number
         }[]
       }
+      reject_knowledge_draft: {
+        Args: {
+          p_draft_id: string
+          p_error_code: string
+          p_error_message: string
+          p_institution_id: string
+        }
+        Returns: undefined
+      }
       renew_attachment_job_lease: {
         Args: { job_id: string; lease_seconds?: number; worker_id: string }
         Returns: boolean
@@ -3297,6 +3537,17 @@ export type Database = {
       renew_web_scrape_run_lease: {
         Args: { lease_seconds?: number; run_id: string; worker_id: string }
         Returns: boolean
+      }
+      reparse_knowledge_source: {
+        Args: {
+          p_content_checksum: string
+          p_institution_id: string
+          p_source_id: string
+        }
+        Returns: {
+          draft_id: string
+          job_id: string
+        }[]
       }
       replace_mcp_discovery: {
         Args: {
@@ -3318,6 +3569,10 @@ export type Database = {
           source_id: string
           target_institution_id: string
         }
+        Returns: undefined
+      }
+      reset_knowledge_draft: {
+        Args: { p_draft_id: string; p_institution_id: string }
         Returns: undefined
       }
       restore_skill: {
@@ -3344,6 +3599,14 @@ export type Database = {
           version: number
         }[]
       }
+      retry_knowledge_index: {
+        Args: { p_institution_id: string; p_source_id: string }
+        Returns: string
+      }
+      retry_knowledge_parse: {
+        Args: { p_institution_id: string; p_source_id: string }
+        Returns: string
+      }
       retry_knowledge_source: {
         Args: {
           actor_id: string
@@ -3357,6 +3620,15 @@ export type Database = {
       revoke_undelivered_invitation: {
         Args: { p_invitation_id: string }
         Returns: undefined
+      }
+      save_knowledge_draft: {
+        Args: {
+          p_draft_id: string
+          p_edited_markdown_path: string
+          p_expected_version: number
+          p_institution_id: string
+        }
+        Returns: number
       }
       save_live_agent_config: {
         Args: {
@@ -3393,6 +3665,10 @@ export type Database = {
           revision_id: string
           worker_id: string
         }
+        Returns: undefined
+      }
+      update_knowledge_job_progress: {
+        Args: { p_job_id: string; p_progress: number; p_worker_id: string }
         Returns: undefined
       }
       update_mcp_connection: {
@@ -3444,8 +3720,25 @@ export type Database = {
       institution_status: "active" | "inactive"
       invitation_delivery_status: "sending" | "sent"
       invitation_status: "pending" | "accepted" | "expired" | "revoked"
-      job_status: "pending" | "processing" | "completed" | "failed"
-      knowledge_job_operation: "index_revision" | "delete_document"
+      job_status: "pending" | "processing" | "ready" | "completed" | "failed"
+      knowledge_batch_status:
+        | "uploading"
+        | "parsing"
+        | "review"
+        | "indexing"
+        | "completed"
+        | "partial_failure"
+        | "failed"
+      knowledge_job_operation:
+        | "index_revision"
+        | "parse_document"
+        | "delete_document"
+      knowledge_review_status:
+        | "parsing"
+        | "awaiting_review"
+        | "rejected"
+        | "approved"
+        | "parse_failed"
       knowledge_serving_state:
         | "not_serving"
         | "serving"
@@ -3462,7 +3755,19 @@ export type Database = {
       mcp_auth_type: "none" | "bearer_token"
       membership_status: "active" | "inactive"
       platform_role: "platform_admin"
-      processing_status: "pending" | "processing" | "ready" | "failed"
+      processing_status:
+        | "pending"
+        | "uploaded"
+        | "parsing"
+        | "awaiting_review"
+        | "rejected"
+        | "approved"
+        | "indexing"
+        | "parse_failed"
+        | "index_failed"
+        | "processing"
+        | "ready"
+        | "failed"
       run_status: "passed" | "failed" | "unknown" | "confirmation_required"
       run_target: "draft" | "active_version"
       skill_owner_scope: "platform" | "institution"
@@ -3634,6 +3939,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       agent_attachment_state: [
@@ -3656,8 +3964,28 @@ export const Constants = {
       institution_status: ["active", "inactive"],
       invitation_delivery_status: ["sending", "sent"],
       invitation_status: ["pending", "accepted", "expired", "revoked"],
-      job_status: ["pending", "processing", "completed", "failed"],
-      knowledge_job_operation: ["index_revision", "delete_document"],
+      job_status: ["pending", "processing", "ready", "completed", "failed"],
+      knowledge_batch_status: [
+        "uploading",
+        "parsing",
+        "review",
+        "indexing",
+        "completed",
+        "partial_failure",
+        "failed",
+      ],
+      knowledge_job_operation: [
+        "index_revision",
+        "parse_document",
+        "delete_document",
+      ],
+      knowledge_review_status: [
+        "parsing",
+        "awaiting_review",
+        "rejected",
+        "approved",
+        "parse_failed",
+      ],
       knowledge_serving_state: [
         "not_serving",
         "serving",
@@ -3676,7 +4004,20 @@ export const Constants = {
       mcp_auth_type: ["none", "bearer_token"],
       membership_status: ["active", "inactive"],
       platform_role: ["platform_admin"],
-      processing_status: ["pending", "processing", "ready", "failed"],
+      processing_status: [
+        "pending",
+        "uploaded",
+        "parsing",
+        "awaiting_review",
+        "rejected",
+        "approved",
+        "indexing",
+        "parse_failed",
+        "index_failed",
+        "processing",
+        "ready",
+        "failed",
+      ],
       run_status: ["passed", "failed", "unknown", "confirmation_required"],
       run_target: ["draft", "active_version"],
       skill_owner_scope: ["platform", "institution"],
@@ -3731,3 +4072,4 @@ export const Constants = {
     },
   },
 } as const
+

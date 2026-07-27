@@ -1,0 +1,36 @@
+import json
+import tomllib
+from pathlib import Path
+
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def test_adapter_uses_exact_lightrag_release() -> None:
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text())
+    dependencies = project["project"]["dependencies"]
+
+    assert "lightrag-hku[api]==1.5.4" in dependencies
+    assert all(
+        "offline-llm" not in item and "offline-storage" not in item
+        for item in dependencies
+    )
+
+
+def test_every_build_input_is_immutable() -> None:
+    lock = json.loads((ROOT / "models.lock.json").read_text())
+
+    assert lock["dockerImages"]["postgres:16.6-bookworm"].startswith("sha256:")
+    assert len(lock["sourceRevisions"]["apache/age"]) == 40
+    assert len(lock["sourceRevisions"]["pgvector/pgvector"]) == 40
+
+
+def test_lightrag_patch_sets_supported_high_effort_and_internal_server() -> None:
+    patch = (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text()
+
+    assert '"effort": self.hybrid_effort' in patch
+    assert '"server_url": self.local_server_url' in patch
+    assert "MINERU_HYBRID_EFFORT" in patch
+    assert "MINERU_LOCAL_SERVER_URL" in patch
+    assert '"effort": "medium"' not in patch
+    assert "_" + "gemastik_fast_effort" not in patch

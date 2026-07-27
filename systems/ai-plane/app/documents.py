@@ -4,9 +4,10 @@ import io
 import logging
 import shutil
 import time
+import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Awaitable, Callable
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import magic
 from lightrag.api.routers.document_routes import pipeline_enqueue_file
@@ -18,14 +19,11 @@ from pypdf import PdfReader
 
 from app.admission import AdmissionController
 from app.contracts import (
-    DerivativeInfo,
     DocumentMetadata,
     DocumentMutationResponse,
     DocumentStatusResponse,
     Failure,
 )
-from app.office import OfficeConverter
-
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -97,6 +95,19 @@ def inspect_image(body: bytes, media_type: str, max_pixels: int) -> None:
         raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
 
 
+def unsafe_archive_path(name: str) -> bool:
+    normalized = name.replace("\\", "/")
+    path = PurePosixPath(normalized)
+    return path.is_absolute() or ".." in path.parts or "\x00" in normalized
+
+
+REQUIRED_OFFICE_MEMBERS = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "word/document.xml",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xl/workbook.xml",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": "ppt/presentation.xml",
+}
+
+
 def inspect_office(
     body: bytes,
     media_type: str,
@@ -110,15 +121,64 @@ def inspect_office(
     entries = zf.infolist()
     if len(entries) > max_entries:
         raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+
+    has_macro = False
+    has_encrypted = False
+    rels_files: list[str] = []
     total = 0
+
     for info in entries:
-        path = Path(info.filename)
+        name = info.filename
+        if unsafe_archive_path(name):
+            raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+        path = PurePosixPath(name.replace("\\", "/"))
         suffix = path.suffix.lower()
         if suffix in BLOCKED_OFFICE_SUFFIXES:
             raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+        if info.file_size > max_expanded_bytes:
+            raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
         total += info.file_size
         if total > max_expanded_bytes:
             raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
+        if "vbaproject.bin" in name.lower() or "embeddings/" in name.lower() or "oleobject" in name.lower():
+            has_macro = True
+        if "EncryptedPackage" in name or "EncryptionInfo" in name:
+            has_encrypted = True
+        if name.endswith(".rels"):
+            rels_files.append(name)
+
+    if has_macro:
+        raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+    if has_encrypted:
+        raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+
+    required = REQUIRED_OFFICE_MEMBERS.get(media_type)
+    if required and required not in [e.filename for e in entries]:
+        raise DocumentError("INVALID_DOCUMENT")
+
+    for rels in rels_files:
+        try:
+            data = zf.read(rels)
+            root = ET.fromstring(data)
+            ns = {"r": "http://schemas.openxmlformats.org/package/2006/relationships"}
+            candidates: list[ET.Element] = []
+            raw_tag = root.tag.split("}")[-1] if "}" in root.tag else root.tag
+            if raw_tag == "Relationships":
+                candidates = root.findall("r:Relationship", ns) + root.findall("Relationship")
+            elif raw_tag == "Relationship":
+                candidates = [root]
+            for rel in candidates:
+                target_mode = rel.get("TargetMode", "")
+                if target_mode == "External":
+                    raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
+        except ET.ParseError:
+            continue
+
+    total_file_size = sum(info.file_size for info in entries)
+    if body and len(body) > 0:
+        compression_ratio = total_file_size / len(body)
+        if compression_ratio > 100:
+            raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
 
 
 def inspect_document(
@@ -205,8 +265,6 @@ class DocumentService:
         working_dir: Path,
         background_tasks: set[asyncio.Task],
         admission: AdmissionController,
-        office_converter: OfficeConverter | None = None,
-        converter_data_dir: Path | None = None,
         parse_timeout_seconds: float = 600,
         inspection_timeout_seconds: float = 10,
         input_root: Path | None = None,
@@ -214,14 +272,11 @@ class DocumentService:
         self.working_dir = working_dir
         self.background_tasks = background_tasks
         self.admission = admission
-        self.office_converter = office_converter
-        self.converter_data_dir = converter_data_dir
         self.parse_timeout_seconds = parse_timeout_seconds
         self.inspection_timeout_seconds = inspection_timeout_seconds
         self.input_root = input_root or input_dir_path()
         self.deleted: set[tuple[str, str]] = set()
         self.processing_failures: dict[tuple[str, str], str] = {}
-        self.derivatives: dict[tuple[str, str], DerivativeInfo] = {}
 
     @staticmethod
     def internal_id(document_key: str, media_type: str) -> str:
@@ -318,15 +373,8 @@ class DocumentService:
         except TimeoutError as error:
             raise DocumentError("PROCESSING_TIMEOUT", retryable=True) from error
         identity = (rag.workspace, metadata.documentKey)
-        if metadata.mediaType in OFFICE_TYPES and self.office_converter is not None:
-            input_filename = opaque_filename(metadata.documentKey, metadata.mediaType)
-            derivative = await self.office_converter.convert(body, input_filename)
-            self.derivatives[identity] = derivative
-            enqueue_body = b""
-            enqueue_media_type = "application/pdf"
-        else:
-            enqueue_body = body
-            enqueue_media_type = metadata.mediaType
+        enqueue_body = body
+        enqueue_media_type = metadata.mediaType
         admission_lease = self.admission.ingestion()
         admission_entered = False
         try:
@@ -399,14 +447,13 @@ class DocumentService:
             error_text = str((row or {}).get("error_msg", "")).casefold()
             code = "PROCESSING_TIMEOUT" if "timeout" in error_text else "PROCESSING_FAILED"
             failure = Failure(code=code, retryable=True)
-        derivative = self.derivatives.get(identity)
         return DocumentStatusResponse(
             documentKey=metadata.documentKey,
             status=state,
             contentChecksum=metadata.contentChecksum,
             pipelineHash=metadata.pipelineHash,
             failure=failure,
-            derivative=derivative,
+            derivative=None,
         )
 
     async def delete(self, rag, metadata: DocumentMetadata) -> DocumentMutationResponse:
@@ -418,5 +465,4 @@ class DocumentService:
         await rag.adelete_by_doc_id(self.internal_id(metadata.documentKey, metadata.mediaType))
         self.deleted.add(identity)
         self.processing_failures.pop(identity, None)
-        self.derivatives.pop(identity, None)
         return DocumentMutationResponse(documentKey=metadata.documentKey, status="deleting")

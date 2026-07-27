@@ -17,12 +17,12 @@ describe("MCP collection query", () => {
   it("passes tenant scope, name search, and health filter to the port", async () => {
     const calls: unknown[] = [];
     await queryMcpConnectionPage({
-      institutionId: "00000000-0000-4000-8000-000000000001",
+      scope: { kind: "institution", institutionId: "00000000-0000-4000-8000-000000000001", institutionSlug: "test" },
       query: { search: "gateway", cursor: null, limit: 25 },
       port: { list: async (input) => { calls.push(input); return []; } },
     });
     expect(calls).toEqual([expect.objectContaining({
-      institutionId: "00000000-0000-4000-8000-000000000001",
+      scope: { kind: "institution", institutionId: "00000000-0000-4000-8000-000000000001", institutionSlug: "test" },
       order: [{ column: "name", ascending: true }, { column: "id", ascending: true }],
       limit: 26,
     })]);

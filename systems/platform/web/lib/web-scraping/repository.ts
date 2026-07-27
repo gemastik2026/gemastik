@@ -46,6 +46,20 @@ export interface WebScrapeRepository {
   transitionRevision(input: { revisionId: string; workerId: string; expectedState: string; nextState: string }): Promise<void>;
   updateBulkItemState(input: { operationId: string; itemId: string; state: "succeeded" | "failed" }): Promise<void>;
   updateBulkProgress(operationId: string): Promise<void>;
+  deferRun(input: {
+    runId: string;
+    workerId: string;
+    code: string;
+    summary: string;
+    delaySeconds: number;
+    clearFirecrawlJobId: boolean;
+  }): Promise<boolean>;
+  failRun(input: {
+    runId: string;
+    workerId: string;
+    code: string;
+    summary: string;
+  }): Promise<boolean>;
 }
 
 const uuid = z.uuid();
@@ -162,7 +176,12 @@ export function createWebScrapeRepository(): WebScrapeRepository {
         configId: uuid.parse(row.config_id as string),
         targetAgentId: uuid.parse(snapshot.target_agent_id),
         operation: row.operation as ScrapeOperation,
-        seedUrls: stringArray(snapshot, "seed_urls"),
+        // A Map selection is persisted as input_urls. Its derived
+        // batch-scrape run must use that immutable selection, never the Map
+        // seed URL from the configuration snapshot.
+        seedUrls: row.operation === "batch_scrape" && Array.isArray(row.input_urls)
+          ? row.input_urls as string[]
+          : stringArray(snapshot, "seed_urls"),
         inputUrls: (row.input_urls as string[]) ?? null,
         allowedDomains: stringArray(snapshot, "allowed_domains"),
         includePaths: stringArray(snapshot, "include_paths"),
@@ -177,6 +196,8 @@ export function createWebScrapeRepository(): WebScrapeRepository {
         candidateRetentionDays: requiredNumber(snapshot, "candidate_retention_days"),
         firecrawlJobId: (row.firecrawl_job_id as string) ?? null,
         cancelRequestedAt: (row.cancel_requested_at as string) ?? null,
+        attempt: (row.attempt as number) ?? 1,
+        maxAttempts: (row.max_attempts as number) ?? 3,
       };
     },
     async claimDueConfigs(workerId: string, leaseSeconds: number): Promise<Array<Record<string, unknown>>> {
@@ -240,6 +261,47 @@ export function createWebScrapeRepository(): WebScrapeRepository {
         { operation_id: operationId },
       );
       if (result.error) throw result.error;
+    },
+    async deferRun(input) {
+      const availableAt = new Date(Date.now() + input.delaySeconds * 1000).toISOString();
+      const fields: Record<string, unknown> = {
+        state: "queued",
+        available_at: availableAt,
+        failure_code: input.code,
+        failure_summary: input.summary.slice(0, 500),
+        lease_owner: null,
+        lease_expires_at: null,
+        heartbeat_at: null,
+      };
+      if (input.clearFirecrawlJobId) {
+        fields.firecrawl_job_id = null;
+      }
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const result = await (db.from("web_scrape_runs") as any)
+        .update(fields)
+        .eq("id", input.runId)
+        .eq("lease_owner", input.workerId)
+        .select("id")
+        .maybeSingle();
+      return Boolean(result.data) && !result.error;
+    },
+    async failRun(input) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const result = await (db.from("web_scrape_runs") as any)
+        .update({
+          state: "failed",
+          failure_code: input.code,
+          failure_summary: input.summary.slice(0, 500),
+          completed_at: new Date().toISOString(),
+          lease_owner: null,
+          lease_expires_at: null,
+          heartbeat_at: null,
+        })
+        .eq("id", input.runId)
+        .eq("lease_owner", input.workerId)
+        .select("id")
+        .maybeSingle();
+      return Boolean(result.data) && !result.error;
     },
   };
 }

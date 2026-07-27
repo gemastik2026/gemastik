@@ -99,7 +99,19 @@ class DoneEvent(StrictModel):
 class StreamErrorEvent(StrictModel):
     version: Literal[1] = 1
     type: Literal["error"] = "error"
-    code: Literal["QUERY_TIMEOUT", "EMPTY_EVIDENCE", "DEPENDENCY_UNAVAILABLE", "INTERNAL_ERROR"]
+    code: Literal[
+        "QUERY_TIMEOUT",
+        "EMPTY_EVIDENCE",
+        "DEPENDENCY_UNAVAILABLE",
+        "INTERNAL_ERROR",
+        "OLLAMA_UNAVAILABLE",
+        "MINERU_UNAVAILABLE",
+        "VLM_UNAVAILABLE",
+        "RERANKER_UNAVAILABLE",
+        "DOCUMENT_PARSE_FAILED",
+        "MODEL_PROFILE_MISMATCH",
+        "EMBEDDING_INVALID",
+    ]
     retryable: bool
 
 
@@ -110,7 +122,9 @@ class HealthResponse(StrictModel):
 class ReadinessResponse(StrictModel):
     status: Literal["ready", "not_ready"]
     apiVersion: Literal["1"] = "1"
-    lightragCommit: Literal["950161873b5b6f133cc9c2913a0fd0e61120c207"] = "950161873b5b6f133cc9c2913a0fd0e61120c207"
+    lightragCommit: Literal[
+        "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    ] = "9a45b64c2ee25b1d806e90db926a8af37480bb16"
     schemaVersion: int = Field(ge=1)
     pipelineHash: OpaqueKey
     workspace: "WorkspaceInfo"
@@ -135,10 +149,10 @@ class StorageInfo(StrictModel):
 
 
 class ModelsInfo(StrictModel):
-    extract: Literal["qwen3:14b"] = "qwen3:14b"
-    query: Literal["qwen3:14b"] = "qwen3:14b"
-    keyword: Literal["qwen3:14b"] = "qwen3:14b"
-    vlm: Literal["qwen3:14b"] = "qwen3:14b"
+    extract: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
+    query: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
+    keyword: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
+    vlm: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
     reranker: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
 
 
@@ -153,6 +167,75 @@ class QueueInfo(StrictModel):
     activeQueries: int = Field(ge=0, le=5)
     waitingQueries: int = Field(ge=0)
     activeIngestions: int = Field(ge=0, le=1)
+
+
+class ParseJobMetadata(StrictModel):
+    parseJobKey: OpaqueKey
+    filename: Annotated[str, StringConstraints(min_length=1, max_length=180)]
+    mediaType: Literal[
+        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
+        "image/png", "image/jpeg", "image/webp",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ]
+    inputChecksum: OpaqueKey
+
+
+ParseJobStatus = Literal["queued", "parsing", "completed", "failed", "deleted"]
+
+
+class ParseFailure(StrictModel):
+    code: Literal[
+        "INVALID_DOCUMENT",
+        "UNSUPPORTED_MEDIA_TYPE",
+        "DOCUMENT_LIMIT_EXCEEDED",
+        "UNSAFE_OFFICE_DOCUMENT",
+        "PARSER_UNAVAILABLE",
+        "PROCESSING_TIMEOUT",
+        "PROCESSING_FAILED",
+        "QUALITY_FLOOR_NOT_MET",
+    ]
+    retryable: bool
+
+
+class ParseJobResponse(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    parseJobKey: OpaqueKey
+    status: ParseJobStatus
+    replayed: bool = False
+    failure: ParseFailure | None = None
+
+
+class ParseStatistics(StrictModel):
+    textLength: int = Field(ge=0)
+    headingCount: int = Field(ge=0)
+    tableCount: int = Field(ge=0)
+    formulaCount: int = Field(ge=0)
+    visualDescriptionCount: int = Field(ge=0)
+
+
+class ParseArtifacts(StrictModel):
+    markdown: Literal["markdown"] = "markdown"
+    derivative: Literal["derivative"] | None = None
+
+
+class ParseManifest(StrictModel):
+    apiVersion: Literal["1"] = "1"
+    parseJobKey: OpaqueKey
+    parserVersion: Annotated[str, StringConstraints(min_length=1, max_length=100)]
+    pipelineVersion: OpaqueKey
+    inputChecksum: OpaqueKey
+    markdownChecksum: OpaqueKey
+    canonicalMediaType: Literal[
+        "application/pdf", "text/plain", "text/markdown", "text/x-markdown", "text/html",
+        "image/png", "image/jpeg", "image/webp",
+    ]
+    sectionCount: int = Field(ge=0)
+    statistics: ParseStatistics
+    artifacts: ParseArtifacts
+    warnings: Annotated[list[Annotated[str, StringConstraints(min_length=1, max_length=300)]], Field(max_length=50)]
+    expiresAt: str  # ISO datetime
 
 
 class ErrorResponse(StrictModel):

@@ -1,7 +1,27 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanupSourceStorageObjects } from "@/lib/knowledge/service";
+import { cleanupSourceStorageObjects, sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
 
 describe("cleanupSourceStorageObjects", () => {
+  describe("sanitizeKnowledgeHtml", () => {
+    it("strips script, iframe, and img tags", () => {
+      const html = '<script>alert(1)</script><iframe src="x"></iframe><img src="x"><h1>Safe</h1>';
+      expect(sanitizeKnowledgeHtml(html)).toBe("<h1>Safe</h1>");
+    });
+
+    it("preserves allowed structural tags with no attributes", () => {
+      const html = '<article><section><h1>Title</h1><p>Content</p><table><tr><td>Cell</td></tr></table></section></article>';
+      const result = sanitizeKnowledgeHtml(html);
+      expect(result).toContain("<h1>");
+      expect(result).toContain("<p>");
+      expect(result).toContain("<table>");
+      expect(result).not.toContain("class=");
+    });
+
+    it("discards unknown tags entirely", () => {
+      expect(sanitizeKnowledgeHtml("<custom>text</custom><p>ok</p>")).toBe("text<p>ok</p>");
+    });
+  });
+
   it("exhaustively removes every object under a source prefix except its current path", async () => {
     const list = vi.fn(async (prefix: string, options: { offset: number }) => {
       if (prefix === "institution/source" && options.offset === 0) {

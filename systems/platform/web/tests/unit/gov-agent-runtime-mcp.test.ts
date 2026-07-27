@@ -47,8 +47,10 @@ function live(): LiveGovAgent {
     tools: [
       {
         id: "00000000-0000-4000-8000-000000000012",
+        ownerScope: "institution",
         connectionId: "00000000-0000-4000-8000-000000000013",
         name: "ppid.create_information_request",
+        runtimeName: "ppid.create_information_request",
         description: "Create request",
         inputSchema: {
           type: "object",
@@ -163,8 +165,7 @@ describe("confirmAndDispatchMcp document routing", () => {
     expect(
       mocks.callRuntimeMcpToolForServerParsing,
     ).toHaveBeenCalledWith({
-      institutionId: "00000000-0000-4000-8000-000000000010",
-      toolName: "ppid.create_information_request",
+      qualifiedName: "ppid.create_information_request",
       input: {
         nama_lengkap: "Warga Uji",
         idempotency_key: confirmationId,

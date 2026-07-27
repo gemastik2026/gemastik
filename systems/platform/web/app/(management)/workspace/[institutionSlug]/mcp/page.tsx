@@ -5,6 +5,7 @@ import { McpCollection } from "@/components/mcp/mcp-collection";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { institutionScope } from "@/lib/resources/scope";
 import { getMcpConnectionPage, parseMcpCollectionQuery } from "@/lib/mcp/queries";
 import { saveConnectionAction } from "./actions";
 
@@ -15,8 +16,9 @@ export default async function McpConnectionsPage({ params, searchParams }: {
   const { institutionSlug } = await params;
   const raw = await searchParams;
   const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const query = parseMcpCollectionQuery(raw);
-  const page = await getMcpConnectionPage(membership.institutionId, query);
+  const page = await getMcpConnectionPage(scope, query);
   const addAction = <Dialog>
     <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
     <DialogContent>
@@ -27,7 +29,7 @@ export default async function McpConnectionsPage({ params, searchParams }: {
   return <div className="flex flex-col gap-6">
     <PageHeader title="Integrasi MCP" description="Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan." action={addAction} />
     {page.items.length
-      ? <McpCollection page={page} institutionSlug={institutionSlug} search={query.search} health={query.health} />
+      ? <McpCollection page={page} basePath={`/workspace/${institutionSlug}/mcp`} search={query.search} health={query.health} />
       : page.filtered
         ? <PageState kind="filtered-empty" title="Pencarian tidak cocok" description="Coba ubah kata kunci pencarian atau atur ulang filter." />
         : <PageState kind="empty" title="Belum ada koneksi MCP" description="Tambahkan koneksi untuk mulai menemukan tool layanan." />}

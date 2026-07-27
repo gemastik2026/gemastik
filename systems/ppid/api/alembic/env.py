@@ -8,6 +8,7 @@ from pathlib import Path
 
 from alembic import context
 from dotenv import load_dotenv
+import sqlalchemy as sa
 from sqlalchemy import engine_from_config, pool
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -45,6 +46,7 @@ def run_migrations_offline() -> None:
         literal_binds=True,
         dialect_opts={"paramstyle": "named"},
         compare_type=True,
+        version_table_schema="ppid",
     )
     with context.begin_transaction():
         context.run_migrations()
@@ -60,10 +62,16 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
+        # Alembic materializes ppid.alembic_version before any revision runs,
+        # so the schema must already exist. Revision 20260720_01 repeats the
+        # CREATE for offline SQL completeness.
+        connection.execute(sa.text("CREATE SCHEMA IF NOT EXISTS ppid"))
+        connection.commit()
         context.configure(
             connection=connection,
             target_metadata=target_metadata,
             compare_type=True,
+            version_table_schema="ppid",
         )
         with context.begin_transaction():
             context.run_migrations()

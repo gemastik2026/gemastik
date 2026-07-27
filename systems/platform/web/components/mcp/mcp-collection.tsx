@@ -11,12 +11,12 @@ const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", ti
 
 export function McpCollection({
   page,
-  institutionSlug,
+  basePath,
   search,
   health,
 }: {
   page: McpCollectionPage;
-  institutionSlug: string;
+  basePath: string;
   search?: string;
   health?: string;
 }) {
@@ -27,7 +27,7 @@ export function McpCollection({
       <TableCell className="max-w-80 truncate">{connection.endpoint}</TableCell>
       <TableCell><StatusBadge status={connection.status} /></TableCell>
       <TableCell>{connection.lastCheckedAt ? dateFormatter.format(new Date(connection.lastCheckedAt)) : "Belum pernah"}</TableCell>
-      <TableCell><Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`/workspace/${institutionSlug}/mcp/${connection.id}`}>Kelola</Link></TableCell>
+      <TableCell><Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`${basePath}/${connection.id}`}>Kelola</Link></TableCell>
     </TableRow>)}</TableBody>
   </Table>;
 
@@ -38,7 +38,7 @@ export function McpCollection({
     </div>
     <p className="mb-1 truncate text-sm text-muted-foreground">{connection.endpoint}</p>
     <p className="mb-3 text-xs text-muted-foreground">{connection.lastCheckedAt ? dateFormatter.format(new Date(connection.lastCheckedAt)) : "Belum pernah diperiksa"}</p>
-    <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`/workspace/${institutionSlug}/mcp/${connection.id}`}>Kelola</Link>
+    <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`${basePath}/${connection.id}`}>Kelola</Link>
   </div>)}</div>;
 
   return <div className="flex flex-col gap-6">

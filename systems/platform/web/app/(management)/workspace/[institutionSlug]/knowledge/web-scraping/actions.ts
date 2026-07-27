@@ -5,6 +5,12 @@ import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { getWorkspaceAgent, WorkspaceAgentInvariantError } from "@/lib/agents/workspace-agent";
 import { createWebScrapeRepository } from "@/lib/web-scraping/repository";
 import { scrapeConfigInputSchema } from "@/lib/web-scraping/schema";
+import { promoteCandidate } from "@/lib/web-scraping/moderation";
+import { createAdminSupabase } from "@/lib/supabase/admin";
+import { serverEnv } from "@/lib/env";
+import { LightRagClient } from "@/lib/lightrag/client";
+import { indexRevisionForScopes } from "@/lib/lightrag/lifecycle";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import {
   managementFailure,
   managementSuccess,
@@ -95,15 +101,161 @@ export async function retryRunItemAction(institutionSlug: string, runId: string,
   refresh(institutionSlug);
 }
 
-export async function scrapeSelectedDiscoveriesAction(institutionSlug: string, configId: string, revisionIds: string[]) {
+export async function scrapeSelectedDiscoveriesAction(
+  institutionSlug: string,
+  configId: string,
+  parentRunId: string,
+  urls: string[],
+) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  if (!urls.length) throw new Error("Pilih setidaknya satu hasil Map.");
   const repo = createWebScrapeRepository();
   await repo.enqueueRun({
     actorId: actor.id,
     institutionId: membership.institutionId,
     configId,
     trigger: "map_selection",
-    selectedUrls: revisionIds,
+    selectedUrls: urls,
+    parentRunId,
   });
   refresh(institutionSlug);
+}
+
+type CandidateRow = {
+  id: string;
+  institution_id: string;
+  run_id: string;
+  state: string;
+  media_type: string;
+  raw_checksum: string;
+  normalized_checksum: string;
+  byte_size: number;
+  original_storage_key: string;
+  normalized_storage_key: string | null;
+  derivative_storage_key: string | null;
+};
+
+/** Promote reviewed candidates one-at-a-time so Keep is transactional at the
+ * candidate boundary and a partial selection is clearly reportable. */
+export async function keepScrapeCandidatesAction(
+  institutionSlug: string,
+  candidateRevisionIds: string[],
+): Promise<ManagementActionResult<{ sourceIds: string[]; revisionIds: string[] }>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  if (!candidateRevisionIds.length || candidateRevisionIds.length > 100) {
+    return managementFailure("validation", "Pilih antara 1 dan 100 kandidat.");
+  }
+  const db = createAdminSupabase();
+  const selected = [...new Set(candidateRevisionIds)];
+  const result = await db.from("web_scrape_item_revisions")
+    .select("id,institution_id,run_id,state,media_type,raw_checksum,normalized_checksum,byte_size,original_storage_key,normalized_storage_key,derivative_storage_key")
+    .eq("institution_id", membership.institutionId)
+    .in("id", selected);
+  if (result.error || result.data?.length !== selected.length
+    || result.data.some((row) => row.state !== "ready_for_review")) {
+    return managementFailure("validation", "Kandidat tidak lagi siap untuk ditinjau.");
+  }
+
+  const env = serverEnv();
+  const workerId = `web-scrape-keep-${crypto.randomUUID()}`;
+  const sourceIds: string[] = [];
+  const revisionIds: string[] = [];
+  try {
+    for (const candidate of result.data as CandidateRow[]) {
+      const run = await db.from("web_scrape_runs")
+        .select("config_id").eq("id", candidate.run_id)
+        .eq("institution_id", membership.institutionId).single();
+      if (run.error) throw run.error;
+      const config = await db.from("web_scrape_configs")
+        .select("target_agent_id").eq("id", run.data.config_id)
+        .eq("institution_id", membership.institutionId).single();
+      if (config.error) throw config.error;
+      const promoted = await promoteCandidate({
+        actorId: actor.id,
+        institutionId: membership.institutionId,
+        candidateRevisionId: candidate.id,
+        workerId,
+        configTargetAgentId: config.data.target_agent_id,
+        workspaceSecret: env.LIGHTRAG_WORKSPACE_SECRET,
+        artifact: {
+          originalStorageKey: candidate.original_storage_key,
+          normalizedStorageKey: candidate.normalized_storage_key,
+          derivativeStorageKey: candidate.derivative_storage_key,
+          mediaType: candidate.media_type,
+          rawChecksum: candidate.raw_checksum,
+          normalizedChecksum: candidate.normalized_checksum,
+          byteSize: candidate.byte_size,
+        },
+        bytes: new Uint8Array(),
+        mediaType: candidate.media_type,
+        // Workspace scraping is intentionally bound to the single global
+        // Gov-Agent workspace. The config target is still validated above so a
+        // stale/foreign run can never be promoted.
+        agentIds: [GLOBAL_AGENT_ID],
+      }, {
+        prepare: async (input) => {
+          const { data, error } = await (db.rpc as any)("prepare_web_scrape_promotion", {
+            actor_id: input.actorId,
+            target_institution_id: input.institutionId,
+            candidate_revision_id: input.candidateRevisionId,
+            worker_id: input.workerId,
+            lease_seconds: 90,
+          });
+          if (error || !data?.[0]) throw error ?? new Error("Promotion preparation failed.");
+          return { sourceId: data[0].source_id, revisionId: data[0].revision_id, jobId: data[0].job_id };
+        },
+        getObject: async (storageKey) => {
+          const { data, error } = await db.storage.from("web-scrape-files").download(storageKey);
+          if (error || !data) throw error ?? new Error("Candidate artifact unavailable.");
+          return { body: new Uint8Array(await data.arrayBuffer()), contentType: data.type || candidate.media_type };
+        },
+        getDerivative: async (storageKey) => {
+          const { data, error } = await db.storage.from("web-scrape-files").download(storageKey);
+          if (error || !data) throw error ?? new Error("Candidate derivative unavailable.");
+          return { body: new Uint8Array(await data.arrayBuffer()), contentType: data.type || "application/pdf" };
+        },
+        indexRevision: async (input) => (await indexRevisionForScopes({
+          db,
+          clientForAgent: () => new LightRagClient({
+            baseUrl: env.LIGHTRAG_ADAPTER_URL,
+            token: env.LIGHTRAG_SERVICE_TOKEN,
+            signingSecret: env.LIGHTRAG_SIGNING_SECRET,
+            timeoutMs: 120_000,
+          }),
+          workspaceSecret: input.workspaceSecret,
+          institutionId: input.institutionId,
+          sourceId: input.sourceId,
+          revisionId: input.revisionId,
+          jobId: input.jobId,
+          workerId: input.workerId,
+          mediaType: input.mediaType as Parameters<typeof indexRevisionForScopes>[0]["mediaType"],
+          bytes: input.bytes,
+          agentIds: input.agentIds,
+          signal: input.signal,
+          beforeActivate: input.beforeActivate,
+        })).map((mapping) => ({
+          id: mapping.id,
+          workspaceKey: mapping.workspace_key,
+          documentKey: mapping.document_key,
+          contentChecksum: mapping.contentChecksum,
+          pipelineHash: mapping.pipelineHash,
+        })),
+        completeKeep: async (input) => {
+          const { error } = await (db.rpc as any)("complete_web_scrape_keep", {
+            candidate_revision_id: input.candidateRevisionId,
+            actor_id: input.actorId,
+            target_promoted_revision_id: input.targetPromotedRevisionId,
+          });
+          if (error) throw error;
+        },
+      }, new AbortController().signal);
+      sourceIds.push(promoted.sourceId);
+      revisionIds.push(promoted.revisionId);
+    }
+  } catch (error) {
+    return managementFailure("unavailable", error instanceof Error ? error.message : "Kandidat tidak dapat dipromosikan.");
+  }
+  refresh(institutionSlug);
+  revalidatePath(`/workspace/${institutionSlug}/knowledge`);
+  return managementSuccess("Kandidat dipromosikan ke knowledgebase.", { sourceIds, revisionIds });
 }

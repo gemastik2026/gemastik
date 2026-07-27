@@ -19,6 +19,18 @@ const source: KnowledgeSourceDetail = {
 };
 
 describe("SourceDetail", () => {
+  it("does not show review button for non-reviewable statuses", () => {
+    render(<SourceDetail source={source} onReindex={vi.fn()} onReplace={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(screen.queryByText("Review Hasil Parsing")).toBeNull();
+  });
+
+  it("shows review button for awaiting_review status", () => {
+    render(<SourceDetail source={{ ...source, status: "awaiting_review" }} onReindex={vi.fn()} onReplace={vi.fn()} onDelete={vi.fn()} />);
+
+    expect(screen.getByText("Review Hasil Parsing")).toBeDefined();
+  });
+
   it("keeps source actions aligned on desktop and stacked on small screens", () => {
     render(<SourceDetail source={source} onReindex={vi.fn()} onReplace={vi.fn()} onDelete={vi.fn()} />);
 
