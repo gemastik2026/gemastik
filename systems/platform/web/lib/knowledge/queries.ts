@@ -24,7 +24,7 @@ export function parseKnowledgeCollectionQuery(input: Record<string, SearchParamV
   const typeValue = readSearchParam(input.type);
   const type = typeValue === "file" || typeValue === "text" || typeValue === "url" || typeValue === "web" ? typeValue : undefined;
   const statusValue = readSearchParam(input.status);
-  const status = statusValue === "pending" || statusValue === "processing" || statusValue === "ready" || statusValue === "failed" ? statusValue : undefined;
+  const status = statusValue === "uploaded" || statusValue === "parsing" || statusValue === "awaiting_review" || statusValue === "rejected" || statusValue === "approved" || statusValue === "indexing" || statusValue === "ready" || statusValue === "parse_failed" || statusValue === "index_failed" || statusValue === "pending" || statusValue === "processing" || statusValue === "failed" ? statusValue : undefined;
   let cursor: StableCursor | null = null;
   try {
     cursor = validateCursor(parseCursor(readSearchParam(input.cursor)), {
@@ -78,7 +78,7 @@ export async function queryKnowledgeCollection({
     ...page,
     hasActiveJobs: false,
     filtered: !!query.search || !!query.type || !!query.status,
-    statusCounts: { pending: 0, processing: 0, ready: 0, failed: 0 },
+    statusCounts: { uploaded: 0, parsing: 0, awaiting_review: 0, rejected: 0, approved: 0, indexing: 0, ready: 0, parse_failed: 0, index_failed: 0, pending: 0, processing: 0, failed: 0 },
   };
 }
 
@@ -123,7 +123,7 @@ export async function getKnowledgeCollection(
       },
     },
   });
-  const statuses: KnowledgeProcessingStatus[] = ["pending", "processing", "ready", "failed"];
+  const statuses: KnowledgeProcessingStatus[] = ["uploaded", "parsing", "awaiting_review", "rejected", "approved", "indexing", "ready", "parse_failed", "index_failed", "pending", "processing", "failed"];
   const counts = await Promise.all(
     statuses.map(async (s) => {
       const { count } = await supabase.from("knowledge_sources")
@@ -137,7 +137,7 @@ export async function getKnowledgeCollection(
   const statusCounts = Object.fromEntries(counts) as Record<KnowledgeProcessingStatus, number>;
   return {
     ...result,
-    hasActiveJobs: (statusCounts.pending + statusCounts.processing) > 0,
+    hasActiveJobs: (statusCounts.uploaded + statusCounts.parsing + statusCounts.indexing + statusCounts.pending + statusCounts.processing) > 0,
     statusCounts,
   };
 }

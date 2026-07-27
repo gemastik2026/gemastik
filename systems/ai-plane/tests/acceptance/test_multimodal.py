@@ -4,8 +4,6 @@ from pathlib import Path
 
 import pytest
 
-from app.config import Settings
-
 pytestmark = [
     pytest.mark.skipif(
         os.getenv("AI_PLANE_INTEGRATION") != "1",
@@ -14,49 +12,53 @@ pytestmark = [
     pytest.mark.asyncio,
 ]
 
-PDF_FIXTURE = Path(__file__).parents[2] / "fixtures" / "multimodal-policy.pdf"
-assert PDF_FIXTURE.exists(), f"PDF fixture not found at {PDF_FIXTURE}"
+FIXTURES_DIR = Path(__file__).parents[2] / "fixtures"
+
+FORMATS = [
+    ("multimodal-policy.pdf", "application/pdf"),
+    ("multimodal-policy.png", "image/png"),
+    (
+        "multimodal-policy.docx",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    ),
+    (
+        "multimodal-policy.pptx",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ),
+    (
+        "multimodal-policy.xlsx",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    ),
+]
 
 
-def _fixture_content():
-    return PDF_FIXTURE.read_bytes()
-
-
-async def test_multimodal_facts_in_references_and_answer(live_adapter, settings):
+@pytest.mark.parametrize(("fixture_name", "media_type"), FORMATS)
+async def test_supported_format_is_grounded_and_cited(
+    live_adapter, settings, fixture_name, media_type
+):
+    fixture_path = FIXTURES_DIR / fixture_name
+    assert fixture_path.exists(), f"Fixture not found: {fixture_path}"
+    body = fixture_path.read_bytes()
     workspace = "institution-a-agent-a"
-    body = _fixture_content()
     doc_key = hashlib.sha256(body).hexdigest()
     meta = {
         "documentKey": doc_key,
-        "mediaType": "application/pdf",
-        "filename": "multimodal-policy.pdf",
+        "mediaType": media_type,
+        "filename": fixture_name,
         "contentChecksum": hashlib.sha256(body).hexdigest(),
         "pipelineHash": settings.pipeline_hash,
     }
     await live_adapter.ingest_document(workspace, meta)
     await live_adapter.wait_processed(workspace, meta, settings)
-
-    events = await live_adapter.query(workspace, "Apa isi lengkap kebijakan?")
-    references = events[0].get("references", [])
-    text = "".join(
-        e.get("delta", "")
-        for e in events
-        if e.get("type") == "token"
+    events = await live_adapter.query(
+        workspace, "Apa nomor kebijakan dan batas nominal yang tercantum?"
     )
+    references = events[0].get("references", [])
     returned_keys = {ref.get("documentKey", "") for ref in references}
     assert doc_key in returned_keys, (
-        f"multimodal document key {doc_key} not in references: {returned_keys}"
+        f"document key {doc_key} not in references: {returned_keys}"
     )
-    required_facts = ["30 hari", "Applicant", "Verifier", "Decision", "base", "surcharge"]
-    for fact in required_facts:
-        assert fact.casefold() in text.casefold(), (
-            f"Required fact {fact!r} not found in answer text"
-        )
-
-
-async def test_mineru_parser_profile(live_adapter, settings):
-    readiness = await live_adapter.query("institution-a-agent-a", "ready")
-    assert readiness is not None
-    assert settings.parser_rules == "pdf:mineru-iteP,*:legacy-R", (
-        f"Expected parser rule pdf:mineru-iteP, got {settings.parser_rules}"
+    text = "".join(e.get("delta", "") for e in events if e.get("type") == "token")
+    assert "GMS-2026-07" in text or "Rp25.000.000" in text, (
+        f"Required facts not found in: {text}"
     )

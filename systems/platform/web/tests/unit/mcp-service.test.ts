@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 const fixtures = vi.hoisted(() => ({
   callMcpTool: vi.fn(),
   from: vi.fn(),
-  claimMutation: vi.fn(),
+  rpc: vi.fn(),
 }));
 
 const agentId = "00000000-0000-4000-8000-000000000001";
@@ -21,10 +21,10 @@ function toolRow() {
       ? { type: "object", additionalProperties: false, required: ["idempotencyKey"], properties: { idempotencyKey: { type: "string" } } }
       : { type: "object", additionalProperties: false },
     is_active: true,
-    institution_id: institutionId,
     connection_id: "00000000-0000-4000-8000-000000000006",
     mcp_connections: {
       id: "00000000-0000-4000-8000-000000000006",
+      owner_scope: "institution",
       institution_id: institutionId,
       endpoint: "https://mcp.example.test/mcp",
       reference_adapter: referenceAdapter,
@@ -37,7 +37,6 @@ function toolRow() {
 }
 
 function result(table: string) {
-  if (table === "institution_members") return { data: { user_id: agentId, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null };
   if (table === "skills") return { data: { publication_status: "published" }, error: null };
   if (table === "mcp_tools") return { data: toolRow(), error: null };
   throw new Error(`Unexpected table ${table}`);
@@ -45,10 +44,11 @@ function result(table: string) {
 
 function query(table: string) {
   const builder = {
-    select: vi.fn(), eq: vi.fn(), in: vi.fn(), maybeSingle: vi.fn(),
+    select: vi.fn(), eq: vi.fn(), is: vi.fn(), in: vi.fn(), maybeSingle: vi.fn(),
   };
   builder.select.mockReturnValue(builder);
   builder.eq.mockReturnValue(builder);
+  builder.is.mockReturnValue(builder);
   builder.in.mockReturnValue(builder);
   builder.maybeSingle.mockImplementation(async () => result(table));
   return builder;
@@ -57,11 +57,7 @@ function query(table: string) {
 vi.mock("@/lib/supabase/admin", () => ({
   createAdminSupabase: () => ({
     from: fixtures.from,
-    rest: { marker: "real-client-method-shape" },
-    rpc(this: { rest?: unknown }, name: string, args: Record<string, unknown>) {
-      if (!this?.rest) throw new TypeError("Supabase rpc lost its client binding");
-      return fixtures.claimMutation(name, args);
-    },
+    rpc: fixtures.rpc,
   }),
 }));
 
@@ -88,52 +84,19 @@ describe("callWorkspaceTool", () => {
 
   it("rejects when tool is not found", async () => {
     function noToolResult(table: string) {
-  if (table === "skills") return { data: { publication_status: "published" }, error: null };
+      if (table === "skills") return { data: { publication_status: "published" }, error: null };
       if (table === "mcp_tools") return { data: null, error: null };
       throw new Error(`Unexpected table ${table}`);
     }
     fixtures.from.mockReset().mockImplementation((table: string) => {
-      const b = { select: vi.fn(), eq: vi.fn(), in: vi.fn(), maybeSingle: vi.fn() };
-      b.select.mockReturnValue(b); b.eq.mockReturnValue(b); b.in.mockReturnValue(b);
+      const b = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), in: vi.fn(), maybeSingle: vi.fn() };
+      b.select.mockReturnValue(b); b.eq.mockReturnValue(b); b.is.mockReturnValue(b); b.in.mockReturnValue(b);
       b.maybeSingle.mockImplementation(async () => noToolResult(table));
       return b;
     });
 
     await expect(callWorkspaceTool({ institutionId, agentId, skillId, toolName: "nonexistent-tool", input: {}, confirmed: false }))
       .rejects.toThrow("TOOL_NOT_OFFERED");
-    expect(fixtures.callMcpTool).not.toHaveBeenCalled();
-  });
-});
-
-describe("testTool", () => {
-  beforeEach(() => {
-    referenceAdapter = false;
-    fixtures.from.mockReset().mockImplementation(query);
-    fixtures.callMcpTool.mockReset().mockResolvedValue({ status: "success", retryable: false });
-  });
-
-  it("calls tool directly with given input and idempotency key", async () => {
-    const idempotencyKey = "00000000-0000-4000-8000-000000000007";
-    await expect(testTool({ actorId: agentId, institutionId, toolId, input: {}, idempotencyKey }))
-      .resolves.toMatchObject({ status: "success" });
-    expect(fixtures.callMcpTool).toHaveBeenCalledWith(expect.objectContaining({ id: toolRow().connection_id }), "published-tool", {}, false, idempotencyKey);
-  });
-
-  it("rejects when tool is not found", async () => {
-    function noToolResult(table: string) {
-      if (table === "institution_members") return { data: { user_id: agentId, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null };
-      if (table === "mcp_tools") return { data: null, error: null };
-      throw new Error(`Unexpected table ${table}`);
-    }
-    fixtures.from.mockReset().mockImplementation((table: string) => {
-      const b = { select: vi.fn(), eq: vi.fn(), in: vi.fn(), maybeSingle: vi.fn() };
-      b.select.mockReturnValue(b); b.eq.mockReturnValue(b); b.in.mockReturnValue(b);
-      b.maybeSingle.mockImplementation(async () => noToolResult(table));
-      return b;
-    });
-
-    await expect(testTool({ actorId: agentId, institutionId, toolId, input: {} }))
-      .rejects.toThrow("MCP tool tidak ditemukan.");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });
 });

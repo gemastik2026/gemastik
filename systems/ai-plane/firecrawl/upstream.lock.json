@@ -1,0 +1,15 @@
+{
+  "repository": "https://github.com/firecrawl/firecrawl",
+  "tag": "v2.11.0",
+  "commit": "ef12eb36b2f3382838dfe0a0c1a5add3d5df7fe5",
+  "license": "AGPL-3.0",
+  "reviewedAt": "2026-07-28",
+  "localModifications": false,
+  "images": {
+    "firecrawl-api": "ghcr.io/firecrawl/firecrawl@sha256:4749476b5def369906546e4dbe2c8e767559173635cac5d4a6b26e1ea42dbc46",
+    "firecrawl-playwright": "ghcr.io/firecrawl/playwright-service@sha256:bd504f4f1068bbba36599bea38f4971d4d2e6b09a030a8b19baf0021ddbaedbc",
+    "firecrawl-redis": "redis@sha256:0302cccee2b2043e61b497c8f4075467c5f7ba27a9f38be7e092634f2734baed",
+    "firecrawl-rabbitmq": "rabbitmq@sha256:85908ad0de1dc0668114e9549c4a0ade7af92351c7b0e5608bdcc1e016fe1d26",
+    "firecrawl-postgres": "postgres@sha256:589f3b24f30e60a2b33f79543ed51c8f897589bcde5c59f4dc0e814551eeeb0f"
+  }
+}

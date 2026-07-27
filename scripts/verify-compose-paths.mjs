@@ -103,6 +103,12 @@ if (config.services?.["skill-evaluator"]) {
   }
 }
 
+for (const key of ["evaluator", "office-converter", "mineru", "vllm-reranker"]) {
+  if (Object.keys(config.services ?? {}).includes(key)) {
+    failures.push(`${key}: removed service must not be defined`);
+  }
+}
+
 if (development && config.services?.["platform-web"]) {
   const platformWeb = config.services["platform-web"];
   const environment = platformWeb.environment ?? {};
@@ -142,9 +148,9 @@ if (development && aggregate && config.services?.["platform-scraping-worker"]) {
   if (workerEnv.NODE_ENV !== "development") {
     failures.push("platform-scraping-worker: aggregate development must set NODE_ENV=development");
   }
-  if (workerEnv.FIRECRAWL_BASE_URL !== "http://firecrawl-api:3002") {
+  if (workerEnv.FIRECRAWL_BASE_URL !== "http://ai-plane-tunnel:3002") {
     failures.push(
-      `platform-scraping-worker: aggregate development FIRECRAWL_BASE_URL must be http://firecrawl-api:3002, found: ${
+      `platform-scraping-worker: aggregate development FIRECRAWL_BASE_URL must be http://ai-plane-tunnel:3002, found: ${
         workerEnv.FIRECRAWL_BASE_URL ?? "<missing>"
       }`,
     );

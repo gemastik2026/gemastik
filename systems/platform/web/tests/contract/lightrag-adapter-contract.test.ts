@@ -18,6 +18,10 @@ describe("LightRAG adapter v1 contract", () => {
       "/v1/workspaces/{workspaceKey}/documents",
       "/v1/workspaces/{workspaceKey}/documents/{documentKey}",
       "/v1/workspaces/{workspaceKey}/documents/{documentKey}/derivative",
+      "/v1/workspaces/{workspaceKey}/parse-jobs",
+      "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}",
+      "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/artifacts/{artifactName}",
+      "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/manifest",
       "/v1/workspaces/{workspaceKey}/query/stream",
     ]);
     const postParams = contract.paths["/v1/workspaces/{workspaceKey}/documents"].post.parameters as unknown[];
@@ -68,6 +72,26 @@ describe("LightRAG adapter v1 contract", () => {
       }],
     });
     expect(events.at(-1)).toEqual({ version: 1, type: "done", finishReason: "stop" });
+  });
+
+  it("contains the four required parse job paths", () => {
+    const contract = YAML.parse(readFileSync(contractPath, "utf8"));
+    const parsePaths = [
+      "/v1/workspaces/{workspaceKey}/parse-jobs",
+      "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}",
+      "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/manifest",
+      "/v1/workspaces/{workspaceKey}/parse-jobs/{parseJobKey}/artifacts/{artifactName}",
+    ];
+    for (const path of parsePaths) {
+      expect(contract.paths[path]).toBeDefined();
+    }
+  });
+
+  it("has closed parse schemas", () => {
+    const contract = YAML.parse(readFileSync(contractPath, "utf8"));
+    expect(contract.components.schemas.ParseManifest.additionalProperties).toBe(false);
+    expect(contract.components.schemas.ParseJobMetadata.properties.mediaType.enum)
+      .toEqual(contract.components.schemas.DocumentMetadata.properties.mediaType.enum);
   });
 });
 

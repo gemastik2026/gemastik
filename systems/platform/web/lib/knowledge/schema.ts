@@ -1,26 +1,87 @@
 import { z } from "zod";
+import {
+  adapterMediaTypeSchema,
+  type AdapterMediaType,
+} from "@/lib/lightrag/contracts";
 
+export const MAX_KNOWLEDGE_FILES = 20;
 export const MAX_KNOWLEDGE_FILE_BYTES = 20 * 1024 * 1024;
-const allowedExtensions = new Set(["pdf", "md", "markdown", "txt"]);
-const allowedMime = new Set(["application/pdf", "text/markdown", "text/plain", "application/octet-stream", ""]);
-const extensionMime: Record<string, "application/pdf" | "text/markdown" | "text/plain"> = {
-  pdf: "application/pdf", md: "text/markdown", markdown: "text/markdown", txt: "text/plain",
+export const MAX_KNOWLEDGE_BATCH_BYTES = 100 * 1024 * 1024;
+
+export const KNOWLEDGE_UPLOAD_ACCEPT =
+  ".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx";
+
+const extensionMime: Record<string, string> = {
+  pdf: "application/pdf",
+  txt: "text/plain",
+  md: "text/markdown",
+  markdown: "text/markdown",
+  html: "text/html",
+  htm: "text/html",
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  webp: "image/webp",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation",
 };
 
+const approvedExtensions = new Set(Object.keys(extensionMime));
+
+export const OFFICE_MEDIA_TYPES = new Set<AdapterMediaType>([
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+
 export function validateKnowledgeFile(file: File): { ok: true } | { ok: false; error: string } {
-  if (file.size > MAX_KNOWLEDGE_FILE_BYTES) return { ok: false, error: "Ukuran file maksimal 20 MB." };
+  if (file.size > MAX_KNOWLEDGE_FILE_BYTES) {
+    return { ok: false, error: "Ukuran file maksimal 20 MB." };
+  }
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
-  if (!allowedExtensions.has(extension) || !allowedMime.has(file.type)) {
-    return { ok: false, error: "Format file harus PDF, Markdown, atau TXT." };
+  if (!approvedExtensions.has(extension)) {
+    return { ok: false, error: `Format .${extension} tidak didukung.` };
+  }
+  const genericMime = extensionMime[extension];
+  if (file.type && file.type !== "application/octet-stream" && file.type !== "" && file.type !== genericMime) {
+    return { ok: false, error: "Tipe MIME tidak sesuai dengan ekstensi file." };
   }
   return { ok: true };
 }
 
-export function normalizeKnowledgeMimeType(file: File) {
+export function validateKnowledgeBatch(files: File[]):
+  { ok: true } | { ok: false; error: string; errors?: Array<{ name: string; error: string }> } {
+  if (files.length === 0) return { ok: false, error: "Pilih minimal 1 file." };
+  if (files.length > MAX_KNOWLEDGE_FILES) {
+    return { ok: false, error: `Maksimal ${MAX_KNOWLEDGE_FILES} file per batch.` };
+  }
+  const totalBytes = files.reduce((sum, f) => sum + f.size, 0);
+  if (totalBytes > MAX_KNOWLEDGE_BATCH_BYTES) {
+    return { ok: false, error: "Total ukuran file maksimal 100 MB per batch." };
+  }
+  const errors: Array<{ name: string; error: string }> = [];
+  for (const file of files) {
+    const result = validateKnowledgeFile(file);
+    if (!result.ok) errors.push({ name: file.name, error: result.error });
+  }
+  if (errors.length > 0) {
+    return { ok: false, error: `${errors.length} file tidak valid.`, errors };
+  }
+  return { ok: true };
+}
+
+export function normalizeKnowledgeMediaType(value: string): AdapterMediaType {
+  const normalized = value.split(";", 1)[0].trim().toLowerCase();
+  return adapterMediaTypeSchema.parse(normalized);
+}
+
+export function normalizeKnowledgeMimeType(file: File): AdapterMediaType {
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
-  return file.type === "application/octet-stream" || file.type === ""
+  const mediaType = file.type === "application/octet-stream" || file.type === ""
     ? extensionMime[extension] ?? file.type
     : file.type;
+  return normalizeKnowledgeMediaType(mediaType);
 }
 
 export const sourceTitle = z.string().trim().min(2).max(200);

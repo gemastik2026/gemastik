@@ -1,4 +1,4 @@
-"""Add integration idempotency ledger table.
+"""Add integration idempotency ledger table in the ppid schema.
 
 Revision ID: 20260723_04
 Revises: 20260722_03
@@ -34,33 +34,37 @@ def upgrade() -> None:
         sa.UniqueConstraint("operation", "idempotency_key", name="uq_integration_idempotency_key"),
         sa.ForeignKeyConstraint(
             ["permohonan_id"],
-            ["permohonan_informasi.id"],
+            ["ppid.permohonan_informasi.id"],
             name="fk_integration_idempotency_permohonan",
             ondelete="SET NULL",
         ),
+        schema="ppid",
     )
     op.create_index(
         "ix_integration_idempotency_operation",
         "integration_idempotency",
         ["operation"],
         unique=False,
+        schema="ppid",
     )
     op.create_index(
         "ix_integration_idempotency_permohonan_id",
         "integration_idempotency",
         ["permohonan_id"],
         unique=False,
+        schema="ppid",
     )
     op.create_index(
         "ix_integration_idempotency_created_at",
         "integration_idempotency",
         ["created_at"],
         unique=False,
+        schema="ppid",
     )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_integration_idempotency_created_at", table_name="integration_idempotency")
-    op.drop_index("ix_integration_idempotency_permohonan_id", table_name="integration_idempotency")
-    op.drop_index("ix_integration_idempotency_operation", table_name="integration_idempotency")
-    op.drop_table("integration_idempotency")
+    op.drop_index("ix_integration_idempotency_created_at", table_name="integration_idempotency", schema="ppid")
+    op.drop_index("ix_integration_idempotency_permohonan_id", table_name="integration_idempotency", schema="ppid")
+    op.drop_index("ix_integration_idempotency_operation", table_name="integration_idempotency", schema="ppid")
+    op.drop_table("integration_idempotency", schema="ppid")

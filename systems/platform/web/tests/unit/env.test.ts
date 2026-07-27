@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import { serverEnv } from "@/lib/env";
+import { scrapingWorkerEnv, serverEnv } from "@/lib/env";
 
 const originalEnv = { ...process.env };
 const key = Buffer.alloc(32, 7).toString("base64");
@@ -46,5 +46,43 @@ describe("serverEnv locked generation model", () => {
   it("rejects the former Gemma tag", () => {
     process.env.OLLAMA_MODEL = "gemma4:31b";
     expect(() => serverEnv()).toThrow();
+  });
+});
+
+describe("scrapingWorkerEnv FIRECRAWL_BASE_URL validation", () => {
+  beforeEach(() => {
+    setValidServerEnvironment();
+    process.env.FIRECRAWL_BASE_URL = "http://ai-plane-tunnel:3002";
+    process.env.SCRAPING_GLOBAL_CONCURRENCY = "2";
+    process.env.SCRAPING_INSTITUTION_CONCURRENCY = "1";
+  });
+
+  afterEach(() => {
+    for (const name of Object.keys(process.env)) delete process.env[name];
+    Object.assign(process.env, originalEnv);
+  });
+
+  it("accepts the private AI-plane tunnel endpoint", () => {
+    expect(scrapingWorkerEnv().FIRECRAWL_BASE_URL).toBe("http://ai-plane-tunnel:3002");
+  });
+
+  it("rejects the former firecrawl-api hostname", () => {
+    process.env.FIRECRAWL_BASE_URL = "http://firecrawl-api:3002";
+    expect(() => scrapingWorkerEnv()).toThrow();
+  });
+
+  it("rejects HTTPS scheme", () => {
+    process.env.FIRECRAWL_BASE_URL = "https://ai-plane-tunnel:3002";
+    expect(() => scrapingWorkerEnv()).toThrow();
+  });
+
+  it("rejects a public host", () => {
+    process.env.FIRECRAWL_BASE_URL = "https://firecrawl.example.com";
+    expect(() => scrapingWorkerEnv()).toThrow();
+  });
+
+  it("rejects a different port", () => {
+    process.env.FIRECRAWL_BASE_URL = "http://ai-plane-tunnel:3003";
+    expect(() => scrapingWorkerEnv()).toThrow();
   });
 });

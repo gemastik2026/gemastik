@@ -23,7 +23,43 @@ export type ClaimedScrapeRun = {
   candidateRetentionDays: number;
   firecrawlJobId: string | null;
   cancelRequestedAt: string | null;
+  attempt: number;
+  maxAttempts: number;
 };
+
+export type FirecrawlAcquisitionFailure = {
+  url: string;
+  code: string;
+  retryable: boolean;
+};
+
+export type FirecrawlAcquisition = {
+  documents: AcquiredDocument[];
+  failures: FirecrawlAcquisitionFailure[];
+};
+
+export type ScrapingWorkerDependencies = {
+  checkFirecrawl(): Promise<{ status: "healthy" | "unhealthy"; latencyMs?: number }>;
+  sleep(milliseconds: number): Promise<void>;
+  processRun?: (
+    run: ClaimedScrapeRun,
+    signal: AbortSignal,
+  ) => Promise<RunSummary>;
+};
+
+export class ScrapeDependencyError extends Error {
+  readonly retryable = true;
+
+  constructor(
+    readonly code: "FIRECRAWL_UNAVAILABLE" | "FIRECRAWL_JOB_MISSING" | "PLAYWRIGHT_UNAVAILABLE",
+    readonly dependency: "firecrawl" | "playwright",
+    readonly clearFirecrawlJobId: boolean,
+    readonly summary?: RunSummary,
+  ) {
+    super(code);
+    this.name = "ScrapeDependencyError";
+  }
+}
 
 export type WorkerPorts = {
   firecrawl: {

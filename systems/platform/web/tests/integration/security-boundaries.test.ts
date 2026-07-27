@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
+import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { runSandbox } from "@/lib/sandbox/orchestrator";
 import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
@@ -147,5 +148,26 @@ suite("hosted security boundaries", () => {
 
   it("sanitizes representative credential, file, and tool payload metadata", () => {
     expect(sanitizeAuditMetadata({ password: "x", accessToken: "x", filePayload: "x", tool_payload: "x", safe: tag, nested: { authorization: "x", count: 1 } })).toEqual({ safe: tag, nested: { count: 1 } });
+  });
+
+  it("denies access to deactivated knowledge sources via preview route", async () => {
+    const admin = adminClient();
+    const sourceId = crypto.randomUUID();
+    const storagePath = `${institutionIds[0]}/${sourceId}/test.html`;
+    const upload = await admin.storage.from("knowledge-files").upload(storagePath, new Blob(["<h1>Test</h1>"], { type: "text/html" }));
+    if (upload.error) throw upload.error;
+    const insert = await admin.from("knowledge_sources").insert({
+      id: sourceId, institution_id: institutionIds[0], kind: "file", title: "Preview Test",
+      storage_path: storagePath, mime_type: "text/html", is_active: true, created_by: userIds[0],
+    });
+    if (insert.error) throw insert.error;
+    const supabase = createAdminSupabase();
+    const { data: active } = await supabase.from("knowledge_sources").select("storage_path").eq("id", sourceId).eq("institution_id", institutionIds[0]).eq("is_active", true).single();
+    expect(active?.storage_path).toBe(storagePath);
+    await admin.from("knowledge_sources").update({ is_active: false }).eq("id", sourceId);
+    const { data: deactivated } = await supabase.from("knowledge_sources").select("storage_path").eq("id", sourceId).eq("institution_id", institutionIds[0]).eq("is_active", true).maybeSingle();
+    expect(deactivated).toBeNull();
+    await admin.from("knowledge_sources").delete().eq("id", sourceId);
+    await admin.storage.from("knowledge-files").remove([storagePath]);
   });
 });

@@ -1,10 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import type { ResourceScope } from "@/lib/resources/scope";
 
 const fixtures = vi.hoisted(() => ({
   callMcpTool: vi.fn(),
   rpc: vi.fn(),
+  from: vi.fn(),
 }));
 
 const actorId = "00000000-0000-4000-8000-000000000501";
@@ -13,6 +15,12 @@ const connectionId = "00000000-0000-4000-8000-000000000503";
 const skillId = "00000000-0000-4000-8000-000000000504";
 const toolId = "00000000-0000-4000-8000-000000000505";
 
+const scope: ResourceScope = {
+  kind: "institution",
+  institutionId,
+  institutionSlug: "test-institution",
+};
+
 let staleMappingExists = true;
 
 function mappedTool() {
@@ -20,11 +28,11 @@ function mappedTool() {
     id: toolId,
     name: "endpoint-a-tool",
     input_schema: { type: "object", additionalProperties: false },
-    is_active: true,
-    institution_id: institutionId,
+    is_active: staleMappingExists,
     connection_id: connectionId,
     mcp_connections: {
       id: connectionId,
+      owner_scope: "institution",
       institution_id: institutionId,
       endpoint: "https://endpoint-b.example.test/mcp",
       reference_adapter: false,
@@ -36,30 +44,21 @@ function mappedTool() {
   };
 }
 
-function terminal(table: string) {
-  if (table === "institution_members") {
-    return { data: { user_id: actorId, status: "active", role: "institution_admin", institutions: { status: "active" }, profiles: { disabled_at: null } }, error: null };
-  }
-  if (table === "mcp_connections") return { data: { id: connectionId }, error: null };
-  if (table === "mcp_tools") {
-    const tool = mappedTool();
-    tool.is_active = staleMappingExists;
-    return { data: tool, error: null };
-  }
-  throw new Error(`Unexpected table ${table}`);
-}
-
 function query(table: string) {
-  const builder = { select: vi.fn(), eq: vi.fn(), update: vi.fn(), maybeSingle: vi.fn() };
+  const builder = { select: vi.fn(), eq: vi.fn(), is: vi.fn(), maybeSingle: vi.fn() };
   builder.select.mockReturnValue(builder);
   builder.eq.mockReturnValue(builder);
-  builder.update.mockReturnValue(builder);
-  builder.maybeSingle.mockImplementation(async () => terminal(table));
+  builder.is.mockReturnValue(builder);
+  builder.maybeSingle.mockImplementation(async () => {
+    if (table === "mcp_connections") return { data: { id: connectionId, owner_scope: "institution", institution_id: institutionId, endpoint: "https://endpoint-b.example.test/mcp", reference_adapter: false, auth_type: "none", encrypted_credential: null, credential_iv: null, credential_tag: null, status: "unknown" }, error: null };
+    if (table === "mcp_tools") return { data: mappedTool(), error: null };
+    return { data: null, error: null };
+  });
   return builder;
 }
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabase: () => ({ from: (table: string) => query(table), rpc: fixtures.rpc }),
+  createAdminSupabase: () => ({ from: fixtures.from, rpc: fixtures.rpc }),
 }));
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
   validateMcpEndpoint: vi.fn(async (endpoint: string) => new URL(endpoint)),
@@ -77,17 +76,20 @@ describe("MCP connection edit invalidation", () => {
   beforeEach(() => {
     staleMappingExists = true;
     fixtures.callMcpTool.mockReset().mockResolvedValue({ status: "success", retryable: false });
+    fixtures.from.mockReset().mockImplementation(query);
     fixtures.rpc.mockReset().mockImplementation(async (name: string) => {
-      if (name !== "update_mcp_connection") throw new Error(`Unexpected RPC ${name}`);
-      staleMappingExists = false;
-      return { data: connectionId, error: null };
+      if (name === "update_mcp_connection") {
+        staleMappingExists = false;
+        return { data: connectionId, error: null };
+      }
+      return { data: null, error: null };
     });
   });
 
   it("blocks a stale mapped tool after an endpoint-affecting edit", async () => {
     await saveConnection({
       actorId,
-      institutionId,
+      scope,
       id: connectionId,
       name: "Endpoint B",
       endpoint: "https://endpoint-b.example.test/mcp",
@@ -95,7 +97,7 @@ describe("MCP connection edit invalidation", () => {
       referenceAdapter: false,
     });
 
-    await expect(testTool({ actorId, institutionId, toolId, input: {} }))
+    await expect(testTool({ actorId, scope, toolId, input: {} }))
       .rejects.toThrow("TOOL_INACTIVE");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });

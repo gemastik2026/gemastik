@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/access", () => ({ requireInstitutionAdmin: mocks.requireInstitutionAdmin }));
-vi.mock("@/lib/mcp/service", () => ({
+vi.mock("@/lib/mcp/action-service", () => ({
   saveConnection: mocks.saveConnection,
   checkConnection: mocks.checkConnection,
   discoverConnectionTools: mocks.discoverConnectionTools,
@@ -45,14 +45,15 @@ describe("MCP server actions", () => {
     });
 
     expect(mocks.requireInstitutionAdmin).toHaveBeenCalledWith("ppid");
-    expect(mocks.saveConnection).toHaveBeenCalledWith({
-      actorId,
-      institutionId,
-      name: "PPID",
-      endpoint: "https://mcp.example.test/mcp",
-      authType: "none",
-      referenceAdapter: false,
-    });
+    expect(mocks.saveConnection).toHaveBeenCalledWith(
+      { actorId, scope: { kind: "institution", institutionId, institutionSlug: "ppid" } },
+      {
+        name: "PPID",
+        endpoint: "https://mcp.example.test/mcp",
+        authType: "none",
+        referenceAdapter: false,
+      },
+    );
   });
 
   it("runs health first and preserves discovery when unhealthy", async () => {
@@ -70,13 +71,14 @@ describe("MCP server actions", () => {
     await testToolAction("ppid", { toolId, input: {} });
 
     expect(mocks.requireInstitutionAdmin).toHaveBeenCalledWith("ppid");
-    expect(mocks.testTool).toHaveBeenCalledWith({
-      actorId,
-      institutionId,
-      toolId,
-      input: {},
-      idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/i),
-    });
+    expect(mocks.testTool).toHaveBeenCalledWith(
+      { actorId, scope: { kind: "institution", institutionId, institutionSlug: "ppid" } },
+      {
+        toolId,
+        input: {},
+        idempotencyKey: expect.stringMatching(/^[0-9a-f-]{36}$/i),
+      },
+    );
   });
 
   it("reuses an explicit schema-valid UUID for reference-adapter replay testing", async () => {
@@ -84,8 +86,13 @@ describe("MCP server actions", () => {
     mocks.testTool.mockResolvedValue({ status: "success", retryable: false });
     await testToolAction("ppid", { toolId, input: { idempotencyKey } });
 
-    expect(mocks.testTool).toHaveBeenCalledWith(expect.objectContaining({
-      actorId, institutionId, toolId, idempotencyKey,
-    }));
+    expect(mocks.testTool).toHaveBeenCalledWith(
+      { actorId, scope: { kind: "institution", institutionId, institutionSlug: "ppid" } },
+      {
+        toolId,
+        input: { idempotencyKey },
+        idempotencyKey,
+      },
+    );
   });
 });

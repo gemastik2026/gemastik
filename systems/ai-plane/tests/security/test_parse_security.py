@@ -1,0 +1,59 @@
+import io
+import zipfile
+
+import pytest
+
+from app.documents import DocumentError, inspect_office
+
+DOCX = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+
+
+def office_zip(entries: dict[str, bytes]) -> bytes:
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w") as zf:
+        for name, content in entries.items():
+            zf.writestr(name, content)
+    return buf.getvalue()
+
+
+def test_office_rejects_parent_paths():
+    body = office_zip({"../escape.xml": b"x", "word/document.xml": b"x"})
+    with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
+        inspect_office(body, DOCX, 10_000, 209_715_200)
+
+
+def test_office_rejects_external_relationships():
+    body = office_zip({
+        "word/document.xml": b"x",
+        "word/_rels/document.xml.rels": b'<Relationship Target="https://evil.invalid/x" TargetMode="External"/>',
+        "[Content_Types].xml": b"x",
+    })
+    with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
+        inspect_office(body, DOCX, 10_000, 209_715_200)
+
+
+def test_office_rejects_macros():
+    body = office_zip({
+        "word/document.xml": b"x",
+        "word/vbaProject.bin": b"x",
+    })
+    with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
+        inspect_office(body, DOCX, 10_000, 209_715_200)
+
+
+def test_office_rejects_encrypted_packages():
+    body = office_zip({
+        "word/document.xml": b"x",
+        "EncryptedPackage": b"x",
+    })
+    with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
+        inspect_office(body, DOCX, 10_000, 209_715_200)
+
+
+def test_html_markdown_drops_active_and_remote_content():
+    from app.parse_jobs import html_to_markdown
+    markdown = html_to_markdown(
+        '<h1>SOP</h1><script>alert(1)</script>'
+        '<img src="https://evil.invalid/a.png" onerror="x"><p>Isi</p>'
+    )
+    assert markdown == "# SOP\n\nIsi\n"

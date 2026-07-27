@@ -27,10 +27,10 @@
 │  │ lightrag-    │  port 5432                 │
 │  │ postgres     │                            │
 │  ├──────────────┤                            │
-│  │ mineru       │  GPU 0, port 8000          │
+│  │ mineru-api   │  port 8000                 │
 │  ├──────────────┤                            │
-│  │ vllm-        │  GPU 1, port 8001          │
-│  │ reranker     │                            │
+│  │ ai-inference │  GPU 1, ports 8001, 30000  │
+│  │ (rerank+VLM) │                            │
 │  └──────────────┘                            │
 │                                              │
 │  Host services:                              │
@@ -45,8 +45,8 @@ Ownership boundary:
 - Platform team: platform-web, platform-knowledge-worker,
   ai-plane-tunnel, ai-cloudflare-access, agent config,
   workspace keys, conversation data, Gov-Agent UI.
-- AI-plane operator: lightrag-adapter, lightrag-postgres, mineru,
-  vllm-reranker, Ollama host service.
+- AI-plane operator: lightrag-adapter, lightrag-postgres, mineru-api,
+  ai-inference, Ollama host service.
 ```
 
 ## Supported Versions
@@ -85,72 +85,82 @@ sudo ss -ltnp | rg ':11434'
 
 ## Deployment
 
-### Deploy
+### Package
 
 ```bash
 # Release packaging refuses tracked or untracked worktree changes.
-scripts/ai-plane-release package /tmp/ai-plane-release.tar
-scripts/ai-plane-release deploy /tmp/ai-plane-release.tar
-
-# On the AI server, build and start using the archived commit.
-export AI_PLANE_RELEASE_SHA="$(cat ~/gemastik-ai-plane/current/RELEASE_COMMIT)"
-AI_PLANE_ENV_FILE="$HOME/gemastik-ai-plane/config/ai-plane.env" docker compose \
-  --env-file ~/gemastik-ai-plane/config/ai-plane.env \
-  -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.yml \
-  build
-AI_PLANE_ENV_FILE="$HOME/gemastik-ai-plane/config/ai-plane.env" docker compose \
-  --env-file ~/gemastik-ai-plane/config/ai-plane.env \
-  -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.yml \
-  up -d --remove-orphans
+scripts/ai-plane-release package --output /tmp/ai-plane-release.tar
 ```
 
-`systems/ai-plane/models.lock.json` pins base-image digests, upstream source
-revisions, Ollama model digests, MinerU snapshots, and the reranker revision.
-Run `scripts/ai-plane-release verify` after every deployment; verification
-fails when an image label or mutable runtime model differs from the release.
+Archives `systems/ai-plane`, LightRAG adapter contracts, and the release commit.
+
+### Deploy
+
+```bash
+scripts/ai-plane-release deploy /tmp/ai-plane-release.tar
+```
+
+Copies the archive to the AI server via SCP, extracts, builds images, and
+starts services (`docker compose up -d --remove-orphans`).
 
 ### Verify
 
 ```bash
-# Check health and readiness
-docker compose exec lightrag-adapter python -c "
-import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/health').read())
-"
-docker compose exec lightrag-adapter python -c "
-import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/ready').read())
-"
-
-# Expected healthy response: {"status":"alive"}
-# Expected ready response: JSON with "status":"ready" and all dependencies "healthy"
+scripts/ai-plane-release verify
 ```
+
+Verification checks health and readiness of all services. It fails when an
+image label or mutable runtime model differs from the release.
 
 ### Status
 
 ```bash
-docker compose ps
-docker compose logs --tail=50 lightrag-adapter
+scripts/ai-plane-release status
 ```
 
-### Safe logs (redacted, no secrets or document content)
+### Logs
 
 ```bash
-docker compose logs --tail=200 lightrag-adapter 2>&1 | \
-  grep -vE '(AI_PLANE_SIGNING_SECRET|AI_PLANE_SERVICE_TOKEN|POSTGRES_PASSWORD|NIK|nik|"content":)'
+scripts/ai-plane-release logs          # all services
+scripts/ai-plane-release lightrag-adapter  # specific service
 ```
 
 ### Stop
 
 ```bash
-docker compose down --timeout 30
+scripts/ai-plane-release stop
 ```
 
 ### Rollback
 
 ```bash
-# 1. Set AI_PLANE_RELEASE_SHA to the previous known-good commit
-# 2. Redeploy
-export AI_PLANE_RELEASE_SHA=<previous-sha>
-docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
+scripts/ai-plane-release rollback 0123456789abcdef0123456789abcdef01234567
+```
+
+This checks out and packages that exact commit, re-pulls immutable digests,
+restores its Compose project, and then reruns health and smoke tests. A
+successful release retains no previous local release.
+
+### Retry
+
+A failed candidate can be retried in place:
+
+```bash
+scripts/ai-plane-release retry 0123456789abcdef0123456789abcdef01234567
+```
+
+### Abandon
+
+A failed candidate can be explicitly abandoned:
+
+```bash
+scripts/ai-plane-release abandon 0123456789abcdef0123456789abcdef01234567
+```
+
+### Cleanup
+
+```bash
+scripts/ai-plane-release cleanup
 ```
 
 ### Tunnel renewal
@@ -163,6 +173,14 @@ docker compose -f systems/platform/compose.yml restart ai-plane-tunnel
 # Verify tunnel is forwarding:
 docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 19621
 docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 11434
+```
+
+### LightRAG manual health check
+
+```bash
+# Direct health check on AI server
+ssh ai-server "curl http://127.0.0.1:9621/health"
+ssh ai-server "curl http://127.0.0.1:9621/ready"
 ```
 
 ### Connection-bundle import
@@ -412,5 +430,32 @@ The approved route list is:
 - `GET /v1/workspaces/{workspace_key}/documents/{document_key}`
 - `DELETE /v1/workspaces/{workspace_key}/documents/{document_key}`
 - `POST /v1/workspaces/{workspace_key}/query/stream`
+- `POST /v1/parse` (parse-only endpoint, no vector/index write)
 
 No additional ports (e.g. unauthenticated metrics endpoints) are opened. Infrastructure collects container logs, Docker health checks, and the `/ready` route for monitoring.
+
+## Knowledge Parse Review
+
+The parse-review pipeline separates document parsing from LightRAG indexing
+with an admin review gate. See the dedicated runbook for full operations:
+
+➡ [`docs/operations/knowledge-parse-review.md`](knowledge-parse-review.md)
+
+### Parse-only route
+
+`POST /v1/parse` accepts a file upload, runs MinerU/LibreOffice/VLM
+extraction, and returns a Markdown manifest + derivative PDF. The adapter
+does **not** write vectors, chunks, entities, relations, or document status
+to the LightRAG workspace during parse. Artifacts are temporary and cleaned
+up after TTL (`AI_PLANE_PARSE_ARTIFACT_TTL_SECONDS`, default 86400s).
+
+### Data retention additions
+
+In addition to the table in §Data Retention:
+
+| Data | Retention | Cleanup |
+|------|-----------|---------|
+| Parse artifacts (AI plane) | TTL after platform acknowledgement | Adapter cleanup job at startup and every 600s |
+| Original upload files (platform) | Retained until source deletion | Deleted on source deactivation |
+| Parse drafts | Retained until source deletion or reparse | Cascaded on source deletion |
+| Edited markdown | Retained until draft reset/reparse | Version history preserved until source deletion |

@@ -1,5 +1,12 @@
 export const SKILL_ENTRYPOINT = "SKILL.md" as const;
 
+export type {
+  ResourceOwnerScope,
+  ResourceScope,
+  ScopeColumns,
+  SkillMutationContext,
+} from "@/lib/resources/scope";
+
 export type SkillPackageSource = "manual" | "ai" | "import" | "duplicate" | "evaluation" | "migration";
 export type SkillValidationStatus = "valid" | "warning" | "invalid";
 

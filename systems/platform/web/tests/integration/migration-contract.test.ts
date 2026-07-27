@@ -347,3 +347,154 @@ hostedSuite("hosted Storage migration boundary", () => {
     expect(response.data).toMatchObject({ public: false, file_size_limit: 50 * 1024 * 1024 });
   });
 });
+
+catalogSuite("platform central skills and MCP scope schema", () => {
+  it("adds owner_scope column to mcp_connections", () => {
+    const cols = query(`
+      select column_name, data_type, is_nullable
+      from information_schema.columns
+      where table_schema='public' and table_name='mcp_connections'
+        and column_name = 'owner_scope'
+    `);
+    expect(cols).toEqual(["owner_scope|USER-DEFINED|NO"]);
+  });
+
+  it("makes mcp_connections.institution_id nullable", () => {
+    const cols = query(`
+      select column_name, data_type, is_nullable
+      from information_schema.columns
+      where table_schema='public' and table_name='mcp_connections'
+        and column_name = 'institution_id'
+    `);
+    expect(cols).toEqual(["institution_id|uuid|YES"]);
+  });
+
+  it("adds qualified_name to mcp_tools and removes institution_id", () => {
+    const cols = query(`
+      select column_name, data_type, is_nullable
+      from information_schema.columns
+      where table_schema='public' and table_name='mcp_tools'
+        and column_name in ('qualified_name', 'institution_id')
+      order by column_name
+    `);
+    expect(cols).toEqual(["qualified_name|text|NO"]);
+  });
+
+  it("has ownership shape check constraint on mcp_connections", () => {
+    const checks = query(`
+      select pg_get_constraintdef(oid)
+      from pg_constraint
+      where conrelid='public.mcp_connections'::regclass
+        and conname='mcp_connections_owner_shape_check'
+    `);
+    expect(checks.length).toBe(1);
+    expect(checks[0]).toMatch(/platform.*institution_id is null/);
+    expect(checks[0]).toMatch(/institution.*institution_id is not null/);
+  });
+
+  it("has unique partial indexes for qualified names and connection names", () => {
+    const indexes = query(`
+      select indexname from pg_indexes
+      where schemaname='public' and tablename='mcp_tools'
+        and indexname='mcp_tools_active_qualified_name_key'
+    `);
+    expect(indexes.length).toBe(1);
+
+    const connIndexes = query(`
+      select indexname from pg_indexes
+      where schemaname='public' and tablename='mcp_connections'
+        and indexname in ('mcp_connections_platform_name_key', 'mcp_connections_institution_name_key')
+      order by 1
+    `);
+    expect(connIndexes).toEqual([
+      "mcp_connections_institution_name_key",
+      "mcp_connections_platform_name_key",
+    ]);
+  });
+
+  it("has immutable connection_id trigger on mcp_tools", () => {
+    const triggers = query(`
+      select tgname from pg_trigger
+      where tgrelid='public.mcp_tools'::regclass and tgname='mcp_tools_connection_immutable'
+        and not tgisinternal and tgtype & 2 = 2
+    `);
+    expect(triggers).toEqual(["mcp_tools_connection_immutable"]);
+  });
+
+  it("has private.assert_resource_admin function", () => {
+    const funcs = query(`
+      select proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+      from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='private' and p.proname='assert_resource_admin'
+    `);
+    expect(funcs).toContain("assert_resource_admin(uuid,public.skill_owner_scope,uuid)");
+  });
+
+  it("has scope-aware Skill lifecycle RPCs", () => {
+    const rpcs = query(`
+      select proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+      from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname in (
+        'commit_skill_revision', 'save_live_agent_config', 'set_skill_publication',
+        'archive_skill', 'restore_skill', 'hard_delete_skill'
+      )
+      order by 1
+    `);
+    expect(rpcs).toContain("archive_skill(uuid,public.skill_owner_scope,uuid,uuid,integer)");
+    expect(rpcs).toContain("commit_skill_revision(uuid,public.skill_owner_scope,uuid,uuid,uuid,integer,text,text,text,text,text,jsonb,text,text,jsonb,text)");
+    expect(rpcs).toContain("hard_delete_skill(uuid,public.skill_owner_scope,uuid,uuid,integer)");
+    expect(rpcs).toContain("restore_skill(uuid,public.skill_owner_scope,uuid,uuid,integer)");
+    expect(rpcs).toContain("save_live_agent_config(uuid,public.skill_owner_scope,uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("set_skill_publication(uuid,public.skill_owner_scope,uuid,uuid,integer,public.skill_publication_status)");
+  });
+
+  it("has MCP lifecycle RPCs with scope authorization", () => {
+    const rpcs = query(`
+      select proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+      from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname in (
+        'create_mcp_connection', 'update_mcp_connection', 'delete_mcp_connection',
+        'replace_mcp_discovery', 'set_mcp_tool_active', 'record_mcp_health'
+      )
+      order by 1
+    `);
+    expect(rpcs).toContain("create_mcp_connection(uuid,public.skill_owner_scope,uuid,text,text,boolean,public.mcp_auth_type,bytea,bytea,bytea)");
+    expect(rpcs).toContain("delete_mcp_connection(uuid,public.skill_owner_scope,uuid,uuid)");
+    expect(rpcs).toContain("record_mcp_health(uuid,public.skill_owner_scope,uuid,uuid,public.connection_status,jsonb)");
+    expect(rpcs).toContain("replace_mcp_discovery(uuid,public.skill_owner_scope,uuid,uuid,jsonb,jsonb)");
+    expect(rpcs).toContain("set_mcp_tool_active(uuid,public.skill_owner_scope,uuid,uuid,uuid,boolean)");
+    expect(rpcs).toContain("update_mcp_connection(uuid,public.skill_owner_scope,uuid,uuid,text,text,boolean,public.mcp_auth_type,boolean,bytea,bytea,bytea)");
+  });
+
+  it("has RLS policies on mcp_connections and mcp_tools", () => {
+    const policies = query(`
+      select policyname from pg_policies
+      where schemaname='public' and tablename in ('mcp_connections', 'mcp_tools')
+        and policyname in (
+          'mcp_connections_platform_select', 'mcp_connections_institution_select',
+          'mcp_tools_platform_select', 'mcp_tools_institution_select'
+        )
+      order by 1
+    `);
+    expect(policies).toEqual([
+      "mcp_connections_institution_select",
+      "mcp_connections_platform_select",
+      "mcp_tools_institution_select",
+      "mcp_tools_platform_select",
+    ]);
+  });
+
+  it("reserves 'platform' from institution slugs", () => {
+    const checks = query(`
+      select pg_get_constraintdef(oid)
+      from pg_constraint
+      where conrelid='public.institutions'::regclass
+        and conname='institutions_slug_platform_reserved'
+    `);
+    expect(checks.length).toBe(1);
+    expect(checks[0]).toMatch(/slug.*platform/);
+  });
+});

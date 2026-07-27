@@ -1,0 +1,164 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { Button } from "@/components/ui/button";
+import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Badge } from "@/components/ui/badge";
+import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import type { KnowledgeReviewDetail } from "@/lib/knowledge/types";
+
+type Props = {
+  detail: KnowledgeReviewDetail;
+  onSave: (input: { draftId: string; markdown: string; expectedVersion: number }) => Promise<{ newVersion: number }>;
+  onReset: (input: { draftId: string }) => Promise<void>;
+  onReject: (input: { draftId: string }) => Promise<void>;
+  onApprove: (input: { draftId: string; expectedVersion: number; markdown: string }) => Promise<{ jobId: string }>;
+  onReparse: (input: { sourceId: string }) => Promise<void>;
+};
+
+const STATUS_LABELS: Record<string, string> = {
+  parsing: "Memparsing",
+  awaiting_review: "Menunggu Review",
+  rejected: "Ditolak",
+  approved: "Disetujui",
+  parse_failed: "Gagal Parse",
+};
+
+export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, onReparse }: Props) {
+  const [markdown, setMarkdown] = useState(detail.markdown ?? "");
+  const [version, setVersion] = useState(detail.version);
+  const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [isPending, startTransition] = useTransition();
+  const versionRef = useRef(version);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const detailRef = useRef(detail);
+  detailRef.current = detail;
+
+  versionRef.current = version;
+
+  const doSave = useCallback(async (text: string, ver: number) => {
+    setSaveStatus("saving");
+    try {
+      const result = await onSave({ draftId: detail.draftId, markdown: text, expectedVersion: ver });
+      setVersion(result.newVersion);
+      setSaveStatus("saved");
+    } catch {
+      setSaveStatus("error");
+    }
+  }, [detail.draftId, onSave]);
+
+  const handleChange = useCallback((value: string) => {
+    setMarkdown(value);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    timerRef.current = setTimeout(() => {
+      doSave(value, versionRef.current);
+    }, 800);
+  }, [doSave]);
+
+  const handleSave = useCallback(() => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    doSave(markdown, version);
+  }, [markdown, version, doSave]);
+
+  const handleReset = useCallback(async () => {
+    await onReset({ draftId: detail.draftId });
+    setVersion(version + 1);
+  }, [detail.draftId, onReset, version]);
+
+  const handleReject = useCallback(async () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    await doSave(markdown, version);
+    await onReject({ draftId: detail.draftId });
+  }, [detail.draftId, markdown, version, doSave, onReject]);
+
+  const handleApprove = useCallback(async () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    await doSave(markdown, version);
+    await onApprove({ draftId: detail.draftId, expectedVersion: version, markdown });
+  }, [detail.draftId, markdown, version, doSave, onApprove]);
+
+  const isEditable = detail.reviewStatus === "awaiting_review" || detail.reviewStatus === "rejected";
+  const isApproved = detail.reviewStatus === "approved";
+
+  return (
+    <div className="flex flex-col h-full">
+      <div className="flex items-center gap-3 p-3 border-b">
+        <h1 className="text-lg font-semibold truncate">{detail.title}</h1>
+        <Badge variant={detail.reviewStatus === "approved" ? "default" : "secondary"}>
+          {STATUS_LABELS[detail.reviewStatus] ?? detail.reviewStatus}
+        </Badge>
+        <span className="text-sm text-muted-foreground ml-auto">
+          Versi {version}
+          {saveStatus === "saving" && " • Menyimpan..."}
+          {saveStatus === "saved" && " • Tersimpan"}
+          {saveStatus === "error" && " • Gagal menyimpan"}
+        </span>
+      </div>
+
+      <ResizablePanelGroup orientation="horizontal" className="flex-1">
+        <ResizablePanel defaultSize={50} minSize={30}>
+          <div className="h-full p-3 overflow-auto">
+            <iframe
+              src={detail.originalPreviewUrl}
+              className="w-full h-full border-0"
+              title="Original preview"
+              sandbox="allow-same-origin"
+            />
+          </div>
+        </ResizablePanel>
+        <ResizableHandle withHandle />
+        <ResizablePanel defaultSize={50} minSize={30}>
+          <Tabs defaultValue="editor" className="h-full flex flex-col">
+            <TabsList className="mx-3 mt-2">
+              <TabsTrigger value="editor">Editor</TabsTrigger>
+              <TabsTrigger value="preview">Pratinjau</TabsTrigger>
+            </TabsList>
+            <TabsContent value="editor" className="flex-1 p-3 pt-2">
+              <Textarea
+                aria-label="Markdown hasil parsing"
+                className="h-full font-mono text-sm resize-none"
+                value={markdown}
+                onChange={(e) => handleChange(e.target.value)}
+                disabled={isApproved || !isEditable}
+              />
+            </TabsContent>
+            <TabsContent value="preview" className="flex-1 p-3 pt-2 overflow-auto">
+              <div className="prose prose-sm max-w-none">
+                <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown>
+              </div>
+            </TabsContent>
+          </Tabs>
+        </ResizablePanel>
+      </ResizablePanelGroup>
+
+      <div className="flex items-center gap-2 p-3 border-t">
+        {isEditable && (
+          <>
+            <Button onClick={handleSave} disabled={isPending}>Simpan</Button>
+            <Button variant="outline" onClick={handleReset} disabled={isPending}>Reset ke hasil parser</Button>
+            <Button variant="outline" onClick={handleReject} disabled={isPending}>Tolak</Button>
+            <Button onClick={handleApprove} disabled={isPending} className="ml-auto">
+              Setujui versi {version} lalu indeks
+            </Button>
+          </>
+        )}
+        {detail.reviewStatus === "parse_failed" && (
+          <Button variant="outline" onClick={() => onReparse({ sourceId: detail.sourceId })} disabled={isPending}>
+            Parsing Ulang
+          </Button>
+        )}
+        {detail.reviewStatus === "rejected" && (
+          <span className="text-sm text-muted-foreground">Draft ditolak. Edit dan simpan untuk mengirim ulang review.</span>
+        )}
+        {isApproved && detail.finalChecksum && (
+          <span className="text-sm text-muted-foreground ml-auto">
+            Disetujui • Checksum: {detail.finalChecksum.slice(0, 16)}...
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}

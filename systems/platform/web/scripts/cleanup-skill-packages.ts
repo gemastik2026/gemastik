@@ -1,6 +1,6 @@
-import { createSupabaseSkillRepository } from "@/lib/skills/repository";
+import { createAdminSkillCleanupRepository } from "@/lib/skills/repository";
 
-const repository = createSupabaseSkillRepository();
+const repository = createAdminSkillCleanupRepository();
 const jobs = await repository.claimCleanupJobs(25);
 for (const job of jobs) {
   try {
