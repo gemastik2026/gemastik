@@ -27,7 +27,7 @@ drop function if exists public.commit_skill_revision(
   uuid, uuid, uuid, uuid, integer, text, text, text, text, jsonb
 );
 
-create function public.commit_skill_revision(
+create or replace function public.commit_skill_revision(
   p_actor_id uuid,
   p_institution_id uuid,
   p_agent_id uuid,

@@ -144,7 +144,7 @@ function registerPpidTools(
     "ppid.validate_information_request",
     {
       title: "Validate Information Request",
-      description: "Validate an information request draft without submitting",
+      description: "Validasi draf permohonan informasi tanpa mengirimkannya",
       inputSchema: draftSchema.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -165,7 +165,7 @@ function registerPpidTools(
     "ppid.create_information_request",
     {
       title: "Create Information Request",
-      description: "Submit an information request on behalf of a citizen",
+      description: "Kirim permohonan informasi atas nama warga",
       inputSchema: draftSchema.extend({
         idempotency_key: z.string().uuid(),
         ktp: documentAttachmentSchema,
@@ -201,7 +201,7 @@ function registerPpidTools(
     "ppid.create_objection",
     {
       title: "Create Information Objection",
-      description: "Submit an objection for an existing PPID information request",
+      description: "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
       inputSchema: objectionDraftSchema.extend({ idempotency_key: z.string().uuid() }).shape,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -222,7 +222,7 @@ function registerPpidTools(
     "ppid.lookup_status",
     {
       title: "Look Up Status",
-      description: "Check the status of an information request by ticket number or NIK",
+      description: "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",
       inputSchema: lookupInputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -244,7 +244,7 @@ function registerPpidTools(
     "ppid.search_public_information",
     {
       title: "Search Public Information",
-      description: "Search the public archive of completed PPID information requests",
+      description: "Cari arsip publik permohonan informasi PPID yang telah selesai",
       inputSchema: publicInformationSearchSchema.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -265,7 +265,7 @@ function registerPpidTools(
     "ppid.get_service_statistics",
     {
       title: "Get PPID Service Statistics",
-      description: "Return aggregate request and objection statistics",
+      description: "Tampilkan statistik agregat permohonan dan keberatan",
       inputSchema: {},
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
@@ -286,7 +286,7 @@ function registerPpidTools(
     "ppid.reconcile_information_request",
     {
       title: "Reconcile Information Request",
-      description: "Reconcile a previously submitted idempotent request",
+      description: "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
       inputSchema: reconcileInputSchema.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },

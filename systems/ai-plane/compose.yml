@@ -66,8 +66,8 @@ services:
       TRANSFORMERS_OFFLINE: "1"
       CUDA_VISIBLE_DEVICES: "0"
     volumes:
-      - "${AI_PLANE_HOME}/data/models/mineru-vlm:/models/mineru-vlm:ro"
-      - "${AI_PLANE_HOME}/data/models/bge-reranker-v2-m3:/models/bge-reranker-v2-m3:ro"
+      - "${AI_PLANE_HOME}/data/models/mineru-vlm/snapshots/bff20d4ae2bf202df9f45284b4d43681555a97ed:/models/mineru-vlm:ro"
+      - "${AI_PLANE_HOME}/data/models/bge-reranker-v2-m3/snapshots/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e:/models/bge-reranker-v2-m3:ro"
     tmpfs: ["/tmp:size=2g,mode=1777,exec"]
     read_only: true
     pids_limit: 2048

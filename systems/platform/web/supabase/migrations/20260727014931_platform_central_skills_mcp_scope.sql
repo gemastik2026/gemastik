@@ -1357,14 +1357,14 @@ begin
         to authenticated
         using (
           bucket_id = %L
-          and (storage.foldername(name))[1] = 'platform' = false
+          and (storage.foldername(name))[1] <> 'platform'
           and private.is_active_institution_member(
             (storage.foldername(name))[1]::uuid
           )
         )
         with check (
           bucket_id = %L
-          and (storage.foldername(name))[1] = 'platform' = false
+          and (storage.foldername(name))[1] <> 'platform'
           and private.is_active_institution_member(
             (storage.foldername(name))[1]::uuid
           )

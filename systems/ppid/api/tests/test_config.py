@@ -2,6 +2,7 @@ import pytest
 from pydantic import ValidationError
 
 from app.core.config import Settings
+from app.db.database import postgres_connect_args
 from scripts.provision_supabase_role import runtime_password
 
 
@@ -57,6 +58,19 @@ def test_alembic_can_use_separate_direct_migration_url() -> None:
     assert "db.kaeqhpuzgmbohriyoftc.supabase.co" in settings.database_connection_url(
         migration=True
     )
+
+
+def test_transaction_pooler_disables_prepared_statements() -> None:
+    settings = Settings(
+        _env_file=None,
+        DATABASE_URL=(
+            "postgresql://ppid_app:password@"
+            "aws-0-example.pooler.supabase.com:6543/postgres"
+        ),
+        ENVIRONMENT="development",
+    )
+
+    assert postgres_connect_args(settings)["prepare_threshold"] is None
 
 
 def test_runtime_database_role_requires_strong_password(monkeypatch) -> None:

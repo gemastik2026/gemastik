@@ -101,12 +101,11 @@ export async function getMcpConnectionPage(
   const backwards = query.cursor?.direction === "previous";
   let request = (supabase
     .from("mcp_connections")
-    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at") as any)
-    .eq("owner_scope", ownerScope);
+    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at") as any);
   if (institutionId) {
     request = request.eq("institution_id", institutionId);
   } else {
-    request = request.is("institution_id", null);
+    request = request.eq("owner_scope", ownerScope).is("institution_id", null);
   }
   request = request
     .order("name", { ascending: backwards ? false : true })

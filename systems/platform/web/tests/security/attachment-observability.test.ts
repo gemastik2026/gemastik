@@ -15,6 +15,7 @@ import {
 } from "../fixtures/attachment-fixtures";
 import { resolveAttachmentReference, answerFromAttachments } from "@/lib/gov-agent/attachments/retrieval";
 import { deriveSessionDocumentKey } from "@/lib/gov-agent/attachments/ai-plane";
+import { serializeRunStateWithoutBinary } from "@/lib/gov-agent/run-state-sanitizer";
 import { AttachmentServiceImpl } from "@/lib/gov-agent/attachments/service";
 import type { AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
 import type { StorageOps } from "@/lib/gov-agent/attachments/service";
@@ -37,12 +38,21 @@ function nullRepo(): AttachmentRepository {
     deleteAttachment: async () => { throw new Error("unexpected"); },
     touchSession: async () => { throw new Error("unexpected"); },
     enqueueJob: async () => { throw new Error("unexpected"); },
-    saveReviewLinks: async () => { throw new Error("unexpected"); },
     lockReview: async () => { throw new Error("unexpected"); },
+    loadArtifact: async () => null,
+    replaceReview: async () => 1,
+    listPreparedAttachments: async () => [],
+    hasUndeliveredLockedReview: async () => false,
+    linkDelivery: async () => { throw new Error("unexpected"); },
+    invalidateReview: async () => { throw new Error("unexpected"); },
+    upsertPendingArtifact: async () => { throw new Error("unexpected"); },
+    completeArtifact: async () => { throw new Error("unexpected"); },
+    failArtifact: async () => { throw new Error("unexpected"); },
     loadAttachmentLinks: async () => [],
     getCurrentReviewVersion: async () => 0,
     loadDelivery: async () => null,
     saveDelivery: async () => { throw new Error("unexpected"); },
+    listLinkedFormAttachments: async () => [],
   };
 }
 
@@ -307,8 +317,17 @@ describe("attachment observability", () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => ({
         conversationId: uuid(),
-        state: "uploading",
+        state: "uploading" as const,
         objectRef: "staging/to-purge",
+        objectIv: null,
+        objectAuthenticationTag: null,
+        declaredMime: "application/pdf",
+        detectedMime: null,
+        byteSize: 0,
+        safeFailureCode: null,
+        checksum: "a".repeat(64),
+        displayName: "test.pdf",
+        expiresAt: new Date().toISOString(),
       });
       const storage = nullStorage();
       storage.remove = async (paths) => {
@@ -347,6 +366,83 @@ describe("attachment observability", () => {
         attachmentId: uuid(),
         bindingHash: "expired-session",
       })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+    });
+  });
+
+  describe("run state serialization", () => {
+    it("replaces image data URLs with safe text markers", () => {
+      const state = {
+        toString: () => JSON.stringify({
+          history: [{ type: "input_image", image_url: "data:image/png;base64,AAAA" }],
+        }),
+      };
+
+      const serialized = serializeRunStateWithoutBinary(state as never);
+
+      expect(serialized).not.toContain("data:image");
+      expect(serialized).not.toContain("base64");
+    });
+
+    it("serialized interruption state contains no image data URL", () => {
+      const state = {
+        toString: () => JSON.stringify({
+          lastResponse: { role: "assistant", content: "Baik." },
+          history: [
+            { type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,ZZZ" }] },
+          ],
+        }),
+      };
+
+      const serialized = serializeRunStateWithoutBinary(state as never);
+
+      expect(serialized).not.toContain("data:image");
+      expect(serialized).toContain("Gambar lampiran telah diproses");
+    });
+
+    it("rejects serialization if base64 document bodies remain", () => {
+      const state = {
+        toString: () => JSON.stringify({
+          content: "data:application/pdf;base64,AAAA",
+        }),
+      };
+
+      expect(() => serializeRunStateWithoutBinary(state as never)).toThrow(
+        "RUN_STATE_BINARY_REJECTED",
+      );
+    });
+
+    it("ensures no object_ref or IV leaks into serialized state", () => {
+      const state = {
+        toString: () => JSON.stringify({
+          history: [
+            { type: "input_text", text: "Safe text" },
+            { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+          ],
+        }),
+      };
+
+      const serialized = serializeRunStateWithoutBinary(state as never);
+
+      expect(serialized).not.toContain("image_url");
+      expect(serialized).not.toContain("object_ref");
+      expect(serialized).not.toContain("object_iv");
+      expect(serialized).not.toContain("data:image");
+    });
+
+    it("manifest strings do not contain base64 bodies", () => {
+      const state = {
+        toString: () => JSON.stringify({
+          manifest: JSON.stringify([
+            { id: "x", displayName: "test.pdf" },
+          ]),
+        }),
+      };
+
+      const serialized = serializeRunStateWithoutBinary(state as never);
+
+      expect(serialized).not.toContain("base64");
+      const parsed = JSON.parse(serialized);
+      expect(parsed.manifest).toBeDefined();
     });
   });
 });

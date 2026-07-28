@@ -37,7 +37,6 @@ export type ClientAction =
   | { type: "error"; code: string; retryable: boolean }
   | { type: "done"; messageId: string | null; snapshotVersion: number }
   | { type: "message_sent"; text: string }
-  | { type: "field_sent"; label: string }
   | { type: "consent_sent"; accepted: boolean }
   | { type: "review_sent"; accepted: boolean }
   | { type: "confirm_sent"; accepted: boolean }
@@ -51,7 +50,8 @@ export type ClientAction =
   | { type: "attachment_finalized"; clientId: string }
   | { type: "attachment_failed"; clientId: string; error: string }
   | { type: "attachment_removed"; clientId: string }
-  | { type: "attachment_retrying"; clientId: string };
+  | { type: "attachment_retrying"; clientId: string }
+  | { type: "attachment_context_updated"; clientId: string; contextStatus: string };
 
 export function govAgentReducer(
   state: GovAgentClientState,
@@ -184,7 +184,6 @@ export function govAgentReducer(
           }
         : state;
 
-    case "field_sent":
     case "consent_sent":
     case "review_sent":
     case "confirm_sent":
@@ -223,7 +222,7 @@ export function govAgentReducer(
         ...state,
         attachments: state.attachments.map((a) =>
           a.clientId === action.clientId
-            ? { ...a, attachmentId: action.attachmentId, uploadUrl: action.uploadUrl, status: "finalizing" }
+            ? { ...a, attachmentId: action.attachmentId, uploadUrl: action.uploadUrl, uploadStatus: "finalizing" }
             : a,
         ),
       };
@@ -233,7 +232,7 @@ export function govAgentReducer(
         ...state,
         attachments: state.attachments.map((a) =>
           a.clientId === action.clientId
-            ? { ...a, status: "ready" }
+            ? { ...a, uploadStatus: "ready" }
             : a,
         ),
       };
@@ -243,7 +242,7 @@ export function govAgentReducer(
         ...state,
         attachments: state.attachments.map((a) =>
           a.clientId === action.clientId
-            ? { ...a, status: "failed", error: action.error }
+            ? { ...a, uploadStatus: "failed", error: action.error }
             : a,
         ),
       };
@@ -261,7 +260,17 @@ export function govAgentReducer(
         ...state,
         attachments: state.attachments.map((a) =>
           a.clientId === action.clientId
-            ? { ...a, status: "finalizing", error: null }
+            ? { ...a, uploadStatus: "finalizing", error: null }
+            : a,
+        ),
+      };
+
+    case "attachment_context_updated":
+      return {
+        ...state,
+        attachments: state.attachments.map((a) =>
+          a.clientId === action.clientId
+            ? { ...a, contextStatus: action.contextStatus as ClientAttachment["contextStatus"] }
             : a,
         ),
       };
