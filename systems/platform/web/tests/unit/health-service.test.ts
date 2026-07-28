@@ -87,4 +87,32 @@ describe("platform health service", () => {
 
     expect((await service(actor)).knowledgeWorker.status).toBe("stale");
   });
+
+  it("reports degraded (not unhealthy) when only Firecrawl is unavailable", async () => {
+    const service = createPlatformHealthService({
+      authorize: vi.fn(),
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 1 }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: [] }),
+      checkKnowledge: vi.fn().mockResolvedValue({
+        lastJobAt: "2026-07-19T10:09:00.000Z",
+        counts: { completed: 1 },
+      }),
+      checkMcp: vi.fn().mockResolvedValue({ counts: { healthy: 1 } }),
+      checkScraping: vi.fn().mockResolvedValue({
+        firecrawl: { status: "unhealthy" },
+        scrapingWorker: { status: "healthy", lastHeartbeatAt: "2026-07-19T10:09:00.000Z" },
+        candidateQueue: { status: "healthy", depth: 0 },
+        promotionQueue: { status: "healthy", depth: 0 },
+      }),
+    });
+
+    const health = await service(actor);
+    const { summarizePlatformHealth } = await import("@/lib/health/service");
+    const summary = summarizePlatformHealth(health);
+
+    expect(summary.overall).toBe("degraded");
+    expect(summary.subsystems.find((s) => s.name === "Firecrawl")?.status).toBe("degraded");
+    expect(summary.subsystems.find((s) => s.name === "Supabase")?.status).toBe("healthy");
+  });
 });

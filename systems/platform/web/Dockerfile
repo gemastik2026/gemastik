@@ -95,23 +95,3 @@ USER 1001
 CMD ["./node_modules/.bin/tsx", "--conditions=react-server", "worker/knowledge-worker.ts"]
 
 
-FROM node:22-alpine AS scraping-egress-proxy
-
-WORKDIR /usr/src/app
-
-COPY --from=base /usr/src/app/node_modules ./node_modules
-COPY package.json ./
-COPY systems/platform/web/package.json systems/platform/web/package.json
-COPY systems/platform/web/tsconfig.json tsconfig.json
-COPY systems/platform/web/tsconfig.json systems/platform/web/tsconfig.json
-COPY systems/platform/web/lib systems/platform/web/lib
-COPY systems/platform/web/lib lib
-COPY systems/platform/web/worker systems/platform/web/worker
-
-RUN addgroup -S appgroup && adduser -S appuser -G appgroup
-
-USER 1001
-
-CMD ["./node_modules/.bin/tsx", "--conditions=react-server", "systems/platform/web/worker/scraping-egress-proxy.ts"]
-
-

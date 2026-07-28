@@ -1,7 +1,8 @@
 import { assertUrlAllowed } from "@/lib/web-scraping/url-policy";
 import type { UrlScopePolicy } from "@/lib/web-scraping/url-policy";
 import { classifyKnowledgeFailure } from "@/lib/knowledge/retry";
-import type { ClaimedScrapeRun, WorkerPorts, RunSummary, AcquiredDocument, PreparedCandidate } from "./worker-types";
+import type { ClaimedScrapeRun, WorkerPorts, RunSummary, AcquiredDocument, PreparedCandidate, FirecrawlAcquisition } from "./worker-types";
+import { ScrapeDependencyError } from "./worker-types";
 import type { FirecrawlDocument } from "@/lib/firecrawl/contracts";
 import type { AcquiredAsset } from "./assets";
 
@@ -148,18 +149,17 @@ async function processDocument(
   return "processed";
 }
 
-export async function* collectDocuments(
+export async function collectDocuments(
   run: ClaimedScrapeRun,
   ports: WorkerPorts,
   signal: AbortSignal,
-): AsyncGenerator<AcquiredDocument> {
+): Promise<FirecrawlAcquisition> {
   if (run.operation === "scrape") {
     const doc = await ports.firecrawl.scrape(
       { url: run.seedUrls[0], excludeTags: run.noiseSelectors },
       signal,
     );
-    yield { kind: "page", page: doc };
-    return;
+    return { documents: [{ kind: "page", page: doc }], failures: [] };
   }
 
   let jobId = run.firecrawlJobId;
@@ -184,21 +184,18 @@ export async function* collectDocuments(
     await ports.database.setRunState(run.id, "firecrawl_started", { firecrawl_job_id: jobId });
   }
 
+  const documents: AcquiredDocument[] = [];
+  const failures: FirecrawlAcquisition["failures"] = [];
   let cursor: string | null = null;
   while (true) {
     const page = await ports.firecrawl.getJobPage(jobOperation, jobId, cursor, signal);
     for (const doc of page.documents) {
-      yield { kind: "page", page: doc };
+      documents.push({ kind: "page", page: doc });
     }
-    // Recent self-hosted Firecrawl releases can keep the group status as
-    // `scraping` after every queued item has completed.  The completion counts
-    // are authoritative in that case and prevent the platform worker from
-    // polling an already-finished job forever.
+    for (const failure of page.failures ?? []) {
+      failures.push(failure);
+    }
     if (page.status !== "scraping" || (page.total !== null && page.total > 0 && page.completed !== null && page.completed >= page.total)) break;
-    // A newly-created job often reports `scraping`, zero documents and a
-    // `next` URL with `skip=0`. Following that URL in a tight loop both hammers
-    // Firecrawl and can finish before its worker writes results. Poll the job
-    // again after a short delay until its first result is available.
     if (page.documents.length === 0) {
       await waitForFirecrawlProgress(signal);
       cursor = null;
@@ -206,6 +203,22 @@ export async function* collectDocuments(
       cursor = page.nextCursor;
     }
   }
+
+  if (failures.length > 0) {
+    const hasRetryable = failures.some((f) => f.retryable);
+    const browserFailure = failures.some((f) => /PLAYWRIGHT|BROWSER|TIMEOUT|CRASH/i.test(f.code));
+    if (hasRetryable) {
+      throw new ScrapeDependencyError(
+        browserFailure ? "PLAYWRIGHT_UNAVAILABLE" : "FIRECRAWL_UNAVAILABLE",
+        browserFailure ? "playwright" : "firecrawl",
+        true,
+      );
+    }
+    const permanentFailed = failures.filter((f) => !f.retryable).length;
+    return { documents, failures: failures.filter((f) => !f.retryable) };
+  }
+
+  return { documents, failures };
 }
 
 async function extractAssets(
@@ -262,14 +275,16 @@ export async function processScrapeRun(
     return summary;
   }
 
+  const acquisition = await collectDocuments(run, ports, signal);
   const documents: Array<{ doc: AcquiredDocument; assets: AcquiredAsset[] }> = [];
-  for await (const doc of collectDocuments(run, ports, signal)) {
+  for (const doc of acquisition.documents) {
     summary.fetched++;
     const extracted = doc.kind === "page"
       ? await extractAssets(doc.page, run, ports, signal)
       : [];
     documents.push({ doc, assets: extracted });
   }
+  summary.failed += acquisition.failures.length;
 
   for (const { doc, assets } of documents) {
     const result = await processDocument(doc, run, ports, signal).catch((error) => {

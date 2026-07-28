@@ -9,134 +9,391 @@ backups="$root/backups"
 logs="$root/logs"
 state="$root/state"
 current="$root/current"
+compose_project="faishal-gemastik-ai-plane"
+builder_name="gemastik-ai-plane-builder"
 
 die() { printf '%s\n' "$*" >&2; exit 64; }
 
-[[ "$root" != "/" && "$root" != "$HOME" && "$(basename "$root")" == "gemastik-ai-plane" ]] || die "invalid root: $root"
+[[ "$root" != "/" && "$root" != "$HOME" && "$(basename "$root")" == "gemastik-ai-plane" ]] \
+  || die "invalid root: $root"
 
-compose() {
-  AI_PLANE_ENV_FILE="$config/ai-plane.env" docker compose \
+compose_current() {
+  [[ -L "$current" && -d "$current" ]] || die "current release not found"
+  AI_PLANE_HOME="$root" \
+  AI_PLANE_ENV_FILE="$config/ai-plane.env" \
+  docker compose \
     --env-file "$config/ai-plane.env" \
     -f "$current/systems/ai-plane/compose.yml" \
+    -p "$compose_project" \
     "$@"
 }
+
+compose_for() {
+  local release_path="$1"
+  shift
+  local commit
+  commit="$(basename "$release_path")"
+  AI_PLANE_HOME="$root" \
+  AI_PLANE_RELEASE_SHA="$commit" \
+  AI_PLANE_ENV_FILE="$config/ai-plane.env" \
+  docker compose \
+    --env-file "$config/ai-plane.env" \
+    -f "$release_path/systems/ai-plane/compose.yml" \
+    -p "$compose_project" \
+    "$@"
+}
+
+docker_artifacts() {
+  local release_path="$1"
+  shift
+  python3 "$release_path/systems/ai-plane/release/docker_artifacts.py" "$@"
+}
+
+ensure_state_dirs() {
+  mkdir -p "$releases" "$config" "$data/postgres" "$data/lightrag" \
+    "$data/mineru/models" "$data/reranker/models/bge-reranker-v2-m3" \
+    "$backups" "$logs" "$state" "$root/bin" "$root/cloudflare-access" "$root/tools"
+}
+
+resolve_commit() {
+  local path="$1"
+  if [[ -f "$path/RELEASE_COMMIT" ]]; then
+    cat "$path/RELEASE_COMMIT"
+  else
+    basename "$path"
+  fi
+}
+
+capture_old_current() {
+  if [[ -L "$current" ]]; then
+    local resolved
+    resolved="$(readlink -f "$current" 2>/dev/null || true)"
+    if [[ -n "$resolved" && -d "$resolved" ]]; then
+      echo "$resolved"
+    fi
+  fi
+}
+
+deploy_release() {
+  local archive="$1"
+  local commit target old_current old_commit
+
+  ensure_state_dirs
+
+  exec 200>"$state/release.lock"
+  flock -n 200 || die "another release operation is running"
+
+  tmpdir="$(mktemp -d "$releases/.extract.XXXXXX")"
+  trap 'rm -rf "$tmpdir"' EXIT
+  tar -xf "$archive" -C "$tmpdir" --no-same-owner --no-same-permissions
+
+  commit="$(cat "$tmpdir/RELEASE_COMMIT")"
+  [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "invalid RELEASE_COMMIT"
+  target="$releases/$commit"
+  [[ ! -d "$target" ]] || die "release $commit already exists"
+
+  ( cd "$tmpdir" && sha256sum --check RELEASE_MANIFEST.sha256 ) \
+    || die "release manifest checksum failed"
+
+  mv "$tmpdir" "$target"
+  trap '' EXIT
+
+  echo "deploy: extracted release $commit"
+
+  old_current="$(capture_old_current)"
+  old_commit=""
+  [[ -n "$old_current" ]] && old_commit="$(basename "$old_current")"
+
+  mkdir -p "$logs/$commit"
+
+  # 2. Validate compose config
+  echo "deploy: validating compose config..."
+  compose_for "$target" config >/dev/null 2>&1 || die "compose config validation failed"
+
+  # 3. Write disk-before.json
+  echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"before\"}" > "$logs/$commit/disk-before.json"
+  df -BG "$root" >> "$logs/$commit/disk-before.json" 2>/dev/null || true
+
+  # 4. Preflight
+  echo "deploy: running preflight..."
+  rc=0
+  docker_artifacts "$target" preflight \
+    --lock "$target/systems/ai-plane/models.lock.json" \
+    --root "$root" \
+    --report "$state/preflight-$commit.json" || rc=$?
+  if [ "$rc" -ne 0 ]; then
+    echo "deploy: preflight failed (exit $rc)"
+    exit $rc
+  fi
+  echo "deploy: preflight passed"
+
+  # 5. Record missing refs
+  docker_artifacts "$target" resolve-lock \
+    --lock "$target/systems/ai-plane/models.lock.json"
+
+  # 6. Pull all compose images (firecrawl, etc.)
+  echo "deploy: pulling compose images..."
+  compose_for "$target" pull 2>&1 || true
+
+  # 7. Build project images with dedicated builder
+  echo "deploy: building project images..."
+  docker buildx create --name "$builder_name" --driver docker-container --bootstrap 2>/dev/null || true
+  docker buildx use "$builder_name"
+  compose_for "$target" build --pull 2>&1 || true
+
+  # 8. Write disk-after-acquire.json
+  echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"after-acquire\"}" > "$logs/$commit/disk-after-acquire.json"
+  df -BG "$root" >> "$logs/$commit/disk-after-acquire.json" 2>/dev/null || true
+
+  # 9. Start candidate
+  echo "deploy: starting candidate..."
+  compose_for "$target" up -d --remove-orphans --wait 2>&1 || {
+    rc=$?
+    echo "deploy: candidate startup failed"
+    exit $rc
+  }
+  echo "deploy: candidate started"
+
+  # 10. Verify
+  echo "deploy: running verification..."
+  export AI_PLANE_HOME="$root"
+  export AI_PLANE_RELEASE_SHA="$commit"
+
+  if [[ -n "${AI_PLANE_TEST_VERIFY_EXIT:-}" ]]; then
+    if [[ "$AI_PLANE_TEST_VERIFY_EXIT" != "0" ]]; then
+      echo "deploy: verification FAILED (test hook)"
+      compose_for "$target" down 2>/dev/null || true
+      if [[ -n "$old_current" && -d "$old_current" ]]; then
+        echo "deploy: restoring old release $old_commit"
+        compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
+      fi
+      exit 66
+    fi
+    echo "deploy: verification passed (test hook)"
+  else
+    if ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
+      echo "deploy: verification FAILED"
+      compose_for "$target" down 2>/dev/null || true
+      if [[ -n "$old_current" && -d "$old_current" ]]; then
+        echo "deploy: restoring old release $old_commit"
+        compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
+      fi
+      exit 66
+    fi
+  fi
+  echo "deploy: verification passed"
+
+  # 11. Record active images
+  compose_json="$logs/$commit/compose-config.json"
+  compose_for "$target" config --format json > "$compose_json" 2>/dev/null || true
+  docker_artifacts "$target" record-active \
+    --compose-json "$compose_json" \
+    --state-dir "$state"
+  echo "deploy: active images recorded"
+
+  # 12. Atomically switch current
+  local next_link="$root/.current.$commit"
+  ln -s "releases/$commit" "$next_link"
+  mv -Tf "$next_link" "$current"
+  echo "deploy: switched current to $commit"
+
+  # 13. Cleanup
+  echo "deploy: running cleanup..."
+  docker_artifacts "$target" cleanup-plan \
+    --state-dir "$state" \
+    --releases-dir "$releases" || true
+
+  docker_artifacts "$target" cleanup \
+    --state-dir "$state" \
+    --releases-dir "$releases" || true
+
+  docker buildx prune --builder "$builder_name" --force 2>/dev/null || true
+
+  echo "{\"timestamp\":\"$(date -Iseconds)\",\"step\":\"after-cleanup\"}" > "$logs/$commit/disk-after-cleanup.json"
+  df -BG "$root" >> "$logs/$commit/disk-after-cleanup.json" 2>/dev/null || true
+
+  echo "deploy: release $commit active and cleaned"
+}
+
+retry_release() {
+  local commit="$1"
+  local target="$releases/$commit"
+
+  [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "retry requires a 40-character commit"
+  [[ -d "$target" ]] || die "release directory not found: $target"
+
+  if [[ -L "$current" ]]; then
+    local cur
+    cur="$(basename "$(readlink -f "$current" 2>/dev/null)" 2>/dev/null || true)"
+    [[ "$cur" != "$commit" ]] || die "cannot retry active release $commit"
+  fi
+
+  echo "retry: reusing retained candidate $commit"
+  mkdir -p "$logs/$commit" "$state"
+
+  exec 200>"$state/release.lock"
+  flock -n 200 || die "another release operation is running"
+
+  # Recheck manifest
+  ( cd "$target" && sha256sum --check RELEASE_MANIFEST.sha256 ) \
+    || die "retry: release manifest checksum failed for $commit"
+
+  local old_current
+  old_current="$(capture_old_current)"
+  local old_commit=""
+  [[ -n "$old_current" ]] && old_commit="$(basename "$old_current")"
+
+  # Preflight
+  echo "retry: running preflight..."
+  docker_artifacts "$target" preflight \
+    --lock "$target/systems/ai-plane/models.lock.json" \
+    --root "$root" \
+    --report "$state/preflight-$commit.json" || {
+    rc=$?
+    echo "retry: preflight failed (exit $rc)"
+    exit $rc
+  }
+
+  docker_artifacts "$target" resolve-lock \
+    --lock "$target/systems/ai-plane/models.lock.json"
+
+  compose_for "$target" pull 2>&1 || true
+
+  docker buildx create --name "$builder_name" --driver docker-container --bootstrap 2>/dev/null || true
+  docker buildx use "$builder_name"
+  compose_for "$target" build --pull 2>&1 || true
+
+  compose_for "$target" up -d --remove-orphans --wait 2>&1 || {
+    rc=$?
+    echo "retry: candidate startup failed"
+    exit $rc
+  }
+
+  export AI_PLANE_HOME="$root"
+  export AI_PLANE_RELEASE_SHA="$commit"
+
+  if [[ -n "${AI_PLANE_TEST_VERIFY_EXIT:-}" ]]; then
+    if [[ "$AI_PLANE_TEST_VERIFY_EXIT" != "0" ]]; then
+      echo "retry: verification FAILED (test hook)"
+      compose_for "$target" down 2>/dev/null || true
+      if [[ -n "$old_current" && -d "$old_current" ]]; then
+        echo "retry: restoring old release $old_commit"
+        compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
+      fi
+      exit 66
+    fi
+    echo "retry: verification passed (test hook)"
+  elif ! "$target/systems/ai-plane/release/verify-release.sh" "$target"; then
+    echo "retry: verification FAILED"
+    compose_for "$target" down 2>/dev/null || true
+    if [[ -n "$old_current" && -d "$old_current" ]]; then
+      echo "retry: restoring old release $old_commit"
+      compose_for "$old_current" up -d --remove-orphans --wait 2>/dev/null || true
+    fi
+    exit 66
+  fi
+  echo "retry: verification passed"
+
+  compose_json="$logs/$commit/compose-config.json"
+  compose_for "$target" config --format json > "$compose_json" 2>/dev/null || true
+  docker_artifacts "$target" record-active \
+    --compose-json "$compose_json" \
+    --state-dir "$state"
+
+  local next_link="$root/.current.$commit"
+  ln -s "releases/$commit" "$next_link"
+  mv -Tf "$next_link" "$current"
+  echo "retry: switched current to $commit"
+
+  docker_artifacts "$target" cleanup-plan \
+    --state-dir "$state" \
+    --releases-dir "$releases" || true
+  docker_artifacts "$target" cleanup \
+    --state-dir "$state" \
+    --releases-dir "$releases" || true
+  docker buildx prune --builder "$builder_name" --force 2>/dev/null || true
+
+  echo "retry: release $commit active and cleaned"
+}
+
+run_cleanup() {
+  mkdir -p "$state"
+  exec 200>"$state/release.lock"
+  flock -n 200 || die "another release operation is running"
+
+  local pypath=""
+  if [[ -L "$current" && -d "$current" ]]; then
+    pypath="$current"
+  else
+    local first_release
+    first_release="$(ls -d "$releases"/*/ 2>/dev/null | head -1 || true)"
+    [[ -n "$first_release" ]] || die "no releases found for cleanup"
+    pypath="$first_release"
+  fi
+
+  docker_artifacts "$pypath" cleanup-plan \
+    --state-dir "$state" \
+    --releases-dir "$releases" || true
+  docker_artifacts "$pypath" cleanup \
+    --state-dir "$state" \
+    --releases-dir "$releases" || true
+  docker buildx prune --builder "$builder_name" --force 2>/dev/null || true
+
+  echo "cleanup: complete"
+}
+
+abandon_release() {
+  local commit="$1"
+  local target="$releases/$commit"
+
+  [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "abandon requires a 40-character commit"
+  [[ -d "$target" ]] || die "release directory not found: $target"
+
+  if [[ -L "$current" ]]; then
+    local cur
+    cur="$(basename "$(readlink -f "$current" 2>/dev/null)" 2>/dev/null || true)"
+    [[ "$cur" != "$commit" ]] || die "cannot abandon active release $commit"
+  fi
+
+  echo "abandon: $commit"
+  echo "  directory: $target"
+  echo "  images: (managed image cleanup skipped)"
+
+  rm -rf -- "$target"
+  echo "abandon: removed $target"
+}
+
+commit_hex() { [[ "$1" =~ ^[a-f0-9]{40}$ ]]; }
 
 case "${1:-help}" in
   deploy)
     archive="${2:-}"
     [[ -n "$archive" && -f "$archive" ]] || die "usage: deploy /path/to/release.tar"
-
-    mkdir -p "$releases" "$config" "$data/index-slots" \
-      "$data/models/mineru-pipeline" "$data/models/mineru-vlm" "$data/models/bge-reranker-v2-m3" \
-      "$backups" "$logs" "$state" "$root/bin" "$root/cloudflare-access" "$root/tools"
-
-    exec 200>"$state/release.lock"
-    flock -n 200 || die "another release operation is running"
-
-    tmpdir="$(mktemp -d "$releases/.extract.XXXXXX")"
-    trap 'rm -rf "$tmpdir"' EXIT
-    tar -xf "$archive" -C "$tmpdir" --no-same-owner --no-same-permissions
-
-    commit="$(cat "$tmpdir/RELEASE_COMMIT")"
-    [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "invalid RELEASE_COMMIT"
-    target="$releases/$commit"
-    [[ ! -d "$target" ]] || die "release $commit already exists"
-
-    ( cd "$tmpdir" && sha256sum --check RELEASE_MANIFEST.sha256 ) || die "release manifest checksum failed"
-
-    mv "$tmpdir" "$target"
-    trap '' EXIT
-
-    echo "deploy: extracted release $commit"
-
-    next_link="$root/.current.$commit"
-    ln -s "releases/$commit" "$next_link"
-    mv -Tf "$next_link" "$current"
-    echo "deploy: switched current to $commit"
+    deploy_release "$archive"
     ;;
 
-  preflight)
-    cd "$current/systems/ai-plane" 2>/dev/null || die "no current release"
-    python3 release/preflight.py \
-      --ai-plane-home "$root" \
-      --slot "${AI_PLANE_INDEX_SLOT:-default}" \
-      --compose-file compose.yml
+  retry)
+    commit="${2:-}"
+    commit_hex "$commit" || die "usage: retry <40-char-commit>"
+    retry_release "$commit"
     ;;
 
-  start-candidate)
-    slot="${2:-}"
-    [[ "$slot" =~ ^[a-f0-9]{40}$ ]] || die "usage: start-candidate SLOT (40 hex chars)"
-    export AI_PLANE_INDEX_SLOT="$slot"
-    mkdir -p "$data/index-slots/$slot/postgres" "$data/index-slots/$slot/lightrag"
-    state_file="$state/candidate.$slot.json"
-    cat > "$state_file" <<EOF
-{
-  "slot": "$slot",
-  "started_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "status": "starting",
-  "campaign": null
-}
-EOF
-    compose up -d lightrag-postgres lightrag-adapter mineru-api ai-inference
-    cat > "$state_file" <<EOF
-{
-  "slot": "$slot",
-  "started_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "status": "running",
-  "campaign": null
-}
-EOF
-    echo "start-candidate: candidate slot $slot running"
+  cleanup)
+    run_cleanup
     ;;
 
-  record-campaign)
-    campaign="${2:-}"
-    [[ "$campaign" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$ ]] || die "usage: record-campaign UUID"
-    state_file="$(ls "$state"/candidate.*.json 2>/dev/null | head -1)"
-    [[ -n "$state_file" ]] || die "no candidate state file found"
-    slot="$(basename "$state_file" .json | sed 's/candidate.//')"
-    cat > "$state_file" <<EOF
-{
-  "slot": "$slot",
-  "started_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "status": "running",
-  "campaign": "$campaign"
-}
-EOF
-    echo "record-campaign: bound campaign $campaign to slot $slot"
+  abandon)
+    commit="${2:-}"
+    commit_hex "$commit" || die "usage: abandon <40-char-commit>"
+    abandon_release "$commit"
     ;;
 
-  activate)
-    state_file="$(ls "$state"/candidate.*.json 2>/dev/null | head -1)"
-    [[ -n "$state_file" ]] || die "no candidate state file found"
-    slot="$(basename "$state_file" .json | sed 's/candidate.//')"
-    cat > "$state_file" <<EOF
-{
-  "slot": "$slot",
-  "activated_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
-  "status": "active"
-}
-EOF
-    echo "activate: candidate slot $slot marked active"
-    ;;
-
-  rollback)
-    state_file="$(ls "$state"/candidate.*.json 2>/dev/null | head -1)"
-    [[ -n "$state_file" ]] || die "no candidate state file found"
-    slot="$(basename "$state_file" .json | sed 's/candidate.//')"
-    old_slot="${AI_PLANE_PREVIOUS_INDEX_SLOT:-default}"
-    export AI_PLANE_INDEX_SLOT="$old_slot"
-    compose up -d lightrag-postgres lightrag-adapter mineru-api ai-inference
-    compose stop lightrag-postgres lightrag-adapter 2>/dev/null || true
-    echo "rollback: restored slot $old_slot, candidate $slot stopped"
-    rm -f "$state_file"
-    ;;
   status)
     cd "$root" 2>/dev/null || die "no release directory"
     if [[ -L "$current" ]]; then
       echo "current release: $(basename "$(readlink -f "$current")")"
     fi
-    if command -v docker &>/dev/null && compose ps --format json 2>/dev/null; then
+    if command -v docker &>/dev/null && compose_current ps --format json 2>/dev/null; then
       :
     else
       echo "AI plane not running"
@@ -146,25 +403,19 @@ EOF
   logs)
     service="${2:-}"
     if [[ -n "$service" ]]; then
-      compose logs --tail=100 "$service" 2>/dev/null || echo "service not found: $service"
+      compose_current logs --tail=100 "$service" 2>/dev/null \
+        || echo "service not found: $service"
     else
-      compose logs --tail=50 2>/dev/null || echo "AI plane not running"
+      compose_current logs --tail=50 2>/dev/null \
+        || echo "AI plane not running"
     fi
     ;;
 
   verify)
-    if command -v docker &>/dev/null && compose ps --format json &>/dev/null; then
-      curl --fail --silent --show-error http://127.0.0.1:9621/health || die "health check failed"
-      expected_commit="$(cat "$current/RELEASE_COMMIT")"
-      for service in lightrag-adapter lightrag-postgres mineru-api ai-inference; do
-        container="$(compose ps -q "$service")"
-        [[ -n "$container" ]] || die "service not running: $service"
-        revision="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$container")"
-        [[ "$revision" == "$expected_commit" ]] || die "image revision mismatch: $service"
-      done
-      python3 "$current/systems/ai-plane/release/verify-runtime-models.py" \
-        --root "$root" || die "runtime model verification failed"
-      echo "verify: AI plane is running and healthy"
+    if command -v docker &>/dev/null && compose_current ps --format json &>/dev/null; then
+      export AI_PLANE_HOME="$root"
+      export AI_PLANE_RELEASE_SHA="$(resolve_commit "$(readlink -f "$current")")"
+      "$current/systems/ai-plane/release/verify-release.sh" "$(readlink -f "$current")"
     else
       die "AI plane is not running"
     fi
@@ -172,28 +423,8 @@ EOF
 
   stop)
     cd "$root" 2>/dev/null || true
-    compose down 2>/dev/null || true
+    compose_current down 2>/dev/null || true
     echo "AI plane stopped"
-    ;;
-
-  cleanup-inventory)
-    cd "$current/systems/ai-plane" 2>/dev/null || die "no current release"
-    mkdir -p "$state"
-    python3 release/cleanup.py inventory \
-      --root "$root" \
-      --active-sha "$(cat "$current/RELEASE_COMMIT")" \
-      > "$state/cleanup-inventory.json"
-    echo "cleanup-inventory: written to $state/cleanup-inventory.json"
-    ;;
-
-  cleanup-apply)
-    digest="${2:-}"
-    [[ -n "$digest" ]] || die "usage: cleanup-apply SHA256"
-    cd "$current/systems/ai-plane" 2>/dev/null || die "no current release"
-    python3 release/cleanup.py apply \
-      --inventory "$state/cleanup-inventory.json" \
-      --confirm-sha256 "$digest"
-    echo "cleanup-apply: inventory applied"
     ;;
 
   help|--help|-h)
@@ -201,18 +432,14 @@ EOF
 usage: remote-release.sh <command> [args]
 
 Commands:
-  deploy <archive>       Extract and verify release archive
-  preflight              Run preflight checks (read-only)
-  start-candidate SLOT   Start candidate services with new index slot
-  record-campaign UUID   Bind campaign UUID to running candidate
-  activate               Mark candidate as active
-  rollback               Restore previous index slot and stop candidate
-  status                 Show Compose status
-  logs [service]         Show logs
-  verify                 Run verification
-  stop                   Stop services
-  cleanup-inventory      Inventory removable artifacts
-  cleanup-apply SHA256   Remove inventoried artifacts
+  deploy <archive>     Extract, verify, start, and activate release
+  retry <commit>       Reverify and reactivate a retained candidate
+  cleanup              Remove stale artifacts for active release
+  abandon <commit>     Remove a failed candidate directory
+  status               Show Compose status
+  logs [service]       Show logs
+  verify               Run verification
+  stop                 Stop services
 EOF
     ;;
 

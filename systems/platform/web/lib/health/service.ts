@@ -215,7 +215,7 @@ export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthS
     },
     {
       name: "Firecrawl",
-      status: health.scraping.firecrawl.status === "healthy" ? "healthy" : "unhealthy",
+      status: health.scraping.firecrawl.status === "healthy" ? "healthy" : "degraded",
       detail: health.scraping.firecrawl.status === "healthy" ? "Tersedia" : "Tidak tersedia",
     },
     {

@@ -3,33 +3,52 @@ set -euo pipefail
 
 die() { printf '%s\n' "$*" >&2; exit 64; }
 
+SSH_CONFIG="${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}"
+
+remote_run() {
+  ssh -F "$SSH_CONFIG" ai-server \
+    bash -s -- "$@" < systems/ai-plane/release/remote-release.sh
+}
+
 case "${1:-help}" in
   package)
     shift
+    output="${1:-/tmp/lightrag-ai-plane-release.tar}"
     if [[ "${1:-}" == "--output" ]]; then
       [[ -n "${2:-}" ]] || die "usage: ai-plane-release package [--output] /path/to/release.tar"
       output="$2"
-    else
-      output="${1:-/tmp/lightrag-ai-plane-release.tar}"
     fi
-    commit="$(git rev-parse --verify HEAD)"
-    test -z "$(git status --porcelain)" \
-      || die "worktree must be clean, including untracked files"
+
+    package_commit="${AI_PLANE_RELEASE_REF:-HEAD}"
+    commit="$(git rev-parse --verify "$package_commit^{commit}")"
+
+    if [[ -z "${AI_PLANE_RELEASE_TEST:-}" && ( "$package_commit" == "HEAD" || "$package_commit" == "$(git rev-parse HEAD)" ) ]]; then
+      test -z "$(git status --porcelain)" \
+        || die "worktree must be clean, including untracked files, for HEAD packaging"
+    fi
+
     stage="$(mktemp -d)"
     trap 'rm -rf -- "$stage"' EXIT
+
     git archive --format=tar "$commit" \
       systems/ai-plane \
       contracts/lightrag-adapter-v1.openapi.yaml \
       contracts/fixtures/lightrag-adapter-v1 \
       | tar -xf - -C "$stage"
+
     rm -f \
       "$stage/systems/ai-plane/compose.test.yml" \
       "$stage/systems/ai-plane/tests/fixtures/compose.env"
+
     printf '%s\n' "$commit" > "$stage/RELEASE_COMMIT"
-    ( cd "$stage" && find systems/ai-plane contracts -type f -print0 | sort -z | xargs -0 sha256sum > RELEASE_MANIFEST.sha256 )
+
+    ( cd "$stage" && find systems/ai-plane contracts -type f -print0 \
+      | sort -z | xargs -0 sha256sum > RELEASE_MANIFEST.sha256 )
+
     tar --sort=name --mtime="@$(git show -s --format=%ct "$commit")" \
       --owner=0 --group=0 --numeric-owner \
       -cf "$output" -C "$stage" .
+
     echo "release packaged: $output ($commit)"
     ;;
 
@@ -37,68 +56,52 @@ case "${1:-help}" in
     shift
     archive="${1:-}"
     [[ -n "$archive" ]] || die "usage: ai-plane-release deploy /path/to/release.tar"
-    ssh_config="${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}"
     remote_archive="/tmp/ai-plane-release-$(date +%s).tar"
-    scp -F "$ssh_config" "$archive" "ai-server:$remote_archive"
-    trap 'ssh -F "$ssh_config" ai-server "rm -f $remote_archive"' EXIT
-    ssh -F "$ssh_config" ai-server \
-      bash -s -- deploy "$remote_archive" \
-      < systems/ai-plane/release/remote-release.sh
-    ;;
-
-  preflight)
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- preflight < systems/ai-plane/release/remote-release.sh
-    ;;
-
-  start-candidate)
-    slot="${2:-}"
-    [[ -n "$slot" ]] || die "usage: ai-plane-release start-candidate SLOT"
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- start-candidate "$slot" < systems/ai-plane/release/remote-release.sh
-    ;;
-
-  activate)
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- activate < systems/ai-plane/release/remote-release.sh
+    scp -F "$SSH_CONFIG" "$archive" "ai-server:$remote_archive"
+    trap 'ssh -F "$SSH_CONFIG" ai-server "rm -f $remote_archive"' EXIT
+    remote_run deploy "$remote_archive"
     ;;
 
   rollback)
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- rollback < systems/ai-plane/release/remote-release.sh
+    commit="${2:-}"
+    [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "rollback requires a 40-character commit"
+    archive="$(mktemp "/tmp/ai-plane-rollback.$commit.XXXXXX.tar")"
+    trap 'rm -f -- "$archive"' EXIT
+    AI_PLANE_RELEASE_REF="$commit" "$0" package --output "$archive"
+    "$0" deploy "$archive"
+    ;;
+
+  retry)
+    commit="${2:-}"
+    [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "retry requires a 40-character commit"
+    remote_run retry "$commit"
+    ;;
+
+  cleanup)
+    remote_run cleanup
+    ;;
+
+  abandon)
+    commit="${2:-}"
+    [[ "$commit" =~ ^[a-f0-9]{40}$ ]] || die "abandon requires a 40-character commit"
+    remote_run abandon "$commit"
     ;;
 
   status)
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- status < systems/ai-plane/release/remote-release.sh
+    remote_run status
     ;;
 
   logs)
     service="${2:-}"
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- logs "$service" < systems/ai-plane/release/remote-release.sh
+    remote_run logs "$service"
     ;;
 
   verify)
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- verify < systems/ai-plane/release/remote-release.sh
+    remote_run verify
     ;;
 
   stop)
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- stop < systems/ai-plane/release/remote-release.sh
-    ;;
-
-  cleanup-inventory)
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- cleanup-inventory < systems/ai-plane/release/remote-release.sh
-    ;;
-
-  cleanup-apply)
-    digest="${2:-}"
-    [[ -n "$digest" ]] || die "usage: ai-plane-release cleanup-apply SHA256"
-    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
-      bash -s -- cleanup-apply "$digest" < systems/ai-plane/release/remote-release.sh
+    remote_run stop
     ;;
 
   help|--help|-h)
@@ -106,18 +109,20 @@ case "${1:-help}" in
 usage: ai-plane-release <command> [options]
 
 Commands:
-  package [output]         Create release archive from HEAD (default: /tmp/lightrag-ai-plane-release.tar)
-  deploy <archive>         Deploy archive to AI server via SSH
-  preflight                Run preflight checks on AI server
-  start-candidate <slot>   Start candidate services with new index slot
-  activate                 Mark running candidate as active
-  rollback                 Restore previous index slot
-  status                   Show Compose status on AI server
-  logs [service]           Show logs (optional: service name)
-  verify                   Run verification suite on AI server
-  stop                     Stop the AI plane services
-  cleanup-inventory        Inventory removable artifacts on AI server
-  cleanup-apply SHA256     Remove inventoried artifacts
+  package [output]     Create release archive (default: /tmp/lightrag-ai-plane-release.tar)
+  deploy <archive>     Deploy archive to AI server via SSH
+  rollback <commit>    Package exact commit and deploy
+  retry <commit>       Reverify and reactivate a retained candidate
+  cleanup              Remove stale artifacts for active release
+  abandon <commit>     Remove a failed candidate directory
+  status               Show Compose status on AI server
+  logs [service]       Show logs (optional: service name)
+  verify               Run verification suite on AI server
+  stop                 Stop the AI plane services
 EOF
+    ;;
+
+  *)
+    die "unknown command: $1"
     ;;
 esac

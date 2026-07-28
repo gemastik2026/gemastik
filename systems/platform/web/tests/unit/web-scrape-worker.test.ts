@@ -76,6 +76,8 @@ function runFixture(operation: ScrapeOperation, overrides: Partial<ClaimedScrape
     candidateRetentionDays: 30,
     firecrawlJobId: null,
     cancelRequestedAt: null,
+    attempt: 1,
+    maxAttempts: 3,
     ...overrides,
   };
 }
@@ -250,22 +252,20 @@ describe("processScrapeRun", () => {
 });
 
 describe("collectDocuments", () => {
-  it("yields a single document for scrape", async () => {
+  it("returns a single document for scrape", async () => {
     const ports = workerPortsFixture();
     const doc = makeDoc();
     (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(doc);
 
-    const results: AcquiredDocument[] = [];
-    for await (const d of collectDocuments(runFixture("scrape"), ports, new AbortController().signal)) {
-      results.push(d);
+    const acquisition = await collectDocuments(runFixture("scrape"), ports, new AbortController().signal);
+    expect(acquisition.documents).toHaveLength(1);
+    if (acquisition.documents[0].kind === "page") {
+      expect(acquisition.documents[0].page.finalUrl).toBe("https://example.com/doc");
     }
-    expect(results).toHaveLength(1);
-    if (results[0].kind === "page") {
-      expect(results[0].page.finalUrl).toBe("https://example.com/doc");
-    }
+    expect(acquisition.failures).toEqual([]);
   });
 
-  it("yields documents from batch_scrape job pages", async () => {
+  it("returns documents from batch_scrape job pages", async () => {
     const ports = workerPortsFixture();
     const doc1 = makeDoc({ finalUrl: "https://example.com/doc1" });
     const doc2 = makeDoc({ finalUrl: "https://example.com/doc2" });
@@ -292,11 +292,8 @@ describe("collectDocuments", () => {
       .mockResolvedValueOnce(page1)
       .mockResolvedValueOnce(page2);
 
-    const results: AcquiredDocument[] = [];
-    for await (const d of collectDocuments(runFixture("batch_scrape"), ports, new AbortController().signal)) {
-      results.push(d);
-    }
-    expect(results).toHaveLength(2);
+    const acquisition = await collectDocuments(runFixture("batch_scrape"), ports, new AbortController().signal);
+    expect(acquisition.documents).toHaveLength(2);
     expect(ports.firecrawl.getJobPage).toHaveBeenCalledTimes(2);
   });
 
@@ -322,13 +319,38 @@ describe("collectDocuments", () => {
         nextCursor: "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=1",
       });
 
-    const results: AcquiredDocument[] = [];
-    for await (const result of collectDocuments(runFixture("crawl"), ports, new AbortController().signal)) {
-      results.push(result);
-    }
-
-    expect(results).toHaveLength(1);
+    const acquisition = await collectDocuments(runFixture("crawl"), ports, new AbortController().signal);
+    expect(acquisition.documents).toHaveLength(1);
     expect(ports.firecrawl.getJobPage).toHaveBeenNthCalledWith(1, "crawl", "crawl-1", null, expect.any(AbortSignal));
     expect(ports.firecrawl.getJobPage).toHaveBeenNthCalledWith(2, "crawl", "crawl-1", null, expect.any(AbortSignal));
+  });
+
+  it("collects failures from job pages", async () => {
+    const ports = workerPortsFixture();
+    const doc = makeDoc();
+    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "crawl-1" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        status: "scraping",
+        total: 2,
+        completed: 1,
+        documents: [doc],
+        failures: [{ url: "https://example.com/dead", code: "BLOCKLIST_URL", retryable: false }],
+        nextCursor: null,
+      })
+      .mockResolvedValueOnce({
+        status: "completed",
+        total: 2,
+        completed: 2,
+        documents: [],
+        failures: [{ url: "https://example.com/timeout", code: "PLAYWRIGHT_TIMEOUT", retryable: true }],
+        nextCursor: null,
+      });
+
+    await expect(collectDocuments(runFixture("crawl"), ports, new AbortController().signal))
+      .rejects.toThrow(expect.objectContaining({
+        code: "PLAYWRIGHT_UNAVAILABLE",
+        retryable: true,
+      }));
   });
 });

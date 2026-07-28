@@ -1,5 +1,8 @@
 name: faishal-gemastik-ai-plane
 
+include:
+  - path: compose.firecrawl.yml
+
 x-runtime: &runtime
   restart: unless-stopped
   security_opt: ["no-new-privileges:true"]

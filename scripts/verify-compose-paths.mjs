@@ -148,9 +148,9 @@ if (development && aggregate && config.services?.["platform-scraping-worker"]) {
   if (workerEnv.NODE_ENV !== "development") {
     failures.push("platform-scraping-worker: aggregate development must set NODE_ENV=development");
   }
-  if (workerEnv.FIRECRAWL_BASE_URL !== "http://firecrawl-api:3002") {
+  if (workerEnv.FIRECRAWL_BASE_URL !== "http://ai-plane-tunnel:3002") {
     failures.push(
-      `platform-scraping-worker: aggregate development FIRECRAWL_BASE_URL must be http://firecrawl-api:3002, found: ${
+      `platform-scraping-worker: aggregate development FIRECRAWL_BASE_URL must be http://ai-plane-tunnel:3002, found: ${
         workerEnv.FIRECRAWL_BASE_URL ?? "<missing>"
       }`,
     );

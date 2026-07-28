@@ -3,65 +3,51 @@
 ## Architecture
 
 ```
-┌──────────────────────────────────────────────┐
-│               Platform (Control Plane)        │
-│  ┌──────────┐  ┌──────────────┐              │
-│  │ platform- │  │ platform-    │              │
-│  │ web       │  │ knowledge-   │              │
-│  │           │  │ worker       │              │
-│  └─────┬─────┘  └──────┬───────┘              │
-│        │               │                       │
-│  ┌─────┴───────────────┴───────┐              │
-│  │  ai-plane-tunnel (SSH)      │              │
-│  │  L 0.0.0.0:19621→127.0.0.1:9621          │
-│  │  L 0.0.0.0:11434→127.0.0.1:11434         │
-│  └─────────────┬──────────────────┘           │
-└────────────────┼──────────────────────────────┘
+┌─────────────────────────────────────────────┐
+│              Platform (Control Plane)        │
+│  ┌──────────┐  ┌──────────────┐             │
+│  │ platform- │  │ platform-    │             │
+│  │ web       │  │ knowledge-   │             │
+│  │           │  │ worker       │             │
+│  └─────┬─────┘  └──────┬───────┘             │
+│        │               │                      │
+│  ┌─────┴───────────────┴───────┐             │
+│  │  ai-plane-tunnel (SSH)      │             │
+│  │  L 0.0.0.0:19621→127.0.0.1:9621         │
+│  │  L 0.0.0.0:11434→127.0.0.1:11434        │
+│  └─────────────┬─────────────────┘           │
+└────────────────┼─────────────────────────────┘
                  │ SSH tunnel (encrypted)
-┌────────────────┼──────────────────────────────┐
-│   AI Server (Data Plane) — 4 containers       │
-│                                                │
-│  ┌──────────────┐  ┌──────────────────┐       │
-│  │ lightrag-    │  │ ai-inference     │       │
-│  │ adapter      │  │ MinerU VLM :30000│       │
-│  │ port 9621    │  │ vLLM rerank:8001 │       │
-│  │ image A      │  │ GPU 1            │       │
-│  │              │  │ image C          │       │
-│  └──────┬───────┘  └────────┬─────────┘       │
-│         │                   │                  │
-│  ┌──────┴───────┐  ┌───────┴──────────┐       │
-│  │ lightrag-    │  │ mineru-api       │       │
-│  │ postgres     │  │ parse API :8000   │       │
-│  │ port 5432    │  │ CPU only         │       │
-│  │ storage      │  │ image C (shared) │       │
-│  └──────────────┘  └──────────────────┘       │
-│                                                │
-│  Host services (unchanged by AI-plane ops):    │
-│  ┌──────────────┐                              │
-│  │ Ollama       │  port 11434 (0.0.0.0)        │
-│  │ qwen3:14b   │  inactive, untouched          │
-│  │ bge-m3      │  inactive, untouched          │
-│  └──────────────┘                              │
-│                                                │
-│  Index slots: /data/index-slots/{SHA}/         │
-│   postgres/  lightrag/                          │
-└────────────────────────────────────────────────┘
-
-Three unique images: lightrag-adapter (A), lightrag-postgres (B),
-mineru (C — reused for ai-inference and mineru-api with different entrypoints).
-
-Two networks: `inference` (adapter↔ai-inference↔mineru-api),
-`documents` (adapter↔mineru-api), `storage` (adapter↔postgres).
-
-GPU 1 runs both the MinerU VLM (port 30000) and the vLLM reranker (port 8001)
-inside a single supervised container. GPU 0 is unused by this stack.
+┌────────────────┼─────────────────────────────┐
+│   AI Server (Data Plane)                     │
+│  ┌──────────────┐                            │
+│  │ lightrag-    │  port 9621 (127.0.0.1)     │
+│  │ adapter      │                            │
+│  ├──────────────┤                            │
+│  │ lightrag-    │  port 5432                 │
+│  │ postgres     │                            │
+│  ├──────────────┤                            │
+│  │ mineru       │  GPU 0, port 8000          │
+│  ├──────────────┤                            │
+│  │ vllm-        │  GPU 1, port 8001          │
+│  │ reranker     │                            │
+│  └──────────────┘                            │
+│                                              │
+│  Host services:                              │
+│  ┌──────────────┐                            │
+│  │ Ollama       │  port 11434 (0.0.0.0)      │
+│  │ (qwen3:14b, │                            │
+│  │  bge-m3)     │                            │
+│  └──────────────┘                            │
+└──────────────────────────────────────────────┘
 
 Ownership boundary:
 - Platform team: platform-web, platform-knowledge-worker,
   ai-plane-tunnel, ai-cloudflare-access, agent config,
   workspace keys, conversation data, Gov-Agent UI.
-- AI-plane operator: lightrag-adapter, lightrag-postgres, mineru-api,
-  ai-inference, Ollama host service (read-only).
+- AI-plane operator: lightrag-adapter, lightrag-postgres, mineru,
+  vllm-reranker, Ollama host service.
+```
 
 ## Supported Versions
 
@@ -76,262 +62,138 @@ Ownership boundary:
 
 ### Deployment floor
 
-- 32 GiB RAM minimum (16 GiB GPU ×1, 16 GiB system)
-- NVIDIA GPU with ≥16 GiB VRAM (1 device, GPU 1)
-- 200 GB SSD for data + models + index slots
-- Index slots consume ~1.5× active index size as free space
+- 40 GiB RAM minimum (16 GiB GPU ×2, 8 GiB system)
+- NVIDIA GPU with ≥16 GiB VRAM per device (2 devices)
+- 200 GB SSD for data + models
 
-## Active roles versus host models
+## Ollama verification
 
-The adapter references `bge-m3` and `qwen3:14b` in its pipeline configuration,
-but both are **inactive** in the current architecture. Ollama hosts both models
-as a read-only model store; their digests are verified at deployment time but
-the adapter never issues `ollama pull`, `ollama rm`, or any mutation command.
-
-All Ollama models run on the host (not inside Docker). Containers connect via
-`host.docker.internal:11434`. The `extra_hosts` entry on the adapter service
-provides this resolution.
-
-Forbidden operations (never executed by AI-plane automation):
-- `ollama pull` / `ollama rm`
-- `systemctl restart ollama` or any `systemctl` ollama command
-- `docker system prune`
-
-These strings may appear in this runbook only as prohibitions. Script blocks
-marked `run` must not contain them. The preflight checker
-(`release/preflight.py`) actively scans for these patterns in automation output.
-
-To verify Ollama reachability:
 ```bash
+# Verify Ollama is listening on all interfaces
 sudo ss -ltnp | rg ':11434'
+
+# Expected: LISTEN 0  4096  0.0.0.0:11434  0.0.0.0:*  users:(("ollama",pid=...,fd=...))
+# The address MUST be 0.0.0.0:11434 (all interfaces) because Docker
+# containers connect via host.docker.internal.
+#
+# Automation does NOT modify the Ollama service or host firewall.
+# The operator is responsible for ensuring:
+#   1. OLLAMA_HOST=0.0.0.0 in the Ollama systemd unit or init script
+#   2. The host firewall allows container-originated traffic to :11434
+#   3. UFW/iptables rules do not block docker bridge traffic
 ```
 
-## Maintenance Sequence
+## Deployment
 
-Operations follow an ordered sequence. Each step has a `remote-release.sh`
-command except where noted.
-
-`models.lock.json` pins base-image digests, upstream source revisions, Ollama
-model digests, MinerU snapshots, and reranker revision. Every deployment runs
-`scripts/ai-plane-release verify`; verification fails when an image label or
-mutable runtime model differs from the release.
-
-### 0. Package
+### Package
 
 ```bash
-scripts/ai-plane-release package /tmp/ai-plane-release.tar
+# Release packaging refuses tracked or untracked worktree changes.
+scripts/ai-plane-release package --output /tmp/ai-plane-release.tar
+```
+
+Archives `systems/ai-plane`, LightRAG adapter contracts, and the release commit.
+
+### Deploy
+
+```bash
 scripts/ai-plane-release deploy /tmp/ai-plane-release.tar
 ```
 
-The packaging script refuses tracked or untracked worktree changes.
+Copies the archive to the AI server via SCP, extracts, builds images, and
+starts services (`docker compose up -d --remove-orphans`).
 
-### 1. Preflight
-
-Check all model stores, Ollama digests, GPU, disk, and environment variables
-before touching the running system.
-
-```bash
-remote-release.sh preflight
-```
-
-Fails if: model snapshot directories are missing, Ollama model digests differ,
-GPU count < 1, disk free < 20 GB, environment variables unset, or any
-automation output contains forbidden mutation patterns.
-
-### 2. Maintenance on
-
-```bash
-remote-release.sh maintenance-on
-```
-
-Sets platform state to maintenance. Platform knowledge-worker stops sending
-ingestion requests. Run this before any operation that modifies the index.
-
-### 3. Start candidate
-
-```bash
-remote-release.sh start-candidate <full-sha>
-```
-
-Creates a fresh index slot at `data/index-slots/<full-sha>/` with empty
-`postgres/` and `lightrag/` directories, then starts the full four-service
-stack against that slot. Rejects non-hex or short (< 7 chars) slot names.
-
-### 4. Reindex inventory
-
-```bash
-remote-release.sh reindex inventory
-```
-
-Lists every active knowledge source, active review candidate, and retained
-queryable attachment that will be rebuilt. Writes a JSON manifest to the
-candidate slot.
-
-### 5. Reindex begin
-
-```bash
-remote-release.sh reindex begin
-```
-
-Creates a campaign ledger entry on the platform side via
-`reindex-sources.ts`. The platform records the campaign ID, pipeline hash,
-and source list.
-
-### 6. Record campaign
-
-```bash
-# Automatic — part of reindex begin on the platform knowledge-worker
-```
-
-The platform records the campaign ID, AI-plane commit, and pipeline hash in
-the campaign ledger.
-
-### 7. Reindex run
-
-```bash
-remote-release.sh reindex run
-```
-
-Sequentially rebuilds every source from its authoritative original into the
-fresh AI-plane index slot using the new `pipeline_hash`. Takes 5–60 minutes
-per source depending on size.
-
-### 8. Reindex wait
-
-```bash
-remote-release.sh reindex wait
-```
-
-Polls the platform campaign state every 30 seconds until the campaign is
-marked `completed` or `failed`. Exits zero only on completion.
-
-### 9. Verify
+### Verify
 
 ```bash
 scripts/ai-plane-release verify
 ```
 
-Runs the full release gate (health, 4-service count, 3 unique images, Ollama
-digests, MinerU snapshots, reranker revision, signed readiness, rerank
-relevance, references-before-token). See `release/verify-release.sh`.
+Verification checks health and readiness of all services. It fails when an
+image label or mutable runtime model differs from the release.
+
+### Status
 
 ```bash
-docker compose exec lightrag-adapter python -c "
-import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/health').read())
-"
-docker compose exec lightrag-adapter python -c "
-import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/ready').read())
-"
+scripts/ai-plane-release status
 ```
 
-Expected healthy: `{"status":"alive"}`. Expected ready: `{"status":"ready",...}`
-with all dependencies healthy, pipeline hash, and candidate slot.
-
-### 10. Activate
+### Logs
 
 ```bash
-remote-release.sh activate
-```
-
-Switches the `current` symlink to the candidate release, flips the active
-index slot to the candidate, and signals the platform to begin using the new
-pipeline hash. Traffic resumes after `maintenance-off`.
-
-### 11. Maintenance off
-
-```bash
-remote-release.sh maintenance-off
-```
-
-Clears the platform maintenance state. Platform knowledge-worker resumes
-ingestion.
-
-### 12. Validation window (manual)
-
-After maintenance-off, the candidate index is live. Monitor /ready, query
-latency, and error rates. The operator should run acceptance tests:
-
-```bash
-scripts/ai-plane-release verify
-python3 -m pytest tests/acceptance -q
-```
-
-### 13. Reindex accept
-
-```bash
-remote-release.sh reindex accept <campaign-id>
-```
-
-Accepts the campaign, closing the rollback window. After this, the previous
-index slot may be cleaned up.
-
-### Rollback
-
-If verification or validation reveals issues before campaign acceptance:
-
-```bash
-# 1. Set AI_PLANE_RELEASE_SHA to the previous known-good commit
-# 2. Redeploy
-export AI_PLANE_RELEASE_SHA=<previous-sha>
-docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
-
-# 3. Reverse platform campaign state
-remote-release.sh reindex reject <campaign-id>
-
-# 4. Reset index slot to previous active slot
-remote-release.sh rollback-slot <previous-slot-sha>
-
-# 5. Maintenance off
-remote-release.sh maintenance-off
-```
-
-The campaign remains rollbackable throughout the validation window. After
-`reindex accept`, rollback is no longer available.
-
-### 14. Cleanup inventory
-
-```bash
-remote-release.sh cleanup-inventory
-```
-
-Scans the AI-plane home for orphaned index slots, old release directories,
-stale model caches, and expired parse artifacts. Writes an inventory JSON.
-
-### 15. Cleanup apply
-
-```bash
-remote-release.sh cleanup-apply
-```
-
-Removes all artifacts identified in the inventory. Preserves the active
-release, active index slot, shared model stores, unrelated Docker projects,
-source documents, and all Ollama models.
-
-### Status and logs
-
-```bash
-docker compose ps
-docker compose logs --tail=50 lightrag-adapter
-```
-
-Safe logs (redacted, no secrets or document content):
-```bash
-docker compose logs --tail=200 lightrag-adapter 2>&1 | \
-  grep -vE '(AI_PLANE_SIGNING_SECRET|AI_PLANE_SERVICE_TOKEN|POSTGRES_PASSWORD|NIK|nik|"content":)'
+scripts/ai-plane-release logs          # all services
+scripts/ai-plane-release lightrag-adapter  # specific service
 ```
 
 ### Stop
 
 ```bash
-docker compose down --timeout 30
+scripts/ai-plane-release stop
+```
+
+### Rollback
+
+```bash
+scripts/ai-plane-release rollback 0123456789abcdef0123456789abcdef01234567
+```
+
+This checks out and packages that exact commit, re-pulls immutable digests,
+restores its Compose project, and then reruns health and smoke tests. A
+successful release retains no previous local release.
+
+### Retry
+
+A failed candidate can be retried in place:
+
+```bash
+scripts/ai-plane-release retry 0123456789abcdef0123456789abcdef01234567
+```
+
+### Abandon
+
+A failed candidate can be explicitly abandoned:
+
+```bash
+scripts/ai-plane-release abandon 0123456789abcdef0123456789abcdef01234567
+```
+
+### Cleanup
+
+```bash
+scripts/ai-plane-release cleanup
 ```
 
 ### Tunnel renewal
 
 ```bash
+# The tunnel is managed by the platform compose stack.
+# To force tunnel restart:
 docker compose -f systems/platform/compose.yml restart ai-plane-tunnel
+
+# Verify tunnel is forwarding:
 docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 19621
 docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 11434
+```
+
+### LightRAG manual health check
+
+```bash
+# Direct health check on AI server
+ssh ai-server "curl http://127.0.0.1:9621/health"
+ssh ai-server "curl http://127.0.0.1:9621/ready"
+```
+
+### Connection-bundle import
+
+The connection bundle is a JSON file containing:
+- `adapter_url`, `service_token`, `signing_secret`, `workspace_secret`
+
+Import:
+```bash
+# Platform side: set these env vars
+export LIGHTRAG_ADAPTER_URL=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['adapter_url'])")
+export LIGHTRAG_SERVICE_TOKEN=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['service_token'])")
+export LIGHTRAG_SIGNING_SECRET=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['signing_secret'])")
 ```
 
 ## Backup
@@ -382,26 +244,14 @@ import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/ready
 
 The pipeline configuration is frozen at the release SHA:
 
-- **Embedding model**: `bge-m3` (fixed, 1024 dimensions, no prefix) — **inactive**
-- **Query model**: `qwen3:14b` (thinking enabled, 32768 ctx) — **inactive**
-- **Extract model**: `qwen3:14b` (no thinking, 32768 ctx) — **inactive**
-- **Keyword model**: `qwen3:14b` (no thinking, 32768 ctx) — **inactive**
-- **VLM model** (LightRAG-side): `qwen3:14b` (no thinking, 32768 ctx) — **inactive**
-- **Reranker**: `BAAI/bge-reranker-v2-m3` (chunking enabled, 480 tokens/doc) — **vLLM GPU 1**
-- **Parser**: `pdf:mineru-iteP,*:mineru-http`
-  - All formats go through MinerU hybrid HTTP client at `effort=high`
-  - Table and formula recognition enabled
-  - 900-second timeout per document
-- **MinerU VLM**: `opendatalab/MinerU2.5-Pro-2605-1.2B` — **GPU 1**, double VLM
-  - MinerU performs its own VLM analysis during parsing
-  - LightRAG-side VLM enrichment (via `qwen3:14b`) is additionally configured
-    but inactive; MinerU VLM result is authoritative
+- **Embedding model**: `bge-m3` (fixed, 1024 dimensions, no prefix)
+- **Query model**: `qwen3:14b` (thinking enabled, 32768 ctx)
+- **Extract model**: `qwen3:14b` (no thinking, 32768 ctx)
+- **Keyword model**: `qwen3:14b` (no thinking, 32768 ctx)
+- **VLM model**: `qwen3:14b` (no thinking, 32768 ctx)
+- **Reranker**: `BAAI/bge-reranker-v2-m3` (chunking enabled, 480 tokens/doc)
+- **Parser**: `pdf:mineru-iteP,*:legacy-R`
 - **LightRAG commit**: `950161873b5b6f133cc9c2913a0fd0e61120c207`
-- **LightRAG version**: 1.5.4
-- **MinerU version**: 3.4.4
-- **vLLM version**: 0.25.1
-- **Hybrid effort**: `high`, enforced by preflight
-- **Inference server URL**: `http://ai-inference:30000`, enforced by preflight
 
 ### Migration procedure for model/pipeline change
 
@@ -423,8 +273,6 @@ The pipeline configuration is frozen at the release SHA:
 | Parser temporary files | Deleted after parse completes | MinerU internal cleanup |
 | Document status records | Retained until document deletion | Deleted on `DELETE /documents/{key}` |
 | Vector embeddings | Deleted on document deletion | Cascade via LightRAG `adelete_by_doc_id` |
-| Index slots (inactive) | Until cleanup-apply | `cleanup-inventory` scans; `cleanup-apply` removes accepted old slots |
-| Release archives | Until cleanup-apply | `cleanup-apply` removes old releases (keeps active) |
 | Backup files | Configurable, default 7 days | External cron |
 
 ## Redacted Logging
@@ -543,22 +391,20 @@ df -h /var/lib/docker/volumes/*lightrag*
 ls -lt /backups/*.sql.gz | head -1
 ```
 
-### Ollama / MinerU / ai-inference unhealthy or model digest drift
+### Ollama / MinerU / reranker unhealthy or model digest drift
 
-**Condition**: Dependency reports unhealthy status in /ready. Model digest
-differs from expected.
+**Condition**: Dependency reports unhealthy status in /ready. Model digest differs from expected.
 
 **Response**:
 ```bash
 # Check each dependency
 curl http://127.0.0.1:11434/api/tags
-docker compose exec mineru-api curl --fail http://127.0.0.1:8000/health
-docker compose exec ai-inference curl --fail http://127.0.0.1:30000/health
+curl http://mineru:8000/health
+curl http://vllm-reranker:8000/health
 # Restart individual service
-docker compose restart mineru-api
-docker compose restart ai-inference
-# Verify digests match models.lock.json (do NOT mutate Ollama)
-python3 release/verify-runtime-models.py --root "$HOME/gemastik-ai-plane"
+docker compose restart mineru
+# Pull correct model if digest mismatch
+ollama pull qwen3:14b
 ```
 
 ### Pipeline/embedding fingerprint mismatch

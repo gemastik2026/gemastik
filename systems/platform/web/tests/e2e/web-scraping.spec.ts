@@ -71,6 +71,7 @@ type ScrapeWizardInput = {
   maxPages?: string;
   maxDepth?: string;
   schedule?: string;
+  jsRendered?: boolean;
 };
 
 async function fillConfiguration(
@@ -142,6 +143,11 @@ const cases = [
     maxDepth: "2",
     schedule: "0 8 * * *",
   },
+  {
+    label: "Scrape",
+    name: "E2E JS Scrape",
+    url: "https://example.go.id/javascript",
+  },
 ] as const satisfies readonly ScrapeWizardInput[];
 
 test.describe("workspace web scraping configuration wizard", () => {
@@ -204,7 +210,7 @@ test.describe("workspace web scraping configuration wizard", () => {
         .in("name", cases.map(({ name }) => name));
       expect(stored.error).toBeNull();
       const rows = stored.data as Array<Record<string, unknown>> | null;
-      expect(rows).toHaveLength(4);
+      expect(rows).toHaveLength(5);
       expect(new Set(rows?.map((row) => row.target_agent_id)).size).toBe(1);
     });
   });
@@ -510,6 +516,7 @@ test.describe("Scrape to knowledgebase E2E", () => {
         { operation: "Batch Scrape", label: "Batch Scrape", name: `E2E batch ${fixture.tag}`, urls: [`${fixtureOrigin}/e2e/${markerBase}-batch/batch-a`, `${fixtureOrigin}/e2e/${markerBase}-batch/batch-b`], maxItems: "2" },
         { operation: "Map", label: "Map", name: `E2E map ${fixture.tag}`, url: `${fixtureOrigin}/e2e/${markerBase}-map/map`, maxPages: "10" },
         { operation: "Crawl", label: "Crawl", name: `E2E crawl ${fixture.tag}`, url: `${fixtureOrigin}/e2e/${markerBase}-crawl/crawl`, maxPages: "2", maxDepth: "1", schedule: "0 8 * * *" },
+        { operation: "Scrape", label: "Scrape", name: `E2E JS ${fixture.tag}`, url: `${fixtureOrigin}/e2e/${markerBase}-javascript/javascript`, jsRendered: true },
       ] as const;
       const evidence: Array<Record<string, string>> = [];
 
@@ -527,6 +534,25 @@ test.describe("Scrape to knowledgebase E2E", () => {
           marker = `${markerBase}-map`;
         }
         const candidate = await waitForCandidate(fixture, runId, marker);
+
+        if (wizardInput.jsRendered) {
+          await expect.poll(async () => {
+            const rev = await fixture.admin.from("web_scrape_item_revisions")
+              .select("normalized_storage_key")
+              .eq("id", candidate.id)
+              .single();
+            if (rev.error) throw rev.error;
+            const storageKey = rev.data?.normalized_storage_key;
+            if (!storageKey) return "";
+            const { data } = await fixture.admin.storage
+              .from("web-scrape-files")
+              .download(storageKey);
+            if (!data) return "";
+            return new TextDecoder().decode(await data.arrayBuffer());
+          }, { timeout: 60_000, intervals: [1_000, 2_000, 5_000] }).toContain(
+            `MARKER:${marker}:javascript-rendered`,
+          );
+        }
 
         // A ready candidate is intentionally not yet a serving knowledge source.
         const beforeKeep = await fixture.admin.from("knowledge_sources")

@@ -42,8 +42,19 @@ the marker. On failure, Playwright retains trace, screenshot, and video; the
 successful run attaches `scrape-knowledgebase-summary.json` with config/run/
 candidate/revision IDs and query markers.
 
-Start the fixture on the isolated egress network, then run only against an
+The E2E stack is started via `scripts/firecrawl-e2e`. Run only against an
 explicitly confirmed development Supabase project:
+
+```bash
+cd systems/platform && scripts/firecrawl-e2e
+```
+
+The script starts `firecrawl-fixture`, `platform-scraping-worker`,
+`platform-knowledge-worker`, and Firecrawl infrastructure
+(Playwright, Redis, RabbitMQ, Postgres) via `compose.firecrawl-e2e.yml`,
+runs the E2E suite, and tears down all containers automatically.
+
+For manual execution (e.g., debugging):
 
 ```bash
 cd systems/platform
@@ -51,7 +62,7 @@ docker compose \
   -f compose.yml \
   -f ../../compose.dev.yml \
   -f compose.firecrawl-e2e.yml \
-  --profile worker up -d firecrawl-fixture platform-scraping-worker platform-knowledge-worker firecrawl-egress-proxy
+  --profile worker up -d firecrawl-fixture platform-scraping-worker platform-knowledge-worker
 
 cd web
 NODE_ENV=test \
@@ -67,3 +78,29 @@ npm run test:e2e -- tests/e2e/web-scraping.spec.ts --project=desktop-chromium
 an exact scheme/host/port match, and bypasses private-address checks only for
 that fixture. Production continues to reject private DNS results and
 non-standard ports.
+
+## Migration-Specific Acceptance Evidence
+
+| # | Criterion | Implementation | Test | Command | Result | Evidence | Notes |
+|---|---|---|---|---|---|---|---|
+| 29 | Exactly five AI-plane Firecrawl services | `systems/ai-plane/compose.firecrawl.yml` defines firecrawl-api, firecrawl-playwright, firecrawl-redis, firecrawl-rabbitmq, firecrawl-postgres | `systems/ai-plane/tests/unit/test_firecrawl_compose.py` | `python3 -m pytest systems/ai-plane/tests/unit/test_firecrawl_compose.py -q` | PASS | Compose file validated: 5 services, no egress proxy | Firecrawl API, Playwright, Redis, RabbitMQ, Postgres |
+| 30 | Harness command runs firecrawl-api | `firecrawl-api` uses `["node", "dist/src/harness.js", "--start-docker"]` | `systems/ai-plane/tests/unit/test_firecrawl_compose.py` | `python3 -m pytest systems/ai-plane/tests/unit/test_firecrawl_compose.py -q` | PASS | Command verified in Compose | `node dist/src/harness.js --start-docker` |
+| 31 | Five digest-pinned images | All 5 images pinned by SHA256 in compose.firecrawl.yml | `systems/ai-plane/tests/unit/test_docker_artifacts.py` | `python3 -m pytest systems/ai-plane/tests/unit/test_docker_artifacts.py -q` | PASS | Digest validation in tests | firecrawl-api, playwright, redis, rabbitmq, postgres |
+| 32 | Loopback-only port 3002 | `ports: ["127.0.0.1:3002:3002"]` | `systems/ai-plane/tests/unit/test_firecrawl_compose.py` | `python3 -m pytest systems/ai-plane/tests/unit/test_firecrawl_compose.py -q` | PASS | Port bound to 127.0.0.1 only | No 0.0.0.0 exposure |
+| 33 | No egress proxy / bypass environment | No egress-proxy service or `SCRAPING_EGRESS_PROXY_*` env vars in AI-plane Compose | `systems/ai-plane/tests/unit/test_firecrawl_compose.py` | `python3 -m pytest systems/ai-plane/tests/unit/test_firecrawl_compose.py -q` | PASS | Direct outbound; proxy references absent | Residual risk documented in runbook §4 |
+| 34 | No platform-host Firecrawl runtime | Platform Compose does not include Firecrawl services | Code review: `systems/platform/compose.yml` | — | PASS | No firecrawl-* services in platform compose | `platform-scraping-worker` only connects via tunnel |
+| 35 | Port-3002 tunnel forwards to AI server | `ai-plane-tunnel` forwards `127.0.0.1:19621` to AI-server `127.0.0.1:3002` | Integration: tunnel health check | `docker compose exec ai-plane-tunnel nc -z 127.0.0.1 19621` | PENDING | Requires deployed AI-server | Verify after cutover |
+| 36 | Pre-claim readiness | Worker checks Firecrawl health before claiming a run | `tests/unit/scraping-worker-heartbeat.test.ts` | `npm test -- tests/unit/scraping-worker-heartbeat.test.ts` | PASS | Worker rejects claim if Firecrawl unhealthy | Prevents orphaned claims |
+| 37 | Missing-job / new-attempt recovery | Worker detects orphaned runs with expired leases and reclaims | `tests/unit/web-scrape-cutover.test.ts` | `npm test -- tests/unit/web-scrape-cutover.test.ts` | PASS | Orphaned runs recovered within 60s | Lease TTL 90s, recovery interval 60s |
+| 38 | Fetch and JavaScript E2E | Tunnel smoke test: curl + JS fetch to `http://ai-plane-tunnel:3002/` | E2E suite | `scripts/verify-firecrawl-migration` | PENDING | Requires deployed AI-server | Verify after cutover |
+| 39 | API and Playwright bounded retry | Worker retries `FIRECRAWL_UNAVAILABLE` with exponential backoff, max 5 attempts | `tests/unit/web-scrape-worker.test.ts` | `npm test -- tests/unit/web-scrape-worker.test.ts` | PASS | Retry count capped at 5 | Documented in scraping-worker retry logic |
+| 40 | Candidate non-serving before Keep | Candidate workspace keys differ from serving keys; Keep action promotes | `tests/unit/candidate-keys.test.ts` | `npm test -- tests/unit/candidate-keys.test.ts` | PASS | Candidates isolated until Keep | Verified in existing acceptance #4 |
+| 41 | Active knowledge during Firecrawl outage | Gov-Agent query path does not depend on Firecrawl; Supabase state preserved | Architecture review | — | PASS | Gov-Agent continues serving during Firecrawl unavailability | Runbook §1, README Firecrawl Architecture |
+| 42 | Blocked private target rejected | URL validation rejects RFC1918 and loopback | `tests/unit/url-policy.test.ts` | `npm test -- tests/unit/url-policy.test.ts` | PASS | Private addresses return `URL_PRIVATE_ADDRESS` | Existing acceptance #11 extended |
+| 43 | Empty initial AI-server NUQ tables; no copied internal state | Before first smoke, query NUQ tables: queued=0, active=0 | `scripts/verify-firecrawl-migration` | `npm run firecrawl:cutover prepare` | PENDING | Requires deployed AI-server | Verify after cutover |
+| 44 | Disk reports at three stages | Preflight, pre-removal, post-cleanup reports collected | Runbook §7 | `docker system df; docker images --digests; docker volume ls` | PENDING | Requires cutover execution | Evidence saved to `/tmp/firecrawl-evidence/` |
+| 45 | Active-image inventory | Images referenced by active release are recorded | `scripts/ai-plane-release status` | `docker images --digests --filter reference='*firecrawl*'` | PENDING | Requires deployed AI-server | Verify after cutover |
+| 46 | Active-only release retention | Successful release retains no previous release; only active release kept | `release/remote-release.sh` | `scripts/ai-plane-release deploy` | PENDING | Requires cutover execution | Old release directory cleaned |
+| 47 | Cleanup excludes volumes/data/other projects | `scripts/ai-plane-release cleanup` removes containers/images/networks only | Code review: `release/remote-release.sh` | `scripts/ai-plane-release cleanup` | PENDING | Requires cutover execution | Volumes, data, other projects preserved |
+| 48 | Rollback smoke (7 actions) | Stop worker → restore commit → pull images → start old topology → health check → start worker → requeue | Runbook §10 | Rollback sequence | PENDING | Requires cutover execution | Verify rollback smoke after migration |
+| 49 | Bounded retry duration | Worker stops retrying after 5 attempts; run moves to `failed` | `tests/unit/web-scrape-worker.test.ts` | `npm test -- tests/unit/web-scrape-worker.test.ts` | PASS | Max 5 retry attempts | Documented in retry behavior |

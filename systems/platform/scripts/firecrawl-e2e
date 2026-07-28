@@ -1,0 +1,30 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+platform_dir="$(cd "$(dirname "$0")/.." && pwd)"
+COMPOSE_FILE="${platform_dir}/compose.firecrawl-e2e.yml"
+COMPOSE_PROJECT="firecrawl-e2e-$(date +%s)"
+
+export NODE_ENV=test
+export RUN_FIRECRAWL_E2E=true
+export RUN_PLATFORM_E2E=true
+export FIRECRAWL_TEST_FIXTURE_ORIGIN=http://fixture.e2e.test:4100
+
+cleanup() {
+  echo "[firecrawl-e2e] Cleaning up compose project ${COMPOSE_PROJECT}..."
+  docker compose -f "$platform_dir/compose.yml" -f "$COMPOSE_FILE" -p "$COMPOSE_PROJECT" down --volumes --remove-orphans 2>/dev/null || true
+}
+
+trap cleanup EXIT
+
+echo "[firecrawl-e2e] Starting Firecrawl E2E services..."
+docker compose -f "$platform_dir/compose.yml" -f "$COMPOSE_FILE" --profile worker -p "$COMPOSE_PROJECT" up --wait --quiet-pull 2>&1
+
+echo "[firecrawl-e2e] Running E2E compose conformance tests..."
+cd "$platform_dir/web"
+npx vitest run tests/unit/firecrawl-e2e-compose.test.ts 2>&1
+
+echo "[firecrawl-e2e] Running E2E tests..."
+npm run test:e2e -- tests/e2e/web-scraping.spec.ts tests/e2e/firecrawl-failure.spec.ts --project=desktop-chromium --workers=1 2>&1
+
+echo "[firecrawl-e2e] Tests complete."

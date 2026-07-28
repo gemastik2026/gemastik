@@ -52,21 +52,24 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 ## Workspace Structure
 
 | Workspace | Package | Lokasi |
-|---|---|---|
+|---|---|---|---|
 | Platform web app | `@gemastik/platform-web` | `systems/platform/web/` |
 | PPID MCP server | `@gemastik/ppid-mcp-server` | `systems/ppid/mcp-server/` |
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
 | PPID API | (Python) | `systems/ppid/api/` |
+| AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
 
 ## Service Ownership
 
 | Service | Owner | Container port | Public exposure |
 | --- | --- | ---: | --- |
 | `platform-web` | Platform | 3000 | Platform ingress |
+| `platform-scraping-worker` | Platform production | (host/worker profile) | — |
 | `ppid-web` | PPID | 8080 | PPID TLS ingress |
 | `ppid-api` | PPID | 8000 | private network only |
 | `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
 | `evaluator` | AI Plane | 9631 | private network only |
+| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; tunnel to Platform |
 
 ## Migration Ownership
 
@@ -209,8 +212,18 @@ Isi nilai sebenarnya pada setiap file `.env`.
 - [Monorepo Compose Operations](docs/operations/monorepo-compose.md)
 - [PPID Integration Guide](docs/operations/ppid-integration.md)
 - [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
+- [Firecrawl Admin Scraping](docs/operations/firecrawl-admin-scraping.md)
+- [Firecrawl Acceptance Evidence](docs/quality/firecrawl-admin-scraping-acceptance.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
+
+### Firecrawl Architecture
+
+- **Platform production** owns `platform-scraping-worker` — the control-plane side that enqueues, leases, and monitors scrape runs. Platform does **not** run Firecrawl itself.
+- **AI plane** owns and operates the five-service Firecrawl module (`systems/ai-plane/compose.firecrawl.yml`): API server, Playwright service, Redis, RabbitMQ, and Postgres. Only the AI-server loopback port 3002 is published.
+- **Aggregate/standalone development** uses the private SSH tunnel (`ai-plane-tunnel`) to reach the AI-server Firecrawl instance.
+- **`systems/platform/scripts/firecrawl-e2e`** is the only local Firecrawl startup script — it starts an isolated Firecrawl stack for E2E tests.
+- **Gov-Agent and existing active knowledge** remain available during Firecrawl outages. The control plane detects Firecrawl unavailability, retries with bounded backoff, and never loses run state stored in Supabase.
 
 ## Contracts
 

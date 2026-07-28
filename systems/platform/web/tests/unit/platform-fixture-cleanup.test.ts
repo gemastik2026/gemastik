@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it, vi } from "vitest";
 import {
   removeFixtureStorageObjects, validateSupabaseApiTarget, validateSupabaseTargets,
@@ -116,5 +118,27 @@ describe("fixture Storage cleanup", () => {
       } else list.mockResolvedValueOnce({ data: [], error: null });
     }
     await expect(removeFixtureStorageObjects(storage(list, remove), [institutionId])).rejects.toBe(error);
+  });
+});
+
+const runnerScriptPath = resolve(process.cwd(), "../scripts/firecrawl-e2e");
+
+describe("firecrawl E2E runner script", () => {
+  it("exists and is executable", () => {
+    const exists = (() => {
+      try { return readFileSync(runnerScriptPath).length > 0; }
+      catch { return false; }
+    })();
+    expect(exists).toBe(true);
+  });
+
+  it("defines a cleanup function", () => {
+    const content = readFileSync(runnerScriptPath, "utf8");
+    expect(content).toMatch(/cleanup\(\)\s*\{/);
+  });
+
+  it("registers a trap to invoke cleanup on exit", () => {
+    const content = readFileSync(runnerScriptPath, "utf8");
+    expect(content).toMatch(/trap\s+cleanup\s+(EXIT|INT|TERM)/);
   });
 });

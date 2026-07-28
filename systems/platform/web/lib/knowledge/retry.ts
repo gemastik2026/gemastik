@@ -38,6 +38,10 @@ export function classifyKnowledgeFailure(error: unknown): KnowledgeFailure {
   const code = errorCode(error);
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
   const status = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : undefined;
+  const explicitRetryable = error && typeof error === "object" && "retryable" in error ? (error as { retryable: boolean }).retryable : undefined;
+  if (explicitRetryable !== undefined) {
+    return { retryable: explicitRetryable, code };
+  }
   const nonRetryable = error instanceof InputFailure || code === "MODEL_NOT_FOUND" || code === "EMBEDDING_DIMENSION" ||
     code.startsWith("URL_") || code === "AUTHORIZATION" || code === "FORBIDDEN" || code === "UNAUTHORIZED" ||
     TERMINAL_LIGHTRAG.has(code) || TERMINAL_PARSE.has(code) ||

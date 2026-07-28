@@ -7,6 +7,8 @@ docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env.example 
 docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.dev.yml --env-file systems/ppid/.env.example config -q
 docker compose -f compose.yml --env-file .env.example config -q
 docker compose -f compose.yml -f compose.dev.yml --env-file .env.example config -q
+docker compose -f systems/ai-plane/compose.yml \
+  --env-file systems/ai-plane/.env.example config -q
 
 cleanup=""
 trap 'rm -f $cleanup' EXIT

@@ -248,6 +248,13 @@ export class FirecrawlClient {
         signal: combined,
         redirect: "error",
       });
+      if (response.status === 404) {
+        throw new FirecrawlError(
+          "FIRECRAWL_JOB_MISSING",
+          true,
+          "Pekerjaan Firecrawl tidak ditemukan setelah layanan dibuat ulang.",
+        );
+      }
       const result = await this.parseJson(response, firecrawlJobPageResponseSchema);
       return {
         status: result.status,

@@ -17,11 +17,11 @@
     "bootstrap:accounts": "tsx --env-file-if-exists=.env.local scripts/bootstrap-accounts.ts",
     "bootstrap:ppid-mvp": "tsx --env-file-if-exists=../../../.env --env-file-if-exists=.env.local --conditions=react-server scripts/bootstrap-ppid-mvp.ts",
     "worker:knowledge": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/knowledge-worker.ts",
-    "worker:scraping-egress-proxy": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/scraping-egress-proxy.ts",
     "worker:attachments": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/attachment-worker.ts",
     "retention:gov-agent": "tsx --env-file-if-exists=.env.local scripts/purge-gov-agent.ts",
     "cleanup:skills": "tsx --env-file-if-exists=.env.local scripts/cleanup-skill-packages.ts",
-    "reindex:lightrag": "tsx --env-file-if-exists=.env.local scripts/reindex-lightrag.ts"
+    "reindex:lightrag": "tsx --env-file-if-exists=.env.local scripts/reindex-lightrag.ts",
+    "firecrawl:cutover": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/firecrawl-cutover.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

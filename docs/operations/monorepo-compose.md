@@ -72,6 +72,30 @@ File `compose.yml` root menggunakan `include` untuk merujuk Compose file setiap
 sistem. File `.env` root harus memuat seluruh variabel yang dibutuhkan oleh
 kedua sistem.
 
+### Firecrawl (AI-plane module)
+
+Firecrawl scraping services run on the AI server, accessible via the private
+SSH tunnel:
+
+```bash
+docker compose -f systems/platform/compose.yml \
+  --env-file systems/platform/.env up -d ai-plane-tunnel
+
+# Verify Firecrawl API via tunnel
+curl http://ai-plane-tunnel:3002/
+```
+
+For local E2E testing (development only):
+
+```bash
+systems/platform/scripts/firecrawl-e2e
+```
+
+This starts an isolated Firecrawl stack with fixture server, Playwright, Redis,
+RabbitMQ, and Postgres, runs the E2E suite, and tears everything down.
+
+See [Firecrawl Admin Scraping](firecrawl-admin-scraping.md) for full operations.
+
 ## Health / Readiness URLs
 
 | Service | URL | Method |
@@ -80,6 +104,7 @@ kedua sistem.
 | `ppid-api` | `http://localhost:8000/api/health` | GET |
 | `ppid-web` | `http://localhost:8080/healthz` | GET |
 | `ppid-mcp-server` | `http://localhost:8001/readyz` | GET |
+| `ai-plane-tunnel` | `http://ai-plane-tunnel:3002/` (Firecrawl API health) | GET |
 
 Semua service mengembalikan HTTP 200 saat sehat. Interval healthcheck Compose
 adalah 10 detik dengan timeout 5 detik dan 6 retry.

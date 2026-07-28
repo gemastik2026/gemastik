@@ -138,4 +138,19 @@ describe("pinned Firecrawl v2 adapter", () => {
       expect.objectContaining({ method: "GET" }),
     );
   });
+
+  it("classifies a missing remote job as FIRECRAWL_JOB_MISSING and retryable", async () => {
+    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 404 }));
+    const client = new FirecrawlClient({
+      baseUrl: "http://firecrawl-api:3002",
+      fetchImpl,
+    });
+
+    await expect(client.getJobPage(
+      "crawl", "missing-job", null, AbortSignal.timeout(1000),
+    )).rejects.toMatchObject({
+      code: "FIRECRAWL_JOB_MISSING",
+      retryable: true,
+    });
+  });
 });
