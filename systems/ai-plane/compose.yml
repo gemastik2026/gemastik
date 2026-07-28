@@ -50,6 +50,7 @@ services:
 
   ai-inference:
     <<: *runtime
+    runtime: nvidia
     user: "${AI_PLANE_UID:?AI_PLANE_UID required}:${AI_PLANE_GID:?AI_PLANE_GID required}"
     image: "gemastik/mineru:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
     build:

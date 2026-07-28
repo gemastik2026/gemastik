@@ -79,6 +79,7 @@ services:
     pids_limit: 128
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
+    cap_add: ["CHOWN", "DAC_OVERRIDE", "SETGID", "SETUID"]
     networks: [firecrawl-backend]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]

@@ -46,13 +46,18 @@ compose_for() {
 docker_artifacts() {
   local release_path="$1"
   shift
+  set -a
+  # shellcheck source=/dev/null
+  [[ -f "$config/ai-plane.env" ]] && source "$config/ai-plane.env"
+  set +a
   python3 "$release_path/systems/ai-plane/release/docker_artifacts.py" "$@"
 }
 
 ensure_state_dirs() {
   mkdir -p "$releases" "$config" "$data/postgres" "$data/lightrag" \
-    "$data/mineru/models" "$data/reranker/models/bge-reranker-v2-m3" \
+    "$data/models/mineru-pipeline" "$data/models/mineru-vlm" "$data/models/bge-reranker-v2-m3" \
     "$backups" "$logs" "$state" "$root/bin" "$root/cloudflare-access" "$root/tools"
+  chmod -R a+rX "$data/models" 2>/dev/null || true
 }
 
 resolve_commit() {

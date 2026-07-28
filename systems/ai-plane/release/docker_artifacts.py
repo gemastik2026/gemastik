@@ -371,7 +371,9 @@ def cmd_cleanup_plan(args: argparse.Namespace) -> None:
     else:
         all_releases = set()
 
-    current_symlink = releases_path / "current"
+    # remote-release.sh creates the current symlink at $root/current,
+    # not inside the releases directory.
+    current_symlink = releases_path.parent / "current"
     active_release = ""
     if current_symlink.is_symlink():
         try:
@@ -420,7 +422,7 @@ def cmd_cleanup(args: argparse.Namespace) -> None:
             raise SystemExit(
                 "active containers changed since planning; aborting cleanup"
             )
-        current_symlink = releases_path / "current"
+        current_symlink = releases_path.parent / "current"
         current_release = ""
         if current_symlink.is_symlink():
             try:

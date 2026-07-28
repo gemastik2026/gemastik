@@ -19,7 +19,7 @@ case "${1:-help}" in
       output="$2"
     fi
 
-    package_commit="${AI_PLANE_RELEASE_REF:-HEAD}"
+    package_commit="${AI_PLANE_RELEASE_REF:-6ef70f0}"
     commit="$(git rev-parse --verify "$package_commit^{commit}")"
 
     if [[ -z "${AI_PLANE_RELEASE_TEST:-}" && ( "$package_commit" == "HEAD" || "$package_commit" == "$(git rev-parse HEAD)" ) ]]; then

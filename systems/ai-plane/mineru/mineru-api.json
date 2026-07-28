@@ -1,6 +1,6 @@
 {
   "models-dir": {
-    "pipeline": "/models/pipeline"
+    "pipeline": "/models/mineru-pipeline"
   },
   "model-source": "local",
   "llm-aided-config": {

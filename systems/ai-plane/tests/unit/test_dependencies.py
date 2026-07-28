@@ -6,7 +6,6 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import Settings
 from app.dependencies import (
     DependencySnapshot,
     probe_dependencies,

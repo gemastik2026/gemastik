@@ -105,7 +105,7 @@ echo ""
 echo "8) AI-plane model and revision checks"
 expected_commit="${AI_PLANE_RELEASE_SHA:-}"
 if [[ -n "$expected_commit" ]]; then
-  for service in lightrag-adapter skill-evaluator lightrag-postgres mineru office-converter vllm-reranker; do
+  for service in lightrag-adapter lightrag-postgres mineru-api ai-inference; do
     container="$(compose ps -q "$service" 2>/dev/null || true)"
     [[ -n "$container" ]] || die "service not running: $service"
     revision="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$container")"
@@ -121,6 +121,14 @@ if [[ -n "$release_dir" ]]; then
     || die "runtime model verification failed"
   pass "Runtime model verification passed"
 fi
+
+echo ""
+echo "9) AI-plane Endpoint HTTP Health Probes"
+for endpoint in "http://127.0.0.1:9621/health" "http://127.0.0.1:8000/health" "http://127.0.0.1:30000/health"; do
+  curl --fail --silent --show-error --max-time 10 "$endpoint" >/dev/null \
+    || die "Endpoint probe failed for: $endpoint"
+  pass "Endpoint probe succeeded: $endpoint"
+done
 
 echo ""
 echo "verify-release: all checks passed"

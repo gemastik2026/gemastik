@@ -42,12 +42,15 @@ def verify_mineru_snapshot(snapshot_dir: Path, expected_revision: str, role: str
     if not revision_dir.is_dir():
         fail(f"MinerU {role} revision {expected_revision} not found in {snapshots_dir}")
     if role == "pipeline":
-        required = ["model.safetensors", "config.json"]
+        models_subdir = revision_dir / "models"
+        if not models_subdir.is_dir():
+            fail(f"MinerU pipeline models subdirectory missing: {models_subdir}")
+        if not any(models_subdir.iterdir()):
+            fail(f"MinerU pipeline models subdirectory empty: {models_subdir}")
     else:
-        required = ["model.safetensors", "config.json"]
-    for f in required:
-        if not (revision_dir / f).is_file():
-            fail(f"MinerU {role} missing required file: {f}")
+        for f in ["model.safetensors", "config.json"]:
+            if not (revision_dir / f).is_file():
+                fail(f"MinerU {role} missing required file: {f}")
 
 
 def verify_bge_reranker(model_dir: Path, expected_revision: str) -> None:

@@ -27,10 +27,10 @@
 │  │ lightrag-    │  port 5432                 │
 │  │ postgres     │                            │
 │  ├──────────────┤                            │
-│  │ mineru       │  GPU 0, port 8000          │
+│  │ mineru-api   │  port 8000                 │
 │  ├──────────────┤                            │
-│  │ vllm-        │  GPU 1, port 8001          │
-│  │ reranker     │                            │
+│  │ ai-inference │  GPU 1, ports 8001, 30000  │
+│  │ (rerank+VLM) │                            │
 │  └──────────────┘                            │
 │                                              │
 │  Host services:                              │
@@ -45,8 +45,8 @@ Ownership boundary:
 - Platform team: platform-web, platform-knowledge-worker,
   ai-plane-tunnel, ai-cloudflare-access, agent config,
   workspace keys, conversation data, Gov-Agent UI.
-- AI-plane operator: lightrag-adapter, lightrag-postgres, mineru,
-  vllm-reranker, Ollama host service.
+- AI-plane operator: lightrag-adapter, lightrag-postgres, mineru-api,
+  ai-inference, Ollama host service.
 ```
 
 ## Supported Versions

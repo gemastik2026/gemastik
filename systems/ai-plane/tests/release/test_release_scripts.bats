@@ -17,7 +17,7 @@ echo "$(date -Iseconds) docker $full" >> "${BATS_DOCKER_LOG}"
 if [[ "$full" == *"ps -q"* ]]; then
   for arg in "$@"; do
     case "$arg" in
-      firecrawl-api|firecrawl-playwright|firecrawl-redis|firecrawl-rabbitmq|firecrawl-postgres|lightrag-adapter|skill-evaluator|lightrag-postgres|mineru|office-converter|vllm-reranker)
+      firecrawl-api|firecrawl-playwright|firecrawl-redis|firecrawl-rabbitmq|firecrawl-postgres|lightrag-adapter|lightrag-postgres|mineru-api|ai-inference)
         echo "container-$arg" && exit 0 ;;
     esac
   done
@@ -32,7 +32,9 @@ if [[ "$full" == *"ps --format json"* ]]; then
 {"Name":"firecrawl-rabbitmq","Status":"running","Health":"healthy"}
 {"Name":"firecrawl-postgres","Status":"running","Health":"healthy"}
 {"Name":"lightrag-adapter","Status":"running","Health":"healthy"}
-{"Name":"skill-evaluator","Status":"running","Health":"healthy"}
+{"Name":"lightrag-postgres","Status":"running","Health":"healthy"}
+{"Name":"mineru-api","Status":"running","Health":"healthy"}
+{"Name":"ai-inference","Status":"running","Health":"healthy"}
 J
   exit 0
 fi
@@ -41,7 +43,7 @@ if [[ "$full" == *"port firecrawl-api 3002"* ]]; then echo "127.0.0.1:3002"; exi
 # compose config --format json  (appears as "config --format json" in full)
 if [[ "$full" == *"config --format json"* ]]; then
   cat <<'J'
-{"services":{"firecrawl-api":{"image":"ghcr.io/firecrawl/firecrawl@sha256:4749476b5def369906546e4dbe2c8e767559173635cac5d4a6b26e1ea42dbc46"},"firecrawl-playwright":{"image":"ghcr.io/firecrawl/playwright-service@sha256:bd504f4f1068bbba36599bea38f4971d4d2e6b09a030a8b19baf0021ddbaedbc"},"firecrawl-redis":{"image":"redis@sha256:0302cccee2b2043e61b497c8f4075467c5f7ba27a9f38be7e092634f2734baed"},"firecrawl-rabbitmq":{"image":"rabbitmq@sha256:85908ad0de1dc0668114e9549c4a0ade7af92351c7b0e5608bdcc1e016fe1d26"},"firecrawl-postgres":{"image":"postgres@sha256:589f3b24f30e60a2b33f79543ed51c8f897589bcde5c59f4dc0e814551eeeb0f"},"lightrag-adapter":{"image":"gemastik/lightrag-adapter:testcommit"},"skill-evaluator":{"image":"gemastik/skill-evaluator:testcommit"},"lightrag-postgres":{"image":"gemastik/lightrag-postgres:testcommit"},"mineru":{"image":"gemastik/mineru:testcommit"},"office-converter":{"image":"gemastik/office-converter:testcommit"},"vllm-reranker":{"image":"vllm/vllm-openai:v0.25.1@sha256:000"}}}
+{"services":{"firecrawl-api":{"image":"ghcr.io/firecrawl/firecrawl@sha256:4749476b5def369906546e4dbe2c8e767559173635cac5d4a6b26e1ea42dbc46"},"firecrawl-playwright":{"image":"ghcr.io/firecrawl/playwright-service@sha256:bd504f4f1068bbba36599bea38f4971d4d2e6b09a030a8b19baf0021ddbaedbc"},"firecrawl-redis":{"image":"redis@sha256:0302cccee2b2043e61b497c8f4075467c5f7ba27a9f38be7e092634f2734baed"},"firecrawl-rabbitmq":{"image":"rabbitmq@sha256:85908ad0de1dc0668114e9549c4a0ade7af92351c7b0e5608bdcc1e016fe1d26"},"firecrawl-postgres":{"image":"postgres@sha256:589f3b24f30e60a2b33f79543ed51c8f897589bcde5c59f4dc0e814551eeeb0f"},"lightrag-adapter":{"image":"gemastik/lightrag-adapter:testcommit"},"lightrag-postgres":{"image":"gemastik/lightrag-postgres:testcommit"},"mineru-api":{"image":"gemastik/mineru:testcommit"},"ai-inference":{"image":"gemastik/mineru:testcommit"}}}
 J
   exit 0
 fi
@@ -235,8 +237,6 @@ make_prior_release() {
   mkdir -p "$AI_PLANE_TEST_ROOT/releases/$stale1"
   mkdir -p "$AI_PLANE_TEST_ROOT/releases/$stale2"
   ln -sf "releases/$active" "$AI_PLANE_TEST_ROOT/current"
-  # docker_artifacts.py looks for current under releases_dir
-  ln -sf "$active" "$AI_PLANE_TEST_ROOT/releases/current"
 
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" cleanup
   [ "$status" -eq 0 ]
