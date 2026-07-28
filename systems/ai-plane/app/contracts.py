@@ -99,7 +99,19 @@ class DoneEvent(StrictModel):
 class StreamErrorEvent(StrictModel):
     version: Literal[1] = 1
     type: Literal["error"] = "error"
-    code: Literal["QUERY_TIMEOUT", "EMPTY_EVIDENCE", "DEPENDENCY_UNAVAILABLE", "INTERNAL_ERROR"]
+    code: Literal[
+        "QUERY_TIMEOUT",
+        "EMPTY_EVIDENCE",
+        "DEPENDENCY_UNAVAILABLE",
+        "INTERNAL_ERROR",
+        "OLLAMA_UNAVAILABLE",
+        "MINERU_UNAVAILABLE",
+        "VLM_UNAVAILABLE",
+        "RERANKER_UNAVAILABLE",
+        "DOCUMENT_PARSE_FAILED",
+        "MODEL_PROFILE_MISMATCH",
+        "EMBEDDING_INVALID",
+    ]
     retryable: bool
 
 
@@ -110,7 +122,9 @@ class HealthResponse(StrictModel):
 class ReadinessResponse(StrictModel):
     status: Literal["ready", "not_ready"]
     apiVersion: Literal["1"] = "1"
-    lightragCommit: Literal["950161873b5b6f133cc9c2913a0fd0e61120c207"] = "950161873b5b6f133cc9c2913a0fd0e61120c207"
+    lightragCommit: Literal[
+        "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    ] = "9a45b64c2ee25b1d806e90db926a8af37480bb16"
     schemaVersion: int = Field(ge=1)
     pipelineHash: OpaqueKey
     workspace: "WorkspaceInfo"
@@ -135,10 +149,10 @@ class StorageInfo(StrictModel):
 
 
 class ModelsInfo(StrictModel):
-    extract: Literal["qwen3:14b"] = "qwen3:14b"
-    query: Literal["qwen3:14b"] = "qwen3:14b"
-    keyword: Literal["qwen3:14b"] = "qwen3:14b"
-    vlm: Literal["qwen3:14b"] = "qwen3:14b"
+    extract: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
+    query: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
+    keyword: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
+    vlm: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
     reranker: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
 
 

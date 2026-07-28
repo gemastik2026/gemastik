@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  adapterMediaTypeSchema,
+  type AdapterMediaType,
+} from "@/lib/lightrag/contracts";
 
 export const MAX_KNOWLEDGE_FILES = 20;
 export const MAX_KNOWLEDGE_FILE_BYTES = 20 * 1024 * 1024;
@@ -24,7 +28,12 @@ const extensionMime: Record<string, string> = {
 };
 
 const approvedExtensions = new Set(Object.keys(extensionMime));
-const approvedMime = new Set(Object.values(extensionMime));
+
+export const OFFICE_MEDIA_TYPES = new Set<AdapterMediaType>([
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
 
 export function validateKnowledgeFile(file: File): { ok: true } | { ok: false; error: string } {
   if (file.size > MAX_KNOWLEDGE_FILE_BYTES) {
@@ -62,11 +71,17 @@ export function validateKnowledgeBatch(files: File[]):
   return { ok: true };
 }
 
-export function normalizeKnowledgeMimeType(file: File) {
+export function normalizeKnowledgeMediaType(value: string): AdapterMediaType {
+  const normalized = value.split(";", 1)[0].trim().toLowerCase();
+  return adapterMediaTypeSchema.parse(normalized);
+}
+
+export function normalizeKnowledgeMimeType(file: File): AdapterMediaType {
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
-  return file.type === "application/octet-stream" || file.type === ""
+  const mediaType = file.type === "application/octet-stream" || file.type === ""
     ? extensionMime[extension] ?? file.type
     : file.type;
+  return normalizeKnowledgeMediaType(mediaType);
 }
 
 export const sourceTitle = z.string().trim().min(2).max(200);

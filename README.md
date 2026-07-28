@@ -70,8 +70,8 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 
 ## Migration Ownership
 
-- **Platform Supabase** → `systems/platform/web/supabase/migrations/`
-- **PPID Alembic** → `systems/ppid/api/alembic/versions/`
+- **Platform Supabase** → `systems/platform/web/supabase/migrations/` (schema `public`)
+- **PPID Alembic** → `systems/ppid/api/alembic/versions/` (dedicated `ppid` schema, including `alembic_version`)
 
 PPID migration one-shot:
 
@@ -89,6 +89,12 @@ PPID holds every other credential including the Integration API token, database
 credentials, encryption keys, and upload storage. The `ppid-mcp-server` receives
 only the Integration API token (to call `ppid-api`) and never receives database
 credentials.
+
+PPID database objects live in the dedicated `ppid` schema of the shared
+Supabase project, separate from Platform tables in `public`. The `ppid_app`
+runtime role holds privileges only inside the `ppid` schema
+(`search_path=ppid`, no GRANTs in `public`), so PPID tables are invisible to
+the Supabase Data API and unreachable through Platform credentials.
 
 ## Secret Ownership
 

@@ -513,7 +513,18 @@ components:
         version: { const: 1 }
         type: { const: error }
         code:
-          enum: [QUERY_TIMEOUT, EMPTY_EVIDENCE, DEPENDENCY_UNAVAILABLE, INTERNAL_ERROR]
+          enum:
+            - QUERY_TIMEOUT
+            - EMPTY_EVIDENCE
+            - DEPENDENCY_UNAVAILABLE
+            - INTERNAL_ERROR
+            - OLLAMA_UNAVAILABLE
+            - MINERU_UNAVAILABLE
+            - VLM_UNAVAILABLE
+            - RERANKER_UNAVAILABLE
+            - DOCUMENT_PARSE_FAILED
+            - MODEL_PROFILE_MISMATCH
+            - EMBEDDING_INVALID
         retryable: { type: boolean }
     ErrorResponse:
       type: object
@@ -564,7 +575,7 @@ components:
       properties:
         status: { enum: [ready, not_ready] }
         apiVersion: { const: "1" }
-        lightragCommit: { const: 950161873b5b6f133cc9c2913a0fd0e61120c207 }
+        lightragCommit: { const: "9a45b64c2ee25b1d806e90db926a8af37480bb16" }
         schemaVersion: { type: integer, minimum: 1 }
         pipelineHash: { $ref: "#/components/schemas/OpaqueKey" }
         workspace:
@@ -589,10 +600,10 @@ components:
           additionalProperties: false
           required: [extract, query, keyword, vlm, reranker]
           properties:
-            extract: { const: "qwen3:14b" }
-            query: { const: "qwen3:14b" }
-            keyword: { const: "qwen3:14b" }
-            vlm: { const: "qwen3:14b" }
+            extract: { const: "gemma4:e4b-it-qat" }
+            query: { const: "gemma4:e2b-it-bf16" }
+            keyword: { const: "gemma4:e2b-it-bf16" }
+            vlm: { const: "gemma4:e4b-it-qat" }
             reranker: { const: "BAAI/bge-reranker-v2-m3" }
         embedding:
           type: object

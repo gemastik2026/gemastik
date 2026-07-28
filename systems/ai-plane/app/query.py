@@ -1,5 +1,4 @@
 import asyncio
-import json
 import re
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -12,6 +11,7 @@ from app.contracts import (
     StreamErrorEvent,
     TokenEvent,
 )
+from app.errors import DependencyFailure
 from lightrag import QueryParam
 
 OPAQUE_FILE = re.compile(r"^(?P<key>[a-f0-9]{64})\.(pdf|txt|md|html)$")
@@ -89,6 +89,10 @@ class QueryService:
             if not references_sent:
                 yield ndjson(ReferenceEvent(references=[]))
             yield ndjson(StreamErrorEvent(code="QUERY_TIMEOUT", retryable=True))
+        except DependencyFailure as error:
+            if not references_sent:
+                yield ndjson(ReferenceEvent(references=[]))
+            yield ndjson(StreamErrorEvent(code=error.code, retryable=error.retryable))
         except Exception:
             if not references_sent:
                 yield ndjson(ReferenceEvent(references=[]))

@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import logging
+import math
 import re
 from functools import partial
 from pathlib import Path
@@ -13,8 +14,8 @@ from lightrag.llm.ollama import _ollama_model_if_cache, ollama_embed
 from lightrag.rerank import cohere_rerank
 from lightrag.utils import EmbeddingFunc
 
-from app.config import Settings, get_settings
-from app.mineru_compat import enforce_mineru_high_effort
+from app.config import ROLE_PROFILE, Settings, get_settings
+from app.errors import DependencyFailure
 
 logger = logging.getLogger("uvicorn.error")
 OPAQUE_REFERENCE = re.compile(r"^([a-f0-9]{64})(?:\.\[[^\]]+\])?(?:\.[A-Za-z0-9]+)?$")
@@ -35,19 +36,7 @@ def storage_workspace_name(workspace: str) -> str:
 
 def model_profile() -> dict[str, dict[str, object]]:
     return {
-        # Entity extraction only sees one 2k-token chunk at a time. A 32k
-        # context and unbounded completion waste GPU time and let OCR noise
-        # expand into hundreds of low-value graph records. Keep the same
-        # model and graph extraction feature with a bounded per-chunk budget.
-        "extract": {
-            "model": "qwen3:14b",
-            "thinking": False,
-            "num_ctx": 8192,
-            "max_output": 768,
-        },
-        "query": {"model": "qwen3:14b", "thinking": True, "num_ctx": 32768},
-        "keyword": {"model": "qwen3:14b", "thinking": False, "num_ctx": 32768},
-        "vlm": {"model": "qwen3:14b", "thinking": False, "num_ctx": 32768},
+        **{role: dict(values) for role, values in ROLE_PROFILE.items()},
         "embedding": {"model": "bge-m3", "dimensions": 1024, "prefix_policy": "none"},
         "reranker": {"model": "BAAI/bge-reranker-v2-m3"},
     }
@@ -116,38 +105,67 @@ def ollama_role(
     return complete
 
 
-async def safe_ollama_embed(*args: Any, **kwargs: Any):
-    """Return finite vectors and isolate malformed Ollama embedding responses.
+def validate_embeddings(values: object, expected_count: int) -> np.ndarray:
+    try:
+        vectors = np.asarray(values, dtype=np.float32)
+    except (TypeError, ValueError, OverflowError) as error:
+        raise DependencyFailure("EMBEDDING_INVALID") from error
+    if vectors.shape != (expected_count, 1024) or not np.isfinite(vectors).all():
+        raise DependencyFailure("EMBEDDING_INVALID")
+    return vectors
 
-    Ollama rejects an entire batch if one vector contains NaN while encoding
-    its JSON response. Retrying that batch one item at a time preserves the
-    usable vectors; only an irrecoverably malformed individual response gets
-    a neutral vector so the document pipeline can complete.
-    """
+
+async def safe_ollama_embed(*args: Any, **kwargs: Any) -> np.ndarray:
     texts = args[0] if args else kwargs.get("texts", [])
     try:
         result = await ollama_embed.func(*args, **kwargs)
+        return validate_embeddings(result, expected_count=len(texts))
+    except DependencyFailure:
+        if len(texts) <= 1:
+            raise
+    except Exception:
+        if len(texts) <= 1:
+            raise
+
+    vectors = await asyncio.gather(*(safe_ollama_embed([text], **kwargs) for text in texts))
+    return validate_embeddings(np.concatenate(vectors, axis=0), expected_count=len(texts))
+
+
+async def validated_vllm_rerank(
+    query: str,
+    documents: list[str],
+    top_n: int | None = None,
+    **_: Any,
+) -> list[dict[str, int | float]]:
+    try:
+        results = await cohere_rerank(
+            query=query,
+            documents=documents,
+            top_n=top_n,
+            model="BAAI/bge-reranker-v2-m3",
+            api_key="local-only",
+            base_url=str(get_settings().rerank_url),
+            enable_chunking=True,
+            max_tokens_per_doc=480,
+        )
     except Exception as error:
-        if "unsupported value: NaN" not in str(error) or len(texts) <= 1:
-            if "unsupported value: NaN" not in str(error):
-                raise
-            logger.warning("Embedding response was malformed; using a neutral vector")
-            return np.zeros((1, 1024), dtype=np.float32)
-
-        logger.warning(
-            "Embedding batch contained a malformed response; retrying %d item(s) individually",
-            len(texts),
-        )
-        vectors = await asyncio.gather(
-            *(safe_ollama_embed([text], **kwargs) for text in texts)
-        )
-        return np.concatenate(vectors, axis=0)
-
-    vectors = np.asarray(result, dtype=np.float32)
-    if np.isfinite(vectors).all():
-        return vectors
-    logger.warning("Embedding response contained non-finite values; sanitizing vectors")
-    return np.nan_to_num(vectors, nan=0.0, posinf=0.0, neginf=0.0)
+        raise DependencyFailure("RERANKER_UNAVAILABLE") from error
+    if not isinstance(results, list) or not all(isinstance(item, dict) for item in results):
+        raise DependencyFailure("RERANKER_UNAVAILABLE")
+    indices = [item.get("index") for item in results]
+    scores = [item.get("relevance_score") for item in results]
+    valid_indices = all(
+        type(index) is int and 0 <= index < len(documents) for index in indices
+    ) and len(indices) == len(set(indices))
+    valid_scores = all(
+        type(score) in (int, float) and math.isfinite(score) for score in scores
+    )
+    ordered = valid_scores and all(
+        left >= right for left, right in zip(scores, scores[1:])
+    )
+    if not results or not valid_indices or not valid_scores or not ordered:
+        raise DependencyFailure("RERANKER_UNAVAILABLE")
+    return results
 
 
 def enforce_postgres_age_compat() -> None:
@@ -181,7 +199,6 @@ def create_lightrag(
 ) -> LightRAG:
     settings = settings or get_settings()
     internal_workspace = storage_workspace_name(workspace)
-    enforce_mineru_high_effort()
     enforce_postgres_age_compat()
     host = str(settings.ollama_url).rstrip("/")
     profile = model_profile()
@@ -226,14 +243,6 @@ def create_lightrag(
             document_prefix=None,
         ),
     )
-    reranker = partial(
-        cohere_rerank,
-        model=settings.reranker_model,
-        api_key="local-only",
-        base_url=str(settings.rerank_url),
-        enable_chunking=True,
-        max_tokens_per_doc=480,
-    )
     return LightRAG(
         working_dir=str(settings.working_dir / internal_workspace),
         workspace=internal_workspace,
@@ -243,7 +252,7 @@ def create_lightrag(
         doc_status_storage="PGDocStatusStorage",
         llm_model_func=role_configs["extract"].func,
         llm_model_name=settings.extract_model,
-        llm_model_kwargs={"host": host, "options": {"num_ctx": 32768}},
+        llm_model_kwargs={"host": host, "options": {"num_ctx": 8192}},
         role_llm_configs=role_configs,
         embedding_func=embedding,
         # A scanned document can yield hundreds of entities and relations.
@@ -253,7 +262,7 @@ def create_lightrag(
         # so the local embedding server can use the available GPU efficiently.
         embedding_batch_num=32,
         embedding_func_max_async=4,
-        rerank_model_func=reranker,
+        rerank_model_func=validated_vllm_rerank,
         rerank_model_max_async=5,
         default_rerank_timeout=10,
         vector_db_storage_cls_kwargs={"cosine_better_than_threshold": 0.2},

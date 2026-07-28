@@ -30,3 +30,40 @@
 | 26 | Every workspace has one database-enforced default agent | `20260725170000_workspace_singleton_agent.sql` repoints scrape configs, cascades old agent data, adds `agents_one_per_institution_key`, and installs `institutions_create_default_agent` | `tests/unit/workspace-singleton-agent-migration.test.ts`; `tests/integration/workspace-agent-invariant.test.ts` | `npm test --workspace @gemastik/platform-web -- tests/unit/workspace-singleton-agent-migration.test.ts`; hosted integration command below | PASS | Migration ordering and hosted trigger/unique behavior | Default name and creator fields match the institution |
 | 27 | Browser clients cannot select or spoof a scrape target agent | Strict `scrapeConfigInputSchema` excludes `targetAgentId`; authenticated action injects `getWorkspaceAgent()` result | `tests/unit/web-scrape-actions.test.ts`; `tests/components/web-scrape-wizard.test.tsx` | focused Vitest command below | PASS | Action mock proves server enrichment; component payload has no target field | Zero/multiple rows return `WORKSPACE_AGENT_INVARIANT` copy |
 | 28 | Scrape, Batch Scrape, Map, and Crawl are creatable on desktop/mobile without Invalid UUID | Operation-aware progressive wizard and real workspace route | `tests/e2e/web-scraping.spec.ts` | `RUN_PLATFORM_E2E=true npm run test:e2e --workspace @gemastik/platform-web -- tests/e2e/web-scraping.spec.ts --project=desktop-chromium --project=mobile-chromium` | PASS | Four durable configs share one target; `/tmp/workspace-web-scraping-*.png` | Public-only mode and field-level validation remain visible |
+
+## Scrape → Knowledgebase fixture journey
+
+The serial desktop journey in `tests/e2e/web-scraping.spec.ts` exercises Scrape,
+Batch Scrape, Map → selected Batch Scrape, and Crawl against the local
+`firecrawl-fixture` container. Every operation uses a tenant-specific marker,
+asserts that the candidate cannot serve before **Keep**, promotes it through the
+knowledge index, checks the active source in Knowledge, and asks Gov-Agent for
+the marker. On failure, Playwright retains trace, screenshot, and video; the
+successful run attaches `scrape-knowledgebase-summary.json` with config/run/
+candidate/revision IDs and query markers.
+
+Start the fixture on the isolated egress network, then run only against an
+explicitly confirmed development Supabase project:
+
+```bash
+cd systems/platform
+docker compose \
+  -f compose.yml \
+  -f ../../compose.dev.yml \
+  -f compose.firecrawl-e2e.yml \
+  --profile worker up -d firecrawl-fixture platform-scraping-worker platform-knowledge-worker firecrawl-egress-proxy
+
+cd web
+NODE_ENV=test \
+FIRECRAWL_TEST_FIXTURE_ORIGIN=http://fixture.e2e.test:4100 \
+RUN_FIRECRAWL_E2E=true \
+RUN_PLATFORM_E2E=true \
+RUN_PLATFORM_E2E_CLEANUP=true \
+SUPABASE_TEST_TARGET_CONFIRMED=true \
+npm run test:e2e -- tests/e2e/web-scraping.spec.ts --project=desktop-chromium
+```
+
+`FIRECRAWL_TEST_FIXTURE_ORIGIN` is accepted only under `NODE_ENV=test`, requires
+an exact scheme/host/port match, and bypasses private-address checks only for
+that fixture. Production continues to reject private DNS results and
+non-standard ports.

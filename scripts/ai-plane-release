@@ -46,6 +46,28 @@ case "${1:-help}" in
       < systems/ai-plane/release/remote-release.sh
     ;;
 
+  preflight)
+    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
+      bash -s -- preflight < systems/ai-plane/release/remote-release.sh
+    ;;
+
+  start-candidate)
+    slot="${2:-}"
+    [[ -n "$slot" ]] || die "usage: ai-plane-release start-candidate SLOT"
+    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
+      bash -s -- start-candidate "$slot" < systems/ai-plane/release/remote-release.sh
+    ;;
+
+  activate)
+    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
+      bash -s -- activate < systems/ai-plane/release/remote-release.sh
+    ;;
+
+  rollback)
+    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
+      bash -s -- rollback < systems/ai-plane/release/remote-release.sh
+    ;;
+
   status)
     ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
       bash -s -- status < systems/ai-plane/release/remote-release.sh
@@ -67,17 +89,35 @@ case "${1:-help}" in
       bash -s -- stop < systems/ai-plane/release/remote-release.sh
     ;;
 
+  cleanup-inventory)
+    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
+      bash -s -- cleanup-inventory < systems/ai-plane/release/remote-release.sh
+    ;;
+
+  cleanup-apply)
+    digest="${2:-}"
+    [[ -n "$digest" ]] || die "usage: ai-plane-release cleanup-apply SHA256"
+    ssh -F "${AI_SERVER_SSH_CONFIG:-$HOME/.ssh/config}" ai-server \
+      bash -s -- cleanup-apply "$digest" < systems/ai-plane/release/remote-release.sh
+    ;;
+
   help|--help|-h)
     cat <<EOF
 usage: ai-plane-release <command> [options]
 
 Commands:
-  package [output]     Create release archive from HEAD (default: /tmp/lightrag-ai-plane-release.tar)
-  deploy <archive>     Deploy archive to AI server via SSH
-  status               Show Compose status on AI server
-  logs [service]       Show logs (optional: service name)
-  verify               Run verification suite on AI server
-  stop                 Stop the AI plane services
+  package [output]         Create release archive from HEAD (default: /tmp/lightrag-ai-plane-release.tar)
+  deploy <archive>         Deploy archive to AI server via SSH
+  preflight                Run preflight checks on AI server
+  start-candidate <slot>   Start candidate services with new index slot
+  activate                 Mark running candidate as active
+  rollback                 Restore previous index slot
+  status                   Show Compose status on AI server
+  logs [service]           Show logs (optional: service name)
+  verify                   Run verification suite on AI server
+  stop                     Stop the AI plane services
+  cleanup-inventory        Inventory removable artifacts on AI server
+  cleanup-apply SHA256     Remove inventoried artifacts
 EOF
     ;;
 esac

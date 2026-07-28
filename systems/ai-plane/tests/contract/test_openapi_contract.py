@@ -77,7 +77,7 @@ def test_openapi_commit_and_embedding_are_immutable() -> None:
         (ROOT / "contracts" / "lightrag-adapter-v1.openapi.yaml").read_text()
     )
     ready = contract["components"]["schemas"]["ReadinessResponse"]["properties"]
-    assert ready["lightragCommit"]["const"] == "950161873b5b6f133cc9c2913a0fd0e61120c207"
+    assert ready["lightragCommit"]["const"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
     assert ready["embedding"]["properties"]["dimensions"]["const"] == 1024
     assert json.loads((FIXTURES / "document-processed.json").read_text())["apiVersion"] == "1"
 

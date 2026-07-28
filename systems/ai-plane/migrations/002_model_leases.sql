@@ -1,12 +1,12 @@
 create table if not exists gemastik_model_waiters (
   owner_id uuid primary key,
-  workload text not null check (workload in ('query','ingestion','evaluation')),
+  workload text not null check (workload in ('query','ingestion')),
   expires_at timestamptz not null
 );
 
 create table if not exists gemastik_model_leases (
   owner_id uuid primary key,
-  workload text not null check (workload in ('query','ingestion','evaluation')),
+  workload text not null check (workload in ('query','ingestion')),
   expires_at timestamptz not null
 );
 
@@ -25,16 +25,12 @@ begin
   delete from gemastik_model_waiters where expires_at <= v_now;
   delete from gemastik_model_leases where expires_at <= v_now;
 
-  if p_workload in ('evaluation', 'ingestion') then
+  if p_workload = 'ingestion' then
     if exists (select 1 from gemastik_model_waiters where workload = 'query')
-      or exists (select 1 from gemastik_model_leases where workload in ('query', 'evaluation')) then
+      or exists (select 1 from gemastik_model_leases where workload = 'query') then
       return false;
     end if;
   elsif p_workload = 'query' then
-    if exists (select 1 from gemastik_model_leases where workload = 'evaluation')
-      and not exists (select 1 from gemastik_model_leases where workload = 'query' and owner_id = p_owner_id) then
-      return false;
-    end if;
     if (select count(*) from gemastik_model_leases where workload = 'query') >= 5 then
       return false;
     end if;

@@ -17,6 +17,8 @@ pytestmark = pytest.mark.skipif(
     reason="requires the isolated AI-plane Compose profile",
 )
 
+FIXTURES_DIR = Path(__file__).parents[1] / "fixtures"
+
 
 @pytest.mark.asyncio
 async def test_text_and_pdf_reach_processed_and_delete(tmp_path):
@@ -30,7 +32,7 @@ async def test_text_and_pdf_reach_processed_and_delete(tmp_path):
         ("text/plain", b"Peraturan layanan berlaku selama tiga puluh hari."),
         (
             "application/pdf",
-            (Path(__file__).parents[1] / "fixtures" / "multimodal-policy.pdf").read_bytes(),
+            (FIXTURES_DIR / "multimodal-policy.pdf").read_bytes(),
         ),
     ]
     for index, (media_type, body) in enumerate(fixtures):
@@ -50,3 +52,28 @@ async def test_text_and_pdf_reach_processed_and_delete(tmp_path):
             assert (await service.status(rag, meta)).status == "processed"
             await service.delete(rag, meta)
             assert (await service.status(rag, meta)).status == "deleted"
+
+
+@pytest.mark.asyncio
+async def test_docx_format_pipeline(tmp_path):
+    settings = Settings()
+    cache = WorkspaceCache(
+        settings.workspace_cache_limit,
+        lambda workspace: create_lightrag(workspace, settings),
+    )
+    service = DocumentService(tmp_path, set(), AdmissionController())
+    body = (FIXTURES_DIR / "multimodal-policy.docx").read_bytes()
+    key = hashlib.sha256(b"docx").hexdigest()
+    meta = DocumentMetadata(
+        documentKey=key,
+        filename="policy.docx",
+        mediaType="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        contentChecksum=hashlib.sha256(body).hexdigest(),
+        pipelineHash=settings.pipeline_hash,
+    )
+    async with cache.acquire("f" * 64) as rag:
+        await service.enqueue(rag, meta, body)
+        async with asyncio.timeout(settings.parse_timeout_seconds):
+            while (await service.status(rag, meta)).status not in {"processed", "failed"}:
+                await asyncio.sleep(1)
+        assert (await service.status(rag, meta)).status == "processed"

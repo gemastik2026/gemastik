@@ -4,12 +4,38 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from pydantic import AnyHttpUrl, Field, SecretStr, field_validator
+from pydantic import AnyHttpUrl, Field, SecretStr, ValidationInfo, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-LIGHTRAG_COMMIT = "950161873b5b6f133cc9c2913a0fd0e61120c207"
+LIGHTRAG_COMMIT = "9a45b64c2ee25b1d806e90db926a8af37480bb16"
 MODELS_LOCK_PATH = Path(__file__).resolve().parent.parent / "models.lock.json"
 MODELS_LOCK_SHA256 = hashlib.sha256(MODELS_LOCK_PATH.read_bytes()).hexdigest()
+ROLE_PROFILE = {
+    "extract": {
+        "model": "gemma4:e4b-it-qat",
+        "thinking": False,
+        "num_ctx": 8192,
+        "max_output": 768,
+    },
+    "query": {
+        "model": "gemma4:e2b-it-bf16",
+        "thinking": True,
+        "num_ctx": 32768,
+        "max_output": 4096,
+    },
+    "keyword": {
+        "model": "gemma4:e2b-it-bf16",
+        "thinking": False,
+        "num_ctx": 8192,
+        "max_output": 512,
+    },
+    "vlm": {
+        "model": "gemma4:e4b-it-qat",
+        "thinking": False,
+        "num_ctx": 8192,
+        "max_output": 1024,
+    },
+}
 
 
 def load_models_lock() -> dict[str, object]:
@@ -27,12 +53,16 @@ class Settings(BaseSettings):
     ollama_url: AnyHttpUrl = Field(
         default="http://host.docker.internal:11434", alias="AI_PLANE_OLLAMA_URL"
     )
-    mineru_url: AnyHttpUrl = Field(default="http://mineru:8000", alias="AI_PLANE_MINERU_URL")
+    mineru_url: AnyHttpUrl = Field(
+        default="http://mineru-api:8000", alias="MINERU_LOCAL_ENDPOINT"
+    )
+    mineru_local_server_url: AnyHttpUrl = Field(
+        default="http://ai-inference:30000", alias="MINERU_LOCAL_SERVER_URL"
+    )
     rerank_url: AnyHttpUrl = Field(
-        default="http://vllm-reranker:8000/v1/rerank", alias="AI_PLANE_RERANK_URL"
+        default="http://ai-inference:8001/v1/rerank", alias="AI_PLANE_RERANK_URL"
     )
     working_dir: Path = Field(default=Path("/var/lib/lightrag"), alias="AI_PLANE_WORKING_DIR")
-    converter_dir: Path = Field(default=Path("/var/lib/converter"), alias="AI_PLANE_CONVERTER_DIR")
 
     postgres_host: str = Field(default="lightrag-postgres", alias="POSTGRES_HOST")
     postgres_port: int = Field(default=5432, alias="POSTGRES_PORT")
@@ -41,29 +71,37 @@ class Settings(BaseSettings):
     postgres_database: str = Field(default="lightrag", alias="POSTGRES_DATABASE")
     postgres_max_connections: int = Field(default=20, ge=8, le=40)
 
-    extract_model: Literal["qwen3:14b"] = "qwen3:14b"
-    query_model: Literal["qwen3:14b"] = "qwen3:14b"
-    keyword_model: Literal["qwen3:14b"] = "qwen3:14b"
-    vlm_model: Literal["qwen3:14b"] = "qwen3:14b"
+    extract_model: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
+    query_model: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
+    keyword_model: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
+    vlm_model: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
     embedding_model: Literal["bge-m3"] = "bge-m3"
     embedding_dimensions: Literal[1024] = 1024
     embedding_prefix_policy: Literal["none"] = "none"
     reranker_model: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
     query_mode: Literal["mix"] = "mix"
-    parser_rules: Literal["pdf:mineru-iteP,*:legacy-R"] = "pdf:mineru-iteP,*:legacy-R"
-    mineru_api_mode: Literal["local"] = Field(default="local", alias="MINERU_API_MODE")
-    mineru_local_backend: Literal["hybrid-auto-engine"] = Field(
-        default="hybrid-auto-engine", alias="MINERU_LOCAL_BACKEND"
+    parser_rules: Literal[
+        "pdf:mineru-iteP,png:mineru-iteP,jpg:mineru-iteP,jpeg:mineru-iteP,"
+        "webp:mineru-iteP,docx:mineru-iteP,pptx:mineru-iteP,xlsx:mineru-iteP,"
+        "*:legacy-R"
+    ] = (
+        "pdf:mineru-iteP,png:mineru-iteP,jpg:mineru-iteP,jpeg:mineru-iteP,"
+        "webp:mineru-iteP,docx:mineru-iteP,pptx:mineru-iteP,xlsx:mineru-iteP,"
+        "*:legacy-R"
     )
-    mineru_hybrid_effort: Literal["high"] = "high"
+    mineru_api_mode: Literal["local"] = Field(default="local", alias="MINERU_API_MODE")
+    mineru_local_backend: Literal["hybrid-http-client"] = Field(
+        default="hybrid-http-client", alias="MINERU_LOCAL_BACKEND"
+    )
+    mineru_hybrid_effort: Literal["high"] = Field(
+        default="high", alias="MINERU_HYBRID_EFFORT"
+    )
     mineru_local_image_analysis: bool = Field(
         default=False, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
     )
     mineru_enable_table: Literal[True] = Field(default=True, alias="MINERU_ENABLE_TABLE")
     mineru_enable_formula: Literal[True] = Field(default=True, alias="MINERU_ENABLE_FORMULA")
-    # Fast ingestion is text/OCR-first. Visual enrichment can be enabled in a
-    # separate workflow without making ordinary PDFs wait for a VLM pass.
-    vlm_process_enable: bool = Field(default=False, alias="VLM_PROCESS_ENABLE")
+    vlm_process_enable: Literal[True] = Field(default=True, alias="VLM_PROCESS_ENABLE")
     workspace_cache_limit: int = Field(default=16, ge=1, le=128)
     query_limit: Literal[5] = 5
     ingestion_limit: Literal[1] = 1
@@ -107,14 +145,26 @@ class Settings(BaseSettings):
             raise ValueError("must decode to 32 bytes")
         return value
 
-    @field_validator("ollama_url", "mineru_url", "rerank_url")
+    @field_validator(
+        "ollama_url",
+        "mineru_url",
+        "mineru_local_server_url",
+        "rerank_url",
+    )
     @classmethod
-    def validate_internal_url(cls, value: AnyHttpUrl) -> AnyHttpUrl:
-        allowed = {
-            "localhost", "127.0.0.1", "host.docker.internal",
-            "mineru", "vllm-reranker",
+    def validate_internal_url(
+        cls,
+        value: AnyHttpUrl,
+        info: ValidationInfo,
+    ) -> AnyHttpUrl:
+        loopback = {"localhost", "127.0.0.1"}
+        allowed_by_field = {
+            "ollama_url": loopback | {"host.docker.internal"},
+            "mineru_url": loopback | {"mineru-api"},
+            "mineru_local_server_url": loopback | {"ai-inference"},
+            "rerank_url": loopback | {"ai-inference"},
         }
-        if value.host not in allowed:
+        if value.host not in allowed_by_field[info.field_name]:
             raise ValueError("model endpoints must be local or internal")
         return value
 
@@ -125,10 +175,7 @@ class Settings(BaseSettings):
             "storage": ["PGKVStorage", "PGVectorStorage", "PGGraphStorage", "PGDocStatusStorage"],
             "models": model_profile_values(self),
             "role_options": {
-                "extract": {"thinking": False, "num_ctx": 32768},
-                "query": {"thinking": True, "num_ctx": 32768},
-                "keyword": {"thinking": False, "num_ctx": 32768},
-                "vlm": {"thinking": False, "num_ctx": 32768},
+                **ROLE_PROFILE,
                 "reranker": {
                     "enabled": True,
                     "chunking": True,

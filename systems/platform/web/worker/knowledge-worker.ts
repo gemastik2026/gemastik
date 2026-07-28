@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
 import { classifyKnowledgeFailure, InputFailure } from "@/lib/knowledge/retry";
+import { normalizeKnowledgeMediaType } from "@/lib/knowledge/schema";
 import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { LightRagParseClient } from "@/lib/knowledge/parse-client";
@@ -22,6 +23,7 @@ type ClaimedJob = {
   draft_id: string | null;
   operation: "parse_document" | "index_revision" | "delete_document";
   mapping_id: string | null;
+  campaign_item_id?: string;
 };
 
 type Source = { id: string; institution_id: string; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
@@ -280,7 +282,7 @@ export class KnowledgeWorker {
       revisionId: job.revision_id,
       jobId: job.id,
       workerId: this.workerId,
-      mediaType: normalizeKnowledgeMediaType(mimeType),
+      mediaType: adapterMediaType(mimeType),
       bytes,
       agentIds: [GLOBAL_AGENT_ID],
       signal,
@@ -334,15 +336,15 @@ function clientFor(institutionId: string) {
   });
 }
 
-function normalizeKnowledgeMediaType(value: string) {
-  const normalized = value.split(";", 1)[0].trim().toLowerCase();
-  if (normalized === "application/pdf" || normalized === "text/plain" ||
-      normalized === "text/markdown" || normalized === "text/x-markdown" ||
-      normalized === "text/html") return normalized;
-  throw new InputFailure(
-    "UNSUPPORTED_MEDIA_TYPE",
-    "Jenis dokumen belum didukung oleh pemrosesan pengetahuan.",
-  );
+function adapterMediaType(value: string) {
+  try {
+    return normalizeKnowledgeMediaType(value);
+  } catch {
+    throw new InputFailure(
+      "UNSUPPORTED_MEDIA_TYPE",
+      "Jenis dokumen belum didukung oleh pemrosesan pengetahuan.",
+    );
+  }
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

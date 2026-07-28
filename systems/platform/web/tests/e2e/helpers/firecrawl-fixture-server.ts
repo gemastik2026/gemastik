@@ -32,6 +32,15 @@ function sendBytes(res: http.ServerResponse, status: number, data: Buffer, conte
   res.end(data);
 }
 
+function e2eMarker(pathname: string): string | null {
+  const match = pathname.match(/^\/e2e\/([a-z0-9-]{8,128})\/(?:scrape|batch-a|batch-b|map|crawl|crawl-child)$/i);
+  return match?.[1] ?? null;
+}
+
+function markerPage(marker: string, operation: string, extra = "") {
+  return `<html><body><article><h1>E2E ${operation}</h1><p>MARKER:${marker}:${operation}</p>${extra}</article></body></html>`;
+}
+
 const server = http.createServer((req, res) => {
   const url = new URL(req.url ?? "/", `http://${req.headers.host ?? "localhost"}`);
   const pathname = url.pathname;
@@ -63,6 +72,22 @@ const server = http.createServer((req, res) => {
         sendJson(res, 200, { ok: true, id: newId });
       } catch { sendJson(res, 400, { error: "invalid" }); }
     });
+    return;
+  }
+
+  const marker = e2eMarker(pathname);
+  if (marker) {
+    const operation = pathname.split("/").at(-1)!;
+    if (operation === "map") {
+      const base = `/e2e/${marker}`;
+      sendHtml(res, 200, markerPage(marker, "map", `<a href="${base}/batch-a">Batch A</a><a href="${base}/batch-b">Batch B</a>`));
+      return;
+    }
+    if (operation === "crawl") {
+      sendHtml(res, 200, markerPage(marker, "crawl", `<a href="/e2e/${marker}/crawl-child">Crawl child</a>`));
+      return;
+    }
+    sendHtml(res, 200, markerPage(marker, operation));
     return;
   }
 
@@ -128,6 +153,6 @@ const server = http.createServer((req, res) => {
   sendHtml(res, 404, "<html><body><h1>Not Found</h1></body></html>");
 });
 
-server.listen(PORT, "127.0.0.1", () => {
-  process.stdout.write(`Firecrawl fixture listening on http://127.0.0.1:${PORT}\n`);
+server.listen(PORT, "0.0.0.0", () => {
+  process.stdout.write(`Firecrawl fixture listening on http://0.0.0.0:${PORT}\n`);
 });

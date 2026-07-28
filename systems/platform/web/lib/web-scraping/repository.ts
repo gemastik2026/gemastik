@@ -162,7 +162,12 @@ export function createWebScrapeRepository(): WebScrapeRepository {
         configId: uuid.parse(row.config_id as string),
         targetAgentId: uuid.parse(snapshot.target_agent_id),
         operation: row.operation as ScrapeOperation,
-        seedUrls: stringArray(snapshot, "seed_urls"),
+        // A Map selection is persisted as input_urls. Its derived
+        // batch-scrape run must use that immutable selection, never the Map
+        // seed URL from the configuration snapshot.
+        seedUrls: row.operation === "batch_scrape" && Array.isArray(row.input_urls)
+          ? row.input_urls as string[]
+          : stringArray(snapshot, "seed_urls"),
         inputUrls: (row.input_urls as string[]) ?? null,
         allowedDomains: stringArray(snapshot, "allowed_domains"),
         includePaths: stringArray(snapshot, "include_paths"),

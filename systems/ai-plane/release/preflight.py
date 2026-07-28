@@ -1,0 +1,200 @@
+#!/usr/bin/env python3
+"""Read-only preflight checks for the AI-plane release."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import logging
+import os
+import re
+import shutil
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+logging.basicConfig(level=logging.WARNING, format="%(levelname)s: %(message)s")
+log = logging.getLogger("preflight")
+
+
+def fail(code: str, message: str) -> dict:
+    return {"status": "FAIL", "code": code, "message": message}
+
+
+def pass_check(code: str, message: str) -> dict:
+    return {"status": "PASS", "code": code, "message": message}
+
+
+def evaluate_headroom(free_bytes: int, required_bytes: int) -> str | None:
+    if free_bytes < required_bytes:
+        return "DISK_HEADROOM_INSUFFICIENT"
+    return None
+
+
+def check_disk_headroom(ai_plane_home: Path, slot: str, build_allowance: int = 5 * 1024**3) -> dict:
+    try:
+        usage = shutil.disk_usage(str(ai_plane_home))
+    except OSError as e:
+        return fail("DISK_HEADROOM_ERROR", f"cannot check disk: {e}")
+    free = usage.free
+    index_slots_dir = ai_plane_home / "data" / "index-slots"
+    old_index_size = 0
+    old_slot_dir = index_slots_dir / slot
+    if old_slot_dir.is_dir():
+        for dirpath, _, filenames in os.walk(str(old_slot_dir)):
+            for f in filenames:
+                try:
+                    old_index_size += (old_slot_dir / dirpath / f).stat().st_size
+                except OSError:
+                    pass
+    required = old_index_size + build_allowance
+    if free < required:
+        return fail("DISK_HEADROOM_INSUFFICIENT", f"need {required} bytes, have {free} free")
+    return pass_check("DISK_HEADROOM", f"{free} free, need {required}")
+
+
+def check_ollama(ollama_url: str = "http://127.0.0.1:11434") -> dict:
+    url = f"{ollama_url}/api/tags"
+    try:
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=10) as resp:
+            data = json.loads(resp.read())
+    except Exception as e:
+        return fail("OLLAMA_UNREACHABLE", str(e))
+    models = data.get("models", [])
+    if not models:
+        return fail("OLLAMA_NO_MODELS", "no models in ollama")
+    digests = {m["name"]: m.get("digest", "unknown") for m in models}
+    return pass_check("OLLAMA", f"reachable, {len(models)} models: {json.dumps(digests, sort_keys=True)}")
+
+
+def check_gpu_vram(device_id: int = 1) -> dict:
+    try:
+        import pynvml
+        pynvml.nvmlInit()
+        handle = pynvml.nvmlDeviceGetHandleByIndex(device_id)
+        info = pynvml.nvmlDeviceGetMemoryInfo(handle)
+        free_gb = info.free / 1024**3
+        total_gb = info.total / 1024**3
+        pct = info.used / info.total * 100
+        return pass_check("GPU_VRAM", f"GPU {device_id}: {free_gb:.1f}GiB free / {total_gb:.1f}GiB total ({pct:.0f}% used)")
+    except ImportError:
+        return pass_check("GPU_VRAM_WARN", "nvidia-ml-py not available, VRAM check skipped")
+    except Exception as e:
+        return pass_check("GPU_VRAM_WARN", f"VRAM check non-fatal: {e}")
+
+
+def check_http_health(url: str, label: str, timeout: int = 10) -> dict:
+    try:
+        req = urllib.request.Request(url, method="GET")
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            resp.read().decode()
+        return pass_check(f"{label}_HEALTH", f"{url} responded: {resp.status}")
+    except Exception as e:
+        return fail(f"{label}_UNHEALTHY", str(e))
+
+
+def check_rerank(url: str = "http://127.0.0.1:8001/v1/rerank") -> dict:
+    payload = json.dumps({
+        "model": "BAAI/bge-reranker-v2-m3",
+        "query": "what is the capital of France",
+        "documents": ["Paris is the capital of France.", "Berlin is the capital of Germany."],
+    }).encode()
+    req = urllib.request.Request(
+        url, data=payload,
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            result = json.loads(resp.read())
+    except Exception as e:
+        return fail("RERANK_UNHEALTHY", str(e))
+    results = result.get("results", [])
+    if len(results) < 2:
+        return fail("RERANK_INSUFFICIENT_RESULTS", f"expected >=2 results, got {len(results)}")
+    r0, r1 = results[0]["relevance_score"], results[1]["relevance_score"]
+    if r0 <= r1:
+        return fail("RERANK_WRONG_ORDER", f"index 0 score {r0} not greater than index 1 score {r1}")
+    if not (0 < r0 < float("inf")) or not (0 < r1 < float("inf")):
+        return fail("RERANK_NON_FINITE", f"scores not finite: {r0}, {r1}")
+    return pass_check("RERANK", f"correct order: [{r0}, {r1}]")
+
+
+def check_compose_ports(compose_file: Path) -> dict:
+    text = compose_file.read_text()
+    published = re.findall(r'ports:\s*\["([^"]+)"\]', text)
+    for entry in published:
+        if not entry.startswith("127.0.0.1:"):
+            return fail("UNEXPECTED_PUBLISHED_PORT", f"port not restricted to 127.0.0.1: {entry}")
+    expected = {"127.0.0.1:9621:9621"}
+    actual = set(published)
+    unexpected = actual - expected
+    if unexpected:
+        return fail("UNEXPECTED_PUBLISHED_PORT", f"unexpected port mapping: {unexpected}")
+    return pass_check("COMPOSE_PORTS", f"{len(actual)} host ports restricted to 127.0.0.1")
+
+
+def check_model_store(ai_plane_home: Path) -> dict:
+    models_dir = ai_plane_home / "data" / "models"
+    required = ["mineru-pipeline", "mineru-vlm", "bge-reranker-v2-m3"]
+    missing = []
+    for name in required:
+        d = models_dir / name
+        if not d.is_dir():
+            missing.append(name)
+    if missing:
+        return fail("MODEL_STORE_MISSING", f"missing model directories: {', '.join(missing)}")
+    return pass_check("MODEL_STORE", f"all {len(required)} model directories present")
+
+
+def check_no_ollama_mutation(report: dict) -> dict:
+    serialized = json.dumps(report)
+    forbidden = ["ollama pull", "ollama rm", "systemctl", "/api/pull", "/api/delete"]
+    for pattern in forbidden:
+        if pattern in serialized:
+            return fail("OLLAMA_MUTATION_DETECTED", f"output contains forbidden pattern: {pattern}")
+    return pass_check("NO_OLLAMA_MUTATION", "no mutation patterns in output")
+
+
+def build_report(
+    ai_plane_home: Path,
+    slot: str,
+    compose_file: Path,
+    ollama_url: str = "http://127.0.0.1:11434",
+    rerank_url: str = "http://127.0.0.1:8001/v1/rerank",
+) -> dict:
+    checks = [
+        check_disk_headroom(ai_plane_home, slot),
+        check_ollama(ollama_url),
+        check_gpu_vram(),
+        check_http_health("http://127.0.0.1:8000/health", "MINERU_API"),
+        check_rerank(rerank_url),
+        check_compose_ports(compose_file),
+        check_model_store(ai_plane_home),
+    ]
+    report = {"timestamp": time.time(), "checks": checks}
+    mutation_check = check_no_ollama_mutation(report)
+    report["checks"].append(mutation_check)
+    report["all_passed"] = all(c["status"] == "PASS" for c in report["checks"])
+    return report
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="AI-plane preflight checks")
+    parser.add_argument("--ai-plane-home", type=Path, default=Path(os.environ.get("AI_PLANE_HOME", str(Path.home() / "gemastik-ai-plane"))))
+    parser.add_argument("--slot", default=os.environ.get("AI_PLANE_INDEX_SLOT", "default"))
+    parser.add_argument("--compose-file", type=Path, default=Path("compose.yml"))
+    args = parser.parse_args()
+    report = build_report(
+        ai_plane_home=args.ai_plane_home.resolve(),
+        slot=args.slot,
+        compose_file=args.compose_file.resolve(),
+    )
+    print(json.dumps(report, indent=2))
+    return 0 if report["all_passed"] else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

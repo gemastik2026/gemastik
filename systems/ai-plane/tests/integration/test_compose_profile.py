@@ -5,12 +5,11 @@ import yaml
 ROOT = Path(__file__).parents[2]
 
 
-def test_compose_owns_exactly_five_services() -> None:
+def test_compose_has_exactly_four_services() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     assert compose["name"] == "faishal-gemastik-ai-plane"
     assert set(compose["services"]) == {
-        "lightrag-adapter", "skill-evaluator", "lightrag-postgres",
-        "mineru", "vllm-reranker",
+        "lightrag-adapter", "lightrag-postgres", "mineru-api", "ai-inference"
     }
 
 
@@ -25,6 +24,43 @@ def test_only_adapter_exposes_loopback_port() -> None:
     assert compose["services"]["lightrag-adapter"]["extra_hosts"] == [
         "host.docker.internal:host-gateway"
     ]
+
+
+def test_mineru_api_has_no_gpu() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    assert "gpus" not in compose["services"]["mineru-api"]
+
+
+def test_ai_inference_uses_gpu_1() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    assert compose["services"]["ai-inference"]["gpus"][0]["device_ids"] == ["1"]
+
+
+def test_mineru_api_and_ai_inference_share_image() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    assert compose["services"]["mineru-api"]["image"] == compose["services"]["ai-inference"]["image"]
+
+
+def test_network_membership() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    networks = {
+        name: set(service.get("networks", []))
+        for name, service in compose["services"].items()
+    }
+    assert networks == {
+        "lightrag-adapter": {"storage", "documents", "inference"},
+        "lightrag-postgres": {"storage"},
+        "mineru-api": {"documents", "inference"},
+        "ai-inference": {"inference"},
+    }
+
+
+def test_mineru_api_does_not_mount_vlm_or_reranker() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    vols = compose["services"]["mineru-api"].get("volumes", [])
+    vol_str = "\n".join(vols)
+    assert "mineru-vlm" not in vol_str
+    assert "bge-reranker" not in vol_str
 
 
 def test_every_runtime_has_security_and_resource_bounds() -> None:

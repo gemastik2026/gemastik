@@ -19,13 +19,11 @@ from pypdf import PdfReader
 
 from app.admission import AdmissionController
 from app.contracts import (
-    DerivativeInfo,
     DocumentMetadata,
     DocumentMutationResponse,
     DocumentStatusResponse,
     Failure,
 )
-from app.office import OFFICE_TYPES, OfficeConverter
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -38,6 +36,11 @@ class DocumentError(RuntimeError):
 
 
 IMAGE_TYPES = {"image/png": ".png", "image/jpeg": ".jpg", "image/webp": ".webp"}
+OFFICE_TYPES = {
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ".docx",
+    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
+}
 BLOCKED_OFFICE_SUFFIXES = frozenset({
     ".exe", ".dll", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
     ".class", ".swf", ".wsf", ".sh", ".bash", ".py", ".rb", ".hta", ".msi", ".msp",
@@ -262,8 +265,6 @@ class DocumentService:
         working_dir: Path,
         background_tasks: set[asyncio.Task],
         admission: AdmissionController,
-        office_converter: OfficeConverter | None = None,
-        converter_data_dir: Path | None = None,
         parse_timeout_seconds: float = 600,
         inspection_timeout_seconds: float = 10,
         input_root: Path | None = None,
@@ -271,14 +272,11 @@ class DocumentService:
         self.working_dir = working_dir
         self.background_tasks = background_tasks
         self.admission = admission
-        self.office_converter = office_converter
-        self.converter_data_dir = converter_data_dir
         self.parse_timeout_seconds = parse_timeout_seconds
         self.inspection_timeout_seconds = inspection_timeout_seconds
         self.input_root = input_root or input_dir_path()
         self.deleted: set[tuple[str, str]] = set()
         self.processing_failures: dict[tuple[str, str], str] = {}
-        self.derivatives: dict[tuple[str, str], DerivativeInfo] = {}
 
     @staticmethod
     def internal_id(document_key: str, media_type: str) -> str:
@@ -375,15 +373,8 @@ class DocumentService:
         except TimeoutError as error:
             raise DocumentError("PROCESSING_TIMEOUT", retryable=True) from error
         identity = (rag.workspace, metadata.documentKey)
-        if metadata.mediaType in OFFICE_TYPES and self.office_converter is not None:
-            input_filename = opaque_filename(metadata.documentKey, metadata.mediaType)
-            converted = await self.office_converter.convert(body, input_filename)
-            self.derivatives[identity] = converted.info
-            enqueue_body = converted.body
-            enqueue_media_type = "application/pdf"
-        else:
-            enqueue_body = body
-            enqueue_media_type = metadata.mediaType
+        enqueue_body = body
+        enqueue_media_type = metadata.mediaType
         admission_lease = self.admission.ingestion()
         admission_entered = False
         try:
@@ -456,14 +447,13 @@ class DocumentService:
             error_text = str((row or {}).get("error_msg", "")).casefold()
             code = "PROCESSING_TIMEOUT" if "timeout" in error_text else "PROCESSING_FAILED"
             failure = Failure(code=code, retryable=True)
-        derivative = self.derivatives.get(identity)
         return DocumentStatusResponse(
             documentKey=metadata.documentKey,
             status=state,
             contentChecksum=metadata.contentChecksum,
             pipelineHash=metadata.pipelineHash,
             failure=failure,
-            derivative=derivative,
+            derivative=None,
         )
 
     async def delete(self, rag, metadata: DocumentMetadata) -> DocumentMutationResponse:
@@ -475,5 +465,4 @@ class DocumentService:
         await rag.adelete_by_doc_id(self.internal_id(metadata.documentKey, metadata.mediaType))
         self.deleted.add(identity)
         self.processing_failures.pop(identity, None)
-        self.derivatives.pop(identity, None)
         return DocumentMutationResponse(documentKey=metadata.documentKey, status="deleting")

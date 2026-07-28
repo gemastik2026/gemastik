@@ -160,11 +160,11 @@ function checkComposeAI() {
   if (!content.includes("lightrag-postgres:")) {
     errorMessages.push("AI plane compose missing lightrag-postgres service");
   }
-  if (!content.includes("mineru:")) {
-    errorMessages.push("AI plane compose missing mineru service");
+  if (!content.includes("mineru-api:")) {
+    errorMessages.push("AI plane compose missing mineru-api service");
   }
-  if (!content.includes("vllm-reranker:")) {
-    errorMessages.push("AI plane compose missing vllm-reranker service");
+  if (!content.includes("ai-inference:")) {
+    errorMessages.push("AI plane compose missing ai-inference service");
   }
   if (!content.includes('127.0.0.1:9621:9621')) {
     errorMessages.push("AI plane compose missing localhost-only port mapping for adapter");

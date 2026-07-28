@@ -1,7 +1,9 @@
 import hashlib
-from unittest.mock import AsyncMock
+import io
+import zipfile
 
 import pytest
+from pypdf import PdfWriter
 
 from app.admission import AdmissionController
 from app.contracts import ParseJobMetadata
@@ -29,12 +31,19 @@ def fake_mineru(markdown_text: str):
     return FakeMinerU()
 
 
+def valid_pdf() -> bytes:
+    output = io.BytesIO()
+    writer = PdfWriter()
+    writer.add_blank_page(width=10, height=10)
+    writer.write(output)
+    return output.getvalue()
+
+
 @pytest.mark.asyncio
 async def test_completed_parse_never_receives_a_lightrag_instance(tmp_path):
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
-        office_converter=AsyncMock(),
         mineru_factory=lambda: fake_mineru("# Kebijakan\n\nIsi kebijakan cukup panjang."),
         pipeline_version=PIPELINE,
         ttl_seconds=3600,
@@ -52,7 +61,6 @@ async def test_parse_job_goes_through_queued_parsing_completed(tmp_path):
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
-        office_converter=AsyncMock(),
         mineru_factory=lambda: fake_mineru("# Test\n\nContent."),
         pipeline_version=PIPELINE,
         ttl_seconds=3600,
@@ -66,17 +74,20 @@ async def test_parse_job_goes_through_queued_parsing_completed(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_manifest_includes_quality_statistics(tmp_path):
+async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
     mineru_output = "# Heading 1\n\n|a|b|\n|-|-|\n|c|d|\n\n$$E=mc^2$$\n\n> visual: chart"
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
-        office_converter=AsyncMock(),
         mineru_factory=lambda: fake_mineru(mineru_output),
         pipeline_version=PIPELINE,
         ttl_seconds=3600,
     )
-    pdf_body = b"%PDF-1.4 some pdf content that passes the quality floor minimum length check"
+    pdf_body = valid_pdf()
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     pdf_metadata = ParseJobMetadata(
         parseJobKey=KEY,
@@ -93,11 +104,65 @@ async def test_manifest_includes_quality_statistics(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_office_parse_forwards_original_bytes_to_mineru(
+    tmp_path,
+    monkeypatch,
+):
+    media_type = (
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    output = io.BytesIO()
+    with zipfile.ZipFile(output, "w") as archive:
+        archive.writestr("word/document.xml", b"<document/>")
+    body = output.getvalue()
+    observed: dict[str, object] = {}
+
+    class CapturingMinerU:
+        async def download_into(self, raw_dir, source_path, upload_name=None):
+            observed["body"] = source_path.read_bytes()
+            observed["suffix"] = source_path.suffix
+            observed["upload_name"] = upload_name
+            (raw_dir / "content.md").write_text(
+                "# Office\n\nKonten Office diteruskan langsung ke MinerU."
+            )
+
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: media_type,
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        mineru_factory=CapturingMinerU,
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = ParseJobMetadata(
+        parseJobKey=KEY,
+        filename="policy.docx",
+        mediaType=media_type,
+        inputChecksum=hashlib.sha256(body).hexdigest(),
+    )
+
+    result = await service.create(KEY, metadata, body)
+    await service.wait_for_test_tasks()
+
+    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert observed == {
+        "body": body,
+        "suffix": ".docx",
+        "upload_name": f"{KEY}.docx",
+    }
+    manifest = await service.manifest(KEY, result.parseJobKey)
+    assert manifest.canonicalMediaType == "application/pdf"
+    assert manifest.artifacts.derivative is None
+
+
+@pytest.mark.asyncio
 async def test_quality_floor_rejects_almost_empty_output(tmp_path):
     svc = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
-        office_converter=AsyncMock(),
         mineru_factory=lambda: fake_mineru("   \n\n  \n"),
         pipeline_version=PIPELINE,
         ttl_seconds=3600,
@@ -123,7 +188,6 @@ async def test_parse_job_rejected_on_checksum_mismatch(tmp_path):
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
-        office_converter=AsyncMock(),
         mineru_factory=lambda: fake_mineru("# Content"),
         pipeline_version=PIPELINE,
         ttl_seconds=3600,
@@ -142,7 +206,6 @@ async def test_delete_is_idempotent(tmp_path):
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
-        office_converter=AsyncMock(),
         mineru_factory=lambda: fake_mineru("# Kebijakan"),
         pipeline_version=PIPELINE,
         ttl_seconds=3600,

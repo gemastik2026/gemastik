@@ -36,16 +36,17 @@ function connectSocket(port: number, address: string, deps?: ProxyDependencies, 
 }
 
 export function createProxyServer(deps?: ProxyDependencies): Server {
+  const allowedFixtureOrigin = scrapingEgressProxyEnv().FIRECRAWL_TEST_FIXTURE_ORIGIN;
   const server = createServer({
     maxHeaderSize: 64 * 1024,
   });
 
   server.on("request", (req: IncomingMessage, res: ServerResponse) => {
-    void handleHttpRequest(req, res, deps);
+    void handleHttpRequest(req, res, deps, allowedFixtureOrigin);
   });
 
   server.on("connect", (req: IncomingMessage, clientSocket: Socket, head: Buffer) => {
-    void handleConnectRequest(req, clientSocket, head, deps);
+    void handleConnectRequest(req, clientSocket, head, deps, allowedFixtureOrigin);
   });
 
   return server;
@@ -55,6 +56,7 @@ async function handleHttpRequest(
   req: IncomingMessage,
   res: ServerResponse,
   deps?: ProxyDependencies,
+  allowedFixtureOrigin?: string,
 ): Promise<void> {
   try {
     if (!req.url) { res.writeHead(400); res.end(); return; }
@@ -63,7 +65,7 @@ async function handleHttpRequest(
     const port = parseInt(parsedUrl.port) || 80;
     const { hostname, pathname, search } = parsedUrl;
 
-    await validateEgressHostname(hostname, deps);
+    await validateEgressHostname(hostname, deps, allowedFixtureOrigin, port);
 
     const resolved = await resolveHostname(hostname, deps);
     if (!resolved.length) { res.writeHead(502); res.end(); return; }
@@ -109,6 +111,7 @@ async function handleConnectRequest(
   clientSocket: Socket,
   head: Buffer,
   deps?: ProxyDependencies,
+  allowedFixtureOrigin?: string,
 ): Promise<void> {
   try {
     if (!req.url) { clientSocket.end(); return; }
@@ -116,7 +119,7 @@ async function handleConnectRequest(
     const [hostname, portStr] = req.url.split(":");
     const port = parseInt(portStr, 10) || 443;
 
-    await validateEgressHostname(hostname, deps);
+    await validateEgressHostname(hostname, deps, allowedFixtureOrigin, port);
 
     const resolved = await resolveHostname(hostname, deps);
     if (!resolved.length) { clientSocket.end(); return; }

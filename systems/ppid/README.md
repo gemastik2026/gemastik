@@ -58,12 +58,37 @@ private to the PPID plane. The MCP server never receives database credentials.
 
 ## Migration
 
-PPID menggunakan Alembic untuk migrasi database. Jalankan migration one-shot:
+PPID menggunakan Alembic untuk migrasi database. Semua objek PPID (termasuk
+`alembic_version`) berada di schema `ppid` yang dedicated pada proyek Supabase
+bersama; tabel Platform tetap di schema `public`. Role runtime `ppid_app`
+memakai `search_path=ppid` dan tidak memiliki GRANT apa pun di `public`.
+
+Jalankan migration one-shot:
 
 ```bash
 docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
   --env-file systems/ppid/.env run ppid-api alembic upgrade head
 ```
+
+### Reset schema (drop & recreate)
+
+Karena database bersama belum menyimpan data PPID penting, schema dapat
+dibangun ulang dari nol. Script reset dijaga oleh `PPID_SCHEMA_RESET_CONFIRMED`
+dan hanya menghapus objek legacy PPID yang disebutkan eksplisit di schema
+`public` (tidak pernah `DROP SCHEMA`):
+
+```bash
+docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
+  --env-file systems/ppid/.env run \
+  -e PPID_SCHEMA_RESET_CONFIRMED=true \
+  ppid-api python -m scripts.reset_ppid_schema
+
+docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
+  --env-file systems/ppid/.env run ppid-api alembic upgrade head
+```
+
+Setiap migrasi tulisan tangan berikutnya WAJIB mengualifikasi objek dengan
+`schema="ppid"` (atau prefix `ppid.` pada SQL mentah).
 
 ## Integration API
 
@@ -139,4 +164,14 @@ npm run test:ppid-api
 cd systems/ppid/api
 pip install -r requirements-dev.txt
 pytest
+
+Test isolasi schema membuktikan batas keamanan `ppid` pada database live
+dengan kredensial role `ppid_app` (di-skip secara default):
+
+```bash
+cd systems/ppid/api
+set -a && source ../.env && set +a
+PPID_SCHEMA_ISOLATION_TEST=true .venv/bin/python -m pytest \
+  tests/test_schema_isolation.py -v
+```
 ```

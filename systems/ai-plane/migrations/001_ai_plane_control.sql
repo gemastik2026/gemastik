@@ -37,7 +37,17 @@ create table if not exists gemastik_documents (
   document_key text not null check (document_key ~ '^[a-f0-9]{64}$'),
   media_type text not null check (
     media_type in (
-      'application/pdf', 'text/plain', 'text/markdown', 'text/x-markdown', 'text/html'
+      'application/pdf',
+      'text/plain',
+      'text/markdown',
+      'text/x-markdown',
+      'text/html',
+      'image/png',
+      'image/jpeg',
+      'image/webp',
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation'
     )
   ),
   content_checksum text not null check (content_checksum ~ '^[a-f0-9]{64}$'),

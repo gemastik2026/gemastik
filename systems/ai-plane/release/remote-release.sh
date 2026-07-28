@@ -26,8 +26,8 @@ case "${1:-help}" in
     archive="${2:-}"
     [[ -n "$archive" && -f "$archive" ]] || die "usage: deploy /path/to/release.tar"
 
-    mkdir -p "$releases" "$config" "$data/postgres" "$data/lightrag" \
-      "$data/mineru/models" "$data/reranker/models/bge-reranker-v2-m3" \
+    mkdir -p "$releases" "$config" "$data/index-slots" \
+      "$data/models/mineru-pipeline" "$data/models/mineru-vlm" "$data/models/bge-reranker-v2-m3" \
       "$backups" "$logs" "$state" "$root/bin" "$root/cloudflare-access" "$root/tools"
 
     exec 200>"$state/release.lock"
@@ -55,6 +55,82 @@ case "${1:-help}" in
     echo "deploy: switched current to $commit"
     ;;
 
+  preflight)
+    cd "$current/systems/ai-plane" 2>/dev/null || die "no current release"
+    python3 release/preflight.py \
+      --ai-plane-home "$root" \
+      --slot "${AI_PLANE_INDEX_SLOT:-default}" \
+      --compose-file compose.yml
+    ;;
+
+  start-candidate)
+    slot="${2:-}"
+    [[ "$slot" =~ ^[a-f0-9]{40}$ ]] || die "usage: start-candidate SLOT (40 hex chars)"
+    export AI_PLANE_INDEX_SLOT="$slot"
+    mkdir -p "$data/index-slots/$slot/postgres" "$data/index-slots/$slot/lightrag"
+    state_file="$state/candidate.$slot.json"
+    cat > "$state_file" <<EOF
+{
+  "slot": "$slot",
+  "started_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "status": "starting",
+  "campaign": null
+}
+EOF
+    compose up -d lightrag-postgres lightrag-adapter mineru-api ai-inference
+    cat > "$state_file" <<EOF
+{
+  "slot": "$slot",
+  "started_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "status": "running",
+  "campaign": null
+}
+EOF
+    echo "start-candidate: candidate slot $slot running"
+    ;;
+
+  record-campaign)
+    campaign="${2:-}"
+    [[ "$campaign" =~ ^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$ ]] || die "usage: record-campaign UUID"
+    state_file="$(ls "$state"/candidate.*.json 2>/dev/null | head -1)"
+    [[ -n "$state_file" ]] || die "no candidate state file found"
+    slot="$(basename "$state_file" .json | sed 's/candidate.//')"
+    cat > "$state_file" <<EOF
+{
+  "slot": "$slot",
+  "started_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "status": "running",
+  "campaign": "$campaign"
+}
+EOF
+    echo "record-campaign: bound campaign $campaign to slot $slot"
+    ;;
+
+  activate)
+    state_file="$(ls "$state"/candidate.*.json 2>/dev/null | head -1)"
+    [[ -n "$state_file" ]] || die "no candidate state file found"
+    slot="$(basename "$state_file" .json | sed 's/candidate.//')"
+    cat > "$state_file" <<EOF
+{
+  "slot": "$slot",
+  "activated_at": "$(date -u +%Y-%m-%dT%H:%M:%SZ)",
+  "status": "active"
+}
+EOF
+    echo "activate: candidate slot $slot marked active"
+    ;;
+
+  rollback)
+    state_file="$(ls "$state"/candidate.*.json 2>/dev/null | head -1)"
+    [[ -n "$state_file" ]] || die "no candidate state file found"
+    slot="$(basename "$state_file" .json | sed 's/candidate.//')"
+    old_slot="${AI_PLANE_PREVIOUS_INDEX_SLOT:-default}"
+    export AI_PLANE_INDEX_SLOT="$old_slot"
+    compose up -d lightrag-postgres lightrag-adapter mineru-api ai-inference
+    compose stop lightrag-postgres lightrag-adapter 2>/dev/null || true
+    echo "rollback: restored slot $old_slot, candidate $slot stopped"
+    rm -f "$state_file"
+    ;;
   status)
     cd "$root" 2>/dev/null || die "no release directory"
     if [[ -L "$current" ]]; then
@@ -80,7 +156,7 @@ case "${1:-help}" in
     if command -v docker &>/dev/null && compose ps --format json &>/dev/null; then
       curl --fail --silent --show-error http://127.0.0.1:9621/health || die "health check failed"
       expected_commit="$(cat "$current/RELEASE_COMMIT")"
-      for service in lightrag-adapter skill-evaluator lightrag-postgres mineru office-converter; do
+      for service in lightrag-adapter lightrag-postgres mineru-api ai-inference; do
         container="$(compose ps -q "$service")"
         [[ -n "$container" ]] || die "service not running: $service"
         revision="$(docker inspect --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}' "$container")"
@@ -100,16 +176,43 @@ case "${1:-help}" in
     echo "AI plane stopped"
     ;;
 
+  cleanup-inventory)
+    cd "$current/systems/ai-plane" 2>/dev/null || die "no current release"
+    mkdir -p "$state"
+    python3 release/cleanup.py inventory \
+      --root "$root" \
+      --active-sha "$(cat "$current/RELEASE_COMMIT")" \
+      > "$state/cleanup-inventory.json"
+    echo "cleanup-inventory: written to $state/cleanup-inventory.json"
+    ;;
+
+  cleanup-apply)
+    digest="${2:-}"
+    [[ -n "$digest" ]] || die "usage: cleanup-apply SHA256"
+    cd "$current/systems/ai-plane" 2>/dev/null || die "no current release"
+    python3 release/cleanup.py apply \
+      --inventory "$state/cleanup-inventory.json" \
+      --confirm-sha256 "$digest"
+    echo "cleanup-apply: inventory applied"
+    ;;
+
   help|--help|-h)
     cat <<EOF
 usage: remote-release.sh <command> [args]
 
 Commands:
-  deploy <archive>     Extract and verify release archive
-  status               Show Compose status
-  logs [service]       Show logs
-  verify               Run verification
-  stop                 Stop services
+  deploy <archive>       Extract and verify release archive
+  preflight              Run preflight checks (read-only)
+  start-candidate SLOT   Start candidate services with new index slot
+  record-campaign UUID   Bind campaign UUID to running candidate
+  activate               Mark candidate as active
+  rollback               Restore previous index slot and stop candidate
+  status                 Show Compose status
+  logs [service]         Show logs
+  verify                 Run verification
+  stop                   Stop services
+  cleanup-inventory      Inventory removable artifacts
+  cleanup-apply SHA256   Remove inventoried artifacts
 EOF
     ;;
 

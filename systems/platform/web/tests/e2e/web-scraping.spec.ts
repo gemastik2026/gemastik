@@ -62,43 +62,54 @@ async function addCollectionValue(
   await expect(page.getByText(value, { exact: true })).toBeVisible();
 }
 
+type ScrapeWizardInput = {
+  label: "Scrape" | "Batch Scrape" | "Map" | "Crawl";
+  name: string;
+  url?: string;
+  urls?: readonly string[];
+  maxItems?: string;
+  maxPages?: string;
+  maxDepth?: string;
+  schedule?: string;
+};
+
 async function fillConfiguration(
   page: Page,
   base: string,
-  input: typeof cases[number],
+  input: ScrapeWizardInput,
 ) {
   await page.goto(`${base}/knowledge/web-scraping/new`);
   await expect(page.getByText(/target agent/i)).toHaveCount(0);
   await page.getByRole("radio", { name: input.label }).click();
   await page.getByLabel("Name").fill(input.name);
 
-  if ("urls" in input) {
+  if (input.urls) {
     for (const url of input.urls) {
-      await addCollectionValue(page, "Explicit URLs", "Add URL", url);
+      await addCollectionValue(page, "Explicit URLs", "Add", url);
     }
   } else {
-    await page.getByLabel("Seed URL").fill(input.url);
+    await page.getByLabel("Seed URL").fill(input.url ?? "");
   }
   await page.getByRole("button", { name: "Continue" }).click();
 
   await addCollectionValue(
     page,
     "Allowed domains",
-    "Add domain",
-    "example.go.id",
+    "Add",
+    new URL(input.urls?.[0] ?? input.url ?? "").hostname,
   );
   await page.getByRole("button", { name: "Continue" }).click();
 
-  if ("maxItems" in input) {
+  if (input.maxItems) {
     await page.getByLabel("Maximum items").fill(input.maxItems);
   }
-  if ("maxPages" in input) {
+  if (input.maxPages) {
     await page.getByLabel("Maximum pages").fill(input.maxPages);
   }
-  if ("maxDepth" in input) {
+  if (input.maxDepth) {
     await page.getByLabel("Maximum depth").fill(input.maxDepth);
   }
-  if ("schedule" in input) {
+  if (input.schedule) {
     await page.getByLabel("Schedule").fill(input.schedule);
   }
   await page.getByRole("button", { name: "Continue" }).click();
@@ -131,7 +142,7 @@ const cases = [
     maxDepth: "2",
     schedule: "0 8 * * *",
   },
-] as const;
+] as const satisfies readonly ScrapeWizardInput[];
 
 test.describe("workspace web scraping configuration wizard", () => {
   test.skip(
@@ -199,7 +210,9 @@ test.describe("workspace web scraping configuration wizard", () => {
   });
 });
 
-test.describe("Firecrawl scraping worker", () => {
+// These pre-workspace routes were removed. Keep the historical scenarios
+// skipped so RUN_FIRECRAWL_E2E runs only the supported workspace journey.
+test.describe.skip("legacy Firecrawl admin routes", () => {
   test.skip(!process.env.RUN_FIRECRAWL_E2E, "RUN_FIRECRAWL_E2E not set");
 
   test("rejects unbounded Crawl configuration", async ({ page }) => {
@@ -378,5 +391,175 @@ test.describe("Firecrawl scraping worker", () => {
     await page.reload();
     await page.waitForSelector('[data-testid="bulk-progress"]');
     await expect(page.locator('[data-testid="bulk-progress"]')).toHaveText(progressText!);
+  });
+});
+
+const fixtureOrigin = "http://fixture.e2e.test:4100";
+
+function scrapingJourneyEnabled() {
+  return platformE2EEnabled()
+    && process.env.RUN_FIRECRAWL_E2E === "true"
+    && process.env.NODE_ENV === "test"
+    && process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN === fixtureOrigin;
+}
+
+async function waitForTerminalRun(
+  fixture: PlatformFixture,
+  configId: string,
+  trigger: "manual" | "map_selection",
+) {
+  let runId = "";
+  await expect.poll(async () => {
+    const result = await fixture.admin.from("web_scrape_runs")
+      .select("id,state")
+      .eq("config_id", configId).eq("trigger", trigger)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (result.error) throw result.error;
+    runId = result.data?.id ?? "";
+    return result.data?.state ?? "missing";
+  }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).toMatch(/^(completed|completed_with_errors)$/);
+  return runId;
+}
+
+async function waitForCandidate(fixture: PlatformFixture, runId: string, marker: string) {
+  let candidate: { id: string; canonical_url: string } | null = null;
+  await expect.poll(async () => {
+    const result = await fixture.admin.from("web_scrape_item_revisions")
+      .select("id,canonical_url,state")
+      .eq("run_id", runId).ilike("canonical_url", `%${marker}%`)
+      .order("created_at", { ascending: true }).limit(1).maybeSingle();
+    if (result.error) throw result.error;
+    candidate = result.data ? { id: result.data.id, canonical_url: result.data.canonical_url } : null;
+    return result.data?.state ?? "missing";
+  }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).toBe("ready_for_review");
+  const readyCandidate = candidate as { id: string; canonical_url: string } | null;
+  if (!readyCandidate) throw new Error(`No candidate was created for ${marker}`);
+  return readyCandidate;
+}
+
+async function createAndRun(
+  page: Page,
+  fixture: PlatformFixture,
+  base: string,
+  input: ScrapeWizardInput,
+) {
+  await fillConfiguration(page, base, input);
+  await page.getByRole("button", { name: "Create configuration" }).click();
+  await expect(page.getByText(input.name, { exact: true })).toBeVisible();
+  const config = await fixture.admin.from("web_scrape_configs")
+    .select("id").eq("name", input.name).single();
+  if (config.error) throw config.error;
+  await page.getByRole("row", { name: new RegExp(input.name) })
+    .getByRole("button", { name: "Run" }).click();
+  return config.data.id;
+}
+
+async function verifyGovAgentRetrieval(
+  page: Page,
+  fixture: PlatformFixture,
+  marker: string,
+  sourceId: string,
+) {
+  await page.context().clearCookies();
+  await page.goto("/");
+  await page.getByRole("button", { name: /ceritakan kebutuhan anda kepada gov-agent/i }).click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  const composer = dialog.getByRole("textbox", { name: /ketik pertanyaan anda/i });
+  await composer.fill(`Temukan MARKER:${marker} dan sebutkan sumbernya.`);
+  await composer.press("Enter");
+  await expect(
+    dialog.getByTestId("gov-agent-message").last().getByText(new RegExp(marker, "i")),
+  ).toBeVisible({ timeout: 90_000 });
+  const conversationId = await page.getByTestId("conversation-id").getAttribute("data-value");
+  expect(conversationId).toBeTruthy();
+  await expect.poll(async () => {
+    const message = await fixture.admin.from("agent_messages")
+      .select("citations").eq("conversation_id", conversationId!)
+      .eq("role", "assistant").order("ordinal", { ascending: false }).limit(1).maybeSingle();
+    if (message.error) throw message.error;
+    const citations = Array.isArray(message.data?.citations) ? message.data.citations : [];
+    return citations.some((citation) => (
+      typeof citation === "object" && citation !== null
+      && (citation as Record<string, unknown>).sourceId === sourceId
+    ));
+  }, { timeout: 30_000 }).toBe(true);
+  await expect.poll(async () => {
+    const mappings = await fixture.admin.from("lightrag_document_mappings")
+      .select("id,state").eq("source_id", sourceId).eq("state", "serving");
+    if (mappings.error) throw mappings.error;
+    return mappings.data.length;
+  }).toBeGreaterThan(0);
+}
+
+test.describe("Scrape to knowledgebase E2E", () => {
+  test.skip(!scrapingJourneyEnabled(), "Requires confirmed development stack, Firecrawl fixture, and NODE_ENV=test.");
+
+  test("Scrape, Batch Scrape, Map → Batch Scrape, and Crawl publish independently", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "The fixture journey is serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const workers = await fixture.admin.from("web_scrape_workers").select("worker_id,last_heartbeat_at").order("last_heartbeat_at", { ascending: false }).limit(1);
+      expect(workers.error).toBeNull();
+      expect(workers.data?.length).toBeGreaterThan(0);
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+
+      const markerBase = `scrape-kb-${fixture.tag}`.toLowerCase();
+      const journeys = [
+        { operation: "Scrape", label: "Scrape", name: `E2E scrape ${fixture.tag}`, url: `${fixtureOrigin}/e2e/${markerBase}-scrape/scrape` },
+        { operation: "Batch Scrape", label: "Batch Scrape", name: `E2E batch ${fixture.tag}`, urls: [`${fixtureOrigin}/e2e/${markerBase}-batch/batch-a`, `${fixtureOrigin}/e2e/${markerBase}-batch/batch-b`], maxItems: "2" },
+        { operation: "Map", label: "Map", name: `E2E map ${fixture.tag}`, url: `${fixtureOrigin}/e2e/${markerBase}-map/map`, maxPages: "10" },
+        { operation: "Crawl", label: "Crawl", name: `E2E crawl ${fixture.tag}`, url: `${fixtureOrigin}/e2e/${markerBase}-crawl/crawl`, maxPages: "2", maxDepth: "1", schedule: "0 8 * * *" },
+      ] as const;
+      const evidence: Array<Record<string, string>> = [];
+
+      for (const journey of journeys) {
+        const configId = await createAndRun(page, fixture, base, journey);
+        let runId = await waitForTerminalRun(fixture, configId, "manual");
+        const wizardInput = journey as ScrapeWizardInput;
+        let marker = new URL(wizardInput.urls?.[0] ?? wizardInput.url ?? "").pathname.split("/")[2];
+        if (journey.operation === "Map") {
+          await page.goto(`${base}/knowledge/web-scraping/results`);
+          const selectedUrl = `${fixtureOrigin}/e2e/${markerBase}-map/batch-a`;
+          await page.getByLabel(selectedUrl).check();
+          await page.getByRole("button", { name: "Batch Scrape selected" }).click();
+          runId = await waitForTerminalRun(fixture, configId, "map_selection");
+          marker = `${markerBase}-map`;
+        }
+        const candidate = await waitForCandidate(fixture, runId, marker);
+
+        // A ready candidate is intentionally not yet a serving knowledge source.
+        const beforeKeep = await fixture.admin.from("knowledge_sources")
+          .select("id", { count: "exact", head: true })
+          .eq("institution_id", institutionId).eq("source_url", candidate.canonical_url);
+        expect(beforeKeep.count ?? 0).toBe(0);
+
+        await page.goto(`${base}/knowledge/web-scraping/results`);
+        const row = page.getByRole("row").filter({ hasText: candidate.canonical_url });
+        await row.locator('input[type="checkbox"]').check();
+        await page.getByRole("button", { name: "Keep" }).click();
+        await expect.poll(async () => {
+          const result = await fixture.admin.from("web_scrape_item_revisions")
+            .select("state,promoted_revision_id").eq("id", candidate.id).single();
+          if (result.error) throw result.error;
+          return result.data.state;
+        }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).toBe("kept");
+
+        const source = await fixture.admin.from("knowledge_sources")
+          .select("id,active_revision_id,status,serving_state")
+          .eq("institution_id", institutionId).eq("source_url", candidate.canonical_url).single();
+        expect(source.error).toBeNull();
+        if (!source.data) throw new Error("Promoted source was not found.");
+        expect(source.data).toMatchObject({ status: "ready", serving_state: "serving" });
+        await page.goto(`${base}/knowledge`);
+        await expect(page.getByText(candidate.canonical_url, { exact: true })).toBeVisible();
+        await verifyGovAgentRetrieval(page, fixture, marker, source.data.id);
+        evidence.push({ configId, runId, candidateId: candidate.id, revisionId: source.data.active_revision_id!, marker, query: `MARKER:${marker}` });
+      }
+      await testInfo.attach("scrape-knowledgebase-summary.json", {
+        body: JSON.stringify(evidence, null, 2),
+        contentType: "application/json",
+      });
+    });
   });
 });

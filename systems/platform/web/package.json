@@ -20,7 +20,8 @@
     "worker:scraping-egress-proxy": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/scraping-egress-proxy.ts",
     "worker:attachments": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/attachment-worker.ts",
     "retention:gov-agent": "tsx --env-file-if-exists=.env.local scripts/purge-gov-agent.ts",
-    "cleanup:skills": "tsx --env-file-if-exists=.env.local scripts/cleanup-skill-packages.ts"
+    "cleanup:skills": "tsx --env-file-if-exists=.env.local scripts/cleanup-skill-packages.ts",
+    "reindex:lightrag": "tsx --env-file-if-exists=.env.local scripts/reindex-lightrag.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

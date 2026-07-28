@@ -14,9 +14,11 @@ export type EgressPolicyDependencies = {
 
 class EgressPolicyError extends InputFailure {}
 
-function hostnameFromAllowedFixtureOrigin(value: string): string {
+function fixtureOrigin(value: string): URL {
   try {
-    return new URL(value).hostname;
+    const origin = new URL(value);
+    if (!/^https?:$/.test(origin.protocol) || origin.username || origin.password || origin.pathname !== "/" || origin.search || origin.hash) throw new Error("invalid origin");
+    return origin;
   } catch {
     throw new EgressPolicyError(
       "EGRESS_FIXTURE_INVALID",
@@ -46,6 +48,7 @@ export async function validateEgressHostname(
   hostname: string,
   dependencies: EgressPolicyDependencies = {},
   allowedFixtureOrigin?: string,
+  port?: number,
 ): Promise<void> {
   if (hostname.includes("@")) {
     throw new EgressPolicyError(
@@ -61,9 +64,13 @@ export async function validateEgressHostname(
     );
   }
 
-  if (allowedFixtureOrigin) {
-    const fixtureHostname = hostnameFromAllowedFixtureOrigin(allowedFixtureOrigin);
-    if (hostname === fixtureHostname) return;
+  if (allowedFixtureOrigin && process.env.NODE_ENV === "test"
+    && process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN === allowedFixtureOrigin) {
+    const fixture = fixtureOrigin(allowedFixtureOrigin);
+    const expectedPort = fixture.port
+      ? Number(fixture.port)
+      : fixture.protocol === "https:" ? 443 : 80;
+    if (hostname === fixture.hostname && (port ?? expectedPort) === expectedPort) return;
   }
 
   const dnsLookup = dependencies.dnsLookup

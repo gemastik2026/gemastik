@@ -4,7 +4,8 @@ from collections import Counter
 
 FORBIDDEN = re.compile(
     r"(?i)(bearer|authorization|nik|citizen|vault|institutionid|agentid|"
-    r"sourceid|revisionid|document body|raw policy)"
+    r"sourceid|revisionid|document body|raw policy|"
+    r"prompt|document|image|embedding|signing|workspace_key)"
 )
 
 

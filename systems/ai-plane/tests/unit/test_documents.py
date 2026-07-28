@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+import inspect
 import io
 import zipfile
 from pathlib import Path
@@ -11,9 +12,9 @@ from pypdf import PdfWriter
 
 from app.admission import AdmissionController
 from app.contracts import DocumentMetadata
-from app.office import OFFICE_TYPES
 from app.documents import (
     IMAGE_TYPES,
+    OFFICE_TYPES,
     DocumentError,
     DocumentService,
     inspect_document,
@@ -35,6 +36,113 @@ def metadata(checksum: str = CHECKSUM) -> DocumentMetadata:
         contentChecksum=checksum,
         pipelineHash="b" * 64,
     )
+
+
+def valid_fixture(media_type: str) -> tuple[DocumentMetadata, bytes]:
+    suffix = {
+        "application/pdf": ".pdf",
+        "image/png": ".png",
+        "image/jpeg": ".jpg",
+        "image/webp": ".webp",
+        **OFFICE_TYPES,
+    }[media_type]
+    buffer = io.BytesIO()
+    if media_type == "application/pdf":
+        writer = PdfWriter()
+        writer.add_blank_page(width=10, height=10)
+        writer.write(buffer)
+    elif media_type.startswith("image/"):
+        image_format = {
+            "image/png": "PNG",
+            "image/jpeg": "JPEG",
+            "image/webp": "WEBP",
+        }[media_type]
+        Image.new("RGB", (10, 10)).save(buffer, format=image_format)
+    else:
+        required_member = {
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": (
+                "word/document.xml"
+            ),
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation": (
+                "ppt/presentation.xml"
+            ),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": (
+                "xl/workbook.xml"
+            ),
+        }[media_type]
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr(required_member, b"<document/>")
+    body = buffer.getvalue()
+    return (
+        DocumentMetadata(
+            documentKey=KEY,
+            filename=f"policy{suffix}",
+            mediaType=media_type,
+            contentChecksum=hashlib.sha256(body).hexdigest(),
+            pipelineHash="b" * 64,
+        ),
+        body,
+    )
+
+
+def test_document_service_has_no_converter_constructor_parameters() -> None:
+    parameters = inspect.signature(DocumentService.__init__).parameters
+    assert "office_converter" not in parameters
+    assert "converter_data_dir" not in parameters
+
+
+@pytest.mark.parametrize(
+    ("media_type", "suffix"),
+    [
+        ("application/pdf", ".pdf"),
+        ("image/png", ".png"),
+        ("image/jpeg", ".jpg"),
+        ("image/webp", ".webp"),
+        (
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ".docx",
+        ),
+        (
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            ".pptx",
+        ),
+        (
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ".xlsx",
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_supported_binary_is_enqueued_without_conversion(
+    media_type: str,
+    suffix: str,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    metadata_value, body = valid_fixture(media_type)
+    release = asyncio.Event()
+    rag = AsyncMock()
+    rag.workspace = "f" * 64
+    rag.apipeline_process_enqueue_documents.side_effect = release.wait
+    background: set[asyncio.Task] = set()
+    service = DocumentService(
+        tmp_path,
+        background,
+        AdmissionController(),
+        input_root=tmp_path / "inputs",
+    )
+    service._enqueue_file = AsyncMock(return_value=(True, "track-1"))
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: media_type,
+    )
+
+    await service.enqueue(rag, metadata_value, body)
+
+    path = service.input_root / rag.workspace / f"{metadata_value.documentKey}{suffix}"
+    assert path.read_bytes() == body
+    release.set()
+    await asyncio.gather(*list(background))
 
 
 @pytest.mark.asyncio
@@ -182,13 +290,11 @@ def test_inspect_office_rejects_too_many_entries() -> None:
 
 def test_opaque_filename_supports_all_media_types() -> None:
     for media_type, ext in {
-        
-            "application/pdf": ".pdf",
-            "text/plain": ".txt",
-            "text/markdown": ".md",
-            "text/x-markdown": ".md",
-            "text/html": ".html"
-        ,
+        "application/pdf": ".pdf",
+        "text/plain": ".txt",
+        "text/markdown": ".md",
+        "text/x-markdown": ".md",
+        "text/html": ".html",
         **IMAGE_TYPES,
         **OFFICE_TYPES,
     }.items():

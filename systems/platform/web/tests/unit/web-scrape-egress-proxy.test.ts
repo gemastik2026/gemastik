@@ -122,9 +122,28 @@ describe("validateEgressHostname", () => {
   });
 
   it("accepts hostname matching allowedFixtureOrigin when configured", async () => {
+    const origin = "http://localhost:3000";
+    const previous = process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN;
+    process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN = origin;
     await expect(
-      validateEgressHostname("localhost", {}, "http://localhost:3000"),
+      validateEgressHostname("localhost", {}, origin),
     ).resolves.toBeUndefined();
+    if (previous === undefined) delete process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN; else process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN = previous;
+  });
+
+  it("requires the fixture origin port too", async () => {
+    const originalNodeEnv = process.env.NODE_ENV;
+    const originalOrigin = process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN;
+    process.env.NODE_ENV = "test";
+    process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN = "http://fixture.e2e.test:4100";
+    await expect(
+      validateEgressHostname("fixture.e2e.test", {}, "http://fixture.e2e.test:4100", 4100),
+    ).resolves.toBeUndefined();
+    await expect(
+      validateEgressHostname("fixture.e2e.test", {}, "http://fixture.e2e.test:4100", 4101),
+    ).rejects.toThrow();
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = originalNodeEnv;
+    if (originalOrigin === undefined) delete process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN; else process.env.FIRECRAWL_TEST_FIXTURE_ORIGIN = originalOrigin;
   });
 
   it("rejects hostname that does not match allowedFixtureOrigin", async () => {

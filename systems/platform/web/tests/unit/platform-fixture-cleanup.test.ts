@@ -87,7 +87,7 @@ describe("fixture Storage cleanup", () => {
     const client = storage(list, remove);
     await removeFixtureStorageObjects(client, [institutionId]);
     expect(remove).toHaveBeenCalledWith([`${institutionId}/source/document.pdf`]);
-    expect(list).toHaveBeenLastCalledWith(institutionId, { limit: 100, offset: 0, sortBy: { column: "name", order: "asc" } });
+    expect(list).toHaveBeenLastCalledWith(`web-scrape/${institutionId}`, { limit: 100, offset: 0, sortBy: { column: "name", order: "asc" } });
   });
 
   it("paginates listings and bounds Storage removal batches", async () => {

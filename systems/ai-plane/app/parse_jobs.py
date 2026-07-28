@@ -12,6 +12,7 @@ from pathlib import Path
 
 from app.admission import AdmissionController
 from app.contracts import (
+    DocumentMetadata,
     ParseArtifacts,
     ParseFailure,
     ParseJobMetadata,
@@ -19,8 +20,7 @@ from app.contracts import (
     ParseManifest,
     ParseStatistics,
 )
-from app.documents import DocumentError
-from app.office import OFFICE_TYPES, OfficeConverter
+from app.documents import DocumentError, MEDIA_EXTENSIONS, OFFICE_TYPES, inspect_document
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -121,7 +121,6 @@ class ParseJobService:
         self,
         root: Path,
         admission: AdmissionController,
-        office_converter: OfficeConverter | None = None,
         mineru_factory: Callable | None = None,
         pipeline_version: str = "",
         ttl_seconds: int = 86400,
@@ -137,7 +136,6 @@ class ParseJobService:
         self.states: dict[tuple[str, str, str], dict] = {}
         self.deleted: set[tuple[str, str]] = set()
         self.admission = admission
-        self.office_converter = office_converter
         self.mineru_factory = mineru_factory
         self.pipeline_version = pipeline_version
         self.ttl_seconds = ttl_seconds
@@ -356,8 +354,27 @@ class ParseJobService:
     async def _do_parse(
         self, workspace: str, metadata: ParseJobMetadata, body: bytes, job_dir: Path
     ) -> None:
-        if hashlib.sha256(body).hexdigest() != metadata.inputChecksum:
-            raise ParseJobError("INVALID_DOCUMENT", False)
+        inspection_metadata = DocumentMetadata(
+            documentKey=metadata.parseJobKey,
+            filename=metadata.filename,
+            mediaType=metadata.mediaType,
+            contentChecksum=metadata.inputChecksum,
+            pipelineHash=self.pipeline_version,
+        )
+        try:
+            await asyncio.to_thread(
+                inspect_document,
+                body,
+                inspection_metadata,
+                self.max_bytes,
+                self.max_pages,
+                self.max_images,
+                self.max_pixels,
+                self.max_office_entries,
+                self.max_office_expanded,
+            )
+        except DocumentError as error:
+            raise ParseJobError(error.code, error.retryable) from error
 
         media_type = metadata.mediaType
         parsed_text = ""
@@ -366,50 +383,30 @@ class ParseJobService:
             parsed_text = body.decode("utf-8")
         elif media_type == "text/html":
             parsed_text = html_to_markdown(body.decode("utf-8"))
-        elif media_type in OFFICE_TYPES:
-            if self.office_converter is None:
+        elif (
+            media_type == "application/pdf"
+            or media_type.startswith("image/")
+            or media_type in OFFICE_TYPES
+        ):
+            if self.mineru_factory is None:
                 raise ParseJobError("PARSER_UNAVAILABLE", True)
-            converted = await self.office_converter.convert(body, metadata.filename)
-            deriv_dir = job_dir / "raw"
-            await asyncio.to_thread(deriv_dir.mkdir, exist_ok=True)
-            deriv_path = deriv_dir / "derivative.pdf"
-            await asyncio.to_thread(deriv_path.write_bytes, converted.body)
-            if self.mineru_factory:
-                mineru = self.mineru_factory()
-                source_path = deriv_dir / "input.pdf"
-                await asyncio.to_thread(source_path.write_bytes, converted.body)
-                await mineru.download_into(deriv_dir, source_path, upload_name=metadata.filename)
-                md_files = [f for f in deriv_dir.iterdir() if f.suffix == ".md"]
-                if md_files:
-                    parsed_text = await asyncio.to_thread(md_files[0].read_text)
+            mineru = self.mineru_factory()
+            raw_dir = job_dir / "raw"
+            await asyncio.to_thread(raw_dir.mkdir, exist_ok=True)
+            source_path = raw_dir / f"input{MEDIA_EXTENSIONS[media_type]}"
+            await asyncio.to_thread(source_path.write_bytes, body)
+            await mineru.download_into(
+                raw_dir,
+                source_path,
+                upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
+            )
+            md_files = [path for path in raw_dir.iterdir() if path.suffix == ".md"]
+            if md_files:
+                parsed_text = await asyncio.to_thread(md_files[0].read_text)
             if not parsed_text:
-                parsed_text = f"# {metadata.filename}\n\n[Office document converted to PDF: {metadata.filename}]\n"
-        elif media_type in ("application/pdf",):
-            if self.mineru_factory:
-                mineru = self.mineru_factory()
-                raw_dir = job_dir / "raw"
-                await asyncio.to_thread(raw_dir.mkdir, exist_ok=True)
-                source_path = raw_dir / "input.pdf"
-                await asyncio.to_thread(source_path.write_bytes, body)
-                await mineru.download_into(raw_dir, source_path, upload_name=metadata.filename)
-                md_files = [f for f in raw_dir.iterdir() if f.suffix == ".md"]
-                if md_files:
-                    parsed_text = await asyncio.to_thread(md_files[0].read_text)
-            if not parsed_text:
-                parsed_text = f"# {metadata.filename}\n\n[PDF document]\n"
-        elif media_type.startswith("image/"):
-            if self.mineru_factory:
-                mineru = self.mineru_factory()
-                raw_dir = job_dir / "raw"
-                await asyncio.to_thread(raw_dir.mkdir, exist_ok=True)
-                source_path = raw_dir / f"input{Path(metadata.filename).suffix or '.png'}"
-                await asyncio.to_thread(source_path.write_bytes, body)
-                await mineru.download_into(raw_dir, source_path, upload_name=metadata.filename)
-                md_files = [f for f in raw_dir.iterdir() if f.suffix == ".md"]
-                if md_files:
-                    parsed_text = await asyncio.to_thread(md_files[0].read_text)
-            if not parsed_text:
-                parsed_text = f"# {metadata.filename}\n\n[Image document]\n"
+                raise ParseJobError("QUALITY_FLOOR_NOT_MET", False)
+        else:
+            raise ParseJobError("UNSUPPORTED_MEDIA_TYPE", False)
 
         markdown = canonical_markdown(parsed_text)
         visible = re.sub(rb"\s+", b"", markdown)
@@ -419,7 +416,7 @@ class ParseJobService:
         await asyncio.to_thread((job_dir / "markdown.md").write_bytes, markdown)
 
         parsed_text_str = markdown.decode("utf-8")
-        canonical_media_type: str = "application/pdf" if media_type in OFFICE_TYPES else media_type
+        canonical_media_type = "application/pdf" if media_type in OFFICE_TYPES else media_type
         expires_at = (
             datetime.datetime.now(datetime.UTC) + datetime.timedelta(seconds=self.ttl_seconds)
         ).isoformat()
@@ -435,7 +432,7 @@ class ParseJobService:
             statistics=markdown_statistics(parsed_text_str),
             artifacts=ParseArtifacts(
                 markdown="markdown",
-                derivative="derivative" if media_type in OFFICE_TYPES else None,
+                derivative=None,
             ),
             warnings=[],
             expiresAt=expires_at,

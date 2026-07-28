@@ -103,6 +103,12 @@ if (config.services?.["skill-evaluator"]) {
   }
 }
 
+for (const key of ["evaluator", "office-converter", "mineru", "vllm-reranker"]) {
+  if (Object.keys(config.services ?? {}).includes(key)) {
+    failures.push(`${key}: removed service must not be defined`);
+  }
+}
+
 if (development && config.services?.["platform-web"]) {
   const platformWeb = config.services["platform-web"];
   const environment = platformWeb.environment ?? {};

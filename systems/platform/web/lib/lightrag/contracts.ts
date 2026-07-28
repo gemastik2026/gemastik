@@ -106,7 +106,7 @@ export const adapterErrorResponseSchema = z.object({
 export const readinessSchema = z.object({
   status: z.enum(["ready", "not_ready"]),
   apiVersion: z.literal("1"),
-  lightragCommit: z.literal("950161873b5b6f133cc9c2913a0fd0e61120c207"),
+  lightragCommit: z.literal("9a45b64c2ee25b1d806e90db926a8af37480bb16"),
   schemaVersion: z.number().int().min(1),
   pipelineHash: opaqueKeySchema,
   workspace: z.object({

@@ -1,0 +1,92 @@
+--- lightrag_hku-1.5.4/lightrag/parser/external/mineru/cache.py
++++ lightrag_hku-1.5.4/lightrag/parser/external/mineru/cache.py
+@@ -34,6 +34,7 @@
+ import json
+ import os
+ from collections.abc import Mapping
++from urllib.parse import urlparse
+ from dataclasses import asdict, dataclass
+ from pathlib import Path
+ from typing import Any
+@@ -192,6 +193,8 @@
+     page_ranges: str
+     local_backend: str
+     local_parse_method: str
++    hybrid_effort: str
++    local_server_url: str
+     local_image_analysis: bool
+     local_start_page_id: int
+     local_end_page_id: int
+@@ -246,6 +249,22 @@
+         )
+         if mode == "local" and page_ranges:
+             local_start, local_end = local_page_bounds(page_ranges)
++        hybrid_effort = os.getenv("MINERU_HYBRID_EFFORT", "").strip()
++        if hybrid_effort != "high":
++            raise ValueError("MINERU_HYBRID_EFFORT must be high")
++        local_server_url = (
++            os.getenv("MINERU_LOCAL_SERVER_URL", "").strip().rstrip("/")
++        )
++        parsed_server_url = urlparse(local_server_url)
++        if (
++            parsed_server_url.scheme != "http"
++            or parsed_server_url.hostname != "ai-inference"
++            or parsed_server_url.port != 30000
++            or parsed_server_url.path not in ("", "/")
++        ):
++            raise ValueError(
++                "MINERU_LOCAL_SERVER_URL must be http://ai-inference:30000"
++            )
+         return cls(
+             api_mode=mode,
+             model_version=(
+@@ -264,6 +283,8 @@
+                 or DEFAULT_MINERU_LOCAL_BACKEND
+             ),
+             local_parse_method=local_parse_method,
++            hybrid_effort=hybrid_effort,
++            local_server_url=local_server_url,
+             local_image_analysis=_env_bool(
+                 "MINERU_LOCAL_IMAGE_ANALYSIS", DEFAULT_MINERU_LOCAL_IMAGE_ANALYSIS
+             ),
+@@ -289,6 +310,8 @@
+     local_image_analysis: bool = DEFAULT_MINERU_LOCAL_IMAGE_ANALYSIS,
+     local_start_page_id: int = DEFAULT_MINERU_LOCAL_START_PAGE_ID,
+     local_end_page_id: int = DEFAULT_MINERU_LOCAL_END_PAGE_ID,
++    hybrid_effort: str = "",
++    local_server_url: str = "",
+ ) -> str:
+     mode = _normalize_api_mode(api_mode)
+     payload: dict[str, Any] = {
+@@ -313,9 +336,11 @@
+                 "local_backend": str(local_backend or "").strip()
+                 or DEFAULT_MINERU_LOCAL_BACKEND,
+                 "local_parse_method": str(local_parse_method or "").strip()
+                 or DEFAULT_MINERU_LOCAL_PARSE_METHOD,
++                "hybrid_effort": str(hybrid_effort),
++                "local_server_url": str(local_server_url),
+                 "local_image_analysis": bool(local_image_analysis),
+                 "local_start_page_id": int(local_start_page_id),
+                 "local_end_page_id": int(local_end_page_id),
+             }
+         )
+--- lightrag_hku-1.5.4/lightrag/parser/external/mineru/client.py
++++ lightrag_hku-1.5.4/lightrag/parser/external/mineru/client.py
+@@ -176,6 +176,8 @@
+         self.page_ranges = options.page_ranges
+         self.local_backend = options.local_backend
+         self.local_parse_method = options.local_parse_method
++        self.hybrid_effort = options.hybrid_effort
++        self.local_server_url = options.local_server_url
+         self.local_image_analysis = options.local_image_analysis
+         self.local_start_page_id = options.local_start_page_id
+         self.local_end_page_id = options.local_end_page_id
+@@ -361,6 +363,8 @@
+             "lang_list": self.language,
+             "backend": self.local_backend,
+             "parse_method": self.local_parse_method,
++            "effort": self.hybrid_effort,
++            "server_url": self.local_server_url,
+             "formula_enable": _bool_form(self.enable_formula),
+             "table_enable": _bool_form(self.enable_table),
+             "image_analysis": _bool_form(self.local_image_analysis),

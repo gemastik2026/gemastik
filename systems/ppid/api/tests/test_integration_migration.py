@@ -34,6 +34,6 @@ def test_idempotency_ledger_is_hardened_for_the_runtime_role() -> None:
     assert source.index("DROP POLICY IF EXISTS integration_idempotency_ppid_app_all") < source.index(
         "CREATE POLICY integration_idempotency_ppid_app_all"
     )
-    assert "GRANT SELECT, INSERT ON TABLE public.integration_idempotency TO ppid_app" in source
+    assert "GRANT SELECT, INSERT ON TABLE ppid.integration_idempotency TO ppid_app" in source
     assert "integration_idempotency_id_seq TO ppid_app" in source
-    assert "REVOKE ALL PRIVILEGES ON TABLE public.integration_idempotency FROM PUBLIC" in source
+    assert "REVOKE ALL PRIVILEGES ON TABLE ppid.integration_idempotency FROM PUBLIC" in source

@@ -1,21 +1,44 @@
+import numpy as np
 import pytest
 
 from app import models
-from app.models import model_profile, normalize_reference, ollama_role, storage_workspace_name
+from app.errors import DependencyFailure
+from app.models import (
+    model_profile,
+    normalize_reference,
+    ollama_role,
+    storage_workspace_name,
+    validate_embeddings,
+)
 
 
 def test_model_profile_assigns_all_roles() -> None:
     profile = model_profile()
     assert profile == {
         "extract": {
-            "model": "qwen3:14b",
+            "model": "gemma4:e4b-it-qat",
             "thinking": False,
             "num_ctx": 8192,
             "max_output": 768,
         },
-        "query": {"model": "qwen3:14b", "thinking": True, "num_ctx": 32768},
-        "keyword": {"model": "qwen3:14b", "thinking": False, "num_ctx": 32768},
-        "vlm": {"model": "qwen3:14b", "thinking": False, "num_ctx": 32768},
+        "query": {
+            "model": "gemma4:e2b-it-bf16",
+            "thinking": True,
+            "num_ctx": 32768,
+            "max_output": 4096,
+        },
+        "keyword": {
+            "model": "gemma4:e2b-it-bf16",
+            "thinking": False,
+            "num_ctx": 8192,
+            "max_output": 512,
+        },
+        "vlm": {
+            "model": "gemma4:e4b-it-qat",
+            "thinking": False,
+            "num_ctx": 8192,
+            "max_output": 1024,
+        },
         "embedding": {"model": "bge-m3", "dimensions": 1024, "prefix_policy": "none"},
         "reranker": {"model": "BAAI/bge-reranker-v2-m3"},
     }
@@ -38,6 +61,29 @@ def test_storage_workspace_name_is_stable_and_age_safe() -> None:
     assert public_key not in internal
 
 
+@pytest.mark.parametrize(
+    "payload",
+    [
+        [[0.0] * 1023],
+        [[0.0] * 1025],
+        [[float("nan")] * 1024],
+        [[float("inf")] * 1024],
+        [[0.0] * 1024, [0.0] * 1024],
+    ],
+)
+def test_embedding_validation_rejects_wrong_shape_or_non_finite(payload) -> None:
+    with pytest.raises(DependencyFailure, match="EMBEDDING_INVALID"):
+        validate_embeddings(payload, expected_count=1)
+
+
+def test_embedding_validation_returns_finite_float32_matrix() -> None:
+    result = validate_embeddings([[0.25] * 1024], expected_count=1)
+
+    assert result.shape == (1, 1024)
+    assert result.dtype == np.float32
+    assert np.isfinite(result).all()
+
+
 @pytest.mark.asyncio
 async def test_ollama_role_owns_the_host_argument(monkeypatch: pytest.MonkeyPatch) -> None:
     received: dict[str, object] = {}
@@ -48,7 +94,7 @@ async def test_ollama_role_owns_the_host_argument(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setattr(models, "_ollama_model_if_cache", fake_model)
     role = ollama_role(
-        model="qwen3:14b",
+        model="gemma4:e4b-it-qat",
         host="http://internal",
         thinking=False,
         timeout=1,

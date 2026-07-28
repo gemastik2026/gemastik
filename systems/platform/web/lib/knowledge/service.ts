@@ -2,7 +2,8 @@ import "server-only";
 
 import sanitizeHtml from "sanitize-html";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { normalizeKnowledgeMimeType, sourceIdSchema, sourceTitle, sanitizePastedText, textSourceSchema, urlSourceSchema, validateKnowledgeFile } from "./schema";
+import { normalizeKnowledgeMimeType, OFFICE_MEDIA_TYPES, sourceIdSchema, sourceTitle, sanitizePastedText, textSourceSchema, urlSourceSchema, validateKnowledgeFile } from "./schema";
+import type { AdapterMediaType } from "@/lib/lightrag/contracts";
 import type { KnowledgeSourceDetail, KnowledgeSourceListItem } from "./types";
 
 const bucket = "knowledge-files";
@@ -18,6 +19,45 @@ type StoragePort = {
 function filename(value: string) {
   const cleaned = value.normalize("NFKC").replace(/[^a-zA-Z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
   return cleaned || "dokumen";
+}
+
+function hasPrefix(bytes: Uint8Array, prefix: readonly number[]): boolean {
+  return prefix.every((value, index) => bytes[index] === value);
+}
+
+function assertPdfHeader(bytes: Uint8Array): void {
+  if (!hasPrefix(bytes, [0x25, 0x50, 0x44, 0x46, 0x2d])) {
+    throw new Error("File PDF tidak dapat dibaca.");
+  }
+}
+
+function assertImageSignature(bytes: Uint8Array, mimeType: AdapterMediaType): void {
+  const valid =
+    (mimeType === "image/png" && hasPrefix(bytes, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) ||
+    (mimeType === "image/jpeg" && hasPrefix(bytes, [0xff, 0xd8, 0xff])) ||
+    (mimeType === "image/webp" &&
+      hasPrefix(bytes, [0x52, 0x49, 0x46, 0x46]) &&
+      hasPrefix(bytes.subarray(8), [0x57, 0x45, 0x42, 0x50]));
+  if (!valid) throw new Error("File gambar tidak dapat dibaca.");
+}
+
+function assertZipSignature(bytes: Uint8Array): void {
+  const valid =
+    hasPrefix(bytes, [0x50, 0x4b, 0x03, 0x04]) ||
+    hasPrefix(bytes, [0x50, 0x4b, 0x05, 0x06]) ||
+    hasPrefix(bytes, [0x50, 0x4b, 0x07, 0x08]);
+  if (!valid) throw new Error("File Office tidak dapat dibaca.");
+}
+
+function assertUtf8Text(bytes: Uint8Array): void {
+  if (bytes.includes(0)) {
+    throw new Error("File teks harus berupa UTF-8.");
+  }
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    throw new Error("File teks harus berupa UTF-8.");
+  }
 }
 
 async function assertActorAccess(actorId: string, institutionId: string) {
@@ -36,14 +76,12 @@ async function inspectFile(file: File) {
   const validation = validateKnowledgeFile(file);
   if (!validation.ok) throw new Error(validation.error);
   const bytes = new Uint8Array(await file.arrayBuffer());
-  const extension = file.name.toLowerCase().split(".").pop() ?? "";
-  if (extension === "pdf") {
-    if (new TextDecoder().decode(bytes.subarray(0, 5)) !== "%PDF-") throw new Error("File PDF tidak dapat dibaca.");
-  } else {
-    if (bytes.includes(0)) throw new Error("File Markdown atau TXT harus berupa UTF-8.");
-    try { new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { throw new Error("File Markdown atau TXT harus berupa UTF-8."); }
-  }
-  return { bytes, pathName: filename(file.name), mimeType: normalizeKnowledgeMimeType(file) };
+  const mimeType = normalizeKnowledgeMimeType(file);
+  if (mimeType === "application/pdf") assertPdfHeader(bytes);
+  else if (mimeType.startsWith("image/")) assertImageSignature(bytes, mimeType);
+  else if (OFFICE_MEDIA_TYPES.has(mimeType)) assertZipSignature(bytes);
+  else assertUtf8Text(bytes);
+  return { bytes, pathName: filename(file.name), mimeType };
 }
 
 async function queueSourceIndex(supabase: ReturnType<typeof createAdminSupabase>, actorId: string, institutionId: string, sourceId: string) {

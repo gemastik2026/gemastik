@@ -1,17 +1,25 @@
 name: platform-e2e
 services:
+  platform-scraping-worker:
+    environment:
+      NODE_ENV: test
+      FIRECRAWL_TEST_FIXTURE_ORIGIN: http://fixture.e2e.test:4100
+
+  firecrawl-egress-proxy:
+    environment:
+      NODE_ENV: test
+      FIRECRAWL_TEST_FIXTURE_ORIGIN: http://fixture.e2e.test:4100
+
   firecrawl-fixture:
     build:
       context: ./web
       dockerfile: tests/e2e/helpers/Dockerfile.fixture
     networks:
-      - firecrawl-egress
+      firecrawl-egress:
+        aliases:
+          - fixture.e2e.test
     ports:
       - "4100:4100"
     environment:
       FIRECRAWL_FIXTURE_CONTROL_TOKEN: e2e-test-token
       FIRECRAWL_FIXTURE_PORT: "4100"
-
-networks:
-  firecrawl-egress:
-    external: true

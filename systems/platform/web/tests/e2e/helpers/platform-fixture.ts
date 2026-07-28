@@ -207,7 +207,7 @@ export async function createSkillArchive(files: Array<{ path: string; text: stri
   return Buffer.concat(chunks);
 }
 
-async function removeBucketObjects(storage: FixtureStorage, bucketName: string, institutionIds: string[]) {
+async function removeBucketObjects(storage: FixtureStorage, bucketName: string, prefixes: string[]) {
   const bucket = storage.from(bucketName);
   async function filesBelow(prefix: string): Promise<string[]> {
     const files: string[] = [];
@@ -223,20 +223,30 @@ async function removeBucketObjects(storage: FixtureStorage, bucketName: string, 
     }
     return files;
   }
-  for (const id of institutionIds) {
-    if (!UUID.test(id)) throw new Error("Refusing Storage cleanup for an invalid institution UUID.");
-    const files = await filesBelow(id);
+  for (const prefix of prefixes) {
+    const fixtureId = prefix.startsWith("web-scrape/")
+      ? prefix.slice("web-scrape/".length)
+      : prefix;
+    if (!UUID.test(fixtureId) || (prefix !== fixtureId && prefix !== `web-scrape/${fixtureId}`)) {
+      throw new Error("Refusing Storage cleanup for an invalid fixture prefix.");
+    }
+    const files = await filesBelow(prefix);
     for (let offset = 0; offset < files.length; offset += 100) {
       const removed = await bucket.remove(files.slice(offset, offset + 100));
       if (removed.error) throw removed.error;
     }
-    if ((await filesBelow(id)).length) throw new Error("Storage cleanup verification failed.");
+    if ((await filesBelow(prefix)).length) throw new Error("Storage cleanup verification failed.");
   }
 }
 
 export async function removeFixtureStorageObjects(storage: FixtureStorage, institutionIds: string[]) {
   await removeBucketObjects(storage, "knowledge-files", institutionIds);
   await removeBucketObjects(storage, "skill-packages", institutionIds);
+  await removeBucketObjects(
+    storage,
+    "web-scrape-files",
+    institutionIds.map((id) => `web-scrape/${id}`),
+  );
 }
 
 export function platformE2EEnabled() {

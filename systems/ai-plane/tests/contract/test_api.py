@@ -1,9 +1,30 @@
+from unittest.mock import AsyncMock, MagicMock
+
+import httpx
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from tests.helpers import signed_headers
 
 pytest_plugins = ["tests.helpers"]
+
+MODEL_TAGS_RESPONSE = {
+    "models": [
+        {"name": "gemma4:e4b-it-qat", "digest": "ee665637121887cf3befff38abbb1be4ee117c7db867d97a67e29049ecd7e15f"},
+        {"name": "gemma4:e2b-it-bf16", "digest": "850bc7fea32ff39701f2d2ea1feaf3909a348d54a183db6dc0f1c969afb4b6c7"},
+        {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
+    ]
+}
+
+
+def _ok_response(*, json_data=None):
+    resp = MagicMock(spec=httpx.Response)
+    resp.raise_for_status = MagicMock()
+    if json_data is not None:
+        resp.json = MagicMock(return_value=json_data)
+    else:
+        resp.json = MagicMock(return_value={})
+    return resp
 
 
 def test_health_is_public_but_every_other_operation_is_signed(test_settings, fake_runtime) -> None:
@@ -50,3 +71,53 @@ def test_parse_routes_do_not_acquire_workspace_cache(test_settings, fake_runtime
             headers={**headers, "content-type": "application/json"},
         )
     assert fake_runtime.cache.acquire.calls == 0
+
+
+def test_ready_response_shape(test_settings, fake_runtime) -> None:
+    app = create_app(test_settings, fake_runtime)
+    headers = signed_headers(
+        method="GET",
+        path="/ready",
+        body=b"",
+        workspace="a" * 64,
+        settings=test_settings,
+    )
+    with TestClient(app) as client:
+        response = client.get("/ready", headers=headers)
+    assert response.status_code in (200, 503)
+    data = response.json()
+    assert data["status"] in ("ready", "not_ready")
+    assert data["apiVersion"] == "1"
+    assert data["lightragCommit"] == "9a45b64c2ee25b1d806e90db926a8af37480bb16"
+    assert "postgres" in data["dependencies"]
+    assert "pipeline_profile" in data["dependencies"]
+    assert isinstance(data["queue"]["activeQueries"], int) and data["queue"]["activeQueries"] >= 0
+
+
+def test_ready_separates_mineru_api_and_vlm(test_settings, fake_runtime) -> None:
+    app = create_app(test_settings, fake_runtime)
+    headers = signed_headers(
+        method="GET",
+        path="/ready",
+        body=b"",
+        workspace="a" * 64,
+        settings=test_settings,
+    )
+    mock_get = AsyncMock(
+        side_effect=lambda url, **kw: (
+            httpx.Response(200, json={"models": [
+                {"name": "gemma4:e4b-it-qat", "digest": "ee665637121887cf3befff38abbb1be4ee117c7db867d97a67e29049ecd7e15f"},
+                {"name": "gemma4:e2b-it-bf16", "digest": "850bc7fea32ff39701f2d2ea1feaf3909a348d54a183db6dc0f1c969afb4b6c7"},
+                {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
+            ]})
+            if "/api/tags" in str(url)
+            else httpx.Response(200)
+        )
+    )
+    with TestClient(app) as client:
+        client.app.state.http.get = mock_get
+        client.app.state.http.post = AsyncMock(return_value=httpx.Response(200))
+        response = client.get("/ready", headers=headers)
+    deps = response.json()["dependencies"]
+    assert "mineru_api" in deps
+    assert "mineru_vlm" in deps

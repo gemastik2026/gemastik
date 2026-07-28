@@ -5,7 +5,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 import urllib.request
 from pathlib import Path
@@ -21,17 +20,7 @@ def ollama_models(url: str) -> dict[str, dict[str, object]]:
     return {item["name"]: item for item in payload.get("models", [])}
 
 
-def container_path_on_host(root: Path, value: str) -> Path:
-    prefix = "/var/lib/mineru/"
-    if not value.startswith(prefix):
-        fail(f"unexpected MinerU model path: {value}")
-    return root / "data" / "mineru" / value.removeprefix(prefix)
-
-
-def verify(root: Path, ollama_url: str) -> None:
-    release = root / "current" / "systems" / "ai-plane"
-    lock = json.loads((release / "models.lock.json").read_text())
-
+def verify_ollama(lock: dict, ollama_url: str) -> None:
     available = ollama_models(ollama_url)
     for name, expected in lock["ollama"].items():
         actual = available.get(name)
@@ -42,30 +31,55 @@ def verify(root: Path, ollama_url: str) -> None:
         if actual.get("size") != expected["size"]:
             fail(f"Ollama size mismatch for {name}")
 
-    mineru_config = json.loads((root / "data" / "mineru" / "mineru.json").read_text())
-    configured = mineru_config.get("models-dir", {})
-    expected_snapshots = {
-        "pipeline": lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"],
-        "vlm": lock["mineru"]["opendatalab/MinerU2.5-Pro-2605-1.2B"],
-    }
-    for role, revision in expected_snapshots.items():
-        model_path = configured.get(role, "")
-        if f"/snapshots/{revision}" not in model_path:
-            fail(f"MinerU {role} revision mismatch")
-        if not container_path_on_host(root, model_path).is_dir():
-            fail(f"MinerU {role} snapshot is missing")
 
-    reranker_dir = root / "data" / "reranker" / "models" / "bge-reranker-v2-m3"
-    revision = subprocess.run(
-        ["git", "-C", str(reranker_dir), "rev-parse", "HEAD"],
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout.strip()
-    if revision != lock["reranker"]["revision"]:
-        fail("reranker revision mismatch")
-    if not (reranker_dir / "model.safetensors").is_file():
-        fail("reranker weights are missing")
+def verify_mineru_snapshot(snapshot_dir: Path, expected_revision: str, role: str) -> None:
+    if not snapshot_dir.is_dir():
+        fail(f"MinerU {role} snapshot directory missing: {snapshot_dir}")
+    snapshots_dir = snapshot_dir / "snapshots"
+    if not snapshots_dir.is_dir():
+        fail(f"MinerU {role} snapshots directory missing: {snapshots_dir}")
+    revision_dir = snapshots_dir / expected_revision
+    if not revision_dir.is_dir():
+        fail(f"MinerU {role} revision {expected_revision} not found in {snapshots_dir}")
+    if role == "pipeline":
+        required = ["model.safetensors", "config.json"]
+    else:
+        required = ["model.safetensors", "config.json"]
+    for f in required:
+        if not (revision_dir / f).is_file():
+            fail(f"MinerU {role} missing required file: {f}")
+
+
+def verify_bge_reranker(model_dir: Path, expected_revision: str) -> None:
+    if not model_dir.is_dir():
+        fail(f"reranker model directory missing: {model_dir}")
+    snapshots_dir = model_dir / "snapshots"
+    if not snapshots_dir.is_dir():
+        fail(f"reranker snapshots directory missing: {snapshots_dir}")
+    revision_dir = snapshots_dir / expected_revision
+    if not revision_dir.is_dir():
+        fail(f"reranker revision {expected_revision} not found")
+    for f in ["model.safetensors", "config.json"]:
+        if not (revision_dir / f).is_file():
+            fail(f"reranker missing required file: {f}")
+
+
+def verify(root: Path, ollama_url: str) -> None:
+    release = root / "current" / "systems" / "ai-plane"
+    lock = json.loads((release / "models.lock.json").read_text())
+
+    verify_ollama(lock, ollama_url)
+
+    models_dir = root / "data" / "models"
+
+    pipeline_dir = models_dir / "mineru-pipeline"
+    verify_mineru_snapshot(pipeline_dir, lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"], "pipeline")
+
+    vlm_dir = models_dir / "mineru-vlm"
+    verify_mineru_snapshot(vlm_dir, lock["mineru"]["opendatalab/MinerU2.5-Pro-2605-1.2B"], "vlm")
+
+    reranker_dir = models_dir / "bge-reranker-v2-m3"
+    verify_bge_reranker(reranker_dir, lock["reranker"]["revision"])
 
 
 def main() -> int:
