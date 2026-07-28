@@ -21,5 +21,8 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH="/opt/mineru-packages:${PYTHONPATH}"
 
 COPY --from=builder /opt/mineru-packages /opt/mineru-packages
+RUN rm -rf /opt/mineru-packages/torch* /opt/mineru-packages/nvidia* \
+           /opt/mineru-packages/triton* /opt/mineru-packages/torchvision* \
+           /opt/mineru-packages/functorch* /opt/mineru-packages/torchgen
 COPY mineru-api.json /etc/mineru/mineru-api.json
 COPY inference_supervisor.py inference_health.py /opt/gemastik/

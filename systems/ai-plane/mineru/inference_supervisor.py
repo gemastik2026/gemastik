@@ -37,14 +37,6 @@ ONE_PIXEL_PNG = base64.b64encode(
 ).decode("ascii")
 
 
-def _child_env(command: Sequence[str]) -> dict[str, str] | None:
-    if Path(command[0]).name == "vllm":
-        env = dict(os.environ)
-        env.pop("PYTHONPATH", None)
-        return env
-    return None
-
-
 def child_commands(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
     for name, expected in LOCKED_SETTINGS.items():
         actual = env.get(name, expected)
@@ -226,9 +218,7 @@ def supervise(commands: Sequence[Sequence[str]]) -> int:
     try:
         for command in commands:
             processes.append(
-                subprocess.Popen(
-                    list(command), start_new_session=True, env=_child_env(command)
-                )
+                subprocess.Popen(list(command), start_new_session=True)
             )
     except OSError:
         _terminate_children(processes)
