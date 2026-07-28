@@ -66,7 +66,11 @@ export async function loadLatestAgentAction(institutionSlug: string, agentId: st
 
 export async function loadSkillCollectionAction(institutionSlug: string, agentId: string) {
   const { membership } = await requireInstitutionAdmin(institutionSlug);
-  const data = await getAgentSkillCollection(membership.institutionId, agentId);
+  const data = await getAgentSkillCollection(
+    membership.institutionId,
+    institutionSlug,
+    agentId,
+  );
   return data;
 }
 

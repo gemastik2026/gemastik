@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Message } from "@/components/gov-agent/message";
 import { GovAgentDialog } from "@/components/gov-agent/dialog";
+import { SERVICE_TOPICS } from "@/lib/gov-agent-topics";
 import type { ConversationView } from "@/lib/gov-agent/contracts";
 import type { GovAgentClientState } from "@/components/gov-agent/reducer";
 
@@ -33,7 +34,7 @@ function makeConversation(
   return {
     conversationId: "conv-1",
     version: 0,
-    state: "routing",
+    state: "active",
     messages: [],
     prompt: null,
     ...overrides,
@@ -154,6 +155,22 @@ describe("GovAgentDialog component", () => {
     expect(screen.getByText(/Coba tanyakan tentang/)).toBeInTheDocument();
   });
 
+  it("renders an icon inside each topic card", () => {
+    render(
+      <GovAgentDialog
+        state={makeState()}
+        onClose={noop}
+        onSend={noop}
+      />,
+    );
+    for (const topic of SERVICE_TOPICS) {
+      const card = screen.getByRole("button", {
+        name: `${topic.title}: ${topic.description}`,
+      });
+      expect(card.querySelector(".topic-card__icon svg")).not.toBeNull();
+    }
+  });
+
   it("renders user message and assistant message", () => {
     render(
       <GovAgentDialog
@@ -197,21 +214,17 @@ describe("GovAgentDialog component", () => {
     expect(screen.queryByText("Sumber Data")).not.toBeInTheDocument();
   });
 
-  it("renders field prompt with input and submit button", () => {
+  it("renders handoff prompt with input and submit button", () => {
     render(
       <GovAgentDialog
         state={makeState({
           conversation: makeConversation({
             messages: [
-              { id: "u-1", role: "user", content: "Isi data", status: "committed", citations: [] },
+              { id: "u-1", role: "user", content: "Check status", status: "committed", citations: [] },
             ],
             prompt: {
-              kind: "field",
-              fieldKey: "alamat",
-              label: "Alamat",
-              fieldType: "text",
-              required: true,
-              options: [],
+              kind: "handoff",
+              reason: "Diteruskan ke petugas",
             },
           }),
         })}
@@ -219,8 +232,6 @@ describe("GovAgentDialog component", () => {
         onSend={noop}
       />,
     );
-    expect(screen.queryByTestId("prompt-field")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("field-input")).not.toBeInTheDocument();
     expect(
       screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" }),
     ).toBeInTheDocument();
@@ -304,7 +315,8 @@ describe("GovAgentDialog component", () => {
             file: new File(["document"], "dokumen.pdf", {
               type: "application/pdf",
             }),
-            status: "ready",
+            uploadStatus: "ready",
+            contextStatus: "ready",
             progress: 100,
             attachmentId: "00000000-0000-4000-8000-000000000099",
             uploadUrl: null,

@@ -20,7 +20,7 @@ export default async function PlatformMcpConnectionPage({ params }: { params: Pr
   const detail = await getDetail(scope, connectionId);
   if (!detail) notFound();
   const { connection, tools } = detail;
-  return <div className="flex flex-col gap-6">
+  return <div className="management-frame management-frame--start flex flex-col gap-4">
     <PageHeader title={connection.name} description="Periksa kesehatan, discovery, schema, pemetaan, dan hasil uji MCP." />
     <div className="flex flex-wrap gap-2">
       <form action={async () => { "use server"; await healthCheckAction(connection.id); }}><Button type="submit" variant="outline">Periksa kesehatan</Button></form>

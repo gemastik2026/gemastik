@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { attachmentStateSchema } from "@/lib/gov-agent/attachments/contracts";
+import {
+  attachmentContextStateSchema,
+  attachmentStateSchema,
+} from "@/lib/gov-agent/attachments/contracts";
 
 describe("attachmentStateSchema", () => {
   it("accepts only server lifecycle states", () => {
@@ -9,5 +12,17 @@ describe("attachmentStateSchema", () => {
     ]);
     expect(() => attachmentStateSchema.parse("selected")).toThrow();
     expect(() => attachmentStateSchema.parse("analysis_only")).toThrow();
+  });
+});
+
+describe("attachmentContextStateSchema", () => {
+  it("exposes bounded context readiness states", () => {
+    expect(attachmentContextStateSchema.options).toEqual([
+      "pending",
+      "ready",
+      "failed",
+      "unavailable",
+    ]);
+    expect(() => attachmentContextStateSchema.parse("processing")).toThrow();
   });
 });

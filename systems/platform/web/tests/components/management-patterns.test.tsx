@@ -10,7 +10,11 @@ import { StatusBadge } from "@/components/admin/status-badge";
 describe("management page patterns", () => {
   it("renders one named page heading and one primary action slot", () => {
     render(<PageHeader title="Agent & Skill" description="Kelola agent." action={<button>Buat agent</button>} />);
-    expect(screen.getByRole("heading", { level: 1, name: "Agent & Skill" })).toBeInTheDocument();
+    const heading = screen.getByRole("heading", { level: 1, name: "Agent & Skill" });
+    expect(heading).toBeInTheDocument();
+    expect(heading).toHaveClass("text-2xl");
+    expect(heading).not.toHaveClass("md:text-3xl");
+    expect(heading.closest("header")).not.toHaveClass("management-frame");
     expect(screen.getAllByRole("button", { name: "Buat agent" })).toHaveLength(1);
   });
 

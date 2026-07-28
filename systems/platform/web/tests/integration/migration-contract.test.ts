@@ -277,6 +277,77 @@ catalogSuite("unified skill lifecycle schema", () => {
   });
 });
 
+catalogSuite("agents SDK cutover catalog", () => {
+  it("replaces workflow_snapshot/engine with gate_state jsonb and run_state text", () => {
+    const cols = query(`
+      select column_name, data_type, is_nullable
+      from information_schema.columns
+      where table_schema='public' and table_name='agent_workflow_snapshots'
+      order by column_name
+    `);
+    expect(cols).toContain("gate_state|jsonb|NO");
+    expect(cols).toContain("run_state|text|YES");
+    expect(cols).not.toContain(expect.stringMatching(/^workflow_snapshot\|/));
+    expect(cols).not.toContain(expect.stringMatching(/^workflow_engine_snapshot\|/));
+  });
+
+  it("drops agent_sensitive_values table", () => {
+    expect(query(`
+      select count(*) from information_schema.tables
+      where table_schema='public' and table_name='agent_sensitive_values'
+    `)).toEqual(["0"]);
+  });
+
+  it("public_state check rejects removed states like 'routing'", () => {
+    const result = query(`
+      select 1 from information_schema.check_constraints cc
+      join information_schema.constraint_column_usage ccu
+        on cc.constraint_name = ccu.constraint_name
+        and cc.constraint_schema = ccu.constraint_schema
+      where ccu.table_schema='public' and ccu.table_name='agent_conversations'
+        and cc.check_clause not like '%routing%'
+    `);
+    expect(result.length).toBeGreaterThan(0);
+  });
+
+  it("revokes citizen data table access from anon/authenticated", () => {
+    const tables = ["agent_messages", "agent_attachments", "agent_workflow_snapshots"];
+    for (const table of tables) {
+      const grants = query(`
+        select privilege_type from information_schema.role_table_grants
+        where table_schema='public' and table_name='${table}'
+          and grantee in ('anon', 'authenticated')
+      `);
+      expect(grants).toEqual([]);
+    }
+  });
+
+  it("commit_agent_workflow_boundary has the new SDK signature", () => {
+    const rows = query(`
+      select pronargs, proargnames::text
+      from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='public' and p.proname='commit_agent_workflow_boundary'
+    `);
+    expect(rows.length).toBe(1);
+    const cols = rows[0].split("|");
+    expect(cols[0]).toBe("11");
+    expect(cols[1]).toContain("p_gate_state");
+    expect(cols[1]).toContain("p_run_state");
+    expect(cols[1]).not.toContain("p_workflow_snapshot");
+    expect(cols[1]).not.toContain("p_workflow_engine_snapshot");
+  });
+
+  it("no institution admin policies grant access to citizen message data", () => {
+    const policies = query(`
+      select policyname from pg_policies
+      where schemaname='public' and tablename in ('agent_messages','agent_attachments','agent_workflow_snapshots')
+      order by 1
+    `);
+    expect(policies).toEqual([]);
+  });
+});
+
 const hostedSuite = integrationEnabled ? describe : describe.skip;
 hostedSuite("hosted Storage migration boundary", () => {
   it("blocks anonymous execution of privileged agent RPCs", async () => {

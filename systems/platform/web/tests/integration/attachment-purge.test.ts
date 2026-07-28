@@ -1,8 +1,7 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
 import type { Database } from "@/lib/supabase/database.types";
-import { LightRagClient } from "@/lib/lightrag/client";
 import { purgeExpiredSessionAttachments } from "@/lib/gov-agent/attachments/cleanup";
 
 const suite = integrationEnabled ? describe : describe.skip;
@@ -13,7 +12,6 @@ suite("attachment purge", () => {
   const users: string[] = [];
   const institutions: string[] = [];
   let institutionId = "";
-  let lightragClient: LightRagClient;
 
   beforeAll(async () => {
     const email = `purge-${suffix}@example.invalid`;
@@ -38,12 +36,6 @@ suite("attachment purge", () => {
       institution_id: institutionId, user_id: user.user.id, role: "institution_admin", status: "active",
     });
 
-    lightragClient = new LightRagClient({
-      baseUrl: process.env.LIGHTRAG_ADAPTER_URL ?? "http://127.0.0.1:19621",
-      token: process.env.LIGHTRAG_SERVICE_TOKEN ?? "",
-      signingSecret: process.env.LIGHTRAG_SIGNING_SECRET ?? "",
-      timeoutMs: 5_000,
-    });
   });
 
   afterAll(async () => {
@@ -52,8 +44,6 @@ suite("attachment purge", () => {
   });
 
   it("purges expired session attachments", async () => {
-    const workspaceSecret = process.env.LIGHTRAG_WORKSPACE_SECRET ?? "test-secret-32-bytes-long-for-testing!";
-
     const now = new Date();
     const expiredAt = new Date(now.getTime() - 86_400_000);
 
@@ -92,10 +82,30 @@ suite("attachment purge", () => {
       expires_at: expiredAt.toISOString(),
     });
 
+    await admin!.from("agent_attachment_artifacts").insert({
+      attachment_id: attachmentId,
+      processing_state: "ready",
+      parse_job_key: "b".repeat(64),
+      parser_version: "parser-test",
+      encrypted_artifact_ref: `artifacts/${conversationId}/${attachmentId}/markdown`,
+      artifact_iv: "111111111111111111111111",
+      artifact_authentication_tag: "22222222222222222222222222222222",
+      location_summary: "sections=1",
+      expires_at: expiredAt.toISOString(),
+    });
+    await admin!.storage.from("attachments").upload(
+      `purge-test/${attachmentId}`,
+      new Uint8Array([1, 2, 3, 4, 5]),
+      { contentType: "application/octet-stream" },
+    );
+    await admin!.storage.from("attachments").upload(
+      `artifacts/${conversationId}/${attachmentId}/markdown`,
+      new Uint8Array([6, 7, 8]),
+      { contentType: "application/octet-stream" },
+    );
+
     const report = await purgeExpiredSessionAttachments({
       db: admin!,
-      workspaceSecret,
-      lightragClient,
       now,
     });
 
@@ -115,5 +125,73 @@ suite("attachment purge", () => {
       .eq("id", attachmentId)
       .maybeSingle();
     expect(checkAtt).toBeNull();
+
+    const { data: removedOriginal } = await admin!.storage
+      .from("attachments")
+      .download(`purge-test/${attachmentId}`);
+    expect(removedOriginal).toBeNull();
+    const { data: removedArtifact } = await admin!.storage
+      .from("attachments")
+      .download(`artifacts/${conversationId}/${attachmentId}/markdown`);
+    expect(removedArtifact).toBeNull();
+  });
+});
+
+describe("attachment purge safety", () => {
+  it("throws on storage removal failure before deleting the expired conversation", async () => {
+    const conversationId = crypto.randomUUID();
+    let conversationDeleted = false;
+    const db = {
+      from(table: string) {
+        if (table === "agent_conversations") {
+          return {
+            select: () => ({
+              lt: async () => ({ data: [{ id: conversationId }], error: null }),
+            }),
+            delete: () => ({
+              eq: async () => {
+                conversationDeleted = true;
+                return { error: null };
+              },
+            }),
+          };
+        }
+        if (table === "agent_attachments") {
+          return {
+            select: () => ({
+              eq: async () => ({
+                data: [{ id: crypto.randomUUID(), object_ref: "original/object" }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        if (table === "agent_attachment_artifacts") {
+          return {
+            select: () => ({
+              in: async () => ({
+                data: [{ encrypted_artifact_ref: "artifacts/object" }],
+                error: null,
+              }),
+            }),
+          };
+        }
+        return {
+          delete: () => ({
+            eq: async () => ({ error: null }),
+            lt: async () => ({ error: null }),
+          }),
+        };
+      },
+      storage: {
+        from: vi.fn(() => ({
+          remove: async () => ({ error: new Error("storage unavailable") }),
+        })),
+      },
+    } as any;
+
+    await expect(purgeExpiredSessionAttachments({ db, now: new Date() }))
+      .rejects.toThrow("storage unavailable");
+    expect(conversationDeleted).toBe(false);
   });
 });

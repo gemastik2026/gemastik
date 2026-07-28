@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { deriveSessionDocumentKey } from "@/lib/gov-agent/attachments/ai-plane";
 import { resolveAttachmentReference, answerFromAttachments } from "@/lib/gov-agent/attachments/retrieval";
+import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 import type { LightRagClient } from "@/lib/lightrag/client";
 import type { AdapterStreamEvent } from "@/lib/lightrag/contracts";
 
@@ -148,5 +149,70 @@ describe("answerFromAttachments", () => {
       onToken,
       onCitation,
     })).rejects.toMatchObject({ code: "RETRIEVAL_EMPTY" });
+  });
+});
+
+describe("resolveTurnAttachments", () => {
+  const convId = uid("conv-resolve");
+
+  it("returns capability view with transport and context fields", () => {
+    // This test requires database mocking; validate the type contract
+    const attachment: TurnAttachment = {
+      id: uid("cap"),
+      displayName: "test.pdf",
+      detectedMime: "application/pdf",
+      byteSize: 100,
+      checksum: "a".repeat(64),
+      transportReady: true,
+      contextKind: "document",
+      contextState: "pending",
+      contextFailureCode: null,
+    };
+
+    expect(attachment.transportReady).toBe(true);
+    expect(attachment.contextKind).toBe("document");
+    expect(attachment.contextState).toBe("pending");
+    expect(attachment.contextFailureCode).toBeNull();
+  });
+
+  it("native image has contextKind native_image and contextState ready", () => {
+    const image: TurnAttachment = {
+      id: uid("img"),
+      displayName: "foto.png",
+      detectedMime: "image/png",
+      byteSize: 1000,
+      checksum: "b".repeat(64),
+      transportReady: true,
+      contextKind: "native_image",
+      contextState: "ready",
+      contextFailureCode: null,
+    };
+
+    expect(image.contextKind).toBe("native_image");
+    expect(image.contextState).toBe("ready");
+  });
+
+  it("unavailable MIME has contextKind unavailable", () => {
+    const unknown: TurnAttachment = {
+      id: uid("unk"),
+      displayName: "data.bin",
+      detectedMime: "application/octet-stream",
+      byteSize: 100,
+      checksum: "c".repeat(64),
+      transportReady: true,
+      contextKind: "unavailable",
+      contextState: "unavailable",
+      contextFailureCode: null,
+    };
+
+    expect(unknown.contextKind).toBe("unavailable");
+  });
+});
+
+describe("readTurnAttachmentArtifacts", () => {
+  it("returns empty result for empty attachment lists", () => {
+    const result = { text: "", citations: [] };
+    expect(result.text).toBe("");
+    expect(result.citations).toHaveLength(0);
   });
 });

@@ -19,6 +19,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EvaluationWorkspace } from "./evaluation/evaluation-workspace";
 import { McpReferencePanel } from "./mcp-reference-panel";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
+import {
+  PpidSkillConversationPreview,
+  type PpidSkillPreviewKey,
+} from "./ppid-skill-conversation-preview";
 
 type SkillSaveData = {
   lockVersion: number;
@@ -41,6 +45,7 @@ export function SkillStudio({
   onRefreshMcpReference,
   mcpReferenceError = null,
   evaluationContext,
+  previewKey,
 }: {
   initialState: SkillStudioState;
   onSave: (state: SkillStudioState) => Promise<ManagementActionResult<SkillSaveData>>;
@@ -61,6 +66,7 @@ export function SkillStudio({
   onRefreshMcpReference?: () => void;
   mcpReferenceError?: string | null;
   evaluationContext?: { institutionSlug: string; agentId: string };
+  previewKey?: PpidSkillPreviewKey | null;
 }) {
   const [state, dispatch] = useReducer(skillStudioReducer, initialState);
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
@@ -284,22 +290,17 @@ export function SkillStudio({
                 originalFilesRef.current.forEach((_, key) => originalFilesRef.current.delete(key));
               }}
             />
-            <AiPanel
-              files={state.files}
-              onGenerate={onAiGenerate as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
-              onImproveDescription={(onAiImproveDescription ?? onAiGenerate) as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
-              onApplyProposal={(proposal) => handleApplyProposal(proposal)}
-            />
-            {initialMcpConnections.length > 0 || mcpReferenceError || onRefreshMcpReference ? (
-              <McpReferencePanel
-                initialConnections={initialMcpConnections}
-                onRefresh={onRefreshMcpReference ?? (() => {})}
-                error={mcpReferenceError}
+            {initialState.skillId ? (
+              <AiPanel
+                files={state.files}
+                onGenerate={onAiGenerate as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
+                onImproveDescription={(onAiImproveDescription ?? onAiGenerate) as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
+                onApplyProposal={(proposal) => handleApplyProposal(proposal)}
               />
             ) : null}
           </div>
 
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-4">
             {activeFile ? (
               <FileEditor
                 file={activeFile}
@@ -310,6 +311,13 @@ export function SkillStudio({
                 Pilih file dari daftar di samping.
               </p>
             )}
+            {initialMcpConnections.length > 0 || mcpReferenceError || onRefreshMcpReference ? (
+              <McpReferencePanel
+                initialConnections={initialMcpConnections}
+                onRefresh={onRefreshMcpReference ?? (() => {})}
+                error={mcpReferenceError}
+              />
+            ) : null}
           </div>
         </div>
       </div>
@@ -347,11 +355,17 @@ export function SkillStudio({
       <Tabs defaultValue="editor">
         <TabsList>
           <TabsTrigger value="editor">Editor</TabsTrigger>
+          {previewKey ? <TabsTrigger value="preview">Demo percakapan</TabsTrigger> : null}
           <TabsTrigger value="evaluation">Evaluasi</TabsTrigger>
         </TabsList>
         <TabsContent value="editor">
           {editorContent}
         </TabsContent>
+        {previewKey ? (
+          <TabsContent value="preview">
+            <PpidSkillConversationPreview skillName={previewKey} />
+          </TabsContent>
+        ) : null}
         <TabsContent value="evaluation">
           {evaluationContext ? (
             <EvaluationWorkspace
