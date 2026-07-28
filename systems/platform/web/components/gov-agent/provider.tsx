@@ -117,8 +117,6 @@ export function GovAgentProvider({
 
       if (input.type === "message") {
         dispatch({ type: "message_sent", text: input.text });
-      } else if (input.type === "field") {
-        dispatch({ type: "field_sent", label: input.fieldKey });
       } else if (input.type === "consent") {
         dispatch({ type: "consent_sent", accepted: input.accepted });
       } else if (input.type === "review") {

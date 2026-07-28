@@ -130,6 +130,49 @@ describe("queryMcpReference", () => {
     expect(result[1].health).toBe("unhealthy");
   });
 
+  it("loads institution references without requiring scope columns missing from either MCP schema version", async () => {
+    fixtures.from.mockReset().mockImplementation((table: string) => {
+      if (table === "institution_members") return mockInstitutionMember();
+
+      const builder = scopeBuilder();
+      let incompatibleColumn = false;
+      builder.eq.mockImplementation((column: string) => {
+        if (
+          (table === "mcp_connections" && column === "owner_scope")
+          || (table === "mcp_tools" && column === "institution_id")
+        ) {
+          incompatibleColumn = true;
+        }
+        return builder;
+      });
+      builder.order.mockImplementation(async () => {
+        if (incompatibleColumn) {
+          return { data: null, error: { code: "PGRST204" } };
+        }
+        return table === "mcp_connections"
+          ? { data: [connectionRow()], error: null }
+          : { data: [toolRow()], error: null };
+      });
+      return builder;
+    });
+
+    const result = await queryMcpReference(institutionScope, actorId);
+
+    expect(result).toEqual([
+      {
+        id: connectionId,
+        name: "PPID Database",
+        health: "healthy",
+        tools: [{
+          id: toolId1,
+          name: "search_ppid",
+          description: "Search PPID records",
+          inputSchema: { type: "object", properties: { query: { type: "string" } } },
+        }],
+      },
+    ]);
+  });
+
   it("returns connections with health status for platform scope", async () => {
     mockConnections({
       mcp_connections: () => ({

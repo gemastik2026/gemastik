@@ -1,0 +1,106 @@
+<mxfile host="app.diagrams.net" modified="2026-07-30T10:45:00.000Z" agent="Codex" version="24.7.17">
+  <diagram id="gov-agent-architecture" name="Page-1">
+    <mxGraphModel dx="900" dy="1120" grid='1' gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="900" pageHeight="1120" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+
+        <mxCell id="access-layer" parent='1' value="Access layer" style="swimlane;html=1;horizontal=1;startSize=30;rounded=1;strokeColor=#606060;strokeWidth=2;fillColor=#F2F2F2;swimlaneFillColor=#F2F2F2;fontColor=#303030;fontStyle=1;fontSize=15;align=left;spacingLeft=14;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="70" y="60" width="760" height="250" as="geometry" />
+        </mxCell>
+        <mxCell id="platform-layer" parent='1' value="Platform layer" style="swimlane;html=1;horizontal=1;startSize=30;rounded=1;strokeColor=#606060;strokeWidth=2;fillColor=#F2F2F2;swimlaneFillColor=#F2F2F2;fontColor=#303030;fontStyle=1;fontSize=15;align=left;spacingLeft=14;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="70" y="350" width="760" height="480" as="geometry" />
+        </mxCell>
+        <mxCell id="institution-layer" parent='1' value="Institution layer" style="swimlane;html=1;horizontal=1;startSize=30;rounded=1;strokeColor=#606060;strokeWidth=2;fillColor=#F2F2F2;swimlaneFillColor=#F2F2F2;fontColor=#303030;fontStyle=1;fontSize=15;align=left;spacingLeft=14;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="70" y="870" width="760" height="190" as="geometry" />
+        </mxCell>
+
+        <mxCell id="edge-citizen-web" edge="1" parent='1' source="citizen" target="web-interface" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-web-orchestrator" edge="1" parent='1' source="web-interface" target="agent-orchestrator" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-orchestrator-local" edge="1" parent='1' source="agent-orchestrator" target="local-inference" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-orchestrator-rag" edge="1" parent='1' source="agent-orchestrator" target="lightrag" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-rag-knowledge" edge="1" parent='1' source="lightrag" target="official-knowledge" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-ingestion-knowledge" edge="1" parent='1' source="scrape-ingestion" target="official-knowledge" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#606060;strokeWidth=2;dashed=1;dashPattern=8 8;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-orchestrator-registry" edge="1" parent='1' source="agent-orchestrator" target="skill-registry" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#606060;strokeWidth=2;dashed=1;dashPattern=8 8;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="600" y="462" />
+              <mxPoint x="600" y="587" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-orchestrator-audit" edge="1" parent='1' source="agent-orchestrator" target="audit-state" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="edge-orchestrator-gate" edge="1" parent='1' source="agent-orchestrator" target="validation-gate" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="540" y="665" />
+              <mxPoint x="550" y="665" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-gate-mcp" edge="1" parent='1' source="validation-gate" target="mcp-adapter" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="685" y="860" />
+              <mxPoint x="450" y="860" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="edge-mcp-ppid" edge="1" parent='1' source="mcp-adapter" target="existing-ppid" style="edgeStyle=orthogonalEdgeStyle;rounded=0;orthogonalLoop=1;jettySize=auto;html=1;strokeColor=#404040;strokeWidth=2;startArrow=block;startFill=1;endArrow=block;endFill=1;">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+
+        <mxCell id="citizen" parent='1' value="Citizen" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="330" y="120" width="240" height="55" as="geometry" />
+        </mxCell>
+        <mxCell id="web-interface" parent='1' value="Web conversational interface" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="290" y="215" width="320" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="lightrag" parent='1' value="LightRAG engine" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="100" y="430" width="190" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="agent-orchestrator" parent='1' value="Agent orchestrator" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#303030;strokeWidth=3;fillColor=#FFFFFF;fontColor=#202020;fontStyle=1;fontSize=16;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="355" y="425" width="220" height="75" as="geometry" />
+        </mxCell>
+        <mxCell id="local-inference" parent='1' value="Local inference engine" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="640" y="430" width="150" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="official-knowledge" parent='1' value="Official knowledge base" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="100" y="575" width="190" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="skill-registry" parent='1' value="Service Skill registry" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="625" y="555" width="170" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="audit-state" parent='1' value="Audit log and conversation state" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="330" y="605" width="190" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="scrape-ingestion" parent='1' value="Scrape and ingestion" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="100" y="705" width="190" height="60" as="geometry" />
+        </mxCell>
+        <mxCell id="validation-gate" parent='1' value="Validation and confirmation gate" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="575" y="700" width="220" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="mcp-adapter" parent='1' value="MCP client and institution adapter" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="345" y="920" width="210" height="65" as="geometry" />
+        </mxCell>
+        <mxCell id="existing-ppid" parent='1' value="Existing PPID system" style="rounded=1;whiteSpace=wrap;html=1;strokeColor=#404040;strokeWidth=2;fillColor=#FFFFFF;fontColor=#202020;fontSize=15;align=center;verticalAlign=middle;" vertex="1">
+          <mxGeometry x="345" y="1010" width="210" height="50" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

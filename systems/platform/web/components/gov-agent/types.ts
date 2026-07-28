@@ -21,13 +21,14 @@ export type GovAgentViewState = {
 export type ClientAttachment = {
   clientId: string;
   file: File;
-  status:
+  uploadStatus:
     | "pending"
     | "uploading"
     | "finalizing"
     | "ready"
     | "failed"
     | "deleting";
+  contextStatus: "pending" | "ready" | "failed" | "unavailable";
   progress: number;
   attachmentId: string | null;
   uploadUrl: string | null;

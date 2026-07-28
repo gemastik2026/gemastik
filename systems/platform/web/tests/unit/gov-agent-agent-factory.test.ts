@@ -1,0 +1,239 @@
+import { describe, expect, it } from "vitest";
+import { buildGovConversationAgent, type RunControl } from "@/lib/gov-agent/agent-factory";
+import { initialGateState } from "@/lib/gov-agent/gatekeeper";
+import type { StreamEvent } from "@/lib/gov-agent/contracts";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
+
+function live(): LiveGovAgent {
+  return {
+    institutionId: "inst-1", agentId: "a1", agentLockVersion: 1,
+    name: "Agen PPID", description: "", instructions: "", fallbackMessage: "fallback",
+    accessPolicies: [], documentPolicies: [],
+    skills: [],
+    knowledge: [],
+    tools: [
+      {
+        id: "t1", ownerScope: "institution", connectionId: "conn-1",
+        name: "Lookup", runtimeName: "ppid_lookup_status", description: "",
+        inputSchema: {}, mutation: false, requiresConfirmation: false,
+        accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
+      },
+      {
+        id: "t2", ownerScope: "institution", connectionId: "conn-1",
+        name: "Submit", runtimeName: "ppid_submit_request", description: "",
+        inputSchema: {}, mutation: true, requiresConfirmation: true,
+        accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
+      },
+    ],
+    mcpEndpoints: [
+      { connectionId: "conn-1", url: "http://ppid-mcp:3001/mcp", headers: { authorization: "Bearer x" } },
+    ],
+  };
+}
+
+function harness() {
+  const events: StreamEvent[] = [];
+  const control: RunControl = {
+    handoffRequested: null,
+    knowledgeAnswer: null,
+    attachmentAnswer: null,
+    mutationOutcome: null,
+  };
+  const built = buildGovConversationAgent({
+    live: live(),
+    conversationId: "conv-1",
+    gate: { current: initialGateState() },
+    attachments: [],
+    signal: new AbortController().signal,
+    sink: { emit: (event) => events.push(event) },
+    control,
+    deps: {
+      answerInformation: async ({ onToken, onCitation }) => {
+        onToken("Jawaban ");
+        onToken("resmi.");
+        onCitation({ sourceId: crypto.randomUUID(), title: "UU 14/2008", location: {} });
+        return { text: "Jawaban resmi.", citations: [] };
+      },
+      dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+      mcpServerFactory: (endpoint, allowedTools) => ({
+        kind: "fake-mcp",
+        endpoint,
+        allowedTools,
+        connect: async () => {},
+        close: async () => {},
+      }) as never,
+    },
+  });
+  return { events, control, built };
+}
+
+describe("buildGovConversationAgent", () => {
+  it("builds an agent with platform tools and one MCP client per endpoint", () => {
+    const { built } = harness();
+    expect(built.agent.name).toBe("gov-conversation-agent");
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(toolNames).toContain("knowledge_search");
+    expect(toolNames).toContain("request_handoff");
+    expect(toolNames).toContain("submit_ppid_submit_request");
+    expect(built.mcpServers).toHaveLength(1);
+    const fake = built.mcpServers[0] as unknown as { endpoint: { url: string }; allowedTools: string[] };
+    expect(fake.endpoint.url).toBe("http://ppid-mcp:3001/mcp");
+    expect(fake.allowedTools).toEqual(["ppid_lookup_status"]);
+  });
+
+  it("injects knowledge_search result into run control", async () => {
+    const { built, control } = harness();
+    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
+      .find((t) => t.name === "knowledge_search")!;
+    const result = await tool.execute({ query: "apa itu PPID?" });
+    expect(result).toContain("Jawaban resmi.");
+    expect(control.knowledgeAnswer).not.toBeNull();
+    expect(control.knowledgeAnswer!.text).toBe("Jawaban resmi.");
+  });
+
+  it("no attachments means neither attachment tool is exposed", () => {
+    const { built } = harness();
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(toolNames).not.toContain("read_turn_attachments");
+    expect(toolNames).not.toContain("prepare_mcp_attachments");
+    expect(toolNames).not.toContain("suggest_attachment_fields");
+  });
+});
+
+describe("buildGovConversationAgent with attachments", () => {
+  it("exposes read_turn_attachments and prepare_mcp_attachments with attachments present", () => {
+    const events: StreamEvent[] = [];
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [
+        {
+          id: "att-1",
+          displayName: "foto.png",
+          detectedMime: "image/png",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "native_image",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
+      signal: new AbortController().signal,
+      sink: { emit: (event) => events.push(event) },
+      control,
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({ text: "Isi lampiran.", citations: [] }),
+        prepareAttachments: async () => "Review versi 1 dibuat.",
+      },
+    });
+
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(toolNames).toContain("read_turn_attachments");
+    expect(toolNames).toContain("prepare_mcp_attachments");
+    expect(toolNames).not.toContain("suggest_attachment_fields");
+  });
+
+  it("prepare tool requires explicit attachment IDs and field keys", async () => {
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [
+        {
+          id: "att-1",
+          displayName: "foto.png",
+          detectedMime: "image/png",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "native_image",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control,
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        prepareAttachments: async (input) => {
+          expect(input.operation).toBe("ppid.create_information_request");
+          expect(input.assignments).toHaveLength(1);
+          expect(input.assignments[0].attachmentId).toBe("att-1");
+          expect(input.assignments[0].fieldKey).toBe("ktp");
+          return "OK";
+        },
+      },
+    });
+
+    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
+      .find((t) => t.name === "prepare_mcp_attachments")!;
+    expect(tool).toBeDefined();
+    const result = await tool.execute({
+      operation: "ppid.create_information_request",
+      assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
+    });
+    expect(result).toBe("OK");
+  });
+
+  it("read tool stores answer in attachmentAnswer control field", async () => {
+    const events: StreamEvent[] = [];
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [
+        {
+          id: "att-1",
+          displayName: "dokumen.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 5000,
+          checksum: "b".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
+      signal: new AbortController().signal,
+      sink: { emit: (event) => events.push(event) },
+      control,
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({
+          text: "Isi dokumen warga.",
+          citations: [{ sourceId: "att-1", title: "Dokumen Anda: dokumen.pdf", location: {} }],
+        }),
+      },
+    });
+
+    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
+      .find((t) => t.name === "read_turn_attachments")!;
+    expect(tool).toBeDefined();
+    const result = await tool.execute({ query: "Apa isinya?", attachmentIds: ["att-1"] });
+    expect(result).toBe("Isi dokumen warga.");
+    expect(control.attachmentAnswer).not.toBeNull();
+    expect(control.attachmentAnswer!.citations).toHaveLength(1);
+  });
+});

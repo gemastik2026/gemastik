@@ -1,0 +1,169 @@
+import { describe, expect, it, vi, beforeEach } from "vitest";
+
+vi.mock("@/lib/mcp/service", () => ({
+  callRuntimeMcpToolForServerParsing: vi.fn(),
+}));
+
+import { createDispatchMutationFn } from "@/lib/gov-agent/mutation-dispatch";
+import { callRuntimeMcpToolForServerParsing } from "@/lib/mcp/service";
+import type { AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
+
+const mockedCall = vi.mocked(callRuntimeMcpToolForServerParsing);
+
+beforeEach(() => {
+  mockedCall.mockClear();
+});
+
+function live(): LiveGovAgent {
+  return {
+    institutionId: "inst-1", agentId: "a1", agentLockVersion: 1,
+    name: "Agen", description: "", instructions: "", fallbackMessage: "",
+    accessPolicies: [],
+    documentPolicies: [
+      {
+        operation: "ppid_submit_request",
+        documentFields: [
+          {
+            fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 2,
+            allowedMimeTypes: ["application/pdf"], maxBytesPerFile: 5_000_000,
+            maxTotalBytes: 10_000_000, uploadMode: "direct", adapterPolicyRef: null,
+          },
+        ],
+      },
+    ],
+    skills: [],
+    knowledge: [],
+    tools: [
+      {
+        id: "t1", ownerScope: "institution", connectionId: "c1",
+        name: "Submit", runtimeName: "ppid_submit_request", description: "",
+        inputSchema: { type: "object", properties: { nik: { type: "string" }, idempotency_key: { type: "string" }, ktp: { type: "object", properties: { data: {}, sha256: {}, mime_type: {} } } } },
+        mutation: true, requiresConfirmation: true, accessPolicy: null,
+        documentPolicies: [], available: true, unavailableReason: null,
+      },
+    ],
+    mcpEndpoints: [],
+  };
+}
+
+function repoWithLocked(locked: Array<{
+  attachmentId: string;
+  fieldKey: string;
+  lockedChecksum: string;
+  checksum: string;
+}>) {
+  return {
+    listPreparedAttachments: vi.fn().mockResolvedValue(
+      locked.map((l) => ({
+        ...l,
+        operation: "ppid_submit_request",
+        reviewVersion: 1,
+        displayName: "doc.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 1000,
+        lockedAt: new Date().toISOString(),
+        invalidatedAt: null,
+      })),
+    ),
+  } as unknown as AttachmentRepository;
+}
+
+function loadAttachmentDocumentsOverride(docs: Array<{ bytes: Uint8Array }>) {
+  return async () => docs.map((d) => ({
+    id: "att-1",
+    state: "ready" as const,
+    displayName: "doc.pdf",
+    detectedMime: "application/pdf",
+    byteSize: d.bytes.byteLength,
+    checksum: "a".repeat(64),
+    bytes: d.bytes,
+  }));
+}
+
+describe("dispatchMutation", () => {
+  it("injects the confirmationId as idempotency key and parses the structured envelope", async () => {
+    mockedCall.mockResolvedValue({
+      status: "success",
+      result: { structuredContent: { success: true, ticket_number: "T-123" } },
+      retryable: false,
+    });
+
+    const repo = repoWithLocked([
+      { attachmentId: "att-1", fieldKey: "ktp", lockedChecksum: "a".repeat(64), checksum: "a".repeat(64) },
+    ]);
+    const dispatch = createDispatchMutationFn(repo, {
+      loadAttachmentDocuments: loadAttachmentDocumentsOverride([{ bytes: new Uint8Array([1, 2]) }]),
+    });
+
+    const result = await dispatch({
+      conversationId: "conv-1",
+      live: live(),
+      operation: "ppid_submit_request",
+      arguments: { nik: "3201234567890001" },
+      confirmationId: "conf-1",
+      reviewVersion: 1,
+    });
+
+    expect(result.outcome).toBe("submitted");
+    expect(result.message).toContain("T-123");
+    const call = mockedCall.mock.calls[0][0];
+    expect(call.mutation).toBe(true);
+    expect(call.confirmed).toBe(true);
+    expect(call.idempotencyKey).toBe("conf-1");
+    expect((call.input as Record<string, unknown>).idempotency_key).toBe("conf-1");
+    expect((call.input as Record<string, unknown>).nik).toBe("3201234567890001");
+  });
+
+  it("returns handoff outcome when the MCP result status is unknown", async () => {
+    mockedCall.mockResolvedValue({ status: "unknown", retryable: true });
+    const repo = repoWithLocked([
+      { attachmentId: "att-1", fieldKey: "ktp", lockedChecksum: "a".repeat(64), checksum: "a".repeat(64) },
+    ]);
+    const dispatch = createDispatchMutationFn(repo, {
+      loadAttachmentDocuments: loadAttachmentDocumentsOverride([{ bytes: new Uint8Array([1, 2]) }]),
+    });
+
+    const result = await dispatch({
+      conversationId: "conv-1", live: live(), operation: "ppid_submit_request",
+      arguments: { nik: "3201234567890001" }, confirmationId: "conf-1",
+      reviewVersion: 1,
+    });
+    expect(result.outcome).toBe("handoff");
+  });
+
+  it("returns handoff outcome when the envelope reports failure", async () => {
+    mockedCall.mockResolvedValue({
+      status: "success",
+      result: { structuredContent: { success: false, error: "NIK tidak valid" } },
+      retryable: false,
+    });
+    const repo = repoWithLocked([
+      { attachmentId: "att-1", fieldKey: "ktp", lockedChecksum: "a".repeat(64), checksum: "a".repeat(64) },
+    ]);
+    const dispatch = createDispatchMutationFn(repo, {
+      loadAttachmentDocuments: loadAttachmentDocumentsOverride([{ bytes: new Uint8Array([1, 2]) }]),
+    });
+
+    const result = await dispatch({
+      conversationId: "conv-1", live: live(), operation: "ppid_submit_request",
+      arguments: { nik: "3201234567890001" }, confirmationId: "conf-1",
+      reviewVersion: 1,
+    });
+    expect(result.outcome).toBe("handoff");
+  });
+
+  it("throws DOCUMENT_REVIEW_NOT_LOCKED when no locked rows exist", async () => {
+    const repo = repoWithLocked([]);
+    const dispatch = createDispatchMutationFn(repo);
+
+    await expect(
+      dispatch({
+        conversationId: "conv-1", live: live(), operation: "ppid_submit_request",
+        arguments: { nik: "3201234567890001" }, confirmationId: "conf-1",
+        reviewVersion: 1,
+      }),
+    ).rejects.toThrow("DOCUMENT_REVIEW_NOT_LOCKED");
+    expect(mockedCall).not.toHaveBeenCalled();
+  });
+});

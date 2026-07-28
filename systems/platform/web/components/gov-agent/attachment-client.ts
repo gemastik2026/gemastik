@@ -83,26 +83,36 @@ export async function finalizeUpload(
     throw new Error(body?.error ?? "FINALIZE_UPLOAD_FAILED");
   }
 
-  await waitUntilAttachmentReady(conversationId, attachmentId);
+  await waitUntilTransportReady(conversationId, attachmentId);
 }
 
-async function waitUntilAttachmentReady(
+export type AttachmentStatusResponse = {
+  transportState: string;
+  contextState: string;
+  failureCode: string | null;
+};
+
+export async function getAttachmentStatus(
+  conversationId: string,
+  attachmentId: string,
+): Promise<AttachmentStatusResponse> {
+  const statusResponse = await fetch(
+    `/api/gov-agent/conversations/${conversationId}/attachments/${attachmentId}`,
+    { credentials: "same-origin", cache: "no-store" },
+  );
+  if (!statusResponse.ok) throw new Error("ATTACHMENT_STATUS_FAILED");
+  return statusResponse.json();
+}
+
+async function waitUntilTransportReady(
   conversationId: string,
   attachmentId: string,
 ): Promise<void> {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
-    const statusResponse = await fetch(
-      `/api/gov-agent/conversations/${conversationId}/attachments/${attachmentId}`,
-      { credentials: "same-origin", cache: "no-store" },
-    );
-    if (!statusResponse.ok) throw new Error("ATTACHMENT_STATUS_FAILED");
-    const status = await statusResponse.json() as {
-      state?: string;
-      failureCode?: string | null;
-    };
-    if (status.state === "ready" || status.state === "attached_to_form") return;
-    if (status.state === "failed") {
+    const status = await getAttachmentStatus(conversationId, attachmentId);
+    if (status.transportState === "ready") return;
+    if (status.transportState === "failed") {
       throw new Error(status.failureCode ?? "ATTACHMENT_PROCESSING_FAILED");
     }
     await new Promise((resolve) => setTimeout(resolve, 1_000));
@@ -134,5 +144,5 @@ export async function retryAttachmentProcessing(
   if (!res.ok) {
     throw new Error("RETRY_ATTACHMENT_FAILED");
   }
-  await waitUntilAttachmentReady(conversationId, attachmentId);
+  await waitUntilTransportReady(conversationId, attachmentId);
 }
