@@ -3,18 +3,14 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
-import type { Database, Json } from "@/lib/supabase/database.types";
+import type { Database } from "@/lib/supabase/database.types";
 import {
-  workflowSnapshotSchema,
+  gateStateSchema,
   type ConversationView,
+  type GateState,
   type PublicWorkflowState,
-  type WorkflowSnapshot,
 } from "./contracts";
-import {
-  assertSafePayload,
-  assertSafeWorkflowEngineSnapshot,
-  safeEventMetadata,
-} from "./privacy";
+import { type NewSafeMessage, type SafeAuditEvent } from "./turn-runner";
 
 export interface ConversationRecord {
   id: string;
@@ -39,47 +35,15 @@ export interface PersistedTurn {
 }
 
 export interface StoredSnapshot {
-  workflowSnapshot: Record<string, unknown>;
-  workflowEngineSnapshot: Record<string, unknown>;
-  schemaVersion: number;
+  gateState: GateState;
+  runState: string | null;
   conversationVersion: number;
-}
-
-export interface NewSafeMessage {
-  id: string;
-  role: "user" | "assistant";
-  content: string;
-  citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
-}
-
-export interface SafeAuditEvent {
-  correlationId: string;
-  eventType: string;
-  outcome: string;
-  metadata: Record<string, unknown>;
 }
 
 // The workflow uses descriptive action names, while the persisted audit table
 // deliberately accepts a small, stable taxonomy. Keep that translation at the
 // repository boundary so a valid conversation can never fail to commit merely
 // because a new workflow action is introduced.
-function persistedEventType(action: string): string {
-  if (action.startsWith("information_")) return action === "information_no_evidence" ? "fallback" : "retrieval";
-  if (action.startsWith("mcp_") || action.includes("tool") || action.startsWith("status_lookup")) return "tool_execution";
-  if (action.startsWith("consent")) return "consent";
-  if (action.startsWith("confirmation")) return "confirmation";
-  if (action.includes("handoff")) return "handoff";
-  if (action.includes("error") || action.startsWith("invalid")) return "error";
-  if (action.includes("unknown") || action.startsWith("unhandled")) return "unknown";
-  return "routing";
-}
-
-function persistedEventOutcome(outcome: string): string {
-  if (outcome === "completed") return "success";
-  if (outcome === "handoff") return "handoff";
-  if (outcome === "failed") return "failure";
-  return "unknown";
-}
 
 export interface GovAgentRepository {
   createConversation(input: {
@@ -127,11 +91,16 @@ export interface GovAgentRepository {
     turnId: string;
     expectedVersion: number;
     state: PublicWorkflowState;
-    workflowSnapshot: WorkflowSnapshot;
-    workflowEngineSnapshot: Record<string, unknown>;
+    gateState: GateState;
+    runState: string | null;
     messages: NewSafeMessage[];
     event: SafeAuditEvent;
   }): Promise<{ version: number; messageIds: string[] }>;
+
+  listCommittedMessages(input: {
+    conversationId: string;
+    limit: number;
+  }): Promise<Array<{ id: string; role: "user" | "assistant"; content: string }>>;
 
   finishTurn(input: {
     turnId: string;
@@ -228,7 +197,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         binding_hash: input.bindingHash,
         institution_id: input.institutionId,
         agent_id: input.agentId,
-        public_state: "routing",
+        public_state: "active",
         expires_at: input.expiresAt,
       })
       .select("id, version")
@@ -326,16 +295,16 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       .eq("conversation_id", input.conversationId)
       .order("ordinal", { ascending: true });
 
-    const { data: snapshot } = await this.client
-      .from("agent_workflow_snapshots")
-      .select("workflow_snapshot")
+    const { data: snapshot } = await (this.client
+      .from("agent_workflow_snapshots") as any)
+      .select("gate_state")
       .eq("conversation_id", input.conversationId)
       .maybeSingle();
 
-    let workflowSnapshot: WorkflowSnapshot | null = null;
+    let gateState: GateState | null = null;
     if (snapshot) {
-      const parsed = workflowSnapshotSchema.safeParse(snapshot.workflow_snapshot);
-      if (parsed.success) workflowSnapshot = parsed.data;
+      const parsed = gateStateSchema.safeParse(snapshot.gate_state);
+      if (parsed.success) gateState = parsed.data;
     }
 
     return {
@@ -349,7 +318,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         status: m.status as "committed" | "failed",
         citations: m.citations as ConversationView["messages"][0]["citations"],
       })),
-      prompt: workflowSnapshot?.pendingPrompt ?? null,
+      prompt: gateState?.pendingPrompt ?? null,
     };
   }
 
@@ -415,19 +384,23 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
   }
 
   async loadSnapshot(conversationId: string): Promise<StoredSnapshot | null> {
-    const { data, error } = await this.client
-      .from("agent_workflow_snapshots")
-      .select("*")
+    const { data, error } = await (this.client
+      .from("agent_workflow_snapshots") as any)
+      .select("gate_state, run_state, conversation_version")
       .eq("conversation_id", conversationId)
       .maybeSingle();
 
     if (error || !data) return null;
 
+    const parsed = gateStateSchema.safeParse(data.gate_state);
+    if (!parsed.success) {
+      throw new Error("SNAPSHOT_INVALID");
+    }
+
     return {
-      workflowSnapshot: data.workflow_snapshot as Record<string, unknown>,
-      workflowEngineSnapshot: data.workflow_engine_snapshot as Record<string, unknown>,
-      schemaVersion: data.schema_version,
-      conversationVersion: data.conversation_version,
+      gateState: parsed.data,
+      runState: typeof data.run_state === "string" ? data.run_state : null,
+      conversationVersion: data.conversation_version as number,
     };
   }
 
@@ -436,37 +409,25 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     turnId: string;
     expectedVersion: number;
     state: PublicWorkflowState;
-    workflowSnapshot: WorkflowSnapshot;
-    workflowEngineSnapshot: Record<string, unknown>;
+    gateState: GateState;
+    runState: string | null;
     messages: NewSafeMessage[];
     event: SafeAuditEvent;
   }): Promise<{ version: number; messageIds: string[] }> {
-    const parsed = workflowSnapshotSchema.parse(input.workflowSnapshot);
-    assertSafePayload(parsed);
-    assertSafeWorkflowEngineSnapshot(input.workflowEngineSnapshot);
-
-    for (const msg of input.messages) {
-      assertSafePayload({ content: msg.content });
-    }
-
-    const sanitizedMetadata = safeEventMetadata(input.event.metadata);
-
-    // The deployed legacy RPC casts message roles using an unqualified enum
-    // while running with an empty search_path. Commit state, audit data, and
-    // the optimistic version through that RPC, then insert the safe messages
-    // through PostgREST where enum values are resolved correctly.
-    const { data, error } = await this.client.rpc("commit_agent_workflow_boundary", {
+    const { data, error } = await (this.client as any).rpc("commit_agent_workflow_boundary", {
       p_conversation_id: input.conversationId,
       p_turn_id: input.turnId,
       p_expected_version: input.expectedVersion,
       p_state: input.state,
-      p_workflow_snapshot: parsed as unknown as Json,
-      p_workflow_engine_snapshot: input.workflowEngineSnapshot as unknown as Json,
-      p_messages: [] as unknown as Json,
-      p_event_type: persistedEventType(input.event.eventType),
-      p_event_outcome: persistedEventOutcome(input.event.outcome),
-      p_event_metadata: sanitizedMetadata as unknown as Json,
-      p_correlation_id: input.event.correlationId,
+      p_gate_state: gateStateSchema.parse(input.gateState),
+      p_run_state: input.runState,
+      p_messages: input.messages.map((message) => ({
+        id: message.id, role: message.role, content: message.content, citations: message.citations,
+      })),
+      p_event_type: input.event.action,
+      p_event_outcome: input.event.state,
+      p_event_metadata: { state: input.event.state, timestamp: input.event.timestamp },
+      p_correlation_id: input.event.correlationId ?? null,
     });
 
     if (error) throw error;
@@ -474,34 +435,32 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     const result = data?.[0];
     if (!result) throw new Error("COMMIT_BOUNDARY_FAILED");
 
-    if (input.messages.length > 0) {
-      const { data: existingMessages, error: existingMessagesError } = await this.client
-        .from("agent_messages")
-        .select("ordinal")
-        .eq("conversation_id", input.conversationId)
-        .order("ordinal", { ascending: false })
-        .limit(1);
-      if (existingMessagesError) throw existingMessagesError;
-
-      const nextOrdinal = (existingMessages?.[0]?.ordinal ?? -1) + 1;
-      const { error: messagesError } = await this.client
-        .from("agent_messages")
-        .insert(input.messages.map((message, index) => ({
-          id: message.id,
-          conversation_id: input.conversationId,
-          ordinal: nextOrdinal + index,
-          role: message.role,
-          content: message.content,
-          status: "committed" as const,
-          citations: message.citations as unknown as Json,
-        })));
-      if (messagesError) throw messagesError;
-    }
-
     return {
-      version: result.new_version,
-      messageIds: input.messages.map((message) => message.id),
+      version: result.new_version as number,
+      messageIds: (result.message_ids ?? []) as string[],
     };
+  }
+
+  async listCommittedMessages(input: {
+    conversationId: string;
+    limit: number;
+  }): Promise<Array<{ id: string; role: "user" | "assistant"; content: string }>> {
+    const { data, error } = await (this.client
+      .from("agent_messages") as any)
+      .select("id, role, content")
+      .eq("conversation_id", input.conversationId)
+      .eq("status", "committed")
+      .order("ordinal", { ascending: false })
+      .limit(input.limit);
+
+    if (error || !data) return [];
+    return (data as Array<{ id: string; role: string; content: string }>)
+      .reverse()
+      .map((m) => ({
+        id: m.id,
+        role: m.role as "user" | "assistant",
+        content: m.content,
+      }));
   }
 
   async finishTurn(input: {

@@ -121,6 +121,60 @@ def test_second_child_start_failure_terminates_first_child(
     assert not any(path.exists() for path in pid_files)
 
 
+def test_vllm_child_receives_env_without_mineru_pythonpath(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+    monkeypatch.setenv("PYTHONPATH", "/opt/mineru-packages:/other")
+    monkeypatch.setenv("PATH", "/opt/mineru-packages/bin:/usr/bin")
+
+    assert (
+        inference_supervisor._child_env(["mineru-openai-server", "--host", "0.0.0.0"])
+        is None
+    )
+    assert inference_supervisor._child_env(["python3", "script.py"]) is None
+
+    vllm_env = inference_supervisor._child_env(["vllm", "serve", "/a/b"])
+    assert vllm_env is not None
+    assert "PYTHONPATH" not in vllm_env
+    assert vllm_env["HF_HUB_OFFLINE"] == "1"
+    assert vllm_env["PATH"] == "/opt/mineru-packages/bin:/usr/bin"
+
+
+def test_supervise_passes_per_child_env_to_popen(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path,
+) -> None:
+    monkeypatch.setenv("PYTHONPATH", "/opt/mineru-packages")
+    monkeypatch.setenv("HF_HUB_OFFLINE", "1")
+
+    calls: list[dict[str, object]] = []
+    exited = MagicMock(pid=77)
+    exited.poll.return_value = 1
+
+    def capture_popen(*args: object, **kwargs: object) -> MagicMock:
+        calls.append(kwargs)
+        return exited
+
+    monkeypatch.setattr(inference_supervisor.subprocess, "Popen", capture_popen)
+    monkeypatch.setattr(
+        inference_supervisor,
+        "PID_FILES",
+        (tmp_path / "vlm.pid", tmp_path / "reranker.pid"),
+    )
+    monkeypatch.setattr(inference_supervisor, "READINESS_MARKER", tmp_path / "ready")
+
+    inference_supervisor.supervise(
+        [["mineru-openai-server", "--model", "/a"], ["vllm", "serve", "/b"]]
+    )
+
+    assert calls[0]["env"] is None
+    assert calls[1]["env"] is not None
+    assert isinstance(calls[1]["env"], dict)
+    assert "PYTHONPATH" not in calls[1]["env"]
+    assert calls[1]["env"]["HF_HUB_OFFLINE"] == "1"
+
+
 def test_rerank_warmup_requires_first_document_to_win_with_finite_scores() -> None:
     assert inference_supervisor.valid_rerank_response(
         {

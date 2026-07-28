@@ -5,6 +5,9 @@ import { z } from "zod";
 import { verifyEvaluationCallbackToken } from "@/lib/skill-evaluations/callback-token";
 import { runEvaluationTurn, type RunEvaluationTurnInput } from "@/lib/gov-agent/evaluation";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
+import { runGovAgentTurn } from "@/lib/gov-agent/turn-runner";
+import { dispatchMutation } from "@/lib/gov-agent/mutation-dispatch";
+import { seededConversationSession } from "@/lib/gov-agent/conversation-session";
 
 const turnRequestBodySchema = z.object({
   runId: z.string().uuid(),
@@ -99,7 +102,35 @@ export async function POST(
       {
         workflow: {
           executeTurn: async (workflowInput) => {
-            return workflowInput;
+            const input = workflowInput as {
+              prompt: string;
+              history: Array<{ role: string; content: string }>;
+              sessionId: string;
+              runId: string;
+            };
+            const live = await loadLiveGovAgent("", "");
+            const session = seededConversationSession(input.sessionId, input.history);
+            const boundary = await runGovAgentTurn({
+              gateState: null,
+              runState: null,
+              turn: { type: "message", text: input.prompt, attachmentIds: [] },
+              live,
+              conversationId: input.sessionId,
+              correlationId: input.runId,
+              signal: AbortSignal.timeout(120_000),
+              attachments: [],
+              deps: {
+                dispatch: dispatchMutation,
+                listLinkedFormAttachments: async () => [],
+                loadHistory: async () => [],
+                session,
+              },
+            });
+            return {
+              publicState: boundary.publicState,
+              events: boundary.events,
+              messages: boundary.messages,
+            };
           },
         },
         validateManifest: async () => true,

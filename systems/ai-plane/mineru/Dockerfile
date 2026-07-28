@@ -17,6 +17,7 @@ LABEL org.opencontainers.image.revision="${AI_PLANE_RELEASE_SHA}" \
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    PATH="/opt/mineru-packages/bin:${PATH}" \
     PYTHONPATH="/opt/mineru-packages:${PYTHONPATH}"
 
 COPY --from=builder /opt/mineru-packages /opt/mineru-packages

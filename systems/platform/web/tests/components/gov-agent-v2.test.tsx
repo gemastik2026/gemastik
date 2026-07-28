@@ -33,7 +33,7 @@ function makeConversation(
   return {
     conversationId: "conv-1",
     version: 0,
-    state: "routing",
+    state: "active",
     messages: [],
     prompt: null,
     ...overrides,
@@ -197,21 +197,17 @@ describe("GovAgentDialog component", () => {
     expect(screen.queryByText("Sumber Data")).not.toBeInTheDocument();
   });
 
-  it("renders field prompt with input and submit button", () => {
+  it("renders handoff prompt with input and submit button", () => {
     render(
       <GovAgentDialog
         state={makeState({
           conversation: makeConversation({
             messages: [
-              { id: "u-1", role: "user", content: "Isi data", status: "committed", citations: [] },
+              { id: "u-1", role: "user", content: "Check status", status: "committed", citations: [] },
             ],
             prompt: {
-              kind: "field",
-              fieldKey: "alamat",
-              label: "Alamat",
-              fieldType: "text",
-              required: true,
-              options: [],
+              kind: "handoff",
+              reason: "Diteruskan ke petugas",
             },
           }),
         })}
@@ -219,8 +215,6 @@ describe("GovAgentDialog component", () => {
         onSend={noop}
       />,
     );
-    expect(screen.queryByTestId("prompt-field")).not.toBeInTheDocument();
-    expect(screen.queryByTestId("field-input")).not.toBeInTheDocument();
     expect(
       screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" }),
     ).toBeInTheDocument();

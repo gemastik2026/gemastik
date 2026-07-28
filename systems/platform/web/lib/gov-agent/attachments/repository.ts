@@ -134,6 +134,12 @@ export interface AttachmentRepository {
     mode: string;
     outcome: string;
   }): Promise<string>;
+
+  /** Field-keyed form attachments linked for an operation (document-policy gate input). */
+  listLinkedFormAttachments(input: {
+    conversationId: string;
+    operation: string;
+  }): Promise<Array<{ attachmentId: string; fieldKey: string }>>;
 }
 
 function adminClient(): SupabaseClient<Database> {
@@ -406,6 +412,22 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
       outcome: data.status,
       createdAt: data.created_at,
     };
+  }
+
+  async listLinkedFormAttachments(input: {
+    conversationId: string;
+    operation: string;
+  }): Promise<Array<{ attachmentId: string; fieldKey: string }>> {
+    const { data, error } = await this.client
+      .from("agent_attachment_links")
+      .select("attachment_id, field_key, agent_attachments!inner(conversation_id, state)")
+      .eq("operation", input.operation)
+      .eq("agent_attachments.conversation_id", input.conversationId)
+      .eq("agent_attachments.state", "ready");
+    if (error) return [];
+    return (data ?? [])
+      .filter((row) => typeof row.field_key === "string" && row.field_key.length > 0)
+      .map((row) => ({ attachmentId: row.attachment_id as string, fieldKey: row.field_key as string }));
   }
 
   async saveDelivery(input: {

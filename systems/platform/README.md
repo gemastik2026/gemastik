@@ -45,14 +45,13 @@ For E2E testing, use `scripts/firecrawl-e2e` which starts a self-contained
 Firecrawl stack with fixture server, Playwright, Redis, RabbitMQ, and Postgres.
 See [Firecrawl Admin Scraping](../../docs/operations/firecrawl-admin-scraping.md).
 
-## LlamaIndex Gov-Agent
+## Agents SDK Gov-Agent
 
-Platform uses a LlamaIndex-based Gov-Agent for citizen-facing conversational AI.
-The legacy citizen-runtime orchestrator has been removed.
+Platform uses an OpenAI Agents SDK-based Gov-Agent for citizen-facing conversational AI.
+The legacy LlamaIndex Gov-Agent has been replaced.
 
 Key operations:
-- [LlamaIndex Gov-Agent Runbook](../../docs/operations/llamaindex-gov-agent.md)
-- Reindex: `npm run reindex:llamaindex`
+- [Agents SDK Gov-Agent Runbook](../../docs/operations/agents-sdk-gov-agent.md)
 - Retention purge: `npm run retention:gov-agent`
 
 ## Commands
@@ -106,8 +105,8 @@ Platform stores the PPID MCP URL and credential in its encrypted connection
 store. It does not hold the PPID Integration API token or any database
 credential.
 
-Lihat [LlamaIndex Gov-Agent Runbook](../../docs/operations/llamaindex-gov-agent.md)
-untuk panduan key generation.
+Lihat [Agents SDK Gov-Agent Runbook](../../docs/operations/agents-sdk-gov-agent.md)
+untuk panduan setup.
 
 ## Database
 

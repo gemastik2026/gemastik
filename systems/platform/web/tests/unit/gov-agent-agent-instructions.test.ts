@@ -1,0 +1,96 @@
+import { describe, expect, it } from "vitest";
+import { compileGovAgentInstructions } from "@/lib/gov-agent/agent-instructions";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
+
+function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
+  return {
+    institutionId: "inst-1",
+    agentId: "agent-1",
+    agentLockVersion: 1,
+    name: "Agen PPID",
+    description: "Layanan informasi publik",
+    instructions: "Bersikap ramah dan formal.",
+    fallbackMessage: "Maaf, saya tidak dapat membantu dengan hal itu.",
+    accessPolicies: [],
+    documentPolicies: [],
+    skills: [
+      {
+        id: "s1",
+        name: "Permohonan Informasi",
+        description: "Ajukan permohonan informasi publik",
+        instructions: "Pastikan NIK valid.",
+        fields: [
+          {
+            id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text",
+            required: true, sortOrder: 1,
+            validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
+          },
+          {
+            id: "f2", fieldKey: "topik", label: "Topik", fieldType: "select",
+            required: true, sortOrder: 2,
+            validation: { options: ["anggaran", "kepegawaian"] },
+          },
+        ],
+        packageRevisionId: "rev-1",
+      },
+    ],
+    knowledge: [{ sourceId: "src-1", revisionId: "rev-1", documentKey: "doc-1" }],
+    tools: [
+      {
+        id: "t1", ownerScope: "institution", connectionId: "c1",
+        name: "Submit PPID", runtimeName: "ppid_submit_request", description: "",
+        inputSchema: { properties: { nik: { type: "string" }, topik: { type: "string" } } },
+        mutation: true, requiresConfirmation: true, accessPolicy: null,
+        documentPolicies: [], available: true, unavailableReason: null,
+      },
+    ],
+    mcpEndpoints: [],
+    ...overrides,
+  };
+}
+
+describe("compileGovAgentInstructions", () => {
+  it("includes persona, fallback message, and citation rules", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toContain("Agen PPID");
+    expect(prompt).toContain("Bersikap ramah dan formal.");
+    expect(prompt).toContain("Maaf, saya tidak dapat membantu dengan hal itu.");
+    expect(prompt).toContain("knowledge_search");
+    expect(prompt).toContain("sitasi");
+  });
+
+  it("renders the skill catalog with field validation and the submit tool name", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toContain("Permohonan Informasi");
+    expect(prompt).toContain("submit_ppid_submit_request");
+    expect(prompt).toContain("NIK");
+    expect(prompt).toContain("^[0-9]{16}$");
+    expect(prompt).toContain("anggaran, kepegawaian");
+    expect(prompt).toContain("Pastikan NIK valid.");
+  });
+
+  it("instructs conversational field collection before calling the submit tool", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toMatch(/kumpulkan nilai field/i);
+  });
+
+  it("renders document requirements when an operation has document policies", () => {
+    const withDocs = live({
+      documentPolicies: [
+        {
+          operation: "ppid_submit_request",
+          documentFields: [
+            {
+              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 2,
+              allowedMimeTypes: ["application/pdf"], maxBytesPerFile: 5_000_000,
+              maxTotalBytes: 10_000_000, uploadMode: "direct", adapterPolicyRef: null,
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = compileGovAgentInstructions(withDocs);
+    expect(prompt).toContain("KTP");
+    expect(prompt).toContain("application/pdf");
+  });
+});

@@ -8,26 +8,16 @@ import type {
   TurnRequest,
   ConversationView,
   StreamEvent,
-  WorkflowSnapshot,
   PublicWorkflowState,
 } from "./contracts";
-import { runGovAgentWorkflow, type WorkflowBoundary } from "./workflow";
+import { runGovAgentTurn, type TurnBoundary } from "./turn-runner";
 import { encodeStreamEvent } from "./stream";
-import { confirmAndDispatchMcp } from "./runtime-mcp";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import { resolveTurnAttachments } from "./attachments/runtime";
-
-export type ConfirmAndDispatchFn = (input: {
-  conversationId: string;
-  live: LiveGovAgent;
-  snapshot: WorkflowSnapshot;
-  operation: string;
-  reviewVersion: number;
-}) => Promise<{
-  outcome: "submitted" | "handoff";
-  message: string;
-  mutationActionId: string | null;
-}>;
+import { dispatchMutation } from "./mutation-dispatch";
+import { initialGateState } from "./gatekeeper";
+import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
+import { AttachmentRepositoryImpl } from "./attachments/repository";
 
 function hexFromBuffer(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -57,7 +47,7 @@ export interface GovAgentService {
 export class GovAgentServiceImpl implements GovAgentService {
   constructor(
     private repo: GovAgentRepository,
-    private confirmAndDispatchFn?: ConfirmAndDispatchFn,
+    private attachments = new AttachmentRepositoryImpl(),
   ) {}
 
   async createConversation(bindingHash: string): Promise<ConversationView> {
@@ -72,7 +62,7 @@ export class GovAgentServiceImpl implements GovAgentService {
     return {
       conversationId: result.id,
       version: result.version,
-      state: "routing",
+      state: "active",
       messages: [],
       prompt: null,
     };
@@ -140,7 +130,13 @@ export class GovAgentServiceImpl implements GovAgentService {
   }
 
   async deleteConversation(conversationId: string, bindingHash: string): Promise<void> {
-    await this.repo.deleteConversation({ conversationId, bindingHash });
+    try {
+      await deleteConversationAttachmentObjects({ conversationId });
+    } catch {
+      /* best effort */
+    }
+    const deleted = await this.repo.deleteConversation({ conversationId, bindingHash });
+    if (!deleted) throw new Error("UNAUTHORIZED");
   }
 
   async runTurn(input: {
@@ -239,7 +235,7 @@ export class GovAgentServiceImpl implements GovAgentService {
       conversation.agentId,
     );
 
-    let boundary: WorkflowBoundary | null = null;
+    let boundary: TurnBoundary | null = null;
 
     return new ReadableStream<Uint8Array>({
       start: async (controller) => {
@@ -265,23 +261,24 @@ export class GovAgentServiceImpl implements GovAgentService {
               })
             : [];
 
-          boundary = await runGovAgentWorkflow({
-            snapshot: storedSnapshot
-              ? (storedSnapshot.workflowSnapshot as WorkflowSnapshot)
-              : null,
-            engineSnapshot: storedSnapshot?.workflowEngineSnapshot ?? null,
+          boundary = await runGovAgentTurn({
+            gateState: storedSnapshot?.gateState ?? null,
+            runState: storedSnapshot?.runState ?? null,
             turn: request.input,
             live,
             conversationId,
             correlationId,
             signal,
-            turnAttachments,
+            attachments: turnAttachments,
+            deps: {
+              dispatch: dispatchMutation,
+              listLinkedFormAttachments: (input) => this.attachments.listLinkedFormAttachments(input),
+              loadHistory: async (convId) => this.repo.listCommittedMessages({ conversationId: convId, limit: 50 }),
+            },
             onEvent: (event) => {
               liveEvents.add(event);
               enqueue(event);
             },
-            confirmAndDispatch:
-              this.confirmAndDispatchFn ?? confirmAndDispatchMcp,
           });
 
           for (const event of boundary.events) {
@@ -306,28 +303,18 @@ export class GovAgentServiceImpl implements GovAgentService {
             conversationId,
             turnId,
             expectedVersion: conversation.version,
-            state: boundary.snapshot.state,
-            workflowSnapshot: boundary.snapshot,
-            workflowEngineSnapshot:
-              (boundary.engineSnapshot as Record<string, unknown> | null) ?? {},
-            messages: boundary.messages.map((m) => ({
-              id: m.id,
-              role: m.role,
-              content: m.content,
-              citations: m.citations.map((c) => ({
-                sourceId: c.sourceId,
-                title: c.title,
-                location: c.location as Record<string, unknown>,
-              })),
+            state: boundary.publicState,
+            gateState: boundary.gateState,
+            runState: boundary.runState,
+            messages: boundary.messages.map((message) => ({
+              id: message.id, role: message.role, content: message.content, citations: message.citations,
+              status: message.status,
             })),
             event: {
+              action: boundary.audit.action,
+              state: boundary.audit.state,
+              timestamp: boundary.audit.timestamp,
               correlationId,
-              eventType: boundary.audit.action,
-              outcome: boundary.terminal ? "completed" : "in_progress",
-              metadata: {
-                state: boundary.audit.state,
-                timestamp: boundary.audit.timestamp,
-              },
             },
           });
 
@@ -337,17 +324,17 @@ export class GovAgentServiceImpl implements GovAgentService {
           await this.repo.finishTurn({
             turnId,
             status: boundary.terminal ? "completed" : "unknown",
-            finalState: boundary.snapshot.state,
+            finalState: boundary.publicState,
             finalVersion: commitResult.version,
             messageId: lastMessage?.id ?? null,
-            safeErrorCode: null,
+            safeErrorCode: boundary.mutationOutcome === "unknown" ? "MUTATION_UNKNOWN" : null,
           });
 
           enqueue({
             version: 1,
             type: "done",
             messageId: lastMessage?.id ?? null,
-            finalState: boundary.snapshot.state,
+            finalState: boundary.publicState,
             snapshotVersion: commitResult.version,
           });
         } catch (err) {
@@ -425,7 +412,7 @@ export class GovAgentServiceImpl implements GovAgentService {
     conversationId: string,
     turnId: string,
     currentVersion: number,
-    boundary: WorkflowBoundary,
+    boundary: TurnBoundary,
   ): Promise<void> {
     if (boundary.mutationOutcome !== "none") {
       try {
@@ -433,19 +420,15 @@ export class GovAgentServiceImpl implements GovAgentService {
           conversationId,
           turnId,
           expectedVersion: currentVersion,
-          state: boundary.snapshot.state,
-          workflowSnapshot: boundary.snapshot,
-          workflowEngineSnapshot:
-            (boundary.engineSnapshot as Record<string, unknown> | null) ?? {},
+          state: boundary.publicState,
+          gateState: boundary.gateState,
+          runState: boundary.runState,
           messages: [],
           event: {
+            action: "abort_handoff",
+            state: boundary.audit.state,
+            timestamp: new Date().toISOString(),
             correlationId: "",
-            eventType: "abort_handoff",
-            outcome: "handoff",
-            metadata: {
-              state: boundary.snapshot.state,
-              timestamp: new Date().toISOString(),
-            },
           },
         });
       } catch {
@@ -455,7 +438,7 @@ export class GovAgentServiceImpl implements GovAgentService {
         await this.repo.finishTurn({
           turnId,
           status: "unknown",
-          finalState: boundary.snapshot.state,
+          finalState: boundary.publicState,
           finalVersion: currentVersion,
           messageId: null,
           safeErrorCode: "MUTATION_UNKNOWN",

@@ -65,12 +65,12 @@ describe("encodeStreamEvent", () => {
     const event: StreamEvent = {
       version: 1,
       type: "state",
-      state: "collecting_fields",
+      state: "awaiting_consent",
     };
     const encoded = encodeStreamEvent(event);
     const decoded = new TextDecoder().decode(encoded);
     const parsed = JSON.parse(decoded.trim());
-    expect(parsed).toEqual({ version: 1, type: "state", state: "collecting_fields" });
+    expect(parsed).toEqual({ version: 1, type: "state", state: "awaiting_consent" });
   });
 });
 
@@ -88,8 +88,8 @@ describe("createEventStream", () => {
 
   it("wraps an async iterable of events into a ReadableStream", async () => {
     async function* source() {
-      yield { version: 1, type: "state", state: "routing" } as StreamEvent;
-      yield { version: 1, type: "state", state: "answering" } as StreamEvent;
+      yield { version: 1, type: "state", state: "active" } as StreamEvent;
+      yield { version: 1, type: "state", state: "awaiting_consent" } as StreamEvent;
       yield { version: 1, type: "done", messageId: null, finalState: "completed", snapshotVersion: 2 } as StreamEvent;
     }
 
@@ -99,8 +99,8 @@ describe("createEventStream", () => {
 
     const parsed = lines.map((l) => JSON.parse(l.trim()));
     expect(parsed[0].type).toBe("state");
-    expect(parsed[0].state).toBe("routing");
-    expect(parsed[1].state).toBe("answering");
+    expect(parsed[0].state).toBe("active");
+    expect(parsed[1].state).toBe("awaiting_consent");
     expect(parsed[2].type).toBe("done");
   });
 
@@ -114,7 +114,7 @@ describe("createEventStream", () => {
 
   it("handles cancellation gracefully", async () => {
     async function* source() {
-      yield { version: 1, type: "state", state: "routing" } as StreamEvent;
+      yield { version: 1, type: "state", state: "active" } as StreamEvent;
       await new Promise(() => {}); // never resolves
     }
 

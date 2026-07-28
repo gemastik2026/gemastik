@@ -2,21 +2,35 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { GovAgentServiceImpl } from "@/lib/gov-agent/service";
 import type { GovAgentRepository } from "@/lib/gov-agent/repository";
 import type { TurnRequest, ConversationView } from "@/lib/gov-agent/contracts";
-import { runGovAgentWorkflow } from "@/lib/gov-agent/workflow";
+import { runGovAgentTurn } from "@/lib/gov-agent/turn-runner";
+import type { TurnBoundary } from "@/lib/gov-agent/turn-runner";
 import {
   loadLiveGovAgent,
   resolveConfiguredLiveGovAgent,
 } from "@/lib/gov-agent/live-agent";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
+import { initialGateState } from "@/lib/gov-agent/gatekeeper";
+import { deleteConversationAttachmentObjects } from "@/lib/gov-agent/attachments/cleanup";
 
 vi.mock("@/lib/gov-agent/live-agent", () => ({
   loadLiveGovAgent: vi.fn(),
   resolveConfiguredLiveGovAgent: vi.fn(),
 }));
 
-vi.mock("@/lib/gov-agent/workflow", () => ({
-  runGovAgentWorkflow: vi.fn(),
+vi.mock("@/lib/gov-agent/turn-runner", () => ({
+  runGovAgentTurn: vi.fn(),
 }));
+
+vi.mock("@/lib/gov-agent/attachments/cleanup", () => ({
+  deleteConversationAttachmentObjects: vi.fn(),
+}));
+
+vi.mock("@/lib/gov-agent/attachments/repository", () => {
+  class MockAttachmentRepository {
+    listLinkedFormAttachments = vi.fn().mockResolvedValue([]);
+  }
+  return { AttachmentRepositoryImpl: MockAttachmentRepository };
+});
 
 vi.mock("server-only", () => ({}));
 
@@ -34,6 +48,7 @@ function mockLiveAgent(): LiveGovAgent {
     skills: [],
     knowledge: [],
     tools: [],
+    mcpEndpoints: [],
   };
 }
 
@@ -45,7 +60,7 @@ function view(overrides?: Partial<ConversationView>): ConversationView {
   return {
     conversationId: uuid(1),
     version: 1,
-    state: "routing",
+    state: "active",
     messages: [],
     prompt: null,
     ...overrides,
@@ -68,6 +83,7 @@ function makeRepo(): GovAgentRepository {
     touchSession: vi.fn().mockResolvedValue(undefined),
     requestCleanup: vi.fn().mockResolvedValue(undefined),
     deleteConversation: vi.fn().mockResolvedValue(true),
+    listCommittedMessages: vi.fn().mockResolvedValue([]),
   };
 }
 
@@ -96,7 +112,7 @@ describe("GovAgentServiceImpl", () => {
       const view = await service.createConversation("hash-1");
       expect(view.conversationId).toBe(uuid(1));
       expect(view.version).toBe(0);
-      expect(view.state).toBe("routing");
+      expect(view.state).toBe("active");
       expect(view.messages).toEqual([]);
       expect(view.prompt).toBeNull();
     });
@@ -124,13 +140,21 @@ describe("GovAgentServiceImpl", () => {
   });
 
   describe("deleteConversation", () => {
-    it("deletes via repository", async () => {
+    it("removes attachment blobs before deleting conversation", async () => {
       const repo = makeRepo();
       const service = new GovAgentServiceImpl(repo);
       await service.deleteConversation(uuid(1), "hash-1");
+      expect(deleteConversationAttachmentObjects).toHaveBeenCalledWith({ conversationId: uuid(1) });
       expect(repo.deleteConversation).toHaveBeenCalledWith({
         conversationId: uuid(1), bindingHash: "hash-1",
       });
+    });
+
+    it("throws on unauthorized deletion", async () => {
+      const repo = makeRepo();
+      repo.deleteConversation = vi.fn().mockResolvedValue(false);
+      const service = new GovAgentServiceImpl(repo);
+      await expect(service.deleteConversation(uuid(1), "hash-1")).rejects.toThrow("UNAUTHORIZED");
     });
   });
 
@@ -270,14 +294,10 @@ describe("GovAgentServiceImpl", () => {
       });
       repo.loadSnapshot = vi.fn().mockResolvedValue(null);
 
-      vi.mocked(runGovAgentWorkflow).mockResolvedValue({
-        snapshot: {
-          schemaVersion: 1, state: "completed", intent: null,
-          selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
-          pendingPrompt: null, confirmationId: null, mutationActionId: null,
-          caseReference: null, reviewVersion: null, operation: null,
-        },
-        engineSnapshot: null,
+      vi.mocked(runGovAgentTurn).mockResolvedValue({
+        gateState: initialGateState(),
+        runState: null,
+        publicState: "completed",
         events: [
           { version: 1, type: "state", state: "completed" },
           { version: 1, type: "done", messageId: uuid(3), finalState: "completed", snapshotVersion: 1 },
@@ -306,7 +326,7 @@ describe("GovAgentServiceImpl", () => {
       expect(doneEvents).toHaveLength(1);
       expect(repo.commitBoundary).toHaveBeenCalledTimes(1);
       expect(repo.commitBoundary).toHaveBeenCalledWith(expect.objectContaining({
-        workflowEngineSnapshot: {},
+        state: "completed",
       }));
       expect(repo.finishTurn).toHaveBeenCalledTimes(1);
     });
@@ -322,16 +342,12 @@ describe("GovAgentServiceImpl", () => {
       repo.loadSnapshot = vi.fn().mockResolvedValue(null);
 
       const controller = new AbortController();
-      vi.mocked(runGovAgentWorkflow).mockImplementation(async (_input) => {
+      vi.mocked(runGovAgentTurn).mockImplementation(async (_input) => {
         controller.abort();
         return {
-          snapshot: {
-            schemaVersion: 1, state: "handoff", intent: null,
-            selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
-            pendingPrompt: null, confirmationId: null, mutationActionId: null,
-            caseReference: null, reviewVersion: null, operation: null,
-          },
-          engineSnapshot: {},
+          gateState: initialGateState(),
+          runState: null,
+          publicState: "handoff",
           events: [],
           messages: [],
           audit: { action: "aborted", state: "handoff", timestamp: new Date().toISOString(), correlationId: uuid(20) },
@@ -363,14 +379,10 @@ describe("GovAgentServiceImpl", () => {
         },
       });
       repo.loadSnapshot = vi.fn().mockResolvedValue(null);
-      vi.mocked(runGovAgentWorkflow).mockResolvedValue({
-        snapshot: {
-          schemaVersion: 1, state: "completed", intent: null,
-          selectedSkillId: null, sensitiveRefs: {}, completedFields: [],
-          pendingPrompt: null, confirmationId: null, mutationActionId: null,
-          caseReference: null, reviewVersion: null, operation: null,
-        },
-        engineSnapshot: {},
+      vi.mocked(runGovAgentTurn).mockResolvedValue({
+        gateState: initialGateState(),
+        runState: null,
+        publicState: "completed",
         events: [],
         messages: [],
         audit: { action: "information_answer", state: "completed", timestamp: new Date().toISOString(), correlationId: uuid(20) },
@@ -399,7 +411,7 @@ describe("GovAgentServiceImpl", () => {
       });
       repo.loadSnapshot = vi.fn().mockResolvedValue(null);
 
-      vi.mocked(runGovAgentWorkflow).mockRejectedValue(new Error("Workflow crashed"));
+      vi.mocked(runGovAgentTurn).mockRejectedValue(new Error("Workflow crashed"));
 
       const service = new GovAgentServiceImpl(repo);
       const stream = await service.runTurn({

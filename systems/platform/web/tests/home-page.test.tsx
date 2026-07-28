@@ -18,7 +18,7 @@ vi.mock("@/components/gov-agent/client", () => ({
       const conversation: ConversationView = {
         conversationId: "conv-1",
         version: 0,
-        state: "routing" as const,
+        state: "active" as const,
         messages: [],
         prompt: null,
       };

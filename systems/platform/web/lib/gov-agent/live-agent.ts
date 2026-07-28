@@ -6,6 +6,7 @@ import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { Database } from "@/lib/supabase/database.types";
 import type { OperationAccessPolicy } from "@/lib/runtime/access-policy";
 import type { OperationDocumentPolicy } from "@/lib/agents/types";
+import { decryptCredential, credentialKeyFromEnv, fromPostgresBytea } from "@/lib/mcp/crypto";
 
 export type LiveGovAgent = {
   institutionId: string;
@@ -55,6 +56,11 @@ export type LiveGovAgent = {
     documentPolicies: OperationDocumentPolicy[];
     available: boolean;
     unavailableReason: string | null;
+  }>;
+  mcpEndpoints: Array<{
+    connectionId: string;
+    url: string;
+    headers: Record<string, string>;
   }>;
 };
 
@@ -164,7 +170,7 @@ export async function loadLiveGovAgent(
 
   const toolsPromise = supabase
     .from("mcp_tools")
-    .select("id, connection_id, name, qualified_name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(owner_scope,institution_id,status)")
+    .select("id, connection_id, name, qualified_name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(owner_scope,institution_id,status,endpoint,auth_type,encrypted_credential,credential_iv,credential_tag)")
     .eq("is_active", true)
     .eq("mcp_connections.status", "healthy");
 
@@ -281,6 +287,29 @@ export async function loadLiveGovAgent(
       };
     });
 
+  const endpointByConnection = new Map<string, { url: string; headers: Record<string, string> }>();
+  for (const t of toolRows as any[]) {
+    const conn = t.mcp_connections;
+    if (!conn || endpointByConnection.has(t.connection_id)) continue;
+    let headers: Record<string, string> = {};
+    if (conn.auth_type === "bearer_token" && conn.encrypted_credential && conn.credential_iv && conn.credential_tag) {
+      try {
+        const bearer = decryptCredential(
+          {
+            ciphertext: fromPostgresBytea(conn.encrypted_credential),
+            iv: fromPostgresBytea(conn.credential_iv),
+            tag: fromPostgresBytea(conn.credential_tag),
+          },
+          credentialKeyFromEnv(),
+        );
+        headers = { authorization: `Bearer ${bearer}` };
+      } catch {
+        // Cannot decrypt; leave headers empty
+      }
+    }
+    endpointByConnection.set(t.connection_id, { url: conn.endpoint, headers });
+  }
+
   return {
     institutionId: GLOBAL_AGENT_ID,
     agentId: agent.id,
@@ -309,5 +338,10 @@ export async function loadLiveGovAgent(
       documentKey: k.document_key,
     })),
     tools,
+    mcpEndpoints: [...endpointByConnection.entries()].map(([connectionId, ep]) => ({
+      connectionId,
+      url: ep.url,
+      headers: ep.headers,
+    })),
   };
 }

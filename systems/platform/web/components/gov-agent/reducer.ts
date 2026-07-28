@@ -37,7 +37,6 @@ export type ClientAction =
   | { type: "error"; code: string; retryable: boolean }
   | { type: "done"; messageId: string | null; snapshotVersion: number }
   | { type: "message_sent"; text: string }
-  | { type: "field_sent"; label: string }
   | { type: "consent_sent"; accepted: boolean }
   | { type: "review_sent"; accepted: boolean }
   | { type: "confirm_sent"; accepted: boolean }
@@ -184,7 +183,6 @@ export function govAgentReducer(
           }
         : state;
 
-    case "field_sent":
     case "consent_sent":
     case "review_sent":
     case "confirm_sent":

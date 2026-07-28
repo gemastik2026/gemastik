@@ -54,7 +54,7 @@ describe("loadLiveGovAgent", () => {
     toolsQ.maybeSingle.mockResolvedValue({ data: null, error: null });
     toolsQ.select.mockImplementation((sel: string) => {
       expect(sel).toContain("qualified_name");
-      expect(sel).toContain("mcp_connections!inner(owner_scope,institution_id,status)");
+      expect(sel).toContain("mcp_connections!inner(owner_scope,institution_id,status,endpoint,auth_type,encrypted_credential,credential_iv,credential_tag)");
       return toolsQ;
     });
 

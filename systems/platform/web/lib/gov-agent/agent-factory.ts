@@ -1,0 +1,259 @@
+import "server-only";
+
+import {
+  Agent,
+  MCPServerStreamableHttp,
+  createMCPToolStaticFilter,
+  type MCPServer,
+  type Model,
+} from "@openai/agents";
+import { z } from "zod";
+import { answerInformation } from "@/lib/lightrag/information";
+import {
+  answerUsingTurnAttachments,
+  suggestTurnAttachmentFields,
+  type TurnAttachment,
+} from "./attachments/runtime";
+import { compileGovAgentInstructions } from "./agent-instructions";
+import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
+import { buildSubmitTools } from "./skill-tools";
+import type { DispatchMutationFn } from "./mutation-dispatch";
+import type { StreamEvent } from "./contracts";
+import type { GateState } from "./contracts";
+import type { LiveGovAgent } from "./live-agent";
+
+export type TurnEventSink = {
+  emit(event: StreamEvent): void;
+};
+
+export type RunControl = {
+  handoffRequested: { reason: string } | null;
+  knowledgeAnswer: {
+    text: string;
+    citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
+  } | null;
+  mutationOutcome: "submitted" | "handoff" | null;
+};
+
+export type McpEndpointConfig = LiveGovAgent["mcpEndpoints"][number];
+
+export type AgentFactoryDeps = {
+  answerInformation?: typeof answerInformation;
+  dispatch: DispatchMutationFn;
+  mcpServerFactory?: (endpoint: McpEndpointConfig, allowedTools: string[]) => MCPServer;
+  model?: Model;
+};
+
+export type BuiltGovConversationAgent = {
+  agent: Agent;
+  mcpServers: MCPServer[];
+  connect(): Promise<void>;
+  close(): Promise<void>;
+};
+
+function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: string[]): MCPServer {
+  return new MCPServerStreamableHttp({
+    url: endpoint.url,
+    name: `institution-mcp-${endpoint.connectionId}`,
+    cacheToolsList: true,
+    toolFilter: createMCPToolStaticFilter({ allowed: allowedTools }),
+    requestInit: { headers: endpoint.headers },
+  });
+}
+
+function buildTool<TParams extends z.ZodTypeAny>(opts: {
+  name: string;
+  description: string;
+  parameters: TParams;
+  execute: (args: Record<string, unknown>) => Promise<string>;
+}) {
+  const exec = opts.execute;
+  return {
+    type: "function" as const,
+    name: opts.name,
+    description: opts.description,
+    parameters: opts.parameters,
+    strict: false,
+    needsApproval: (() => false) as never,
+    isEnabled: () => true,
+    execute: exec,
+    invoke: async (_runContext: never, input: string) => {
+      const parsed = JSON.parse(input);
+      return exec(parsed as Record<string, unknown>);
+    },
+  } as never;
+}
+
+/**
+ * Builds one SDK Agent for a single citizen turn. MCP clients connect when
+ * the turn starts (connect()) and close when the turn's stream finishes
+ * (close()); there is no cross-request pooling.
+ */
+export function buildGovConversationAgent(input: {
+  live: LiveGovAgent;
+  conversationId: string;
+  gate: { current: GateState };
+  attachments: TurnAttachment[];
+  signal: AbortSignal;
+  sink: TurnEventSink;
+  control: RunControl;
+  deps: AgentFactoryDeps;
+}): BuiltGovConversationAgent {
+  const { live, conversationId, gate, attachments, signal, sink, control, deps } = input;
+  const answerInfo = deps.answerInformation ?? answerInformation;
+
+  const knowledgeSearch = buildTool({
+    name: "knowledge_search",
+    description:
+      "Cari jawaban atas pertanyaan informasi dari sumber resmi instansi. Jawaban dan sitasi langsung ditampilkan ke warga.",
+    parameters: z.object({
+      query: z.string().min(1).max(2_000),
+    }),
+    execute: async ({ query }) => {
+      try {
+        const result = await answerInfo({
+          query: query as string,
+          institutionId: live.institutionId,
+          agentId: live.agentId,
+          signal,
+          onToken: (delta) => sink.emit({ version: 1, type: "token", delta }),
+          onCitation: (citation) => sink.emit({ version: 1, type: "citation", citation } as never),
+        });
+        control.knowledgeAnswer = { text: result.text, citations: result.citations };
+        return `${result.text}\n\n[Jawaban beserta sitasi sudah ditampilkan kepada warga kata demi kata. Jangan mengulanginya; cukup tutup dengan satu kalimat singkat.]`;
+      } catch (error) {
+        sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
+        const code = error instanceof Error && error.message === "RETRIEVAL_EMPTY"
+          ? "RETRIEVAL_EMPTY"
+          : "OLLAMA_UNAVAILABLE";
+        sink.emit({ version: 1, type: "error", code, retryable: code === "OLLAMA_UNAVAILABLE" });
+        throw error;
+      }
+    },
+  });
+
+  const platformTools = [knowledgeSearch];
+
+  const requestHandoff = buildTool({
+    name: "request_handoff",
+    description:
+      "Alihkan percakapan ke petugas manusia ketika permintaan di luar kewenangan atau warga meminta petugas.",
+    parameters: z.object({
+      reason: z.string().min(1).max(500),
+    }),
+    execute: async ({ reason }) => {
+      control.handoffRequested = { reason: reason as string };
+      return "Permintaan alih ke petugas manusia telah dicatat. Sampaikan ke warga bahwa percakapan akan ditindaklanjuti oleh petugas.";
+    },
+  });
+  platformTools.push(requestHandoff);
+
+  if (attachments.length > 0) {
+    const readAttachments = buildTool({
+      name: "read_turn_attachments",
+      description:
+        "Jawab pertanyaan warga berdasarkan isi berkas yang dilampirkan pada giliran ini.",
+      parameters: z.object({
+        query: z.string().min(1).max(2_000),
+      }),
+      execute: async ({ query }) => {
+        const result = await answerUsingTurnAttachments({
+          query: query as string,
+          conversationId,
+          attachments,
+          signal,
+          onToken: (delta) => sink.emit({ version: 1, type: "token", delta }),
+          onCitation: (citation) => sink.emit({ version: 1, type: "citation", citation } as never),
+        });
+        return result.text;
+      },
+    });
+    platformTools.push(readAttachments);
+
+    const suggestFields = buildTool({
+      name: "suggest_attachment_fields",
+      description:
+        "Sarankan nilai field formulir berdasarkan isi berkas yang dilampirkan warga.",
+      parameters: z.object({
+        fieldKeys: z.array(z.string()).min(1).max(20),
+      }),
+      execute: async ({ fieldKeys }) => {
+        const fields = live.skills
+          .flatMap((skill) => skill.fields)
+          .filter((field) => (fieldKeys as string[]).includes(field.fieldKey))
+          .map((field) => ({
+            fieldKey: field.fieldKey,
+            label: field.label,
+            fieldType: field.fieldType,
+            required: field.required,
+          }));
+        const suggestions = await suggestTurnAttachmentFields({
+          conversationId,
+          attachments,
+          fields,
+          signal,
+          vaultPut: async (_fieldKey, value) => value,
+        });
+        return JSON.stringify(suggestions);
+      },
+    });
+    platformTools.push(suggestFields);
+  }
+
+  const submitTools = buildSubmitTools(live, {
+    conversationId,
+    gate,
+    dispatch: async (dispatchInput) => {
+      const result = await deps.dispatch(dispatchInput);
+      control.mutationOutcome = result.outcome;
+      return result;
+    },
+  }).map((st) =>
+    buildTool({
+      name: st.name,
+      description: st.description,
+      parameters: st.parameters as never,
+      execute: st.execute as never,
+    }),
+  );
+
+  const mcpServerFactory = deps.mcpServerFactory ?? defaultMcpServerFactory;
+  const mcpServers = live.mcpEndpoints.map((endpoint) => {
+    const allowedTools = live.tools
+      .filter(
+        (candidate) =>
+          candidate.available &&
+          !candidate.mutation &&
+          candidate.connectionId === endpoint.connectionId,
+      )
+      .map((candidate) => candidate.runtimeName);
+    return mcpServerFactory(endpoint, allowedTools);
+  });
+
+  const agent = new Agent({
+    name: "gov-conversation-agent",
+    instructions: compileGovAgentInstructions(live),
+    model: deps.model ?? GOV_AGENT_MODEL,
+    tools: [...platformTools, ...submitTools] as never,
+    mcpServers,
+    mcpConfig: {
+      errorFunction: ((context: never, error: Error) => {
+        const toolName =
+          (context as { tool?: { name?: string } } | null)?.tool?.name ?? "institution-mcp";
+        sink.emit({ version: 1, type: "tool_status", tool: toolName, status: "failed" });
+        return `Tool ${toolName} gagal dijalankan: ${error instanceof Error ? error.message : "kesalahan tidak dikenal"}. Sampaikan ke warga bahwa layanan pendukung sedang bermasalah.`;
+      }) as never,
+    },
+  });
+
+  return {
+    agent,
+    mcpServers,
+    connect: async () => {
+      await Promise.all(mcpServers.map((server) => server.connect()));
+    },
+    close: async () => {
+      await Promise.allSettled(mcpServers.map((server) => server.close()));
+    },
+  };
+}

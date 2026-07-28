@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { LightRagClient } from "@/lib/lightrag/client";
 import { deriveSessionWorkspaceKey, deriveSessionDocumentKey } from "@/lib/lightrag/keys";
+import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type PurgeReport = {
   sessionsPurged: number;
@@ -10,6 +11,22 @@ export type PurgeReport = {
   storageFilesDeleted: number;
   errors: string[];
 };
+
+export async function deleteConversationAttachmentObjects(input: {
+  conversationId: string;
+}): Promise<void> {
+  const db = createAdminSupabase();
+  const { data, error } = await db
+    .from("agent_attachments")
+    .select("object_ref")
+    .eq("conversation_id", input.conversationId);
+  if (error || !data || data.length === 0) return;
+  const refs = data
+    .map((row) => row.object_ref as string)
+    .filter((ref) => typeof ref === "string" && ref.length > 0);
+  if (refs.length === 0) return;
+  await db.storage.from("attachments").remove(refs);
+}
 
 export async function purgeExpiredSessionAttachments(input: {
   db: SupabaseClient<Database>;

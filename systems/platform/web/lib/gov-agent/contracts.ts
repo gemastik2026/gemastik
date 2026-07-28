@@ -1,9 +1,8 @@
 import { z } from "zod";
 
 export const publicWorkflowStateSchema = z.enum([
-  "routing", "answering", "awaiting_consent", "collecting_fields",
-  "awaiting_review", "awaiting_confirmation", "executing_tool",
-  "completed", "handoff", "failed",
+  "active", "awaiting_consent", "awaiting_review", "awaiting_confirmation",
+  "executing_tool", "completed", "handoff", "failed",
 ]);
 export type PublicWorkflowState = z.infer<typeof publicWorkflowStateSchema>;
 
@@ -12,11 +11,6 @@ export const turnInputSchema = z.discriminatedUnion("type", [
     type: z.literal("message"),
     text: z.string().trim().min(1).max(8_000),
     attachmentIds: z.array(z.string().uuid()).max(10).default([]),
-  }).strict(),
-  z.object({
-    type: z.literal("field"),
-    fieldKey: z.string().regex(/^[a-z][a-z0-9_]*$/),
-    value: z.string().min(1).max(8_000),
   }).strict(),
   z.object({
     type: z.literal("consent"),
@@ -49,14 +43,6 @@ const citationSchema = z.object({
   location: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
 }).strict();
 
-const fieldPromptSchema = z.object({
-  kind: z.literal("field"),
-  fieldKey: z.string(),
-  label: z.string(),
-  fieldType: z.enum(["text", "textarea", "email", "phone", "date", "number", "select", "boolean"]),
-  required: z.boolean(),
-  options: z.array(z.string()).max(100),
-}).strict();
 export const promptDescriptorSchema = z.discriminatedUnion("kind", [
   z.object({
     kind: z.literal("consent"),
@@ -64,7 +50,6 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
     purpose: z.string().min(1).max(500),
     fields: z.array(z.string()).min(1),
   }).strict(),
-  fieldPromptSchema,
   z.object({
     kind: z.literal("review"),
     operation: z.string().min(1).max(200),
@@ -72,7 +57,7 @@ export const promptDescriptorSchema = z.discriminatedUnion("kind", [
     fields: z.array(z.object({
       fieldKey: z.string(),
       label: z.string(),
-      maskedValue: z.string(),
+      value: z.string(),
     }).strict()),
     attachments: z.array(z.object({
       id: z.string(),
@@ -141,31 +126,6 @@ export const streamEventSchema = z.discriminatedUnion("type", [
 ]);
 export type StreamEvent = z.infer<typeof streamEventSchema>;
 
-export const workflowSnapshotSchema = z.object({
-  schemaVersion: z.literal(1),
-  state: publicWorkflowStateSchema,
-  intent: z.enum(["information", "status", "submit"]).nullable(),
-  selectedSkillId: z.uuid().nullable(),
-  sensitiveRefs: z.record(z.string(), z.uuid()),
-  completedFields: z.array(z.string().regex(/^[a-z][a-z0-9_]*$/)),
-  pendingPrompt: promptDescriptorSchema.nullable(),
-  confirmationId: z.uuid().nullable(),
-  mutationActionId: z.uuid().nullable(),
-  caseReference: z.string().max(200).nullable(),
-  reviewVersion: z.number().int().nonnegative().nullable(),
-  operation: z.string().max(200).nullable(),
-  attachmentRefs: z.array(z.object({
-    attachmentId: z.uuid(),
-    displayName: z.string().min(1).max(255),
-    detectedMime: z.string().min(1).max(127),
-    byteSize: z.number().int().nonnegative(),
-    checksum: z.string().regex(/^[a-f0-9]{64}$/),
-    fieldKey: z.string().regex(/^[a-z][a-z0-9_]*$/).nullable(),
-    purpose: z.enum(["context", "form"]),
-  }).strict()).max(10).optional(),
-}).strict();
-export type WorkflowSnapshot = z.infer<typeof workflowSnapshotSchema>;
-
 export const conversationViewSchema = z.object({
   conversationId: z.uuid(),
   version: z.number().int().nonnegative(),
@@ -180,3 +140,20 @@ export const conversationViewSchema = z.object({
   prompt: promptDescriptorSchema.nullable(),
 }).strict();
 export type ConversationView = z.infer<typeof conversationViewSchema>;
+
+export const gateStateSchema = z.object({
+  schemaVersion: z.literal(1),
+  checklist: z.object({
+    fieldsComplete: z.boolean(),
+    consentRecorded: z.boolean(),
+    reviewAcknowledged: z.boolean(),
+    confirmationAccepted: z.boolean(),
+  }).strict(),
+  pendingPrompt: promptDescriptorSchema.nullable(),
+  consentId: z.uuid().nullable(),
+  confirmationId: z.uuid().nullable(),
+  reviewVersion: z.number().int().nonnegative(),
+  operation: z.string().max(200).nullable(),
+  pendingArguments: z.record(z.string(), z.unknown()).nullable(),
+}).strict();
+export type GateState = z.infer<typeof gateStateSchema>;

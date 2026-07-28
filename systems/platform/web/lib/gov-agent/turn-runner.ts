@@ -1,0 +1,419 @@
+import "server-only";
+
+import { MaxTurnsExceededError, ModelRefusalError, RunState, run, type Session } from "@openai/agents";
+import { ensureGovAgentSdkBootstrap } from "./sdk-bootstrap";
+import {
+  buildGovConversationAgent,
+  type AgentFactoryDeps,
+  type RunControl,
+} from "./agent-factory";
+import {
+  assertExecutionAuthorized,
+  handleMutationInterruption,
+  initialGateState,
+  transitionGate,
+} from "./gatekeeper";
+import { submitToolName } from "./skill-tools";
+import { mapSdkStreamEvent } from "./stream-mapper";
+import {
+  GovConversationSession,
+  type StoredConversationMessage,
+} from "./conversation-session";
+import type { answerInformation } from "@/lib/lightrag/information";
+import type { DispatchMutationFn } from "./mutation-dispatch";
+import type { TurnAttachment } from "./attachments/runtime";
+import type {
+  GateState,
+  PromptDescriptor,
+  PublicWorkflowState,
+  StreamEvent,
+  TurnInput,
+} from "./contracts";
+import type { LiveGovAgent } from "./live-agent";
+import type { Model } from "@openai/agents";
+
+export type NewSafeMessage = {
+  id: string;
+  role: "user" | "assistant";
+  content: string;
+  status: "committed";
+  citations: Array<{
+    sourceId: string;
+    title: string;
+    location: Record<string, unknown>;
+  }>;
+};
+
+export type SafeAuditEvent = {
+  action: string;
+  state: string;
+  timestamp: string;
+  correlationId?: string;
+};
+
+export type TurnBoundary = {
+  gateState: GateState;
+  runState: string | null;
+  publicState: PublicWorkflowState;
+  events: StreamEvent[];
+  messages: NewSafeMessage[];
+  audit: SafeAuditEvent;
+  terminal: boolean;
+  mutationOutcome: "none" | "known" | "unknown";
+};
+
+export type TurnRunnerDeps = {
+  model?: Model;
+  session?: Session;
+  dispatch: DispatchMutationFn;
+  answerInformation?: typeof answerInformation;
+  mcpServerFactory?: AgentFactoryDeps["mcpServerFactory"];
+  listLinkedFormAttachments: (input: {
+    conversationId: string;
+    operation: string;
+  }) => Promise<Array<{ attachmentId: string; fieldKey: string }>>;
+  loadHistory: (conversationId: string) => Promise<StoredConversationMessage[]>;
+};
+
+const MAX_TURNS_PER_CITIZEN_TURN = 10;
+
+function parseApprovalArguments(raw: unknown): Record<string, unknown> {
+  try {
+    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : {};
+  } catch {
+    return {};
+  }
+}
+
+function newMessage(
+  role: "user" | "assistant",
+  content: string,
+  citations: NewSafeMessage["citations"] = [],
+): NewSafeMessage {
+  return { id: crypto.randomUUID(), role, content, status: "committed", citations };
+}
+
+export async function runGovAgentTurn(input: {
+  gateState: GateState | null;
+  runState: string | null;
+  turn: TurnInput;
+  live: LiveGovAgent;
+  conversationId: string;
+  correlationId: string;
+  signal: AbortSignal;
+  attachments: TurnAttachment[];
+  deps: TurnRunnerDeps;
+  onEvent?: (event: StreamEvent) => void;
+}): Promise<TurnBoundary> {
+  ensureGovAgentSdkBootstrap();
+  const { live, conversationId, correlationId, signal, attachments, deps } = input;
+
+  const events: StreamEvent[] = [];
+  const emit = (event: StreamEvent) => {
+    events.push(event);
+    input.onEvent?.(event);
+  };
+
+  const messages: NewSafeMessage[] = [];
+  let gate: GateState = input.gateState ?? initialGateState();
+  let publicState: PublicWorkflowState = "active";
+  let terminal = false;
+  let mutationOutcome: TurnBoundary["mutationOutcome"] = "none";
+  let serializedRunState: string | null = null;
+  let lastFinalOutput: unknown = "";
+
+  const finish = (overrides?: Partial<TurnBoundary>): TurnBoundary => ({
+    gateState: gate,
+    runState: serializedRunState,
+    publicState,
+    events,
+    messages,
+    audit: {
+      action: terminal ? "turn_terminal" : "turn_pending",
+      state: publicState,
+      timestamp: new Date().toISOString(),
+      correlationId,
+    },
+    terminal,
+    mutationOutcome,
+    ...overrides,
+  });
+
+  const failSnapshotInvalid = (): TurnBoundary => {
+    publicState = "failed";
+    terminal = true;
+    gate = initialGateState();
+    emit({ version: 1, type: "error", code: "SNAPSHOT_INVALID", retryable: false });
+    return finish({ gateState: gate, runState: null });
+  };
+
+  const emitState = (state: PublicWorkflowState) => {
+    if (state === publicState) return;
+    publicState = state;
+    emit({ version: 1, type: "state", state });
+  };
+
+  const emitPrompt = (prompt: PromptDescriptor) => {
+    emit({ version: 1, type: "prompt", prompt });
+  };
+
+  const control: RunControl = {
+    handoffRequested: null,
+    knowledgeAnswer: null,
+    mutationOutcome: null,
+  };
+  const gateRef = { current: gate };
+  const built = buildGovConversationAgent({
+    live,
+    conversationId,
+    gate: gateRef,
+    attachments,
+    signal,
+    sink: { emit },
+    control,
+    deps: {
+      dispatch: deps.dispatch,
+      answerInformation: deps.answerInformation,
+      mcpServerFactory: deps.mcpServerFactory,
+      model: deps.model,
+    },
+  });
+  const session = deps.session ?? new GovConversationSession({
+    sessionId: conversationId,
+    load: () => deps.loadHistory(conversationId),
+  });
+
+  const resumeWithDecision = async (
+    decision: "approve" | { rejectWith: string },
+  ): Promise<void> => {
+    let state: RunState<unknown, never>;
+    try {
+      state = await RunState.fromString(built.agent as never, input.runState!);
+    } catch {
+      throw new SnapshotInvalidError();
+    }
+    const interruptions = state.getInterruptions();
+    if (interruptions.length === 0) {
+      throw new SnapshotInvalidError();
+    }
+    if (decision !== "approve") {
+      for (const interruption of interruptions) {
+        state.reject(interruption, { message: decision.rejectWith });
+      }
+    }
+    await driveRun(state);
+  };
+
+  const driveRun = async (
+    runInput: string | RunState<unknown, never>,
+  ): Promise<void> => {
+    let stream = await run(built.agent, runInput as never, {
+      stream: true,
+      session,
+      ...(typeof runInput === "string" ? { maxTurns: MAX_TURNS_PER_CITIZEN_TURN } : {}),
+    });
+    for await (const sdkEvent of stream) {
+      for (const mapped of mapSdkStreamEvent(sdkEvent)) emit(mapped);
+    }
+    await stream.completed;
+    lastFinalOutput = stream.finalOutput;
+
+    while (stream.interruptions.length > 0) {
+      const interruption = stream.interruptions[0];
+      const operation =
+        live.tools.find(
+          (candidate) =>
+            candidate.mutation && submitToolName(candidate.runtimeName) === interruption.name,
+        )?.runtimeName ?? null;
+      if (!operation) {
+        stream.state.reject(interruption, {
+          message: "Tool ini tidak tersedia untuk warga.",
+        });
+      } else {
+        const args = parseApprovalArguments(
+          (interruption as { arguments?: unknown }).arguments,
+        );
+        const linked = await deps.listLinkedFormAttachments({ conversationId, operation });
+        const { gate: updated, decision } = handleMutationInterruption({
+          gate: gateRef.current,
+          live,
+          operation,
+          args,
+          linkedDocumentFieldKeys: linked.map((entry) => entry.fieldKey),
+        });
+        gateRef.current = updated;
+        if (decision.kind === "reject") {
+          emit({ version: 1, type: "tool_status", tool: interruption.name ?? "", status: "started" });
+          stream.state.reject(interruption, { message: decision.message });
+        } else if (decision.kind === "prompt") {
+          emit({ version: 1, type: "tool_status", tool: interruption.name ?? "", status: "started" });
+          emitState(decision.publicState);
+          emitPrompt(decision.prompt);
+          serializedRunState = stream.state.toString();
+          return;
+        } else if (decision.kind === "approve-and-resume") {
+          emitState("executing_tool");
+          stream.state.approve(interruption);
+          const checkedArgs = gateRef.current.pendingArguments;
+          if (operation && checkedArgs) {
+            assertExecutionAuthorized(gateRef.current, operation, checkedArgs);
+            const dispatchResult = await deps.dispatch({
+              conversationId,
+              live,
+              operation,
+              arguments: checkedArgs,
+              confirmationId: gateRef.current.confirmationId ?? crypto.randomUUID(),
+            });
+            control.mutationOutcome = dispatchResult.outcome;
+            emit({
+              version: 1,
+              type: "tool_status",
+              tool: interruption.name ?? "",
+              status: dispatchResult.outcome === "submitted" ? "succeeded" : "unknown",
+            });
+            lastFinalOutput = dispatchResult.message;
+          }
+          return;
+        }
+      }
+      stream = await run(built.agent, stream.state, { stream: true, session });
+      for await (const sdkEvent of stream) {
+        for (const mapped of mapSdkStreamEvent(sdkEvent)) emit(mapped);
+      }
+      await stream.completed;
+      lastFinalOutput = stream.finalOutput;
+    }
+  };
+
+  try {
+    await built.connect();
+    try {
+      const { gate: transitioned, transition } = transitionGate({
+        gate: gateRef.current,
+        live,
+        turn: input.turn,
+      });
+      gateRef.current = transitioned;
+      gate = transitioned;
+
+      if (transition.kind === "invalid-turn") {
+        if (transition.prompt) emitPrompt(transition.prompt);
+        publicState = gateRef.current.pendingPrompt
+          ? publicStateFor(gateRef.current.pendingPrompt)
+          : "active";
+        return finish();
+      }
+
+      if (transition.kind === "prompt") {
+        emitState(transition.publicState);
+        emitPrompt(transition.prompt);
+        serializedRunState = input.runState;
+        return finish();
+      }
+
+      if (transition.kind === "approve-and-resume") {
+        emitState("executing_tool");
+        await resumeWithDecision("approve");
+      } else if (transition.kind === "reject-and-resume") {
+        await resumeWithDecision({ rejectWith: transition.message });
+      } else {
+        if (input.turn.type === "message") {
+          const preservedRunState = input.runState;
+          messages.push(newMessage("user", input.turn.text));
+          await driveRun(input.turn.text);
+          if (serializedRunState === null && gateRef.current.pendingPrompt !== null) {
+            emitState(publicStateFor(gateRef.current.pendingPrompt));
+            serializedRunState = preservedRunState;
+          }
+        }
+      }
+
+      if (serializedRunState !== null) {
+        return finish();
+      }
+
+      if (control.handoffRequested) {
+        emit({ version: 1, type: "prompt", prompt: { kind: "handoff", reason: control.handoffRequested.reason } });
+        emitState("handoff");
+        terminal = true;
+      } else if (control.mutationOutcome === "submitted") {
+        emit({ version: 1, type: "tool_status", tool: gateRef.current.operation ?? "submit", status: "succeeded" });
+        emitState("completed");
+        terminal = true;
+        mutationOutcome = "known";
+      } else if (control.mutationOutcome === "handoff") {
+        emit({ version: 1, type: "tool_status", tool: gateRef.current.operation ?? "submit", status: "unknown" });
+        emit({ version: 1, type: "error", code: "MUTATION_UNKNOWN", retryable: false });
+        emit({ version: 1, type: "prompt", prompt: { kind: "handoff", reason: "Hasil pengajuan tidak dapat dipastikan; diteruskan ke petugas." } });
+        emitState("handoff");
+        terminal = true;
+        mutationOutcome = "unknown";
+      }
+
+      const cancelled =
+        transition.kind === "reject-and-resume" && control.mutationOutcome === null && !control.handoffRequested;
+      if (cancelled) {
+        emitState("completed");
+        terminal = true;
+      }
+
+      const assistantText =
+        typeof lastFinalOutput === "string" ? lastFinalOutput : (control.knowledgeAnswer?.text ?? "");
+      if (assistantText.trim().length > 0) {
+        messages.push(
+          newMessage("assistant", assistantText, control.knowledgeAnswer?.citations ?? []),
+        );
+      }
+
+      if (terminal || cancelled) {
+        gate = initialGateState();
+        gateRef.current = gate;
+      }
+      return finish();
+    } finally {
+      await built.close();
+    }
+  } catch (error) {
+    if (error instanceof SnapshotInvalidError) {
+      return failSnapshotInvalid();
+    }
+    if (error instanceof MaxTurnsExceededError) {
+      messages.push(newMessage("assistant", live.fallbackMessage));
+      emitState("active");
+      return finish();
+    }
+    if (error instanceof ModelRefusalError) {
+      messages.push(newMessage("assistant", live.fallbackMessage));
+      return finish();
+    }
+    if (!isModelConnectivityError(error)) {
+      throw error;
+    }
+    emit({ version: 1, type: "error", code: "OLLAMA_UNAVAILABLE", retryable: true });
+    return finish({ runState: null });
+  }
+}
+
+function isModelConnectivityError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message.toLowerCase() : "";
+  return (
+    message.includes("fetch") ||
+    message.includes("econnrefused") ||
+    message.includes("etimedout") ||
+    message.includes("timeout") ||
+    message.includes("connection") ||
+    message.includes("socket")
+  );
+}
+
+class SnapshotInvalidError extends Error {}
+
+function publicStateFor(prompt: PromptDescriptor): PublicWorkflowState {
+  if (prompt.kind === "consent") return "awaiting_consent";
+  if (prompt.kind === "review") return "awaiting_review";
+  if (prompt.kind === "confirmation") return "awaiting_confirmation";
+  return "active";
+}
