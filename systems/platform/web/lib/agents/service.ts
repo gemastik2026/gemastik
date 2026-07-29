@@ -116,6 +116,7 @@ export async function saveLiveAgentConfig(input: {
 
 export async function getAgentSkillCollection(
   institutionId: string,
+  institutionSlug: string,
   agentId: string,
 ): Promise<{
   agent: AgentLiveConfig;
@@ -140,7 +141,7 @@ export async function getAgentSkillCollection(
     .eq("id", targetAgentId)
     .maybeSingle();
 
-  const scope = institutionScope({ institutionId: targetInstitutionId, institutionSlug: "" });
+  const scope = institutionScope({ institutionId: targetInstitutionId, institutionSlug });
   const skillsPromise = getSkillCollection(scope);
 
   const [agentResult, skillsResult] = await Promise.all([agentPromise, skillsPromise]);

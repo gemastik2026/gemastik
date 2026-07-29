@@ -3,9 +3,22 @@ File: backend/app/db/database.py
 Deskripsi: Konfigurasi koneksi database dan session generator.
 """
 from sqlalchemy.pool import StaticPool
+from sqlalchemy.engine import make_url
 from sqlmodel import Session, create_engine
 
+from app.core.config import Settings
 from app.core.config import settings
+
+
+def postgres_connect_args(database_settings: Settings) -> dict[str, object]:
+    args: dict[str, object] = {
+        "connect_timeout": database_settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
+        "application_name": "ppid-portal-api",
+    }
+    if make_url(database_settings.database_connection_url()).port == 6543:
+        args["prepare_threshold"] = None
+    return args
+
 
 database_url = settings.database_connection_url()
 engine_options: dict[str, object] = {
@@ -27,10 +40,7 @@ else:
         pool_timeout=settings.DATABASE_POOL_TIMEOUT_SECONDS,
         pool_recycle=settings.DATABASE_POOL_RECYCLE_SECONDS,
         pool_use_lifo=True,
-        connect_args={
-            "connect_timeout": settings.DATABASE_CONNECT_TIMEOUT_SECONDS,
-            "application_name": "ppid-portal-api",
-        },
+        connect_args=postgres_connect_args(settings),
     )
 engine = create_engine(database_url, **engine_options)
 

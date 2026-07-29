@@ -74,7 +74,7 @@ describe("SkillStudio unified editor", () => {
     expect(screen.getByLabelText("Edit SKILL.md")).toBeInTheDocument();
   });
 
-  it("AI panel is always present with no mode toggle", () => {
+  it("hides the AI skill generator when adding a new skill", () => {
     render(
       <SkillStudio
         initialState={createStudioFixture()}
@@ -87,9 +87,49 @@ describe("SkillStudio unified editor", () => {
       />,
     );
 
+    expect(screen.queryByText("AI Skill Generator")).not.toBeInTheDocument();
+  });
+
+  it("keeps the AI skill generator hidden after saving from the add skill page", async () => {
+    const user = userEvent.setup();
+
+    render(
+      <SkillStudio
+        initialState={createStudioFixture()}
+        onSave={vi.fn().mockResolvedValue({
+          status: "success",
+          data: { lockVersion: 2, skillId: "created-id" },
+        })}
+        onReload={vi.fn()}
+        onInspect={vi.fn()}
+        onValidate={vi.fn()}
+        onAiGenerate={vi.fn()}
+        basePath="/workspace/test/agent/123"
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Simpan skill" }));
+
+    expect(screen.queryByText("AI Skill Generator")).not.toBeInTheDocument();
+  });
+
+  it("keeps the AI skill generator when editing an existing skill", () => {
+    const editState = createStudioFixture();
+    editState.skillId = "existing-id";
+
+    render(
+      <SkillStudio
+        initialState={editState}
+        onSave={vi.fn()}
+        onReload={vi.fn()}
+        onInspect={vi.fn()}
+        onValidate={vi.fn()}
+        onAiGenerate={vi.fn()}
+        basePath="/workspace/test/agent/123"
+      />,
+    );
+
     expect(screen.getByText("AI Skill Generator")).toBeInTheDocument();
-    expect(screen.queryByText(/mode manual/i)).not.toBeInTheDocument();
-    expect(screen.queryByText(/mode ai/i)).not.toBeInTheDocument();
   });
 
   it("AI failure leaves manual editing enabled", async () => {
@@ -260,5 +300,32 @@ describe("SkillStudio unified editor", () => {
 
     expect(screen.getByText(/Belum disimpan/)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Simpan skill" })).toBeEnabled();
+  });
+
+  it("places the MCP reference below the skill input at the same column width", () => {
+    render(
+      <SkillStudio
+        initialState={createStudioFixture()}
+        onSave={vi.fn()}
+        onReload={vi.fn()}
+        onInspect={vi.fn()}
+        onValidate={vi.fn()}
+        onAiGenerate={vi.fn()}
+        basePath="/workspace/test/agent/123"
+        initialMcpConnections={[]}
+        onRefreshMcpReference={vi.fn()}
+      />,
+    );
+
+    const editor = screen.getByLabelText("Edit SKILL.md");
+    const editorColumn = editor.parentElement?.parentElement;
+    const desktopMcpPanel = screen
+      .getAllByText("Referensi MCP")[0]
+      .closest("div.hidden");
+
+    expect(editorColumn).toHaveClass("min-w-0");
+    expect(desktopMcpPanel?.parentElement).toBe(editorColumn);
+    expect(editor.compareDocumentPosition(desktopMcpPanel!))
+      .toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 });

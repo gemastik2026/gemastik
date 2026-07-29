@@ -47,7 +47,7 @@ export default async function WebScrapingPage({ params }: {
   }));
 
   return <div className="flex flex-col gap-6">
-    <PageHeader wide title="Web Scraping" description="Scrape, crawl, and map public web content into knowledge sources."
+    <PageHeader title="Web Scraping" description="Scrape, crawl, and map public web content into knowledge sources."
       action={<Link href={`/workspace/${institutionSlug}/knowledge/web-scraping/new`}><Button>New Configuration</Button></Link>}
     />
     <ScrapingTabs institutionSlug={institutionSlug} active="configurations" />

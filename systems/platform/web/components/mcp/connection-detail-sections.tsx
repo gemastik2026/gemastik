@@ -20,7 +20,7 @@ export function ConnectionDetailSections({
     healthMetadata: unknown;
   };
 }) {
-  return <Card>
+  return <Card size="sm">
     <CardHeader><CardTitle>Detail koneksi</CardTitle><CardDescription>Kredensial hanya ditampilkan sebagai status penyimpanan.</CardDescription></CardHeader>
     <CardContent><dl className="grid gap-3 sm:grid-cols-2">
       <div><dt className="text-sm text-muted-foreground">Endpoint</dt><dd className="break-all">{connection.endpoint}</dd></div>
@@ -46,7 +46,7 @@ export function ConnectionEditSection({
   };
   children: ReactNode;
 }) {
-  return <Card>
+  return <Card size="sm">
     <CardHeader><CardTitle>Edit koneksi</CardTitle><CardDescription>Token yang sudah disimpan tidak pernah dikirim kembali ke formulir.</CardDescription></CardHeader>
     <CardContent>{children}</CardContent>
   </Card>;

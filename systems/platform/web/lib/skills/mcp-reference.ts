@@ -56,12 +56,12 @@ export async function queryMcpReference(
     .from("mcp_connections")
     .select("id, name, status") as any;
 
-  connectionQuery = connectionQuery.eq("owner_scope", ownerScope);
-
   if (institutionId) {
     connectionQuery = connectionQuery.eq("institution_id", institutionId);
   } else {
-    connectionQuery = connectionQuery.is("institution_id", null);
+    connectionQuery = connectionQuery
+      .eq("owner_scope", ownerScope)
+      .is("institution_id", null);
   }
 
   const { data: connections, error: connectionsError } = await connectionQuery.order("name");
@@ -74,17 +74,11 @@ export async function queryMcpReference(
 
   const connectionIds = connections.map((c: { id: string }) => c.id);
 
-  let toolsQuery = supabase
+  const toolsQuery = supabase
     .from("mcp_tools")
     .select("id, name, description, input_schema, connection_id")
     .eq("is_active", true)
     .in("connection_id", connectionIds) as any;
-
-  if (institutionId) {
-    toolsQuery = toolsQuery.eq("institution_id", institutionId);
-  } else {
-    toolsQuery = toolsQuery.is("institution_id", null);
-  }
 
   const { data: tools, error: toolsError } = await toolsQuery.order("name");
 

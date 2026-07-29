@@ -14,7 +14,11 @@ export default async function AgentEditorPage({
   const { membership } = await requireInstitutionAdmin(institutionSlug);
   let data;
   try {
-    data = await getAgentSkillCollection(membership.institutionId, agentId);
+    data = await getAgentSkillCollection(
+      membership.institutionId,
+      institutionSlug,
+      agentId,
+    );
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && (error as { code: string }).code === "PGRST116") {
       notFound();
@@ -26,7 +30,7 @@ export default async function AgentEditorPage({
     <div className="management-frame--wide flex flex-col gap-6">
       <PageHeader
         title="Skills"
-        description="Kelola package Skill flat milik instansi. Setiap folder Skill berdiri sendiri dan berakar pada SKILL.md."
+        description="Kelola koleksi Skill untuk instansi Anda. Setiap Skill disimpan dalam folder terpisah dan menggunakan file SKILL.md sebagai panduan utama untuk menentukan fungsi serta cara penggunaannya."
       />
       <SkillCollection
         items={data.skills}

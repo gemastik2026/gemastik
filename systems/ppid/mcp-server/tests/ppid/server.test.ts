@@ -75,6 +75,17 @@ describe("createPpidMcpServer", () => {
         "ppid.search_public_information",
         "ppid.validate_information_request",
       ]);
+      expect(Object.fromEntries(
+        listed.tools.map((tool) => [tool.name, tool.description]),
+      )).toEqual({
+        "ppid.validate_information_request": "Validasi draf permohonan informasi tanpa mengirimkannya",
+        "ppid.create_information_request": "Kirim permohonan informasi atas nama warga",
+        "ppid.create_objection": "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
+        "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",
+        "ppid.search_public_information": "Cari arsip publik permohonan informasi PPID yang telah selesai",
+        "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",
+        "ppid.reconcile_information_request": "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
+      });
     } finally {
       await mcpClient.close();
       await server.close();

@@ -2126,6 +2126,7 @@ body:has(.management-theme) > :where([data-base-ui-portal], [data-sonner-toaster
 
 .management-frame { width: min(100%, var(--management-detail-width)); margin-inline: auto; }
 .management-frame--wide { width: 100%; }
+.management-frame--start { margin-inline: 0; }
 .management-section-flow { display: flex; flex-direction: column; gap: var(--management-section-rhythm); }
 .management-card-grid { display: grid; gap: var(--management-card-gap); }
 .management-sticky-action { bottom: 0; padding-bottom: max(16px, env(safe-area-inset-bottom)); }

@@ -284,22 +284,17 @@ export function SkillStudio({
                 originalFilesRef.current.forEach((_, key) => originalFilesRef.current.delete(key));
               }}
             />
-            <AiPanel
-              files={state.files}
-              onGenerate={onAiGenerate as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
-              onImproveDescription={(onAiImproveDescription ?? onAiGenerate) as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
-              onApplyProposal={(proposal) => handleApplyProposal(proposal)}
-            />
-            {initialMcpConnections.length > 0 || mcpReferenceError || onRefreshMcpReference ? (
-              <McpReferencePanel
-                initialConnections={initialMcpConnections}
-                onRefresh={onRefreshMcpReference ?? (() => {})}
-                error={mcpReferenceError}
+            {initialState.skillId ? (
+              <AiPanel
+                files={state.files}
+                onGenerate={onAiGenerate as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
+                onImproveDescription={(onAiImproveDescription ?? onAiGenerate) as (conversation: AiMessage[], files: SkillPackageFile[]) => Promise<ManagementActionResult<SkillGeneratorResponseData>>}
+                onApplyProposal={(proposal) => handleApplyProposal(proposal)}
               />
             ) : null}
           </div>
 
-          <div className="min-w-0">
+          <div className="flex min-w-0 flex-col gap-4">
             {activeFile ? (
               <FileEditor
                 file={activeFile}
@@ -310,6 +305,13 @@ export function SkillStudio({
                 Pilih file dari daftar di samping.
               </p>
             )}
+            {initialMcpConnections.length > 0 || mcpReferenceError || onRefreshMcpReference ? (
+              <McpReferencePanel
+                initialConnections={initialMcpConnections}
+                onRefresh={onRefreshMcpReference ?? (() => {})}
+                error={mcpReferenceError}
+              />
+            ) : null}
           </div>
         </div>
       </div>

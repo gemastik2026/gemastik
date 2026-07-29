@@ -12,7 +12,7 @@ export default async function WorkspaceSummaryPage({ params }: { params: Promise
     institutionSlug,
   });
   return <div className="flex flex-col gap-6">
-    <PageHeader wide title="Ringkasan workspace" description="Prasyarat nyata, status seluruh agent, dan tindakan berikutnya untuk operasi harian." />
+    <PageHeader title="Ringkasan workspace" description="Prasyarat nyata, status seluruh agent, dan tindakan berikutnya untuk operasi harian." />
     <WorkspaceOverview view={view} />
   </div>;
 }
