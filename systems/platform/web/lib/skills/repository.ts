@@ -159,6 +159,16 @@ function applySkillScope<T extends Record<string, unknown>>(
   return query;
 }
 
+export function applyInstitutionScope<T extends Record<string, unknown>>(
+  query: any,
+  scope: ResourceScope,
+): any {
+  const { institutionId } = scopeColumns(scope);
+  return institutionId
+    ? query.eq("institution_id", institutionId)
+    : query.is("institution_id", null);
+}
+
 function rpcScope(scope: ResourceScope) {
   const { ownerScope, institutionId } = scopeColumns(scope);
   return { p_owner_scope: ownerScope, p_institution_id: institutionId ?? null };
@@ -172,12 +182,15 @@ function rpcRecord(data: unknown): Record<string, unknown> {
   return value as Record<string, unknown>;
 }
 
-function mutationReceipt(data: unknown): SkillMutationReceipt {
+export function parseSkillMutationReceipt(data: unknown): SkillMutationReceipt {
   const row = rpcRecord(data);
   const publicationStatus = row.publication_status ?? "unpublished";
+  const activePackageRevisionId = row.active_package_revision_id
+    ?? row.package_revision_id
+    ?? row.revision_id;
   if (
     typeof row.skill_id !== "string"
-    || typeof row.active_package_revision_id !== "string"
+    || typeof activePackageRevisionId !== "string"
     || (publicationStatus !== "published"
       && publicationStatus !== "unpublished")
     || typeof row.lock_version !== "number"
@@ -186,11 +199,15 @@ function mutationReceipt(data: unknown): SkillMutationReceipt {
   }
   return {
     skillId: row.skill_id,
-    activePackageRevisionId: row.active_package_revision_id,
+    activePackageRevisionId,
     publicationStatus,
     archivedAt: typeof row.archived_at === "string" ? row.archived_at : null,
     lockVersion: row.lock_version,
   };
+}
+
+function isMissingScopedRpc(error: unknown) {
+  return Boolean(error && typeof error === "object" && (error as { code?: string }).code === "PGRST202");
 }
 
 export function createSupabaseSkillRepository(
@@ -258,7 +275,7 @@ export function createSupabaseSkillRepository(
         .from("skill_package_revisions")
         .select("source, spec_flavor, validation_status, warnings, model_name, root_checksum")
         .eq("id", skill.package_revision_id!);
-      revisionQuery = applySkillScope(revisionQuery, input.scope);
+      revisionQuery = applyInstitutionScope(revisionQuery, input.scope);
       const { data: revision, error: revError } = await revisionQuery.maybeSingle();
       if (!revError && revision) {
         source = revision.source as SkillPackageSource;
@@ -275,7 +292,7 @@ export function createSupabaseSkillRepository(
         .select("id, path, storage_key, mime_type, byte_size, checksum, is_text")
         .eq("revision_id", skill.package_revision_id!)
         .order("path");
-      fileQuery = applySkillScope(fileQuery, input.scope);
+      fileQuery = applyInstitutionScope(fileQuery, input.scope);
       const { data: fileRows, error: fileError } = await fileQuery;
       if (!fileError && fileRows) {
         files = await Promise.all(fileRows.map(async (row) => {
@@ -350,7 +367,7 @@ export function createSupabaseSkillRepository(
           .eq("id", input.id)
           .eq("agent_id", input.agentId)
           .eq("actor_id", input.actorId);
-        query = applySkillScope(query, input.scope);
+        query = applyInstitutionScope(query, input.scope);
         const { data, error } = await query.maybeSingle();
         if (error) throw error;
         if (!data) return null;
@@ -380,7 +397,7 @@ export function createSupabaseSkillRepository(
           .select("storage_key, checksum")
           .eq("upload_id", input.uploadId)
           .eq("id", input.fileToken);
-        query = applySkillScope(query, input.scope);
+        query = applyInstitutionScope(query, input.scope);
         const { data, error } = await query.maybeSingle();
         if (error) throw error;
         if (!data) return null;
@@ -466,7 +483,7 @@ export function createSupabaseSkillRepository(
         .from("skill_package_files")
         .select("storage_key, checksum")
         .eq("id", input.fileId);
-      query = applySkillScope(query, input.scope);
+      query = applyInstitutionScope(query, input.scope);
       const { data, error } = await query.maybeSingle();
       if (error) throw error;
       if (!data) return null;
@@ -527,14 +544,13 @@ export function createSupabaseSkillRepository(
     async appendFailureAudit(input) {
       const { ownerScope, institutionId } = scopeColumns(input.scope);
       const { error } = await (client.from("audit_events") as any).insert({
-        owner_scope: ownerScope,
         institution_id: institutionId,
         actor_id: input.actorId,
         action: input.action,
         object_type: "skill_package",
         object_id: input.objectId,
         result: input.result,
-        metadata: input.metadata,
+        metadata: { ...input.metadata, owner_scope: ownerScope },
       });
       if (error) throw error;
     },
@@ -544,12 +560,12 @@ export function createSupabaseSkillRepository(
       if (!manifest) throw new Error("Manifest Skill tidak ditemukan.");
 
       const { ownerScope, institutionId } = scopeColumns(ctx.scope);
-      const { data, error } = await (client.rpc as any)("commit_skill_revision", {
+      const scopedArgs = {
         p_actor_id: ctx.actorId,
         p_owner_scope: ownerScope,
+        p_institution_id: institutionId,
         p_agent_id: ctx.agentId,
         p_skill_id: input.skillId,
-        p_package_id: input.packageId,
         p_expected_lock_version: input.expectedLockVersion,
         p_name: input.projection.name,
         p_description: input.projection.description,
@@ -568,23 +584,58 @@ export function createSupabaseSkillRepository(
         p_validation_status: input.validation.status,
         p_warnings: input.validation.warnings,
         p_model_name: input.modelName,
-      });
+      };
+      let { data, error } = await (client.rpc as any)("commit_skill_revision", scopedArgs);
+      if (isMissingScopedRpc(error)) {
+        const legacyArgs = Object.fromEntries(
+          Object.entries(scopedArgs).filter(([key]) => (
+            key !== "p_owner_scope"
+          )),
+        );
+        ({ data, error } = await (client.rpc as any)("commit_skill_revision", {
+          ...legacyArgs,
+        }));
+      }
       if (error) throw error;
       stagedManifests.delete(input.uploadId);
-      return mutationReceipt(data);
+      return parseSkillMutationReceipt(data);
     },
 
     async setSkillPublication(ctx, input) {
       const scope = rpcScope(ctx.scope);
-      const { data, error } = await (client.rpc as any)("set_skill_publication", {
+      const scopedArgs = {
         p_actor_id: ctx.actorId,
         ...scope,
         p_skill_id: input.skillId,
         p_target_status: input.status,
         p_expected_lock_version: input.expectedLockVersion,
-      });
+      };
+      let usedLegacyRpc = false;
+      let { data, error } = await (client.rpc as any)("set_skill_publication", scopedArgs);
+      if (isMissingScopedRpc(error)) {
+        usedLegacyRpc = true;
+        ({ data, error } = await (client.rpc as any)("set_skill_publication", {
+          p_actor_id: ctx.actorId,
+          p_institution_id: scope.p_institution_id,
+          p_skill_id: input.skillId,
+          p_target_status: input.status,
+          p_expected_lock_version: input.expectedLockVersion,
+        }));
+      }
       if (error) throw error;
-      return mutationReceipt(data);
+      if (!usedLegacyRpc) return parseSkillMutationReceipt(data);
+
+      const { data: skill, error: skillError } = await client
+        .from("skills")
+        .select("package_revision_id,archived_at")
+        .eq("id", input.skillId)
+        .single();
+      if (skillError || !skill) throw skillError ?? new Error("Skill tidak ditemukan setelah publikasi.");
+      return parseSkillMutationReceipt({
+        ...rpcRecord(data),
+        active_package_revision_id: skill.package_revision_id,
+        archived_at: skill.archived_at,
+      });
     },
 
     async archiveSkill(ctx, input) {

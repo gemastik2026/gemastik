@@ -40,6 +40,24 @@ function createStudioFixture(): SkillStudioState {
 }
 
 describe("SkillStudio unified editor", () => {
+  it("shows the conversation demo tab for a canonical PPID preview key", () => {
+    render(
+      <SkillStudio
+        initialState={createStudioFixture()}
+        onSave={vi.fn()}
+        onReload={vi.fn()}
+        onInspect={vi.fn()}
+        onValidate={vi.fn()}
+        onAiGenerate={vi.fn()}
+        basePath="/workspace/test/agent/123"
+        revisionId="revision-id"
+        previewKey="Permohonan Informasi Publik"
+      />,
+    );
+
+    expect(screen.getByRole("tab", { name: "Demo percakapan" })).toBeInTheDocument();
+  });
+
   it("renders same editor controls for new and existing skills", () => {
     const { rerender } = render(
       <SkillStudio

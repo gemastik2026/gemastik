@@ -465,7 +465,7 @@ export async function syncPpidAdapterConnection(
   ports: PpidAdapterSyncPorts,
 ): Promise<{ connectionId: string; revision: number; toolsByName: Record<string, string> }> {
   bearerCredential.parse(input.bearerToken);
-  const scope = institutionScope({ institutionId: input.institutionId, institutionSlug: "" });
+  const scope = institutionScope({ institutionId: input.institutionId, institutionSlug: "ppid" });
 
   const existing = await ports.findExisting(input.institutionId);
 

@@ -1,8 +1,10 @@
 import { notFound } from "next/navigation";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
+import { getPpidSkillPreviewKey } from "@/components/skill-studio/ppid-skill-conversation-preview";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
+import { projectSkillMarkdown } from "@/lib/skills/skill-md";
 import { institutionScope } from "@/lib/resources/scope";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
@@ -46,7 +48,7 @@ export default async function EditSkillPage({
     lockVersion: loaded.expectedLockVersion,
     publicationStatus: "unpublished" as const,
     archivedAt: null,
-    files: loaded.files.map((f: { id: string; checksum: string }) => ({
+    files: loaded.files.map((f) => ({
       ...f,
       origin: { kind: "stored" as const, fileId: f.id, checksum: f.checksum },
     })),
@@ -63,6 +65,16 @@ export default async function EditSkillPage({
     institutionSlug,
     "interview",
   );
+  const previewKey = (() => {
+    const skillMarkdown = loaded.files.find((file) => file.path === "SKILL.md")?.text;
+    if (!skillMarkdown) return null;
+
+    try {
+      return getPpidSkillPreviewKey(projectSkillMarkdown(skillMarkdown).name);
+    } catch {
+      return null;
+    }
+  })();
 
   return (
     <div className="flex flex-col gap-6">
@@ -79,6 +91,7 @@ export default async function EditSkillPage({
         onRefreshMcpReference={loadMcpReferenceAction.bind(null, institutionSlug)}
         mcpReferenceError={mcpError}
         evaluationContext={{ institutionSlug, agentId }}
+        previewKey={previewKey}
       />
     </div>
   );

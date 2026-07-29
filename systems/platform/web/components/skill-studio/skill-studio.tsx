@@ -19,6 +19,10 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { EvaluationWorkspace } from "./evaluation/evaluation-workspace";
 import { McpReferencePanel } from "./mcp-reference-panel";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
+import {
+  PpidSkillConversationPreview,
+  type PpidSkillPreviewKey,
+} from "./ppid-skill-conversation-preview";
 
 type SkillSaveData = {
   lockVersion: number;
@@ -41,6 +45,7 @@ export function SkillStudio({
   onRefreshMcpReference,
   mcpReferenceError = null,
   evaluationContext,
+  previewKey,
 }: {
   initialState: SkillStudioState;
   onSave: (state: SkillStudioState) => Promise<ManagementActionResult<SkillSaveData>>;
@@ -61,6 +66,7 @@ export function SkillStudio({
   onRefreshMcpReference?: () => void;
   mcpReferenceError?: string | null;
   evaluationContext?: { institutionSlug: string; agentId: string };
+  previewKey?: PpidSkillPreviewKey | null;
 }) {
   const [state, dispatch] = useReducer(skillStudioReducer, initialState);
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
@@ -349,11 +355,17 @@ export function SkillStudio({
       <Tabs defaultValue="editor">
         <TabsList>
           <TabsTrigger value="editor">Editor</TabsTrigger>
+          {previewKey ? <TabsTrigger value="preview">Demo percakapan</TabsTrigger> : null}
           <TabsTrigger value="evaluation">Evaluasi</TabsTrigger>
         </TabsList>
         <TabsContent value="editor">
           {editorContent}
         </TabsContent>
+        {previewKey ? (
+          <TabsContent value="preview">
+            <PpidSkillConversationPreview skillName={previewKey} />
+          </TabsContent>
+        ) : null}
         <TabsContent value="evaluation">
           {evaluationContext ? (
             <EvaluationWorkspace
