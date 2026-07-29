@@ -55,7 +55,7 @@ export class GovAgentServiceImpl implements GovAgentService {
     const expiresAt = new Date(Date.now() + 86_400_000 * 30).toISOString();
     const result = await this.repo.createConversation({
       bindingHash,
-      institutionId: live.institutionId,
+        institutionId: live.institutionId,
       agentId: live.agentId,
       expiresAt,
     });

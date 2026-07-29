@@ -23,6 +23,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Message } from "./message";
 import { AttachmentList } from "./attachment-list";
+import { ServiceIcon } from "@/components/icons";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
 
@@ -188,7 +189,6 @@ export function GovAgentDialog({
               <MessageSquareText aria-hidden="true" size={22} />
             </span>
             <h2 id="gov-agent-title">Gov-Agent</h2>
-            <span className="gov-agent-brand__beta">Beta</span>
           </div>
           <div className="gov-agent-dialog__header-actions">
             <button
@@ -282,7 +282,9 @@ export function GovAgentDialog({
                       aria-label={`${topic.title}: ${topic.description}`}
                       onClick={() => onSend(topic.prompt)}
                     >
-                      <span className={`topic-card__icon topic-card__icon--${topic.tone}`} />
+                      <span className={`topic-card__icon topic-card__icon--${topic.tone}`}>
+                        <ServiceIcon icon={topic.icon} />
+                      </span>
                       <span className="topic-card__copy">
                         <strong>{topic.title}</strong>
                         <small>{topic.description}</small>

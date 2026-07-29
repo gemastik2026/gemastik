@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { Message } from "@/components/gov-agent/message";
 import { GovAgentDialog } from "@/components/gov-agent/dialog";
+import { SERVICE_TOPICS } from "@/lib/gov-agent-topics";
 import type { ConversationView } from "@/lib/gov-agent/contracts";
 import type { GovAgentClientState } from "@/components/gov-agent/reducer";
 
@@ -152,6 +153,22 @@ describe("GovAgentDialog component", () => {
     expect(screen.getByText("Gov-Agent", { selector: "h2" })).toBeInTheDocument();
     expect(screen.getByText(/asisten layanan publik/)).toBeInTheDocument();
     expect(screen.getByText(/Coba tanyakan tentang/)).toBeInTheDocument();
+  });
+
+  it("renders an icon inside each topic card", () => {
+    render(
+      <GovAgentDialog
+        state={makeState()}
+        onClose={noop}
+        onSend={noop}
+      />,
+    );
+    for (const topic of SERVICE_TOPICS) {
+      const card = screen.getByRole("button", {
+        name: `${topic.title}: ${topic.description}`,
+      });
+      expect(card.querySelector(".topic-card__icon svg")).not.toBeNull();
+    }
   });
 
   it("renders user message and assistant message", () => {

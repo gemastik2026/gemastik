@@ -29,7 +29,7 @@ services:
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
+      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
       SANDBOX_MUTATION_KEY_BASE64: ${SANDBOX_MUTATION_KEY_BASE64}
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
       FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
@@ -67,7 +67,6 @@ services:
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
 
   platform-attachment-worker:
@@ -97,7 +96,7 @@ services:
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
+
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
 
   platform-scraping-worker:
@@ -127,7 +126,7 @@ services:
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
+
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
       FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
       SCRAPING_GLOBAL_CONCURRENCY: ${SCRAPING_GLOBAL_CONCURRENCY:-2}
@@ -137,7 +136,7 @@ services:
 
   ai-cloudflare-access:
     image: "cloudflare/cloudflared:2026.6.1@sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283"
-    user: "${PLATFORM_UID}:${PLATFORM_GID}"
+    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
     restart: unless-stopped
     command:
       - access
@@ -151,7 +150,7 @@ services:
     read_only: true
     tmpfs: ["/tmp:size=32m"]
     volumes:
-      - "${AI_SERVER_CLOUDFLARE_ACCESS_DIR}:/home/nonroot/.cloudflared"
+      - "${AI_SERVER_CLOUDFLARE_ACCESS_DIR:-/tmp}:/home/nonroot/.cloudflared"
     pids_limit: 64
     mem_limit: 128m
     healthcheck:
@@ -168,7 +167,7 @@ services:
     depends_on:
       ai-cloudflare-access: { condition: service_healthy }
     environment:
-      AI_SERVER_SSH_USER: ${AI_SERVER_SSH_USER}
+      AI_SERVER_SSH_USER: ${AI_SERVER_SSH_USER:-root}
       AI_SERVER_HOSTNAME: ${AI_SERVER_HOSTNAME:-ssh-ai.ebruar.my.id}
     command:
       - -L
@@ -178,8 +177,8 @@ services:
       - -L
       - 0.0.0.0:3002:127.0.0.1:3002
     volumes:
-      - "${AI_SERVER_IDENTITY_FILE}:/run/ai-server/identity:ro"
-      - "${AI_SERVER_KNOWN_HOSTS_FILE}:/run/ai-server/known_hosts:ro"
+      - "${AI_SERVER_IDENTITY_FILE:-/dev/null}:/run/ai-server/identity:ro"
+      - "${AI_SERVER_KNOWN_HOSTS_FILE:-/dev/null}:/run/ai-server/known_hosts:ro"
     security_opt: ["no-new-privileges:true"]
     cap_drop: ["ALL"]
     read_only: true

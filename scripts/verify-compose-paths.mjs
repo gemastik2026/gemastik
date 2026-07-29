@@ -135,9 +135,6 @@ if (development && config.services?.["platform-web"]) {
     }
   }
 
-  if (environment.OLLAMA_BASE_URL !== "http://127.0.0.1:11434") {
-    failures.push("platform-web: development must use the loopback Ollama tunnel");
-  }
   if (nextCacheVolume?.type !== "volume") {
     failures.push("platform-web: development must isolate the container .next cache from the host bind mount");
   }

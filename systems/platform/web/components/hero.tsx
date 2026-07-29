@@ -60,7 +60,7 @@ export function Hero({
               }}
             />
             <button
-              className="agent-entry__attachment"
+              className="agent-entry__attachment agent-entry__attachment--outlined"
               type="button"
               aria-label="Lampirkan berkas"
               onClick={() => openHeroAttachmentPicker(heroEntryRef.current)}
@@ -68,7 +68,7 @@ export function Hero({
               <Paperclip aria-hidden="true" size={20} />
             </button>
             <button
-              className="agent-entry__send"
+              className="agent-entry__send agent-entry__send--primary"
               type="submit"
               aria-label="Kirim pertanyaan"
               disabled={!draft.trim()}

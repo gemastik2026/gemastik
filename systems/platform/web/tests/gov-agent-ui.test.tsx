@@ -71,6 +71,7 @@ vi.mock("@/components/gov-agent/client", () => ({
 }));
 
 import { GovAgent } from "@/components/gov-agent";
+import { Hero } from "@/components/hero";
 
 let observerCallback: IntersectionObserverCallback | undefined;
 
@@ -124,6 +125,24 @@ afterEach(() => {
 });
 
 describe("Gov-Agent UI", () => {
+  it("uses distinct landing chat control treatments", () => {
+    render(
+      <Hero
+        openAgent={vi.fn()}
+        submitHeroMessage={vi.fn()}
+        openHeroAttachmentPicker={vi.fn()}
+        heroEntryRef={{ current: null }}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Lampirkan berkas" })).toHaveClass(
+      "agent-entry__attachment--outlined",
+    );
+    expect(screen.getByRole("button", { name: "Kirim pertanyaan" })).toHaveClass(
+      "agent-entry__send--primary",
+    );
+  });
+
   it("opens from the inline chat and restores focus after Escape", async () => {
     const user = userEvent.setup();
     renderAgent();
