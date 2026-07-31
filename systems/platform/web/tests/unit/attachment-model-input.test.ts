@@ -1,0 +1,288 @@
+import { describe, expect, it, vi } from "vitest";
+import { Buffer } from "node:buffer";
+import { createHash } from "node:crypto";
+import { encryptAttachmentObject } from "@/lib/gov-agent/attachments/crypto";
+
+const key = new Uint8Array(32).fill(7);
+const imageFixture = new Uint8Array([137, 80, 78, 71]);
+const largeImageFixture = new Uint8Array(11 * 1024 * 1024);
+const pdfFixture = new Uint8Array([37, 80, 68, 70]);
+const convId = "00000000-0000-4000-8000-000000000010";
+
+function encryptedAttachment(bytes: Uint8Array, id: string) {
+  const e = encryptAttachmentObject(bytes, key, {
+    conversationId: convId,
+    attachmentId: id,
+    purpose: "original",
+  });
+  return {
+    id,
+    conversation_id: convId,
+    detected_mime: bytes === imageFixture || bytes === largeImageFixture ? "image/png" : "application/pdf",
+    byte_size: bytes.byteLength,
+    checksum: createHash("sha256").update(bytes).digest("hex"),
+    object_ref: `encrypted/${convId}/${id}`,
+    object_iv: Buffer.from(e.iv).toString("hex"),
+    object_authentication_tag: Buffer.from(e.authenticationTag).toString("hex"),
+    ciphertext: e.ciphertext,
+  };
+}
+
+const enc1 = encryptedAttachment(imageFixture, "00000000-0000-4000-8000-000000000001");
+const enc2 = encryptedAttachment(imageFixture, "00000000-0000-4000-8000-000000000002");
+const enc3 = encryptedAttachment(imageFixture, "00000000-0000-4000-8000-000000000003");
+const enc4 = encryptedAttachment(imageFixture, "00000000-0000-4000-8000-000000000004");
+const enc5 = encryptedAttachment(imageFixture, "00000000-0000-4000-8000-000000000005");
+const encPdf = encryptedAttachment(pdfFixture, "00000000-0000-4000-8000-000000000006");
+const encLarge = encryptedAttachment(largeImageFixture, "00000000-0000-4000-8000-000000000007");
+
+const allRows = [enc1, enc2, enc3, enc4, enc5, encPdf, encLarge];
+
+function mockSupabase() {
+  const storageCalls: Array<{ ref: string; data: Uint8Array }> = [];
+  const from = vi.fn().mockReturnValue({
+    select: vi.fn().mockReturnThis(),
+    eq: vi.fn().mockReturnThis(),
+    in: vi.fn().mockImplementation((_col: string, ids: string[]) => {
+      const rows = allRows.filter((r) => ids.includes(r.id));
+      return Promise.resolve({ data: rows.length ? rows : null, error: rows.length ? null : new Error("not found") });
+    }),
+  });
+  const storageFrom = vi.fn().mockReturnValue({
+    download: vi.fn().mockImplementation(async (ref: string) => {
+      const match = allRows.find((r) => r.object_ref === ref);
+      if (!match) return { data: null, error: new Error("not found") };
+      storageCalls.push({ ref, data: match.ciphertext });
+      return { data: new Blob([Buffer.from(match.ciphertext as Uint8Array)]), error: null };
+    }),
+  });
+  return { from, storageFrom, storageCalls };
+}
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminSupabase: () => {
+    const m = mockSupabase();
+    return {
+      from: m.from,
+      storage: { from: m.storageFrom },
+    };
+  },
+}));
+vi.mock("@/lib/env", () => ({
+  serverEnv: () => ({
+    GOV_AGENT_ATTACHMENT_KEY: Buffer.from(key).toString("base64"),
+    NEXT_PUBLIC_SUPABASE_URL: "http://localhost",
+    SUPABASE_SECRET_KEY: "secret",
+  }),
+}));
+
+import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
+import { buildTurnModelInput } from "@/lib/gov-agent/attachments/runtime";
+
+function makeImage(id: string, overrides: Partial<TurnAttachment> = {}): TurnAttachment {
+  return {
+    id,
+    displayName: overrides.displayName ?? `foto-${id.slice(0, 4)}.png`,
+    detectedMime: overrides.detectedMime ?? "image/png",
+    byteSize: overrides.byteSize ?? imageFixture.byteLength,
+    checksum: overrides.checksum ?? createHash("sha256").update(imageFixture).digest("hex"),
+    transportReady: overrides.transportReady ?? true,
+    contextKind: overrides.contextKind ?? "native_image",
+    contextState: overrides.contextState ?? "ready",
+    contextFailureCode: overrides.contextFailureCode ?? null,
+  };
+}
+
+function makeDoc(id: string): TurnAttachment {
+  return {
+    id,
+    displayName: `dokumen-${id.slice(0, 4)}.pdf`,
+    detectedMime: "application/pdf",
+    byteSize: pdfFixture.byteLength,
+    checksum: createHash("sha256").update(pdfFixture).digest("hex"),
+    transportReady: true,
+    contextKind: "document",
+    contextState: "ready",
+    contextFailureCode: null,
+  };
+}
+
+describe("buildTurnModelInput", () => {
+  it("delimits trusted metadata and emits native image content", async () => {
+    const result = await buildTurnModelInput({
+      text: "Tolong jelaskan gambar ini.",
+      conversationId: convId,
+      attachments: [makeImage(enc1.id)],
+    });
+
+    expect(result.input).toEqual([
+      {
+        type: "message",
+        role: "user",
+        content: [
+          { type: "input_text", text: expect.stringContaining("<trusted_attachment_manifest>") },
+          { type: "input_image", image_url: expect.stringMatching(/^data:image\/png;base64,/), detail: "auto" },
+        ],
+      },
+    ]);
+    result.cleanup();
+  });
+
+  it("limits native images to at most four", async () => {
+    const result = await buildTurnModelInput({
+      text: "Lihat banyak gambar.",
+      conversationId: convId,
+      attachments: [
+        makeImage(enc1.id),
+        makeImage(enc2.id),
+        makeImage(enc3.id),
+        makeImage(enc4.id),
+        makeImage(enc5.id),
+      ],
+    });
+
+    const inputImages = (result.input[0] as any).content.filter(
+      (c: any) => c.type === "input_image",
+    );
+    expect(inputImages).toHaveLength(4);
+    result.cleanup();
+  });
+
+  it("rejects images exceeding 10 MiB", async () => {
+    const result = await buildTurnModelInput({
+      text: "Gambar besar.",
+      conversationId: convId,
+      attachments: [
+        makeImage(encLarge.id, { byteSize: largeImageFixture.byteLength }),
+      ],
+    });
+
+    const hasImage = (result.input[0] as any).content.some(
+      (c: any) => c.type === "input_image",
+    );
+    expect(hasImage).toBe(false);
+    result.cleanup();
+  });
+
+  it("documents not in NATIVE_IMAGE_MIMES remain metadata-only", async () => {
+    const result = await buildTurnModelInput({
+      text: "Baca PDF ini.",
+      conversationId: convId,
+      attachments: [makeDoc(encPdf.id)],
+    });
+
+    const hasImage = (result.input[0] as any).content.some(
+      (c: any) => c.type === "input_image",
+    );
+    expect(hasImage).toBe(false);
+    const textContent = (result.input[0] as any).content.find(
+      (c: any) => c.type === "input_text",
+    );
+    expect(textContent.text).toContain("application/pdf");
+    result.cleanup();
+  });
+
+  it("uses server-detected MIME in data URL", async () => {
+    const result = await buildTurnModelInput({
+      text: "Lihat gambar.",
+      conversationId: convId,
+      attachments: [makeImage(enc1.id)],
+    });
+
+    const imageContent = (result.input[0] as any).content.find(
+      (c: any) => c.type === "input_image",
+    );
+    expect(imageContent.image_url).toMatch(/^data:image\/png;base64,/);
+    result.cleanup();
+  });
+
+  it("rejects cross-conversation attachment IDs", async () => {
+    await expect(
+      buildTurnModelInput({
+        text: "Lihat gambar orang lain.",
+        conversationId: "00000000-0000-4000-8000-999999999999",
+        attachments: [makeImage(enc1.id)],
+      }),
+    ).rejects.toMatchObject({ code: "ATTACHMENT_INTEGRITY_FAILED" });
+  });
+
+  it("rejects checksum mismatch", async () => {
+    await expect(
+      buildTurnModelInput({
+        text: "Lihat.",
+        conversationId: convId,
+        attachments: [makeImage(enc1.id, { checksum: "a".repeat(64) })],
+      }),
+    ).rejects.toMatchObject({ code: "ATTACHMENT_INTEGRITY_FAILED" });
+  });
+
+  it("rejects byte-size mismatch", async () => {
+    await expect(
+      buildTurnModelInput({
+        text: "Lihat.",
+        conversationId: convId,
+        attachments: [makeImage(enc1.id, { byteSize: 99999 })],
+      }),
+    ).rejects.toMatchObject({ code: "ATTACHMENT_INTEGRITY_FAILED" });
+  });
+
+  it("cleanup clears image buffers and data URLs", async () => {
+    const result = await buildTurnModelInput({
+      text: "Lihat.",
+      conversationId: convId,
+      attachments: [makeImage(enc1.id)],
+    });
+    result.cleanup();
+
+    const imageContent = (result.input[0] as any).content.find(
+      (c: any) => c.type === "input_image",
+    );
+    expect(imageContent.image_url).toBeUndefined();
+  });
+
+  it("manifest contains only safe metadata fields", async () => {
+    const result = await buildTurnModelInput({
+      text: "Lihat.",
+      conversationId: convId,
+      attachments: [makeImage(enc1.id), makeDoc(encPdf.id)],
+    });
+
+    const textContent = (result.input[0] as any).content.find(
+      (c: any) => c.type === "input_text",
+    );
+    expect(textContent.text).toContain("<trusted_attachment_manifest>");
+    expect(textContent.text).not.toContain("object_ref");
+    expect(textContent.text).not.toContain("object_iv");
+    expect(textContent.text).not.toContain("checksum");
+    const manifest = JSON.parse(
+      textContent.text.match(/\[([\s\S]*?)\]/)?.[0] ?? "[]",
+    );
+    for (const entry of manifest) {
+      expect(entry).toHaveProperty("id");
+      expect(entry).toHaveProperty("displayName");
+      expect(entry).toHaveProperty("detectedMime");
+      expect(entry).toHaveProperty("byteSize");
+      expect(entry).toHaveProperty("contextState");
+      expect(entry).toHaveProperty("transportReady");
+      expect(entry).not.toHaveProperty("checksum");
+      expect(entry).not.toHaveProperty("objectRef");
+    }
+    result.cleanup();
+  });
+
+  it("text-only with no attachments still produces valid trusted prompt", async () => {
+    const result = await buildTurnModelInput({
+      text: "Halo.",
+      conversationId: convId,
+      attachments: [],
+    });
+
+    const textContent = (result.input[0] as any).content.find(
+      (c: any) => c.type === "input_text",
+    );
+    expect(textContent.text).toContain("<trusted_attachment_manifest>");
+    expect(textContent.text).toContain("<citizen_message>");
+    expect(textContent.text).toContain("Halo.");
+    result.cleanup();
+  });
+});

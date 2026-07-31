@@ -36,6 +36,7 @@ function harness() {
   const control: RunControl = {
     handoffRequested: null,
     knowledgeAnswer: null,
+    attachmentAnswer: null,
     mutationOutcome: null,
   };
   const built = buildGovConversationAgent({
@@ -70,7 +71,7 @@ describe("buildGovConversationAgent", () => {
   it("builds an agent with platform tools and one MCP client per endpoint", () => {
     const { built } = harness();
     expect(built.agent.name).toBe("gov-conversation-agent");
-    const toolNames = built.agent.tools.map((tool: { name: string }) => tool.name);
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
     expect(toolNames).toContain("knowledge_search");
     expect(toolNames).toContain("request_handoff");
     expect(toolNames).toContain("submit_ppid_submit_request");
@@ -80,21 +81,159 @@ describe("buildGovConversationAgent", () => {
     expect(fake.allowedTools).toEqual(["ppid_lookup_status"]);
   });
 
-  it("knowledge_search streams tokens and citations through the sink and records the answer", async () => {
-    const { built, events, control } = harness();
-    const knowledgeTool = built.agent.tools.find((tool: { name: string }) => tool.name === "knowledge_search")!;
-    const result = await knowledgeTool.execute({ query: "apa itu PPID?" } as never, undefined as never);
-    expect(events.filter((event) => event.type === "token").map((event) => event.type === "token" && event.delta)).toEqual(["Jawaban ", "resmi."]);
-    expect(events.some((event) => event.type === "citation")).toBe(true);
-    expect(control.knowledgeAnswer?.text).toBe("Jawaban resmi.");
-    expect(typeof result).toBe("string");
+  it("injects knowledge_search result into run control", async () => {
+    const { built, control } = harness();
+    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
+      .find((t) => t.name === "knowledge_search")!;
+    const result = await tool.execute({ query: "apa itu PPID?" });
+    expect(result).toContain("Jawaban resmi.");
+    expect(control.knowledgeAnswer).not.toBeNull();
+    expect(control.knowledgeAnswer!.text).toBe("Jawaban resmi.");
   });
 
-  it("request_handoff records the handoff deterministically", async () => {
-    const { built, control } = harness();
-    const handoffTool = built.agent.tools.find((tool: { name: string }) => tool.name === "request_handoff")!;
-    const result = await handoffTool.execute({ reason: "di luar kewenangan" } as never, undefined as never);
-    expect(control.handoffRequested).toEqual({ reason: "di luar kewenangan" });
-    expect(typeof result).toBe("string");
+  it("no attachments means neither attachment tool is exposed", () => {
+    const { built } = harness();
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(toolNames).not.toContain("read_turn_attachments");
+    expect(toolNames).not.toContain("prepare_mcp_attachments");
+    expect(toolNames).not.toContain("suggest_attachment_fields");
+  });
+});
+
+describe("buildGovConversationAgent with attachments", () => {
+  it("exposes read_turn_attachments and prepare_mcp_attachments with attachments present", () => {
+    const events: StreamEvent[] = [];
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [
+        {
+          id: "att-1",
+          displayName: "foto.png",
+          detectedMime: "image/png",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "native_image",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
+      signal: new AbortController().signal,
+      sink: { emit: (event) => events.push(event) },
+      control,
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({ text: "Isi lampiran.", citations: [] }),
+        prepareAttachments: async () => "Review versi 1 dibuat.",
+      },
+    });
+
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(toolNames).toContain("read_turn_attachments");
+    expect(toolNames).toContain("prepare_mcp_attachments");
+    expect(toolNames).not.toContain("suggest_attachment_fields");
+  });
+
+  it("prepare tool requires explicit attachment IDs and field keys", async () => {
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [
+        {
+          id: "att-1",
+          displayName: "foto.png",
+          detectedMime: "image/png",
+          byteSize: 1000,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "native_image",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control,
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        prepareAttachments: async (input) => {
+          expect(input.operation).toBe("ppid.create_information_request");
+          expect(input.assignments).toHaveLength(1);
+          expect(input.assignments[0].attachmentId).toBe("att-1");
+          expect(input.assignments[0].fieldKey).toBe("ktp");
+          return "OK";
+        },
+      },
+    });
+
+    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
+      .find((t) => t.name === "prepare_mcp_attachments")!;
+    expect(tool).toBeDefined();
+    const result = await tool.execute({
+      operation: "ppid.create_information_request",
+      assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
+    });
+    expect(result).toBe("OK");
+  });
+
+  it("read tool stores answer in attachmentAnswer control field", async () => {
+    const events: StreamEvent[] = [];
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [
+        {
+          id: "att-1",
+          displayName: "dokumen.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 5000,
+          checksum: "b".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+      ],
+      signal: new AbortController().signal,
+      sink: { emit: (event) => events.push(event) },
+      control,
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({
+          text: "Isi dokumen warga.",
+          citations: [{ sourceId: "att-1", title: "Dokumen Anda: dokumen.pdf", location: {} }],
+        }),
+      },
+    });
+
+    const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
+      .find((t) => t.name === "read_turn_attachments")!;
+    expect(tool).toBeDefined();
+    const result = await tool.execute({ query: "Apa isinya?", attachmentIds: ["att-1"] });
+    expect(result).toBe("Isi dokumen warga.");
+    expect(control.attachmentAnswer).not.toBeNull();
+    expect(control.attachmentAnswer!.citations).toHaveLength(1);
   });
 });

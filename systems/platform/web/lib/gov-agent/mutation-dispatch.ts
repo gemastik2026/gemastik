@@ -1,7 +1,9 @@
 import "server-only";
 
+import { Buffer } from "node:buffer";
 import { callRuntimeMcpToolForServerParsing } from "@/lib/mcp/service";
 import { loadAttachmentDocuments } from "./attachments/runtime";
+import type { AttachmentRepository, PreparedAttachment } from "./attachments/repository";
 import type { LiveGovAgent } from "./live-agent";
 
 export type MutationDispatchResult = {
@@ -15,7 +17,7 @@ export type DispatchMutationFn = (input: {
   operation: string;
   arguments: Record<string, unknown>;
   confirmationId: string;
-  linkedFormAttachments?: Array<{ attachmentId: string; fieldKey: string }>;
+  reviewVersion: number;
 }) => Promise<MutationDispatchResult>;
 
 function asRecord(value: unknown): Record<string, unknown> | null {
@@ -53,109 +55,156 @@ function safeReference(envelope: Record<string, unknown>): string | null {
   return null;
 }
 
-export async function dispatchMutation(
-  input: {
-    conversationId: string;
-    live: LiveGovAgent;
-    operation: string;
-    arguments: Record<string, unknown>;
-    confirmationId: string;
-    linkedFormAttachments?: Array<{ attachmentId: string; fieldKey: string }>;
-  },
+function encodeDocumentForSchema(input: {
+  schema: Record<string, unknown>;
+  document: { bytes: Uint8Array; checksum: string; displayName: string; detectedMime: string; byteSize: number };
+}): Record<string, unknown> {
+  const properties = (input.schema.properties as Record<string, unknown> | undefined) ?? {};
+  const base64 = Buffer.from(input.document.bytes).toString("base64");
+
+  if (
+    "data" in properties
+    && "sha256" in properties
+    && "mime_type" in properties
+  ) {
+    return {
+      data: base64,
+      sha256: input.document.checksum,
+      filename: input.document.displayName,
+      mime_type: input.document.detectedMime,
+    };
+  }
+
+  return {
+    contentBase64: base64,
+    checksum: input.document.checksum,
+    filename: input.document.displayName,
+    mimeType: input.document.detectedMime,
+    byteSize: input.document.byteSize,
+  };
+}
+
+export function createDispatchMutationFn(
+  repository: AttachmentRepository,
   overrides?: {
     loadAttachmentDocuments?: typeof loadAttachmentDocuments;
   },
-): Promise<MutationDispatchResult> {
-  const { live, operation } = input;
-  const tool = live.tools.find(
-    (candidate) =>
-      candidate.available && candidate.mutation && candidate.runtimeName === operation,
-  );
-  if (!tool) {
-    throw new Error("MCP_UNAVAILABLE");
-  }
-
-  const policies =
-    tool.documentPolicies.length > 0
-      ? tool.documentPolicies
-      : live.documentPolicies.filter((policy) => policy.operation === operation);
-  const linked = input.linkedFormAttachments ?? [];
-  for (const policy of policies) {
-    for (const doc of policy.documentFields) {
-      if (!doc.required) continue;
-      const count = linked.filter((entry) => entry.fieldKey === doc.fieldKey).length;
-      if (count < doc.minFiles) {
-        throw new Error("DOCUMENT_POLICY_UNMET");
-      }
-    }
-  }
-
+): DispatchMutationFn {
   const loadDocs = overrides?.loadAttachmentDocuments ?? loadAttachmentDocuments;
-  const documents = await loadDocs({
-    conversationId: input.conversationId,
-    attachmentIds: linked.map((entry) => entry.attachmentId),
-  });
 
-  try {
-    const args: Record<string, unknown> = { ...input.arguments };
-    const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
-    if ("idempotency_key" in properties) args.idempotency_key = input.confirmationId;
-    if ("idempotencyKey" in properties) args.idempotencyKey = input.confirmationId;
-    if (documents.length > 0) {
-      args.documents = documents.map((document) => ({
-        fieldKey: linked.find((entry) => entry.attachmentId === document.id)?.fieldKey ?? null,
-        displayName: document.displayName,
-        detectedMime: document.detectedMime,
-        byteSize: document.byteSize,
-        checksum: document.checksum,
-        contentBase64: Buffer.from(document.bytes).toString("base64"),
-      }));
-    }
+  return async (input) => {
+    const { live, operation } = input;
 
-    const result = await callRuntimeMcpToolForServerParsing({
-      qualifiedName: tool.runtimeName,
-      input: args,
-      mutation: true,
-      confirmed: true,
-      idempotencyKey: input.confirmationId,
+    const locked = await repository.listPreparedAttachments({
+      conversationId: input.conversationId,
+      operation: input.operation,
+      reviewVersion: input.reviewVersion,
+      lockedOnly: true,
     });
 
-    if (result.status === "unknown") {
-      return {
-        outcome: "handoff",
-        message:
-          "Status pengajuan tidak dapat dipastikan. Percakapan ditandai untuk pemeriksaan manual oleh petugas.",
-      };
-    }
-    if (result.status !== "success") {
-      return {
-        outcome: "handoff",
-        message:
-          "Pengajuan tidak dapat diproses sistem instansi saat ini. Percakapan diteruskan ke petugas.",
-      };
+    if (locked.length === 0) {
+      throw new Error("DOCUMENT_REVIEW_NOT_LOCKED");
     }
 
-    const envelope = structuredEnvelope(result.result);
-    if (!envelope || envelope.success !== true) {
-      return {
-        outcome: "handoff",
-        message:
-          typeof envelope?.error === "string"
-            ? `Pengajuan ditolak sistem instansi: ${envelope.error.slice(0, 200)}. Percakapan diteruskan ke petugas.`
-            : "Jawaban sistem instansi tidak dikenali. Percakapan diteruskan ke petugas.",
-      };
+    for (const prepared of locked) {
+      if (prepared.lockedChecksum !== prepared.checksum || prepared.invalidatedAt !== null) {
+        throw new Error("DOCUMENT_REVIEW_CHANGED");
+      }
     }
 
-    const reference = safeReference(envelope);
-    return {
-      outcome: "submitted",
-      message: reference
-        ? `Pengajuan berhasil dikirim ke sistem instansi. Nomor referensi: ${reference}.`
-        : "Pengajuan berhasil dikirim ke sistem instansi.",
-    };
-  } finally {
-    for (const document of documents) {
-      document.bytes.fill(0);
+    const tool = live.tools.find(
+      (candidate) =>
+        candidate.available && candidate.mutation && candidate.runtimeName === operation,
+    );
+    if (!tool) {
+      throw new Error("MCP_UNAVAILABLE");
     }
-  }
+
+    const policies =
+      tool.documentPolicies.length > 0
+        ? tool.documentPolicies
+        : live.documentPolicies.filter((policy) => policy.operation === operation);
+
+    for (const policy of policies) {
+      for (const doc of policy.documentFields) {
+        if (!doc.required) continue;
+        const count = locked.filter((entry) => entry.fieldKey === doc.fieldKey).length;
+        if (count < doc.minFiles) {
+          throw new Error("DOCUMENT_POLICY_UNMET");
+        }
+      }
+    }
+
+    const attachmentIds = locked.map((entry) => entry.attachmentId);
+    const documents = await loadDocs({
+      conversationId: input.conversationId,
+      attachmentIds,
+    });
+
+    try {
+      const args: Record<string, unknown> = { ...input.arguments };
+      const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+      if ("idempotency_key" in properties) args.idempotency_key = input.confirmationId;
+      if ("idempotencyKey" in properties) args.idempotencyKey = input.confirmationId;
+
+      for (const prepared of locked) {
+        const document = documents.find((doc) => doc.id === prepared.attachmentId);
+        if (!document) continue;
+        const fieldSchema = asRecord(
+          (properties as Record<string, unknown>)[prepared.fieldKey],
+        ) ?? {};
+
+        args[prepared.fieldKey] = encodeDocumentForSchema({
+          schema: fieldSchema,
+          document,
+        });
+      }
+
+      const result = await callRuntimeMcpToolForServerParsing({
+        qualifiedName: tool.runtimeName,
+        input: args,
+        mutation: true,
+        confirmed: true,
+        idempotencyKey: input.confirmationId,
+      });
+
+      if (result.status === "unknown") {
+        return {
+          outcome: "handoff",
+          message:
+            "Status pengajuan tidak dapat dipastikan. Percakapan ditandai untuk pemeriksaan manual oleh petugas.",
+        };
+      }
+      if (result.status !== "success") {
+        return {
+          outcome: "handoff",
+          message:
+            "Pengajuan tidak dapat diproses sistem instansi saat ini. Percakapan diteruskan ke petugas.",
+        };
+      }
+
+      const envelope = structuredEnvelope(result.result);
+      if (!envelope || envelope.success !== true) {
+        return {
+          outcome: "handoff",
+          message:
+            typeof envelope?.error === "string"
+              ? `Pengajuan ditolak sistem instansi: ${envelope.error.slice(0, 200)}. Percakapan diteruskan ke petugas.`
+              : "Jawaban sistem instansi tidak dikenali. Percakapan diteruskan ke petugas.",
+        };
+      }
+
+      const reference = safeReference(envelope);
+      return {
+        outcome: "submitted",
+        message: reference
+          ? `Pengajuan berhasil dikirim ke sistem instansi. Nomor referensi: ${reference}.`
+          : "Pengajuan berhasil dikirim ke sistem instansi.",
+      };
+    } finally {
+      for (const document of documents) {
+        document.bytes.fill(0);
+      }
+    }
+  };
 }

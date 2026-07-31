@@ -10,11 +10,40 @@ export type AttachmentRecord = {
   conversationId: string;
   state: AttachmentState;
   objectRef: string | null;
-  declaredMime?: string;
-  byteSize?: number;
-  safeFailureCode?: string | null;
-  checksum?: string;
-  displayName?: string;
+  objectIv: string | null;
+  objectAuthenticationTag: string | null;
+  declaredMime: string;
+  detectedMime: string | null;
+  byteSize: number;
+  safeFailureCode: string | null;
+  checksum: string;
+  displayName: string;
+  expiresAt: string;
+};
+
+export type AttachmentArtifactRecord = {
+  attachmentId: string;
+  processingState: "pending" | "processing" | "ready" | "failed";
+  parseJobKey: string | null;
+  parserVersion: string | null;
+  encryptedArtifactRef: string | null;
+  artifactIv: string | null;
+  artifactAuthenticationTag: string | null;
+  safeFailureCode: string | null;
+};
+
+export type PreparedAttachment = {
+  attachmentId: string;
+  fieldKey: string;
+  operation: string;
+  reviewVersion: number;
+  displayName: string;
+  detectedMime: string;
+  byteSize: number;
+  checksum: string;
+  lockedAt: string | null;
+  lockedChecksum: string | null;
+  invalidatedAt: string | null;
 };
 
 export type AttachmentRow = {
@@ -69,6 +98,7 @@ export interface AttachmentRepository {
     checksum: string;
     detectedMime: string;
     byteSize: number;
+    state: "ready";
   }): Promise<void>;
 
   deleteAttachment(input: {
@@ -87,18 +117,65 @@ export interface AttachmentRepository {
     idempotencyKey: string;
   }): Promise<void>;
 
-  saveReviewLinks(input: {
+  lockReview(input: {
     conversationId: string;
-    fieldKey: string;
     operation: string;
-    attachmentIds: string[];
     reviewVersion: number;
   }): Promise<void>;
 
-  lockReview(input: {
+  loadArtifact(attachmentId: string): Promise<AttachmentArtifactRecord | null>;
+
+  replaceReview(input: {
     conversationId: string;
+    operation: string;
+    expectedReviewVersion: number;
+    assignments: Array<{ attachmentId: string; fieldKey: string }>;
+  }): Promise<number>;
+
+  listPreparedAttachments(input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion?: number;
+    lockedOnly?: boolean;
+  }): Promise<PreparedAttachment[]>;
+
+  hasUndeliveredLockedReview(input: {
+    conversationId: string;
+    attachmentId: string;
+  }): Promise<boolean>;
+
+  linkDelivery(input: {
+    conversationId: string;
+    operation: string;
     reviewVersion: number;
-    attachments: Array<{ id: string; checksum: string; fieldKey: string }>;
+    attachmentId: string;
+    deliveryId: string;
+  }): Promise<void>;
+
+  invalidateReview(input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion: number;
+  }): Promise<void>;
+
+  upsertPendingArtifact(input: {
+    attachmentId: string;
+    expiresAt: string;
+  }): Promise<void>;
+
+  completeArtifact(input: {
+    attachmentId: string;
+    parseJobKey: string;
+    parserVersion: string;
+    encryptedArtifactRef: string;
+    artifactIv: string;
+    artifactAuthenticationTag: string;
+    locationSummary: string;
+  }): Promise<void>;
+
+  failArtifact(input: {
+    attachmentId: string;
+    safeFailureCode: string;
   }): Promise<void>;
 
   loadAttachmentLinks(input: {
@@ -113,7 +190,7 @@ export interface AttachmentRepository {
     checksum?: string;
   }>>;
 
-  getCurrentReviewVersion(conversationId: string): Promise<number>;
+  getCurrentReviewVersion(input: { conversationId: string; operation: string }): Promise<number>;
 
   loadDelivery(attachmentId: string, idempotencyKey: string): Promise<{
     id: string;
@@ -217,11 +294,15 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
       conversationId: data.conversation_id,
       state: data.state as AttachmentState,
       objectRef: data.object_ref,
+      objectIv: data.object_iv,
+      objectAuthenticationTag: data.object_authentication_tag,
       declaredMime: data.declared_mime,
+      detectedMime: data.detected_mime,
       byteSize: data.byte_size,
       safeFailureCode: data.safe_failure_code,
       checksum: data.checksum,
       displayName: data.display_name,
+      expiresAt: data.expires_at,
     };
   }
 
@@ -249,6 +330,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     checksum: string;
     detectedMime: string;
     byteSize: number;
+    state: "ready";
   }): Promise<void> {
     const { error } = await this.client
       .from("agent_attachments")
@@ -259,7 +341,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
         checksum: input.checksum,
         detected_mime: input.detectedMime,
         byte_size: input.byteSize,
-        state: "processing",
+        state: input.state,
       })
       .eq("id", input.attachmentId);
 
@@ -307,36 +389,15 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     if (error) throw error;
   }
 
-  async saveReviewLinks(input: {
-    conversationId: string;
-    fieldKey: string;
-    operation: string;
-    attachmentIds: string[];
-    reviewVersion: number;
-  }): Promise<void> {
-    const rows = input.attachmentIds.map((attachmentId) => ({
-      attachment_id: attachmentId,
-      field_key: input.fieldKey,
-      operation: input.operation,
-      review_version: input.reviewVersion,
-    }));
-
-    const { error } = await this.client
-      .from("agent_attachment_links")
-      .upsert(rows, { onConflict: "attachment_id,operation" });
-
-    if (error) throw error;
-  }
-
   async lockReview(input: {
     conversationId: string;
+    operation: string;
     reviewVersion: number;
-    attachments: Array<{ id: string; checksum: string; fieldKey: string }>;
   }): Promise<void> {
     const { error } = await (this.client.rpc as any)("lock_attachment_review", {
       p_conversation_id: input.conversationId,
+      p_operation: input.operation,
       p_review_version: input.reviewVersion,
-      p_attachments: input.attachments,
     });
 
     if (error) throw error;
@@ -354,7 +415,8 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
   }>> {
     let query = this.client
       .from("agent_attachment_links")
-      .select("id, attachment_id, field_key, operation, review_version");
+      .select("id, attachment_id, field_key, operation, review_version")
+      .eq("conversation_id", input.conversationId);
 
     if (input.reviewVersion !== undefined) {
       query = query.eq("review_version", input.reviewVersion);
@@ -372,16 +434,209 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     }));
   }
 
-  async getCurrentReviewVersion(conversationId: string): Promise<number> {
+  async getCurrentReviewVersion(input: { conversationId: string; operation: string }): Promise<number> {
     const { data, error } = await this.client
       .from("agent_attachment_links")
       .select("review_version, attachment_id")
+      .eq("conversation_id", input.conversationId)
+      .eq("operation", input.operation)
       .order("review_version", { ascending: false })
       .limit(1)
       .maybeSingle();
 
     if (error) throw error;
     return data?.review_version ?? 0;
+  }
+
+  async loadArtifact(attachmentId: string): Promise<AttachmentArtifactRecord | null> {
+    const { data, error } = await this.client
+      .from("agent_attachment_artifacts")
+      .select(
+        "attachment_id, processing_state, parse_job_key, parser_version, encrypted_artifact_ref, artifact_iv, artifact_authentication_tag, safe_failure_code",
+      )
+      .eq("attachment_id", attachmentId)
+      .maybeSingle();
+
+    if (error || !data) return null;
+    return {
+      attachmentId: data.attachment_id,
+      processingState: data.processing_state as AttachmentArtifactRecord["processingState"],
+      parseJobKey: data.parse_job_key,
+      parserVersion: data.parser_version,
+      encryptedArtifactRef: data.encrypted_artifact_ref,
+      artifactIv: data.artifact_iv,
+      artifactAuthenticationTag: data.artifact_authentication_tag,
+      safeFailureCode: data.safe_failure_code,
+    };
+  }
+
+  async replaceReview(input: {
+    conversationId: string;
+    operation: string;
+    expectedReviewVersion: number;
+    assignments: Array<{ attachmentId: string; fieldKey: string }>;
+  }): Promise<number> {
+    const { data, error } = await (this.client.rpc as any)("replace_attachment_review", {
+      p_conversation_id: input.conversationId,
+      p_operation: input.operation,
+      p_expected_review_version: input.expectedReviewVersion,
+      p_assignments: input.assignments,
+    });
+    if (error) throw error;
+    return typeof data === "number" ? data : Number(data);
+  }
+
+  async listPreparedAttachments(input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion?: number;
+    lockedOnly?: boolean;
+  }): Promise<PreparedAttachment[]> {
+    let query: any = this.client
+      .from("agent_attachment_links")
+      .select(
+        "attachment_id, field_key, operation, review_version, locked_at, locked_checksum, invalidated_at, agent_attachments!inner(conversation_id, state, display_name, declared_mime, detected_mime, byte_size, checksum)",
+      )
+      .eq("conversation_id", input.conversationId)
+      .eq("operation", input.operation)
+      .is("invalidated_at", null);
+
+    if (input.reviewVersion !== undefined) {
+      query = query.eq("review_version", input.reviewVersion);
+    }
+    if (input.lockedOnly) {
+      query = query.not("locked_at", "is", null);
+    }
+
+    const { data, error } = await query;
+    if (error) throw error;
+
+    return (data ?? [])
+      .filter((row: any) => {
+        const attachment = row.agent_attachments;
+        return attachment
+          && (attachment.state === "ready" || attachment.state === "attached_to_form");
+      })
+      .map((row: any) => {
+        const attachment = row.agent_attachments;
+        return {
+          attachmentId: row.attachment_id,
+          fieldKey: row.field_key,
+          operation: row.operation,
+          reviewVersion: row.review_version,
+          displayName: attachment.display_name,
+          detectedMime: attachment.detected_mime ?? attachment.declared_mime,
+          byteSize: attachment.byte_size,
+          checksum: attachment.checksum,
+          lockedAt: row.locked_at,
+          lockedChecksum: row.locked_checksum,
+          invalidatedAt: row.invalidated_at,
+        };
+      });
+  }
+
+  async hasUndeliveredLockedReview(input: {
+    conversationId: string;
+    attachmentId: string;
+  }): Promise<boolean> {
+    const { data, error } = await (this.client
+      .from("agent_attachment_links")
+      .select("id")
+      .eq("conversation_id", input.conversationId)
+      .eq("attachment_id", input.attachmentId)
+      .not("locked_at", "is", null)
+      .is("invalidated_at", null)
+      .is("delivery_id", null)
+      .limit(1)
+      .maybeSingle() as any);
+    if (error) throw error;
+    return Boolean(data);
+  }
+
+  async linkDelivery(input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion: number;
+    attachmentId: string;
+    deliveryId: string;
+  }): Promise<void> {
+    const { error } = await (this.client
+      .from("agent_attachment_links")
+      .update({ delivery_id: input.deliveryId })
+      .eq("conversation_id", input.conversationId)
+      .eq("operation", input.operation)
+      .eq("review_version", input.reviewVersion)
+      .eq("attachment_id", input.attachmentId)
+      .is("invalidated_at", null) as any);
+    if (error) throw error;
+  }
+
+  async invalidateReview(input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion: number;
+  }): Promise<void> {
+    const { error } = await (this.client
+      .from("agent_attachment_links")
+      .update({ invalidated_at: new Date().toISOString() })
+      .eq("conversation_id", input.conversationId)
+      .eq("operation", input.operation)
+      .eq("review_version", input.reviewVersion)
+      .is("invalidated_at", null) as any);
+    if (error) throw error;
+  }
+
+  async upsertPendingArtifact(input: {
+    attachmentId: string;
+    expiresAt: string;
+  }): Promise<void> {
+    const { error } = await (this.client
+      .from("agent_attachment_artifacts")
+      .upsert({
+        attachment_id: input.attachmentId,
+        processing_state: "pending",
+        expires_at: input.expiresAt,
+      }, { onConflict: "attachment_id" }) as any);
+    if (error) throw error;
+  }
+
+  async completeArtifact(input: {
+    attachmentId: string;
+    parseJobKey: string;
+    parserVersion: string;
+    encryptedArtifactRef: string;
+    artifactIv: string;
+    artifactAuthenticationTag: string;
+    locationSummary: string;
+  }): Promise<void> {
+    const { error } = await (this.client
+      .from("agent_attachment_artifacts")
+      .update({
+        processing_state: "ready",
+        parse_job_key: input.parseJobKey,
+        parser_version: input.parserVersion,
+        encrypted_artifact_ref: input.encryptedArtifactRef,
+        artifact_iv: input.artifactIv,
+        artifact_authentication_tag: input.artifactAuthenticationTag,
+        location_summary: input.locationSummary,
+        safe_failure_code: null,
+      })
+      .eq("attachment_id", input.attachmentId) as any);
+    if (error) throw error;
+  }
+
+  async failArtifact(input: {
+    attachmentId: string;
+    safeFailureCode: string;
+  }): Promise<void> {
+    const { error } = await (this.client
+      .from("agent_attachment_artifacts")
+      .update({
+        processing_state: "failed",
+        safe_failure_code: input.safeFailureCode,
+      })
+      .eq("attachment_id", input.attachmentId) as any);
+    if (error) throw error;
   }
 
   async loadDelivery(attachmentId: string, idempotencyKey: string): Promise<{
@@ -418,16 +673,11 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     conversationId: string;
     operation: string;
   }): Promise<Array<{ attachmentId: string; fieldKey: string }>> {
-    const { data, error } = await this.client
-      .from("agent_attachment_links")
-      .select("attachment_id, field_key, agent_attachments!inner(conversation_id, state)")
-      .eq("operation", input.operation)
-      .eq("agent_attachments.conversation_id", input.conversationId)
-      .eq("agent_attachments.state", "ready");
-    if (error) return [];
-    return (data ?? [])
-      .filter((row) => typeof row.field_key === "string" && row.field_key.length > 0)
-      .map((row) => ({ attachmentId: row.attachment_id as string, fieldKey: row.field_key as string }));
+    const prepared = await this.listPreparedAttachments({
+      conversationId: input.conversationId,
+      operation: input.operation,
+    });
+    return prepared.map(({ attachmentId, fieldKey }) => ({ attachmentId, fieldKey }));
   }
 
   async saveDelivery(input: {

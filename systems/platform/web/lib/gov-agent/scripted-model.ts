@@ -36,6 +36,7 @@ function outputItemsFor(step: ScriptedStep, callIndex: number): ModelResponse["o
 
 export class ScriptedModel implements Model {
   readonly name = "scripted";
+  readonly requests: ModelRequest[] = [];
   private readonly script: ScriptedStep[];
   private cursor = 0;
 
@@ -43,7 +44,8 @@ export class ScriptedModel implements Model {
     this.script = [...script];
   }
 
-  async getResponse(_request: ModelRequest): Promise<ModelResponse> {
+  async getResponse(request: ModelRequest): Promise<ModelResponse> {
+    this.requests.push(request);
     const step = this.script[this.cursor];
     if (!step) {
       throw new Error(

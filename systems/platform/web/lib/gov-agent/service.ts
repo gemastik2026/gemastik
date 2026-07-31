@@ -14,7 +14,8 @@ import { runGovAgentTurn, type TurnBoundary } from "./turn-runner";
 import { encodeStreamEvent } from "./stream";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import { resolveTurnAttachments } from "./attachments/runtime";
-import { dispatchMutation } from "./mutation-dispatch";
+import { readTurnAttachments, prepareMcpAttachments } from "./attachments/orchestration";
+import { createDispatchMutationFn } from "./mutation-dispatch";
 import { initialGateState } from "./gatekeeper";
 import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
 import { AttachmentRepositoryImpl } from "./attachments/repository";
@@ -271,8 +272,33 @@ export class GovAgentServiceImpl implements GovAgentService {
             signal,
             attachments: turnAttachments,
             deps: {
-              dispatch: dispatchMutation,
+              dispatch: createDispatchMutationFn(this.attachments),
               listLinkedFormAttachments: (input) => this.attachments.listLinkedFormAttachments(input),
+              listPreparedAttachments: (input) => this.attachments.listPreparedAttachments(input),
+              lockAttachmentReview: (input) => this.attachments.lockReview(input),
+              invalidateAttachmentReview: (input) => this.attachments.invalidateReview(input),
+              readAttachments: (input) => readTurnAttachments({
+                conversationId,
+                attachmentIds: input.attachmentIds,
+                attachments: turnAttachments,
+              }),
+              prepareAttachments: (input) => prepareMcpAttachments({
+                conversationId,
+                operation: input.operation,
+                assignments: input.assignments,
+                expectedReviewVersion: storedSnapshot?.gateState?.reviewVersion ?? 0,
+                attachments: turnAttachments,
+                live,
+                repository: this.attachments,
+              }).then((result) => {
+                if (result.status === "prepared") {
+                  return `Siapkan lampiran untuk operasi ${input.operation} sukses. Review versi ${result.reviewVersion} dibuat.`;
+                }
+                if (result.status === "ambiguous") {
+                  return `Lampiran ambigu. Pilihan field untuk setiap lampiran: ${JSON.stringify(result.choices)}. Tanyakan kepada warga.`;
+                }
+                return `Gagal menyiapkan lampiran: ${JSON.stringify(result.errors)}`;
+              }),
               loadHistory: async (convId) => this.repo.listCommittedMessages({ conversationId: convId, limit: 50 }),
             },
             onEvent: (event) => {

@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { AttachmentInspectionError } from "@/lib/gov-agent/attachments/inspection";
 import { AttachmentServiceImpl } from "@/lib/gov-agent/attachments/service";
-import type { AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
+import type { AttachmentRecord, AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
 import type { StorageOps } from "@/lib/gov-agent/attachments/service";
+import { validateAttachmentAssignments } from "@/lib/gov-agent/attachments/policy";
+import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
 const testKey = new Uint8Array(32);
 crypto.getRandomValues(testKey);
@@ -17,12 +20,21 @@ function nullRepo(): AttachmentRepository {
     deleteAttachment: async () => { throw new Error("unexpected"); },
     touchSession: async () => { throw new Error("unexpected"); },
     enqueueJob: async () => { throw new Error("unexpected"); },
-    saveReviewLinks: async () => { throw new Error("unexpected"); },
     lockReview: async () => { throw new Error("unexpected"); },
+    loadArtifact: async () => null,
+    replaceReview: async () => 1,
+    listPreparedAttachments: async () => [],
+    hasUndeliveredLockedReview: async () => false,
+    linkDelivery: async () => { throw new Error("unexpected"); },
+    invalidateReview: async () => { throw new Error("unexpected"); },
+    upsertPendingArtifact: async () => { throw new Error("unexpected"); },
+    completeArtifact: async () => { throw new Error("unexpected"); },
+    failArtifact: async () => { throw new Error("unexpected"); },
     loadAttachmentLinks: async () => [],
     getCurrentReviewVersion: async () => 0,
     loadDelivery: async () => null,
     saveDelivery: async () => { throw new Error("unexpected"); },
+    listLinkedFormAttachments: async () => [],
   };
 }
 
@@ -32,6 +44,75 @@ function nullStorage(): StorageOps {
     download: async () => { throw new Error("unexpected"); },
     upload: async () => { throw new Error("unexpected"); },
     remove: async () => { throw new Error("unexpected"); },
+  };
+}
+
+function makeRecord(overrides: Partial<AttachmentRecord> = {}): AttachmentRecord {
+  return {
+    conversationId: uuid(),
+    state: "uploading",
+    objectRef: "staging/path",
+    objectIv: null,
+    objectAuthenticationTag: null,
+    declaredMime: "application/pdf",
+    detectedMime: null,
+    byteSize: 0,
+    safeFailureCode: null,
+    checksum: "a".repeat(64),
+    displayName: "test.pdf",
+    expiresAt: new Date().toISOString(),
+    ...overrides,
+  };
+}
+
+function makeLive(): LiveGovAgent {
+  return {
+    institutionId: "inst-1",
+    agentId: "agent-1",
+    agentLockVersion: 1,
+    name: "Test",
+    description: "Test",
+    instructions: "Test",
+    fallbackMessage: "Maaf",
+    accessPolicies: [],
+    documentPolicies: [
+      {
+        operation: "ppid.create_information_request",
+        documentFields: [
+          {
+            fieldKey: "ktp",
+            label: "KTP",
+            required: true,
+            minFiles: 1,
+            maxFiles: 1,
+            allowedMimeTypes: ["image/png", "image/jpeg", "application/pdf"],
+            maxBytesPerFile: 10 * 1024 * 1024,
+            maxTotalBytes: 10 * 1024 * 1024,
+            uploadMode: "direct",
+            adapterPolicyRef: null,
+          },
+        ],
+      },
+    ],
+    skills: [],
+    knowledge: [],
+    tools: [],
+    mcpEndpoints: [],
+    model: { provider: "openai", model: "fake" },
+  } as unknown as LiveGovAgent;
+}
+
+function makeImage(id: string): TurnAttachment {
+  return {
+    id,
+    displayName: `foto-${id}.png`,
+    detectedMime: "image/png",
+    byteSize: 1000,
+    checksum: "a".repeat(64),
+    transportReady: true,
+    contextKind: "native_image",
+    contextState: "ready",
+    contextFailureCode: null,
   };
 }
 
@@ -77,12 +158,19 @@ describe("attachment isolation", () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async (input) => {
         if (input.bindingHash === "owner-binding") {
-          return { conversationId: convId, state: "uploading", objectRef: "staging/path" };
+          return makeRecord({
+            conversationId: convId,
+            objectRef: "staging/path",
+            declaredMime: "image/png",
+          });
         }
         return null;
       };
       const storage = nullStorage();
-      storage.download = async () => ({ data: new Blob(["data"]), error: null });
+      storage.download = async () => ({
+        data: new Blob([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])]),
+        error: null,
+      });
       storage.upload = async () => ({ error: null });
       repo.updateAttachment = async () => {};
       repo.enqueueJob = async () => {};
@@ -115,7 +203,7 @@ describe("attachment isolation", () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async (input) => {
         if (input.attachmentId === "real-attachment" && input.conversationId === realConvId) {
-          return { conversationId: realConvId, state: "uploading", objectRef: "staging/path" };
+          return makeRecord({ conversationId: realConvId });
         }
         return null;
       };
@@ -131,11 +219,8 @@ describe("attachment isolation", () => {
   describe("expired upload", () => {
     it("fails finalization when download is unavailable (signed URL expired)", async () => {
       const repo = nullRepo();
-      repo.loadOwnedAttachment = async () => ({
-        conversationId: uuid(),
-        state: "uploading",
-        objectRef: "staging/expired-path",
-      });
+      repo.loadOwnedAttachment = async () =>
+        makeRecord({ objectRef: "staging/expired-path" });
       const storage = nullStorage();
       storage.download = async () => ({ data: null, error: new Error("The resource could not be found") });
       const svc = new AttachmentServiceImpl(repo, storage, testKey);
@@ -197,6 +282,51 @@ describe("attachment isolation", () => {
         idempotencyKey: uuid(),
       });
       expect(capturedPath).toContain(convId);
+    });
+  });
+
+  describe("policy validation gates", () => {
+    it("rejects attachment from another conversation", () => {
+      const live = makeLive();
+      const result = validateAttachmentAssignments({
+        operation: "ppid.create_information_request",
+        assignments: [{ attachmentId: "att-other", fieldKey: "ktp" }],
+        attachments: [makeImage("att-1")],
+        live,
+      });
+
+      expect(result.status).toBe("invalid");
+      if (result.status !== "invalid") throw new Error("expected invalid");
+      expect(result.errors[0].code).toBe("ATTACHMENT_NOT_FOUND");
+    });
+
+    it("read_turn_attachments never persists links", async () => {
+      const { readTurnAttachments } = await import("@/lib/gov-agent/attachments/orchestration");
+      const result = await readTurnAttachments({
+        conversationId: uuid(),
+        attachmentIds: [],
+        attachments: [],
+      });
+      expect(result.text).toBe("");
+      expect(result.citations).toHaveLength(0);
+    });
+
+    it("prepare_mcp_attachments requires exact operation and field match", async () => {
+      const live = makeLive();
+      const repo = nullRepo();
+      const { prepareMcpAttachments } = await import("@/lib/gov-agent/attachments/orchestration");
+
+      const result = await prepareMcpAttachments({
+        conversationId: uuid(),
+        operation: "unknown.operation",
+        assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
+        expectedReviewVersion: 0,
+        attachments: [makeImage("att-1")],
+        live,
+        repository: repo,
+      });
+
+      expect(result.status).toBe("invalid");
     });
   });
 });

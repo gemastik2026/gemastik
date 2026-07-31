@@ -315,7 +315,8 @@ describe("GovAgentDialog component", () => {
             file: new File(["document"], "dokumen.pdf", {
               type: "application/pdf",
             }),
-            status: "ready",
+            uploadStatus: "ready",
+            contextStatus: "ready",
             progress: 100,
             attachmentId: "00000000-0000-4000-8000-000000000099",
             uploadUrl: null,

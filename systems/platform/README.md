@@ -113,3 +113,79 @@ untuk panduan setup.
 Platform menggunakan Supabase sebagai database. Migrasi dikelola di
 `systems/platform/web/supabase/migrations/` dan diaplikasikan melalui
 Supabase CLI.
+
+## Chat Attachment Orchestration
+
+### Required Environment Variables
+
+- `GOV_AGENT_ATTACHMENT_KEY` — 256-bit AES key (base64-encoded) for encrypting
+  attachment originals and parsed artifacts. Required for both `platform-web`
+  and `platform-attachment-worker`.
+
+### Attachment State Model
+
+Each attachment distinguishes **transport readiness** (can the original bytes
+be decrypted?) from **context readiness** (can the model read the text?).
+
+| Transport State | Meaning |
+|---|---|
+| `ready` | Encrypted original stored; can be loaded for MCP dispatch or native image input |
+| `uploading` | Staging object exists but not yet encrypted |
+
+| Context State | Meaning |
+|---|---|
+| `ready` | Artifact parsed and encrypted; document text is readable |
+| `pending` | Parse job enqueued but not completed yet |
+| `failed` | Parse job failed; original remains transport-ready; failure code is safe |
+| `unavailable` | MIME type is not parseable (images: context arrives as native input_image) |
+
+### Worker Behavior
+
+The `platform-attachment-worker` processes `parse_document` jobs:
+1. Downloads encrypted original from the `attachments` bucket
+2. Decrypts with `GOV_AGENT_ATTACHMENT_KEY` and purpose `original`
+3. Submits to the LightRAG adapter parse-job API
+4. Polls for completion, downloads parsed Markdown
+5. Encrypts Markdown with purpose `artifact`
+6. Stores ciphertext in `attachments` bucket under `artifacts/{conversationId}/{attachmentId}/markdown`
+7. Completes the `agent_attachment_artifacts` row
+8. Zeroes plaintext buffers in `finally`
+
+### Safe Retry Behavior
+
+- Parse failures record a safe `safeFailureCode` (e.g., `QUALITY_FLOOR_NOT_MET`) and leave the original `ready`
+- `retryProcessing` resets a retryable artifact to `pending` and enqueues `parse_document` again
+- The original object is never changed back to `processing`
+
+### Review-Lock and Confirmation Invariant
+
+1. Model calls `prepare_mcp_attachments` → policy validation + atomic `replace_attachment_review`
+2. UI shows review: exact filename, MIME, size, field key, eligibility
+3. Citizen accepts review → server calls `lock_attachment_review` before advancing to confirmation
+4. Lock failure → review is rebuilt and re-presented
+5. Citizen confirms → MCP dispatch loads only locked rows by `reviewVersion`
+6. Bytes are cleared after success/error/unknown
+
+### Transfer Modes
+
+| Mode | Current Status |
+|---|---|
+| `direct` | Bytes inject into the MCP mutation call under the policy `fieldKey`. Schema-aware encoding: `{data, sha256, filename, mime_type}` (PPID shape) or `{contentBase64, checksum, filename, mimeType, byteSize}` (standard envelope). |
+| `upload_intent` / `opaque_reference` | Fail closed with `TRANSFER_ADAPTER_UNAVAILABLE`. Adapter resolution requires a non-null `adapterPolicyRef`. |
+
+### Republishing Service Skills
+
+After changing document policy:
+```bash
+cd systems/platform/web
+npx tsx scripts/bootstrap-ppid-mvp.ts --repackage
+```
+
+### Safe Diagnostics
+
+Server logs never contain:
+- Attachment content bytes
+- Base64-encoded bodies
+- `data:image` URLs
+- Object refs or IVs
+- Citizen display names beyond the durable conversation record

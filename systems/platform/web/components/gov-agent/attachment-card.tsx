@@ -34,18 +34,28 @@ function mimeIcon(mime: string) {
   return <File size={18} />;
 }
 
+function contextLabel(attachment: ClientAttachment): string {
+  if (attachment.uploadStatus !== "ready") return "";
+  const fmt = formatMime(attachment.file.type);
+  if (fmt === "IMG") return "Siap dibaca dan dikirim";
+  if (attachment.contextStatus === "ready") return "Siap dibaca dan dikirim";
+  if (attachment.contextStatus === "pending") return "Siap dikirim; menyiapkan pembacaan";
+  if (attachment.contextStatus === "failed") return "Siap dikirim; tidak dapat dibaca";
+  return "Siap dikirim";
+}
+
 export function AttachmentCard({
   attachment,
   onCancel,
   onDelete,
   onRetry,
 }: AttachmentCardProps) {
-  const { file, status, progress, error } = attachment;
+  const { file, uploadStatus, progress, error } = attachment;
   const fmt = formatMime(file.type);
 
   return (
     <div
-      className={`attachment-card attachment-card--${status}`}
+      className={`attachment-card attachment-card--${uploadStatus}`}
       data-testid={`attachment-${attachment.clientId}`}
     >
       <div className={`attachment-card__icon attachment-card__icon--${fmt.toLowerCase()}`}>
@@ -55,10 +65,15 @@ export function AttachmentCard({
         <div className="attachment-card__name" title={file.name}>{file.name}</div>
         <div className="attachment-card__meta">
           {fmt} · {formatSize(file.size)}
+          {uploadStatus === "ready" && (
+            <span className="attachment-card__context-label">
+              {" · "}{contextLabel(attachment)}
+            </span>
+          )}
         </div>
       </div>
       <div className="attachment-card__status">
-        {status === "uploading" && (
+        {uploadStatus === "uploading" && (
           <div className="attachment-card__progress">
             <div
               className="attachment-card__progress-bar"
@@ -67,16 +82,16 @@ export function AttachmentCard({
             <span className="attachment-card__progress-text">{progress}%</span>
           </div>
         )}
-        {status === "finalizing" && <span className="attachment-card__status-text">Memproses…</span>}
-        {status === "ready" && <span className="attachment-card__status-text attachment-card__status-text--ready">Siap</span>}
-        {status === "failed" && (
+        {uploadStatus === "finalizing" && <span className="attachment-card__status-text">Memproses…</span>}
+        {uploadStatus === "ready" && <span className="attachment-card__status-text attachment-card__status-text--ready">Siap</span>}
+        {uploadStatus === "failed" && (
           <span className="attachment-card__status-text attachment-card__status-text--failed">
             {error ?? "Gagal"}
           </span>
         )}
       </div>
       <div className="attachment-card__actions">
-        {status === "uploading" && (
+        {uploadStatus === "uploading" && (
           <button
             type="button"
             className="attachment-card__action"
@@ -86,7 +101,7 @@ export function AttachmentCard({
             <Ban size={16} />
           </button>
         )}
-        {status === "ready" && (
+        {uploadStatus === "ready" && (
           <button
             type="button"
             className="attachment-card__action"
@@ -96,7 +111,7 @@ export function AttachmentCard({
             <X size={16} />
           </button>
         )}
-        {status === "failed" && (
+        {uploadStatus === "failed" && (
           <>
             <button
               type="button"
@@ -116,7 +131,7 @@ export function AttachmentCard({
             </button>
           </>
         )}
-        {status === "deleting" && <span className="attachment-card__status-text">Menghapus…</span>}
+        {uploadStatus === "deleting" && <span className="attachment-card__status-text">Menghapus…</span>}
       </div>
     </div>
   );

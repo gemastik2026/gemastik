@@ -2,6 +2,7 @@ import "server-only";
 
 import type { GateState, PromptDescriptor, TurnInput } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
+import type { PreparedAttachment } from "./attachments/repository";
 
 /** Deterministic free-chat answers, moved verbatim from the old workflow.ts. */
 const AFFIRMATIVE_RE = /^(?:ya|iya|y|setuju|oke|ok|lanjut|benar|sudah benar|data sudah benar|konfirmasi|kirim|kirimkan)(?:\s.*)?$/i;
@@ -117,7 +118,7 @@ function consentPrompt(gate: GateState, operation: string, fields: string[]): Ga
   return { kind: "prompt", prompt, publicState: "awaiting_consent" };
 }
 
-function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, args: Record<string, unknown>): GateDecision {
+function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, args: Record<string, unknown>, preparedAttachments?: PreparedAttachment[]): GateDecision {
   const skill = skillForOperation(live, operation);
   const order = new Map((skill?.fields ?? []).map((field, index) => [field.fieldKey, index]));
   const labelOf = (key: string) =>
@@ -134,6 +135,15 @@ function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, ar
     operation,
     reviewVersion: gate.reviewVersion,
     fields,
+    attachments: (preparedAttachments ?? []).map((pa) => ({
+      id: pa.attachmentId,
+      displayName: pa.displayName,
+      detectedMime: pa.detectedMime,
+      byteSize: pa.byteSize,
+      fieldKey: pa.fieldKey,
+      eligible: pa.lockedAt === null || pa.invalidatedAt !== null,
+      reasons: [],
+    })),
   };
   gate.pendingPrompt = prompt;
   return { kind: "prompt", prompt, publicState: "awaiting_review" };
@@ -162,8 +172,9 @@ export function handleMutationInterruption(input: {
   operation: string;
   args: Record<string, unknown>;
   linkedDocumentFieldKeys: string[];
+  preparedAttachments?: PreparedAttachment[];
 }): { gate: GateState; decision: GateDecision } {
-  const { gate, live, operation, args, linkedDocumentFieldKeys } = input;
+  const { gate, live, operation, args, linkedDocumentFieldKeys, preparedAttachments } = input;
 
   if (gate.operation !== null && gate.operation !== operation) {
     const fresh = initialGateState();
@@ -203,7 +214,7 @@ export function handleMutationInterruption(input: {
   }
 
   if (!gate.checklist.reviewAcknowledged) {
-    return { gate, decision: reviewPrompt(gate, live, operation, args) };
+    return { gate, decision: reviewPrompt(gate, live, operation, args, preparedAttachments) };
   }
 
   if (!gate.checklist.confirmationAccepted) {
@@ -253,7 +264,7 @@ export function transitionGate(input: {
     gate.checklist.consentRecorded = true;
     return {
       gate,
-      transition: reviewPrompt(gate, live, gate.operation ?? "", gate.pendingArguments ?? {}),
+      transition: reviewPrompt(gate, live, gate.operation ?? "", gate.pendingArguments ?? {}, []),
     };
   }
 

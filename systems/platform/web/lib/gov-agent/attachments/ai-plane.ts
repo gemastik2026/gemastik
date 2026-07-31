@@ -1,8 +1,10 @@
 import "server-only";
 
-import { deriveSessionWorkspaceKey as deriveWorkspace, deriveSessionDocumentKey as deriveDoc } from "@/lib/lightrag/keys";
+import {
+  deriveSessionWorkspaceKey as deriveWorkspace,
+  deriveSessionDocumentKey as deriveDoc,
+} from "@/lib/lightrag/keys";
 import type { LightRagClient } from "@/lib/lightrag/client";
-import type { AdapterMediaType } from "@/lib/lightrag/contracts";
 
 function hexFromBuffer(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -19,7 +21,7 @@ function sleep(ms: number): Promise<void> {
 
 export { deriveSessionWorkspaceKey, deriveSessionDocumentKey } from "@/lib/lightrag/keys";
 
-export type ProcessAttachmentInput = {
+export type ParseAttachmentInput = {
   bytes: Uint8Array;
   mime: string;
   filename?: string;
@@ -28,15 +30,36 @@ export type ProcessAttachmentInput = {
   secret: string;
   client: LightRagClient;
   signal?: AbortSignal;
+  pollIntervalMs?: number;
+  maxPolls?: number;
 };
 
-export type ProcessAttachmentResult = {
-  status: "processing" | "ready" | "failed";
+export type ParsedAttachment = {
+  parseJobKey: string;
+  parserVersion: string;
+  markdown: Uint8Array;
+  locationSummary: string;
 };
 
-export async function processAttachment(
-  input: ProcessAttachmentInput,
-): Promise<ProcessAttachmentResult> {
+function failure(code: string, retryable = true): Error & { code: string; retryable: boolean } {
+  return Object.assign(new Error(code), { code, retryable });
+}
+
+function boundedLocationSummary(manifest: Awaited<ReturnType<LightRagClient["getParseManifest"]>>): string {
+  const { statistics } = manifest;
+  // Keep this value suitable for the bounded database summary field and derive
+  // it exclusively from parser-provided, non-sensitive aggregate statistics.
+  return [
+    `sections=${manifest.sectionCount}`,
+    `textLength=${statistics.textLength}`,
+    `headings=${statistics.headingCount}`,
+    `tables=${statistics.tableCount}`,
+    `formulas=${statistics.formulaCount}`,
+    `visualDescriptions=${statistics.visualDescriptionCount}`,
+  ].join(",");
+}
+
+export async function parseAttachment(input: ParseAttachmentInput): Promise<ParsedAttachment> {
   const {
     bytes,
     mime,
@@ -46,17 +69,80 @@ export async function processAttachment(
     secret,
     client,
     signal,
+    pollIntervalMs = 1_000,
+    maxPolls = 120,
   } = input;
-  const documentKey = deriveDoc({ secret, conversationId, attachmentId });
+  const parseJobKey = deriveDoc({ secret, conversationId, attachmentId });
   const workspaceKey = deriveWorkspace({ secret, conversationId });
-  const readiness = await client.getReadiness(workspaceKey, signal);
+  const inputChecksum = await sha256(bytes);
 
-  const uploadResult = await client.uploadDocument(
+  let parseJob = await client.createParseJob(
+    workspaceKey,
+    {
+      parseJobKey,
+      filename: filename ?? attachmentId,
+      mediaType: mime as never,
+      inputChecksum,
+    },
+    bytes,
+    `parse-${attachmentId}`,
+    signal,
+  );
+
+  let polls = 0;
+  while (parseJob.status === "queued" || parseJob.status === "parsing") {
+    if (polls++ >= maxPolls) throw failure("PROCESSING_TIMEOUT");
+    await sleep(pollIntervalMs);
+    signal?.throwIfAborted();
+    parseJob = await client.getParseJob(workspaceKey, parseJobKey, signal);
+  }
+  if (parseJob.status === "failed") {
+    throw failure(parseJob.failure?.code ?? "PROCESSING_FAILED", parseJob.failure?.retryable ?? true);
+  }
+  if (parseJob.status !== "completed") throw failure("PROCESSING_FAILED");
+
+  const manifest = await client.getParseManifest(workspaceKey, parseJobKey, signal);
+  if (manifest.inputChecksum !== inputChecksum) {
+    throw failure("INPUT_CHECKSUM_MISMATCH", false);
+  }
+  const markdown = await client.downloadParseMarkdown(workspaceKey, parseJobKey, signal);
+  try {
+    const markdownChecksum = await sha256(markdown);
+    if (markdownChecksum !== manifest.markdownChecksum) {
+      throw failure("MARKDOWN_CHECKSUM_MISMATCH", false);
+    }
+  } catch (error) {
+    // parseAttachment owns downloaded Markdown until it returns it. Never
+    // leave parser output resident when verification fails.
+    markdown.fill(0);
+    throw error;
+  }
+
+  return {
+    parseJobKey,
+    parserVersion: manifest.parserVersion,
+    markdown,
+    locationSummary: boundedLocationSummary(manifest),
+  };
+}
+
+// Kept as a compatibility shim for callers from before Task 4. New workers
+// must use parseAttachment and persist the returned encrypted artifact.
+export type ProcessAttachmentInput = ParseAttachmentInput;
+export type ProcessAttachmentResult = { status: "processing" | "ready" | "failed" };
+export async function processAttachment(input: ParseAttachmentInput): Promise<ProcessAttachmentResult> {
+  const {
+    bytes, mime, filename, conversationId, attachmentId, secret, client, signal,
+  } = input;
+  const workspaceKey = deriveWorkspace({ secret, conversationId });
+  const documentKey = deriveDoc({ secret, conversationId, attachmentId });
+  const readiness = await client.getReadiness(workspaceKey, signal);
+  const uploaded = await client.uploadDocument(
     workspaceKey,
     {
       documentKey,
       filename: filename ?? attachmentId,
-      mediaType: mime as AdapterMediaType,
+      mediaType: mime as never,
       contentChecksum: await sha256(bytes),
       pipelineHash: readiness.pipelineHash,
     },
@@ -64,19 +150,13 @@ export async function processAttachment(
     undefined,
     signal,
   );
-
-  if (uploadResult.status === "failed") return { status: "failed" };
-
-  const POLL_INTERVAL = 1000;
-  const MAX_POLLS = 100;
-
-  for (let i = 0; i < MAX_POLLS; i++) {
-    await sleep(POLL_INTERVAL);
+  if (uploaded.status === "failed") return { status: "failed" };
+  for (let i = 0; i < 100; i++) {
+    await sleep(1_000);
     signal?.throwIfAborted();
     const status = await client.getDocument(workspaceKey, documentKey, signal);
     if (status.status === "processed") return { status: "ready" };
     if (status.status === "failed") return { status: "failed" };
   }
-
   return { status: "processing" };
 }

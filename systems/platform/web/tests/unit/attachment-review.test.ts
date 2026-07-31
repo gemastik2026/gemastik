@@ -15,12 +15,21 @@ function mockRepo(): AttachmentRepository {
     deleteAttachment: vi.fn(),
     touchSession: vi.fn(),
     enqueueJob: vi.fn(),
-    saveReviewLinks: vi.fn(),
     lockReview: vi.fn(),
+    replaceReview: vi.fn(),
+    loadArtifact: vi.fn(),
+    listPreparedAttachments: vi.fn(),
+    hasUndeliveredLockedReview: vi.fn(),
+    linkDelivery: vi.fn(),
+    invalidateReview: vi.fn(),
+    upsertPendingArtifact: vi.fn(),
+    completeArtifact: vi.fn(),
+    failArtifact: vi.fn(),
     loadAttachmentLinks: vi.fn(),
     getCurrentReviewVersion: vi.fn(),
     loadDelivery: vi.fn(),
     saveDelivery: vi.fn(),
+    listLinkedFormAttachments: vi.fn(),
   };
 }
 
@@ -29,59 +38,64 @@ function readyAttachment(overrides?: Partial<AttachmentRecord>): AttachmentRecor
     conversationId: "conv-1",
     state: "ready",
     objectRef: "encrypted/conv-1/att-1",
+    objectIv: "a".repeat(24),
+    objectAuthenticationTag: "b".repeat(32),
     declaredMime: "image/jpeg",
+    detectedMime: "image/jpeg",
     byteSize: 500_000,
     checksum: "a".repeat(64),
     displayName: "ktp.jpg",
     safeFailureCode: null,
+    expiresAt: "2026-08-01T00:00:00.000Z",
     ...overrides,
   };
 }
 
 describe("saveAttachmentReview", () => {
-  it("saves review and increments version", async () => {
+  it("delegates the complete assignment set to one atomic replacement", async () => {
     const repo = mockRepo();
     vi.mocked(repo.loadOwnedAttachment).mockResolvedValue(readyAttachment());
-    vi.mocked(repo.getCurrentReviewVersion).mockResolvedValue(0);
+    vi.mocked(repo.replaceReview!).mockResolvedValue(1);
 
     const result = await saveAttachmentReview(repo, {
       conversationId: "conv-1",
       bindingHash: "hash-1",
       operation: "register:complaint",
-      fieldKeys: { ktp_scan: ["att-1"] },
+      fieldKeys: {
+        ktp_scan: ["att-1"],
+        supporting_document: ["att-2"],
+      },
       expectedReviewVersion: 0,
     });
 
     expect(result.reviewVersion).toBe(1);
-    expect(repo.saveReviewLinks).toHaveBeenCalledWith({
+    expect(repo.replaceReview!).toHaveBeenCalledWith({
       conversationId: "conv-1",
-      fieldKey: "ktp_scan",
       operation: "register:complaint",
-      attachmentIds: ["att-1"],
-      reviewVersion: 1,
+      expectedReviewVersion: 0,
+      assignments: [
+        { attachmentId: "att-1", fieldKey: "ktp_scan" },
+        { attachmentId: "att-2", fieldKey: "supporting_document" },
+      ],
     });
-    expect(repo.updateAttachmentState).toHaveBeenCalledWith({
-      attachmentId: "att-1",
-      state: "attached_to_form",
-    });
+    expect(repo.updateAttachmentState).not.toHaveBeenCalled();
   });
 
-  it("throws when attachment not found", async () => {
+  it("rejects an empty assignment set", async () => {
     const repo = mockRepo();
-    vi.mocked(repo.loadOwnedAttachment).mockResolvedValue(null);
 
     await expect(
       saveAttachmentReview(repo, {
         conversationId: "conv-1",
         bindingHash: "hash-1",
         operation: "register:complaint",
-        fieldKeys: { ktp_scan: ["att-1"] },
+        fieldKeys: {},
         expectedReviewVersion: 0,
       }),
-    ).rejects.toThrow("ATTACHMENT_NOT_FOUND");
+    ).rejects.toThrow("NO_ATTACHMENTS");
   });
 
-  it("throws when attachment is not ready", async () => {
+  it("validates ownership, readiness, and checksum before replacing", async () => {
     const repo = mockRepo();
     vi.mocked(repo.loadOwnedAttachment).mockResolvedValue(
       readyAttachment({ state: "uploading" }),
@@ -96,13 +110,11 @@ describe("saveAttachmentReview", () => {
         expectedReviewVersion: 0,
       }),
     ).rejects.toThrow("ATTACHMENT_NOT_READY");
-  });
+    expect(repo.replaceReview!).not.toHaveBeenCalled();
 
-  it("throws on version conflict", async () => {
-    const repo = mockRepo();
-    vi.mocked(repo.loadOwnedAttachment).mockResolvedValue(readyAttachment());
-    vi.mocked(repo.getCurrentReviewVersion).mockResolvedValue(2);
-
+    vi.mocked(repo.loadOwnedAttachment).mockResolvedValue(
+      readyAttachment({ checksum: "invalid" }),
+    );
     await expect(
       saveAttachmentReview(repo, {
         conversationId: "conv-1",
@@ -111,7 +123,8 @@ describe("saveAttachmentReview", () => {
         fieldKeys: { ktp_scan: ["att-1"] },
         expectedReviewVersion: 0,
       }),
-    ).rejects.toThrow("VERSION_CONFLICT");
+    ).rejects.toThrow("INVALID_CHECKSUM");
+    expect(repo.replaceReview!).not.toHaveBeenCalled();
   });
 });
 
@@ -126,14 +139,15 @@ describe("lockAttachmentReview", () => {
     await lockAttachmentReview(repo, {
       conversationId: "conv-1",
       bindingHash: "hash-1",
+      operation: "register:complaint",
       reviewVersion: 1,
       attachments,
     });
 
     expect(repo.lockReview).toHaveBeenCalledWith({
       conversationId: "conv-1",
+      operation: "register:complaint",
       reviewVersion: 1,
-      attachments,
     });
   });
 
@@ -144,6 +158,7 @@ describe("lockAttachmentReview", () => {
       lockAttachmentReview(repo, {
         conversationId: "conv-1",
         bindingHash: "hash-1",
+        operation: "register:complaint",
         reviewVersion: 1,
         attachments: [],
       }),
@@ -157,6 +172,7 @@ describe("lockAttachmentReview", () => {
       lockAttachmentReview(repo, {
         conversationId: "conv-1",
         bindingHash: "hash-1",
+        operation: "register:complaint",
         reviewVersion: 1,
         attachments: [
           { id: "att-1", checksum: "invalid", fieldKey: "ktp_scan" },

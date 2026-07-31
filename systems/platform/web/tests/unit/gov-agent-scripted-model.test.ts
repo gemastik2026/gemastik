@@ -48,6 +48,37 @@ describe("ScriptedModel", () => {
     await expect(run(agent, "hai")).rejects.toThrow(/script/i);
   });
 
+  it("captures every model call in the requests array", async () => {
+    const model = new ScriptedModel([
+      { kind: "text", text: "Jawaban pertama." },
+    ]);
+    const agent = new Agent({ name: "t", instructions: "test", model });
+
+    await run(agent, "hai");
+
+    expect(model.requests).toHaveLength(1);
+    expect(model.requests[0].input).toBeDefined();
+    expect(model.requests[0].input.length).toBeGreaterThan(0);
+  });
+
+  it("accumulates multiple model calls through requests", async () => {
+    const model = new ScriptedModel([
+      { kind: "tool_call", tool: "echo_tool", arguments: { value: "test" } },
+      { kind: "text", text: "Selesai." },
+    ]);
+    const echo = tool({
+      name: "echo_tool",
+      description: "echo",
+      parameters: z.object({ value: z.string() }),
+      execute: async ({ value }) => `echo:${value}`,
+    });
+    const agent = new Agent({ name: "t", instructions: "test", model, tools: [echo] });
+
+    await run(agent, "hai");
+
+    expect(model.requests.length).toBeGreaterThanOrEqual(2);
+  });
+
   it("ScriptedModelProvider returns the same model for any name", async () => {
     const model = new ScriptedModel([{ kind: "text", text: "x" }]);
     const provider = new ScriptedModelProvider(model);

@@ -1,9 +1,10 @@
 import { Buffer } from "node:buffer";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { decryptAttachmentObject } from "@/lib/gov-agent/attachments/crypto";
+import { encryptAttachmentObject } from "@/lib/gov-agent/attachments/crypto";
 import type { AttachmentAad } from "@/lib/gov-agent/attachments/crypto";
 import type { AttachmentState } from "@/lib/gov-agent/attachments/contracts";
-import { processAttachment } from "@/lib/gov-agent/attachments/ai-plane";
+import { parseAttachment, type ParsedAttachment } from "@/lib/gov-agent/attachments/ai-plane";
 import { serverEnv } from "@/lib/env";
 import { LightRagClient } from "@/lib/lightrag/client";
 
@@ -38,9 +39,20 @@ export type ProcessFn = (input: {
   conversationId: string;
   attachmentId: string;
   signal?: AbortSignal;
-}) => Promise<{ status: "processing" | "ready" | "failed" }>;
+}) => Promise<ParsedAttachment | { status: "processing" | "ready" | "failed" }>;
 export type MarkCompleteFn = (jobId: string) => Promise<void>;
 export type MarkFailureFn = (jobId: string, code: string) => Promise<void>;
+export type UploadBytesFn = (path: string, bytes: Uint8Array) => Promise<void>;
+export type CompleteArtifactFn = (input: {
+  attachmentId: string;
+  parseJobKey: string;
+  parserVersion: string;
+  encryptedArtifactRef: string;
+  artifactIv: string;
+  artifactAuthenticationTag: string;
+  locationSummary: string;
+}) => Promise<void>;
+export type FailArtifactFn = (attachmentId: string, code: string) => Promise<void>;
 
 function safeMessage(error: unknown): string {
   const message = error instanceof Error ? error.message : "Attachment processing failed";
@@ -68,6 +80,9 @@ export class AttachmentWorker {
     private markComplete?: MarkCompleteFn,
     private markFailure?: MarkFailureFn,
     workerId?: string,
+    private uploadBytes?: UploadBytesFn,
+    private completeArtifact?: CompleteArtifactFn,
+    private failArtifact?: FailArtifactFn,
   ) {
     this.workerId = workerId ?? `attachment-${process.pid}-${crypto.randomUUID()}`;
   }
@@ -107,6 +122,7 @@ export class AttachmentWorker {
     const controller = new AbortController();
     let leaseLost = false;
     let plaintext: Uint8Array | null = null;
+    let parsedMarkdown: Uint8Array | null = null;
     let renewal: ReturnType<typeof setInterval> | undefined;
 
     const renew = async () => {
@@ -150,7 +166,7 @@ export class AttachmentWorker {
         throw Object.assign(new Error("LEASE_LOST"), { code: "LEASE_LOST" });
       }
 
-      const result = await this.processFn({
+      const parsed = await this.processFn({
         bytes: plaintext,
         mime: attachment.detected_mime ?? "application/octet-stream",
         filename: attachment.display_name,
@@ -158,27 +174,90 @@ export class AttachmentWorker {
         attachmentId: attachment.id,
         signal: controller.signal,
       });
-
-      if (result.status === "ready") {
-        if (this.markComplete) {
-          const { error } = await supabase
-            .from("agent_attachments")
-            .update({
-              state: "ready" as unknown as AttachmentState,
-              safe_failure_code: null,
-            })
-            .eq("id", attachment.id);
-          if (error) throw error;
-          await this.markComplete(job.id);
+      // Legacy non-document jobs may still return a status-only result. They
+      // retain the old job completion path while parse_document returns the
+      // artifact payload above.
+      if ("status" in parsed) {
+        if (parsed.status === "ready") {
+          if (!this.failArtifact && !this.completeArtifact) {
+            const { error } = await supabase
+              .from("agent_attachments")
+              .update({
+                state: "ready" as unknown as AttachmentState,
+                safe_failure_code: null,
+              })
+              .eq("id", attachment.id);
+            if (error) throw error;
+          }
+          if (this.markComplete) await this.markComplete(job.id);
+          else await this.completeJob(supabase, job.id);
         } else {
-          await this.completeJob(supabase, job.id);
+          await this.failJob(
+            supabase,
+            job.id,
+            job.attachment_id,
+            parsed.status === "processing" ? "PROCESSING_TIMEOUT" : "PROCESSING_FAILED",
+          );
         }
-      } else {
-        const code = result.status === "processing"
-          ? "PROCESSING_TIMEOUT"
-          : "PROCESSING_FAILED";
-        await this.failJob(supabase, job.id, job.attachment_id, code);
+        return;
       }
+      parsedMarkdown = parsed.markdown;
+      const encryptedArtifact = encryptAttachmentObject(
+        parsedMarkdown,
+        this.encryptKey,
+        {
+          conversationId: attachment.conversation_id,
+          attachmentId: attachment.id,
+          purpose: "artifact",
+        },
+      );
+      const artifactPath = `artifacts/${attachment.conversation_id}/${attachment.id}/markdown`;
+      const uploadBytes = this.uploadBytes ?? (async (path: string, bytes: Uint8Array) => {
+        const storage = (supabase as unknown as {
+          storage?: { from: (bucket: string) => { upload: (path: string, bytes: Uint8Array, options: Record<string, unknown>) => Promise<{ error: Error | null }> } };
+        }).storage;
+        if (!storage) throw Object.assign(new Error("Artifact storage is not configured"), {
+          code: "STORAGE_UPLOAD_FAILED",
+        });
+        const { error } = await storage.from("attachments").upload(path, bytes, {
+          contentType: "application/octet-stream",
+          upsert: true,
+        });
+        if (error) throw Object.assign(new Error("Artifact storage upload failed"), {
+          code: "STORAGE_UPLOAD_FAILED",
+          cause: error,
+        });
+      });
+      const completeArtifact = this.completeArtifact ?? (async (artifact: Parameters<CompleteArtifactFn>[0]) => {
+        const { error } = await supabase
+          .from("agent_attachment_artifacts")
+          .update({
+            processing_state: "ready",
+            parse_job_key: artifact.parseJobKey,
+            parser_version: artifact.parserVersion,
+            encrypted_artifact_ref: artifact.encryptedArtifactRef,
+            artifact_iv: artifact.artifactIv,
+            artifact_authentication_tag: artifact.artifactAuthenticationTag,
+            location_summary: artifact.locationSummary,
+            safe_failure_code: null,
+          })
+          .eq("attachment_id", artifact.attachmentId);
+        if (error) throw error;
+      });
+      await uploadBytes(artifactPath, encryptedArtifact.ciphertext);
+      await completeArtifact({
+        attachmentId: attachment.id,
+        parseJobKey: parsed.parseJobKey,
+        parserVersion: parsed.parserVersion,
+        encryptedArtifactRef: artifactPath,
+        artifactIv: Buffer.from(encryptedArtifact.iv).toString("hex"),
+        artifactAuthenticationTag: Buffer.from(
+          encryptedArtifact.authenticationTag,
+        ).toString("hex"),
+        locationSummary: parsed.locationSummary,
+      });
+      if (this.markComplete) await this.markComplete(job.id);
+      else await this.completeJob(supabase, job.id);
     } catch (error) {
       if (leaseLost) return;
       const code = (error as { code?: string }).code ?? "PROCESSING_FAILED";
@@ -188,6 +267,7 @@ export class AttachmentWorker {
         message: safeMessage(error),
       }));
       try {
+        if (this.failArtifact) await this.failArtifact(job.attachment_id, code);
         await this.failJob(supabase, job.id, job.attachment_id, code);
       } catch (reportError) {
         console.error("attachment-worker failure report failed", safeMessage(reportError));
@@ -197,6 +277,10 @@ export class AttachmentWorker {
       if (plaintext) {
         plaintext.fill(0);
         plaintext = null;
+      }
+      if (parsedMarkdown) {
+        parsedMarkdown.fill(0);
+        parsedMarkdown = null;
       }
     }
   }
@@ -226,14 +310,6 @@ export class AttachmentWorker {
     code: string,
   ): Promise<void> {
     if (this.markFailure) {
-      const { error } = await supabase
-        .from("agent_attachments")
-        .update({
-          state: "failed" as unknown as AttachmentState,
-          safe_failure_code: code,
-        })
-        .eq("id", attachmentId);
-      if (error) throw error;
       await this.markFailure(jobId, code);
       return;
     }
@@ -297,11 +373,50 @@ function productionWorker(): AttachmentWorker {
       }
       return new Uint8Array(await data.arrayBuffer());
     },
-    (input) => processAttachment({
+    (input) => parseAttachment({
       ...input,
       secret: env.LIGHTRAG_WORKSPACE_SECRET,
       client: lightRagClient,
     }),
+    undefined,
+    undefined,
+    "production-attachment-worker",
+    async (path, bytes) => {
+      const db = createAdminSupabase();
+      const { error } = await db.storage.from("attachments").upload(path, bytes, {
+        contentType: "application/octet-stream",
+        upsert: true,
+      });
+      if (error) throw Object.assign(new Error("Artifact storage upload failed"), {
+        code: "STORAGE_UPLOAD_FAILED",
+        cause: error,
+      });
+    },
+    async (artifact) => {
+      const db = createAdminSupabase();
+      const { error } = await db
+        .from("agent_attachment_artifacts")
+        .update({
+          processing_state: "ready",
+          parse_job_key: artifact.parseJobKey,
+          parser_version: artifact.parserVersion,
+          encrypted_artifact_ref: artifact.encryptedArtifactRef,
+          artifact_iv: artifact.artifactIv,
+          artifact_authentication_tag: artifact.artifactAuthenticationTag,
+          location_summary: artifact.locationSummary,
+          safe_failure_code: null,
+        })
+        .eq("attachment_id", artifact.attachmentId);
+      if (error) throw error;
+    },
+    async (attachmentId, code) => {
+      const db = createAdminSupabase();
+      const { error } = await db
+        .from("agent_attachment_artifacts")
+        .update({ processing_state: "failed", safe_failure_code: code })
+        .eq("attachment_id", attachmentId);
+      if (error) throw error;
+    },
   );
 }
 

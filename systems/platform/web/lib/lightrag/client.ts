@@ -7,9 +7,13 @@ import {
   documentStatusResponseSchema,
   queryRequestSchema,
   readinessSchema,
+  parseJobMetadataSchema,
+  parseJobResponseSchema,
+  parseManifestSchema,
   type AdapterMediaType,
   type DocumentMetadata,
   type AdapterStreamEvent,
+  type ParseJobMetadata,
 } from "./contracts";
 import { signAdapterRequest } from "./signature";
 
@@ -30,6 +34,24 @@ function multipart(metadata: DocumentMetadata, file: Uint8Array) {
     `${JSON.stringify(metadata)}\r\n` +
     `--${boundary}\r\n` +
     `Content-Disposition: form-data; name="file"; filename="${metadata.documentKey}"\r\n` +
+    `Content-Type: ${metadata.mediaType}\r\n\r\n`,
+  );
+  const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
+  const body = new Uint8Array(head.length + file.length + tail.length);
+  body.set(head, 0);
+  body.set(file, head.length);
+  body.set(tail, head.length + file.length);
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
+function parseMultipart(metadata: ParseJobMetadata, file: Uint8Array) {
+  const boundary = `gemastik-parse-${randomUUID()}`;
+  const head = encoder.encode(
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="metadata"\r\n\r\n` +
+    `${JSON.stringify(metadata)}\r\n` +
+    `--${boundary}\r\n` +
+    `Content-Disposition: form-data; name="file"; filename="${metadata.filename}"\r\n` +
     `Content-Type: ${metadata.mediaType}\r\n\r\n`,
   );
   const tail = encoder.encode(`\r\n--${boundary}--\r\n`);
@@ -95,6 +117,56 @@ export class LightRagClient {
     return documentMutationResponseSchema.parse(
       JSON.parse(await readBoundedText(response, 65_536)),
     );
+  }
+
+  async createParseJob(
+    workspaceKey: string,
+    metadata: ParseJobMetadata,
+    file: Uint8Array,
+    idempotencyKey: string,
+    signal?: AbortSignal,
+  ) {
+    const path = `/v1/workspaces/${workspaceKey}/parse-jobs`;
+    const parsedMetadata = parseJobMetadataSchema.parse(metadata);
+    const encoded = parseMultipart(parsedMetadata, file);
+    const response = await this.request(
+      "POST", path, workspaceKey, encoded.body, encoded.contentType, idempotencyKey, signal,
+    );
+    return parseJobResponseSchema.parse(
+      JSON.parse(await readBoundedText(response, 65_536, signal)),
+    );
+  }
+
+  async getParseJob(workspaceKey: string, parseJobKey: string, signal?: AbortSignal) {
+    const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}`;
+    const response = await this.request(
+      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+    );
+    return parseJobResponseSchema.parse(
+      JSON.parse(await readBoundedText(response, 65_536, signal)),
+    );
+  }
+
+  async getParseManifest(workspaceKey: string, parseJobKey: string, signal?: AbortSignal) {
+    const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}/manifest`;
+    const response = await this.request(
+      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+    );
+    return parseManifestSchema.parse(
+      JSON.parse(await readBoundedText(response, 65_536, signal)),
+    );
+  }
+
+  async downloadParseMarkdown(
+    workspaceKey: string,
+    parseJobKey: string,
+    signal?: AbortSignal,
+  ): Promise<Uint8Array> {
+    const path = `/v1/workspaces/${workspaceKey}/parse-jobs/${parseJobKey}/artifacts/markdown`;
+    const response = await this.request(
+      "GET", path, workspaceKey, new Uint8Array(), undefined, undefined, signal,
+    );
+    return readBoundedBytes(response, 2 * 1024 * 1024, signal);
   }
 
   async getDocument(workspaceKey: string, documentKey: string, signal?: AbortSignal) {
@@ -214,6 +286,32 @@ async function readBoundedText(response: Response, maximum: number, signal?: Abo
       throw new Error("ADAPTER_ERROR_BODY_TOO_LARGE");
     }
     text += decoder.decode(value, { stream: true });
+  }
+}
+
+async function readBoundedBytes(response: Response, maximum: number, signal?: AbortSignal) {
+  if (!response.body) return new Uint8Array();
+  const reader = response.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    signal?.throwIfAborted();
+    const { done, value } = await reader.read();
+    if (done) {
+      const result = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        result.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      return result;
+    }
+    total += value.byteLength;
+    if (total > maximum) {
+      await reader.cancel();
+      throw new Error("PARSE_MARKDOWN_TOO_LARGE");
+    }
+    chunks.push(value);
   }
 }
 

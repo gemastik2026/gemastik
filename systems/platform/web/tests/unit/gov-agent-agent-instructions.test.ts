@@ -74,6 +74,21 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/kumpulkan nilai field/i);
   });
 
+  it("includes attachment routing guidance", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toContain("ATTACHMENT ROUTING");
+    expect(prompt).toContain("read_turn_attachments");
+    expect(prompt).toContain("prepare_mcp_attachments");
+    expect(prompt).toContain("Reading does not consume a file");
+    expect(prompt).toContain("Preparing creates review metadata only");
+    expect(prompt).toContain("Never invent operation names");
+  });
+
+  it("says upload alone does not send a file", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toContain("It does not send bytes");
+  });
+
   it("renders document requirements when an operation has document policies", () => {
     const withDocs = live({
       documentPolicies: [

@@ -50,6 +50,18 @@ const mockHttp = {
 
 vi.mock("@/lib/gov-agent/http", () => mockHttp);
 
+const mockAttachmentRepository = {
+  loadOwnedAttachment: vi.fn(),
+  loadArtifact: vi.fn(),
+};
+
+vi.mock("@/lib/gov-agent/attachments/repository", () => ({
+  AttachmentRepositoryImpl: class {
+    loadOwnedAttachment = mockAttachmentRepository.loadOwnedAttachment;
+    loadArtifact = mockAttachmentRepository.loadArtifact;
+  },
+}));
+
 vi.mock("@/lib/gov-agent/live-agent", () => ({
   loadLiveGovAgent: vi.fn(),
 }));
@@ -416,5 +428,85 @@ describe("DELETE /api/gov-agent/conversations/current", () => {
     const req = new NextRequest("http://localhost", { method: "DELETE" });
     const res = await DELETE(req);
     expect(res.status).toBe(401);
+  });
+});
+
+describe("GET /api/gov-agent/conversations/:id/attachments/:attachmentId", () => {
+  beforeEach(() => {
+    vi.resetAllMocks();
+    mockHttp.getBindingCookie.mockReturnValue("hash-xyz");
+    mockAttachmentRepository.loadArtifact.mockResolvedValue(null);
+  });
+
+  it("returns separate ready transport and context states for native images", async () => {
+    mockAttachmentRepository.loadOwnedAttachment.mockResolvedValue({
+      state: "ready",
+      detectedMime: "image/png",
+      declaredMime: "image/png",
+      safeFailureCode: null,
+    });
+
+    const { GET } = await import(
+      "@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route"
+    );
+    const res = await GET(new NextRequest("http://localhost"), {
+      params: Promise.resolve({ conversationId: "conv-1", attachmentId: "attachment-1" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      transportState: "ready",
+      contextState: "ready",
+      failureCode: null,
+    });
+  });
+
+  it("returns pending document context independently from a ready original", async () => {
+    mockAttachmentRepository.loadOwnedAttachment.mockResolvedValue({
+      state: "ready",
+      detectedMime: "application/pdf",
+      declaredMime: "application/pdf",
+      safeFailureCode: null,
+    });
+    mockAttachmentRepository.loadArtifact.mockResolvedValue({
+      processingState: "pending",
+      safeFailureCode: null,
+    });
+
+    const { GET } = await import(
+      "@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route"
+    );
+    const res = await GET(new NextRequest("http://localhost"), {
+      params: Promise.resolve({ conversationId: "conv-1", attachmentId: "attachment-1" }),
+    });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      transportState: "ready",
+      contextState: "pending",
+      failureCode: null,
+    });
+  });
+
+  it("preserves legacy transport readiness while marking unsupported context unavailable", async () => {
+    mockAttachmentRepository.loadOwnedAttachment.mockResolvedValue({
+      state: "attached_to_form",
+      detectedMime: "application/zip",
+      declaredMime: "application/zip",
+      safeFailureCode: null,
+    });
+
+    const { GET } = await import(
+      "@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route"
+    );
+    const res = await GET(new NextRequest("http://localhost"), {
+      params: Promise.resolve({ conversationId: "conv-1", attachmentId: "attachment-1" }),
+    });
+
+    expect(await res.json()).toEqual({
+      transportState: "ready",
+      contextState: "unavailable",
+      failureCode: null,
+    });
   });
 });

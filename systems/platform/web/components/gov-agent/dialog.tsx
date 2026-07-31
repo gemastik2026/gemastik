@@ -89,7 +89,7 @@ export function GovAgentDialog({
     isStreaming;
   const latestToolStatus = Object.entries(state.toolStatuses).at(-1);
   const readyAttachmentIds = attachments
-    .filter((a) => a.status === "ready" && a.attachmentId)
+    .filter((a) => a.uploadStatus === "ready" && a.attachmentId)
     .map((a) => a.attachmentId!);
   const canSend =
     (draft.trim().length > 0 || readyAttachmentIds.length > 0) &&
@@ -388,6 +388,7 @@ export function GovAgentDialog({
               ref={fileInputRef}
               type="file"
               multiple
+              accept=".pdf,.docx,.xlsx,.pptx,.txt,.md,.html,.png,.jpg,.jpeg,.webp,.gif,.bmp,.tif,.tiff"
               className="gov-agent-composer__file-input"
               onChange={handleFilePick}
               aria-hidden="true"

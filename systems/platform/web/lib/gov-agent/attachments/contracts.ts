@@ -6,6 +6,14 @@ export const attachmentStateSchema = z.enum([
 ]);
 export type AttachmentState = z.infer<typeof attachmentStateSchema>;
 
+export const attachmentContextStateSchema = z.enum([
+  "pending",
+  "ready",
+  "failed",
+  "unavailable",
+]);
+export type AttachmentContextState = z.infer<typeof attachmentContextStateSchema>;
+
 const attachmentViewBase = z.object({
   id: z.string().uuid(),
   conversationId: z.string().uuid(),

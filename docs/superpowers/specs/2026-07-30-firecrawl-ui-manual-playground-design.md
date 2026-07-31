@@ -1,7 +1,7 @@
 # Firecrawl UI Manual Playground Design
 
 **Date:** 2026-07-30  
-**Status:** Approved conversational design; awaiting written-spec review  
+**Status:** Superseded by `2026-07-31-react-firecrawl-scrape-jobs-design.md`
 **Scope:** Replace the PPID web-scraping management page with a minimal fork of
 `obeone/firecrawl-ui` for manual Scrape, Crawl, and Map operations. The UI runs
 inside the existing Next platform container and saves successful content as

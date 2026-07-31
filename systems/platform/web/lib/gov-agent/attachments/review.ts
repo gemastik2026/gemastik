@@ -17,6 +17,7 @@ export type SaveReviewInput = {
 export type LockReviewInput = {
   conversationId: string;
   bindingHash: string;
+  operation: string;
   reviewVersion: number;
   attachments: ReviewAttachmentLock[];
 };
@@ -31,47 +32,36 @@ export async function saveAttachmentReview(
   repo: AttachmentRepository,
   input: SaveReviewInput,
 ): Promise<SaveReviewResult> {
-  for (const [fieldKey, attachmentIds] of Object.entries(input.fieldKeys)) {
-    for (const attachmentId of attachmentIds) {
-      const attachment = await repo.loadOwnedAttachment({
-        conversationId: input.conversationId,
-        attachmentId,
-        bindingHash: input.bindingHash,
-      });
-      if (!attachment) {
-        throw new Error(`ATTACHMENT_NOT_FOUND: ${attachmentId}`);
-      }
-      if (attachment.state !== "ready") {
-        throw new Error(`ATTACHMENT_NOT_READY: ${attachmentId}`);
-      }
-    }
-  }
+  const assignments = Object.entries(input.fieldKeys).flatMap(
+    ([fieldKey, attachmentIds]) =>
+      attachmentIds.map((attachmentId) => ({ attachmentId, fieldKey })),
+  );
+  if (assignments.length === 0) throw new Error("NO_ATTACHMENTS");
 
-  const currentVersion = await repo.getCurrentReviewVersion(input.conversationId);
-  if (currentVersion !== input.expectedReviewVersion) {
-    throw new Error("VERSION_CONFLICT");
-  }
-
-  const newVersion = currentVersion + 1;
-
-  for (const [fieldKey, attachmentIds] of Object.entries(input.fieldKeys)) {
-    await repo.saveReviewLinks({
+  for (const { attachmentId } of assignments) {
+    const attachment = await repo.loadOwnedAttachment({
       conversationId: input.conversationId,
-      fieldKey,
-      operation: input.operation,
-      attachmentIds,
-      reviewVersion: newVersion,
+      attachmentId,
+      bindingHash: input.bindingHash,
     });
-
-    for (const attachmentId of attachmentIds) {
-      await repo.updateAttachmentState({
-        attachmentId,
-        state: "attached_to_form",
-      });
+    if (!attachment) {
+      throw new Error(`ATTACHMENT_NOT_FOUND: ${attachmentId}`);
+    }
+    if (attachment.state !== "ready" && attachment.state !== "attached_to_form") {
+      throw new Error(`ATTACHMENT_NOT_READY: ${attachmentId}`);
+    }
+    if (!CHECKSUM_RE.test(attachment.checksum)) {
+      throw new Error(`INVALID_CHECKSUM: ${attachmentId}`);
     }
   }
 
-  return { reviewVersion: newVersion };
+  const reviewVersion = await repo.replaceReview({
+    conversationId: input.conversationId,
+    operation: input.operation,
+    expectedReviewVersion: input.expectedReviewVersion,
+    assignments,
+  });
+  return { reviewVersion };
 }
 
 export async function lockAttachmentReview(
@@ -90,7 +80,7 @@ export async function lockAttachmentReview(
 
   await repo.lockReview({
     conversationId: input.conversationId,
+    operation: input.operation,
     reviewVersion: input.reviewVersion,
-    attachments: input.attachments,
   });
 }

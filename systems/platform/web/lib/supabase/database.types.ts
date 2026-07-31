@@ -50,43 +50,49 @@ export type Database = {
       }
       agent_attachment_artifacts: {
         Row: {
-          artifact_authentication_tag: string
-          artifact_iv: string
+          artifact_authentication_tag: string | null
+          artifact_iv: string | null
           attachment_id: string
           created_at: string
-          encrypted_artifact_ref: string
+          encrypted_artifact_ref: string | null
           expires_at: string
           id: string
           location_summary: string
-          parser_version: string
+          parse_job_key: string | null
+          parser_version: string | null
           processing_state: string
-          retrieval_namespace: string
+          retrieval_namespace: string | null
+          safe_failure_code: string | null
         }
         Insert: {
-          artifact_authentication_tag: string
-          artifact_iv: string
+          artifact_authentication_tag?: string | null
+          artifact_iv?: string | null
           attachment_id: string
           created_at?: string
-          encrypted_artifact_ref: string
+          encrypted_artifact_ref?: string | null
           expires_at: string
           id?: string
           location_summary?: string
-          parser_version: string
+          parse_job_key?: string | null
+          parser_version?: string | null
           processing_state?: string
-          retrieval_namespace: string
+          retrieval_namespace?: string | null
+          safe_failure_code?: string | null
         }
         Update: {
-          artifact_authentication_tag?: string
-          artifact_iv?: string
+          artifact_authentication_tag?: string | null
+          artifact_iv?: string | null
           attachment_id?: string
           created_at?: string
-          encrypted_artifact_ref?: string
+          encrypted_artifact_ref?: string | null
           expires_at?: string
           id?: string
           location_summary?: string
-          parser_version?: string
+          parse_job_key?: string | null
+          parser_version?: string | null
           processing_state?: string
-          retrieval_namespace?: string
+          retrieval_namespace?: string | null
+          safe_failure_code?: string | null
         }
         Relationships: [
           {
@@ -198,35 +204,54 @@ export type Database = {
       agent_attachment_links: {
         Row: {
           attachment_id: string
+          conversation_id: string
           created_at: string
           delivery_id: string | null
           field_key: string
           id: string
+          invalidated_at: string | null
+          locked_at: string | null
+          locked_checksum: string | null
           message_id: string | null
           operation: string
-          review_version: number | null
+          review_version: number
         }
         Insert: {
           attachment_id: string
+          conversation_id: string
           created_at?: string
           delivery_id?: string | null
           field_key: string
           id?: string
+          invalidated_at?: string | null
+          locked_at?: string | null
+          locked_checksum?: string | null
           message_id?: string | null
           operation: string
-          review_version?: number | null
+          review_version?: number
         }
         Update: {
           attachment_id?: string
+          conversation_id?: string
           created_at?: string
           delivery_id?: string | null
           field_key?: string
           id?: string
+          invalidated_at?: string | null
+          locked_at?: string | null
+          locked_checksum?: string | null
           message_id?: string | null
           operation?: string
-          review_version?: number | null
+          review_version?: number
         }
         Relationships: [
+          {
+            foreignKeyName: "agent_attachment_links_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_conversations"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "agent_attachment_links_attachment_id_fkey"
             columns: ["attachment_id"]
@@ -3282,6 +3307,14 @@ export type Database = {
         Args: { job_id: string; worker_id: string }
         Returns: boolean
       }
+      lock_attachment_review: {
+        Args: {
+          p_conversation_id: string
+          p_operation: string
+          p_review_version: number
+        }
+        Returns: boolean
+      }
       complete_knowledge_job: {
         Args: { job_id: string; worker_id: string }
         Returns: undefined
@@ -3516,6 +3549,15 @@ export type Database = {
           revision_id: string
           revision_number: number
         }[]
+      }
+      replace_attachment_review: {
+        Args: {
+          p_assignments: Json
+          p_conversation_id: string
+          p_expected_review_version: number
+          p_operation: string
+        }
+        Returns: number
       }
       reject_knowledge_draft: {
         Args: {
@@ -4072,4 +4114,3 @@ export const Constants = {
     },
   },
 } as const
-

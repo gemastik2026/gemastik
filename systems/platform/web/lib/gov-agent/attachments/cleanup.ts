@@ -1,13 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
-import type { LightRagClient } from "@/lib/lightrag/client";
-import { deriveSessionWorkspaceKey, deriveSessionDocumentKey } from "@/lib/lightrag/keys";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
 export type PurgeReport = {
   sessionsPurged: number;
   attachmentsCleaned: number;
-  lightragDocsDeleted: number;
   storageFilesDeleted: number;
   errors: string[];
 };
@@ -18,28 +15,38 @@ export async function deleteConversationAttachmentObjects(input: {
   const db = createAdminSupabase();
   const { data, error } = await db
     .from("agent_attachments")
-    .select("object_ref")
+    .select("id,object_ref")
     .eq("conversation_id", input.conversationId);
-  if (error || !data || data.length === 0) return;
-  const refs = data
+  if (error) throw error;
+  if (!data || data.length === 0) return;
+  const attachmentIds = data.map((row) => row.id);
+  const { data: artifacts, error: artifactError } = await db
+    .from("agent_attachment_artifacts")
+    .select("encrypted_artifact_ref")
+    .in("attachment_id", attachmentIds);
+  if (artifactError) throw artifactError;
+  const refs = [
+    ...data
     .map((row) => row.object_ref as string)
-    .filter((ref) => typeof ref === "string" && ref.length > 0);
+    .filter((ref) => typeof ref === "string" && ref.length > 0),
+    ...(artifacts ?? [])
+      .map((row) => row.encrypted_artifact_ref as string | null)
+      .filter((ref): ref is string => typeof ref === "string" && ref.length > 0),
+  ];
   if (refs.length === 0) return;
-  await db.storage.from("attachments").remove(refs);
+  const { error: removeError } = await db.storage.from("attachments").remove(refs);
+  if (removeError) throw removeError;
 }
 
 export async function purgeExpiredSessionAttachments(input: {
   db: SupabaseClient<Database>;
-  workspaceSecret: string;
-  lightragClient: LightRagClient;
   now?: Date;
 }): Promise<PurgeReport> {
-  const { db, workspaceSecret, lightragClient } = input;
+  const { db } = input;
   const now = (input.now ?? new Date()).toISOString();
   const report: PurgeReport = {
     sessionsPurged: 0,
     attachmentsCleaned: 0,
-    lightragDocsDeleted: 0,
     storageFilesDeleted: 0,
     errors: [],
   };
@@ -65,52 +72,53 @@ export async function purgeExpiredSessionAttachments(input: {
 
     if (attError) {
       report.errors.push(`query attachments for ${conversationId}: ${attError.message}`);
-      continue;
+      throw attError;
     }
 
-    if (attachments) {
-      for (const attachment of attachments) {
-        try {
-          const workspaceKey = deriveSessionWorkspaceKey({ secret: workspaceSecret, conversationId });
-          const documentKey = deriveSessionDocumentKey({ secret: workspaceSecret, conversationId, attachmentId: attachment.id });
-          await lightragClient.deleteDocument(workspaceKey, documentKey, `purge-${attachment.id}`);
-          report.lightragDocsDeleted++;
-        } catch (error) {
-          report.errors.push(`delete LightRAG doc ${attachment.id}: ${error instanceof Error ? error.message : String(error)}`);
+    const attachmentRows = attachments ?? [];
+    const { data: artifacts, error: artifactError } = attachmentRows.length > 0
+      ? await db
+        .from("agent_attachment_artifacts")
+        .select("attachment_id,encrypted_artifact_ref")
+        .in("attachment_id", attachmentRows.map((attachment) => attachment.id))
+      : { data: [], error: null };
+    if (artifactError) {
+      const message = `query artifacts for ${conversationId}: ${artifactError.message}`;
+      report.errors.push(message);
+      throw artifactError;
+    }
+    const storageRefs = [
+      ...attachmentRows.flatMap((attachment) =>
+        attachment.object_ref ? [attachment.object_ref] : [],
+      ),
+      ...(artifacts ?? []).flatMap((artifact) =>
+        artifact.encrypted_artifact_ref
+          ? [artifact.encrypted_artifact_ref]
+          : [],
+      ),
+    ];
+    if (storageRefs.length > 0) {
+      try {
+        const { error: rmError } = await db.storage
+          .from("attachments")
+          .remove(storageRefs);
+        if (rmError) {
+          const message = `remove storage ${storageRefs.join(",")}: ${rmError.message}`;
+          report.errors.push(message);
+          throw rmError;
         }
-
-        try {
-          const paths: string[] = [];
-          if (attachment.object_ref) paths.push(attachment.object_ref);
-          if (paths.length > 0) {
-            const { error: rmError } = await db.storage.from("attachments").remove(paths);
-            if (rmError) report.errors.push(`remove storage ${paths.join(",")}: ${rmError.message}`);
-            else report.storageFilesDeleted += paths.length;
-          }
-        } catch (error) {
-          report.errors.push(`remove storage for ${attachment.id}: ${error instanceof Error ? error.message : String(error)}`);
+        report.storageFilesDeleted += storageRefs.length;
+      } catch (error) {
+        if (error && typeof error === "object" && "message" in error
+          && typeof (error as { message?: unknown }).message === "string") {
+          throw error;
         }
-
-        try {
-          const { data: artifacts } = await db
-            .from("agent_attachment_artifacts")
-            .select("encrypted_artifact_ref")
-            .eq("attachment_id", attachment.id);
-          if (artifacts?.length) {
-            const artifactPaths = artifacts.map((a) => a.encrypted_artifact_ref).filter(Boolean);
-            if (artifactPaths.length > 0) {
-              const { error: artRmError } = await db.storage.from("agent-attachments").remove(artifactPaths);
-              if (artRmError) report.errors.push(`remove artifact storage: ${artRmError.message}`);
-              else report.storageFilesDeleted += artifactPaths.length;
-            }
-          }
-        } catch (error) {
-          report.errors.push(`cleanup artifacts for ${attachment.id}: ${error instanceof Error ? error.message : String(error)}`);
-        }
-
-        report.attachmentsCleaned++;
+        const message = `remove storage for ${conversationId}: ${error instanceof Error ? error.message : String(error)}`;
+        report.errors.push(message);
+        throw error;
       }
     }
+    report.attachmentsCleaned += attachmentRows.length;
 
     try {
       const { error: delSensitiveError } = await db

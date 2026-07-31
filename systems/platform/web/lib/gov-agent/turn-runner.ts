@@ -1,6 +1,6 @@
 import "server-only";
 
-import { MaxTurnsExceededError, ModelRefusalError, RunState, run, type Session } from "@openai/agents";
+import { MaxTurnsExceededError, ModelRefusalError, RunState, run, type AgentInputItem, type Session } from "@openai/agents";
 import { ensureGovAgentSdkBootstrap } from "./sdk-bootstrap";
 import {
   buildGovConversationAgent,
@@ -21,7 +21,10 @@ import {
 } from "./conversation-session";
 import type { answerInformation } from "@/lib/lightrag/information";
 import type { DispatchMutationFn } from "./mutation-dispatch";
-import type { TurnAttachment } from "./attachments/runtime";
+import type { TurnAttachment, PreparedTurnModelInput } from "./attachments/runtime";
+import { buildTurnModelInput } from "./attachments/runtime";
+import { serializeRunStateWithoutBinary } from "./run-state-sanitizer";
+import type { PreparedAttachment } from "./attachments/repository";
 import type {
   GateState,
   PromptDescriptor,
@@ -72,6 +75,40 @@ export type TurnRunnerDeps = {
     conversationId: string;
     operation: string;
   }) => Promise<Array<{ attachmentId: string; fieldKey: string }>>;
+  listPreparedAttachments: (input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion?: number;
+    lockedOnly?: boolean;
+  }) => Promise<PreparedAttachment[]>;
+  lockAttachmentReview: (input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion: number;
+  }) => Promise<void>;
+  invalidateAttachmentReview: (input: {
+    conversationId: string;
+    operation: string;
+    reviewVersion: number;
+  }) => Promise<void>;
+  readAttachments: (input: {
+    query: string;
+    attachmentIds: string[];
+  }) => Promise<{
+    text: string;
+    citations: Array<{
+      sourceId: string;
+      title: string;
+      location: Record<string, unknown>;
+    }>;
+  }>;
+  prepareAttachments: (input: {
+    operation: string;
+    assignments: Array<{
+      attachmentId: string;
+      fieldKey: string;
+    }>;
+  }) => Promise<string>;
   loadHistory: (conversationId: string) => Promise<StoredConversationMessage[]>;
 };
 
@@ -163,6 +200,7 @@ export async function runGovAgentTurn(input: {
   const control: RunControl = {
     handoffRequested: null,
     knowledgeAnswer: null,
+    attachmentAnswer: null,
     mutationOutcome: null,
   };
   const gateRef = { current: gate };
@@ -179,6 +217,8 @@ export async function runGovAgentTurn(input: {
       answerInformation: deps.answerInformation,
       mcpServerFactory: deps.mcpServerFactory,
       model: deps.model,
+      readAttachments: deps.readAttachments,
+      prepareAttachments: deps.prepareAttachments,
     },
   });
   const session = deps.session ?? new GovConversationSession({
@@ -208,7 +248,7 @@ export async function runGovAgentTurn(input: {
   };
 
   const driveRun = async (
-    runInput: string | RunState<unknown, never>,
+    runInput: string | RunState<unknown, never> | AgentInputItem[],
   ): Promise<void> => {
     let stream = await run(built.agent, runInput as never, {
       stream: true,
@@ -237,12 +277,18 @@ export async function runGovAgentTurn(input: {
           (interruption as { arguments?: unknown }).arguments,
         );
         const linked = await deps.listLinkedFormAttachments({ conversationId, operation });
+        const prepared = await deps.listPreparedAttachments({
+          conversationId,
+          operation,
+          reviewVersion: gateRef.current.reviewVersion,
+        });
         const { gate: updated, decision } = handleMutationInterruption({
           gate: gateRef.current,
           live,
           operation,
           args,
           linkedDocumentFieldKeys: linked.map((entry) => entry.fieldKey),
+          preparedAttachments: prepared,
         });
         gateRef.current = updated;
         if (decision.kind === "reject") {
@@ -252,7 +298,7 @@ export async function runGovAgentTurn(input: {
           emit({ version: 1, type: "tool_status", tool: interruption.name ?? "", status: "started" });
           emitState(decision.publicState);
           emitPrompt(decision.prompt);
-          serializedRunState = stream.state.toString();
+          serializedRunState = serializeRunStateWithoutBinary({ toString: () => stream.state.toString() });
           return;
         } else if (decision.kind === "approve-and-resume") {
           emitState("executing_tool");
@@ -266,6 +312,7 @@ export async function runGovAgentTurn(input: {
               operation,
               arguments: checkedArgs,
               confirmationId: gateRef.current.confirmationId ?? crypto.randomUUID(),
+              reviewVersion: gateRef.current.reviewVersion,
             });
             control.mutationOutcome = dispatchResult.outcome;
             emit({
@@ -316,14 +363,77 @@ export async function runGovAgentTurn(input: {
 
       if (transition.kind === "approve-and-resume") {
         emitState("executing_tool");
+
+        // Lock review before advancing to confirmation
+        if (
+          input.turn.type === "review"
+          && input.turn.accepted
+          && gateRef.current.pendingPrompt?.kind === "review"
+          && gateRef.current.operation
+        ) {
+          try {
+            await deps.lockAttachmentReview({
+              conversationId,
+              operation: gateRef.current.operation,
+              reviewVersion: gateRef.current.reviewVersion,
+            });
+          } catch (lockError) {
+            // Lock failure - reload current assignments and re-prompt
+            const prepared = await deps.listPreparedAttachments({
+              conversationId,
+              operation: gateRef.current.operation,
+            });
+            const { decision: reloadDecision } = handleMutationInterruption({
+              gate: gateRef.current,
+              live,
+              operation: gateRef.current.operation,
+              args: gateRef.current.pendingArguments ?? {},
+              linkedDocumentFieldKeys: [],
+              preparedAttachments: prepared,
+            });
+            if (reloadDecision.kind === "prompt") {
+              emitState(reloadDecision.publicState);
+              emitPrompt(reloadDecision.prompt);
+              return finish();
+            }
+          }
+        }
+
         await resumeWithDecision("approve");
       } else if (transition.kind === "reject-and-resume") {
+        // Invalidate review on rejection/edit
+        if (
+          gateRef.current.operation
+          && gateRef.current.reviewVersion > 0
+          && gateRef.current.pendingPrompt?.kind === "review"
+        ) {
+          await deps.invalidateAttachmentReview({
+            conversationId,
+            operation: gateRef.current.operation,
+            reviewVersion: gateRef.current.reviewVersion,
+          }).catch(() => {});
+        }
         await resumeWithDecision({ rejectWith: transition.message });
       } else {
         if (input.turn.type === "message") {
           const preservedRunState = input.runState;
           messages.push(newMessage("user", input.turn.text));
-          await driveRun(input.turn.text);
+
+          if (attachments.length > 0) {
+            const preparedInput: PreparedTurnModelInput = await buildTurnModelInput({
+              text: input.turn.text,
+              conversationId,
+              attachments,
+            });
+            try {
+              await driveRun(preparedInput.input as AgentInputItem[]);
+            } finally {
+              preparedInput.cleanup();
+            }
+          } else {
+            await driveRun(input.turn.text);
+          }
+
           if (serializedRunState === null && gateRef.current.pendingPrompt !== null) {
             emitState(publicStateFor(gateRef.current.pendingPrompt));
             serializedRunState = preservedRunState;
@@ -360,11 +470,21 @@ export async function runGovAgentTurn(input: {
         terminal = true;
       }
 
-      const assistantText =
+      let assistantText =
         typeof lastFinalOutput === "string" ? lastFinalOutput : (control.knowledgeAnswer?.text ?? "");
-      if (assistantText.trim().length > 0) {
+
+      const citations: NewSafeMessage["citations"] = [];
+
+      if (control.attachmentAnswer?.citations) {
+        citations.push(...control.attachmentAnswer.citations);
+      }
+      if (control.knowledgeAnswer?.citations) {
+        citations.push(...control.knowledgeAnswer.citations);
+      }
+
+      if (assistantText.trim().length > 0 || citations.length > 0) {
         messages.push(
-          newMessage("assistant", assistantText, control.knowledgeAnswer?.citations ?? []),
+          newMessage("assistant", assistantText, citations),
         );
       }
 

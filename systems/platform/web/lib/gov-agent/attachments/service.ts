@@ -13,6 +13,23 @@ const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const STAGING_BUCKET = "attachments-staging";
 const FINAL_BUCKET = "attachments";
 
+export const NATIVE_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+]);
+
+export const PARSEABLE_DOCUMENT_MIMES = new Set([
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "text/x-markdown",
+  "text/html",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+
 export type CreateUploadIntentInput = {
   conversationId: string;
   bindingHash: string;
@@ -74,6 +91,13 @@ async function sha256(bytes: Uint8Array): Promise<string> {
 function attachmentKey(): Uint8Array {
   const env = serverEnv();
   return new Uint8Array(Buffer.from(env.GOV_AGENT_ATTACHMENT_KEY, "base64"));
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object"
+    && error !== null
+    && "code" in error
+    && (error as { code?: unknown }).code === "23505";
 }
 
 export class AttachmentServiceImpl implements AttachmentService {
@@ -159,6 +183,7 @@ export class AttachmentServiceImpl implements AttachmentService {
     }
 
     if (attachment.state !== "uploading") {
+      await this.repairDocumentContext(input, attachment);
       return;
     }
 
@@ -174,52 +199,78 @@ export class AttachmentServiceImpl implements AttachmentService {
       throw new AttachmentInspectionError("DOWNLOAD_FAILED", "Failed to download uploaded file");
     }
 
-    const bytes = new Uint8Array(await fileData.arrayBuffer());
+    let bytes: Uint8Array | null = null;
+    let enqueueError: AttachmentInspectionError | null = null;
+    try {
+      bytes = new Uint8Array(await fileData.arrayBuffer());
 
-    const checksum = await sha256(bytes);
+      const checksum = await sha256(bytes);
 
-    const declaredMime = attachment.declaredMime ?? "application/octet-stream";
-    const inspection = inspectAttachment(bytes, declaredMime);
+      const declaredMime = attachment.declaredMime ?? "application/octet-stream";
+      const inspection = inspectAttachment(bytes, declaredMime);
 
-    const aad: AttachmentAad = {
-      conversationId: input.conversationId,
-      attachmentId: input.attachmentId,
-      purpose: "original",
-    };
+      const aad: AttachmentAad = {
+        conversationId: input.conversationId,
+        attachmentId: input.attachmentId,
+        purpose: "original",
+      };
 
-    const encrypted = encryptAttachmentObject(bytes, this.encryptKey, aad);
+      const encrypted = encryptAttachmentObject(bytes, this.encryptKey, aad);
 
-    const finalPath = `encrypted/${input.conversationId}/${input.attachmentId}`;
+      const finalPath = `encrypted/${input.conversationId}/${input.attachmentId}`;
 
-    const { error: uploadError } = await this.storage.upload(finalPath, Buffer.from(encrypted.ciphertext), {
-      contentType: "application/octet-stream",
-      upsert: false,
-    });
+      const { error: uploadError } = await this.storage.upload(finalPath, Buffer.from(encrypted.ciphertext), {
+        contentType: "application/octet-stream",
+        upsert: false,
+      });
 
-    if (uploadError) {
-      throw new AttachmentInspectionError("UPLOAD_FAILED", "Failed to upload encrypted file");
+      if (uploadError) {
+        throw new AttachmentInspectionError("UPLOAD_FAILED", "Failed to upload encrypted file");
+      }
+
+      await this.repo.updateAttachment({
+        attachmentId: input.attachmentId,
+        objectRef: finalPath,
+        objectIv: Buffer.from(encrypted.iv).toString("hex"),
+        objectAuthenticationTag: Buffer.from(encrypted.authenticationTag).toString("hex"),
+        checksum,
+        detectedMime: inspection.detectedMime,
+        byteSize: bytes.byteLength,
+        state: "ready",
+      });
+
+      if (PARSEABLE_DOCUMENT_MIMES.has(inspection.detectedMime)) {
+        await this.repo.upsertPendingArtifact({
+          attachmentId: input.attachmentId,
+          expiresAt: attachment.expiresAt,
+        });
+        enqueueError = await this.enqueueInitialParseJob(input, checksum);
+      }
+
+      try {
+        const { error: cleanupError } = await this.storage.remove([stagingPath]);
+        if (cleanupError) {
+          console.warn("attachment staging cleanup failed", {
+            code: "STAGING_CLEANUP_FAILED",
+            attachmentId: input.attachmentId,
+          });
+        }
+      } catch {
+        console.warn("attachment staging cleanup failed", {
+          code: "STAGING_CLEANUP_FAILED",
+          attachmentId: input.attachmentId,
+        });
+      }
+
+      await this.repo.touchSession({
+        conversationId: input.conversationId,
+        bindingHash: input.bindingHash,
+      });
+
+      if (enqueueError) throw enqueueError;
+    } finally {
+      bytes?.fill(0);
     }
-
-    await this.repo.updateAttachment({
-      attachmentId: input.attachmentId,
-      objectRef: finalPath,
-      objectIv: Buffer.from(encrypted.iv).toString("hex"),
-      objectAuthenticationTag: Buffer.from(encrypted.authenticationTag).toString("hex"),
-      checksum,
-      detectedMime: inspection.detectedMime,
-      byteSize: bytes.byteLength,
-    });
-
-    await this.repo.enqueueJob({
-      attachmentId: input.attachmentId,
-      jobKind: "virus_scan",
-      idempotencyKey: `finalize-${input.idempotencyKey}`,
-    });
-
-    await this.repo.touchSession({
-      conversationId: input.conversationId,
-      bindingHash: input.bindingHash,
-    });
   }
 
   async deleteAttachment(input: {
@@ -237,8 +288,21 @@ export class AttachmentServiceImpl implements AttachmentService {
       throw new AttachmentInspectionError("NOT_FOUND", "Attachment not found");
     }
 
-    if (attachment.objectRef) {
-      await this.storage.remove([attachment.objectRef]);
+    if (await this.repo.hasUndeliveredLockedReview({
+      conversationId: input.conversationId,
+      attachmentId: input.attachmentId,
+    })) {
+      throw new AttachmentInspectionError(
+        "ATTACHMENT_REVIEW_LOCKED",
+        "Attachment is locked by an undelivered review",
+      );
+    }
+
+    const artifact = await this.repo.loadArtifact(input.attachmentId);
+    const refs = [attachment.objectRef, artifact?.encryptedArtifactRef]
+      .filter((ref): ref is string => Boolean(ref));
+    if (refs.length > 0) {
+      await this.storage.remove(Array.from(new Set(refs)));
     }
 
     await this.repo.deleteAttachment({
@@ -267,29 +331,103 @@ export class AttachmentServiceImpl implements AttachmentService {
       throw new AttachmentInspectionError("NOT_FOUND", "Attachment not found");
     }
 
-    if (attachment.state !== "failed") {
-      throw new AttachmentInspectionError("NOT_RETRYABLE", "Attachment is not in failed state");
+    const artifact = await this.repo.loadArtifact(input.attachmentId);
+    if (artifact) {
+      const code = artifact.safeFailureCode ?? "";
+      if (
+        attachment.state !== "ready"
+        || artifact.processingState !== "failed"
+        || !RETRYABLE_CODES.has(code)
+      ) {
+        throw new AttachmentInspectionError("NOT_RETRYABLE", "Attachment is not in a retryable context state");
+      }
+      await this.repo.upsertPendingArtifact({
+        attachmentId: input.attachmentId,
+        expiresAt: attachment.expiresAt,
+      });
+      await this.repo.enqueueJob({
+        attachmentId: input.attachmentId,
+        jobKind: "parse_document",
+        idempotencyKey: `parse-retry-${input.attachmentId}-${crypto.randomUUID()}`,
+      });
+    } else {
+      if (attachment.state !== "failed") {
+        throw new AttachmentInspectionError("NOT_RETRYABLE", "Attachment is not in failed state");
+      }
+
+      const code = attachment.safeFailureCode ?? "";
+      if (!RETRYABLE_CODES.has(code)) {
+        throw new AttachmentInspectionError("NOT_RETRYABLE", "Failure code is not retryable");
+      }
+
+      await this.repo.updateAttachmentState({
+        attachmentId: input.attachmentId,
+        state: "processing",
+      });
+
+      await this.repo.enqueueJob({
+        attachmentId: input.attachmentId,
+        jobKind: "virus_scan",
+        idempotencyKey: `retry-${input.attachmentId}`,
+      });
     }
-
-    const code = attachment.safeFailureCode ?? "";
-    if (!RETRYABLE_CODES.has(code)) {
-      throw new AttachmentInspectionError("NOT_RETRYABLE", "Failure code is not retryable");
-    }
-
-    await this.repo.updateAttachmentState({
-      attachmentId: input.attachmentId,
-      state: "processing",
-    });
-
-    await this.repo.enqueueJob({
-      attachmentId: input.attachmentId,
-      jobKind: "virus_scan",
-      idempotencyKey: `retry-${input.attachmentId}`,
-    });
 
     await this.repo.touchSession({
       conversationId: input.conversationId,
       bindingHash: input.bindingHash,
     });
+  }
+
+  private async repairDocumentContext(
+    input: FinalizeUploadInput,
+    attachment: Awaited<ReturnType<AttachmentRepository["loadOwnedAttachment"]>>,
+  ): Promise<void> {
+    if (
+      attachment?.state !== "ready"
+      || !attachment.checksum
+      || !PARSEABLE_DOCUMENT_MIMES.has(attachment.detectedMime ?? attachment.declaredMime)
+    ) {
+      return;
+    }
+
+    const artifact = await this.repo.loadArtifact(input.attachmentId);
+    if (artifact?.processingState === "ready" || artifact?.processingState === "processing" || artifact?.processingState === "failed") {
+      return;
+    }
+
+    if (!artifact) {
+      await this.repo.upsertPendingArtifact({
+        attachmentId: input.attachmentId,
+        expiresAt: attachment.expiresAt,
+      });
+    }
+
+    const enqueueError = await this.enqueueInitialParseJob(input, attachment.checksum);
+    if (enqueueError) throw enqueueError;
+  }
+
+  private async enqueueInitialParseJob(
+    input: FinalizeUploadInput,
+    checksum: string,
+  ): Promise<AttachmentInspectionError | null> {
+    try {
+      await this.repo.enqueueJob({
+        attachmentId: input.attachmentId,
+        jobKind: "parse_document",
+        idempotencyKey: `parse-${input.attachmentId}-${checksum}`,
+      });
+      return null;
+    } catch (error) {
+      if (isUniqueViolation(error)) return null;
+      const enqueueError = new AttachmentInspectionError(
+        "TRANSIENT_ERROR",
+        "Document processing could not be queued",
+      );
+      await this.repo.failArtifact({
+        attachmentId: input.attachmentId,
+        safeFailureCode: enqueueError.code,
+      });
+      return enqueueError;
+    }
   }
 }

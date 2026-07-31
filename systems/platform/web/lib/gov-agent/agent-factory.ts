@@ -9,11 +9,7 @@ import {
 } from "@openai/agents";
 import { z } from "zod";
 import { answerInformation } from "@/lib/lightrag/information";
-import {
-  answerUsingTurnAttachments,
-  suggestTurnAttachmentFields,
-  type TurnAttachment,
-} from "./attachments/runtime";
+import type { TurnAttachment } from "./attachments/runtime";
 import { compileGovAgentInstructions } from "./agent-instructions";
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
 import { buildSubmitTools } from "./skill-tools";
@@ -32,6 +28,10 @@ export type RunControl = {
     text: string;
     citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
   } | null;
+  attachmentAnswer: {
+    text: string;
+    citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
+  } | null;
   mutationOutcome: "submitted" | "handoff" | null;
 };
 
@@ -42,6 +42,24 @@ export type AgentFactoryDeps = {
   dispatch: DispatchMutationFn;
   mcpServerFactory?: (endpoint: McpEndpointConfig, allowedTools: string[]) => MCPServer;
   model?: Model;
+  readAttachments?: (input: {
+    query: string;
+    attachmentIds: string[];
+  }) => Promise<{
+    text: string;
+    citations: Array<{
+      sourceId: string;
+      title: string;
+      location: Record<string, unknown>;
+    }>;
+  }>;
+  prepareAttachments?: (input: {
+    operation: string;
+    assignments: Array<{
+      attachmentId: string;
+      fieldKey: string;
+    }>;
+  }) => Promise<string>;
 };
 
 export type BuiltGovConversationAgent = {
@@ -152,52 +170,52 @@ export function buildGovConversationAgent(input: {
     const readAttachments = buildTool({
       name: "read_turn_attachments",
       description:
-        "Jawab pertanyaan warga berdasarkan isi berkas yang dilampirkan pada giliran ini.",
+        "Baca isi berkas yang dilampirkan warga. Gunakan ketika warga bertanya tentang isi dokumen atau meminta penjelasan dari lampiran.",
       parameters: z.object({
         query: z.string().min(1).max(2_000),
+        attachmentIds: z.array(z.string().uuid()).min(1).max(10),
       }),
-      execute: async ({ query }) => {
-        const result = await answerUsingTurnAttachments({
-          query: query as string,
-          conversationId,
-          attachments,
-          signal,
-          onToken: (delta) => sink.emit({ version: 1, type: "token", delta }),
-          onCitation: (citation) => sink.emit({ version: 1, type: "citation", citation } as never),
-        });
-        return result.text;
+      execute: async ({ query, attachmentIds }) => {
+        if (deps.readAttachments) {
+          const result = await deps.readAttachments({
+            query: query as string,
+            attachmentIds: attachmentIds as string[],
+          });
+          control.attachmentAnswer = { text: result.text, citations: result.citations };
+          for (const citation of result.citations) {
+            sink.emit({ version: 1, type: "citation", citation } as never);
+          }
+          return result.text;
+        }
+        return "[Lampiran belum dapat dibaca saat ini.]";
       },
     });
     platformTools.push(readAttachments);
 
-    const suggestFields = buildTool({
-      name: "suggest_attachment_fields",
+    const prepareAttachments = buildTool({
+      name: "prepare_mcp_attachments",
       description:
-        "Sarankan nilai field formulir berdasarkan isi berkas yang dilampirkan warga.",
+        "Siapkan lampiran warga untuk digunakan dalam operasi layanan. Buat metadata review sebelum pengajuan. Gunakan hanya ketika warga meminta lampiran dipakai dalam pengajuan dan dokumen kebijakan memiliki field yang cocok.",
       parameters: z.object({
-        fieldKeys: z.array(z.string()).min(1).max(20),
-      }),
-      execute: async ({ fieldKeys }) => {
-        const fields = live.skills
-          .flatMap((skill) => skill.fields)
-          .filter((field) => (fieldKeys as string[]).includes(field.fieldKey))
-          .map((field) => ({
-            fieldKey: field.fieldKey,
-            label: field.label,
-            fieldType: field.fieldType,
-            required: field.required,
-          }));
-        const suggestions = await suggestTurnAttachmentFields({
-          conversationId,
-          attachments,
-          fields,
-          signal,
-          vaultPut: async (_fieldKey, value) => value,
-        });
-        return JSON.stringify(suggestions);
+        operation: z.string().min(1).max(200),
+        assignments: z.array(
+          z.object({
+            attachmentId: z.string().uuid(),
+            fieldKey: z.string().min(1).max(200),
+          }).strict(),
+        ).min(1).max(10),
+      }).strict(),
+      execute: async ({ operation, assignments }) => {
+        if (deps.prepareAttachments) {
+          return deps.prepareAttachments({
+            operation: operation as string,
+            assignments: assignments as Array<{ attachmentId: string; fieldKey: string }>,
+          });
+        }
+        return "[Lampiran belum dapat disiapkan saat ini. Minta warga mencoba lagi.]";
       },
     });
-    platformTools.push(suggestFields);
+    platformTools.push(prepareAttachments);
   }
 
   const submitTools = buildSubmitTools(live, {

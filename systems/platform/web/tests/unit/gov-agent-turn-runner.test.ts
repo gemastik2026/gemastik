@@ -53,6 +53,11 @@ function deps(script: ConstructorParameters<typeof ScriptedModel>[0]) {
     dispatch: async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }),
     answerInformation: async () => ({ text: "Jawaban resmi.", citations: [] }),
     listLinkedFormAttachments: async () => [] as Array<{ attachmentId: string; fieldKey: string }>,
+    listPreparedAttachments: async () => [],
+    lockAttachmentReview: async () => {},
+    invalidateAttachmentReview: async () => {},
+    readAttachments: async () => ({ text: "", citations: [] }),
+    prepareAttachments: async () => "OK",
     loadHistory: async () => [] as Array<{ id: string; role: "user" | "assistant"; content: string }>,
   };
 }
