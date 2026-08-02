@@ -1,0 +1,174 @@
+"use client";
+
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+  FieldLegend,
+  FieldSet,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import type {
+  CrawlOptions,
+  ScrapeJobRequest,
+} from "@/lib/web-scraping/job-schema";
+import { MultiValueField } from "./multi-value-field";
+import { ScrapeOptionsFields } from "./scrape-request-form";
+
+export type CrawlRequestDraft = Extract<ScrapeJobRequest, { operation: "crawl" }>;
+
+export type CrawlRequestFormProps = {
+  value: CrawlRequestDraft;
+  errors: Record<string, string[]>;
+  disabled: boolean;
+  onChange(value: CrawlRequestDraft): void;
+};
+
+const SITEMAP_MODES: Array<{ value: CrawlOptions["sitemap"]; label: string }> = [
+  { value: "include", label: "Include" },
+  { value: "skip", label: "Skip" },
+  { value: "only", label: "Only" },
+];
+
+export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlRequestFormProps) {
+  const fieldErrors = (key: string) => errors[`options.${key}`] ?? [];
+  const update = (options: CrawlOptions) => onChange({ ...value, options });
+
+  return (
+    <FieldSet disabled={disabled}>
+      <FieldGroup className="gap-4">
+        <Field data-invalid={Boolean(errors.sourceUrl?.length)}>
+          <FieldLabel htmlFor="crawl-source-url">Base URL</FieldLabel>
+          <Input
+            id="crawl-source-url"
+            value={value.sourceUrl}
+            onChange={(event) => onChange({ ...value, sourceUrl: event.currentTarget.value })}
+            aria-describedby="crawl-source-url-description"
+          />
+          <FieldDescription id="crawl-source-url-description">
+            Public site to crawl within its own domain.
+          </FieldDescription>
+          <FieldError errors={(errors.sourceUrl ?? []).map((message) => ({ message }))} />
+        </Field>
+
+        <MultiValueField
+          id="crawl-include-paths"
+          label="Include paths"
+          addLabel="Add path"
+          placeholder="/prefix"
+          description="Path prefixes to include in the crawl."
+          items={value.options.includePaths}
+          errors={fieldErrors("includePaths")}
+          disabled={disabled}
+          onChange={(includePaths) => update({ ...value.options, includePaths })}
+        />
+        <MultiValueField
+          id="crawl-exclude-paths"
+          label="Exclude paths"
+          addLabel="Add path"
+          placeholder="/prefix"
+          description="Path prefixes to exclude from the crawl."
+          items={value.options.excludePaths}
+          errors={fieldErrors("excludePaths")}
+          disabled={disabled}
+          onChange={(excludePaths) => update({ ...value.options, excludePaths })}
+        />
+
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field data-invalid={Boolean(fieldErrors("maxPathDepth").length)}>
+            <FieldLabel htmlFor="crawl-path-depth">Maximum path depth</FieldLabel>
+            <Input
+              id="crawl-path-depth"
+              type="number"
+              min={0}
+              max={10}
+              value={value.options.maxPathDepth}
+              onChange={(event) => update({ ...value.options, maxPathDepth: Number(event.currentTarget.value) })}
+            />
+            <FieldError errors={fieldErrors("maxPathDepth").map((message) => ({ message }))} />
+          </Field>
+          <Field data-invalid={Boolean(fieldErrors("maxDiscoveryDepth").length)}>
+            <FieldLabel htmlFor="crawl-discovery-depth">Maximum discovery depth</FieldLabel>
+            <Input
+              id="crawl-discovery-depth"
+              type="number"
+              min={0}
+              max={10}
+              value={value.options.maxDiscoveryDepth}
+              onChange={(event) => update({ ...value.options, maxDiscoveryDepth: Number(event.currentTarget.value) })}
+            />
+            <FieldError errors={fieldErrors("maxDiscoveryDepth").map((message) => ({ message }))} />
+          </Field>
+        </div>
+
+        <Field data-invalid={Boolean(fieldErrors("limit").length)}>
+          <FieldLabel htmlFor="crawl-limit">Page limit</FieldLabel>
+          <Input
+            id="crawl-limit"
+            type="number"
+            min={1}
+            max={1_000}
+            value={value.options.limit}
+            onChange={(event) => update({ ...value.options, limit: Number(event.currentTarget.value) })}
+          />
+          <FieldDescription>Maximum pages to crawl, from 1 to 1,000.</FieldDescription>
+          <FieldError errors={fieldErrors("limit").map((message) => ({ message }))} />
+        </Field>
+
+        <Field data-invalid={Boolean(fieldErrors("sitemap").length)}>
+          <FieldLabel>Sitemap</FieldLabel>
+          <ToggleGroup
+            role="radio"
+            value={[value.options.sitemap]}
+            onValueChange={(values) => {
+              const next = values.find(Boolean) as CrawlOptions["sitemap"] | undefined;
+              if (next) update({ ...value.options, sitemap: next });
+            }}
+          >
+            {SITEMAP_MODES.map((mode) => (
+              <ToggleGroupItem key={mode.value} value={mode.value}>{mode.label}</ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <FieldError errors={fieldErrors("sitemap").map((message) => ({ message }))} />
+        </Field>
+
+        <Field orientation="horizontal">
+          <Switch
+            id="crawl-ignore-query"
+            checked={value.options.ignoreQueryParameters}
+            onCheckedChange={(checked) => update({ ...value.options, ignoreQueryParameters: Boolean(checked) })}
+          />
+          <FieldLabel htmlFor="crawl-ignore-query">Ignore query parameters</FieldLabel>
+        </Field>
+
+        <MultiValueField
+          id="crawl-allowed-subdomains"
+          label="Allowed subdomains"
+          addLabel="Add subdomain"
+          placeholder="sub.example.go.id"
+          description="Optional subdomains of the base host to allow."
+          items={value.options.allowedSubdomains}
+          errors={fieldErrors("allowedSubdomains")}
+          disabled={disabled}
+          onChange={(allowedSubdomains) => update({ ...value.options, allowedSubdomains })}
+        />
+
+        <FieldSet>
+          <FieldLegend>Scrape options</FieldLegend>
+          <ScrapeOptionsFields
+            idPrefix="crawl-scrape"
+            errorsPrefix="options.scrape."
+            value={value.options.scrape}
+            errors={errors}
+            disabled={disabled}
+            onChange={(scrape) => update({ ...value.options, scrape })}
+          />
+        </FieldSet>
+      </FieldGroup>
+    </FieldSet>
+  );
+}

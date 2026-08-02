@@ -1,4 +1,6 @@
-export type { ResourceScope, ResourceOwnerScope } from "@/lib/resources/scope";
+import type { ResourceOwnerScope, ResourceScope } from "@/lib/resources/scope";
+
+export type { ResourceScope, ResourceOwnerScope };
 
 export type EncryptedCredential = { ciphertext: Buffer; iv: Buffer; tag: Buffer };
 export type McpHealth = { status: "healthy" | "unhealthy"; checkedAt: string; metadata: Record<string, unknown> };

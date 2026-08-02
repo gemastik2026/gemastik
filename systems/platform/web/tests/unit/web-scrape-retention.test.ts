@@ -14,22 +14,29 @@ type ExpiredItem = {
   derivativeStorageKey: string | null;
   pipelineHash: string;
   state: string;
+  resultState: string;
 };
+
+function item(overrides: Partial<ExpiredItem> = {}): ExpiredItem {
+  return {
+    id: "rev-1",
+    institutionId: "inst-1",
+    itemId: "item-1",
+    candidateWorkspaceKey: "ws-key-1",
+    candidateDocumentKey: "doc-key-1",
+    originalStorageKey: "orig/key",
+    normalizedStorageKey: "norm/key",
+    derivativeStorageKey: null,
+    pipelineHash: "pipeline-hash",
+    state: "ready_for_review",
+    resultState: "needs_review",
+    ...overrides,
+  };
+}
 
 function retentionPorts() {
   return {
-    claimExpired: vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([{
-      id: "rev-1",
-      institutionId: "inst-1",
-      itemId: "item-1",
-      candidateWorkspaceKey: "ws-key-1",
-      candidateDocumentKey: "doc-key-1",
-      originalStorageKey: "orig/key",
-      normalizedStorageKey: "norm/key",
-      derivativeStorageKey: null,
-      pipelineHash: "pipeline-hash",
-      state: "ready_for_review",
-    }]),
+    claimExpired: vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([item()]),
     deleteCandidate: vi.fn<() => Promise<void>>().mockResolvedValue(undefined),
     deleteStorageObject: vi.fn<(key: string) => Promise<void>>().mockResolvedValue(undefined),
     markExpired: vi.fn<(input: { revisionId: string }) => Promise<void>>().mockResolvedValue(undefined),
@@ -61,9 +68,8 @@ describe("expireCandidates", () => {
 
   it("deletes derivative storage when present", async () => {
     const ports = retentionPorts();
-    ports.claimExpired = vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([{
+    ports.claimExpired = vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([item({
       id: "rev-2",
-      institutionId: "inst-1",
       itemId: "item-2",
       candidateWorkspaceKey: "ws-key-2",
       candidateDocumentKey: "doc-key-2",
@@ -71,8 +77,7 @@ describe("expireCandidates", () => {
       normalizedStorageKey: "norm/key-2",
       derivativeStorageKey: "deriv/key-2",
       pipelineHash: "pipeline-hash-2",
-      state: "ready_for_review",
-    }]);
+    })]);
 
     await expireCandidates(NOW, 100, ports);
 
@@ -80,5 +85,22 @@ describe("expireCandidates", () => {
     expect(ports.deleteCandidate).toHaveBeenCalledWith(
       expect.objectContaining({ input: expect.objectContaining({ revisionId: "rev-2" }) }),
     );
+  });
+
+  it("never expires an indexed result's normalized artifact or isolated document", async () => {
+    const ports = retentionPorts();
+    ports.claimExpired = vi.fn<(now: string, limit: number) => Promise<ExpiredItem[]>>().mockResolvedValue([item({
+      id: "rev-indexed",
+      state: "kept",
+      resultState: "indexed",
+      normalizedStorageKey: "norm/indexed.md",
+    })]);
+
+    const count = await expireCandidates(NOW, 100, ports);
+
+    expect(count).toBe(0);
+    expect(ports.deleteStorageObject).not.toHaveBeenCalled();
+    expect(ports.deleteCandidate).not.toHaveBeenCalled();
+    expect(ports.markExpired).not.toHaveBeenCalled();
   });
 });

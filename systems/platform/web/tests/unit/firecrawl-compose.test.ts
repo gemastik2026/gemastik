@@ -6,7 +6,27 @@ import { describe, expect, it } from "vitest";
 const compose = YAML.parse(readFileSync(
   resolve(process.cwd(), "../compose.yml"),
   "utf8",
-));
+)) as {
+  services: Record<string, { ports?: unknown; environment?: Record<string, unknown> }>;
+  networks?: Record<string, unknown>;
+  volumes?: Record<string, unknown>;
+};
+
+function publishedHostPorts(ports: unknown): string[] {
+  const entries = Array.isArray(ports) ? ports.map(String) : [];
+  return entries.map((entry) => {
+    const idx = entry.lastIndexOf(":");
+    const host = idx >= 0 ? entry.slice(0, idx).trim() : entry;
+    const interpolated = host.match(/^\$\{[^}]*:-([^}]*)\}$/);
+    return interpolated ? interpolated[1] : host;
+  }).filter(Boolean);
+}
+
+// Baseline topology snapshot: the only published port is platform-web's host
+// port (default 3000). The worker services and the tunnel publish nothing.
+const BASELINE_PUBLISHED_PORTS: Array<[string, string[]]> = [
+  ["platform-web", ["3000"]],
+];
 
 describe("self-hosted Firecrawl deployment", () => {
   it("no production Firecrawl services remain", () => {
@@ -16,11 +36,33 @@ describe("self-hosted Firecrawl deployment", () => {
     expect(compose.networks?.["firecrawl-backend"]).toBeUndefined();
     expect(compose.networks?.["firecrawl-egress"]).toBeUndefined();
     expect(compose.volumes?.firecrawl_postgres).toBeUndefined();
-    expect(compose.services["platform-web"].environment.FIRECRAWL_BASE_URL)
+    expect(compose.services["platform-web"].environment!.FIRECRAWL_BASE_URL)
       .toBe("http://ai-plane-tunnel:3002");
-    expect(compose.services["platform-scraping-worker"].environment.FIRECRAWL_BASE_URL)
+    expect(compose.services["platform-scraping-worker"].environment!.FIRECRAWL_BASE_URL)
       .toBe("http://ai-plane-tunnel:3002");
-    expect(compose.services["platform-knowledge-worker"].environment.FIRECRAWL_BASE_URL)
+    expect(compose.services["platform-knowledge-worker"].environment!.FIRECRAWL_BASE_URL)
       .toBeUndefined();
+  });
+
+  it("keeps the platform service set with no Vue/frontend/Nginx service", () => {
+    const platformServices = Object.keys(compose.services)
+      .filter((name) => name.startsWith("platform-") || name === "ai-plane-tunnel")
+      .sort();
+    expect(platformServices).toEqual([
+      "ai-plane-tunnel",
+      "platform-attachment-worker",
+      "platform-knowledge-worker",
+      "platform-scraping-worker",
+      "platform-web",
+    ]);
+    expect(platformServices.some((name) => /vue|frontend|nginx/i.test(name))).toBe(false);
+  });
+
+  it("publishes no new ports beyond the baseline snapshot", () => {
+    const published = Object.entries(compose.services)
+      .map(([name, service]) => [name, publishedHostPorts(service.ports)] as [string, string[]])
+      .filter(([, ports]) => ports.length > 0)
+      .sort(([a], [b]) => a.localeCompare(b));
+    expect(published).toEqual(BASELINE_PUBLISHED_PORTS);
   });
 });

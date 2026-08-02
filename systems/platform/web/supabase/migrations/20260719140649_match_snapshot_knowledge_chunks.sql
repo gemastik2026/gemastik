@@ -1,7 +1,7 @@
 create or replace function public.match_knowledge_chunks_for_sources(
   target_institution_id uuid,
   allowed_source_ids uuid[],
-  query_embedding vector(768),
+  query_embedding extensions.vector(768),
   similarity_threshold double precision default 0.55,
   result_limit integer default 6
 )
@@ -40,9 +40,9 @@ as $$
 $$;
 
 revoke all on function public.match_knowledge_chunks_for_sources(
-  uuid, uuid[], vector, double precision, integer
+  uuid, uuid[], extensions.vector, double precision, integer
 ) from public, anon, authenticated;
 
 grant execute on function public.match_knowledge_chunks_for_sources(
-  uuid, uuid[], vector, double precision, integer
+  uuid, uuid[], extensions.vector, double precision, integer
 ) to service_role;

@@ -1,6 +1,17 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+
+const REPOSITORY_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../../..",
+);
+
+function resolveRepositoryPath(value: string): string {
+  return path.isAbsolute(value) ? value : path.resolve(REPOSITORY_ROOT, value);
+}
 
 interface GateResult {
   id: string;
@@ -29,7 +40,9 @@ interface AcceptanceRow {
 
 function parseMatrix(evidencePath?: string): AcceptanceRow[] {
   const content = fs.readFileSync(
-    evidencePath ?? process.env.MVP_MATRIX_PATH ?? "docs/quality/gov-agent-mvp-acceptance.md",
+    resolveRepositoryPath(
+      evidencePath ?? process.env.MVP_MATRIX_PATH ?? "docs/quality/gov-agent-mvp-acceptance.md",
+    ),
     "utf8",
   );
 
@@ -62,19 +75,21 @@ function parseMatrix(evidencePath?: string): AcceptanceRow[] {
 }
 
 it("accepts passed AC only when every required gate ran without skips", () => {
-  const evidencePath = process.env.MVP_EVIDENCE_PATH ?? "docs/quality/gov-agent-mvp-run.json";
+  const evidencePath = resolveRepositoryPath(
+    process.env.MVP_EVIDENCE_PATH ?? "docs/quality/gov-agent-mvp-run.json",
+  );
   const evidence: MvpRunEvidence = JSON.parse(fs.readFileSync(evidencePath, "utf8"));
   expect(evidence.govAgentImplementationSha).toMatch(/^[0-9a-f]{40}$/);
   expect(evidence.ppidSha).toMatch(/^[0-9a-f]{40}$/);
   const evidenceCommit = execFileSync(
     "git",
     ["log", "-1", "--format=%H", "--", "docs/quality/gov-agent-mvp-run.json"],
-    { encoding: "utf8" },
+    { cwd: REPOSITORY_ROOT, encoding: "utf8" },
   ).trim();
   const expectedGovAgentSha = process.env.MVP_EXPECTED_GOV_AGENT_SHA ?? execFileSync(
     "git",
     ["rev-parse", `${evidenceCommit}^`],
-    { encoding: "utf8" },
+    { cwd: REPOSITORY_ROOT, encoding: "utf8" },
   ).trim();
   expect(evidence.govAgentImplementationSha).toBe(expectedGovAgentSha);
   expect(evidence.ppidSha).toBe(execFileSync(

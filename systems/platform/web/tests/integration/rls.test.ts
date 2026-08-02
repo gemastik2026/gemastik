@@ -76,6 +76,13 @@ suite("hosted RLS isolation", () => {
     expect(data).toEqual([]);
   });
 
+  it("does not expose the global Knowledge Space to browser roles", async () => {
+    const tenantA = await authenticatedClient(emailA, password);
+    const { data, error } = await tenantA.from("knowledge_sources").select("id,knowledge_space_id").limit(1);
+    expect(error).not.toBeNull();
+    expect(data).toBeNull();
+  });
+
   it("blocks an inactive institution immediately", async () => {
     await admin!.from("institutions").update({ status: "inactive" }).eq("id", institutionIds[0]);
     const tenantA = await authenticatedClient(emailA, password);

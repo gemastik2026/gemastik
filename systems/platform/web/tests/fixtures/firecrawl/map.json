@@ -1,7 +1,7 @@
 {
   "success": true,
   "links": [
-    { "url": "https://example.go.id/faq", "title": "FAQ" },
+    { "url": "https://example.go.id/faq", "title": "FAQ", "description": "Pertanyaan umum" },
     { "url": "https://example.go.id/kontak", "title": "Kontak" }
   ]
 }

@@ -20,9 +20,14 @@ export function ResetPasswordForm() {
       return;
     }
     startTransition(async () => {
-      const result = await requestPasswordReset(formData);
-      setError(null);
-      setMessage(result.success);
+      try {
+        const result = await requestPasswordReset(formData);
+        setError(result.error ?? null);
+        setMessage(result.success ?? null);
+      } catch {
+        setMessage(null);
+        setError("Email pemulihan tidak dapat dikirim. Coba lagi nanti.");
+      }
     });
   }
 
@@ -43,7 +48,9 @@ export function ResetPasswordForm() {
         ) : null}
         {error ? (
           <Alert variant="destructive">
-            <AlertTitle>Email tidak valid</AlertTitle>
+            <AlertTitle>
+              {error === "Masukkan alamat email yang valid." ? "Email tidak valid" : "Pengiriman gagal"}
+            </AlertTitle>
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}

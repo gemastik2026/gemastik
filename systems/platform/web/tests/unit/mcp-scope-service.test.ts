@@ -77,6 +77,8 @@ import {
   saveConnection,
   checkConnection,
   discoverConnectionTools,
+  assertPpidAdapterToolNames,
+  PPID_ADAPTER_TOOL_NAMES,
   setToolActive,
   deleteConnection,
   testTool,
@@ -262,6 +264,36 @@ describe("scope-aware MCP service", () => {
         p_institution_id: institutionId,
       }));
       expect(result).toEqual({ revision: 1, toolCount: 1 });
+    });
+
+    it("rejects an invalid PPID catalog before the discovery persistence RPC", async () => {
+      const connectionRow = {
+        id: connectionId,
+        owner_scope: "institution",
+        institution_id: institutionId,
+        endpoint: "https://mcp.example.test/mcp",
+        reference_adapter: false,
+        auth_type: "none",
+        encrypted_credential: null,
+        credential_iv: null,
+        credential_tag: null,
+        status: "healthy",
+      };
+      mocks.from.mockReturnValue(mockSelect([connectionRow]));
+      mocks.discoverTools.mockResolvedValue([
+        ...PPID_ADAPTER_TOOL_NAMES.map((name) => ({
+          name: name === "ppid.search_public_information" ? "ppid.unknown" : name,
+          description: "",
+          inputSchema: {},
+          capabilityMetadata: {},
+        })),
+      ]);
+
+      await expect(discoverConnectionTools(
+        { actorId, scope: institutionScope, connectionId },
+        { validateTools: assertPpidAdapterToolNames },
+      )).rejects.toThrow("PPID Adapter discovery catalog is not the expected seven-tool catalog.");
+      expect(mocks.rpc).not.toHaveBeenCalledWith("replace_mcp_discovery", expect.anything());
     });
 
     it("throws when connection is not healthy", async () => {

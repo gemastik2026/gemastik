@@ -1,5 +1,41 @@
 import { describe, expect, it, vi } from "vitest";
-import { cleanupSourceStorageObjects, sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
+import {
+  cleanupSourceStorageObjects,
+  sanitizeKnowledgeHtml,
+  getKnowledgeSources,
+  getKnowledgeItemDetail,
+  getKnowledgeIntakeQueue,
+} from "@/lib/knowledge/service";
+import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
+
+const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
+
+type Row = Record<string, unknown>;
+type Recorded = { table: string; col: string; op: string; value: unknown };
+
+function mockSupabase(tables: Record<string, Row | Row[] | null>) {
+  const filters: Recorded[] = [];
+  const limits: Array<{ table: string; limit: number }> = [];
+  createAdminSupabaseMock.mockReturnValue({
+    from: (table: string) => {
+      const chain = {
+        select: () => chain,
+        eq: (col: string, value: unknown) => { filters.push({ table, col, op: "eq", value }); return chain; },
+        not: (col: string, op: string, value: unknown) => { filters.push({ table, col, op: `not.${op}`, value }); return chain; },
+        is: (col: string, value: null) => { filters.push({ table, col, op: "is", value }); return chain; },
+        in: (col: string, value: unknown) => { filters.push({ table, col, op: "in", value }); return chain; },
+        order: () => chain,
+        limit: (n: number) => { limits.push({ table, limit: n }); return chain; },
+        maybeSingle: () => Promise.resolve({ data: (tables[table] ?? null) as Row | null, error: null }),
+        then: (onfulfilled: (value: { data: Row[] | null; error: null }) => unknown) =>
+          Promise.resolve({ data: (tables[table] ?? []) as Row[] | null, error: null }).then(onfulfilled),
+      };
+      return chain;
+    },
+  });
+  return { filters, limits };
+}
 
 describe("cleanupSourceStorageObjects", () => {
   describe("sanitizeKnowledgeHtml", () => {
@@ -42,5 +78,133 @@ describe("cleanupSourceStorageObjects", () => {
 
     expect(remove).toHaveBeenCalledWith(["institution/source/old.pdf", "institution/source/nested/older.txt"]);
     expect(list).toHaveBeenCalledWith("institution/source", { limit: 1000, offset: 3 });
+  });
+});
+
+describe("getKnowledgeSources collection boundary", () => {
+  const institutionId = "00000000-0000-4000-8000-000000000010";
+
+  it("filters the collection to items that have completed isolated indexing", async () => {
+    const filters: Array<{ col: string; op: string; value: unknown }> = [];
+    const chain: Record<string, unknown> = {
+      select: () => chain,
+      eq: (col: string, value: unknown) => { filters.push({ col, op: "eq", value }); return chain; },
+      not: (col: string, op: string, value: unknown) => { filters.push({ col, op: `not.${op}`, value }); return chain; },
+      order: () => chain,
+      then: (resolve: (value: { data: Array<Record<string, string>>; error: null }) => unknown) =>
+        Promise.resolve({ data: [{ id: "1", title: "x", kind: "text", status: "ready", updated_at: "2026-08-02T00:00:00Z", institution_id: "browser-supplied" }], error: null }).then(resolve),
+    };
+    createAdminSupabaseMock.mockReturnValue({ from: () => chain });
+
+    const items = await getKnowledgeSources();
+    expect(items).toHaveLength(1);
+    expect(items[0]).not.toHaveProperty("institutionId");
+    expect(filters).toContainEqual({ col: "indexed_revision_id", op: "not.is", value: null });
+  });
+});
+
+describe("getKnowledgeItemDetail", () => {
+  const institutionId = "00000000-0000-4000-8000-000000000010";
+
+  it("exposes a scraped item with job/result provenance, URLs, checksum, timestamps, and a bounded sanitized preview", async () => {
+    const longExcerpt = "x".repeat(2_000);
+    mockSupabase({
+      knowledge_sources: {
+        id: "00000000-0000-4000-8000-000000000011", title: "Laporan Tahunan", kind: "web", indexed_revision_id: "00000000-0000-4000-8000-000000000014",
+        active_revision_id: "00000000-0000-4000-8000-000000000014", publication_action: null, publication_failure_code: null,
+        updated_at: "2026-08-02T00:00:00Z",
+      },
+      institutions: { slug: "acme" },
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: { artifact_media_type: "text/markdown", artifact_checksum: "cafe1234" },
+      web_scrape_item_revisions: {
+        id: "00000000-0000-4000-8000-000000000013", job_id: "00000000-0000-4000-8000-000000000012", canonical_url: "https://example.go.id/laporan",
+        final_url: "https://example.go.id/laporan#final", markdown_excerpt: longExcerpt, media_type: "text/markdown",
+      },
+      knowledge_publication_jobs: null,
+    });
+
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011");
+    expect(view).toMatchObject({
+      id: "00000000-0000-4000-8000-000000000011",
+      title: "Laporan Tahunan",
+      kind: "web",
+      publicationState: "published",
+      availableAction: "unpublish",
+      pendingAction: null,
+      indexedRevisionId: "00000000-0000-4000-8000-000000000014",
+      activeRevisionId: "00000000-0000-4000-8000-000000000014",
+      checksum: "cafe1234",
+      indexedAt: "2026-08-01T00:00:00Z",
+      updatedAt: "2026-08-02T00:00:00Z",
+      sourceJob: { id: "00000000-0000-4000-8000-000000000012", href: "/workspace/acme/knowledge/web-scraping/jobs/00000000-0000-4000-8000-000000000012" },
+      sourceResultId: "00000000-0000-4000-8000-000000000013",
+      canonicalUrl: "https://example.go.id/laporan",
+      finalUrl: "https://example.go.id/laporan#final",
+      publicationFailure: null,
+    });
+    expect(view.preview.text).toHaveLength(1_000);
+    expect(view.preview.text).toBe(longExcerpt.slice(0, 1_000));
+    expect(view.preview.mediaType).toBe("text/markdown");
+  });
+
+  it("reports a stable failed publication with its stored summary", async () => {
+    mockSupabase({
+      knowledge_sources: {
+        id: "00000000-0000-4000-8000-000000000011", title: "Dokumen", kind: "text", indexed_revision_id: "00000000-0000-4000-8000-000000000014",
+        active_revision_id: null, publication_action: null, publication_failure_code: "PUBLISH_FAILED",
+        updated_at: "2026-08-02T00:00:00Z", content_text: "Isi dokumen.",
+      },
+      institutions: { slug: "acme" },
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: { artifact_media_type: "text/plain", artifact_checksum: "cafe1234" },
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: { failure_code: "PUBLISH_FAILED", failure_summary: "Publikasi dibatalkan." },
+    });
+
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011");
+    expect(view.publicationState).toBe("unpublished");
+    expect(view.availableAction).toBe("publish");
+    expect(view.publicationFailure).toEqual({ code: "PUBLISH_FAILED", summary: "Publikasi dibatalkan." });
+    expect(view.sourceJob).toBeNull();
+    expect(view.canonicalUrl).toBeNull();
+    expect(view.finalUrl).toBeNull();
+    expect(view.preview).toEqual({ mediaType: "text/plain", text: "Isi dokumen." });
+  });
+
+  it("rejects detail for sources that are not part of the item collection", async () => {
+    mockSupabase({
+      knowledge_sources: null,
+      institutions: null,
+      knowledge_source_revisions: null,
+      knowledge_indexed_documents: null,
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: null,
+    });
+    await expect(getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011")).rejects.toThrow("Item pengetahuan tidak ditemukan.");
+  });
+});
+
+describe("getKnowledgeIntakeQueue", () => {
+  const institutionId = "00000000-0000-4000-8000-000000000010";
+
+  it("returns a bounded pre-index queue with review links only when review is available", async () => {
+    const { filters, limits } = mockSupabase({
+      institutions: { slug: "acme" },
+      knowledge_sources: [
+        { id: "i1", title: "Draft A", kind: "file", status: "awaiting_review", updated_at: "2026-08-02T00:00:00Z" },
+        { id: "i2", title: "Draft B", kind: "text", status: "indexing", updated_at: "2026-08-02T00:01:00Z" },
+      ],
+    });
+
+    const queue = await getKnowledgeIntakeQueue(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }));
+    expect(queue).toEqual([
+      { id: "i1", title: "Draft A", kind: "file", processingState: "Menunggu review", reviewHref: "/workspace/acme/knowledge/i1/review", updatedAt: "2026-08-02T00:00:00Z" },
+      { id: "i2", title: "Draft B", kind: "text", processingState: "Mengindeks", reviewHref: null, updatedAt: "2026-08-02T00:01:00Z" },
+    ]);
+    expect(filters).toContainEqual({ table: "knowledge_sources", col: "is_active", op: "eq", value: true });
+    expect(filters).toContainEqual({ table: "knowledge_sources", col: "indexed_revision_id", op: "is", value: null });
+    expect(filters).toContainEqual({ table: "knowledge_sources", col: "kind", op: "in", value: ["file", "text", "url"] });
+    expect(limits).toContainEqual({ table: "knowledge_sources", limit: 25 });
   });
 });

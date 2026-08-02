@@ -1,5 +1,5 @@
 begin;
-select plan(31);
+select plan(47);
 
 -- Schema: mcp_connections ownership columns
 select has_column('public', 'mcp_connections', 'owner_scope');
@@ -7,6 +7,12 @@ select col_not_null('public', 'mcp_connections', 'owner_scope');
 select col_is_null('public', 'mcp_connections', 'institution_id');
 
 select col_type_is('public', 'mcp_connections', 'owner_scope', 'public.skill_owner_scope');
+
+-- The active package schema does not use the legacy commit columns.
+select has_column('public', 'skill_package_revisions', 'source');
+select hasnt_column('public', 'skill_package_revisions', 'revision_number');
+select has_column('public', 'skill_package_files', 'mime_type');
+select hasnt_column('public', 'skill_package_files', 'package_id');
 
 -- Schema: mcp_tools qualified_name (no more institution_id)
 select has_column('public', 'mcp_tools', 'qualified_name');
@@ -108,6 +114,22 @@ select lives_ok(
 -- Authorization helper exists
 select has_function('private', 'assert_resource_admin',
   array['uuid', 'public.skill_owner_scope', 'uuid']);
+select ok(
+  has_function_privilege(
+    'service_role',
+    'private.assert_resource_admin(uuid, public.skill_owner_scope, uuid)',
+    'EXECUTE'
+  ),
+  'service_role can call the scope authorization helper'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'private.assert_resource_admin(uuid, public.skill_owner_scope, uuid)',
+    'EXECUTE'
+  ),
+  'authenticated cannot call the scope authorization helper'
+);
 
 -- Lifecycle RPCs with scope signatures
 select has_function('public', 'create_mcp_connection',
@@ -146,6 +168,104 @@ select has_function('public', 'hard_delete_skill',
 
 select has_function('public', 'save_live_agent_config',
   array['uuid', 'public.skill_owner_scope', 'uuid', 'uuid', 'integer', 'text', 'text', 'text', 'text', 'jsonb']);
+
+-- Scoped lifecycle RPCs are server-only entry points.
+select ok(
+  has_function_privilege(
+    'service_role',
+    'public.commit_skill_revision(uuid, public.skill_owner_scope, uuid, uuid, uuid, integer, text, text, text, text, text, jsonb, text, text, jsonb, text)',
+    'EXECUTE'
+  ),
+  'service_role can commit a scoped skill revision'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.commit_skill_revision(uuid, public.skill_owner_scope, uuid, uuid, uuid, integer, text, text, text, text, text, jsonb, text, text, jsonb, text)',
+    'EXECUTE'
+  ),
+  'authenticated cannot commit a scoped skill revision'
+);
+select ok(
+  has_function_privilege(
+    'service_role',
+    'public.save_live_agent_config(uuid, public.skill_owner_scope, uuid, uuid, integer, text, text, text, text, jsonb)',
+    'EXECUTE'
+  ),
+  'service_role can save scoped agent config'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.save_live_agent_config(uuid, public.skill_owner_scope, uuid, uuid, integer, text, text, text, text, jsonb)',
+    'EXECUTE'
+  ),
+  'authenticated cannot save scoped agent config'
+);
+select ok(
+  has_function_privilege(
+    'service_role',
+    'public.set_skill_publication(uuid, public.skill_owner_scope, uuid, uuid, integer, public.skill_publication_status)',
+    'EXECUTE'
+  ),
+  'service_role can publish a scoped skill'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.set_skill_publication(uuid, public.skill_owner_scope, uuid, uuid, integer, public.skill_publication_status)',
+    'EXECUTE'
+  ),
+  'authenticated cannot publish a scoped skill'
+);
+select ok(
+  has_function_privilege(
+    'service_role',
+    'public.archive_skill(uuid, public.skill_owner_scope, uuid, uuid, integer)',
+    'EXECUTE'
+  ),
+  'service_role can archive a scoped skill'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.archive_skill(uuid, public.skill_owner_scope, uuid, uuid, integer)',
+    'EXECUTE'
+  ),
+  'authenticated cannot archive a scoped skill'
+);
+select ok(
+  has_function_privilege(
+    'service_role',
+    'public.restore_skill(uuid, public.skill_owner_scope, uuid, uuid, integer)',
+    'EXECUTE'
+  ),
+  'service_role can restore a scoped skill'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.restore_skill(uuid, public.skill_owner_scope, uuid, uuid, integer)',
+    'EXECUTE'
+  ),
+  'authenticated cannot restore a scoped skill'
+);
+select ok(
+  has_function_privilege(
+    'service_role',
+    'public.hard_delete_skill(uuid, public.skill_owner_scope, uuid, uuid, integer)',
+    'EXECUTE'
+  ),
+  'service_role can hard-delete a scoped skill'
+);
+select ok(
+  not has_function_privilege(
+    'authenticated',
+    'public.hard_delete_skill(uuid, public.skill_owner_scope, uuid, uuid, integer)',
+    'EXECUTE'
+  ),
+  'authenticated cannot hard-delete a scoped skill'
+);
 
 
 

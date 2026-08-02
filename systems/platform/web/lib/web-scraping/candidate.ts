@@ -2,10 +2,11 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { LightRagClient } from "@/lib/lightrag/client";
 import {
-  deriveCandidateDocumentKey,
-  deriveCandidateWorkspaceKey,
+  deriveScrapeIndexDocumentKey,
+  deriveScrapeIndexWorkspaceKey,
 } from "@/lib/lightrag/keys";
 import { mutationIdempotencyKey } from "@/lib/lightrag/lifecycle";
+import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 
 const wait = (milliseconds: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -19,9 +20,9 @@ const wait = (milliseconds: number, signal: AbortSignal) =>
 
 export async function ingestCandidate(input: {
   workspaceSecret: string;
-  institutionId: string;
-  runId: string;
-  revisionId: string;
+  spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  jobId: string;
+  resultId: string;
   mediaType:
     | "application/pdf" | "text/plain" | "text/markdown" | "text/x-markdown"
     | "text/html" | "image/png" | "image/jpeg" | "image/webp"
@@ -33,16 +34,16 @@ export async function ingestCandidate(input: {
   signal: AbortSignal;
   pollMilliseconds?: number;
 }) {
-  const workspaceKey = deriveCandidateWorkspaceKey({
+  const workspaceKey = deriveScrapeIndexWorkspaceKey({
     secret: input.workspaceSecret,
-    institutionId: input.institutionId,
-    runId: input.runId,
+    spaceKey: input.spaceId,
+    jobId: input.jobId,
   });
-  const documentKey = deriveCandidateDocumentKey({
+  const documentKey = deriveScrapeIndexDocumentKey({
     secret: input.workspaceSecret,
-    institutionId: input.institutionId,
-    runId: input.runId,
-    revisionId: input.revisionId,
+    spaceKey: input.spaceId,
+    jobId: input.jobId,
+    resultId: input.resultId,
   });
   const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
   const readiness = await input.client.getReadiness(workspaceKey, input.signal);
@@ -58,7 +59,8 @@ export async function ingestCandidate(input: {
     input.bytes,
     mutationIdempotencyKey(
       "insert",
-      input.revisionId,
+      documentKey,
+      documentKey,
       contentChecksum,
       readiness.pipelineHash,
     ),
@@ -107,6 +109,7 @@ export async function deleteCandidate(input: {
     mutationIdempotencyKey(
       "delete",
       input.revisionId,
+      input.documentKey,
       input.checksum,
       input.pipelineHash,
     ),

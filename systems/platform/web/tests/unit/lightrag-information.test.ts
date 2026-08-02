@@ -18,7 +18,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 function fakeQueryClient(events: Array<Record<string, unknown>>) {
-  const queryStream = vi.fn<(...args: [string, string]) => AsyncGenerator<Record<string, unknown>>>(async function* (this: void, _workspace: string, _query: string) {
+  const queryStream = vi.fn<(...args: [string, string]) => AsyncGenerator<Record<string, unknown>>>(async function* () {
     for (const event of events) yield event;
   });
   return { queryStream } as unknown as LightRagClient & {
@@ -34,8 +34,6 @@ const noEvidenceEvents = () => [
 function infoInput(overrides: Record<string, unknown> = {}) {
   return {
     query: "Apa kebijakannya?",
-    institutionId: "00000000-0000-4000-8000-000000000001",
-    agentId: "00000000-0000-4000-8000-000000000002",
     signal: AbortSignal.timeout(5_000),
     onCitation: vi.fn(),
     onToken: vi.fn(),
@@ -72,8 +70,6 @@ describe("answerInformation", () => {
     await answerInformation(infoInput({
       client,
       query: "status NIK [REDACTED]",
-      institutionId: "00000000-0000-4000-8000-000000000001",
-      agentId: "00000000-0000-4000-8000-000000000002",
     }));
     expect(client.queryStream.mock.calls[0][1]).toBe("status NIK [REDACTED]");
     expect(JSON.stringify(client.queryStream.mock.calls[0])).not.toContain("00000000");

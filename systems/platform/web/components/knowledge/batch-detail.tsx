@@ -1,20 +1,18 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect } from "react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import type { KnowledgeBatchDetail } from "@/lib/knowledge/types";
 
 export function BatchDetail({ detail }: { detail: KnowledgeBatchDetail }) {
-  const [polling, setPolling] = useState(false);
   const hasActiveJobs = detail.files.some(f => f.sourceStatus === "processing" || f.sourceStatus === "pending");
 
   useEffect(() => {
     if (!hasActiveJobs) return;
-    setPolling(true);
     const interval = setInterval(() => {
       window.location.reload();
     }, 5000);
-    return () => { clearInterval(interval); setPolling(false); };
+    return () => clearInterval(interval);
   }, [hasActiveJobs]);
 
   return <div className="flex flex-col gap-6">
@@ -23,7 +21,7 @@ export function BatchDetail({ detail }: { detail: KnowledgeBatchDetail }) {
       <span className="text-sm text-muted-foreground">
         {detail.fileCount} file ({formatBytes(detail.totalBytes)})
       </span>
-      {polling && <span className="text-sm text-muted-foreground">Memperbarui…</span>}
+      {hasActiveJobs && <span className="text-sm text-muted-foreground">Memperbarui…</span>}
     </div>
     <div className="divide-y rounded-lg border">
       {detail.files.map(f => (

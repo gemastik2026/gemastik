@@ -62,7 +62,8 @@ describe("LightRAG parse-job sequence", () => {
     expect((await client.getParseJob("w".repeat(64), key)).status).toBe("parsing");
     expect((await client.getParseJob("w".repeat(64), key)).status).toBe("completed");
     expect((await client.getParseManifest("w".repeat(64), key)).parserVersion).toBe("parser-1");
-    expect(await client.downloadParseMarkdown("w".repeat(64), key)).toEqual(markdown);
+    const downloadedMarkdown = await client.downloadParseMarkdown("w".repeat(64), key);
+    expect(Array.from(downloadedMarkdown)).toEqual(Array.from(markdown));
     expect(fetcher).toHaveBeenCalledTimes(5);
     expect(new TextDecoder().decode(fetcher.mock.calls[0]?.[1]?.body as Uint8Array)).toContain("input.txt");
   });

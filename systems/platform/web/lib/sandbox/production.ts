@@ -63,16 +63,22 @@ async function toolConfigurations(institutionId: string, draft: {
   const mappings = draft.skills.flatMap((skill) => skill.tools.map((mapping) => ({ skillId: skill.id, ...mapping })));
   const toolIds = [...new Set(mappings.map((mapping) => mapping.toolId))];
   if (!toolIds.length) return [];
-  const { data, error } = await createAdminSupabase()
+  const supabase = createAdminSupabase();
+  const { data, error } = await supabase
     .from("mcp_tools")
-    .select("id,name,description,input_schema,is_active,institution_id")
-    .eq("institution_id", institutionId)
+    .select("id,connection_id,name,description,input_schema,is_active")
     .in("id", toolIds);
   if (error) throw new Error("SANDBOX_TOOL_CONFIGURATION_FAILED");
-  const tools = new Map(data.map((tool) => [tool.id, tool]));
+  const connectionIds = [...new Set((data ?? []).map((tool) => tool.connection_id))];
+  const { data: connections, error: connectionError } = connectionIds.length
+    ? await supabase.from("mcp_connections").select("id,institution_id").in("id", connectionIds)
+    : { data: [], error: null };
+  if (connectionError) throw new Error("SANDBOX_TOOL_CONFIGURATION_FAILED");
+  const institutionByConnection = new Map((connections ?? []).map((connection) => [connection.id, connection.institution_id]));
+  const tools = new Map((data ?? []).map((tool) => [tool.id, tool]));
   return mappings.flatMap((mapping) => {
     const tool = tools.get(mapping.toolId);
-    if (!tool || tool.institution_id !== institutionId) return [];
+    if (!tool || institutionByConnection.get(tool.connection_id) !== institutionId) return [];
     return [{
       id: tool.id,
       skillId: mapping.skillId,
@@ -103,7 +109,7 @@ async function toolConfigurations(institutionId: string, draft: {
   const { data: sources } = await supabase
     .from("knowledge_sources")
     .select("id")
-    .eq("institution_id", input.institutionId)
+    .eq("knowledge_space_id", "global")
     .eq("is_active", true)
     .eq("status", "ready")
     .not("active_revision_id", "is", null);
@@ -274,8 +280,6 @@ export const productionSandboxPorts: SandboxPorts = {
   retrieve: async (input) => {
     const citations = await retrieveInformation({
       query: input.query,
-      institutionId: input.institutionId,
-      agentId: input.agentId,
       signal: new AbortController().signal,
       onCitation: () => {},
       onToken: () => {},

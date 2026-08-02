@@ -10,7 +10,6 @@ import {
 } from "@/lib/lightrag/reindex-sources";
 
 const IDS = {
-  institution: "00000000-0000-4000-8000-000000000001",
   source: "00000000-0000-4000-8000-000000000002",
   revision: "00000000-0000-4000-8000-000000000003",
   attachment: "00000000-0000-4000-8000-000000000004",
@@ -69,9 +68,9 @@ describe("reloadKnowledgeDocument", () => {
     };
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "file",
-      storage_path: "path/to/file.pdf",
+      storage_path: `global/${IDS.source}/original/file.pdf`,
       content_text: null,
       source_url: null,
       mime_type: "application/pdf",
@@ -85,7 +84,7 @@ describe("reloadKnowledgeDocument", () => {
     const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "text",
       storage_path: null,
       content_text: content,
@@ -101,7 +100,7 @@ describe("reloadKnowledgeDocument", () => {
     const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "text",
       storage_path: null,
       content_text: null,
@@ -115,9 +114,9 @@ describe("reloadKnowledgeDocument", () => {
     const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "file",
-      storage_path: "path/to/file.pdf",
+      storage_path: `global/${IDS.source}/original/file.pdf`,
       content_text: null,
       source_url: null,
       mime_type: "application/pdf",
@@ -128,43 +127,85 @@ describe("reloadKnowledgeDocument", () => {
 });
 
 describe("reloadWebCandidate", () => {
-  it("returns content from scrape revision storage", async () => {
+  it("resolves the linked result's verified normalized markdown manifest from web_scrape_result_artifacts", async () => {
     const content = "web content";
     const contentBytes = new TextEncoder().encode(content);
+    const contentHash = checksum(content);
     const db = {
       from: () => ({
         select: () => ({
           eq: () => ({
-            single: vi.fn(async () => ({
-              data: {
-                original_storage_key: "scrapes/item.html",
-                media_type: "text/html",
-              },
-              error: null,
-            })),
+            eq: () => ({
+              eq: () => ({
+                single: vi.fn(async () => ({
+                data: {
+                  knowledge_space_id: "global",
+                  result_id: IDS.revision,
+                  format: "markdown",
+                  storage_key: "job/result/normalized.md",
+                  media_type: "text/markdown",
+                  checksum: contentHash,
+                },
+                error: null,
+                })),
+              }),
+            }),
           }),
         }),
       }),
       storage: mockStorage(contentBytes),
     } as unknown as SupabaseClient<Database>;
     const result = await reloadWebCandidate(db, IDS.revision);
-    expect(result.checksum).toBe(checksum(content));
-    expect(result.mediaType).toBe("text/html");
+    expect(result.checksum).toBe(contentHash);
+    expect(result.mediaType).toBe("text/markdown");
   });
 
-  it("fails when scrape revision not found", async () => {
+  it("fails when the linked result has no normalized markdown manifest", async () => {
     const db = {
       from: () => ({
         select: () => ({
           eq: () => ({
-            single: vi.fn(async () => ({
-              data: null,
-              error: new Error("WEB_SCRAPE_REVISION_NOT_FOUND"),
-            })),
+            eq: () => ({
+              eq: () => ({
+                single: vi.fn(async () => ({
+                data: null,
+                error: new Error("WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING"),
+                })),
+              }),
+            }),
           }),
         }),
       }),
       storage: mockStorage(),
+    } as unknown as SupabaseClient<Database>;
+    await expect(reloadWebCandidate(db, IDS.revision)).rejects.toThrow();
+  });
+
+  it("rejects a manifest whose stored bytes do not match the recorded checksum", async () => {
+    const contentBytes = new TextEncoder().encode("web content");
+    const db = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                single: vi.fn(async () => ({
+                data: {
+                  knowledge_space_id: "global",
+                  result_id: IDS.revision,
+                  format: "markdown",
+                  storage_key: "job/result/normalized.md",
+                  media_type: "text/markdown",
+                  checksum: "a".repeat(64),
+                },
+                error: null,
+                })),
+              }),
+            }),
+          }),
+        }),
+      }),
+      storage: mockStorage(contentBytes),
     } as unknown as SupabaseClient<Database>;
     await expect(reloadWebCandidate(db, IDS.revision)).rejects.toThrow();
   });

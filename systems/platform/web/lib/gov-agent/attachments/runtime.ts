@@ -60,18 +60,34 @@ function sanitizeDisplayName(name: unknown): string {
     .slice(0, 260) || "lampiran";
 }
 
-function validOriginalRow(row: Record<string, any>): boolean {
-  return typeof row.id === "string"
-    && typeof row.detected_mime === "string"
-    && Number.isInteger(row.byte_size)
-    && row.byte_size >= 0
-    && typeof row.checksum === "string"
-    && HEX_CHECKSUM.test(row.checksum)
-    && typeof row.object_ref === "string"
-    && typeof row.object_iv === "string"
-    && typeof row.object_authentication_tag === "string"
-    && HEX_IV.test(row.object_iv)
-    && HEX_TAG.test(row.object_authentication_tag);
+type OriginalAttachmentRow = {
+  id: string;
+  conversation_id: string;
+  detected_mime: string;
+  byte_size: number;
+  checksum: string;
+  object_ref: string;
+  object_iv: string;
+  object_authentication_tag: string;
+  safe_failure_code?: string | null;
+};
+
+function validOriginalRow(row: unknown): row is OriginalAttachmentRow {
+  if (!row || typeof row !== "object") return false;
+  const candidate = row as Record<string, unknown>;
+  return typeof candidate.id === "string"
+    && typeof candidate.conversation_id === "string"
+    && typeof candidate.detected_mime === "string"
+    && typeof candidate.byte_size === "number"
+    && Number.isInteger(candidate.byte_size)
+    && candidate.byte_size >= 0
+    && typeof candidate.checksum === "string"
+    && HEX_CHECKSUM.test(candidate.checksum)
+    && typeof candidate.object_ref === "string"
+    && typeof candidate.object_iv === "string"
+    && typeof candidate.object_authentication_tag === "string"
+    && HEX_IV.test(candidate.object_iv)
+    && HEX_TAG.test(candidate.object_authentication_tag);
 }
 
 function attachmentKey(): Uint8Array {
@@ -106,7 +122,7 @@ ${text}
 
 function throwIfIntegrityMismatch(
   bytes: Uint8Array,
-  row: Record<string, any>,
+  row: OriginalAttachmentRow,
 ): void {
   const checksum = createHash("sha256").update(bytes).digest("hex");
   if (checksum !== row.checksum || bytes.byteLength !== row.byte_size) {
@@ -175,16 +191,18 @@ export async function resolveTurnAttachments(input: {
       throw attachmentError("ATTACHMENT_NOT_READY");
     }
     if (!validOriginalRow(row)) throw attachmentError("ATTACHMENT_NOT_READY");
+    const detectedMime = row.detected_mime;
+    if (typeof detectedMime !== "string") throw attachmentError("ATTACHMENT_NOT_READY");
 
     const transportReady = true as const;
     let contextKind: TurnAttachment["contextKind"] = "unavailable";
     let contextState: TurnAttachment["contextState"] = "unavailable";
     let contextFailureCode: string | null = row.safe_failure_code ?? null;
-    if (NATIVE_IMAGE_MIMES.has(row.detected_mime)) {
+    if (NATIVE_IMAGE_MIMES.has(detectedMime)) {
       contextKind = "native_image";
       contextState = "ready";
       contextFailureCode = null;
-    } else if (PARSEABLE_DOCUMENT_MIMES.has(row.detected_mime)) {
+    } else if (PARSEABLE_DOCUMENT_MIMES.has(detectedMime)) {
       contextKind = "document";
       const artifact = artifactById.get(id);
       if (!artifact || artifact.processing_state === "pending" || artifact.processing_state === "processing") {
@@ -207,7 +225,7 @@ export async function resolveTurnAttachments(input: {
     return {
       id: row.id,
       displayName: sanitizeDisplayName(row.display_name),
-      detectedMime: row.detected_mime,
+      detectedMime,
       byteSize: row.byte_size,
       checksum: row.checksum,
       transportReady,
@@ -400,7 +418,7 @@ export async function buildTurnModelInput(input: {
   const imageContent: Array<Record<string, unknown>> = [];
   const key = attachmentKey();
   try {
-    let rows: any[] = [];
+    let rows: OriginalAttachmentRow[] = [];
     if (imageIds.length > 0) {
       const result = await supabase
         .from("agent_attachments")
@@ -412,7 +430,7 @@ export async function buildTurnModelInput(input: {
       if (result.error || !result.data || result.data.length !== imageIds.length) {
         throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
       }
-      rows = result.data;
+      rows = result.data as unknown as OriginalAttachmentRow[];
     }
     const byId = new Map(rows.map((row) => [row.id, row]));
     for (const attachment of imageAttachments) {
@@ -468,7 +486,7 @@ export async function buildTurnModelInput(input: {
   const content = [
     { type: "input_text", text: trustedPrompt(input.text, input.attachments) },
     ...imageContent,
-  ] as unknown as AgentInputItem["content"];
+  ] as unknown;
   const prepared: AgentInputItem[] = [{
     type: "message",
     role: "user",

@@ -9,7 +9,22 @@ function live(): LiveGovAgent {
     institutionId: "inst-1", agentId: "a1", agentLockVersion: 1,
     name: "Agen PPID", description: "", instructions: "", fallbackMessage: "fallback",
     accessPolicies: [], documentPolicies: [],
-    skills: [],
+    skills: [{
+      id: "skill-1",
+      name: "Permohonan",
+      description: "Ajukan permohonan",
+      instructions: "",
+      fields: [{
+        id: "field-1",
+        fieldKey: "request",
+        label: "Permintaan",
+        fieldType: "text",
+        required: true,
+        sortOrder: 1,
+        validation: {},
+      }],
+      packageRevisionId: "revision-1",
+    }],
     knowledge: [],
     tools: [
       {
@@ -21,7 +36,11 @@ function live(): LiveGovAgent {
       {
         id: "t2", ownerScope: "institution", connectionId: "conn-1",
         name: "Submit", runtimeName: "ppid_submit_request", description: "",
-        inputSchema: {}, mutation: true, requiresConfirmation: true,
+        inputSchema: {
+          type: "object",
+          properties: { request: { type: "string" } },
+          required: ["request"],
+        }, mutation: true, requiresConfirmation: true,
         accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
       },
     ],

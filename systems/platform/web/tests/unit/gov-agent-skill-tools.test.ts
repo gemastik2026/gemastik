@@ -90,6 +90,71 @@ describe("compileSubmitParameters", () => {
     // input schema allows any 16-char string, skill pattern requires digits only
     expect(schema.safeParse({ nik: "abcdefabcdefabcd", topik: "a" }).success).toBe(false);
   });
+
+  it("uses the strongest-overlap skill for mutation field validation", () => {
+    const base = live();
+    const baseSkill = base.skills[0]!;
+    const narrowSkill = {
+      ...baseSkill,
+      id: "narrow-skill",
+      fields: [{
+        ...baseSkill.fields[0]!,
+        validation: { pattern: "^FIRST$" },
+      }],
+    };
+    const strongestSkill = {
+      ...baseSkill,
+      id: "strongest-skill",
+      fields: [
+        {
+          ...baseSkill.fields[0]!,
+          validation: { pattern: "^SECOND$" },
+        },
+        {
+          id: "f2",
+          fieldKey: "topik",
+          label: "Topik",
+          fieldType: "select" as const,
+          required: true,
+          sortOrder: 2,
+          validation: { options: ["a", "b"] },
+        },
+      ],
+    };
+    const configuredTool = {
+      ...base.tools[0]!,
+      inputSchema: {
+        type: "object",
+        properties: {
+          nik: { type: "string" },
+          topik: { type: "string", enum: ["a", "b"] },
+        },
+        required: ["nik", "topik"],
+      },
+    };
+    const configured = { ...base, skills: [narrowSkill, strongestSkill], tools: [configuredTool] };
+    const schema = compileSubmitParameters(configured, configuredTool);
+
+    expect(schema.safeParse({ nik: "SECOND", topik: "a" }).success).toBe(true);
+    expect(schema.safeParse({ nik: "FIRST", topik: "a" }).success).toBe(false);
+  });
+
+  it("fails closed when a mutation has no matching skill", () => {
+    const base = live();
+    const unmatchedTool = {
+      ...base.tools[0]!,
+      runtimeName: "ppid_unmatched",
+      inputSchema: {
+        type: "object",
+        properties: { unrelated: { type: "string" } },
+        required: ["unrelated"],
+      },
+    };
+    const configured = { ...base, tools: [unmatchedTool] };
+
+    expect(() => compileSubmitParameters(configured, unmatchedTool)).toThrow("MUTATION_SKILL_NOT_FOUND");
+    expect(buildSubmitTools(configured, deps(initialGateState()))).toEqual([]);
+  });
 });
 
 describe("buildSubmitTools", () => {

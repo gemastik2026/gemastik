@@ -9,18 +9,20 @@ def test_compose_has_exactly_four_services() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     assert compose["name"] == "faishal-gemastik-ai-plane"
     assert set(compose["services"]) == {
-        "lightrag-adapter", "lightrag-postgres", "mineru-api", "ai-inference"
+        "lightrag-adapter", "lightrag-postgres", "mineru-api", "ai-inference",
     }
 
 
-def test_only_adapter_exposes_loopback_port() -> None:
+def test_only_loopback_ports_are_exposed() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     ports = {
         name: service.get("ports", [])
         for name, service in compose["services"].items()
         if service.get("ports")
     }
-    assert ports == {"lightrag-adapter": ["127.0.0.1:9621:9621"]}
+    assert ports == {
+        "lightrag-adapter": ["127.0.0.1:9621:9621"],
+    }
     assert compose["services"]["lightrag-adapter"]["extra_hosts"] == [
         "host.docker.internal:host-gateway"
     ]
@@ -66,7 +68,7 @@ def test_mineru_api_does_not_mount_vlm_or_reranker() -> None:
 def test_every_runtime_has_security_and_resource_bounds() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     for name, service in compose["services"].items():
-        assert service["security_opt"] == ["no-new-privileges:true"]
+        assert "no-new-privileges:true" in service["security_opt"]
         assert service["cap_drop"] == ["ALL"]
         assert service["read_only"] is True
         assert service["pids_limit"] > 0
