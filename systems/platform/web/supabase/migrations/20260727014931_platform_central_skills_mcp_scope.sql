@@ -95,6 +95,8 @@ begin
     exception when others then null;
     end;
 
+    drop policy if exists mcp_tools_tenant_select on public.mcp_tools;
+
     alter table public.mcp_tools drop column institution_id;
   end if;
 end;
@@ -1415,6 +1417,8 @@ create trigger institutions_slug_update_mcp_tools
 -- Phase 14: Cleanup job support functions
 -- =========================================================================
 
+drop function if exists public.claim_skill_package_cleanup_jobs(integer);
+
 create or replace function public.claim_skill_package_cleanup_jobs(
   p_max_jobs integer default 10
 ) returns table (
@@ -1450,6 +1454,11 @@ begin
     job.object_keys;
 end;
 $body$;
+
+revoke all on function public.claim_skill_package_cleanup_jobs(integer)
+  from public, anon, authenticated;
+grant execute on function public.claim_skill_package_cleanup_jobs(integer)
+  to service_role;
 
 create or replace function public.cleanup_expired_skill_package_uploads()
 returns void

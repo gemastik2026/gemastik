@@ -66,7 +66,7 @@ describe("platform schema", () => {
 
   it("locks vector size and creates a private knowledge bucket", () => {
     const sql = foundationSql();
-    expect(sql).toContain("embedding vector(768) not null");
+    expect(sql).toContain("embedding extensions.vector(768) not null");
     expect(sql).toContain("values ('knowledge-files', 'knowledge-files', false");
   });
 

@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useTransition } from "react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { ResizableHandle, ResizablePanel, ResizablePanelGroup } from "@/components/ui/resizable";
+import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import type { KnowledgeReviewDetail } from "@/lib/knowledge/types";
 
 type Props = {
@@ -34,10 +33,9 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
   const [isPending, startTransition] = useTransition();
   const versionRef = useRef(version);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const detailRef = useRef(detail);
-  detailRef.current = detail;
-
-  versionRef.current = version;
+  useEffect(() => {
+    versionRef.current = version;
+  }, [version]);
 
   const doSave = useCallback(async (text: string, ver: number) => {
     setSaveStatus("saving");
@@ -126,9 +124,7 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
               />
             </TabsContent>
             <TabsContent value="preview" className="flex-1 p-3 pt-2 overflow-auto">
-              <div className="prose prose-sm max-w-none">
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>{markdown}</ReactMarkdown>
-              </div>
+              <MarkdownPreview markdown={markdown} className="prose-sm" />
             </TabsContent>
           </Tabs>
         </ResizablePanel>

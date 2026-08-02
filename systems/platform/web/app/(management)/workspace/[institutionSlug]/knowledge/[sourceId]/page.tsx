@@ -1,14 +1,20 @@
+import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
-import { SourceDetail } from "@/components/knowledge/source-detail";
+import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { getKnowledgeSourceDetail } from "@/lib/knowledge/service";
-import { deleteSourceAction, reindexSourceAction, replaceFileSourceAction } from "../actions";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
+import { getKnowledgeItemDetail } from "@/lib/knowledge/service";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function KnowledgeDetailPage({ params }: { params: Promise<{ institutionSlug: string; sourceId: string }> }) {
   const { institutionSlug, sourceId } = await params;
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
-  const source = await getKnowledgeSourceDetail(membership.institutionId, sourceId);
-  return <div className="flex flex-col gap-6"><PageHeader title={source.title} description="Metadata sumber dan status pemrosesan. Isi file maupun vektor tidak ditampilkan." />
-    <SourceDetail source={source} onReindex={reindexSourceAction.bind(null, institutionSlug, sourceId)} onReplace={replaceFileSourceAction.bind(null, institutionSlug, sourceId)} onDelete={deleteSourceAction.bind(null, institutionSlug, sourceId)} />
+  if (!UUID_PATTERN.test(sourceId)) notFound();
+  const authorized = await requireInstitutionAdmin(institutionSlug);
+  const context = createWorkspaceKnowledgeContext(authorized, institutionSlug);
+  const item = await getKnowledgeItemDetail(context, sourceId);
+  return <div className="flex flex-col gap-6">
+    <PageHeader title={item.title} description="Indexed content and publication state." />
+    <KnowledgeItemDetail institutionSlug={institutionSlug} item={item} />
   </div>;
 }

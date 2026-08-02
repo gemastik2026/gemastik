@@ -37,6 +37,8 @@ const serverSchema = publicSchema.extend({
     (value) => Buffer.from(value, "base64").byteLength === 32,
     "LIGHTRAG_WORKSPACE_SECRET must decode to 32 bytes",
   ),
+  SKILL_CREATOR_ENABLED: z.enum(["true", "false"]).default("false")
+    .transform((value) => value === "true"),
 });
 
 export function publicEnv() {
@@ -61,6 +63,7 @@ export function serverEnv() {
     LIGHTRAG_SERVICE_TOKEN: process.env.LIGHTRAG_SERVICE_TOKEN,
     LIGHTRAG_SIGNING_SECRET: process.env.LIGHTRAG_SIGNING_SECRET,
     LIGHTRAG_WORKSPACE_SECRET: process.env.LIGHTRAG_WORKSPACE_SECRET,
+    SKILL_CREATOR_ENABLED: process.env.SKILL_CREATOR_ENABLED,
   });
 }
 
@@ -73,7 +76,6 @@ const scrapingWorkerSchema = serverSchema.extend({
       && url.pathname === "/";
   }, "FIRECRAWL_BASE_URL must use the private AI-plane SSH tunnel"),
   SCRAPING_GLOBAL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
-  SCRAPING_INSTITUTION_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
 });
 
 export function scrapingWorkerEnv() {
@@ -81,7 +83,6 @@ export function scrapingWorkerEnv() {
     ...serverEnv(),
     FIRECRAWL_BASE_URL: process.env.FIRECRAWL_BASE_URL,
     SCRAPING_GLOBAL_CONCURRENCY: process.env.SCRAPING_GLOBAL_CONCURRENCY,
-    SCRAPING_INSTITUTION_CONCURRENCY: process.env.SCRAPING_INSTITUTION_CONCURRENCY,
+    SKILL_CREATOR_ENABLED: process.env.SKILL_CREATOR_ENABLED,
   });
 }
-

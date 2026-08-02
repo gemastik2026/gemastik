@@ -341,7 +341,7 @@ create or replace function public.match_knowledge_chunks(
   target_institution_id uuid,
   target_agent_id uuid,
   target_skill_id uuid,
-  query_embedding vector(768),
+  query_embedding extensions.vector(768),
   similarity_threshold double precision default 0.55,
   result_limit integer default 6
 )
@@ -376,7 +376,7 @@ as $$
   limit least(greatest(result_limit, 1), 6);
 $$;
 
-revoke all on function public.match_knowledge_chunks(uuid, uuid, uuid, vector, double precision, integer)
+revoke all on function public.match_knowledge_chunks(uuid, uuid, uuid, extensions.vector, double precision, integer)
   from public, anon, authenticated;
-grant execute on function public.match_knowledge_chunks(uuid, uuid, uuid, vector, double precision, integer)
+grant execute on function public.match_knowledge_chunks(uuid, uuid, uuid, extensions.vector, double precision, integer)
   to service_role;

@@ -7,12 +7,13 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:e2e": "playwright test",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "verify:mvp": "tsx --env-file-if-exists=.env.local scripts/verify-mvp.mjs",
+    "verify:skill-creator": "tsx --env-file-if-exists=.env.local scripts/verify-skill-creator.mjs",
     "bootstrap:platform-admin": "tsx --env-file-if-exists=.env.local scripts/bootstrap-platform-admin.ts",
     "bootstrap:accounts": "tsx --env-file-if-exists=.env.local scripts/bootstrap-accounts.ts",
     "bootstrap:ppid-mvp": "tsx --env-file-if-exists=../../../.env --env-file-if-exists=.env.local --conditions=react-server scripts/bootstrap-ppid-mvp.ts",
@@ -21,7 +22,8 @@
     "retention:gov-agent": "tsx --env-file-if-exists=.env.local scripts/purge-gov-agent.ts",
     "cleanup:skills": "tsx --env-file-if-exists=.env.local scripts/cleanup-skill-packages.ts",
     "reindex:lightrag": "tsx --env-file-if-exists=.env.local scripts/reindex-lightrag.ts",
-    "firecrawl:cutover": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/firecrawl-cutover.ts"
+    "knowledge:cutover": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/global-knowledge-cutover.ts",
+    "verify:global-knowledge": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/verify-global-knowledge-cutover.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

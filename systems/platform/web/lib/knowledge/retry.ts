@@ -7,7 +7,30 @@ export class InputFailure extends Error {
   }
 }
 
+export class SupersededKnowledgeJobError extends Error {
+  readonly code = "JOB_SUPERSEDED";
+  readonly retryable = false;
+
+  constructor() {
+    super("Knowledge job is no longer activation-eligible.");
+    this.name = "SupersededKnowledgeJobError";
+  }
+}
+
 export type KnowledgeFailure = { retryable: boolean; code: string };
+
+export function safeWorkerFailure(error: unknown): {
+  code: string;
+  message: string;
+  retryable: boolean;
+} {
+  const classified = classifyKnowledgeFailure(error);
+  return {
+    code: classified.code.slice(0, 80),
+    message: "Pemrosesan sumber pengetahuan gagal.",
+    retryable: classified.retryable,
+  };
+}
 
 function errorCode(error: unknown) {
   return error && typeof error === "object" && "code" in error && typeof error.code === "string"
@@ -41,6 +64,9 @@ export function classifyKnowledgeFailure(error: unknown): KnowledgeFailure {
   const explicitRetryable = error && typeof error === "object" && "retryable" in error ? (error as { retryable: boolean }).retryable : undefined;
   if (explicitRetryable !== undefined) {
     return { retryable: explicitRetryable, code };
+  }
+  if (error instanceof SupersededKnowledgeJobError) {
+    return { retryable: false, code: "JOB_SUPERSEDED" };
   }
   const nonRetryable = error instanceof InputFailure || code === "MODEL_NOT_FOUND" || code === "EMBEDDING_DIMENSION" ||
     code.startsWith("URL_") || code === "AUTHORIZATION" || code === "FORBIDDEN" || code === "UNAUTHORIZED" ||

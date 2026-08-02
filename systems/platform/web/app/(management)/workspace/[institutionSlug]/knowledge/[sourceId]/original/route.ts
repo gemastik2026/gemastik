@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
+import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 
 export async function GET(
   request: NextRequest,
@@ -8,21 +10,15 @@ export async function GET(
 ) {
   const { institutionSlug, sourceId } = await params;
 
+  await requireInstitutionAdmin(institutionSlug);
+
   const supabase = createAdminSupabase();
-
-  const { data: institution } = await supabase
-    .from("institutions")
-    .select("id")
-    .eq("slug", institutionSlug)
-    .single();
-
-  if (!institution) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const { data: source } = await supabase
     .from("knowledge_sources")
     .select("id, kind, mime_type, storage_path")
     .eq("id", sourceId)
-    .eq("institution_id", institution.id)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("is_active", true)
     .single();
 
@@ -49,8 +45,9 @@ export async function GET(
   return new NextResponse(sanitized, {
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      "content-security-policy": "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff",
+      "content-disposition": "inline",
     },
   });
 }

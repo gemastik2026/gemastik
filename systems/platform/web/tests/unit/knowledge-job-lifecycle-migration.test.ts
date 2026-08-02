@@ -30,6 +30,13 @@ function retryInPlaceSql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function knowledgeInlineEditingExpandSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) => name.endsWith("_knowledge_inline_editing_expand.sql"));
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("knowledge job lifecycle migration", () => {
   it("keeps an active source ready when a replacement revision is claimed", () => {
     const sql = lifecycleGuardSql();
@@ -76,5 +83,20 @@ describe("knowledge job lifecycle migration", () => {
     expect(sql).toContain("insert into public.knowledge_jobs");
     expect(sql).toContain("'knowledge.reindex_requested'");
     expect(sql).not.toContain("insert into public.knowledge_source_revisions");
+  });
+
+  it("adds the backward-compatible inline-editing snapshot schema", () => {
+    const sql = knowledgeInlineEditingExpandSql();
+    expect(sql).toContain("add value if not exists 'superseded'");
+    expect(sql).toMatch(/latest_revision_id\s+uuid/i);
+    expect(sql).toMatch(/edit_version\s+integer\s+not null\s+default 0/i);
+    expect(sql).toMatch(/title_snapshot\s+text/i);
+    expect(sql).toMatch(/content_storage_bucket\s+text/i);
+    expect(sql).toMatch(/content_storage_path\s+text/i);
+    expect(sql).toMatch(/superseded_at\s+timestamptz/i);
+    expect(sql).toContain("knowledge_revisions_complete_payload_check");
+    expect(sql).toContain("knowledge_sources_latest_revision_idx");
+    expect(sql).toContain("knowledge_jobs_claimable_idx");
+    expect(sql).toContain("knowledge_revisions_created_by_idx");
   });
 });

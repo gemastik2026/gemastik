@@ -34,7 +34,7 @@ describe("PPID attachment form - document policy validation", () => {
     const result = validateDocumentPolicy({
       operation: "test:operation",
       documentFields: [
-        { fieldKey: "doc", label: "Doc", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg"], maxBytesPerFile: 1_048_576, maxTotalBytes: 1_048_576, uploadMode: "invalid_mode" as any, adapterPolicyRef: null },
+        { fieldKey: "doc", label: "Doc", required: true, minFiles: 1, maxFiles: 1, allowedMimeTypes: ["image/jpeg"], maxBytesPerFile: 1_048_576, maxTotalBytes: 1_048_576, uploadMode: "invalid_mode" as unknown as "direct", adapterPolicyRef: null },
       ],
     });
     expect(result.valid).toBe(false);

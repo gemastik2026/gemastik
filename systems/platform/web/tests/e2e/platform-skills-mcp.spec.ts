@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  login, platformE2EEnabled, platformScopeEnabled, withPlatformFixture,
+  login, platformE2EEnabled, platformScopeEnabled, queryTable, rpcCall, withPlatformFixture,
   type PlatformFixture,
 } from "./helpers/platform-fixture";
 
@@ -45,10 +45,10 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       expect(skill.storagePrefix).toContain("platform/skills/");
 
       const { data: dbSkill } = await fixture.admin.from("skills").select("owner_scope,institution_id").eq("id", skill.skillId).single();
-      expect((dbSkill as any).owner_scope).toBe("platform");
-      expect((dbSkill as any).institution_id).toBeNull();
+      expect((dbSkill as Record<string, unknown>).owner_scope).toBe("platform");
+      expect((dbSkill as Record<string, unknown>).institution_id).toBeNull();
 
-      const pubResult = await fixture.setSkillPublication(skill.skillId, null as any, fixture.userIds[0], 0, "published", "platform");
+      const pubResult = await fixture.setSkillPublication(skill.skillId, null, fixture.userIds[0], 0, "published", "platform");
       expect(pubResult.publication_status).toBe("published");
     });
   });
@@ -65,7 +65,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       });
       expect(conn.connectionId).toBeTruthy();
       expect(conn.toolIds.length).toBeGreaterThan(0);
-      const connResp = await (fixture.admin.from("mcp_connections") as any)
+      const connResp = await queryTable(fixture.admin, "mcp_connections")
         .select("owner_scope,institution_id,status").eq("id", conn.connectionId).single();
       expect(connResp.data.owner_scope).toBe("platform");
       expect(connResp.data.institution_id).toBeNull();
@@ -107,7 +107,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       });
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
-      const refResp = await (fixture.admin.from("mcp_tools") as any)
+      const refResp = await queryTable(fixture.admin, "mcp_tools")
         .select("id,name,qualified_name").eq("connection_id", instConn.connectionId);
       expect(refResp.error).toBeNull();
       if (refResp.data && refResp.data.length > 0) {

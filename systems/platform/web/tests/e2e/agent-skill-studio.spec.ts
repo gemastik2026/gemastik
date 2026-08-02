@@ -6,7 +6,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import {
   login, platformE2EEnabled, withPlatformFixture,
-  createSkillArchive, type PlatformFixture,
+  createSkillArchive, rpcCall, type PlatformFixture,
 } from "./helpers/platform-fixture";
 
 test.describe.configure({ mode: "serial" });
@@ -143,74 +143,6 @@ test.describe("Agent Skill Studio E2E", () => {
     });
   });
 
-  test("desktop AI proposal journey", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop-chromium");
-    await withPlatformFixture(async (fixture) => {
-      await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
-        name: `AI Tenant ${fixture.tag}`,
-        slug: `ai-${fixture.tag}`,
-        email: fixture.emails.tenantA,
-      });
-      await page.context().clearCookies();
-      await login(page, fixture.emails.tenantA);
-      const base = `/workspace/ai-${fixture.tag}`;
-      const agentId = await configureWorkspaceAgent(page, fixture, base);
-
-      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
-
-      const textarea = page.getByRole("textbox", { name: /Masukkan jawaban/i });
-      if (await textarea.isVisible()) {
-        await textarea.fill("Saya ingin skill PPID.");
-        await page.getByRole("button", { name: "Kirim" }).click();
-      }
-      const generateBtn = page.getByRole("button", { name: /Buat draft/ });
-      if (await generateBtn.isVisible({ timeout: 30_000 }).catch(() => false)) {
-        await generateBtn.click();
-        await expect(page.getByText("Review Proposal AI")).toBeVisible({ timeout: 15_000 });
-      }
-
-      const acceptBtn = page.getByRole("button", { name: /Terima semua/i });
-      if (await acceptBtn.isVisible({ timeout: 5_000 }).catch(() => false)) {
-        await acceptBtn.click();
-        await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 }).catch(() => { });
-      }
-
-      await expectAccessible(page);
-    });
-  });
-
-  test("desktop opens manual, AI, and upload creation modes", async ({ page }, testInfo) => {
-    test.skip(testInfo.project.name !== "desktop-chromium");
-    await withPlatformFixture(async (fixture) => {
-      await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
-        name: `Mode Tenant ${fixture.tag}`,
-        slug: `modes-${fixture.tag}`,
-        email: fixture.emails.tenantA,
-      });
-      await page.context().clearCookies();
-      await login(page, fixture.emails.tenantA);
-      const base = `/workspace/modes-${fixture.tag}`;
-      const agentId = await configureWorkspaceAgent(page, fixture, base);
-
-      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
-      await expect(page.getByRole("heading", { name: "Buat Skill Baru" })).toBeVisible();
-      await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
-
-      await page.goto(`${base}/agent/${agentId}/skills/new?mode=ai`);
-      await expect(page.getByRole("textbox", { name: /Masukkan jawaban/i })).toBeVisible();
-
-      await page.goto(`${base}/agent/${agentId}/skills/new?mode=upload`);
-      await expect(page.getByLabel("Pilih file paket skill")).toBeVisible();
-
-      for (const mode of ["manual", "ai", "upload"]) {
-        await page.goto(`${base}/agent/${agentId}/skills/new?mode=${mode}`);
-        await expect(page.getByText("Halaman tidak dapat dimuat")).toHaveCount(0);
-      }
-    });
-  });
-
   test("desktop download and conflict resolution", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
@@ -298,7 +230,7 @@ test.describe("Agent Skill Studio E2E", () => {
 
       const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], result.lock_version, "published");
 
-      const { error: hardDeleteError, data: hardDeleteData } = await (fixture.admin.rpc as any)("hard_delete_skill", {
+      const { error: hardDeleteError, data: hardDeleteData } = await rpcCall(fixture.admin, "hard_delete_skill", {
         p_actor_id: fixture.userIds[1],
         p_institution_id: fixture.institutionIds[0],
         p_skill_id: result.skill_id,

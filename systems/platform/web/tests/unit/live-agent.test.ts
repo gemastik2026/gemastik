@@ -82,7 +82,7 @@ describe("loadLiveGovAgent", () => {
     await expect(loadLiveGovAgent("inst-1", "agent-1")).resolves.toBeDefined();
   });
 
-  it("loads all published non-archived skills without owner_scope filter", async () => {
+  it("loads all published non-archived citizen skills and excludes system roles", async () => {
     const q = queryStub();
     q.single.mockResolvedValue({
       data: { id: "agent-1", name: "Test", description: "", instructions: "", fallback_message: "", lock_version: 1 },
@@ -91,7 +91,9 @@ describe("loadLiveGovAgent", () => {
 
     const skillsQ = queryStub();
     const skillsEqCalls: string[] = [];
+    const skillsIsCalls: Array<[string, unknown]> = [];
     skillsQ.eq.mockImplementation((col: string) => { skillsEqCalls.push(col); return skillsQ; });
+    skillsQ.is.mockImplementation((col: string, val: unknown) => { skillsIsCalls.push([col, val]); return skillsQ; });
 
     const toolsQ = queryStub();
     toolsQ.maybeSingle.mockResolvedValue({ data: null, error: null });
@@ -112,6 +114,7 @@ describe("loadLiveGovAgent", () => {
 
     await loadLiveGovAgent("inst-1", "agent-1");
 
-    expect(skillsEqCalls.filter((c) => c === "owner_scope")).toHaveLength(0);
+    expect(skillsIsCalls).toContainEqual(["system_role", null]);
+    expect(skillsEqCalls.filter((column) => column === "owner_scope")).toHaveLength(0);
   });
 });

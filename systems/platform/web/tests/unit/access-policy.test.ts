@@ -1,6 +1,25 @@
 import { z } from "zod";
 import { describe, expect, it } from "vitest";
 import { operationAccessPolicySchema, resolveAccessPolicy } from "@/lib/runtime/access-policy";
+import { authorizeInstitutionAdmin } from "@/lib/auth/access";
+import type { VerifiedActor } from "@/lib/auth/types";
+
+const adminActor: VerifiedActor = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "admin@example.go.id",
+  displayName: "Admin",
+  globalRole: null,
+  disabled: false,
+  memberships: [{
+    institutionId: "00000000-0000-4000-8000-000000000010",
+    institutionSlug: "ppid-bojonegoro",
+    institutionName: "PPID Bojonegoro",
+    institutionStatus: "active",
+    membershipStatus: "active",
+    role: "institution_admin",
+    institutionLogoUrl: "https://cdn.example.invalid/logo.png",
+  }],
+};
 
 const validPublic = {
   operation: "list_ppid_services",
@@ -159,5 +178,21 @@ describe("resolveAccessPolicy", () => {
     expect(ppidReadPolicy.mode).toBe("staff_handoff");
     expect(ppidReadPolicy.publicProjection).toEqual([]);
     expect(ppidReadPolicy.documentVisibility).toBe("none");
+  });
+});
+
+describe("authorizeInstitutionAdmin", () => {
+  it("rejects an active institution_member even inside an active workspace", () => {
+    const member: VerifiedActor = {
+      ...adminActor,
+      memberships: [{ ...adminActor.memberships[0], role: "institution_member" }],
+    };
+    expect(() => authorizeInstitutionAdmin(member, "ppid-bojonegoro"))
+      .toThrow("institution_admin required");
+  });
+
+  it("accepts an active institution_admin in the matching workspace", () => {
+    const membership = authorizeInstitutionAdmin(adminActor, "ppid-bojonegoro");
+    expect(membership.role).toBe("institution_admin");
   });
 });

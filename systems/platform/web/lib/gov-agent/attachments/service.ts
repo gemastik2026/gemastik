@@ -119,13 +119,13 @@ export class AttachmentServiceImpl implements AttachmentService {
       auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
     });
     return {
-      createSignedUploadUrl: (path) => client.storage.from(STAGING_BUCKET).createSignedUploadUrl(path) as Promise<any>,
-      download: (path) => client.storage.from(STAGING_BUCKET).download(path) as Promise<any>,
-      upload: (path, data, opts) => client.storage.from(FINAL_BUCKET).upload(path, data, opts) as Promise<any>,
+      createSignedUploadUrl: (path) => client.storage.from(STAGING_BUCKET).createSignedUploadUrl(path) as ReturnType<StorageOps["createSignedUploadUrl"]>,
+      download: (path) => client.storage.from(STAGING_BUCKET).download(path) as ReturnType<StorageOps["download"]>,
+      upload: (path, data, opts) => client.storage.from(FINAL_BUCKET).upload(path, data, opts) as ReturnType<StorageOps["upload"]>,
       remove: (paths) => {
         const staging = paths.filter((p) => p.startsWith("staging/"));
         const rest = paths.filter((p) => !p.startsWith("staging/"));
-        const ops: Promise<any>[] = [];
+        const ops: Array<ReturnType<StorageOps["remove"]>> = [];
         if (staging.length > 0) ops.push(client.storage.from(STAGING_BUCKET).remove(staging));
         if (rest.length > 0) ops.push(client.storage.from(FINAL_BUCKET).remove(rest));
         return Promise.all(ops).then(([r]) => r ?? { error: null });

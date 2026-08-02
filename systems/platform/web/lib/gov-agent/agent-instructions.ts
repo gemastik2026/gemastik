@@ -1,4 +1,5 @@
 import type { LiveGovAgent } from "./live-agent";
+import { resolveSkillForOperation } from "./operation-skill-resolver";
 import { submitToolName } from "./skill-tools";
 
 function describeField(field: LiveGovAgent["skills"][number]["fields"][number]): string {
@@ -36,16 +37,9 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
   if (live.skills.length > 0) {
     const catalog = live.skills
       .map((skill) => {
-        const operation = live.tools.find(
-          (tool) =>
-            tool.available &&
-            tool.mutation &&
-            Object.keys(
-              (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {},
-            ).some((property) =>
-              skill.fields.some((field) => field.fieldKey === property),
-            ),
-        );
+        const operation = live.tools
+          .filter((tool) => tool.available && tool.mutation)
+          .find((tool) => resolveSkillForOperation(live, tool.runtimeName) === skill);
         const lines = [
           `### ${skill.name}`,
           skill.description,

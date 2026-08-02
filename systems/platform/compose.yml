@@ -33,6 +33,17 @@ services:
       SANDBOX_MUTATION_KEY_BASE64: ${SANDBOX_MUTATION_KEY_BASE64}
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
       FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
+      SKILL_CREATOR_ENABLED: ${SKILL_CREATOR_ENABLED:-false}
+    security_opt:
+      - no-new-privileges:true
+      # Bubblewrap creates an unprivileged user/pid namespace. The outer
+      # Docker default seccomp profile blocks that setup; the inner
+      # creator-shell-seccomp filter remains mandatory and fail-closed.
+      - seccomp=unconfined
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=768m,mode=1777
     networks:
       - default
     healthcheck:
@@ -67,6 +78,7 @@ services:
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
+      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
 
   platform-attachment-worker:
@@ -127,11 +139,11 @@ services:
       GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
       GOV_AGENT_VAULT_KEY: ${GOV_AGENT_VAULT_KEY}
       GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
+      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
 
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
       FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
       SCRAPING_GLOBAL_CONCURRENCY: ${SCRAPING_GLOBAL_CONCURRENCY:-2}
-      SCRAPING_INSTITUTION_CONCURRENCY: ${SCRAPING_INSTITUTION_CONCURRENCY:-1}
     networks:
       - default
 

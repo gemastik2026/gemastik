@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { getSkillCollection } from "@/lib/skills/queries";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { ResourceScope } from "@/lib/resources/scope";
@@ -18,28 +18,26 @@ const mockData = {
   ],
 };
 
+const mockSupabase = vi.hoisted(() => ({
+  skills: [] as Array<Record<string, unknown>>,
+}));
+
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabase: () => ({
-    from: () => ({
-      select: () => ({
-        eq: () => ({
-          eq: () => ({
-            is: () => ({
-              order: () => ({
-                then: (fn: any) => fn({ data: mockData.skills, error: null }),
-              }),
-            }),
-            order: () => ({
-              then: (fn: any) => fn({ data: mockData.skills, error: null }),
-            }),
-          }),
-        }),
-      }),
-    }),
-  }),
+  createAdminSupabase: () => {
+    const query = {
+      eq: () => query,
+      is: () => query,
+      order: () => Promise.resolve({ data: mockSupabase.skills, error: null }),
+    };
+    return { from: () => ({ select: () => query }) };
+  },
 }));
 
 describe("getSkillCollection", () => {
+  beforeEach(() => {
+    mockSupabase.skills = mockData.skills;
+  });
+
   it("returns skills for platform scope", async () => {
     const scope: ResourceScope = { kind: "platform" };
     const result = await getSkillCollection(scope);
@@ -75,31 +73,10 @@ describe("getSkillCollection", () => {
   });
 
   it("defaults null publication_status to unpublished", async () => {
-    const skillsWithNullStatus = [{
+    mockSupabase.skills = [{
       ...mockData.skills[0],
       publication_status: null,
     }];
-    const mockWithNull = {
-      skills: skillsWithNullStatus,
-    };
-
-    vi.mock("@/lib/supabase/admin", () => ({
-      createAdminSupabase: () => ({
-        from: () => ({
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                is: () => ({
-                  order: () => ({
-                    then: (fn: any) => fn({ data: mockWithNull.skills, error: null }),
-                  }),
-                }),
-              }),
-            }),
-          }),
-        }),
-      }),
-    }));
 
     const scope: ResourceScope = { kind: "platform" };
     const result = await getSkillCollection(scope);

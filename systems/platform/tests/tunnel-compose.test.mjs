@@ -27,3 +27,32 @@ assert.equal(
   compose.services["platform-scraping-worker"].environment.FIRECRAWL_BASE_URL,
   "http://ai-plane-tunnel:3002",
 );
+
+// Task 13 topology snapshot: unchanged service set, no Vue/frontend/Nginx,
+// and no published ports beyond the platform-web baseline.
+const platformServices = Object.keys(compose.services)
+  .filter((name) => name.startsWith("platform-") || name === "ai-plane-tunnel")
+  .sort();
+assert.deepEqual(platformServices, [
+  "ai-plane-tunnel",
+  "platform-attachment-worker",
+  "platform-knowledge-worker",
+  "platform-scraping-worker",
+  "platform-web",
+]);
+assert.equal(
+  platformServices.some((name) => /vue|frontend|nginx/i.test(name)),
+  false,
+);
+const publishedPorts = Object.entries(compose.services)
+  .flatMap(([name, service]) => {
+    const ports = Array.isArray(service.ports) ? service.ports : [];
+    return ports.map((entry) => [name, String(entry)]).filter(([, entry]) => /:\d+$/.test(entry));
+  })
+  .map(([name, entry]) => {
+    const idx = entry.lastIndexOf(":");
+    const host = idx >= 0 ? entry.slice(0, idx) : entry;
+    const interpolated = host.match(/^\$\{[^}]*:-([^}]*)\}$/);
+    return [name, interpolated ? interpolated[1] : host];
+  });
+assert.deepEqual(publishedPorts, [["platform-web", "3000"]]);

@@ -1,0 +1,291 @@
+import {
+  CREATOR_PROTOCOL_VERSION,
+  type CreatorEventEnvelope,
+  type CreatorRunRequest,
+} from "@/lib/skill-creator/contracts";
+import { consumeCreatorEventStream } from "@/lib/skill-creator/ndjson";
+import type { CreatorWorkspaceSnapshot } from "@/lib/skill-creator/workspace-contracts";
+import type { SkillWorkingFile } from "@/lib/skills/types";
+import { decodeStrictBase64, getCreatorSession, stopCreatorSession } from "./workspace-client";
+import type { SkillCreatorAction, SkillCreatorState } from "./reducer";
+
+const MAX_BOUNDARY_INSTRUCTION_BYTES = 32_000;
+const API_ENDPOINT = "/api/skill-creator/run";
+
+const TERMINAL_DISPLAY_EVENT_TYPES: ReadonlySet<CreatorEventEnvelope["type"]> = new Set([
+  "ready",
+  "stopped",
+  "error",
+]);
+
+export type CreatorStreamController = {
+  start(instruction: string): void;
+  queue(instruction: string): void;
+  stop(reason?: "admin" | "page_unload"): void;
+  retry(): void;
+  dispose(skipServerStop?: boolean): void;
+};
+
+async function sha256Hex(bytes: Uint8Array): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes as BufferSource);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function compareUtf8Bytes(a: string, b: string): number {
+  const left = new TextEncoder().encode(a);
+  const right = new TextEncoder().encode(b);
+  const shared = Math.min(left.byteLength, right.byteLength);
+  for (let index = 0; index < shared; index += 1) {
+    if (left[index] !== right[index]) return left[index]! - right[index]!;
+  }
+  return left.byteLength - right.byteLength;
+}
+
+export async function computeRootChecksum(
+  files: Array<Pick<SkillWorkingFile, "path" | "checksum" | "byteSize">>,
+): Promise<string> {
+  const encoder = new TextEncoder();
+  const parts: Uint8Array[] = [];
+  for (const file of [...files].sort((a, b) => compareUtf8Bytes(a.path, b.path))) {
+    parts.push(encoder.encode(`${file.path}\0${file.checksum}\0${file.byteSize}\n`));
+  }
+  const bytes = new Uint8Array(parts.reduce((sum, part) => sum + part.byteLength, 0));
+  let offset = 0;
+  for (const part of parts) {
+    bytes.set(part, offset);
+    offset += part.byteLength;
+  }
+  return sha256Hex(bytes);
+}
+
+async function verifySnapshotChecksums(snapshot: CreatorWorkspaceSnapshot): Promise<boolean> {
+  const encoder = new TextEncoder();
+  for (const file of snapshot.files) {
+    if (file.isText) {
+      if (file.text === null) return false;
+      const bytes = encoder.encode(file.text);
+      if (bytes.byteLength !== file.byteSize || await sha256Hex(bytes) !== file.checksum) return false;
+    } else if (file.contentBase64 === null) {
+      return false;
+    } else {
+      try {
+        const bytes = decodeStrictBase64(file.contentBase64);
+        if (bytes.byteLength !== file.byteSize || await sha256Hex(bytes) !== file.checksum) return false;
+      } catch {
+        return false;
+      }
+    }
+  }
+  return await computeRootChecksum(snapshot.files) === snapshot.rootChecksum;
+}
+
+/** Defense-in-depth validation for a server-owned snapshot. */
+export async function verifyCreatorSnapshot(
+  _previous: SkillWorkingFile[],
+  next: SkillWorkingFile[],
+  expectedRootChecksum: string,
+): Promise<boolean> {
+  for (const file of next) {
+    if (file.isText) {
+      if (file.text === null) return false;
+      const bytes = new TextEncoder().encode(file.text);
+      if (bytes.byteLength !== file.byteSize || await sha256Hex(bytes) !== file.checksum) return false;
+    }
+  }
+  return await computeRootChecksum(next) === expectedRootChecksum;
+}
+
+function isAbortError(error: unknown): boolean {
+  if (typeof DOMException !== "undefined" && error instanceof DOMException) return error.name === "AbortError";
+  return (error as { name?: unknown } | null)?.name === "AbortError";
+}
+
+type HeldOperationCompletion = { event: Extract<CreatorEventEnvelope, { type: "operation_completed" }> | null };
+
+export function createCreatorStreamController(input: {
+  getState(): SkillCreatorState;
+  dispatch(action: SkillCreatorAction): void;
+  scope: CreatorRunRequest["scope"];
+  fetchImpl?: typeof fetch;
+}): CreatorStreamController {
+  const fetchImpl = input.fetchImpl ?? fetch;
+  let disposed = false;
+  let isFetching = false;
+  let activeController: AbortController | null = null;
+
+  async function responseErrorCode(response: Response): Promise<string> {
+    try {
+      const body = (await response.json()) as { error?: unknown };
+      if (typeof body.error === "string" && body.error.length > 0) return body.error;
+    } catch {
+      // Fall through to the status mapping.
+    }
+    return response.status >= 500 ? "CREATOR_SERVER_ERROR" : "CREATOR_REQUEST_FAILED";
+  }
+
+  async function runNextBoundary(force = false): Promise<void> {
+    if (disposed || isFetching) return;
+    isFetching = true;
+    try {
+      const stateBefore = input.getState();
+      if (!force) {
+        if (stateBefore.sessionId === null || stateBefore.sessionState !== "active") return;
+        if (stateBefore.status === "stopped" || stateBefore.status === "ready") return;
+        if (stateBefore.status === "error" && stateBefore.error?.retryable === false) return;
+      }
+      const sessionId = stateBefore.sessionId;
+      if (sessionId === null) return;
+      if (stateBefore.status === "error") input.dispatch({ type: "RETRY" });
+
+      const boundaryInstruction = stateBefore.queuedBoundaryInstructions.length > 0
+        ? stateBefore.queuedBoundaryInstructions.join("\n").slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES)
+        : null;
+      const operationId = crypto.randomUUID();
+      input.dispatch({ type: "OPERATION_STARTED", operationId, baseRootChecksum: "" });
+
+      const request: CreatorRunRequest = {
+        version: CREATOR_PROTOCOL_VERSION,
+        sessionId,
+        operationId,
+        expectedWorkspaceVersion: stateBefore.workspaceVersion,
+        scope: input.scope,
+        mode: stateBefore.mode,
+        transcript: stateBefore.transcript,
+        context: stateBefore.context,
+        testCases: stateBefore.testCases,
+        evaluationResults: stateBefore.evaluationResults,
+        boundaryInstruction,
+      };
+
+      const controller = new AbortController();
+      activeController = controller;
+      let response: Response;
+      try {
+        response = await fetchImpl(API_ENDPOINT, {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/x-ndjson" },
+          body: JSON.stringify(request),
+          credentials: "same-origin",
+          signal: controller.signal,
+        });
+      } catch (error) {
+        if (isAbortError(error) || controller.signal.aborted) input.dispatch({ type: "STOPPED" });
+        else input.dispatch({ type: "ERROR", error: { code: "CREATOR_NETWORK_FAILURE", message: "Gagal menghubungi server Creator.", retryable: true } });
+        return;
+      }
+
+      if (!response.ok) {
+        const code = await responseErrorCode(response);
+        if (code === "CREATOR_SESSION_GONE") input.dispatch({ type: "SESSION_GONE" });
+        else input.dispatch({ type: "ERROR", error: { code, message: `Request Creator gagal (HTTP ${response.status}).`, retryable: response.status >= 500 } });
+        return;
+      }
+      if (response.body === null) {
+        input.dispatch({ type: "ERROR", error: { code: "CREATOR_STREAM_UNAVAILABLE", message: "Stream Creator tidak tersedia.", retryable: true } });
+        return;
+      }
+
+      const held: HeldOperationCompletion = { event: null };
+      const bufferedTerminalEvents: CreatorEventEnvelope[] = [];
+      try {
+        await consumeCreatorEventStream({
+          stream: response.body,
+          operationId,
+          sessionId,
+          onEvent: (event) => {
+            if (event.type === "operation_completed") {
+              held.event = event;
+              return;
+            }
+            if (TERMINAL_DISPLAY_EVENT_TYPES.has(event.type)) {
+              bufferedTerminalEvents.push(event);
+              return;
+            }
+            input.dispatch({ type: "EVENT", event });
+          },
+        });
+      } catch (error) {
+        if (isAbortError(error) || controller.signal.aborted) input.dispatch({ type: "STOPPED" });
+        else input.dispatch({ type: "ERROR", error: { code: "CREATOR_STREAM_INVALID", message: "Stream Creator tidak valid.", retryable: true } });
+        return;
+      }
+
+      const completion = held.event;
+      if (completion === null) {
+        input.dispatch({ type: "ERROR", error: { code: "CREATOR_STREAM_INCOMPLETE", message: "Stream Creator berakhir tanpa snapshot final.", retryable: true } });
+        return;
+      }
+      if (!await verifySnapshotChecksums(completion.snapshot)) {
+        input.dispatch({ type: "ERROR", error: { code: "CREATOR_SNAPSHOT_INVALID", message: "Snapshot akhir Creator gagal diverifikasi.", retryable: false } });
+        return;
+      }
+
+      const beforeVersion = input.getState().workspaceVersion;
+      if (completion.workspaceVersion < beforeVersion || completion.workspaceVersion > beforeVersion + 1) {
+        const currentSessionId = input.getState().sessionId;
+        if (currentSessionId !== null) {
+          try {
+            const latest = await getCreatorSession({ sessionId: currentSessionId, scope: input.scope, fetchImpl });
+            input.dispatch({ type: "SESSION_CONFLICT", info: latest });
+            return;
+          } catch {
+            // The explicit conflict remains the user-visible recovery path.
+          }
+        }
+        input.dispatch({ type: "ERROR", error: { code: "CREATOR_WORKSPACE_VERSION_GAP", message: "Versi workspace berubah di server. Muat ulang checkpoint sebelum melanjutkan.", retryable: true } });
+        return;
+      }
+
+      const statusBeforeCommit = input.getState().status;
+      if (statusBeforeCommit === "stopped" || statusBeforeCommit === "error") return;
+      input.dispatch({ type: "EVENT", event: completion });
+      input.dispatch({ type: "OPERATION_FINISHED" });
+      for (const event of bufferedTerminalEvents) input.dispatch({ type: "EVENT", event });
+
+      if (completion.continue) {
+        queueMicrotask(() => void runNextBoundary());
+      } else {
+        const after = input.getState();
+        if (after.status === "waiting_admin" && after.queuedBoundaryInstructions.length > 0) queueMicrotask(() => void runNextBoundary());
+      }
+    } finally {
+      isFetching = false;
+      activeController = null;
+    }
+  }
+
+  function submit(instruction: string) {
+    input.dispatch({ type: "COMPOSER_SUBMITTED", instruction });
+    void runNextBoundary();
+  }
+
+  return {
+    start: submit,
+    queue: submit,
+    stop(reason = "admin") {
+      if (disposed && reason !== "page_unload") return;
+      disposed = true;
+      input.dispatch({ type: "SESSION_STOPPING" });
+      activeController?.abort();
+      const sessionId = input.getState().sessionId;
+      if (sessionId !== null) {
+        void stopCreatorSession({ sessionId, scope: input.scope, keepalive: reason === "page_unload", fetchImpl })
+          .catch(() => undefined)
+          .finally(() => input.dispatch({ type: "STOPPED" }));
+      } else {
+        input.dispatch({ type: "STOPPED" });
+      }
+    },
+    retry() {
+      if (!disposed) void runNextBoundary(true);
+    },
+    dispose(skipServerStop = false) {
+      if (!disposed && skipServerStop) {
+        disposed = true;
+        activeController?.abort();
+      } else if (!disposed) {
+        this.stop("page_unload");
+      }
+    },
+  };
+}

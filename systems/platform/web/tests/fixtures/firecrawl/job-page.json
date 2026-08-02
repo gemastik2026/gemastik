@@ -4,11 +4,14 @@
     {
       "markdown": "# page 1\n\nContent.",
       "html": "<h1>page 1</h1><p>Content.</p>",
+      "links": ["https://example.go.id/1/a"],
       "metadata": {
         "title": "Page 1",
         "sourceURL": "https://example.go.id/1",
         "url": "https://example.go.id/1",
-        "statusCode": 200
+        "statusCode": 200,
+        "language": "id",
+        "requestId": "req-page-1"
       }
     },
     {
@@ -18,10 +21,13 @@
         "title": "Page 2",
         "sourceURL": "https://example.go.id/2",
         "url": "https://example.go.id/2",
-        "statusCode": 200
+        "statusCode": 200,
+        "contentType": "text/html"
       }
     }
   ],
   "status": "completed",
+  "total": 2,
+  "completed": 2,
   "next": null
 }

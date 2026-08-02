@@ -42,6 +42,20 @@ export type McpConnectionListPort = {
 
 const healthValues = new Set<McpCollectionHealth>(["unknown", "healthy", "unhealthy"]);
 
+type LooseQueryResult<T> = { data: T; error: { message: string } | null };
+type LooseQuery = {
+  eq(column: string, value: unknown): LooseQuery;
+  is(column: string, value: null): LooseQuery;
+  ilike(column: string, value: string): LooseQuery;
+  or(expression: string): LooseQuery;
+  order(column: string, options: { ascending: boolean }): LooseQuery;
+  limit(count: number): LooseQuery;
+  then<TResult1 = LooseQueryResult<unknown>, TResult2 = never>(
+    onfulfilled?: ((value: LooseQueryResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
 export function parseMcpCollectionQuery(input: Record<string, SearchParamValue>): McpCollectionQuery {
   const search = readSearchParam(input.search)?.slice(0, 120);
   const healthValue = readSearchParam(input.health);
@@ -101,7 +115,7 @@ export async function getMcpConnectionPage(
   const backwards = query.cursor?.direction === "previous";
   let request = (supabase
     .from("mcp_connections")
-    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at") as any);
+    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at") as unknown as LooseQuery);
   if (institutionId) {
     request = request.eq("institution_id", institutionId);
   } else {
@@ -127,7 +141,15 @@ export async function getMcpConnectionPage(
   }
   const { data, error } = await request;
   if (error) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-  const items: McpConnectionListItem[] = data.map((row: any) => ({
+  const items: McpConnectionListItem[] = (data as Array<{
+    id: string;
+    name: string;
+    endpoint: string;
+    auth_type: "none" | "bearer_token";
+    status: "unknown" | "healthy" | "unhealthy";
+    discovery_revision: number;
+    last_checked_at: string | null;
+  }>).map((row) => ({
     id: row.id,
     name: row.name,
     endpoint: row.endpoint,

@@ -43,7 +43,7 @@ begin
 end;
 $$;
 
-drop function if exists public.match_documents(vector, integer, jsonb);
+drop function if exists public.match_documents(extensions.vector, integer, jsonb);
 drop function if exists public.activate_knowledge_ingestion_batches(uuid, uuid[]);
 drop table public.llamaindex_nodes;
 drop function if exists public.set_llamaindex_node_batch();

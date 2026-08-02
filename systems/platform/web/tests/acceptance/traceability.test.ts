@@ -1,5 +1,16 @@
 import fs from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+
+const REPOSITORY_ROOT = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../../../..",
+);
+
+function resolveRepositoryPath(value: string): string {
+  return path.isAbsolute(value) ? value : path.resolve(REPOSITORY_ROOT, value);
+}
 
 const KNOWN_GATES = new Set([
   "gov_local", "hosted", "adapter", "e2e", "worker",
@@ -18,7 +29,9 @@ interface AcceptanceRow {
 
 function parseMatrix(): AcceptanceRow[] {
   const content = fs.readFileSync(
-    process.env.MVP_MATRIX_PATH ?? "docs/quality/gov-agent-mvp-acceptance.md",
+    resolveRepositoryPath(
+      process.env.MVP_MATRIX_PATH ?? "docs/quality/gov-agent-mvp-acceptance.md",
+    ),
     "utf8",
   );
 

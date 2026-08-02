@@ -15,14 +15,15 @@ function fakeCitationDb(...resultSets: unknown[][]) {
 
 const citationRows = (states: string[]) => states.map((state, index) => ({
   document_key: String.fromCharCode(97 + index).repeat(64),
-  institution_id: "institution-1",
-  agent_id: "agent-1",
+  knowledge_space_id: "global",
+  agent_id: "00000000-0000-4000-8000-000000000001",
   state,
   source_id: `source-${index + 1}`,
   revision_id: `revision-${index + 1}`,
   content_checksum: `checksum-${index + 1}`,
   source: {
     id: `source-${index + 1}`,
+    knowledge_space_id: "global",
     title: `Policy ${index + 1}`,
     kind: "url",
     source_url: `https://example.invalid/policy-${index + 1}`,
@@ -31,13 +32,13 @@ const citationRows = (states: string[]) => states.map((state, index) => ({
   },
   revision: {
     id: `revision-${index + 1}`,
+    knowledge_space_id: "global",
     serving_state: state === "serving" ? "serving" : "not_serving",
+    title_snapshot: null,
   },
 }));
 
 const citationInput = () => ({
-  institutionId: "institution-1",
-  agentId: "agent-1",
   references: [
     { referenceId: "1", documentKey: "a".repeat(64) },
     { referenceId: "2", documentKey: "b".repeat(64) },
@@ -49,23 +50,21 @@ describe("projectCitations", () => {
     const db = fakeCitationDb([
       {
         document_key: "a".repeat(64),
-        institution_id: "institution-1",
-        agent_id: "agent-1",
+        knowledge_space_id: "global",
+        agent_id: "00000000-0000-4000-8000-000000000001",
         state: "serving",
         source_id: "source-1",
         revision_id: "revision-1",
         content_checksum: "checksum-1",
         source: {
-          id: "source-1", title: "Policy", kind: "url",
+          id: "source-1", knowledge_space_id: "global", title: "Policy", kind: "url",
           source_url: "https://example.invalid/policy", storage_path: null,
           serving_state: "serving",
         },
-        revision: { id: "revision-1", serving_state: "serving" },
+        revision: { id: "revision-1", knowledge_space_id: "global", serving_state: "serving" },
       },
     ]);
     await expect(projectCitations(db, {
-      institutionId: "institution-1",
-      agentId: "agent-1",
       references: [
         { referenceId: "1", documentKey: "a".repeat(64) },
         { referenceId: "2", documentKey: "b".repeat(64) },
@@ -92,5 +91,39 @@ describe("projectCitations", () => {
     const db = fakeCitationDb([serving, staleReplica], [serving]);
 
     await expect(projectCitations(db, citationInput())).resolves.toHaveLength(2);
+  });
+
+  it("projects the serving revision title, not the pending latest source title, until cutover", async () => {
+    const row = citationRows(["serving"])[0]!;
+    const beforeCutover = {
+      ...row,
+      source: { ...row.source, title: "New pending title" },
+      revision: { ...row.revision, title_snapshot: "Old serving title" },
+    };
+    const beforeDb = fakeCitationDb([beforeCutover]);
+    const before = await projectCitations(beforeDb, {
+      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+    });
+    expect(before[0].title).toBe("Old serving title");
+
+    const afterCutover = {
+      ...beforeCutover,
+      revision: { ...beforeCutover.revision, title_snapshot: "New serving title" },
+    };
+    const afterDb = fakeCitationDb([afterCutover]);
+    const after = await projectCitations(afterDb, {
+      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+    });
+    expect(after[0].title).toBe("New serving title");
+  });
+
+  it("serving web mappings keep the file retrieval scope", async () => {
+    const row = citationRows(["serving"])[0]!;
+    const webRow = { ...row, source: { ...row.source, kind: "web" as const } };
+    const db = fakeCitationDb([webRow]);
+    const citations = await projectCitations(db, {
+      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+    });
+    expect(citations[0]).toMatchObject({ location: { type: "file" }, title: "Policy 1" });
   });
 });

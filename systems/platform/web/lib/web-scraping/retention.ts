@@ -1,9 +1,10 @@
 import "server-only";
+import type { KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 
 export type RetentionPorts = {
   claimExpired(now: string, limit: number): Promise<Array<{
     id: string;
-    institutionId: string;
+    spaceId: "global";
     itemId: string;
     candidateWorkspaceKey: string;
     candidateDocumentKey: string;
@@ -12,6 +13,7 @@ export type RetentionPorts = {
     derivativeStorageKey: string | null;
     pipelineHash: string;
     state: string;
+    resultState: string;
   }>>;
 
   deleteCandidate(input: {
@@ -33,23 +35,20 @@ export type RetentionPorts = {
 
 export type RescrapePorts = {
   createRescrapeRun(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     sourceId: string;
   }): Promise<string>;
 };
 
 export async function rescrapeUrlSource(
   input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     sourceId: string;
   },
   ports: RescrapePorts,
 ): Promise<{ runId: string }> {
   const runId = await ports.createRescrapeRun({
-    actorId: input.actorId,
-    institutionId: input.institutionId,
+    context: input.context,
     sourceId: input.sourceId,
   });
   return { runId };
@@ -63,7 +62,14 @@ export async function expireCandidates(
   const expired = await ports.claimExpired(now, limit);
   if (expired.length === 0) return 0;
 
+  let expiredCount = 0;
   for (const item of expired) {
+    // An indexed result has no candidate-expiry deadline: its normalized bytes
+    // and its isolated LightRAG document are the preserved non-serving index
+    // needed for a later Publish after Unpublish.
+    if (item.resultState === "indexed" || item.state === "kept") {
+      continue;
+    }
     if (item.normalizedStorageKey) {
       await ports.deleteStorageObject(item.normalizedStorageKey);
     }
@@ -84,7 +90,8 @@ export async function expireCandidates(
     });
 
     await ports.markExpired({ revisionId: item.id });
+    expiredCount++;
   }
 
-  return expired.length;
+  return expiredCount;
 }

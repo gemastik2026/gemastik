@@ -1,0 +1,193 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import type { ScrapeJobAction, ScrapeJobDetailView } from "@/lib/web-scraping/job-types";
+import { readSafeApiError } from "./playground-response";
+
+const ACTION_LABELS: Record<ScrapeJobAction, string> = {
+  cancel: "Cancel",
+  review: "Review",
+  fail: "Fail",
+  retry: "Retry",
+  delete: "Delete",
+  open_knowledge_items: "Open knowledge items",
+};
+
+function actionHref(institutionSlug: string, jobId: string, action: ScrapeJobAction): string {
+  const base = `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(jobId)}`;
+  return action === "delete" ? base : `${base}/${action}`;
+}
+
+export function ScrapeJobActions({ institutionSlug, job, onChanged }: {
+  institutionSlug: string;
+  job: ScrapeJobDetailView;
+  onChanged?: (job: ScrapeJobDetailView) => void;
+}) {
+  const router = useRouter();
+  const [pendingAction, setPendingAction] = useState<ScrapeJobAction | null>(null);
+  const [confirmAction, setConfirmAction] = useState<ScrapeJobAction | null>(null);
+  const [knowledgeDialogOpen, setKnowledgeDialogOpen] = useState(false);
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const submitting = pendingAction !== null;
+
+  async function runAction(action: ScrapeJobAction) {
+    setPendingAction(action);
+    setError(null);
+    setAnnouncement(null);
+    try {
+      const response = await fetch(actionHref(institutionSlug, job.id, action), {
+        method: action === "delete" ? "DELETE" : "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: window.location.origin,
+          "idempotency-key": globalThis.crypto.randomUUID(),
+        },
+        body: JSON.stringify({}),
+      });
+      if (!response.ok) throw await readSafeApiError(response);
+      if (action === "delete") {
+        setAnnouncement("Pekerjaan dihapus.");
+        setConfirmAction(null);
+        router.push(`/workspace/${institutionSlug}/knowledge/web-scraping`);
+        return;
+      }
+      const updated = await response.json() as ScrapeJobDetailView;
+      setAnnouncement(`${ACTION_LABELS[action]} berhasil.`);
+      onChanged?.(updated);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : "Tindakan gagal.");
+    } finally {
+      setPendingAction(null);
+      setConfirmAction(null);
+    }
+  }
+
+  function requestAction(action: ScrapeJobAction) {
+    if (action === "cancel" || action === "retry") {
+      void runAction(action);
+      return;
+    }
+    if (action === "review") {
+      try {
+        document.getElementById("job-result-review")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      } catch {
+        // jsdom does not implement scrollIntoView; ignore.
+      }
+      return;
+    }
+    setConfirmAction(action);
+  }
+
+  function openKnowledgeItems() {
+    const links = job.knowledgeLinks;
+    if (links.length === 0) {
+      router.push(`/workspace/${institutionSlug}/knowledge`);
+      return;
+    }
+    if (links.length === 1) {
+      router.push(links[0].href);
+      return;
+    }
+    setKnowledgeDialogOpen(true);
+  }
+
+  function handleAction(action: ScrapeJobAction) {
+    if (action === "open_knowledge_items") {
+      openKnowledgeItems();
+      return;
+    }
+    requestAction(action);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex flex-wrap items-center gap-2">
+        {job.allowedActions.map((action) => (
+          <Button
+            key={action}
+            type="button"
+            variant={
+              action === "fail" || action === "delete"
+                ? "destructive"
+                : action === "open_knowledge_items"
+                  ? "outline"
+                  : "default"
+            }
+            onClick={() => handleAction(action)}
+            disabled={submitting}
+          >
+            {ACTION_LABELS[action]}
+          </Button>
+        ))}
+      </div>
+      {announcement ? <p role="status">{announcement}</p> : null}
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+
+      <AlertDialog open={confirmAction !== null} onOpenChange={(open) => { if (!open) setConfirmAction(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {confirmAction === "delete" ? "Hapus pekerjaan" : "Gagalkan pekerjaan"}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {confirmAction === "delete"
+                ? "Deleting this job permanently removes its stored results."
+                : "Unreviewed results remain retryable after failing this job."}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Batal</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => { if (confirmAction) void runAction(confirmAction); }}
+            >
+              {confirmAction === "delete" ? "Delete job" : "Fail job"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <Dialog open={knowledgeDialogOpen} onOpenChange={setKnowledgeDialogOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Knowledge Items</DialogTitle>
+            <DialogDescription>Hasil terindeks dari pekerjaan ini tersedia sebagai Knowledge Items.</DialogDescription>
+          </DialogHeader>
+          <ul className="flex flex-col gap-2">
+            {job.knowledgeLinks.map((link) => (
+              <li key={link.sourceId}>
+                <a
+                  href={link.href}
+                  className="block truncate text-sm text-primary underline underline-offset-4"
+                >
+                  {link.title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

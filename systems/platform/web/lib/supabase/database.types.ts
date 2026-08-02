@@ -7,7 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
-
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
   public: {
     Tables: {
       agent_attachment_actions: {
@@ -246,17 +250,17 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "agent_attachment_links_conversation_id_fkey"
-            columns: ["conversation_id"]
-            isOneToOne: false
-            referencedRelation: "agent_conversations"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "agent_attachment_links_attachment_id_fkey"
             columns: ["attachment_id"]
             isOneToOne: false
             referencedRelation: "agent_attachments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "agent_attachment_links_conversation_id_fkey"
+            columns: ["conversation_id"]
+            isOneToOne: false
+            referencedRelation: "agent_conversations"
             referencedColumns: ["id"]
           },
           {
@@ -497,53 +501,6 @@ export type Database = {
         }
         Relationships: []
       }
-      agent_sensitive_values: {
-        Row: {
-          authentication_tag: string
-          ciphertext: string
-          conversation_id: string
-          created_at: string
-          deleted_at: string | null
-          expires_at: string
-          field_key: string
-          id: string
-          iv: string
-          purpose: string
-        }
-        Insert: {
-          authentication_tag: string
-          ciphertext: string
-          conversation_id: string
-          created_at?: string
-          deleted_at?: string | null
-          expires_at: string
-          field_key: string
-          id?: string
-          iv: string
-          purpose: string
-        }
-        Update: {
-          authentication_tag?: string
-          ciphertext?: string
-          conversation_id?: string
-          created_at?: string
-          deleted_at?: string | null
-          expires_at?: string
-          field_key?: string
-          id?: string
-          iv?: string
-          purpose?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "agent_sensitive_values_conversation_id_fkey"
-            columns: ["conversation_id"]
-            isOneToOne: false
-            referencedRelation: "agent_conversations"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       agent_test_scenarios: {
         Row: {
           agent_id: string
@@ -711,28 +668,28 @@ export type Database = {
           conversation_id: string
           conversation_version: number
           created_at: string
+          gate_state: Json
+          run_state: string | null
           schema_version: number
           updated_at: string
-          workflow_engine_snapshot: Json
-          workflow_snapshot: Json
         }
         Insert: {
           conversation_id: string
           conversation_version: number
           created_at?: string
+          gate_state: Json
+          run_state?: string | null
           schema_version: number
           updated_at?: string
-          workflow_engine_snapshot: Json
-          workflow_snapshot: Json
         }
         Update: {
           conversation_id?: string
           conversation_version?: number
           created_at?: string
+          gate_state?: Json
+          run_state?: string | null
           schema_version?: number
           updated_at?: string
-          workflow_engine_snapshot?: Json
-          workflow_snapshot?: Json
         }
         Relationships: [
           {
@@ -1020,7 +977,7 @@ export type Database = {
           created_at: string
           embedding: string
           id: string
-          institution_id: string
+          knowledge_space_id: string
           location: Json
           revision_id: string
           source_id: string
@@ -1032,7 +989,7 @@ export type Database = {
           created_at?: string
           embedding: string
           id?: string
-          institution_id: string
+          knowledge_space_id: string
           location?: Json
           revision_id: string
           source_id: string
@@ -1044,25 +1001,126 @@ export type Database = {
           created_at?: string
           embedding?: string
           id?: string
-          institution_id?: string
+          knowledge_space_id?: string
           location?: Json
           revision_id?: string
           source_id?: string
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_chunks_revision_id_institution_id_fkey"
-            columns: ["revision_id", "institution_id"]
+            foreignKeyName: "knowledge_chunks_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id", "institution_id"]
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_chunks_source_id_institution_id_fkey"
-            columns: ["source_id", "institution_id"]
+            foreignKeyName: "knowledge_chunks_revision_fkey"
+            columns: ["revision_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_chunks_source_fkey"
+            columns: ["source_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knowledge_cutover_state: {
+        Row: {
+          checkpoint: string
+          created_at: string
+          id: string
+          mode: string
+          updated_at: string
+        }
+        Insert: {
+          checkpoint: string
+          created_at?: string
+          id: string
+          mode: string
+          updated_at?: string
+        }
+        Update: {
+          checkpoint?: string
+          created_at?: string
+          id?: string
+          mode?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      knowledge_indexed_documents: {
+        Row: {
+          artifact_bucket: string
+          artifact_checksum: string
+          artifact_media_type: string
+          artifact_storage_key: string
+          content_checksum: string
+          created_at: string
+          document_key: string
+          id: string
+          knowledge_space_id: string
+          pipeline_hash: string
+          revision_id: string
+          source_id: string
+          workspace_key: string
+        }
+        Insert: {
+          artifact_bucket: string
+          artifact_checksum: string
+          artifact_media_type: string
+          artifact_storage_key: string
+          content_checksum: string
+          created_at?: string
+          document_key: string
+          id?: string
+          knowledge_space_id: string
+          pipeline_hash: string
+          revision_id: string
+          source_id: string
+          workspace_key: string
+        }
+        Update: {
+          artifact_bucket?: string
+          artifact_checksum?: string
+          artifact_media_type?: string
+          artifact_storage_key?: string
+          content_checksum?: string
+          created_at?: string
+          document_key?: string
+          id?: string
+          knowledge_space_id?: string
+          pipeline_hash?: string
+          revision_id?: string
+          source_id?: string
+          workspace_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_indexed_documents_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_indexed_documents_revision_fkey"
+            columns: ["revision_id"]
+            isOneToOne: true
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_indexed_documents_source_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1076,17 +1134,18 @@ export type Database = {
           error: Json | null
           id: string
           idempotency_key: string
-          institution_id: string
+          knowledge_space_id: string
           lease_expires_at: string | null
           lease_owner: string | null
           mapping_id: string | null
           max_attempts: number | null
           operation: Database["public"]["Enums"]["knowledge_job_operation"]
           progress: number
-          revision_id: string
+          revision_id: string | null
           source_id: string
           started_at: string | null
           status: Database["public"]["Enums"]["job_status"]
+          superseded_at: string | null
         }
         Insert: {
           attempt?: number
@@ -1097,17 +1156,18 @@ export type Database = {
           error?: Json | null
           id?: string
           idempotency_key?: string
-          institution_id: string
+          knowledge_space_id: string
           lease_expires_at?: string | null
           lease_owner?: string | null
           mapping_id?: string | null
           max_attempts?: number | null
           operation?: Database["public"]["Enums"]["knowledge_job_operation"]
           progress?: number
-          revision_id: string
+          revision_id?: string | null
           source_id: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["job_status"]
+          superseded_at?: string | null
         }
         Update: {
           attempt?: number
@@ -1118,46 +1178,54 @@ export type Database = {
           error?: Json | null
           id?: string
           idempotency_key?: string
-          institution_id?: string
+          knowledge_space_id?: string
           lease_expires_at?: string | null
           lease_owner?: string | null
           mapping_id?: string | null
           max_attempts?: number | null
           operation?: Database["public"]["Enums"]["knowledge_job_operation"]
           progress?: number
-          revision_id?: string
+          revision_id?: string | null
           source_id?: string
           started_at?: string | null
           status?: Database["public"]["Enums"]["job_status"]
+          superseded_at?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_jobs_draft_id_fkey"
+            foreignKeyName: "knowledge_jobs_draft_fkey"
             columns: ["draft_id"]
             isOneToOne: false
             referencedRelation: "knowledge_parse_drafts"
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "knowledge_jobs_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "knowledge_jobs_mapping_fkey"
-            columns: ["mapping_id", "institution_id"]
+            columns: ["mapping_id"]
             isOneToOne: false
             referencedRelation: "lightrag_document_mappings"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_jobs_revision_id_institution_id_fkey"
-            columns: ["revision_id", "institution_id"]
+            foreignKeyName: "knowledge_jobs_revision_fkey"
+            columns: ["revision_id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_jobs_source_id_institution_id_fkey"
-            columns: ["source_id", "institution_id"]
+            foreignKeyName: "knowledge_jobs_source_fkey"
+            columns: ["source_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1174,7 +1242,7 @@ export type Database = {
           final_markdown_checksum: string | null
           final_markdown_path: string | null
           id: string
-          institution_id: string
+          knowledge_space_id: string
           original_checksum: string
           parse_metadata: Json
           parse_statistics: Json
@@ -1182,7 +1250,7 @@ export type Database = {
           parser_version: string | null
           pipeline_version: string | null
           review_status: Database["public"]["Enums"]["knowledge_review_status"]
-          revision_id: string
+          revision_id: string | null
           source_id: string
           updated_at: string
           version: number
@@ -1200,7 +1268,7 @@ export type Database = {
           final_markdown_checksum?: string | null
           final_markdown_path?: string | null
           id?: string
-          institution_id: string
+          knowledge_space_id: string
           original_checksum: string
           parse_metadata?: Json
           parse_statistics?: Json
@@ -1208,7 +1276,7 @@ export type Database = {
           parser_version?: string | null
           pipeline_version?: string | null
           review_status?: Database["public"]["Enums"]["knowledge_review_status"]
-          revision_id: string
+          revision_id?: string | null
           source_id: string
           updated_at?: string
           version?: number
@@ -1226,7 +1294,7 @@ export type Database = {
           final_markdown_checksum?: string | null
           final_markdown_path?: string | null
           id?: string
-          institution_id?: string
+          knowledge_space_id?: string
           original_checksum?: string
           parse_metadata?: Json
           parse_statistics?: Json
@@ -1234,7 +1302,7 @@ export type Database = {
           parser_version?: string | null
           pipeline_version?: string | null
           review_status?: Database["public"]["Enums"]["knowledge_review_status"]
-          revision_id?: string
+          revision_id?: string | null
           source_id?: string
           updated_at?: string
           version?: number
@@ -1242,32 +1310,117 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_parse_drafts_approved_by_fkey"
-            columns: ["approved_by"]
+            foreignKeyName: "knowledge_parse_drafts_batch_fkey"
+            columns: ["batch_id"]
             isOneToOne: false
-            referencedRelation: "profiles"
+            referencedRelation: "knowledge_upload_batches"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_parse_drafts_batch_id_institution_id_fkey"
-            columns: ["batch_id", "institution_id"]
+            foreignKeyName: "knowledge_parse_drafts_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "knowledge_upload_batches"
-            referencedColumns: ["id", "institution_id"]
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_parse_drafts_revision_id_institution_id_fkey"
-            columns: ["revision_id", "institution_id"]
-            isOneToOne: false
+            foreignKeyName: "knowledge_parse_drafts_revision_fkey"
+            columns: ["revision_id"]
+            isOneToOne: true
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_parse_drafts_source_id_institution_id_fkey"
-            columns: ["source_id", "institution_id"]
+            foreignKeyName: "knowledge_parse_drafts_source_fkey"
+            columns: ["source_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      knowledge_publication_jobs: {
+        Row: {
+          action: Database["public"]["Enums"]["knowledge_publication_action"]
+          attempt: number
+          available_at: string
+          completed_at: string | null
+          created_at: string
+          failure_code: string | null
+          failure_summary: string | null
+          id: string
+          idempotency_key: string
+          knowledge_space_id: string
+          lease_expires_at: string | null
+          lease_owner: string | null
+          max_attempts: number
+          remote_mutation_started_at: string | null
+          request_checksum: string
+          revision_id: string
+          source_id: string
+          status: Database["public"]["Enums"]["knowledge_publication_job_state"]
+        }
+        Insert: {
+          action: Database["public"]["Enums"]["knowledge_publication_action"]
+          attempt?: number
+          available_at?: string
+          completed_at?: string | null
+          created_at?: string
+          failure_code?: string | null
+          failure_summary?: string | null
+          id?: string
+          idempotency_key: string
+          knowledge_space_id: string
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          max_attempts?: number
+          remote_mutation_started_at?: string | null
+          request_checksum: string
+          revision_id: string
+          source_id: string
+          status?: Database["public"]["Enums"]["knowledge_publication_job_state"]
+        }
+        Update: {
+          action?: Database["public"]["Enums"]["knowledge_publication_action"]
+          attempt?: number
+          available_at?: string
+          completed_at?: string | null
+          created_at?: string
+          failure_code?: string | null
+          failure_summary?: string | null
+          id?: string
+          idempotency_key?: string
+          knowledge_space_id?: string
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          max_attempts?: number
+          remote_mutation_started_at?: string | null
+          request_checksum?: string
+          revision_id?: string
+          source_id?: string
+          status?: Database["public"]["Enums"]["knowledge_publication_job_state"]
+        }
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_publication_jobs_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_publication_jobs_revision_fkey"
+            columns: ["revision_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_publication_jobs_source_fkey"
+            columns: ["source_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1276,48 +1429,70 @@ export type Database = {
           activated_at: string | null
           chunk_count: number
           content_checksum: string | null
+          content_storage_bucket: string | null
+          content_storage_path: string | null
           created_at: string
+          created_by: string | null
           error: Json | null
           id: string
-          institution_id: string
+          knowledge_space_id: string
           revision_number: number
           serving_state: Database["public"]["Enums"]["knowledge_serving_state"]
           source_id: string
           status: Database["public"]["Enums"]["processing_status"]
+          superseded_at: string | null
+          title_snapshot: string | null
         }
         Insert: {
           activated_at?: string | null
           chunk_count?: number
           content_checksum?: string | null
+          content_storage_bucket?: string | null
+          content_storage_path?: string | null
           created_at?: string
+          created_by?: string | null
           error?: Json | null
           id?: string
-          institution_id: string
+          knowledge_space_id: string
           revision_number: number
           serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_id: string
           status?: Database["public"]["Enums"]["processing_status"]
+          superseded_at?: string | null
+          title_snapshot?: string | null
         }
         Update: {
           activated_at?: string | null
           chunk_count?: number
           content_checksum?: string | null
+          content_storage_bucket?: string | null
+          content_storage_path?: string | null
           created_at?: string
+          created_by?: string | null
           error?: Json | null
           id?: string
-          institution_id?: string
+          knowledge_space_id?: string
           revision_number?: number
           serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_id?: string
           status?: Database["public"]["Enums"]["processing_status"]
+          superseded_at?: string | null
+          title_snapshot?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_source_revisions_source_id_institution_id_fkey"
-            columns: ["source_id", "institution_id"]
+            foreignKeyName: "knowledge_source_revisions_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_source_revisions_source_fkey"
+            columns: ["source_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1328,12 +1503,19 @@ export type Database = {
           content_text: string | null
           created_at: string
           created_by: string
+          edit_version: number
           id: string
-          institution_id: string
+          indexed_revision_id: string | null
           is_active: boolean
           kind: Database["public"]["Enums"]["source_kind"]
+          knowledge_space_id: string
           last_error: Json | null
+          latest_revision_id: string | null
           mime_type: string | null
+          publication_action:
+            | Database["public"]["Enums"]["knowledge_publication_action"]
+            | null
+          publication_failure_code: string | null
           serving_state: Database["public"]["Enums"]["knowledge_serving_state"]
           source_url: string | null
           status: Database["public"]["Enums"]["processing_status"]
@@ -1347,12 +1529,19 @@ export type Database = {
           content_text?: string | null
           created_at?: string
           created_by: string
+          edit_version?: number
           id?: string
-          institution_id: string
+          indexed_revision_id?: string | null
           is_active?: boolean
           kind: Database["public"]["Enums"]["source_kind"]
+          knowledge_space_id: string
           last_error?: Json | null
+          latest_revision_id?: string | null
           mime_type?: string | null
+          publication_action?:
+            | Database["public"]["Enums"]["knowledge_publication_action"]
+            | null
+          publication_failure_code?: string | null
           serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_url?: string | null
           status?: Database["public"]["Enums"]["processing_status"]
@@ -1366,12 +1555,19 @@ export type Database = {
           content_text?: string | null
           created_at?: string
           created_by?: string
+          edit_version?: number
           id?: string
-          institution_id?: string
+          indexed_revision_id?: string | null
           is_active?: boolean
           kind?: Database["public"]["Enums"]["source_kind"]
+          knowledge_space_id?: string
           last_error?: Json | null
+          latest_revision_id?: string | null
           mime_type?: string | null
+          publication_action?:
+            | Database["public"]["Enums"]["knowledge_publication_action"]
+            | null
+          publication_failure_code?: string | null
           serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
           source_url?: string | null
           status?: Database["public"]["Enums"]["processing_status"]
@@ -1381,27 +1577,70 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_sources_active_revision_fk"
-            columns: ["active_revision_id", "institution_id"]
+            foreignKeyName: "knowledge_sources_active_revision_fkey"
+            columns: ["active_revision_id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "knowledge_sources_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_sources_institution_id_fkey"
-            columns: ["institution_id"]
+            foreignKeyName: "knowledge_sources_active_revision_source_fkey"
+            columns: ["active_revision_id", "id"]
             isOneToOne: false
-            referencedRelation: "institutions"
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "source_id"]
+          },
+          {
+            foreignKeyName: "knowledge_sources_indexed_revision_fkey"
+            columns: ["indexed_revision_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_sources_indexed_revision_source_fkey"
+            columns: ["indexed_revision_id", "id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "source_id"]
+          },
+          {
+            foreignKeyName: "knowledge_sources_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_sources_latest_revision_fkey"
+            columns: ["latest_revision_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "knowledge_sources_latest_revision_source_fkey"
+            columns: ["latest_revision_id", "id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "source_id"]
           },
         ]
+      }
+      knowledge_spaces: {
+        Row: {
+          created_at: string
+          id: string
+        }
+        Insert: {
+          created_at?: string
+          id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
       }
       knowledge_upload_batches: {
         Row: {
@@ -1410,7 +1649,7 @@ export type Database = {
           created_by: string
           file_count: number
           id: string
-          institution_id: string
+          knowledge_space_id: string
           total_bytes: number
           updated_at: string
         }
@@ -1420,7 +1659,7 @@ export type Database = {
           created_by: string
           file_count: number
           id?: string
-          institution_id: string
+          knowledge_space_id: string
           total_bytes: number
           updated_at?: string
         }
@@ -1430,23 +1669,16 @@ export type Database = {
           created_by?: string
           file_count?: number
           id?: string
-          institution_id?: string
+          knowledge_space_id?: string
           total_bytes?: number
           updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_upload_batches_created_by_fkey"
-            columns: ["created_by"]
+            foreignKeyName: "knowledge_upload_batches_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "knowledge_upload_batches_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
+            referencedRelation: "knowledge_spaces"
             referencedColumns: ["id"]
           },
         ]
@@ -1460,7 +1692,7 @@ export type Database = {
           deleted_at: string | null
           document_key: string
           id: string
-          institution_id: string
+          knowledge_space_id: string
           last_error: Json | null
           pipeline_hash: string
           revision_id: string
@@ -1478,7 +1710,7 @@ export type Database = {
           deleted_at?: string | null
           document_key: string
           id?: string
-          institution_id: string
+          knowledge_space_id: string
           last_error?: Json | null
           pipeline_hash: string
           revision_id: string
@@ -1496,7 +1728,7 @@ export type Database = {
           deleted_at?: string | null
           document_key?: string
           id?: string
-          institution_id?: string
+          knowledge_space_id?: string
           last_error?: Json | null
           pipeline_hash?: string
           revision_id?: string
@@ -1515,25 +1747,153 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "lightrag_document_mappings_institution_id_fkey"
-            columns: ["institution_id"]
+            foreignKeyName: "lightrag_document_mappings_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "institutions"
+            referencedRelation: "knowledge_spaces"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "lightrag_document_mappings_revision_id_institution_id_fkey"
-            columns: ["revision_id", "institution_id"]
+            foreignKeyName: "lightrag_mappings_revision_fkey"
+            columns: ["revision_id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "lightrag_document_mappings_source_id_institution_id_fkey"
-            columns: ["source_id", "institution_id"]
+            foreignKeyName: "lightrag_mappings_source_fkey"
+            columns: ["source_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lightrag_reindex_campaign_items: {
+        Row: {
+          attachment_id: string | null
+          campaign_id: string
+          content_checksum: string | null
+          created_at: string
+          failure_code: string | null
+          id: string
+          item_kind: string
+          knowledge_space_id: string
+          new_job_id: string | null
+          new_pipeline_hash: string | null
+          new_revision_id: string | null
+          old_active_revision_id: string | null
+          old_mapping_ids: string[] | null
+          old_pipeline_hash: string | null
+          scrape_revision_id: string | null
+          source_ref: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          attachment_id?: string | null
+          campaign_id: string
+          content_checksum?: string | null
+          created_at?: string
+          failure_code?: string | null
+          id?: string
+          item_kind: string
+          knowledge_space_id: string
+          new_job_id?: string | null
+          new_pipeline_hash?: string | null
+          new_revision_id?: string | null
+          old_active_revision_id?: string | null
+          old_mapping_ids?: string[] | null
+          old_pipeline_hash?: string | null
+          scrape_revision_id?: string | null
+          source_ref: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          attachment_id?: string | null
+          campaign_id?: string
+          content_checksum?: string | null
+          created_at?: string
+          failure_code?: string | null
+          id?: string
+          item_kind?: string
+          knowledge_space_id?: string
+          new_job_id?: string | null
+          new_pipeline_hash?: string | null
+          new_revision_id?: string | null
+          old_active_revision_id?: string | null
+          old_mapping_ids?: string[] | null
+          old_pipeline_hash?: string | null
+          scrape_revision_id?: string | null
+          source_ref?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lightrag_reindex_campaign_items_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "lightrag_reindex_items_campaign_fkey"
+            columns: ["campaign_id"]
+            isOneToOne: false
+            referencedRelation: "lightrag_reindex_campaigns"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      lightrag_reindex_campaigns: {
+        Row: {
+          created_at: string
+          expected_attachment_count: number
+          expected_candidate_count: number
+          expected_knowledge_count: number
+          failure_summary: Json | null
+          id: string
+          knowledge_space_id: string
+          new_pipeline_hash: string
+          old_pipeline_hash: string
+          status: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          expected_attachment_count?: number
+          expected_candidate_count?: number
+          expected_knowledge_count?: number
+          failure_summary?: Json | null
+          id?: string
+          knowledge_space_id: string
+          new_pipeline_hash: string
+          old_pipeline_hash: string
+          status?: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          expected_attachment_count?: number
+          expected_candidate_count?: number
+          expected_knowledge_count?: number
+          failure_summary?: Json | null
+          id?: string
+          knowledge_space_id?: string
+          new_pipeline_hash?: string
+          old_pipeline_hash?: string
+          status?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "lightrag_reindex_campaigns_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1549,9 +1909,10 @@ export type Database = {
           endpoint: string
           health_metadata: Json
           id: string
-          institution_id: string
+          institution_id: string | null
           last_checked_at: string | null
           name: string
+          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
           reference_adapter: boolean
           status: Database["public"]["Enums"]["connection_status"]
           updated_at: string
@@ -1567,9 +1928,10 @@ export type Database = {
           endpoint: string
           health_metadata?: Json
           id?: string
-          institution_id: string
+          institution_id?: string | null
           last_checked_at?: string | null
           name: string
+          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
           reference_adapter?: boolean
           status?: Database["public"]["Enums"]["connection_status"]
           updated_at?: string
@@ -1585,9 +1947,10 @@ export type Database = {
           endpoint?: string
           health_metadata?: Json
           id?: string
-          institution_id?: string
+          institution_id?: string | null
           last_checked_at?: string | null
           name?: string
+          owner_scope?: Database["public"]["Enums"]["skill_owner_scope"]
           reference_adapter?: boolean
           status?: Database["public"]["Enums"]["connection_status"]
           updated_at?: string
@@ -1679,11 +2042,11 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "mcp_mutation_idempotency_tool_id_institution_id_fkey"
-            columns: ["tool_id", "institution_id"]
+            foreignKeyName: "mcp_mutation_idempotency_tool_id_fkey"
+            columns: ["tool_id"]
             isOneToOne: false
             referencedRelation: "mcp_tools"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1735,9 +2098,9 @@ export type Database = {
           discovery_revision: number
           id: string
           input_schema: Json
-          institution_id: string
           is_active: boolean
           name: string
+          qualified_name: string
         }
         Insert: {
           capability_metadata?: Json
@@ -1747,9 +2110,9 @@ export type Database = {
           discovery_revision: number
           id?: string
           input_schema: Json
-          institution_id: string
           is_active?: boolean
           name: string
+          qualified_name: string
         }
         Update: {
           capability_metadata?: Json
@@ -1759,17 +2122,17 @@ export type Database = {
           discovery_revision?: number
           id?: string
           input_schema?: Json
-          institution_id?: string
           is_active?: boolean
           name?: string
+          qualified_name?: string
         }
         Relationships: [
           {
-            foreignKeyName: "mcp_tools_connection_id_institution_id_fkey"
-            columns: ["connection_id", "institution_id"]
+            foreignKeyName: "mcp_tools_connection_id_fkey"
+            columns: ["connection_id"]
             isOneToOne: false
             referencedRelation: "mcp_connections"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -1901,66 +2264,6 @@ export type Database = {
             isOneToOne: false
             referencedRelation: "agent_versions"
             referencedColumns: ["id", "institution_id"]
-          },
-        ]
-      }
-      skill_evaluation_sessions: {
-        Row: {
-          agent_id: string
-          callback_secret: string
-          callback_token: string
-          classification_revision: number
-          created_at: string
-          expires_at: string
-          id: string
-          institution_id: string | null
-          mcp_confirmation_secret: string
-          skill_revision_id: string
-          state: string
-          workspace_key: string
-        }
-        Insert: {
-          agent_id: string
-          callback_secret: string
-          callback_token: string
-          classification_revision?: number
-          created_at?: string
-          expires_at: string
-          id?: string
-          institution_id?: string | null
-          mcp_confirmation_secret: string
-          skill_revision_id: string
-          state?: string
-          workspace_key: string
-        }
-        Update: {
-          agent_id?: string
-          callback_secret?: string
-          callback_token?: string
-          classification_revision?: number
-          created_at?: string
-          expires_at?: string
-          id?: string
-          institution_id?: string | null
-          mcp_confirmation_secret?: string
-          skill_revision_id?: string
-          state?: string
-          workspace_key?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "skill_evaluation_sessions_global_agent_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "skill_evaluation_sessions_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
-            referencedColumns: ["id"]
           },
         ]
       }
@@ -2264,6 +2567,7 @@ export type Database = {
           package_root_checksum: string | null
           publication_status: Database["public"]["Enums"]["skill_publication_status"]
           sort_order: number
+          system_role: string | null
           updated_at: string
         }
         Insert: {
@@ -2282,6 +2586,7 @@ export type Database = {
           package_root_checksum?: string | null
           publication_status: Database["public"]["Enums"]["skill_publication_status"]
           sort_order?: number
+          system_role?: string | null
           updated_at?: string
         }
         Update: {
@@ -2300,6 +2605,7 @@ export type Database = {
           package_root_checksum?: string | null
           publication_status?: Database["public"]["Enums"]["skill_publication_status"]
           sort_order?: number
+          system_role?: string | null
           updated_at?: string
         }
         Relationships: [
@@ -2326,251 +2632,46 @@ export type Database = {
           },
         ]
       }
-      web_scrape_bulk_operation_items: {
+      web_scrape_idempotency_keys: {
         Row: {
-          attempt: number
-          created_at: string
-          failure_code: string | null
-          id: string
-          institution_id: string
-          lease_expires_at: string | null
-          lease_owner: string | null
-          operation_id: string
-          revision_id: string
-          state: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
-          updated_at: string
-        }
-        Insert: {
-          attempt?: number
-          created_at?: string
-          failure_code?: string | null
-          id?: string
-          institution_id: string
-          lease_expires_at?: string | null
-          lease_owner?: string | null
-          operation_id: string
-          revision_id: string
-          state?: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
-          updated_at?: string
-        }
-        Update: {
-          attempt?: number
-          created_at?: string
-          failure_code?: string | null
-          id?: string
-          institution_id?: string
-          lease_expires_at?: string | null
-          lease_owner?: string | null
-          operation_id?: string
-          revision_id?: string
-          state?: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "web_scrape_bulk_operation_item_operation_id_institution_id_fkey"
-            columns: ["operation_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_bulk_operations"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "web_scrape_bulk_operation_items_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_bulk_operation_items_revision_id_institution_id_fkey"
-            columns: ["revision_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_item_revisions"
-            referencedColumns: ["id", "institution_id"]
-          },
-        ]
-      }
-      web_scrape_bulk_operations: {
-        Row: {
-          action: Database["public"]["Enums"]["web_scrape_bulk_action"]
           actor_id: string
-          completed_at: string | null
+          checksum_purged_at: string | null
           created_at: string
-          failed_count: number
           id: string
           idempotency_key: string
-          institution_id: string
-          started_at: string | null
-          state: Database["public"]["Enums"]["web_scrape_bulk_state"]
-          succeeded_count: number
-          total_count: number
+          knowledge_space_id: string
+          operation: string
+          request_checksum: string | null
+          resource_id: string | null
         }
         Insert: {
-          action: Database["public"]["Enums"]["web_scrape_bulk_action"]
           actor_id: string
-          completed_at?: string | null
+          checksum_purged_at?: string | null
           created_at?: string
-          failed_count?: number
           id?: string
           idempotency_key: string
-          institution_id: string
-          started_at?: string | null
-          state?: Database["public"]["Enums"]["web_scrape_bulk_state"]
-          succeeded_count?: number
-          total_count: number
+          knowledge_space_id: string
+          operation: string
+          request_checksum?: string | null
+          resource_id?: string | null
         }
         Update: {
-          action?: Database["public"]["Enums"]["web_scrape_bulk_action"]
           actor_id?: string
-          completed_at?: string | null
+          checksum_purged_at?: string | null
           created_at?: string
-          failed_count?: number
           id?: string
           idempotency_key?: string
-          institution_id?: string
-          started_at?: string | null
-          state?: Database["public"]["Enums"]["web_scrape_bulk_state"]
-          succeeded_count?: number
-          total_count?: number
+          knowledge_space_id?: string
+          operation?: string
+          request_checksum?: string | null
+          resource_id?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_bulk_operations_actor_id_fkey"
-            columns: ["actor_id"]
+            foreignKeyName: "web_scrape_idempotency_keys_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_bulk_operations_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      web_scrape_configs: {
-        Row: {
-          allowed_domains: string[]
-          asset_types: string[]
-          authentication_mode: string
-          candidate_retention_days: number
-          created_at: string
-          created_by: string
-          exclude_paths: string[]
-          id: string
-          include_paths: string[]
-          institution_id: string
-          max_depth: number | null
-          max_document_bytes: number
-          max_items: number | null
-          max_pages: number | null
-          name: string
-          next_run_at: string | null
-          noise_selectors: string[]
-          oldest_content_date: string | null
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
-          schedule_cron: string | null
-          schedule_lease_expires_at: string | null
-          schedule_lease_owner: string | null
-          seed_urls: Json
-          state: Database["public"]["Enums"]["web_scrape_config_state"]
-          target_agent_id: string
-          timezone: string
-          updated_at: string
-          updated_by: string
-          version: number
-        }
-        Insert: {
-          allowed_domains: string[]
-          asset_types?: string[]
-          authentication_mode?: string
-          candidate_retention_days?: number
-          created_at?: string
-          created_by: string
-          exclude_paths?: string[]
-          id?: string
-          include_paths?: string[]
-          institution_id: string
-          max_depth?: number | null
-          max_document_bytes: number
-          max_items?: number | null
-          max_pages?: number | null
-          name: string
-          next_run_at?: string | null
-          noise_selectors?: string[]
-          oldest_content_date?: string | null
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
-          schedule_cron?: string | null
-          schedule_lease_expires_at?: string | null
-          schedule_lease_owner?: string | null
-          seed_urls: Json
-          state?: Database["public"]["Enums"]["web_scrape_config_state"]
-          target_agent_id: string
-          timezone: string
-          updated_at?: string
-          updated_by: string
-          version?: number
-        }
-        Update: {
-          allowed_domains?: string[]
-          asset_types?: string[]
-          authentication_mode?: string
-          candidate_retention_days?: number
-          created_at?: string
-          created_by?: string
-          exclude_paths?: string[]
-          id?: string
-          include_paths?: string[]
-          institution_id?: string
-          max_depth?: number | null
-          max_document_bytes?: number
-          max_items?: number | null
-          max_pages?: number | null
-          name?: string
-          next_run_at?: string | null
-          noise_selectors?: string[]
-          oldest_content_date?: string | null
-          operation?: Database["public"]["Enums"]["web_scrape_operation"]
-          schedule_cron?: string | null
-          schedule_lease_expires_at?: string | null
-          schedule_lease_owner?: string | null
-          seed_urls?: Json
-          state?: Database["public"]["Enums"]["web_scrape_config_state"]
-          target_agent_id?: string
-          timezone?: string
-          updated_at?: string
-          updated_by?: string
-          version?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "web_scrape_configs_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_configs_global_agent_fkey"
-            columns: ["target_agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_configs_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_configs_updated_by_fkey"
-            columns: ["updated_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
+            referencedRelation: "knowledge_spaces"
             referencedColumns: ["id"]
           },
         ]
@@ -2578,129 +2679,185 @@ export type Database = {
       web_scrape_item_revisions: {
         Row: {
           attempt: number
-          byte_size: number
-          candidate_document_key: string
-          candidate_workspace_key: string
+          attempt_id: string
+          attributes: Json
+          available_artifacts: string[]
+          byte_size: number | null
+          candidate_document_key: string | null
+          candidate_workspace_key: string | null
           canonical_url: string
           created_at: string
           derivative_storage_key: string | null
+          description: string | null
           expires_at: string | null
           failed_phase: string | null
           failure_code: string | null
-          final_url: string
+          final_url: string | null
           firecrawl_metadata: Json
           id: string
-          institution_id: string
+          images: string[]
+          index_lease_expires_at: string | null
+          index_lease_owner: string | null
           item_id: string
-          media_type: string
-          normalized_checksum: string
+          job_id: string
+          knowledge_source_id: string | null
+          knowledge_space_id: string
+          links: string[]
+          markdown_excerpt: string | null
+          media_type: string | null
+          metadata: Json
+          normalized_checksum: string | null
           normalized_storage_key: string | null
-          original_storage_key: string
+          original_storage_key: string | null
           pipeline_hash: string | null
           promoted_revision_id: string | null
-          raw_checksum: string
+          raw_checksum: string | null
+          result_kind: Database["public"]["Enums"]["web_scrape_result_kind"]
           retryable: boolean
           reviewed_at: string | null
           reviewed_by: string | null
           run_id: string
-          state: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          state: Database["public"]["Enums"]["web_scrape_result_state"]
+          title: string | null
           updated_at: string
         }
         Insert: {
           attempt?: number
-          byte_size: number
-          candidate_document_key: string
-          candidate_workspace_key: string
+          attempt_id: string
+          attributes?: Json
+          available_artifacts?: string[]
+          byte_size?: number | null
+          candidate_document_key?: string | null
+          candidate_workspace_key?: string | null
           canonical_url: string
           created_at?: string
           derivative_storage_key?: string | null
+          description?: string | null
           expires_at?: string | null
           failed_phase?: string | null
           failure_code?: string | null
-          final_url: string
+          final_url?: string | null
           firecrawl_metadata?: Json
           id?: string
-          institution_id: string
+          images?: string[]
+          index_lease_expires_at?: string | null
+          index_lease_owner?: string | null
           item_id: string
-          media_type: string
-          normalized_checksum: string
+          job_id: string
+          knowledge_source_id?: string | null
+          knowledge_space_id: string
+          links?: string[]
+          markdown_excerpt?: string | null
+          media_type?: string | null
+          metadata?: Json
+          normalized_checksum?: string | null
           normalized_storage_key?: string | null
-          original_storage_key: string
+          original_storage_key?: string | null
           pipeline_hash?: string | null
           promoted_revision_id?: string | null
-          raw_checksum: string
+          raw_checksum?: string | null
+          result_kind: Database["public"]["Enums"]["web_scrape_result_kind"]
           retryable?: boolean
           reviewed_at?: string | null
           reviewed_by?: string | null
           run_id: string
-          state: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          state: Database["public"]["Enums"]["web_scrape_result_state"]
+          title?: string | null
           updated_at?: string
         }
         Update: {
           attempt?: number
-          byte_size?: number
-          candidate_document_key?: string
-          candidate_workspace_key?: string
+          attempt_id?: string
+          attributes?: Json
+          available_artifacts?: string[]
+          byte_size?: number | null
+          candidate_document_key?: string | null
+          candidate_workspace_key?: string | null
           canonical_url?: string
           created_at?: string
           derivative_storage_key?: string | null
+          description?: string | null
           expires_at?: string | null
           failed_phase?: string | null
           failure_code?: string | null
-          final_url?: string
+          final_url?: string | null
           firecrawl_metadata?: Json
           id?: string
-          institution_id?: string
+          images?: string[]
+          index_lease_expires_at?: string | null
+          index_lease_owner?: string | null
           item_id?: string
-          media_type?: string
-          normalized_checksum?: string
+          job_id?: string
+          knowledge_source_id?: string | null
+          knowledge_space_id?: string
+          links?: string[]
+          markdown_excerpt?: string | null
+          media_type?: string | null
+          metadata?: Json
+          normalized_checksum?: string | null
           normalized_storage_key?: string | null
-          original_storage_key?: string
+          original_storage_key?: string | null
           pipeline_hash?: string | null
           promoted_revision_id?: string | null
-          raw_checksum?: string
+          raw_checksum?: string | null
+          result_kind?: Database["public"]["Enums"]["web_scrape_result_kind"]
           retryable?: boolean
           reviewed_at?: string | null
           reviewed_by?: string | null
           run_id?: string
-          state?: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          state?: Database["public"]["Enums"]["web_scrape_result_state"]
+          title?: string | null
           updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_item_revisions_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_item_revisions_item_id_institution_id_fkey"
-            columns: ["item_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_items"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "web_scrape_item_revisions_promoted_revision_id_institution_fkey"
-            columns: ["promoted_revision_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "web_scrape_item_revisions_reviewed_by_fkey"
-            columns: ["reviewed_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_item_revisions_run_id_institution_id_fkey"
-            columns: ["run_id", "institution_id"]
+            foreignKeyName: "web_scrape_item_revisions_attempt_fkey"
+            columns: ["attempt_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_runs"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_item_revisions_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_item_fkey"
+            columns: ["item_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_items"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_job_fkey"
+            columns: ["job_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_jobs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_promoted_revision_fkey"
+            columns: ["promoted_revision_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_run_fkey"
+            columns: ["run_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_runs"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_source_fkey"
+            columns: ["knowledge_source_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id"]
           },
         ]
       }
@@ -2708,141 +2865,250 @@ export type Database = {
         Row: {
           active_scrape_revision_id: string | null
           canonical_url: string
-          config_id: string
           created_at: string
           first_seen_at: string
           id: string
-          institution_id: string
           knowledge_source_id: string | null
+          knowledge_space_id: string
           last_seen_at: string
           updated_at: string
         }
         Insert: {
           active_scrape_revision_id?: string | null
           canonical_url: string
-          config_id: string
           created_at?: string
           first_seen_at?: string
           id?: string
-          institution_id: string
           knowledge_source_id?: string | null
+          knowledge_space_id: string
           last_seen_at?: string
           updated_at?: string
         }
         Update: {
           active_scrape_revision_id?: string | null
           canonical_url?: string
-          config_id?: string
           created_at?: string
           first_seen_at?: string
           id?: string
-          institution_id?: string
           knowledge_source_id?: string | null
+          knowledge_space_id?: string
           last_seen_at?: string
           updated_at?: string
         }
         Relationships: [
           {
             foreignKeyName: "web_scrape_items_active_revision_fkey"
-            columns: ["active_scrape_revision_id", "institution_id"]
+            columns: ["active_scrape_revision_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_item_revisions"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "web_scrape_items_config_id_institution_id_fkey"
-            columns: ["config_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_configs"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "web_scrape_items_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_items_knowledge_source_id_institution_id_fkey"
-            columns: ["knowledge_source_id", "institution_id"]
+            foreignKeyName: "web_scrape_items_knowledge_source_fkey"
+            columns: ["knowledge_source_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_items_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
           },
         ]
       }
-      web_scrape_run_items: {
+      web_scrape_jobs: {
         Row: {
+          attempt_count: number
+          cancel_requested_at: string | null
+          counts: Json
           created_at: string
-          failure_code: string | null
+          created_by: string
+          deleted_at: string | null
           id: string
-          institution_id: string
-          item_id: string
-          outcome: Database["public"]["Enums"]["web_scrape_run_item_outcome"]
-          revision_id: string | null
-          run_id: string
+          knowledge_space_id: string
+          last_error_code: string | null
+          last_error_summary: string | null
+          lease_expires_at: string | null
+          lease_owner: string | null
+          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          options_purged_at: string | null
+          request_options: Json | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source_url: string
+          state: Database["public"]["Enums"]["web_scrape_job_state"]
+          state_changed_at: string
+          terminal_at: string | null
+          updated_at: string
         }
         Insert: {
+          attempt_count?: number
+          cancel_requested_at?: string | null
+          counts?: Json
           created_at?: string
-          failure_code?: string | null
+          created_by: string
+          deleted_at?: string | null
           id?: string
-          institution_id: string
-          item_id: string
-          outcome: Database["public"]["Enums"]["web_scrape_run_item_outcome"]
-          revision_id?: string | null
-          run_id: string
+          knowledge_space_id: string
+          last_error_code?: string | null
+          last_error_summary?: string | null
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          options_purged_at?: string | null
+          request_options?: Json | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_url: string
+          state?: Database["public"]["Enums"]["web_scrape_job_state"]
+          state_changed_at?: string
+          terminal_at?: string | null
+          updated_at?: string
         }
         Update: {
+          attempt_count?: number
+          cancel_requested_at?: string | null
+          counts?: Json
           created_at?: string
-          failure_code?: string | null
+          created_by?: string
+          deleted_at?: string | null
           id?: string
-          institution_id?: string
-          item_id?: string
-          outcome?: Database["public"]["Enums"]["web_scrape_run_item_outcome"]
-          revision_id?: string | null
-          run_id?: string
+          knowledge_space_id?: string
+          last_error_code?: string | null
+          last_error_summary?: string | null
+          lease_expires_at?: string | null
+          lease_owner?: string | null
+          operation?: Database["public"]["Enums"]["web_scrape_operation"]
+          options_purged_at?: string | null
+          request_options?: Json | null
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          source_url?: string
+          state?: Database["public"]["Enums"]["web_scrape_job_state"]
+          state_changed_at?: string
+          terminal_at?: string | null
+          updated_at?: string
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_run_items_institution_id_fkey"
-            columns: ["institution_id"]
+            foreignKeyName: "web_scrape_jobs_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "institutions"
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      web_scrape_map_selections: {
+        Row: {
+          created_at: string
+          created_job_id: string
+          id: string
+          knowledge_space_id: string
+          parent_result_id: string
+          target_canonical_url: string
+        }
+        Insert: {
+          created_at?: string
+          created_job_id: string
+          id?: string
+          knowledge_space_id: string
+          parent_result_id: string
+          target_canonical_url: string
+        }
+        Update: {
+          created_at?: string
+          created_job_id?: string
+          id?: string
+          knowledge_space_id?: string
+          parent_result_id?: string
+          target_canonical_url?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "web_scrape_map_selections_job_fkey"
+            columns: ["created_job_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_jobs"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_run_items_item_id_institution_id_fkey"
-            columns: ["item_id", "institution_id"]
+            foreignKeyName: "web_scrape_map_selections_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "web_scrape_items"
-            referencedColumns: ["id", "institution_id"]
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_run_items_revision_id_institution_id_fkey"
-            columns: ["revision_id", "institution_id"]
+            foreignKeyName: "web_scrape_map_selections_parent_fkey"
+            columns: ["parent_result_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_item_revisions"
-            referencedColumns: ["id", "institution_id"]
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      web_scrape_result_artifacts: {
+        Row: {
+          byte_size: number
+          checksum: string
+          created_at: string
+          format: string
+          id: string
+          knowledge_space_id: string
+          media_type: string
+          result_id: string
+          storage_key: string
+        }
+        Insert: {
+          byte_size: number
+          checksum: string
+          created_at?: string
+          format: string
+          id?: string
+          knowledge_space_id: string
+          media_type: string
+          result_id: string
+          storage_key: string
+        }
+        Update: {
+          byte_size?: number
+          checksum?: string
+          created_at?: string
+          format?: string
+          id?: string
+          knowledge_space_id?: string
+          media_type?: string
+          result_id?: string
+          storage_key?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "web_scrape_artifacts_result_fkey"
+            columns: ["result_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_item_revisions"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_run_items_run_id_institution_id_fkey"
-            columns: ["run_id", "institution_id"]
+            foreignKeyName: "web_scrape_result_artifacts_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "web_scrape_runs"
-            referencedColumns: ["id", "institution_id"]
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
           },
         ]
       }
       web_scrape_runs: {
         Row: {
           attempt: number
+          automatic_retry_count: number
           available_at: string
           cancel_requested_at: string | null
           completed_at: string | null
-          config_id: string
-          config_snapshot: Json
-          config_version: number
           counts: Json
           created_at: string
           failure_code: string | null
@@ -2850,11 +3116,12 @@ export type Database = {
           firecrawl_job_id: string | null
           heartbeat_at: string | null
           id: string
-          input_urls: Json | null
-          institution_id: string
+          job_id: string
+          knowledge_space_id: string
           lease_expires_at: string | null
           lease_owner: string | null
           max_attempts: number
+          max_automatic_retries: number
           operation: Database["public"]["Enums"]["web_scrape_operation"]
           parent_run_id: string | null
           started_at: string | null
@@ -2865,12 +3132,10 @@ export type Database = {
         }
         Insert: {
           attempt?: number
+          automatic_retry_count?: number
           available_at?: string
           cancel_requested_at?: string | null
           completed_at?: string | null
-          config_id: string
-          config_snapshot: Json
-          config_version: number
           counts?: Json
           created_at?: string
           failure_code?: string | null
@@ -2878,11 +3143,12 @@ export type Database = {
           firecrawl_job_id?: string | null
           heartbeat_at?: string | null
           id?: string
-          input_urls?: Json | null
-          institution_id: string
+          job_id: string
+          knowledge_space_id: string
           lease_expires_at?: string | null
           lease_owner?: string | null
           max_attempts?: number
+          max_automatic_retries?: number
           operation: Database["public"]["Enums"]["web_scrape_operation"]
           parent_run_id?: string | null
           started_at?: string | null
@@ -2893,12 +3159,10 @@ export type Database = {
         }
         Update: {
           attempt?: number
+          automatic_retry_count?: number
           available_at?: string
           cancel_requested_at?: string | null
           completed_at?: string | null
-          config_id?: string
-          config_snapshot?: Json
-          config_version?: number
           counts?: Json
           created_at?: string
           failure_code?: string | null
@@ -2906,11 +3170,12 @@ export type Database = {
           firecrawl_job_id?: string | null
           heartbeat_at?: string | null
           id?: string
-          input_urls?: Json | null
-          institution_id?: string
+          job_id?: string
+          knowledge_space_id?: string
           lease_expires_at?: string | null
           lease_owner?: string | null
           max_attempts?: number
+          max_automatic_retries?: number
           operation?: Database["public"]["Enums"]["web_scrape_operation"]
           parent_run_id?: string | null
           started_at?: string | null
@@ -2921,49 +3186,53 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_runs_config_id_institution_id_fkey"
-            columns: ["config_id", "institution_id"]
+            foreignKeyName: "web_scrape_runs_job_fkey"
+            columns: ["job_id"]
             isOneToOne: false
-            referencedRelation: "web_scrape_configs"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "web_scrape_runs_institution_id_fkey"
-            columns: ["institution_id"]
-            isOneToOne: false
-            referencedRelation: "institutions"
+            referencedRelation: "web_scrape_jobs"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_runs_parent_run_id_institution_id_fkey"
-            columns: ["parent_run_id", "institution_id"]
+            foreignKeyName: "web_scrape_runs_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
             isOneToOne: false
-            referencedRelation: "web_scrape_runs"
-            referencedColumns: ["id", "institution_id"]
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_runs_trigger_actor_id_fkey"
-            columns: ["trigger_actor_id"]
+            foreignKeyName: "web_scrape_runs_parent_fkey"
+            columns: ["parent_run_id"]
             isOneToOne: false
-            referencedRelation: "profiles"
+            referencedRelation: "web_scrape_runs"
             referencedColumns: ["id"]
           },
         ]
       }
       web_scrape_workers: {
         Row: {
+          knowledge_space_id: string
           last_heartbeat_at: string
           worker_id: string
         }
         Insert: {
+          knowledge_space_id: string
           last_heartbeat_at?: string
           worker_id: string
         }
         Update: {
+          knowledge_space_id?: string
           last_heartbeat_at?: string
           worker_id?: string
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "web_scrape_workers_knowledge_space_fkey"
+            columns: ["knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_spaces"
+            referencedColumns: ["id"]
+          },
+        ]
       }
     }
     Views: {
@@ -2971,21 +3240,27 @@ export type Database = {
     }
     Functions: {
       accept_invitation: { Args: { invitation_id: string }; Returns: string }
+      accept_lightrag_reindex_campaign: {
+        Args: { campaign_id: string }
+        Returns: undefined
+      }
       activate_lightrag_revision: {
         Args: {
           expected_mapping_ids: string[]
           job_id: string
           worker_id: string
         }
-        Returns: undefined
+        Returns: boolean
       }
       approve_knowledge_draft: {
         Args: {
           p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
           p_draft_id: string
           p_expected_version: number
-          p_final_markdown_checksum: string
-          p_institution_id: string
+          p_portal: string
         }
         Returns: {
           final_checksum: string
@@ -2993,15 +3268,48 @@ export type Database = {
           revision_id: string
         }[]
       }
-      archive_skill: {
+      approve_knowledge_parse_draft: {
         Args: {
           p_actor_id: string
-          p_expected_lock_version: number
-          p_institution_id: string
-          p_skill_id: string
+          p_bucket: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_draft_id: string
+          p_expected_version: number
+          p_path: string
+          p_portal: string
+          p_revision_id: string
+          p_source_id: string
+          p_title: string
         }
-        Returns: Json
+        Returns: {
+          edit_version: number
+          job_id: string
+          revision_id: string
+          status: string
+        }[]
       }
+      archive_skill:
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_skill_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_skill_id: string
+            }
+            Returns: Json
+          }
       begin_agent_turn: {
         Args: {
           conversation_id: string
@@ -3014,36 +3322,6 @@ export type Database = {
           kind: string
           turn_id: string
         }[]
-      }
-      claim_abandoned_web_scrape_promotion: {
-        Args: { lease_seconds?: number; worker_id: string }
-        Returns: {
-          attempt: number
-          available_at: string
-          completed_at: string | null
-          created_at: string
-          draft_id: string | null
-          error: Json | null
-          id: string
-          idempotency_key: string
-          institution_id: string
-          lease_expires_at: string | null
-          lease_owner: string | null
-          mapping_id: string | null
-          max_attempts: number | null
-          operation: Database["public"]["Enums"]["knowledge_job_operation"]
-          progress: number
-          revision_id: string
-          source_id: string
-          started_at: string | null
-          status: Database["public"]["Enums"]["job_status"]
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "knowledge_jobs"
-          isOneToOne: false
-          isSetofReturn: true
-        }
       }
       claim_attachment_job: {
         Args: { lease_seconds?: number; worker_id: string }
@@ -3066,85 +3344,6 @@ export type Database = {
           isSetofReturn: true
         }
       }
-      claim_due_web_scrape_configs: {
-        Args: { lease_seconds?: number; worker_id: string }
-        Returns: {
-          allowed_domains: string[]
-          asset_types: string[]
-          authentication_mode: string
-          candidate_retention_days: number
-          created_at: string
-          created_by: string
-          exclude_paths: string[]
-          id: string
-          include_paths: string[]
-          institution_id: string
-          max_depth: number | null
-          max_document_bytes: number
-          max_items: number | null
-          max_pages: number | null
-          name: string
-          next_run_at: string | null
-          noise_selectors: string[]
-          oldest_content_date: string | null
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
-          schedule_cron: string | null
-          schedule_lease_expires_at: string | null
-          schedule_lease_owner: string | null
-          seed_urls: Json
-          state: Database["public"]["Enums"]["web_scrape_config_state"]
-          target_agent_id: string
-          timezone: string
-          updated_at: string
-          updated_by: string
-          version: number
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "web_scrape_configs"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
-      claim_expired_web_scrape_revisions: {
-        Args: { batch_size?: number; since: string }
-        Returns: {
-          attempt: number
-          byte_size: number
-          candidate_document_key: string
-          candidate_workspace_key: string
-          canonical_url: string
-          created_at: string
-          derivative_storage_key: string | null
-          expires_at: string | null
-          failed_phase: string | null
-          failure_code: string | null
-          final_url: string
-          firecrawl_metadata: Json
-          id: string
-          institution_id: string
-          item_id: string
-          media_type: string
-          normalized_checksum: string
-          normalized_storage_key: string | null
-          original_storage_key: string
-          pipeline_hash: string | null
-          promoted_revision_id: string | null
-          raw_checksum: string
-          retryable: boolean
-          reviewed_at: string | null
-          reviewed_by: string | null
-          run_id: string
-          state: Database["public"]["Enums"]["web_scrape_candidate_state"]
-          updated_at: string
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "web_scrape_item_revisions"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
       claim_knowledge_job: {
         Args: { lease_seconds?: number; worker_id: string }
         Returns: {
@@ -3156,17 +3355,18 @@ export type Database = {
           error: Json | null
           id: string
           idempotency_key: string
-          institution_id: string
+          knowledge_space_id: string
           lease_expires_at: string | null
           lease_owner: string | null
           mapping_id: string | null
           max_attempts: number | null
           operation: Database["public"]["Enums"]["knowledge_job_operation"]
           progress: number
-          revision_id: string
+          revision_id: string | null
           source_id: string
           started_at: string | null
           status: Database["public"]["Enums"]["job_status"]
+          superseded_at: string | null
         }[]
         SetofOptions: {
           from: "*"
@@ -3174,6 +3374,25 @@ export type Database = {
           isOneToOne: false
           isSetofReturn: true
         }
+      }
+      claim_knowledge_publication_job: {
+        Args: { lease_seconds: number; worker_id: string }
+        Returns: {
+          action: Database["public"]["Enums"]["knowledge_publication_action"]
+          artifact_bucket: string
+          artifact_checksum: string
+          artifact_media_type: string
+          artifact_storage_key: string
+          attempt: number
+          expected_mapping_ids: string[]
+          id: string
+          lease_owner: string
+          max_attempts: number
+          remote_mutation_started_at: string
+          revision_id: string
+          source_id: string
+          status: Database["public"]["Enums"]["knowledge_publication_job_state"]
+        }[]
       }
       claim_mcp_mutation_idempotency: {
         Args: {
@@ -3184,59 +3403,23 @@ export type Database = {
         Returns: boolean
       }
       claim_skill_package_cleanup_jobs: {
-        Args: { max_count?: number }
+        Args: { p_max_jobs?: number }
         Returns: {
           actor_id: string
-          attempt_count: number
-          available_at: string
-          completed_at: string | null
-          created_at: string
           id: string
-          institution_id: string | null
-          last_error: string | null
+          institution_id: string
           object_keys: Json
           reason: string
         }[]
-        SetofOptions: {
-          from: "*"
-          to: "skill_package_cleanup_jobs"
-          isOneToOne: false
-          isSetofReturn: true
-        }
       }
-      claim_web_scrape_bulk_operation: {
-        Args: { lease_seconds?: number; worker_id: string }
-        Returns: {
-          action: Database["public"]["Enums"]["web_scrape_bulk_action"]
-          actor_id: string
-          completed_at: string | null
-          created_at: string
-          failed_count: number
-          id: string
-          idempotency_key: string
-          institution_id: string
-          started_at: string | null
-          state: Database["public"]["Enums"]["web_scrape_bulk_state"]
-          succeeded_count: number
-          total_count: number
-        }[]
-        SetofOptions: {
-          from: "*"
-          to: "web_scrape_bulk_operations"
-          isOneToOne: false
-          isSetofReturn: true
-        }
-      }
-      claim_web_scrape_run: {
-        Args: { lease_seconds?: number; worker_id: string }
+      claim_web_scrape_attempt: {
+        Args: { lease_seconds: number; worker_id: string }
         Returns: {
           attempt: number
+          automatic_retry_count: number
           available_at: string
           cancel_requested_at: string | null
           completed_at: string | null
-          config_id: string
-          config_snapshot: Json
-          config_version: number
           counts: Json
           created_at: string
           failure_code: string | null
@@ -3244,11 +3427,12 @@ export type Database = {
           firecrawl_job_id: string | null
           heartbeat_at: string | null
           id: string
-          input_urls: Json | null
-          institution_id: string
+          job_id: string
+          knowledge_space_id: string
           lease_expires_at: string | null
           lease_owner: string | null
           max_attempts: number
+          max_automatic_retries: number
           operation: Database["public"]["Enums"]["web_scrape_operation"]
           parent_run_id: string | null
           started_at: string | null
@@ -3264,6 +3448,54 @@ export type Database = {
           isSetofReturn: true
         }
       }
+      claim_web_scrape_index_result: {
+        Args: { lease_seconds: number; worker_id: string }
+        Returns: {
+          artifact_bucket: string
+          artifact_media_type: string
+          artifact_storage_key: string
+          canonical_url: string
+          job_id: string
+          lease_expires_at: string
+          lease_owner: string
+          normalized_checksum: string
+          result_id: string
+        }[]
+      }
+      claim_web_scrape_options_purge: {
+        Args: { lease_seconds: number; worker_id: string }
+        Returns: {
+          attempt_count: number
+          cancel_requested_at: string | null
+          counts: Json
+          created_at: string
+          created_by: string
+          deleted_at: string | null
+          id: string
+          knowledge_space_id: string
+          last_error_code: string | null
+          last_error_summary: string | null
+          lease_expires_at: string | null
+          lease_owner: string | null
+          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          options_purged_at: string | null
+          request_options: Json | null
+          reviewed_at: string | null
+          reviewed_by: string | null
+          source_url: string
+          state: Database["public"]["Enums"]["web_scrape_job_state"]
+          state_changed_at: string
+          terminal_at: string | null
+          updated_at: string
+        }[]
+        SetofOptions: {
+          from: "*"
+          to: "web_scrape_jobs"
+          isOneToOne: false
+          isSetofReturn: true
+        }
+      }
+      cleanup_expired_skill_package_uploads: { Args: never; Returns: undefined }
       commit_agent_workflow_boundary: {
         Args: {
           p_conversation_id: string
@@ -3272,48 +3504,66 @@ export type Database = {
           p_event_outcome: string
           p_event_type: string
           p_expected_version: number
+          p_gate_state: Json
           p_messages: Json
+          p_run_state: string
           p_state: string
           p_turn_id: string
-          p_workflow_engine_snapshot: Json
-          p_workflow_snapshot: Json
         }
         Returns: {
           message_ids: string[]
           new_version: number
         }[]
       }
-      commit_skill_revision: {
-        Args: {
-          p_actor_id: string
-          p_agent_id: string
-          p_description?: string
-          p_expected_lock_version?: number
-          p_file_manifest?: Json
-          p_institution_id: string
-          p_instructions?: string
-          p_model_name?: string
-          p_name?: string
-          p_root_checksum?: string
-          p_skill_id?: string
-          p_source?: string
-          p_spec_flavor?: string
-          p_validation_status?: string
-          p_warnings?: Json
-        }
-        Returns: Json
-      }
+      commit_skill_revision:
+        | {
+            Args: {
+              p_actor_id: string
+              p_agent_id: string
+              p_description?: string
+              p_expected_lock_version?: number
+              p_file_manifest?: Json
+              p_institution_id: string
+              p_instructions?: string
+              p_model_name?: string
+              p_name?: string
+              p_root_checksum?: string
+              p_skill_id?: string
+              p_source?: string
+              p_spec_flavor?: string
+              p_validation_status?: string
+              p_warnings?: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_agent_id: string
+              p_description?: string
+              p_expected_lock_version?: number
+              p_file_manifest?: Json
+              p_institution_id: string
+              p_instructions?: string
+              p_model_name?: string
+              p_name?: string
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_root_checksum?: string
+              p_skill_id?: string
+              p_source?: string
+              p_spec_flavor?: string
+              p_validation_status?: string
+              p_warnings?: Json
+            }
+            Returns: Json
+          }
       complete_attachment_job: {
         Args: { job_id: string; worker_id: string }
         Returns: boolean
       }
-      lock_attachment_review: {
-        Args: {
-          p_conversation_id: string
-          p_operation: string
-          p_review_version: number
-        }
-        Returns: boolean
+      complete_knowledge_isolated_index: {
+        Args: { job_id: string; worker_id: string }
+        Returns: undefined
       }
       complete_knowledge_job: {
         Args: { job_id: string; worker_id: string }
@@ -3333,15 +3583,51 @@ export type Database = {
         }
         Returns: undefined
       }
+      complete_knowledge_publish: {
+        Args: {
+          expected_mapping_ids: string[]
+          job_id: string
+          worker_id: string
+        }
+        Returns: undefined
+      }
+      complete_knowledge_publish_rollback: {
+        Args: {
+          expected_mapping_ids: string[]
+          failure: Json
+          job_id: string
+          worker_id: string
+        }
+        Returns: undefined
+      }
+      complete_knowledge_unpublish: {
+        Args: {
+          expected_mapping_ids: string[]
+          job_id: string
+          worker_id: string
+        }
+        Returns: undefined
+      }
       complete_lightrag_document_delete: {
         Args: { job_id: string; mapping_id: string; worker_id: string }
         Returns: undefined
       }
-      complete_web_scrape_keep: {
+      complete_lightrag_reindex_item: {
         Args: {
-          actor_id: string
-          candidate_revision_id: string
-          target_promoted_revision_id: string
+          campaign_id: string
+          item_id: string
+          observed_pipeline_hash: string
+        }
+        Returns: undefined
+      }
+      complete_web_scrape_result_index: {
+        Args: {
+          p_content_checksum: string
+          p_document_key: string
+          p_pipeline_hash: string
+          p_workspace_key: string
+          result_id: string
+          worker_id: string
         }
         Returns: undefined
       }
@@ -3351,14 +3637,17 @@ export type Database = {
       }
       create_knowledge_file_draft: {
         Args: {
+          p_actor_id: string
           p_batch_id: string
-          p_byte_size: number
-          p_content_checksum: string
+          p_checksum: string
           p_created_by: string
-          p_institution_id: string
-          p_mime_type: string
-          p_source_kind?: string
-          p_storage_path: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_kind?: string
+          p_mime: string
+          p_path: string
+          p_portal: string
+          p_size: number
           p_title: string
         }
         Returns: {
@@ -3368,24 +3657,69 @@ export type Database = {
           source_id: string
         }[]
       }
-      create_knowledge_revision: {
+      create_knowledge_text_source_with_snapshot: {
         Args: {
-          actor_id: string
-          source_id: string
-          target_institution_id: string
+          p_actor_id: string
+          p_bucket: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_original_text: string
+          p_path: string
+          p_portal: string
+          p_revision_id: string
+          p_source_id: string
+          p_title: string
         }
         Returns: {
           job_id: string
           revision_id: string
-          revision_number: number
+          source_id: string
         }[]
       }
       create_knowledge_upload_batch: {
         Args: {
-          p_created_by: string
+          p_actor_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
           p_file_count: number
-          p_institution_id: string
+          p_portal: string
           p_total_bytes: number
+        }
+        Returns: string
+      }
+      create_knowledge_url_source_with_snapshot: {
+        Args: {
+          p_actor_id: string
+          p_bucket: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_path: string
+          p_portal: string
+          p_revision_id: string
+          p_source_id: string
+          p_source_url: string
+          p_title: string
+        }
+        Returns: {
+          job_id: string
+          revision_id: string
+          source_id: string
+        }[]
+      }
+      create_mcp_connection: {
+        Args: {
+          p_actor_id: string
+          p_auth_type?: Database["public"]["Enums"]["mcp_auth_type"]
+          p_credential_iv?: string
+          p_credential_tag?: string
+          p_encrypted_credential?: string
+          p_endpoint: string
+          p_institution_id: string
+          p_name: string
+          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          p_reference_adapter?: boolean
         }
         Returns: string
       }
@@ -3398,33 +3732,41 @@ export type Database = {
         }
         Returns: string
       }
-      create_web_scrape_bulk_operation: {
+      create_web_scrape_job: {
         Args: {
-          actor_id: string
-          request_id: string
-          requested_action: Database["public"]["Enums"]["web_scrape_bulk_action"]
-          revision_ids: string[]
-          target_institution_id: string
+          p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_key: string
+          p_payload: Json
+          p_portal: string
         }
         Returns: string
       }
-      create_web_scrape_config: {
-        Args: { actor_id: string; payload: Json; target_institution_id: string }
-        Returns: string
-      }
-      create_web_scrape_rescrape_run: {
+      create_web_scrape_jobs_from_map_selections: {
         Args: {
-          actor_id: string
-          source_id: string
-          target_institution_id: string
+          p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_key: string
+          p_parent_job_id: string
+          p_portal: string
+          p_targets: string[]
         }
-        Returns: string
+        Returns: {
+          job_id: string
+          source_url: string
+        }[]
       }
       deactivate_knowledge_source: {
         Args: {
-          actor_id: string
-          source_id: string
-          target_institution_id: string
+          p_actor_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_portal: string
+          p_source_id: string
         }
         Returns: undefined
       }
@@ -3432,22 +3774,24 @@ export type Database = {
         Args: { target_binding_hash: string; target_conversation_id: string }
         Returns: undefined
       }
-      enqueue_due_web_scrape_run: {
+      delete_mcp_connection: {
         Args: {
-          computed_next_run_at: string
-          config_id: string
-          worker_id: string
+          p_actor_id: string
+          p_connection_id: string
+          p_institution_id: string
+          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
         }
-        Returns: string
+        Returns: undefined
       }
-      enqueue_web_scrape_run: {
+      delete_web_scrape_job: {
         Args: {
-          actor_id: string
-          config_id: string
-          requested_parent_run_id?: string
-          run_trigger: Database["public"]["Enums"]["web_scrape_trigger"]
-          selected_urls?: Json
-          target_institution_id: string
+          p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_job_id: string
+          p_key: string
+          p_portal: string
         }
         Returns: string
       }
@@ -3464,48 +3808,96 @@ export type Database = {
         }
         Returns: undefined
       }
-      fail_web_scrape_promotion: {
+      fail_knowledge_publication: {
         Args: { failure: Json; job_id: string; worker_id: string }
         Returns: undefined
       }
-      get_web_scrape_bulk_items: {
-        Args: { operation_id: string }
-        Returns: {
-          id: string
-          institution_id: string
-          revision_id: string
-        }[]
+      fail_lightrag_reindex_item: {
+        Args: { campaign_id: string; failure_code: string; item_id: string }
+        Returns: undefined
       }
-      hard_delete_skill: {
+      fail_web_scrape_job: {
         Args: {
           p_actor_id: string
-          p_expected_lock_version: number
-          p_institution_id: string
-          p_skill_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_job_id: string
+          p_key: string
+          p_portal: string
         }
-        Returns: Json
+        Returns: string
       }
+      finalize_superseded_knowledge_job: {
+        Args: { expected_mapping_ids: string[]; job_id: string }
+        Returns: undefined
+      }
+      find_or_create_web_scrape_source: {
+        Args: {
+          p_actor_id: string
+          p_candidate_revision_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_portal: string
+        }
+        Returns: string
+      }
+      hard_delete_skill:
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_skill_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_skill_id: string
+            }
+            Returns: Json
+          }
       insert_skill_audit: {
         Args: {
           p_action: string
           p_actor_id: string
           p_institution_id: string
-          p_metadata: Json
+          p_metadata?: Json
           p_skill_id: string
         }
         Returns: undefined
+      }
+      is_knowledge_job_latest: {
+        Args: { job_id: string; worker_id: string }
+        Returns: boolean
+      }
+      lock_attachment_review: {
+        Args: {
+          p_conversation_id: string
+          p_operation: string
+          p_review_version: number
+        }
+        Returns: boolean
       }
       mark_invitation_email_sent: {
         Args: { p_invitation_id: string }
         Returns: undefined
       }
+      mark_knowledge_publication_remote_started: {
+        Args: { job_id: string; worker_id: string }
+        Returns: undefined
+      }
       match_knowledge_chunks_for_sources: {
         Args: {
-          allowed_source_ids: string[]
-          query_embedding: string
-          result_limit?: number
-          similarity_threshold?: number
-          target_institution_id: string
+          p_query_embedding: string
+          p_result_limit?: number
+          p_similarity_threshold?: number
+          p_source_ids: string[]
         }
         Returns: {
           chunk_id: string
@@ -3518,11 +3910,18 @@ export type Database = {
       }
       prepare_web_scrape_promotion: {
         Args: {
-          actor_id: string
-          candidate_revision_id: string
-          lease_seconds?: number
-          target_institution_id: string
-          worker_id: string
+          p_actor_id: string
+          p_candidate_revision_id: string
+          p_content_checksum: string
+          p_content_storage_bucket: string
+          p_content_storage_path: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_lease_seconds?: number
+          p_portal: string
+          p_revision_id: string
+          p_title_snapshot: string
+          p_worker_id: string
         }
         Returns: {
           job_id: string
@@ -3534,20 +3933,65 @@ export type Database = {
         Args: { now_at?: string }
         Returns: undefined
       }
-      refresh_knowledge_batch_status: {
-        Args: { p_batch_id: string }
+      purge_web_scrape_job_options: {
+        Args: { job_id: string; worker_id: string }
         Returns: undefined
       }
-      reindex_knowledge_source: {
+      record_mcp_health: {
         Args: {
-          actor_id: string
-          source_id: string
-          target_institution_id: string
+          p_actor_id: string
+          p_connection_id: string
+          p_health_metadata: Json
+          p_institution_id: string
+          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          p_status: Database["public"]["Enums"]["connection_status"]
+        }
+        Returns: undefined
+      }
+      refresh_knowledge_batch_status: {
+        Args: { p_batch_id: string }
+        Returns: Database["public"]["Enums"]["knowledge_batch_status"]
+      }
+      reject_knowledge_draft: {
+        Args: {
+          p_actor_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_draft_id: string
+          p_error_code: string
+          p_error_message: string
+          p_portal: string
+        }
+        Returns: undefined
+      }
+      renew_attachment_job_lease: {
+        Args: { job_id: string; lease_seconds?: number; worker_id: string }
+        Returns: boolean
+      }
+      renew_knowledge_job_lease: {
+        Args: { job_id: string; lease_seconds: number; worker_id: string }
+        Returns: boolean
+      }
+      renew_knowledge_publication_lease: {
+        Args: { job_id: string; lease_seconds: number; worker_id: string }
+        Returns: boolean
+      }
+      renew_web_scrape_attempt_lease: {
+        Args: { attempt_id: string; lease_seconds: number; worker_id: string }
+        Returns: string
+      }
+      reparse_knowledge_source: {
+        Args: {
+          p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_portal: string
+          p_source_id: string
         }
         Returns: {
+          draft_id: string
           job_id: string
-          revision_id: string
-          revision_number: number
         }[]
       }
       replace_attachment_review: {
@@ -3559,188 +4003,378 @@ export type Database = {
         }
         Returns: number
       }
-      reject_knowledge_draft: {
-        Args: {
-          p_draft_id: string
-          p_error_code: string
-          p_error_message: string
-          p_institution_id: string
-        }
-        Returns: undefined
-      }
-      renew_attachment_job_lease: {
-        Args: { job_id: string; lease_seconds?: number; worker_id: string }
-        Returns: boolean
-      }
-      renew_knowledge_job_lease: {
-        Args: { job_id: string; lease_seconds?: number; worker_id: string }
-        Returns: boolean
-      }
-      renew_web_scrape_run_lease: {
-        Args: { lease_seconds?: number; run_id: string; worker_id: string }
-        Returns: boolean
-      }
-      reparse_knowledge_source: {
-        Args: {
-          p_content_checksum: string
-          p_institution_id: string
-          p_source_id: string
-        }
-        Returns: {
-          draft_id: string
-          job_id: string
-        }[]
-      }
-      replace_mcp_discovery: {
-        Args: {
-          actor_id: string
-          connection_id: string
-          health: Json
-          target_institution_id: string
-          tools: Json
-        }
-        Returns: number
-      }
+      replace_mcp_discovery:
+        | {
+            Args: {
+              actor_id: string
+              connection_id: string
+              health: Json
+              target_institution_id: string
+              tools: Json
+            }
+            Returns: number
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_connection_id: string
+              p_health: Json
+              p_institution_id: string
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_tools: Json
+            }
+            Returns: number
+          }
       request_agent_conversation_cleanup: {
         Args: { binding_hash: string; conversation_id: string }
         Returns: undefined
       }
-      request_lightrag_source_deactivation: {
+      request_knowledge_publication: {
         Args: {
-          actor_id: string
-          source_id: string
-          target_institution_id: string
-        }
-        Returns: undefined
-      }
-      reset_knowledge_draft: {
-        Args: { p_draft_id: string; p_institution_id: string }
-        Returns: undefined
-      }
-      restore_skill: {
-        Args: {
+          p_action: Database["public"]["Enums"]["knowledge_publication_action"]
           p_actor_id: string
-          p_expected_lock_version: number
-          p_institution_id: string
-          p_skill_id: string
-        }
-        Returns: Json
-      }
-      resume_or_create_agent_conversation: {
-        Args: {
-          agent_id: string
-          agent_version_id?: string
-          binding_hash: string
-          expires_at: string
-          institution_id: string
-        }
-        Returns: {
-          created_at: string
-          id: string
-          session_status: string
-          version: number
-        }[]
-      }
-      retry_knowledge_index: {
-        Args: { p_institution_id: string; p_source_id: string }
-        Returns: string
-      }
-      retry_knowledge_parse: {
-        Args: { p_institution_id: string; p_source_id: string }
-        Returns: string
-      }
-      retry_knowledge_source: {
-        Args: {
-          actor_id: string
-          source_id: string
-          target_institution_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_key: string
+          p_portal: string
+          p_source_id: string
         }
         Returns: {
           job_id: string
+          pending_action: string
+          publication_state: string
+          source_id: string
         }[]
+      }
+      request_lightrag_source_deactivation: {
+        Args: {
+          p_actor_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_portal: string
+          p_source_id: string
+        }
+        Returns: undefined
+      }
+      request_web_scrape_cancel: {
+        Args: {
+          p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_job_id: string
+          p_key: string
+          p_portal: string
+        }
+        Returns: string
+      }
+      request_web_scrape_retry: {
+        Args: {
+          p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_job_id: string
+          p_key: string
+          p_portal: string
+        }
+        Returns: string
+      }
+      request_web_scrape_review: {
+        Args: {
+          p_actor_id: string
+          p_checksum: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_decisions: Json
+          p_job_id: string
+          p_key: string
+          p_portal: string
+        }
+        Returns: string
+      }
+      reset_knowledge_draft: {
+        Args: {
+          p_actor_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_draft_id: string
+          p_portal: string
+        }
+        Returns: undefined
+      }
+      restore_skill:
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_skill_id: string
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_skill_id: string
+            }
+            Returns: Json
+          }
+      resume_or_create_agent_conversation:
+        | {
+            Args: {
+              agent_id: string
+              agent_version_id: string
+              binding_hash: string
+              expires_at: string
+              institution_id: string
+            }
+            Returns: {
+              created_at: string
+              id: string
+              session_status: string
+              version: number
+            }[]
+          }
+        | {
+            Args: {
+              agent_id: string
+              agent_version_id?: string
+              binding_hash: string
+              expires_at: string
+              institution_id: string
+            }
+            Returns: {
+              created_at: string
+              id: string
+              session_status: string
+              version: number
+            }[]
+          }
+      retry_knowledge_parse: {
+        Args: {
+          p_actor_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_portal: string
+          p_source_id: string
+        }
+        Returns: string
       }
       revoke_undelivered_invitation: {
         Args: { p_invitation_id: string }
         Returns: undefined
       }
+      rollback_lightrag_reindex_campaign: {
+        Args: { campaign_id: string }
+        Returns: undefined
+      }
       save_knowledge_draft: {
         Args: {
+          p_actor_id: string
+          p_ctx_id: string
+          p_ctx_slug: string
           p_draft_id: string
           p_edited_markdown_path: string
           p_expected_version: number
-          p_institution_id: string
+          p_portal: string
         }
         Returns: number
       }
-      save_live_agent_config: {
+      save_knowledge_source_revision: {
         Args: {
           p_actor_id: string
-          p_agent_id: string
-          p_description: string
-          p_expected_lock_version: number
-          p_fallback_message: string
-          p_institution_id: string
-          p_instructions: string
-          p_name: string
-          p_scenarios?: Json
+          p_content_checksum: string
+          p_content_storage_bucket: string
+          p_content_storage_path: string
+          p_ctx_id: string
+          p_ctx_slug: string
+          p_expected_edit_version: number
+          p_portal: string
+          p_revision_id: string
+          p_source_id: string
+          p_title_snapshot: string
         }
-        Returns: Json
+        Returns: {
+          edit_version: number
+          job_id: string
+          revision_id: string
+          revision_number: number
+        }[]
       }
-      set_skill_publication: {
+      save_live_agent_config:
+        | {
+            Args: {
+              p_actor_id: string
+              p_agent_id: string
+              p_description: string
+              p_expected_lock_version: number
+              p_fallback_message: string
+              p_institution_id: string
+              p_instructions: string
+              p_name: string
+              p_scenarios?: Json
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_agent_id: string
+              p_description: string
+              p_expected_lock_version: number
+              p_fallback_message: string
+              p_institution_id: string
+              p_instructions: string
+              p_name: string
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_scenarios?: Json
+            }
+            Returns: Json
+          }
+      set_knowledge_cutover_state: {
+        Args: { p_checkpoint: string; p_mode: string }
+        Returns: undefined
+      }
+      set_mcp_tool_active: {
         Args: {
           p_actor_id: string
-          p_expected_lock_version: number
+          p_connection_id: string
           p_institution_id: string
-          p_skill_id: string
-          p_target_status: Database["public"]["Enums"]["skill_publication_status"]
+          p_is_active: boolean
+          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          p_tool_id: string
         }
-        Returns: Json
+        Returns: undefined
       }
+      set_skill_publication:
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_skill_id: string
+              p_target_status: Database["public"]["Enums"]["skill_publication_status"]
+            }
+            Returns: Json
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_expected_lock_version: number
+              p_institution_id: string
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_skill_id: string
+              p_target_status: Database["public"]["Enums"]["skill_publication_status"]
+            }
+            Returns: Json
+          }
       touch_agent_session: {
         Args: { binding_hash: string; conversation_id: string }
         Returns: undefined
       }
-      transition_web_scrape_revision: {
+      transition_web_scrape_result: {
         Args: {
-          expected_state: Database["public"]["Enums"]["web_scrape_candidate_state"]
-          next_state: Database["public"]["Enums"]["web_scrape_candidate_state"]
-          revision_id: string
+          expected_state: Database["public"]["Enums"]["web_scrape_result_state"]
+          next_state: Database["public"]["Enums"]["web_scrape_result_state"]
+          result_id: string
           worker_id: string
         }
-        Returns: undefined
+        Returns: {
+          attempt: number
+          attempt_id: string
+          attributes: Json
+          available_artifacts: string[]
+          byte_size: number | null
+          candidate_document_key: string | null
+          candidate_workspace_key: string | null
+          canonical_url: string
+          created_at: string
+          derivative_storage_key: string | null
+          description: string | null
+          expires_at: string | null
+          failed_phase: string | null
+          failure_code: string | null
+          final_url: string | null
+          firecrawl_metadata: Json
+          id: string
+          images: string[]
+          index_lease_expires_at: string | null
+          index_lease_owner: string | null
+          item_id: string
+          job_id: string
+          knowledge_source_id: string | null
+          knowledge_space_id: string
+          links: string[]
+          markdown_excerpt: string | null
+          media_type: string | null
+          metadata: Json
+          normalized_checksum: string | null
+          normalized_storage_key: string | null
+          original_storage_key: string | null
+          pipeline_hash: string | null
+          promoted_revision_id: string | null
+          raw_checksum: string | null
+          result_kind: Database["public"]["Enums"]["web_scrape_result_kind"]
+          retryable: boolean
+          reviewed_at: string | null
+          reviewed_by: string | null
+          run_id: string
+          state: Database["public"]["Enums"]["web_scrape_result_state"]
+          title: string | null
+          updated_at: string
+        }
+        SetofOptions: {
+          from: "*"
+          to: "web_scrape_item_revisions"
+          isOneToOne: true
+          isSetofReturn: false
+        }
       }
       update_knowledge_job_progress: {
         Args: { p_job_id: string; p_progress: number; p_worker_id: string }
         Returns: undefined
       }
-      update_mcp_connection: {
-        Args: {
-          actor_id: string
-          connection_id: string
-          new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
-          new_credential_iv: string
-          new_credential_tag: string
-          new_encrypted_credential: string
-          new_endpoint: string
-          new_name: string
-          new_reference_adapter: boolean
-          replace_credential: boolean
-          target_institution_id: string
-        }
-        Returns: string
-      }
-      update_web_scrape_bulk_item: {
-        Args: {
-          item_id: string
-          item_state: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
-          operation_id: string
-        }
-        Returns: undefined
-      }
-      update_web_scrape_bulk_progress: {
-        Args: { operation_id: string }
-        Returns: undefined
-      }
+      update_mcp_connection:
+        | {
+            Args: {
+              actor_id: string
+              connection_id: string
+              new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
+              new_credential_iv: string
+              new_credential_tag: string
+              new_encrypted_credential: string
+              new_endpoint: string
+              new_name: string
+              new_reference_adapter: boolean
+              replace_credential: boolean
+              target_institution_id: string
+            }
+            Returns: string
+          }
+        | {
+            Args: {
+              p_actor_id: string
+              p_connection_id: string
+              p_institution_id: string
+              p_new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
+              p_new_credential_iv: string
+              p_new_credential_tag: string
+              p_new_encrypted_credential: string
+              p_new_endpoint: string
+              p_new_name: string
+              p_new_reference_adapter: boolean
+              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_replace_credential: boolean
+            }
+            Returns: string
+          }
+      web_scrape_cutover_try_lock: { Args: never; Returns: boolean }
+      web_scrape_cutover_unlock: { Args: never; Returns: undefined }
     }
     Enums: {
       agent_attachment_state:
@@ -3762,7 +4396,13 @@ export type Database = {
       institution_status: "active" | "inactive"
       invitation_delivery_status: "sending" | "sent"
       invitation_status: "pending" | "accepted" | "expired" | "revoked"
-      job_status: "pending" | "processing" | "ready" | "completed" | "failed"
+      job_status:
+        | "pending"
+        | "processing"
+        | "ready"
+        | "completed"
+        | "failed"
+        | "superseded"
       knowledge_batch_status:
         | "uploading"
         | "parsing"
@@ -3775,6 +4415,12 @@ export type Database = {
         | "index_revision"
         | "parse_document"
         | "delete_document"
+      knowledge_publication_action: "publish" | "unpublish"
+      knowledge_publication_job_state:
+        | "pending"
+        | "processing"
+        | "completed"
+        | "failed"
       knowledge_review_status:
         | "parsing"
         | "awaiting_review"
@@ -3810,6 +4456,7 @@ export type Database = {
         | "processing"
         | "ready"
         | "failed"
+        | "superseded"
       run_status: "passed" | "failed" | "unknown" | "confirmation_required"
       run_target: "draft" | "active_version"
       skill_owner_scope: "platform" | "institution"
@@ -3827,18 +4474,28 @@ export type Database = {
         | "completed"
         | "completed_with_errors"
         | "failed"
-      web_scrape_candidate_state:
+      web_scrape_config_state: "active" | "paused" | "disabled"
+      web_scrape_job_state:
+        | "queued"
+        | "scraping"
+        | "needs_review"
+        | "failed"
+        | "cancelled"
+        | "retrying"
+        | "indexing"
+        | "purging"
+        | "completed"
+      web_scrape_operation: "scrape" | "batch_scrape" | "map" | "crawl"
+      web_scrape_result_kind: "content" | "discovery"
+      web_scrape_result_state:
         | "discovered"
-        | "fetching"
         | "processing"
-        | "ready_for_review"
-        | "kept"
-        | "discarded"
+        | "needs_review"
         | "failed"
         | "retrying"
-        | "expired"
-      web_scrape_config_state: "active" | "paused" | "disabled"
-      web_scrape_operation: "scrape" | "batch_scrape" | "map" | "crawl"
+        | "indexing"
+        | "indexed"
+        | "rejected"
       web_scrape_run_item_outcome:
         | "discovered"
         | "skipped"
@@ -3981,9 +4638,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {
       agent_attachment_state: [
@@ -4006,7 +4660,14 @@ export const Constants = {
       institution_status: ["active", "inactive"],
       invitation_delivery_status: ["sending", "sent"],
       invitation_status: ["pending", "accepted", "expired", "revoked"],
-      job_status: ["pending", "processing", "ready", "completed", "failed"],
+      job_status: [
+        "pending",
+        "processing",
+        "ready",
+        "completed",
+        "failed",
+        "superseded",
+      ],
       knowledge_batch_status: [
         "uploading",
         "parsing",
@@ -4020,6 +4681,13 @@ export const Constants = {
         "index_revision",
         "parse_document",
         "delete_document",
+      ],
+      knowledge_publication_action: ["publish", "unpublish"],
+      knowledge_publication_job_state: [
+        "pending",
+        "processing",
+        "completed",
+        "failed",
       ],
       knowledge_review_status: [
         "parsing",
@@ -4059,6 +4727,7 @@ export const Constants = {
         "processing",
         "ready",
         "failed",
+        "superseded",
       ],
       run_status: ["passed", "failed", "unknown", "confirmation_required"],
       run_target: ["draft", "active_version"],
@@ -4079,19 +4748,30 @@ export const Constants = {
         "completed_with_errors",
         "failed",
       ],
-      web_scrape_candidate_state: [
+      web_scrape_config_state: ["active", "paused", "disabled"],
+      web_scrape_job_state: [
+        "queued",
+        "scraping",
+        "needs_review",
+        "failed",
+        "cancelled",
+        "retrying",
+        "indexing",
+        "purging",
+        "completed",
+      ],
+      web_scrape_operation: ["scrape", "batch_scrape", "map", "crawl"],
+      web_scrape_result_kind: ["content", "discovery"],
+      web_scrape_result_state: [
         "discovered",
-        "fetching",
         "processing",
-        "ready_for_review",
-        "kept",
-        "discarded",
+        "needs_review",
         "failed",
         "retrying",
-        "expired",
+        "indexing",
+        "indexed",
+        "rejected",
       ],
-      web_scrape_config_state: ["active", "paused", "disabled"],
-      web_scrape_operation: ["scrape", "batch_scrape", "map", "crawl"],
       web_scrape_run_item_outcome: [
         "discovered",
         "skipped",
