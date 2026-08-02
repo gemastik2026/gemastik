@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth/access";
-import { createSkillRevisionService, createSkillLifecycleService, commitEvaluationCandidate } from "@/lib/skills/service";
+import { createSkillRevisionService, createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { skillCommitInputSchema } from "@/lib/skills/schema";
 import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
@@ -11,16 +11,140 @@ import { SkillPackageError } from "@/lib/skills/errors";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { platformScope } from "@/lib/resources/scope";
-import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillPackageFile, SkillWorkingFile } from "@/lib/skills/types";
-import type { AiMessage, SkillGeneratorResponseData } from "@/components/skill-studio/ai-panel";
+import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import { promoteEvaluationCandidate } from "@/lib/skill-evaluations/promotion";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { createSkillGenerator, type SkillGeneratorRequest } from "@/lib/skills/generator";
-import { aiGateway } from "@/lib/ai/gateway";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
+import { getCreatorWorkspaceManager } from "@/lib/skill-creator/workspace-manager";
+import { CreatorWorkspaceError, type CreatorWorkspaceSeedFile } from "@/lib/skill-creator/workspace-contracts";
+import { validatePackageFilesWithBytes } from "@/lib/skills/validator";
+
+type CreatorSessionSaveData = {
+  skillId: string;
+  packageId: string;
+  revisionId: string;
+  lockVersion: number;
+  rootChecksum: string;
+  workspaceVersion: number;
+};
+
+function creatorWorkspaceFailure(error: unknown): ManagementActionResult<never> {
+  if (error instanceof CreatorWorkspaceError && error.code === "CREATOR_WORKSPACE_CONFLICT") {
+    return managementFailure("conflict", "Workspace Creator telah berubah. Muat versi terbaru sebelum menyimpan.");
+  }
+  if (error instanceof CreatorWorkspaceError && error.code === "CREATOR_SESSION_GONE") {
+    return managementFailure("unavailable", "Sesi Creator sudah berakhir. Mulai sesi baru dari draft terakhir.");
+  }
+  return managementFailure("unavailable", "Workspace Creator tidak dapat digunakan.");
+}
+
+function creatorValidationFailure(error: unknown): ManagementActionResult<never> {
+  if (error instanceof CreatorWorkspaceError) return creatorWorkspaceFailure(error);
+  const path = error && typeof error === "object" && "path" in error
+    ? (error as { path?: unknown }).path
+    : null;
+  const message = error instanceof Error ? error.message : "Paket skill tidak valid.";
+  return managementFailure("validation", message, {
+    fieldErrors: typeof path === "string" ? { [path]: [message] } : undefined,
+  });
+}
+
+function creatorFilesForCommit(files: CreatorWorkspaceSeedFile[]) {
+  return files.map(({ path, bytes }) => ({ path, bytes }));
+}
+
+export async function saveCreatorSessionAction(
+  sessionId: string,
+  expectedWorkspaceVersion: number,
+  expectedLockVersion: number,
+): Promise<ManagementActionResult<CreatorSessionSaveData>> {
+  const actor = await requirePlatformAdmin();
+  if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1 ||
+      !Number.isInteger(expectedLockVersion) || expectedLockVersion < 1) {
+    return managementFailure("validation", "Versi workspace atau lock tidak valid.");
+  }
+
+  const scope = platformScope();
+  const manager = getCreatorWorkspaceManager();
+  try {
+    return await manager.withStablePackage({
+      actorId: actor.id,
+      scope,
+      sessionId,
+      expectedWorkspaceVersion,
+    }, async (checkpoint) => {
+      if (checkpoint.info.target.expectedLockVersion !== expectedLockVersion) {
+        return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+      }
+
+      const repository = createSupabaseSkillRepository();
+      const service = createSkillRevisionService(repository);
+      const result = await service.commit({
+        actorId: actor.id,
+        scope,
+        agentId: checkpoint.info.target.agentId,
+        skillId: checkpoint.info.target.skillId,
+        packageId: checkpoint.info.target.packageId,
+        stagedUploadId: null,
+        expectedLockVersion,
+        source: "ai",
+        modelName: GENERATION_MODEL,
+        files: creatorFilesForCommit(checkpoint.files),
+      });
+
+      if (result.status === "success") {
+        revalidatePath("/platform");
+        return managementSuccess("Skill tersimpan.", {
+          ...result,
+          workspaceVersion: checkpoint.info.snapshot.workspaceVersion,
+        });
+      }
+      if (result.status === "conflict") {
+        return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+      }
+      if (result.status === "validation") {
+        return managementFailure("validation", result.message, {
+          fieldErrors: result.validation?.errors.reduce<Record<string, string[]>>((fields, issue) => {
+            if (issue.path) fields[issue.path] = [issue.message];
+            return fields;
+          }, {}),
+        });
+      }
+      return managementFailure("unavailable", "Skill tidak dapat disimpan. Draft Creator tetap tersedia.");
+    });
+  } catch (error) {
+    return creatorWorkspaceFailure(error);
+  }
+}
+
+export async function validateCreatorSessionAction(
+  sessionId: string,
+  expectedWorkspaceVersion: number,
+): Promise<ManagementActionResult<SkillValidationResult>> {
+  const actor = await requirePlatformAdmin();
+  if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1) {
+    return managementFailure("validation", "Versi workspace tidak valid.");
+  }
+
+  const scope = platformScope();
+  let checkpoint: Awaited<ReturnType<ReturnType<typeof getCreatorWorkspaceManager>["readStablePackage"]>>;
+  try {
+    checkpoint = await getCreatorWorkspaceManager().readStablePackage({
+      actorId: actor.id,
+      scope,
+      sessionId,
+      expectedWorkspaceVersion,
+    });
+    const validated = validatePackageFilesWithBytes(
+      checkpoint.files.map((file) => ({ id: crypto.randomUUID(), path: file.path, bytes: file.bytes })),
+    );
+    return managementSuccess("Validasi sukses.", validated.package.validation);
+  } catch (error) {
+    return creatorValidationFailure(error);
+  }
+}
 
 export async function saveSkillAction(
   state: SkillEditorState,
@@ -175,51 +299,6 @@ export async function loadLatestSkillAction(
   });
 }
 
-const aiSkillGeneratorInputSchema = z.object({
-  intent: z.enum(["interview", "generate", "improve_description"]),
-  conversation: z.array(z.object({
-    role: z.enum(["user", "assistant"]),
-    content: z.string().max(4_000),
-  })).max(20),
-  files: z.array(z.object({
-    path: z.string(),
-    text: z.string(),
-  })).max(50),
-}).strict();
-
-export async function generateSkillAction(
-  input: z.infer<typeof aiSkillGeneratorInputSchema>,
-): Promise<ManagementActionResult<{
-  nextQuestion: string | null;
-  understandingSummary: string;
-  proposal: {
-    operations: Array<
-      | { op: "create" | "update"; path: string; text: string }
-      | { op: "delete"; path: string }
-    >;
-  } | null;
-  warnings: string[];
-  readyToGenerate: boolean;
-}>> {
-  await requirePlatformAdmin();
-
-  const parsed = aiSkillGeneratorInputSchema.safeParse(input);
-  if (!parsed.success) {
-    return managementFailure("validation", "Input AI generator tidak valid.", {
-      fieldErrors: parsed.error.flatten().fieldErrors,
-    });
-  }
-
-  const generator = createSkillGenerator(aiGateway);
-
-  try {
-    const result = await generator.generate(parsed.data as SkillGeneratorRequest);
-    return managementSuccess("Respons AI diterima.", result);
-  } catch (error) {
-    return managementFailure("unavailable", error instanceof Error ? error.message : "Gagal menghasilkan proposal AI.");
-  }
-}
-
 export async function duplicateSkillAction(
   sourceSkillId: string,
   duplicateName: string,
@@ -253,6 +332,13 @@ export async function duplicateSkillAction(
   }
 }
 
+export async function duplicateSkillCollectionAction(
+  sourceSkillId: string,
+  expectedLockVersion: number,
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  return duplicateSkillAction(sourceSkillId, "", expectedLockVersion);
+}
+
 export async function loadNewSkillAction(): Promise<SkillEditorState> {
   await requirePlatformAdmin();
   return {
@@ -276,22 +362,6 @@ export async function loadNewSkillStudioAction(): Promise<SkillStudioState> {
   return createInitialSkillStudioState({
     agentId: GLOBAL_AGENT_ID,
     lockVersion: 1,
-  });
-}
-
-export async function generateSkillStudioAction(
-  intent: "interview" | "improve_description",
-  conversation: AiMessage[],
-  files: SkillPackageFile[],
-): Promise<ManagementActionResult<SkillGeneratorResponseData>> {
-  return generateSkillAction({
-    intent,
-    conversation,
-    files: files.flatMap((file) =>
-      file.isText && file.text !== null
-        ? [{ path: file.path, text: file.text }]
-        : [],
-    ),
   });
 }
 
@@ -510,9 +580,6 @@ export async function loadLatestSkillStudioAction(
     })),
     selectedPath: state.activePath,
     validation: state.validation,
-    pendingProposal: null,
-    acceptedOperationIds: [],
-    rejectedOperationIds: [],
     dirty: false,
   };
 }

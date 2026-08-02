@@ -1,0 +1,356 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import type {
+  ScrapeJobDetailView,
+  ScrapeResultState,
+  ScrapeResultSummary,
+} from "@/lib/web-scraping/job-types";
+import { readSafeApiError, type SafeApiError } from "./playground-response";
+
+const REVIEW_LIMIT = 100;
+
+function toSafeError(caught: unknown): SafeApiError {
+  if (caught && typeof caught === "object" && "code" in caught && "message" in caught) {
+    return caught as SafeApiError;
+  }
+  return {
+    status: 0,
+    code: "REQUEST_FAILED",
+    message: caught instanceof Error ? caught.message : "Tindakan gagal.",
+    fieldErrors: {},
+  };
+}
+
+const RESULT_STATE_LABELS: Record<ScrapeResultState, string> = {
+  discovered: "Discovered",
+  processing: "Processing",
+  needs_review: "Needs review",
+  failed: "Failed",
+  retrying: "Retrying",
+  indexing: "Indexing",
+  indexed: "Indexed",
+  rejected: "Rejected",
+};
+
+function label(result: ScrapeResultSummary): string {
+  return result.title ?? result.canonicalUrl;
+}
+
+async function copyText(text: string): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="flex items-center gap-2">
+      <Button type="button" variant="outline" size="sm" onClick={async () => setCopied(await copyText(text))}>
+        Copy
+      </Button>
+      {copied ? <span role="status" className="text-xs text-muted-foreground">Copied</span> : null}
+    </div>
+  );
+}
+
+export function JobResultReview({ institutionSlug, jobId, results, onChanged }: {
+  institutionSlug: string;
+  jobId: string;
+  results: ScrapeResultSummary[];
+  onChanged?: (job: ScrapeJobDetailView) => void;
+}) {
+  const contentResults = results.filter((result) => result.kind === "content");
+  const discoveries = results.filter((result) => result.kind === "discovery");
+
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [previewId, setPreviewId] = useState<string | null>(contentResults[0]?.id ?? null);
+  const [discoverySelected, setDiscoverySelected] = useState<string[]>([]);
+  const [createdJobs, setCreatedJobs] = useState<Array<{ id: string; sourceUrl: string; href: string }>>([]);
+  const [submitting, setSubmitting] = useState(false);
+  const [announcement, setAnnouncement] = useState<string | null>(null);
+  const [error, setError] = useState<SafeApiError | null>(null);
+
+  const preview = contentResults.find((result) => result.id === previewId) ?? null;
+
+  function toggleContent(resultId: string) {
+    setSelectedIds((prev) => {
+      if (prev.includes(resultId)) return prev.filter((id) => id !== resultId);
+      if (prev.length >= REVIEW_LIMIT) {
+        setError({ status: 0, code: "REVIEW_LIMIT", message: `Pilih maksimal ${REVIEW_LIMIT} hasil.`, fieldErrors: {} });
+        return prev;
+      }
+      setError(null);
+      return [...prev, resultId];
+    });
+  }
+
+  function toggleDiscovery(resultId: string) {
+    setDiscoverySelected((prev) => {
+      if (prev.includes(resultId)) return prev.filter((id) => id !== resultId);
+      if (prev.length >= REVIEW_LIMIT) return prev;
+      return [...prev, resultId];
+    });
+  }
+
+  async function submitDecision(decision: "approve" | "reject") {
+    const decisions = selectedIds.map((resultId) => ({ resultId, decision }));
+    setSubmitting(true);
+    setError(null);
+    setAnnouncement(null);
+    try {
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(jobId)}/review`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: window.location.origin,
+            "idempotency-key": globalThis.crypto.randomUUID(),
+          },
+          body: JSON.stringify({ decisions }),
+        },
+      );
+      if (!response.ok) throw await readSafeApiError(response);
+      const updated = await response.json() as ScrapeJobDetailView;
+      setSelectedIds([]);
+      setAnnouncement(`${decisions.length} hasil ${decision === "approve" ? "disetujui" : "ditolak"}.`);
+      onChanged?.(updated);
+    } catch (caught) {
+      setError(toSafeError(caught));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function submitSelection() {
+    setSubmitting(true);
+    setError(null);
+    setAnnouncement(null);
+    try {
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(jobId)}/selections`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: window.location.origin,
+            "idempotency-key": globalThis.crypto.randomUUID(),
+          },
+          body: JSON.stringify({ resultIds: discoverySelected }),
+        },
+      );
+      if (!response.ok) throw await readSafeApiError(response);
+      const result = await response.json() as { jobs: Array<{ id: string; sourceUrl: string; href: string }> };
+      setCreatedJobs(result.jobs);
+      setDiscoverySelected([]);
+      setAnnouncement(`${result.jobs.length} pekerjaan dibuat.`);
+    } catch (caught) {
+      setError(toSafeError(caught));
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  function downloadJson() {
+    const payload = discoveries.map(({ canonicalUrl, title, description }) => ({ canonicalUrl, title, description }));
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "discoveries.json";
+    anchor.click();
+    URL.revokeObjectURL(url);
+  }
+
+  if (contentResults.length === 0 && discoveries.length === 0) {
+    return (
+      <Card id="job-result-review">
+        <CardContent>
+          <Empty>
+            <EmptyHeader>
+              <EmptyTitle>Belum ada hasil</EmptyTitle>
+              <EmptyDescription>Tidak ada hasil yang tersedia untuk pekerjaan ini.</EmptyDescription>
+            </EmptyHeader>
+          </Empty>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      {announcement ? <p role="status">{announcement}</p> : null}
+      {error ? <p role="alert" className="text-sm text-destructive">{error.code}: {error.message}</p> : null}
+
+      {contentResults.length > 0 ? (
+        <Card id="job-result-review">
+          <CardHeader>
+            <CardTitle>Review results</CardTitle>
+            <CardDescription>Pilih hasil untuk menyetujui atau menolak pengindeksannya.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <ul className="flex flex-col gap-2">
+              {contentResults.map((result) => {
+                const reviewable = result.state === "needs_review";
+                const checked = selectedIds.includes(result.id);
+                const previewing = preview?.id === result.id;
+                return (
+                  <li key={result.id} className="flex items-start gap-3 rounded-lg border border-input px-3 py-2">
+                    {reviewable ? (
+                      <Checkbox
+                        aria-label={`Select result ${label(result)}`}
+                        checked={checked}
+                        disabled={submitting || (!checked && selectedIds.length >= REVIEW_LIMIT)}
+                        onCheckedChange={() => toggleContent(result.id)}
+                      />
+                    ) : <span aria-hidden="true" className="mt-0.5 size-4 shrink-0" />}
+                    <div className="min-w-0 flex-1">
+                      <p className="text-sm font-medium">{label(result)}</p>
+                      <p className="truncate text-xs text-muted-foreground">{result.canonicalUrl}</p>
+                      {result.failure ? (
+                        <p className="text-xs text-destructive">
+                          <span>{result.failure.code}</span>: <span>{result.failure.summary}</span>
+                        </p>
+                      ) : null}
+                    </div>
+                    {result.knowledgeItem && result.state === "indexed" ? (
+                      <Link className="mt-0.5 shrink-0 text-sm text-primary underline underline-offset-4" href={result.knowledgeItem.href}>
+                        {result.knowledgeItem.title}
+                      </Link>
+                    ) : null}
+                    <Badge variant="outline">{RESULT_STATE_LABELS[result.state]}</Badge>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      aria-pressed={previewing}
+                      aria-label={`Preview ${label(result)}`}
+                      onClick={() => setPreviewId(result.id)}
+                    >
+                      Preview
+                    </Button>
+                  </li>
+                );
+              })}
+            </ul>
+            {preview ? (
+              <div aria-label="Preview" className="flex flex-col gap-1 rounded-lg border border-input bg-muted/40 p-3">
+                <p className="font-medium">{preview.title}</p>
+                <p className="truncate text-sm text-muted-foreground">{preview.canonicalUrl}</p>
+                <p className="text-sm">{preview.description}</p>
+                <p className="text-sm">Media type: <span>{preview.mediaType}</span></p>
+                <p className="text-sm">Size: {preview.byteSize ?? 0} bytes</p>
+              </div>
+            ) : null}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                onClick={() => void submitDecision("approve")}
+                disabled={submitting || selectedIds.length === 0}
+              >
+                Approve
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => void submitDecision("reject")}
+                disabled={submitting || selectedIds.length === 0}
+              >
+                Reject
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {discoveries.length > 0 ? (
+        <Card aria-label="Map discoveries">
+          <CardHeader>
+            <CardTitle>Map discoveries</CardTitle>
+            <CardDescription>Salin atau unduh penemuan, lalu pilih untuk membuat pekerjaan Scrape.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={async () => { await copyText(discoveries.map((result) => result.canonicalUrl).join("\n")); }}
+              >
+                Copy All
+              </Button>
+              <Button type="button" variant="outline" onClick={downloadJson}>Download JSON</Button>
+              <Button
+                type="button"
+                onClick={() => void submitSelection()}
+                disabled={submitting || discoverySelected.length === 0}
+              >
+                Scrape selected
+              </Button>
+            </div>
+            <ul className="flex flex-col gap-2">
+              {discoveries.map((result) => {
+                const checked = discoverySelected.includes(result.id);
+                return (
+                  <li key={result.id} className="flex items-start gap-3 rounded-lg border border-input px-3 py-2">
+                    <Checkbox
+                      aria-label={`Select discovery ${label(result)}`}
+                      checked={checked}
+                      disabled={submitting || (!checked && discoverySelected.length >= REVIEW_LIMIT)}
+                      onCheckedChange={() => toggleDiscovery(result.id)}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-medium">{result.title}</p>
+                      <p className="truncate text-sm text-muted-foreground">{result.description}</p>
+                      <p className="truncate text-sm">{result.canonicalUrl}</p>
+                    </div>
+                    <CopyButton text={result.canonicalUrl} />
+                    <a
+                      href={result.canonicalUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="mt-0.5 shrink-0 text-sm text-primary underline underline-offset-4"
+                    >
+                      Open
+                    </a>
+                  </li>
+                );
+              })}
+            </ul>
+            {createdJobs.length > 0 ? (
+              <div aria-label="Created jobs" className="flex flex-col gap-1">
+                <p className="text-sm font-medium">Pekerjaan yang dibuat</p>
+                {createdJobs.map((job) => (
+                  <Link key={job.id} href={job.href} className="truncate text-sm text-primary underline underline-offset-4">
+                    {job.sourceUrl}
+                  </Link>
+                ))}
+              </div>
+            ) : null}
+          </CardContent>
+        </Card>
+      ) : null}
+    </div>
+  );
+}

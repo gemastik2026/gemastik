@@ -3,6 +3,25 @@
 Platform Layanan Publik berbasis AI dengan Gov-Agent concierge, agent management
 workspace, dan PPID MCP adapter untuk integrasi dengan sistem PPID.
 
+## Creator session shell
+
+Skill Creator is an optional platform-web admin surface. Its transcript and
+workspace are page-ephemeral; the one-replica/process-local registry sweeps
+idle sessions every lima menit and expires them after 30 menit. The
+platform-web image owns Bubblewrap/seccomp and `exec_shell`; the AI-plane does
+not host a Creator sandbox or its fixtures. Restart loss is expected.
+
+```bash
+cd systems/platform/web
+npm run verify:skill-creator
+```
+
+Use the [Skill Creator operations runbook](../../docs/operations/skill-creator.md)
+for forced workflow revision SQL, security checks, and rollback. Fast rollback
+sets `SKILL_CREATOR_ENABLED=false`; manual editing, validation, Save, and
+Publish remain available. A full rollback redeploys the old source/image/config
+and cannot restore lost ephemeral workspaces.
+
 ## Components
 
 | Component | Tech | Port |
@@ -28,6 +47,11 @@ endpoint over HTTPS.
 
 ## Firecrawl scraping
 
+Knowledge and Web Scraping use one global Knowledge Space. Platform and
+workspace portals see the same jobs and published sources; portal context is
+authorization/provenance only. The irreversible maintenance-window procedure
+is documented in [Global Knowledge Space Cutover](../../docs/operations/global-knowledge-space-cutover.md).
+
 Platform does **not** host Firecrawl services. The five-service Firecrawl module
 (`firecrawl-api`, `firecrawl-playwright`, `firecrawl-redis`, `firecrawl-rabbitmq`,
 `firecrawl-postgres`) runs on the AI server and is owned by the AI-plane operator.
@@ -38,6 +62,17 @@ the AI-plane Firecrawl API via the private SSH tunnel (`ai-plane-tunnel`:
 - Service URL: `http://ai-plane-tunnel:3002`
 - direct outbound mode (no egress proxy)
 - Loopback-only port 3002 exposed on the AI server
+
+Scrape Jobs are the only user-facing execution aggregate. There are no reusable
+scrape configurations, schedules, recurring jobs, or Batch Scrape operations.
+Full request options live only in `web_scrape_jobs.request_options` and are
+permanently purged after accepted results are indexed (or immediately after Map
+discovery persistence); failed/cancelled jobs retain them for one-click Retry.
+Reviewed and indexed content becomes a Knowledge Item that exposes only
+Publish/Unpublish. Browser traffic stays on authenticated same-origin Next.js
+routes; Firecrawl, tunnel, Storage, and LightRAG settings are server-owned.
+See [Firecrawl Admin Scraping](../../docs/operations/firecrawl-admin-scraping.md)
+for operations and cutover runbook sections.
 
 ### Local E2E
 

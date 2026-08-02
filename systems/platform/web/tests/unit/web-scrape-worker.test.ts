@@ -1,356 +1,552 @@
 import { describe, expect, it, vi } from "vitest";
-import { processScrapeRun, collectDocuments } from "@/lib/web-scraping/pipeline";
-import type { ClaimedScrapeRun, WorkerPorts, RunSummary, PreparedCandidate, AcquiredDocument } from "@/lib/web-scraping/worker-types";
-import type { CandidateArtifact, ScrapeOperation } from "@/lib/web-scraping/types";
-import type { FirecrawlDocument, FirecrawlDiscovery, FirecrawlJobPage } from "@/lib/firecrawl/contracts";
-import type { AcquiredAsset } from "@/lib/web-scraping/assets";
+import { processClaimedAttempt, persistAcquiredDocument } from "@/lib/web-scraping/pipeline";
+import { validateRetainedJobOptions } from "@/lib/web-scraping/worker-repository";
+import { clampOptionsForExecution } from "@/lib/web-scraping/job-policy";
+import type {
+  ClaimedScrapeAttempt,
+  ScrapeAcquisitionPorts,
+  LegacyBatchJobOptions,
+} from "@/lib/web-scraping/worker-types";
+import type { PersistAcquiredDocumentPorts } from "@/lib/web-scraping/pipeline";
+import type {
+  FirecrawlDocument,
+  FirecrawlDiscovery,
+  FirecrawlJobPage,
+} from "@/lib/firecrawl/contracts";
+import type { ScrapeJobRequestOptions } from "@/lib/web-scraping/job-schema";
 
 vi.mock("@/lib/web-scraping/url-policy", () => ({
-  assertUrlAllowed: vi.fn().mockResolvedValue({ canonicalUrl: "https://example.com/doc", hostname: "example.com", addresses: [{ address: "1.1.1.1", family: 4 }] }),
+  assertUrlAllowed: vi.fn().mockResolvedValue({ canonicalUrl: "https://example.go.id/doc", hostname: "example.go.id", addresses: [{ address: "1.1.1.1", family: 4 }] }),
   canonicalizeUrl: vi.fn().mockImplementation((url: string) => url),
 }));
 
-function workerPortsFixture(): WorkerPorts & { _mocks: Record<string, ReturnType<typeof vi.fn>> } {
-  const mocks: Record<string, ReturnType<typeof vi.fn>> = {};
-  const f = <T extends (...args: unknown[]) => unknown>(key: string): T => {
-    const mock = vi.fn<T>();
-    mocks[key] = mock;
-    return mock as T;
-  };
-
+function scrapeOptions(overrides: Partial<ScrapeJobRequestOptions> = {}): ScrapeJobRequestOptions {
   return {
-    _mocks: mocks,
-    firecrawl: {
-      scrape: f("firecrawl.scrape"),
-      map: f("firecrawl.map"),
-      startBatch: f("firecrawl.startBatch"),
-      startCrawl: f("firecrawl.startCrawl"),
-      getJobPage: f("firecrawl.getJobPage"),
-      cancel: f("firecrawl.cancel"),
-    },
-    assets: {
-      fetch: f("assets.fetch"),
-    },
-    database: {
-      setRunState: f("database.setRunState"),
-      upsertDiscovery: f("database.upsertDiscovery"),
-      findChecksum: f("database.findChecksum"),
-      recordSkipped: f("database.recordSkipped"),
-      createRevision: f("database.createRevision"),
-      markReady: f("database.markReady"),
-      markItemFailed: f("database.markItemFailed"),
-      completeRun: f("database.completeRun"),
-    },
-    storage: {
-      prepare: f("storage.prepare"),
-      persist: f("storage.persist"),
-      persistDerivative: f("storage.persistDerivative"),
-    },
-    candidate: {
-      ingest: f("candidate.ingest"),
-    },
-  } as unknown as WorkerPorts & { _mocks: Record<string, ReturnType<typeof vi.fn>> };
+    additionalFormats: ["html"],
+    onlyMainContent: true,
+    includeSelectors: [],
+    excludeSelectors: [],
+    waitMs: 0,
+    timeoutMs: 30_000,
+    mobile: false,
+    blockAds: true,
+    parsePdf: true,
+    attributes: [],
+    ...overrides,
+  };
 }
 
-const TEST_NOW = "2026-07-25T12:00:00.000Z";
-
-function runFixture(operation: ScrapeOperation, overrides: Partial<ClaimedScrapeRun> = {}): ClaimedScrapeRun {
+function crawlOptions(overrides: Record<string, unknown> = {}): ScrapeJobRequestOptions {
   return {
-    id: "run-1",
-    institutionId: "inst-1",
-    configId: "cfg-1",
-    targetAgentId: "agent-1",
-    operation,
-    seedUrls: ["https://example.com"],
-    inputUrls: null,
-    allowedDomains: ["example.com"],
     includePaths: [],
     excludePaths: [],
-    maxPages: null,
-    maxDepth: null,
-    maxItems: null,
-    maxDocumentBytes: 10_485_760,
-    oldestContentDate: null,
-    assetTypes: [],
-    noiseSelectors: [],
-    candidateRetentionDays: 30,
+    maxPathDepth: 2,
+    maxDiscoveryDepth: 2,
+    limit: 100,
+    sitemap: "include",
+    ignoreQueryParameters: false,
+    allowedSubdomains: [],
+    scrape: scrapeOptions(),
+    ...overrides,
+  } as ScrapeJobRequestOptions;
+}
+
+function mapOptions(overrides: Record<string, unknown> = {}): ScrapeJobRequestOptions {
+  return {
+    search: "",
+    sitemap: "include",
+    includeSubdomains: false,
+    limit: 100,
+    timeoutMs: 30_000,
+    ...overrides,
+  } as ScrapeJobRequestOptions;
+}
+
+function attemptFixture(
+  operation: "scrape" | "crawl" | "map",
+  overrides: Partial<ClaimedScrapeAttempt> = {},
+): ClaimedScrapeAttempt {
+  const requestOptions = operation === "scrape"
+    ? scrapeOptions()
+    : operation === "crawl"
+      ? crawlOptions()
+      : mapOptions();
+  return {
+    jobId: "job-1",
+    attemptId: "attempt-1",
+    attempt: 1,
+    institutionId: "inst-1",
+    operation,
+    sourceUrl: "https://example.go.id/beranda",
+    requestOptions,
     firecrawlJobId: null,
     cancelRequestedAt: null,
-    attempt: 1,
-    maxAttempts: 3,
+    leaseOwner: "worker-1",
+    maxAutomaticRetries: 2,
     ...overrides,
   };
 }
 
 function makeDoc(overrides: Partial<FirecrawlDocument> = {}): FirecrawlDocument {
   return {
-    sourceUrl: "https://example.com/doc",
-    finalUrl: "https://example.com/doc",
-    title: "Test Document",
+    sourceUrl: "https://example.go.id/beranda",
+    finalUrl: "https://example.go.id/beranda",
+    title: "Beranda",
     publicationDate: null,
-    markdown: "# Test",
-    html: "<html><body>Test</body></html>",
+    markdown: "# Beranda",
+    html: "<html><body><h1>Beranda</h1></body></html>",
+    rawHtml: null,
     links: [],
+    images: [],
+    screenshot: null,
+    attributes: [],
     metadata: {},
     ...overrides,
   };
 }
 
-describe("processScrapeRun", () => {
-  describe("scrape, batch_scrape, crawl", () => {
-    it.each(["scrape", "batch_scrape", "crawl"] as const)(
-      "processes documents and skips unchanged checksums for %s",
-      async (operation) => {
-        const ports = workerPortsFixture();
-        const run = runFixture(operation);
+function portsFixture(): ScrapeAcquisitionPorts {
+  return {
+    firecrawl: {
+      scrape: vi.fn(),
+      startCrawl: vi.fn(),
+      getJobPage: vi.fn(),
+      map: vi.fn(),
+      cancel: vi.fn(),
+      startBatch: vi.fn(),
+    } as unknown as ScrapeAcquisitionPorts["firecrawl"],
+    persistAcquiredDocument: vi.fn().mockResolvedValue(undefined),
+    persistDiscovery: vi.fn().mockResolvedValue(undefined),
+    persistSafeFailure: vi.fn().mockResolvedValue(undefined),
+    finishAcquisition: vi.fn().mockResolvedValue(undefined),
+    renewLease: vi.fn().mockResolvedValue({ cancelRequestedAt: null }),
+    validatePublicUrl: vi.fn().mockImplementation(async (url: string) => new URL(url)),
+    now: vi.fn(() => new Date("2026-07-25T12:00:00.000Z")),
+  } as unknown as ScrapeAcquisitionPorts;
+}
 
-        const doc = makeDoc({ publicationDate: "2026-07-24T00:00:00.000Z" });
-        const prepared: PreparedCandidate = {
-          mediaType: "text/markdown",
-          rawBytes: new TextEncoder().encode("<html>Test</html>"),
-          normalizedBytes: new TextEncoder().encode("# Test"),
-          candidateBytes: new TextEncoder().encode("# Test"),
-          rawChecksum: "raw-hash",
-          normalizedChecksum: "norm-hash",
-          byteSize: 6,
-          extension: "md",
-        };
-        const artifact: CandidateArtifact = {
-          originalStorageKey: "orig/key",
-          normalizedStorageKey: "norm/key",
-          derivativeStorageKey: null,
-          mediaType: "text/markdown",
-          rawChecksum: "raw-hash",
-          normalizedChecksum: "norm-hash",
-          byteSize: 6,
-        };
+function completeCrawlPage(documents: FirecrawlDocument[]): FirecrawlJobPage {
+  return {
+    status: "completed",
+    documents,
+    failures: [],
+    nextCursor: null,
+  };
+}
 
-        ports.database.findChecksum = vi.fn().mockResolvedValue(false);
-        ports.database.createRevision = vi.fn().mockResolvedValue({
-          revisionId: "rev-1",
-          workspaceKey: "ws-key",
-          documentKey: "doc-key",
-          artifact,
-        });
-        ports.database.markReady = vi.fn().mockResolvedValue(undefined);
-        ports.database.completeRun = vi.fn().mockResolvedValue(undefined);
-        ports.database.upsertDiscovery = vi.fn().mockResolvedValue({ itemId: "item-1" });
-        ports.database.recordSkipped = vi.fn().mockResolvedValue(undefined);
-        ports.storage.prepare = vi.fn().mockResolvedValue(prepared);
-        ports.storage.persist = vi.fn().mockResolvedValue(undefined);
-        ports.storage.persistDerivative = vi.fn().mockResolvedValue(undefined);
-        ports.candidate.ingest = vi.fn().mockResolvedValue({
-          workspaceKey: "ws-key",
-          documentKey: "doc-key",
-          pipelineHash: "pipeline-hash",
-          derivativeBytes: null,
-        });
+describe("processClaimedAttempt", () => {
+  it("scrapes the source and persists markdown plus only the requested optional formats", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("scrape", { requestOptions: scrapeOptions({ additionalFormats: ["html"] }) });
+    const doc = makeDoc({ html: "<html><body>X</body></html>", rawHtml: "<raw/>" });
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(doc);
 
-        if (operation === "scrape") {
-          (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(doc);
-        } else if (operation === "batch_scrape") {
-          const jobPage: FirecrawlJobPage = {
-            status: "completed",
-            total: 1,
-            completed: 1,
-            documents: [doc],
-            failures: [],
-            nextCursor: null,
-          };
-          (ports.firecrawl.startBatch as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "fc-job-1" });
-          (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(jobPage);
-        } else {
-          const jobPage: FirecrawlJobPage = {
-            status: "completed",
-            total: 1,
-            completed: 1,
-            documents: [doc],
-            failures: [],
-            nextCursor: null,
-          };
-          (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "fc-job-1" });
-          (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(jobPage);
-        }
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
 
-        const summary = await processScrapeRun(run, ports, new AbortController().signal);
-
-        expect(summary.fetched).toBe(1);
-        expect(summary.processed).toBe(1);
-        expect(summary.unchanged).toBe(0);
-        expect(summary.failed).toBe(0);
-
-        expect(ports.database.upsertDiscovery).toHaveBeenCalled();
-        expect(ports.storage.prepare).toHaveBeenCalled();
-        expect(ports.database.findChecksum).toHaveBeenCalled();
-        expect(ports.database.createRevision).toHaveBeenCalled();
-        expect(ports.storage.persist).toHaveBeenCalled();
-        expect(ports.candidate.ingest).toHaveBeenCalled();
-        expect(ports.database.markReady).toHaveBeenCalled();
-
-        expect(ports.database.recordSkipped).not.toHaveBeenCalled();
-      },
+    expect(ports.firecrawl.scrape).toHaveBeenCalledWith(
+      expect.objectContaining({ url: claimed.sourceUrl, formats: ["markdown", "html"] }),
+      expect.any(AbortSignal),
     );
-
-    it("skips documents with unchanged checksum", async () => {
-      const ports = workerPortsFixture();
-      const run = runFixture("scrape");
-
-      (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(makeDoc());
-      ports.database.upsertDiscovery = vi.fn().mockResolvedValue({ itemId: "item-1" });
-      ports.storage.prepare = vi.fn().mockResolvedValue({
-        mediaType: "text/markdown",
-        rawBytes: new Uint8Array(),
-        normalizedBytes: new Uint8Array(),
-        candidateBytes: new Uint8Array(),
-        rawChecksum: "raw",
-        normalizedChecksum: "norm",
-        byteSize: 0,
-        extension: "md",
-      });
-      ports.database.findChecksum = vi.fn().mockResolvedValue(true);
-      ports.database.recordSkipped = vi.fn().mockResolvedValue(undefined);
-      ports.database.completeRun = vi.fn().mockResolvedValue(undefined);
-
-      const summary = await processScrapeRun(run, ports, new AbortController().signal);
-
-      expect(summary.fetched).toBe(1);
-      expect(summary.unchanged).toBe(1);
-      expect(ports.database.recordSkipped).toHaveBeenCalledWith(
-        expect.objectContaining({ reason: "UNCHANGED" }),
-      );
-      expect(ports.database.createRevision).not.toHaveBeenCalled();
-      expect(ports.candidate.ingest).not.toHaveBeenCalled();
-    });
+    expect((ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mock.calls[0][0].formats).not.toContain("rawHtml");
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ attempt: claimed, document: doc }),
+    );
+    expect(ports.persistDiscovery).not.toHaveBeenCalled();
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "needs_review" }),
+    );
   });
 
-  describe("map", () => {
-    it("stores discoveries without storage or candidate work", async () => {
-      const ports = workerPortsFixture();
-      const run = runFixture("map");
+  it("polls every crawl page, preserves successes beside partial failures, and records failed canonical URLs", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", { firecrawlJobId: "fc-1" });
+    const doc1 = makeDoc({ finalUrl: "https://example.go.id/a" });
+    const doc2 = makeDoc({ finalUrl: "https://example.go.id/b" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        status: "scraping",
+        documents: [doc1],
+        failures: [{ url: "https://example.go.id/dead", code: "PLAYWRIGHT_TIMEOUT", retryable: true }],
+        nextCursor: "cursor-1",
+      })
+      .mockResolvedValueOnce(completeCrawlPage([doc2]));
+    (ports.persistAcquiredDocument as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(new Error("NORMALIZATION_FAILED"));
 
-      const discoveries: FirecrawlDiscovery[] = [
-        { url: "https://example.com/page1", title: "Page 1", description: null },
-        { url: "https://example.com/page2", title: "Page 2", description: "Desc" },
-      ];
-      (ports.firecrawl.map as ReturnType<typeof vi.fn>).mockResolvedValue(discoveries);
-      ports.database.upsertDiscovery = vi.fn().mockResolvedValue({ itemId: "discovery-1" });
-      ports.database.completeRun = vi.fn().mockResolvedValue(undefined);
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
 
-      const summary = await processScrapeRun(run, ports, new AbortController().signal);
+    expect(ports.firecrawl.getJobPage).toHaveBeenCalledTimes(2);
+    expect(ports.firecrawl.startCrawl).not.toHaveBeenCalled();
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledTimes(2);
+    expect(ports.persistSafeFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canonicalUrl: "https://example.go.id/dead",
+        retryable: true,
+      }),
+    );
+    expect(ports.persistSafeFailure).toHaveBeenCalledWith(
+      expect.objectContaining({ canonicalUrl: "https://example.go.id/b" }),
+    );
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "needs_review" }),
+    );
+  });
 
-      expect(summary.discovered).toBe(2);
-      expect(ports.firecrawl.map).toHaveBeenCalledOnce();
-      expect(ports.database.upsertDiscovery).toHaveBeenCalledTimes(2);
-      expect(ports.database.completeRun).toHaveBeenCalledOnce();
+  it("resumes an in-flight crawl without starting a new Firecrawl job", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", { firecrawlJobId: "existing-fc" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(
+      completeCrawlPage([makeDoc()]),
+    );
 
-      expect(ports.storage.prepare).not.toHaveBeenCalled();
-      expect(ports.storage.persist).not.toHaveBeenCalled();
-      expect(ports.candidate.ingest).not.toHaveBeenCalled();
-      expect(ports.database.createRevision).not.toHaveBeenCalled();
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.startCrawl).not.toHaveBeenCalled();
+    expect(ports.firecrawl.getJobPage).toHaveBeenCalledWith("crawl", "existing-fc", null, expect.any(AbortSignal));
+  });
+
+  it("stops polling when completed reaches total even while the crawl still reports scraping", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", { firecrawlJobId: "fc-1" });
+    const doc = makeDoc();
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({
+        status: "scraping",
+        documents: [doc],
+        failures: [],
+        nextCursor: "cursor-1",
+        total: 1,
+        completed: 1,
+      })
+      .mockResolvedValueOnce(completeCrawlPage([makeDoc()]));
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.getJobPage).toHaveBeenCalledTimes(1);
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ document: doc }),
+    );
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "needs_review" }),
+    );
+  });
+
+  it("persists only discovery results for Map and requests purge once durable", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("map");
+    const discoveries: FirecrawlDiscovery[] = [
+      { url: "https://example.go.id/a", title: "A", description: null },
+      { url: "https://example.go.id/b", title: "B", description: "Desc" },
+    ];
+    (ports.firecrawl.map as ReturnType<typeof vi.fn>).mockResolvedValue(discoveries);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.map).toHaveBeenCalledOnce();
+    expect(ports.persistDiscovery).toHaveBeenCalledTimes(2);
+    expect(ports.persistAcquiredDocument).not.toHaveBeenCalled();
+    expect(ports.persistSafeFailure).not.toHaveBeenCalled();
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "purging" }),
+    );
+  });
+
+  it("records cancellation intent before cancelling the Firecrawl job while a lease is running", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", { firecrawlJobId: "fc-1" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue({
+      status: "scraping",
+      documents: [],
+      failures: [],
+      nextCursor: null,
     });
+    (ports.renewLease as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ cancelRequestedAt: null })
+      .mockResolvedValueOnce({ cancelRequestedAt: null })
+      .mockResolvedValue({ cancelRequestedAt: "2026-07-25T12:00:00.000Z" });
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.cancel).toHaveBeenCalledWith("crawl", "fc-1", expect.any(AbortSignal));
+    expect(ports.persistAcquiredDocument).not.toHaveBeenCalled();
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "cancelled" }),
+    );
+  });
+
+  it("cancels the remote Firecrawl job with a live signal, never the already-aborted lease-observation signal", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", { firecrawlJobId: "fc-1" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue({
+      status: "scraping",
+      documents: [],
+      failures: [],
+      nextCursor: null,
+    });
+    (ports.renewLease as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ cancelRequestedAt: null })
+      .mockResolvedValueOnce({ cancelRequestedAt: null })
+      .mockResolvedValue({ cancelRequestedAt: "2026-07-25T12:00:00.000Z" });
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    const cancel = ports.firecrawl.cancel as ReturnType<typeof vi.fn>;
+    expect(cancel).toHaveBeenCalledWith("crawl", "fc-1", expect.any(AbortSignal));
+    const cancelSignal = cancel.mock.calls[0][2] as AbortSignal;
+    expect(cancelSignal.aborted).toBe(false);
+    expect(cancelSignal.reason).toBeUndefined();
+  });
+
+  it("stops all writes when the attempt lease is lost", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", { firecrawlJobId: "fc-1" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(
+      completeCrawlPage([makeDoc()]),
+    );
+    (ports.renewLease as ReturnType<typeof vi.fn>)
+      .mockResolvedValueOnce({ cancelRequestedAt: null })
+      .mockRejectedValueOnce(new Error("WEB_SCRAPE_LEASE_LOST"));
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.persistAcquiredDocument).not.toHaveBeenCalled();
+    expect(ports.persistSafeFailure).not.toHaveBeenCalled();
+    expect(ports.finishAcquisition).not.toHaveBeenCalled();
+  });
+
+  it("retries dependency failures inside the attempt before succeeding", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("scrape");
+    const doc = makeDoc();
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>)
+      .mockRejectedValueOnce(new Error("FIRECRAWL_UNAVAILABLE"))
+      .mockRejectedValueOnce(new Error("FIRECRAWL_UNAVAILABLE"))
+      .mockResolvedValue(doc);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.scrape).toHaveBeenCalledTimes(3);
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ document: doc }),
+    );
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "needs_review" }),
+    );
+  });
+
+  it("records a retryable failure and fails the job when dependency retries are exhausted", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("scrape");
+    const unavailable = Object.assign(new Error("Firecrawl tidak tersedia"), {
+      code: "FIRECRAWL_UNAVAILABLE",
+      retryable: true,
+    });
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockRejectedValue(unavailable);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.scrape).toHaveBeenCalledTimes(3);
+    expect(ports.persistSafeFailure).toHaveBeenCalledWith(
+      expect.objectContaining({
+        canonicalUrl: "https://example.go.id/beranda",
+        code: "FIRECRAWL_UNAVAILABLE",
+        retryable: true,
+      }),
+    );
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "failed" }),
+    );
+  });
+
+  it("never passes worker-memory counts to finishAcquisition; counts come from the database", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("scrape");
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(makeDoc());
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    const calls = (ports.finishAcquisition as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][1]).toEqual({ nextState: "needs_review" });
+  });
+
+  it("never calls candidate ingestion even when a legacy-compatible port is present", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("scrape");
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(makeDoc());
+    const candidateIngest = vi.fn();
+    const legacyCompatiblePorts = { ...ports, candidate: { ingest: candidateIngest } };
+
+    await processClaimedAttempt(claimed, legacyCompatiblePorts, AbortSignal.timeout(5_000));
+
+    expect(candidateIngest).not.toHaveBeenCalled();
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "needs_review" }),
+    );
   });
 });
 
-describe("collectDocuments", () => {
-  it("returns a single document for scrape", async () => {
-    const ports = workerPortsFixture();
-    const doc = makeDoc();
-    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(doc);
-
-    const acquisition = await collectDocuments(runFixture("scrape"), ports, new AbortController().signal);
-    expect(acquisition.documents).toHaveLength(1);
-    if (acquisition.documents[0].kind === "page") {
-      expect(acquisition.documents[0].page.finalUrl).toBe("https://example.com/doc");
-    }
-    expect(acquisition.failures).toEqual([]);
+describe("validateRetainedJobOptions", () => {
+  it("parses normal user-created retained options", () => {
+    const parsed = validateRetainedJobOptions({ operation: "scrape", options: scrapeOptions() });
+    expect(parsed).toEqual(scrapeOptions());
   });
 
-  it("returns documents from batch_scrape job pages", async () => {
-    const ports = workerPortsFixture();
-    const doc1 = makeDoc({ finalUrl: "https://example.com/doc1" });
-    const doc2 = makeDoc({ finalUrl: "https://example.com/doc2" });
+  it("parses legacy batch retained options through the internal legacy schema", () => {
+    const parsed = validateRetainedJobOptions({
+      operation: "crawl",
+      options: { legacyBatch: true, urls: ["https://example.go.id/1", "https://example.go.id/2"], scrape: scrapeOptions() },
+    }) as LegacyBatchJobOptions;
+    expect(parsed.legacyBatch).toBe(true);
+    expect(parsed.urls).toHaveLength(2);
+    expect(parsed.scrape.additionalFormats).toEqual(["html"]);
+  });
 
-    const page1: FirecrawlJobPage = {
-      status: "scraping",
-      total: 2,
-      completed: 1,
-      documents: [doc1],
-      failures: [],
-      nextCursor: "cursor-1",
+  it("rejects stale retained options that violate the current policy before Retry executes", () => {
+    expect(() => validateRetainedJobOptions({
+      operation: "scrape",
+      options: { apiKey: "secret", baseUrl: "https://evil.invalid", onlyMainContent: true },
+    })).toThrow();
+
+    expect(() => validateRetainedJobOptions({
+      operation: "scrape",
+      options: { onlyMainContent: true },
+    })).toThrow();
+
+    expect(() => validateRetainedJobOptions({
+      operation: "map",
+      options: { search: "", sitemap: "include", includeSubdomains: false, limit: 10, timeoutMs: 5_000, ignoreQueryParameters: true },
+    })).toThrow();
+  });
+
+  it("clamps oversized retained options down to current limits, never expanding them", () => {
+    const clamped = clampOptionsForExecution({
+      additionalFormats: [],
+      onlyMainContent: true,
+      includeSelectors: Array.from({ length: 200 }, (_, index) => `sel-${index}`),
+      excludeSelectors: Array.from({ length: 200 }, (_, index) => `ex-${index}`),
+      waitMs: 0,
+      timeoutMs: 30_000,
+      mobile: false,
+      blockAds: true,
+      parsePdf: true,
+      attributes: [],
+    });
+    expect(clamped.includeSelectors.length).toBeLessThanOrEqual(50);
+    expect(clamped.excludeSelectors.length).toBeLessThanOrEqual(50);
+  });
+});
+
+describe("persistAcquiredDocument", () => {
+  function persistDeps(overrides: Partial<PersistAcquiredDocumentPorts> = {}): PersistAcquiredDocumentPorts {
+    return {
+      validatePublicUrl: vi.fn().mockImplementation(async (url: string) => new URL(url)),
+      normalize: vi.fn().mockReturnValue({
+        markdown: "# Beranda",
+        rawChecksum: "a".repeat(64),
+        normalizedChecksum: "b".repeat(64),
+      }),
+      downloadScreenshot: vi.fn().mockResolvedValue(new Uint8Array([1, 2, 3])),
+      upsertPage: vi.fn().mockResolvedValue({ itemId: "item-1" }),
+      createResult: vi.fn().mockResolvedValue({ resultId: "result-1", outcome: "created" }),
+      storeArtifact: vi.fn().mockResolvedValue(undefined),
+      transitionToNeedsReview: vi.fn().mockResolvedValue(undefined),
+      ...overrides,
     };
-    const page2: FirecrawlJobPage = {
-      status: "completed",
-      total: 2,
-      completed: 2,
-      documents: [doc2],
-      failures: [],
-      nextCursor: null,
-    };
+  }
 
-    (ports.firecrawl.startBatch as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "batch-1" });
-    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce(page1)
-      .mockResolvedValueOnce(page2);
+  it("revalidates the redirect/source URL, links, and images and drops invalid references", async () => {
+    const claimed = attemptFixture("scrape", {
+      requestOptions: scrapeOptions({ additionalFormats: ["html", "screenshot"] }),
+    });
+    const doc = makeDoc({
+      finalUrl: "https://example.go.id/final",
+      links: ["https://example.go.id/ok", "https://example.go.id/bad-link"],
+      images: ["https://example.go.id/img.png", "https://example.go.id/bad-img"],
+      screenshot: "https://example.go.id/shot.png",
+    });
+    const validatePublicUrl = vi.fn().mockImplementation(async (url: string) => {
+      if (url.includes("bad")) throw new Error("URL_DOMAIN");
+      return new URL(url);
+    });
+    const deps = persistDeps({ validatePublicUrl });
 
-    const acquisition = await collectDocuments(runFixture("batch_scrape"), ports, new AbortController().signal);
-    expect(acquisition.documents).toHaveLength(2);
-    expect(ports.firecrawl.getJobPage).toHaveBeenCalledTimes(2);
+    await persistAcquiredDocument({ attempt: claimed, document: doc, signal: new AbortController().signal }, deps);
+
+    expect(validatePublicUrl).toHaveBeenCalledWith("https://example.go.id/final", []);
+    expect(deps.createResult).toHaveBeenCalledWith(expect.objectContaining({
+      links: ["https://example.go.id/ok"],
+      images: ["https://example.go.id/img.png"],
+    }));
   });
 
-  it("waits for an asynchronous crawl before following its pagination URL", async () => {
-    const ports = workerPortsFixture();
-    const doc = makeDoc();
-    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "crawl-1" });
-    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({
-        status: "scraping",
-        total: 0,
-        completed: 0,
-        documents: [],
-        failures: [],
-        nextCursor: "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=0",
-      })
-      .mockResolvedValueOnce({
-        status: "scraping",
-        total: 1,
-        completed: 1,
-        documents: [doc],
-        failures: [],
-        nextCursor: "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=1",
-      });
+  it("downloads a screenshot URL through the public-document policy and never persists the remote URL", async () => {
+    const claimed = attemptFixture("scrape", {
+      requestOptions: scrapeOptions({ additionalFormats: ["screenshot"] }),
+    });
+    const doc = makeDoc({ screenshot: "https://example.go.id/shot.png" });
+    const bytes = new Uint8Array([9, 9, 9]);
+    const downloadScreenshot = vi.fn().mockResolvedValue(bytes);
+    const deps = persistDeps({ downloadScreenshot });
+    const { createHash } = await import("node:crypto");
 
-    const acquisition = await collectDocuments(runFixture("crawl"), ports, new AbortController().signal);
-    expect(acquisition.documents).toHaveLength(1);
-    expect(ports.firecrawl.getJobPage).toHaveBeenNthCalledWith(1, "crawl", "crawl-1", null, expect.any(AbortSignal));
-    expect(ports.firecrawl.getJobPage).toHaveBeenNthCalledWith(2, "crawl", "crawl-1", null, expect.any(AbortSignal));
+    await persistAcquiredDocument({ attempt: claimed, document: doc, signal: new AbortController().signal }, deps);
+
+    expect(downloadScreenshot).toHaveBeenCalledWith("https://example.go.id/shot.png", expect.any(AbortSignal));
+    expect(deps.storeArtifact).toHaveBeenCalledWith(expect.objectContaining({
+      format: "screenshot",
+      checksum: createHash("sha256").update(bytes).digest("hex"),
+    }));
+    const stored = (deps.storeArtifact as ReturnType<typeof vi.fn>).mock.calls
+      .map((call) => call[0].format);
+    expect(stored).not.toContain("screenshot-url");
+    expect(deps.createResult).toHaveBeenCalledWith(expect.objectContaining({
+      availableArtifacts: ["markdown", "screenshot"],
+    }));
   });
 
-  it("collects failures from job pages", async () => {
-    const ports = workerPortsFixture();
-    const doc = makeDoc();
-    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "crawl-1" });
-    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
-      .mockResolvedValueOnce({
-        status: "scraping",
-        total: 2,
-        completed: 1,
-        documents: [doc],
-        failures: [{ url: "https://example.com/dead", code: "BLOCKLIST_URL", retryable: false }],
-        nextCursor: null,
-      })
-      .mockResolvedValueOnce({
-        status: "completed",
-        total: 2,
-        completed: 2,
-        documents: [],
-        failures: [{ url: "https://example.com/timeout", code: "PLAYWRIGHT_TIMEOUT", retryable: true }],
-        nextCursor: null,
-      });
+  it("stores markdown plus only the requested optional formats as durable artifacts", async () => {
+    const claimed = attemptFixture("scrape", {
+      requestOptions: scrapeOptions({ additionalFormats: ["html"] }),
+    });
+    const doc = makeDoc({ html: "<p>x</p>", rawHtml: "<raw/>", screenshot: "https://example.go.id/shot.png" });
+    const deps = persistDeps();
 
-    await expect(collectDocuments(runFixture("crawl"), ports, new AbortController().signal))
-      .rejects.toThrow(expect.objectContaining({
-        code: "PLAYWRIGHT_UNAVAILABLE",
-        retryable: true,
-      }));
+    await persistAcquiredDocument({ attempt: claimed, document: doc, signal: new AbortController().signal }, deps);
+
+    const stored = (deps.storeArtifact as ReturnType<typeof vi.fn>).mock.calls.map((call) => call[0].format);
+    expect(stored).toEqual(["markdown", "html"]);
+    expect(deps.createResult).toHaveBeenCalledWith(expect.objectContaining({
+      availableArtifacts: ["markdown", "html"],
+    }));
+    expect(deps.transitionToNeedsReview).toHaveBeenCalledWith("result-1", claimed.leaseOwner);
+  });
+
+  it("stores no artifacts and does not transition when the result was checksum-deduplicated", async () => {
+    const claimed = attemptFixture("scrape", {
+      requestOptions: scrapeOptions({ additionalFormats: ["html"] }),
+    });
+    const doc = makeDoc({ html: "<p>x</p>" });
+    const storeArtifact = vi.fn().mockResolvedValue(undefined);
+    const transitionToNeedsReview = vi.fn().mockResolvedValue(undefined);
+    const deps = persistDeps({
+      createResult: vi.fn().mockResolvedValue({ resultId: "existing-indexed", outcome: "deduplicated" }),
+      storeArtifact,
+      transitionToNeedsReview,
+    });
+
+    await persistAcquiredDocument({ attempt: claimed, document: doc, signal: new AbortController().signal }, deps);
+
+    expect(storeArtifact).not.toHaveBeenCalled();
+    expect(transitionToNeedsReview).not.toHaveBeenCalled();
   });
 });

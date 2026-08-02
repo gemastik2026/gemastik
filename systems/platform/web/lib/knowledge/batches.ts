@@ -2,17 +2,97 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { validateKnowledgeBatch, validateKnowledgeFile } from "./schema";
+import { assertKnowledgeAdminAccess } from "./access";
+import { GLOBAL_KNOWLEDGE_SPACE_ID, type KnowledgeAuthorizationContext } from "./context";
 import type { KnowledgeBatchResult, KnowledgeBatchDetail } from "./types";
 
-async function assertActorAccess(actorId: string, institutionId: string) {
-  const supabase = createAdminSupabase();
-  const { data, error } = await supabase.from("institution_members")
-    .select("user_id,status,role,institutions!inner(status),profiles!inner(disabled_at)")
-    .eq("user_id", actorId).eq("institution_id", institutionId).eq("status", "active").eq("role", "institution_admin").maybeSingle();
-  if (error || !data || data.institutions.status !== "active" || data.profiles.disabled_at !== null) {
-    throw new Error("Akses instansi tidak valid.");
-  }
-  return supabase;
+export type CreateFileDraftInput = {
+  context: KnowledgeAuthorizationContext;
+  title: string;
+  mimeType: string;
+  byteSize: number;
+  contentChecksum: string;
+  storagePath: string;
+  batchId?: string;
+  sourceKind?: "file";
+};
+
+export type FileDraftPorts = {
+  assertAccess(input: { context: KnowledgeAuthorizationContext; sourceId?: string }): Promise<void>;
+  createDraft(input: {
+    context: KnowledgeAuthorizationContext;
+    batchId: string | null;
+    createdBy: string;
+    title: string;
+    mimeType: string;
+    byteSize: number;
+    contentChecksum: string;
+    storagePath: string;
+    sourceKind: string;
+  }): Promise<{ sourceId: string; draftId: string; jobId: string }>;
+  countSourceRevisions(sourceId: string): Promise<number>;
+};
+
+type DraftRow = { source_id: string; draft_id: string; job_id: string };
+
+function productionFileDraftPorts(): FileDraftPorts {
+  return {
+    async assertAccess({ context }) {
+      await assertKnowledgeAdminAccess({ context });
+    },
+    async createDraft(input) {
+      const supabase = createAdminSupabase();
+      const rpc = supabase.rpc.bind(supabase) as unknown as (
+        name: string,
+        args: Record<string, string | number | null>,
+      ) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
+      const { data, error } = await rpc("create_knowledge_file_draft", {
+        p_actor_id: input.context.actorId,
+        p_portal: input.context.portal,
+        p_ctx_id: input.context.contextInstitutionId,
+        p_ctx_slug: input.context.contextInstitutionSlug,
+        p_batch_id: input.batchId,
+        p_created_by: input.createdBy,
+        p_title: input.title,
+        p_mime: input.mimeType,
+        p_size: input.byteSize,
+        p_checksum: input.contentChecksum,
+        p_path: input.storagePath,
+        p_source_kind: input.sourceKind,
+      });
+      if (error || !data?.[0]) throw new Error(error?.message ?? "Gagal membuat draft.");
+      const row = data[0] as unknown as DraftRow;
+      return { sourceId: row.source_id, draftId: row.draft_id, jobId: row.job_id };
+    },
+    async countSourceRevisions(sourceId) {
+      const supabase = createAdminSupabase();
+      const { count, error } = await supabase
+        .from("knowledge_source_revisions")
+        .select("id", { count: "exact", head: true })
+        .eq("source_id", sourceId);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  };
+}
+
+export async function createFileDraft(
+  input: CreateFileDraftInput,
+  ports: FileDraftPorts = productionFileDraftPorts(),
+): Promise<{ sourceId: string; draftId: string; revisionId: null; jobId: string }> {
+  await ports.assertAccess({ context: input.context });
+  const created = await ports.createDraft({
+    context: input.context,
+    batchId: input.batchId ?? null,
+    createdBy: input.context.actorId,
+    title: input.title,
+    mimeType: input.mimeType,
+    byteSize: input.byteSize,
+    contentChecksum: input.contentChecksum,
+    storagePath: input.storagePath,
+    sourceKind: input.sourceKind ?? "file",
+  });
+  return { ...created, revisionId: null };
 }
 
 async function inspectKnowledgeFile(file: File): Promise<{
@@ -59,11 +139,10 @@ async function inspectKnowledgeFile(file: File): Promise<{
 }
 
 export async function createFileBatch(input: {
-  actorId: string;
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   files: File[];
 }): Promise<KnowledgeBatchResult> {
-  const supabase = await assertActorAccess(input.actorId, input.institutionId);
+  const { supabase } = await assertKnowledgeAdminAccess({ context: input.context });
   const validation = validateKnowledgeBatch(input.files);
   if (!validation.ok && !validation.errors) throw new Error(validation.error);
 
@@ -91,11 +170,13 @@ export async function createFileBatch(input: {
   const totalBytes = validFiles.reduce((s, { file }) => s + file.size, 0);
 
   const rpc = supabase.rpc.bind(supabase) as unknown as
-    (name: string, args: Record<string, string | number>) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
+    (name: string, args: Record<string, string | number | null>) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
 
   const { data: batchData, error: batchError } = await rpc("create_knowledge_upload_batch", {
-    p_institution_id: input.institutionId,
-    p_created_by: input.actorId,
+    p_actor_id: input.context.actorId,
+    p_portal: input.context.portal,
+    p_ctx_id: input.context.contextInstitutionId,
+    p_ctx_slug: input.context.contextInstitutionSlug,
     p_file_count: validFiles.length,
     p_total_bytes: totalBytes,
   });
@@ -105,7 +186,7 @@ export async function createFileBatch(input: {
 
   for (const { file, result } of validFiles) {
     const sourceId = crypto.randomUUID();
-    const storagePath = `${input.institutionId}/${sourceId}/original/${crypto.randomUUID()}-${result.safeName}`;
+    const storagePath = `${GLOBAL_KNOWLEDGE_SPACE_ID}/${sourceId}/original/${crypto.randomUUID()}-${result.safeName}`;
 
     const { error: uploadError } = await supabase.storage
       .from("knowledge-files")
@@ -117,22 +198,17 @@ export async function createFileBatch(input: {
     }
 
     try {
-      const { data: draftData, error: draftError } = await rpc("create_knowledge_file_draft", {
-        p_institution_id: input.institutionId,
-        p_batch_id: batchId,
-        p_created_by: input.actorId,
-        p_title: file.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " ").trim() || file.name,
-        p_mime_type: result.canonicalMediaType,
-        p_byte_size: file.size,
-        p_content_checksum: result.checksum,
-        p_source_kind: "file",
-      });
+      const draft = await createFileDraft({
+        context: input.context,
+        batchId,
+        title: file.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " ").trim() || file.name,
+        mimeType: result.canonicalMediaType,
+        byteSize: file.size,
+        contentChecksum: result.checksum,
+        storagePath,
+      }, productionFileDraftPorts());
 
-      if (draftError || !draftData?.[0]) {
-        throw new Error(draftError?.message ?? "Gagal membuat draft.");
-      }
-      const draft = draftData[0] as unknown as { source_id: string };
-      fileResults.push({ name: file.name, sourceId: draft.source_id });
+      fileResults.push({ name: file.name, sourceId: draft.sourceId });
     } catch (e) {
       await supabase.storage.from("knowledge-files").remove([storagePath]).catch(() => undefined);
       fileResults.push({ name: file.name, error: e instanceof Error ? e.message : "Gagal memproses file." });
@@ -145,17 +221,16 @@ export async function createFileBatch(input: {
 }
 
 export async function getKnowledgeBatchDetail(input: {
-  actorId: string;
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   batchId: string;
 }): Promise<KnowledgeBatchDetail> {
-  const supabase = await assertActorAccess(input.actorId, input.institutionId);
+  const { supabase } = await assertKnowledgeAdminAccess({ context: input.context });
 
   const { data: batch, error: batchError } = await supabase
     .from("knowledge_upload_batches")
     .select("*")
     .eq("id", input.batchId)
-    .eq("institution_id", input.institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .single();
 
   if (batchError || !batch) throw new Error("Batch tidak ditemukan.");

@@ -56,6 +56,7 @@ export const skillCommitInputSchema = z.object({
 export const skillFileOriginSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("stored"), fileId: z.string().uuid(), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.object({ kind: z.literal("inline") }),
+  z.object({ kind: z.literal("workspace"), sessionId: z.string().min(16).max(128), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
   z.object({ kind: z.literal("import"), importId: z.string().uuid(), sourcePath: z.string().min(1), checksum: z.string().regex(/^[a-f0-9]{64}$/) }),
 ]);
 

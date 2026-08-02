@@ -126,7 +126,7 @@ export function AgentEditor({ initialDraft, agent, skills, onSave, onReload, onR
     identity: <IdentitySection />,
     skills: <SkillCollection
       items={skills}
-      agentBase={agentBase}
+      skillsBasePath={`${agentBase}/skills`}
       onPublish={onPublish}
       onUnpublish={onUnpublish}
       onArchive={onArchive}

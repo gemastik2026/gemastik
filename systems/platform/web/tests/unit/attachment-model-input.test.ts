@@ -9,6 +9,14 @@ const largeImageFixture = new Uint8Array(11 * 1024 * 1024);
 const pdfFixture = new Uint8Array([37, 80, 68, 70]);
 const convId = "00000000-0000-4000-8000-000000000010";
 
+type ModelContent = { type: string; image_url?: string; text?: string };
+
+function modelContent(input: unknown): ModelContent[] {
+  if (!input || typeof input !== "object" || !("content" in input)) return [];
+  const content = (input as { content?: unknown }).content;
+  return Array.isArray(content) ? content as ModelContent[] : [];
+}
+
 function encryptedAttachment(bytes: Uint8Array, id: string) {
   const e = encryptAttachmentObject(bytes, key, {
     conversationId: convId,
@@ -141,8 +149,8 @@ describe("buildTurnModelInput", () => {
       ],
     });
 
-    const inputImages = (result.input[0] as any).content.filter(
-      (c: any) => c.type === "input_image",
+    const inputImages = modelContent(result.input[0]).filter(
+      (c: ModelContent) => c.type === "input_image",
     );
     expect(inputImages).toHaveLength(4);
     result.cleanup();
@@ -157,8 +165,8 @@ describe("buildTurnModelInput", () => {
       ],
     });
 
-    const hasImage = (result.input[0] as any).content.some(
-      (c: any) => c.type === "input_image",
+    const hasImage = modelContent(result.input[0]).some(
+      (c: ModelContent) => c.type === "input_image",
     );
     expect(hasImage).toBe(false);
     result.cleanup();
@@ -171,12 +179,12 @@ describe("buildTurnModelInput", () => {
       attachments: [makeDoc(encPdf.id)],
     });
 
-    const hasImage = (result.input[0] as any).content.some(
-      (c: any) => c.type === "input_image",
+    const hasImage = modelContent(result.input[0]).some(
+      (c: ModelContent) => c.type === "input_image",
     );
     expect(hasImage).toBe(false);
-    const textContent = (result.input[0] as any).content.find(
-      (c: any) => c.type === "input_text",
+    const textContent = modelContent(result.input[0]).find(
+      (c: ModelContent) => c.type === "input_text",
     );
     expect(textContent.text).toContain("application/pdf");
     result.cleanup();
@@ -189,8 +197,8 @@ describe("buildTurnModelInput", () => {
       attachments: [makeImage(enc1.id)],
     });
 
-    const imageContent = (result.input[0] as any).content.find(
-      (c: any) => c.type === "input_image",
+    const imageContent = modelContent(result.input[0]).find(
+      (c: ModelContent) => c.type === "input_image",
     );
     expect(imageContent.image_url).toMatch(/^data:image\/png;base64,/);
     result.cleanup();
@@ -234,8 +242,8 @@ describe("buildTurnModelInput", () => {
     });
     result.cleanup();
 
-    const imageContent = (result.input[0] as any).content.find(
-      (c: any) => c.type === "input_image",
+    const imageContent = modelContent(result.input[0]).find(
+      (c: ModelContent) => c.type === "input_image",
     );
     expect(imageContent.image_url).toBeUndefined();
   });
@@ -247,8 +255,8 @@ describe("buildTurnModelInput", () => {
       attachments: [makeImage(enc1.id), makeDoc(encPdf.id)],
     });
 
-    const textContent = (result.input[0] as any).content.find(
-      (c: any) => c.type === "input_text",
+    const textContent = modelContent(result.input[0]).find(
+      (c: ModelContent) => c.type === "input_text",
     );
     expect(textContent.text).toContain("<trusted_attachment_manifest>");
     expect(textContent.text).not.toContain("object_ref");
@@ -277,8 +285,8 @@ describe("buildTurnModelInput", () => {
       attachments: [],
     });
 
-    const textContent = (result.input[0] as any).content.find(
-      (c: any) => c.type === "input_text",
+    const textContent = modelContent(result.input[0]).find(
+      (c: ModelContent) => c.type === "input_text",
     );
     expect(textContent.text).toContain("<trusted_attachment_manifest>");
     expect(textContent.text).toContain("<citizen_message>");

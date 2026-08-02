@@ -1,0 +1,40 @@
+import "server-only";
+
+import { NextRequest, NextResponse } from "next/server";
+import {
+  PRIVATE_NO_STORE_HEADERS,
+  apiErrorResponse,
+  assertSameOriginMutation,
+  emptyMutationSchema,
+  readBoundedJson,
+  uuidSchema,
+} from "@/lib/api/request";
+import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import { parseIdempotencyKey } from "@/lib/api/idempotency";
+import { mutateScrapeJob } from "@/lib/web-scraping/job-service";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type JobRouteContext = {
+  params: Promise<{ institutionSlug: string; jobId: string }>;
+};
+
+export async function POST(request: NextRequest, context: JobRouteContext) {
+  try {
+    const { institutionSlug, jobId } = await context.params;
+    assertSameOriginMutation(request);
+    const { actor } = await requireApiInstitutionAdmin(institutionSlug);
+    emptyMutationSchema.parse(await readBoundedJson(request, 64 * 1024));
+    const job = await mutateScrapeJob({
+      slug: institutionSlug,
+      actorId: actor.id,
+      jobId: uuidSchema.parse(jobId),
+      action: "fail",
+      idempotencyKey: parseIdempotencyKey(request.headers),
+    });
+    return NextResponse.json(job, { headers: PRIVATE_NO_STORE_HEADERS });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}

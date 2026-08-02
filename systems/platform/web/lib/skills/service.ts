@@ -1,52 +1,16 @@
 import { randomUUID } from "node:crypto";
 import { sha256, rootChecksum } from "./checksum";
 import type { GenerationModel } from "@/lib/ai/types";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { createSkillMarkdownFromProjection, normalizeSkillName } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
 import { skillStorageKey, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
 import type { SkillRepository } from "./repository";
-import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus } from "./types";
+import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus, SkillSystemRole } from "./types";
+import type { SkillValidationResult } from "./types";
+import { SkillPackageError } from "./errors";
 import { validatePackageFilesWithBytes } from "./validator";
-
-export async function commitEvaluationCandidate(
-  repository: SkillRepository,
-  ctx: {
-    actorId: string;
-    scope: ResourceScope;
-    agentId: string;
-    skillId: string;
-    packageId: string | null;
-  },
-  params: {
-    archive: Buffer;
-    lockVersion: number;
-  },
-): Promise<{ revisionId: string }> {
-  const { parseSkillUploadWithBytes } = await import("./archive");
-  const input = await parseSkillUploadWithBytes({ fileName: "candidate.skill", bytes: params.archive });
-  const files = input.package.files.map((f) => ({
-    path: f.path,
-    bytes: input.bytesByPath.get(f.path)!,
-  }));
-  const service = createSkillRevisionService(repository);
-  const result = await service.commit({
-    actorId: ctx.actorId,
-    scope: ctx.scope,
-    agentId: ctx.agentId,
-    skillId: ctx.skillId,
-    packageId: ctx.packageId,
-    stagedUploadId: null,
-    expectedLockVersion: params.lockVersion,
-    source: "ai",
-    modelName: "qwen3:14b",
-    files,
-  });
-  if (result.status !== "success") {
-    throw new Error("PROMOTION_COMMIT_FAILED");
-  }
-  return { revisionId: result.revisionId };
-}
 
 type CommitInput = {
   actorId: string;
@@ -77,6 +41,20 @@ function sanitizeErrorCode(error: unknown): string {
   return "INTERNAL";
 }
 
+function packageValidationFailure(error: unknown): SkillCommitResult {
+  const issue = {
+    code: error instanceof SkillPackageError ? error.code : "SKILL_PACKAGE_INVALID",
+    message: error instanceof Error ? error.message : "Paket skill tidak valid.",
+    path: error instanceof SkillPackageError ? error.path : null,
+  };
+  const validation: SkillValidationResult = {
+    status: "invalid",
+    errors: [issue],
+    warnings: [],
+  };
+  return { status: "validation", message: issue.message, validation };
+}
+
 type CommitPreparedInput = {
   actorId: string;
   scope: ResourceScope;
@@ -96,11 +74,28 @@ export function createSkillRevisionService(repository: SkillRepository) {
       const scope = input.scope;
       const agentId = input.agentId;
 
+      if (agentId !== GLOBAL_AGENT_ID) {
+        return {
+          status: "validation",
+          message: "Skill target tidak valid.",
+        };
+      }
+
       const rawFiles = input.files.map((f) => ({ id: randomUUID(), path: f.path, bytes: f.bytes }));
-      const validated = validatePackageFilesWithBytes(rawFiles);
+      let validated: ReturnType<typeof validatePackageFilesWithBytes>;
+      try {
+        validated = validatePackageFilesWithBytes(rawFiles);
+      } catch (error) {
+        return packageValidationFailure(error);
+      }
 
       const skillFile = validated.package.files.find((f) => f.path === "SKILL.md")!;
-      const projection = projectSkillMarkdown(skillFile.text!);
+      let projection: ReturnType<typeof projectSkillMarkdown>;
+      try {
+        projection = projectSkillMarkdown(skillFile.text!);
+      } catch (error) {
+        return packageValidationFailure(error);
+      }
 
       const skillId = input.skillId ?? randomUUID();
       const revisionId = randomUUID();
@@ -160,22 +155,26 @@ export function createSkillRevisionService(repository: SkillRepository) {
 
         await repository.replaceUploadFiles(uploadId, fileEntries);
 
-        const result = await repository.commitRevision({
-          actorId: input.actorId,
-          institutionId: scope.kind === "institution" ? scope.institutionId : "",
-          agentId,
-          skillId,
-          packageId: input.packageId ?? skillId,
-          revisionId,
-          uploadId,
-          expectedLockVersion: input.expectedLockVersion,
-          source: input.source,
-          rootChecksum: validated.package.rootChecksum,
-          specFlavor: validated.package.specFlavor,
-          validation: validated.package.validation,
-          modelName: input.modelName,
-          projection,
-        });
+        const result = await repository.commitSkillRevision(
+          {
+            actorId: input.actorId,
+            scope,
+            agentId,
+          },
+          {
+            skillId,
+            packageId: input.packageId ?? skillId,
+            revisionId,
+            uploadId,
+            expectedLockVersion: input.expectedLockVersion,
+            source: input.source,
+            rootChecksum: validated.package.rootChecksum,
+            specFlavor: validated.package.specFlavor,
+            validation: validated.package.validation,
+            modelName: input.modelName,
+            projection,
+          },
+        );
 
         return { status: "success", ...result, rootChecksum: validated.package.rootChecksum };
       } catch (error) {
@@ -333,7 +332,11 @@ export function createSkillRevisionService(repository: SkillRepository) {
       return bytes;
     },
 
-    async load(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<SkillEditorState> {
+    async load(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<SkillEditorState & {
+      publicationStatus: SkillPublicationStatus;
+      archivedAt: string | null;
+      systemRole: SkillSystemRole | null;
+    }> {
       const studio = await repository.loadStudio(input);
       if (!studio) throw new Error("Skill tidak ditemukan.");
 
@@ -366,6 +369,9 @@ export function createSkillRevisionService(repository: SkillRepository) {
         files,
         validation: studio.validation,
         dirty: false,
+        publicationStatus: studio.publicationStatus,
+        archivedAt: studio.archivedAt,
+        systemRole: studio.systemRole,
       };
     },
 

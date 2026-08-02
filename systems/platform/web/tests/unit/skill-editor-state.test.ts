@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { skillStudioReducer, createInitialSkillStudioState } from "@/lib/skills/editor-state";
+import { creatorSnapshotToStudioState, skillStudioReducer, createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import type { SkillStudioState, SkillWorkingFile } from "@/lib/skills/types";
+import type { CreatorWorkspaceSnapshot } from "@/lib/skill-creator/workspace-contracts";
 
 const BASE_STATE: SkillStudioState = {
   skillId: null,
@@ -20,9 +21,6 @@ const BASE_STATE: SkillStudioState = {
   }],
   selectedPath: "SKILL.md",
   validation: null,
-  pendingProposal: null,
-  acceptedOperationIds: [],
-  rejectedOperationIds: [],
   dirty: false,
 };
 
@@ -62,54 +60,9 @@ describe("skillStudioReducer", () => {
     expect(next.validation).toEqual(validation);
   });
 
-  it("SET_PROPOSAL stores proposal", () => {
-    const proposal = { operations: [{ id: "o1", kind: "update" as const, path: "SKILL.md", before: "old", after: "new" }] };
-    const next = skillStudioReducer(BASE_STATE, { type: "SET_PROPOSAL", proposal });
-    expect(next.pendingProposal).toEqual(proposal);
-  });
-
-  it("ACCEPT_OPERATION adds to accepted list and clears rejected", () => {
-    const state = {
-      ...BASE_STATE,
-      pendingProposal: {
-        operations: [
-          { id: "o1", kind: "update" as const, path: "SKILL.md", before: "old", after: "new" },
-        ],
-      },
-    };
-    const next = skillStudioReducer(state, { type: "ACCEPT_OPERATION", operationId: "o1" });
-    expect(next.acceptedOperationIds).toEqual(["o1"]);
-  });
-
-  it("REJECT_OPERATION adds to rejected list and clears accepted", () => {
-    const state = {
-      ...BASE_STATE,
-      pendingProposal: {
-        operations: [
-          { id: "o1", kind: "update" as const, path: "SKILL.md", before: "old", after: "new" },
-        ],
-      },
-    };
-    const next = skillStudioReducer(state, { type: "REJECT_OPERATION", operationId: "o1" });
-    expect(next.rejectedOperationIds).toEqual(["o1"]);
-  });
-
   it("SET_DIRTY updates dirty flag", () => {
     const next = skillStudioReducer(BASE_STATE, { type: "SET_DIRTY", dirty: true });
     expect(next.dirty).toBe(true);
-  });
-
-  it("RESET_PROPOSAL clears proposal and accept/reject lists", () => {
-    const state = {
-      ...BASE_STATE,
-      pendingProposal: { operations: [] },
-      acceptedOperationIds: ["o1"],
-      rejectedOperationIds: ["o2"],
-    };
-    const next = skillStudioReducer(state, { type: "RESET_PROPOSAL" });
-    expect(next.pendingProposal).toBeNull();
-    expect(next.acceptedOperationIds).toEqual([]);
-    expect(next.rejectedOperationIds).toEqual([]);
   });
 
   it("LOAD_STATE replaces entire state", () => {
@@ -121,9 +74,6 @@ describe("skillStudioReducer", () => {
       files: [],
       selectedPath: "",
       validation: null,
-      pendingProposal: null,
-      acceptedOperationIds: [],
-      rejectedOperationIds: [],
       dirty: false,
     };
     const next = skillStudioReducer(BASE_STATE, { type: "LOAD_STATE", state: newState });
@@ -142,5 +92,36 @@ describe("skillStudioReducer", () => {
     expect(state.files[0].origin).toEqual({ kind: "inline" });
     expect(state.dirty).toBe(false);
     expect(state.validation).toBeNull();
+  });
+
+  it("projects a verified Creator snapshot with workspace origins", () => {
+    const snapshot: CreatorWorkspaceSnapshot = {
+      workspaceVersion: 4,
+      rootChecksum: "b".repeat(64),
+      files: [{
+        id: "00000000-0000-4000-8000-000000000011",
+        path: "SKILL.md",
+        mimeType: "text/markdown",
+        byteSize: 4,
+        checksum: "c".repeat(64),
+        isText: true,
+        text: "body",
+        contentBase64: null,
+      }],
+    };
+    const state = creatorSnapshotToStudioState({
+      snapshot,
+      sessionId: "creator-session-test-0001",
+      skillId: null,
+      lockVersion: 2,
+    });
+
+    expect(state.files[0]?.origin).toEqual({
+      kind: "workspace",
+      sessionId: "creator-session-test-0001",
+      checksum: "c".repeat(64),
+    });
+    expect(state.files[0]?.text).toBe("body");
+    expect(state.dirty).toBe(false);
   });
 });

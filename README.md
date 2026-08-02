@@ -68,7 +68,7 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 | `ppid-web` | PPID | 8080 | PPID TLS ingress |
 | `ppid-api` | PPID | 8000 | private network only |
 | `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
-| `evaluator` | AI Plane | 9631 | private network only |
+| Creator shell runtime | Platform web | (in-container) | private runtime only |
 | Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; tunnel to Platform |
 
 ## Migration Ownership
@@ -213,9 +213,17 @@ Isi nilai sebenarnya pada setiap file `.env`.
 - [PPID Integration Guide](docs/operations/ppid-integration.md)
 - [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
 - [Firecrawl Admin Scraping](docs/operations/firecrawl-admin-scraping.md)
+- [AI Skill Creator Operations](docs/operations/skill-creator.md)
 - [Firecrawl Acceptance Evidence](docs/quality/firecrawl-admin-scraping-acceptance.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
+
+### Skill Creator state model
+
+Skill Creator sessions are **page-ephemeral**: transcripts, working edits, test
+cases, and evaluation results live only in browser memory and are discarded on
+reload. Nothing is persisted until the admin explicitly saves, and nothing
+becomes visible to citizens until the admin explicitly publishes.
 
 ### Firecrawl Architecture
 

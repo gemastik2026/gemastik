@@ -41,6 +41,16 @@ async function pdfSections(bytes: Uint8Array): Promise<KnowledgeSection[]> {
   } finally { await parser.destroy().catch(() => undefined); }
 }
 
+export function extractedKnowledgeToMarkdown(input: ExtractedKnowledge): string {
+  const sections = input.sections
+    .map((section) => [
+      section.heading ? "## " + section.heading.trim() : "",
+      section.text.trim(),
+    ].filter(Boolean).join("\n\n"))
+    .filter(Boolean);
+  return ["# " + input.title.trim(), ...sections].join("\n\n") + "\n";
+}
+
 export async function extractKnowledge(input: ExtractKnowledgeInput): Promise<ExtractedKnowledge> {
   const mimeType = input.mimeType.split(";", 1)[0].toLowerCase();
   if (mimeType === "application/pdf") return { title: titleOf(input), sections: await pdfSections(input.bytes) };

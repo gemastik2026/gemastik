@@ -25,6 +25,7 @@ export type SkillCollectionItem = {
   activePackageRevisionId: string;
   lockVersion: number;
   updatedAt: string;
+  systemRole?: "skill_creator_workflow" | null;
 };
 
 type SkillCollectionFilter = "all" | "published" | "unpublished" | "archived";
@@ -143,7 +144,10 @@ export function SkillCollection({
           <TableBody>
             {filtered.map((item) => (
               <TableRow key={item.id}>
-                <TableCell className="font-medium">{item.name}</TableCell>
+                <TableCell className="font-medium">
+                  {item.name}
+                  {item.systemRole ? <Badge variant="outline">System workflow</Badge> : null}
+                </TableCell>
                 <TableCell className="max-w-xs truncate text-muted-foreground">{item.description}</TableCell>
                 <TableCell>
                   <StatusBadge publicationStatus={item.publicationStatus} archivedAt={item.archivedAt} />

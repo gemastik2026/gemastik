@@ -1,72 +1,321 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FirecrawlClient } from "@/lib/firecrawl/client";
+import type {
+  FirecrawlCrawlInput,
+  FirecrawlMapInput,
+  FirecrawlScrapeInput,
+} from "@/lib/firecrawl/contracts";
 
 const fixture = (name: string) => JSON.parse(readFileSync(
   resolve(process.cwd(), "tests/fixtures/firecrawl", name),
   "utf8",
 ));
 
+const BASE_URL = "http://firecrawl-api:3002";
+
+const scrapeInput: FirecrawlScrapeInput = {
+  url: "https://example.go.id/informasi",
+  formats: ["markdown", "html"],
+  screenshot: "none",
+  attributes: [],
+  onlyMainContent: true,
+  includeTags: [],
+  excludeTags: [],
+  waitFor: 0,
+  timeout: 30_000,
+  mobile: false,
+  blockAds: true,
+  parsePdf: true,
+};
+
+const allFormatsInput: FirecrawlScrapeInput = {
+  url: "https://example.go.id/informasi",
+  formats: ["html", "rawHtml", "links", "images", "screenshot", "attributes"],
+  screenshot: "fullPage",
+  attributes: [{ selector: "h1", attribute: "data-value" }],
+  onlyMainContent: true,
+  includeTags: [],
+  excludeTags: [],
+  waitFor: 100,
+  timeout: 30_000,
+  mobile: true,
+  blockAds: true,
+  parsePdf: true,
+};
+
+const crawlInput: FirecrawlCrawlInput = {
+  url: "https://example.go.id",
+  includePaths: ["/public*"],
+  excludePaths: ["/admin*"],
+  maxPathDepth: 2,
+  maxDiscoveryDepth: 3,
+  limit: 100,
+  sitemap: "include",
+  ignoreQueryParameters: false,
+  allowedSubdomains: [],
+  scrape: { ...scrapeInput },
+};
+
+const mapInput: FirecrawlMapInput = {
+  url: "https://example.go.id",
+  search: "layanan",
+  sitemap: "include",
+  includeSubdomains: false,
+  limit: 500,
+  timeout: 30_000,
+};
+
+afterEach(() => {
+  vi.useRealTimers();
+});
+
 describe("pinned Firecrawl v2 adapter", () => {
-  it("sends server-owned scrape options and normalizes the document", async () => {
-    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("scrape.json")));
-    const client = new FirecrawlClient({
-      baseUrl: "http://firecrawl-api:3002",
-      fetchImpl,
-    });
-    const document = await client.scrape({
-      url: "https://example.go.id/faq",
-      excludeTags: ["nav", "footer"],
-    }, AbortSignal.timeout(1000));
-    expect(document.finalUrl).toBe("https://example.go.id/faq");
-    const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
-    expect(body).toEqual({
-      url: "https://example.go.id/faq",
-      formats: ["markdown", "html", "links"],
+  it("sends the exact approved scrape payload and normalizes the document", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("scrape.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    const document = await client.scrape(scrapeInput, AbortSignal.timeout(1000));
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${BASE_URL}/v2/scrape`,
+      expect.objectContaining({ redirect: "error" }),
+    );
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      url: scrapeInput.url,
+      formats: ["markdown", "html"],
       onlyMainContent: true,
-      excludeTags: ["nav", "footer"],
-      headers: {
-        "User-Agent": "GemastikPublicKnowledgeBot/1.0",
-      },
+      includeTags: [],
+      excludeTags: [],
       waitFor: 0,
-      timeout: 30000,
+      timeout: 30_000,
+      mobile: false,
+      blockAds: true,
+      parsers: [{ type: "pdf", mode: "auto" }],
+      headers: { "User-Agent": "GemastikPublicKnowledgeBot/1.0" },
+    });
+    expect(document.sourceUrl).toBe("https://example.go.id/informasi");
+    expect(document.finalUrl).toBe("https://example.go.id/informasi");
+    expect(document.title).toBe("FAQ");
+    expect(document.publicationDate).toBe("2026-07-01T00:00:00.000Z");
+    expect(document.markdown).toBe("# FAQ\n\nJawaban.");
+    expect(document.html).toBe("<main><h1>FAQ</h1><p>Jawaban.</p></main>");
+    expect(document.rawHtml).toBeNull();
+    expect(document.links).toEqual([]);
+    expect(document.images).toEqual([]);
+    expect(document.screenshot).toBeNull();
+    expect(document.attributes).toEqual([]);
+    expect(document.metadata).toEqual({
+      title: "FAQ",
+      description: "Pertanyaan umum",
+      language: "id",
+      statusCode: 200,
+      contentType: "text/html",
+      publishedTime: "2026-07-01T00:00:00.000Z",
+      url: "https://example.go.id/informasi",
     });
   });
 
-  it("never exposes a robots bypass and fixes crawl conduct server-side", async () => {
-    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
-      success: true,
-      id: "fc-job-1",
-      url: "http://firecrawl-api:3002/v2/crawl/fc-job-1",
-    }));
-    const client = new FirecrawlClient({
-      baseUrl: "http://firecrawl-api:3002",
-      fetchImpl,
+  it("maps every approved format and reduces passthrough metadata to the allowlist", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("scrape-all-formats.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    const document = await client.scrape(allFormatsInput, AbortSignal.timeout(1000));
+
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body.formats).toEqual([
+      "markdown",
+      "html",
+      "rawHtml",
+      "links",
+      "images",
+      { type: "fullPage", fullPage: true },
+      "attributes",
+    ]);
+    expect(body.attributes).toEqual([{ selector: "h1", attribute: "data-value" }]);
+
+    expect(document.rawHtml).toBe("<!DOCTYPE html><html><body>raw</body></html>");
+    expect(document.links).toEqual(["https://example.go.id/a", "https://example.go.id/b"]);
+    expect(document.images).toEqual(["https://example.go.id/a.png", "https://example.go.id/b.png"]);
+    expect(document.screenshot).toBe("https://example.go.id/screenshots/semua.png");
+    expect(document.attributes).toEqual([{ selector: "h1", "data-value": "Semua" }]);
+    expect(document.publicationDate).toBe("2026-07-10T00:00:00.000Z");
+    expect(document.metadata).toEqual({
+      title: "Semua",
+      description: "Halaman semua format",
+      language: "id",
+      statusCode: 200,
+      contentType: "text/html",
+      publishedTime: "2026-07-10T00:00:00.000Z",
+      modifiedTime: "2026-07-20T00:00:00.000Z",
+      canonicalURL: "https://example.go.id/informasi",
+      url: "https://example.go.id/informasi",
     });
-    await client.startCrawl({
-      url: "https://example.go.id",
-      limit: 10,
-      maxDiscoveryDepth: 2,
-      includePaths: ["/public*"],
-      excludePaths: ["/admin*"],
-    }, AbortSignal.timeout(1000));
-    const body = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
-    expect(body).toMatchObject({
-      ignoreRobotsTxt: false,
-      delay: 1,
-      maxConcurrency: 2,
-      scrapeOptions: {
-        headers: {
-          "User-Agent": "GemastikPublicKnowledgeBot/1.0",
+    expect(document.metadata).not.toHaveProperty("sourceURL");
+    expect(document.metadata).not.toHaveProperty("requestId");
+    expect(document.metadata).not.toHaveProperty("proxy");
+    expect(document.metadata).not.toHaveProperty("worker");
+    expect(document.metadata).not.toHaveProperty("debug");
+    expect(document.metadata).not.toHaveProperty("config");
+  });
+
+  it("omits the pdf parser when parsePdf is false", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("scrape.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await client.scrape({ ...scrapeInput, parsePdf: false }, AbortSignal.timeout(1000));
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty("parsers");
+  });
+
+  it("accepts benign envelope fields like creditsUsed and expiresAt but still rejects unknown keys", async () => {
+    const withBenign = new FirecrawlClient({
+      baseUrl: BASE_URL,
+      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
+        success: true,
+        data: {
+          markdown: "# OK",
+          html: "<h1>OK</h1>",
+          metadata: { sourceURL: "https://example.go.id", url: "https://example.go.id", statusCode: 200 },
         },
-      },
+        creditsUsed: 12,
+        expiresAt: "2026-08-02T00:00:00.000Z",
+      })),
     });
+    await expect(withBenign.scrape(scrapeInput, AbortSignal.timeout(1000))).resolves.toMatchObject({
+      markdown: "# OK",
+    });
+
+    const withUnknown = new FirecrawlClient({
+      baseUrl: BASE_URL,
+      fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
+        success: true,
+        data: {
+          markdown: "# OK",
+          html: "<h1>OK</h1>",
+          metadata: { sourceURL: "https://example.go.id", url: "https://example.go.id", statusCode: 200 },
+        },
+        debugStuff: { foo: 1 },
+      })),
+    });
+    await expect(withUnknown.scrape(scrapeInput, AbortSignal.timeout(1000))).rejects.toMatchObject({
+      code: "FIRECRAWL_CONTRACT",
+      retryable: false,
+    });
+  });
+
+  it("keeps headers, base URL, delay, concurrency, robots, and external links server-owned", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("scrape.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await client.scrape(
+      { ...scrapeInput, url: "https://other.example/path?x=1" },
+      AbortSignal.timeout(1000),
+    );
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/v2/scrape`);
+    expect(body.headers).toEqual({ "User-Agent": "GemastikPublicKnowledgeBot/1.0" });
     expect(JSON.stringify(body)).not.toContain("robotsUserAgent");
   });
 
+  it("sends the exact approved crawl payload and derives allowSubdomains", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
+      success: true,
+      id: "fc-job-1",
+      url: `${BASE_URL}/v2/crawl/fc-job-1`,
+    }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await client.startCrawl(crawlInput, AbortSignal.timeout(1000));
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/v2/crawl`);
+    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toEqual({
+      url: crawlInput.url,
+      includePaths: ["/public*"],
+      excludePaths: ["/admin*"],
+      maxPathDepth: 2,
+      maxDiscoveryDepth: 3,
+      limit: 100,
+      sitemap: "include",
+      ignoreQueryParameters: false,
+      allowSubdomains: false,
+      delay: 1,
+      maxConcurrency: 2,
+      scrapeOptions: {
+        formats: ["markdown", "html"],
+        onlyMainContent: true,
+        includeTags: [],
+        excludeTags: [],
+        waitFor: 0,
+        timeout: 30_000,
+        mobile: false,
+        blockAds: true,
+        parsers: [{ type: "pdf", mode: "auto" }],
+        headers: { "User-Agent": "GemastikPublicKnowledgeBot/1.0" },
+      },
+      allowExternalLinks: false,
+      ignoreRobotsTxt: false,
+    });
+
+    const withSubdomains = await client.startCrawl(
+      { ...crawlInput, allowedSubdomains: ["sub.example.go.id"] },
+      AbortSignal.timeout(1000),
+    );
+    expect(withSubdomains).toEqual({ jobId: "fc-job-1" });
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    expect(secondBody.allowSubdomains).toBe(true);
+    expect(JSON.stringify(secondBody)).not.toContain("robotsUserAgent");
+  });
+
+  it("sends the exact approved map payload and never accepts ignoreQueryParameters", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("map.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    const discoveries = await client.map(mapInput, AbortSignal.timeout(1000));
+
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE_URL}/v2/map`);
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).toEqual({
+      url: mapInput.url,
+      search: "layanan",
+      sitemap: "include",
+      includeSubdomains: false,
+      limit: 500,
+      timeout: 30_000,
+      ignoreRobotsTxt: false,
+      delay: 1,
+      headers: { "User-Agent": "GemastikPublicKnowledgeBot/1.0" },
+    });
+    expect(JSON.stringify(body)).not.toContain("ignoreQueryParameters");
+    expect(JSON.stringify(body)).not.toContain("robotsUserAgent");
+    expect(discoveries).toEqual([
+      { url: "https://example.go.id/faq", title: "FAQ", description: "Pertanyaan umum" },
+      { url: "https://example.go.id/kontak", title: "Kontak", description: null },
+    ]);
+  });
+
+  it("omits an empty map search instead of sending it", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
+      if (url.endsWith("/map")) return Response.json({ success: true, links: [] });
+      return Response.json({
+        success: true,
+        data: {
+          markdown: "# Index",
+          html: "<a href='/x'>x</a>",
+          links: ["https://example.go.id/x"],
+          metadata: { sourceURL: "https://example.go.id", url: "https://example.go.id", statusCode: 200 },
+        },
+      });
+    });
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await client.map({ ...mapInput, search: "" }, AbortSignal.timeout(1000));
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty("search");
+  });
+
   it("falls back to Scrape links when self-hosted Map returns no discoveries", async () => {
-    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
       if (url.endsWith("/map")) return Response.json({ success: true, links: [] });
       return Response.json({
         success: true,
@@ -82,74 +331,164 @@ describe("pinned Firecrawl v2 adapter", () => {
         },
       });
     });
-    const client = new FirecrawlClient({ baseUrl: "http://firecrawl-api:3002", fetchImpl });
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
-    await expect(client.map({ url: "https://example.go.id", limit: 10 }, AbortSignal.timeout(1000))).resolves.toEqual([
+    await expect(client.map({ ...mapInput, search: "" }, AbortSignal.timeout(1000))).resolves.toEqual([
       { url: "https://example.go.id/public", title: null, description: null },
     ]);
   });
 
   it("normalizes transient and permanent upstream failures", async () => {
     const transient = new FirecrawlClient({
-      baseUrl: "http://firecrawl-api:3002",
+      baseUrl: BASE_URL,
       fetchImpl: vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({ success: false, error: "busy" }, { status: 503 })),
     });
-    await expect(transient.map({
-      url: "https://example.go.id",
-      limit: 10,
-    }, AbortSignal.timeout(1000))).rejects.toMatchObject({
+    await expect(transient.map(mapInput, AbortSignal.timeout(1000))).rejects.toMatchObject({
       code: "FIRECRAWL_UNAVAILABLE",
       retryable: true,
     });
   });
 
   it("uses the correct status endpoint for each asynchronous operation", async () => {
-    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-page.json")));
-    const client = new FirecrawlClient({
-      baseUrl: "http://firecrawl-api:3002",
-      fetchImpl,
-    });
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-page.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
-    await client.getJobPage("batch_scrape", "batch-1", null, AbortSignal.timeout(1000));
+    await client.getJobPage("legacy_batch", "batch-1", null, AbortSignal.timeout(1000));
     await client.getJobPage("crawl", "crawl-1", null, AbortSignal.timeout(1000));
 
-    expect(fetchImpl.mock.calls.map(([url]) => url)).toEqual([
-      "http://firecrawl-api:3002/v2/batch/scrape/batch-1",
-      "http://firecrawl-api:3002/v2/crawl/crawl-1",
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${BASE_URL}/v2/batch/scrape/batch-1`,
+      `${BASE_URL}/v2/crawl/crawl-1`,
+    ]);
+  });
+
+  it("normalizes pagination, progress, and partial failures from job pages", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("crawl-partial-page-2.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    const page = await client.getJobPage("crawl", "fc-crawl-2", null, AbortSignal.timeout(1000));
+    expect(page.status).toBe("scraping");
+    expect(page.nextCursor).toBe(`${BASE_URL}/v2/crawl/fc-crawl-2?skip=1`);
+    expect(page.documents).toHaveLength(1);
+    expect(page.documents[0].finalUrl).toBe("https://example.go.id");
+    expect(page.documents[0].links).toEqual(["https://example.go.id/layanan"]);
+    expect(page.failures).toEqual([]);
+    expect(page.total).toBe(2);
+    expect(page.completed).toBe(1);
+  });
+
+  it("collects partial failures without losing successfully acquired pages", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-partial-error.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    const page = await client.getJobPage("legacy_batch", "batch-1", null, AbortSignal.timeout(1000));
+    expect(page.status).toBe("completed");
+    expect(page.documents).toHaveLength(1);
+    expect(page.failures).toEqual([
+      { url: "https://example.go.id/403", code: "FORBIDDEN", retryable: false },
+      { url: "https://example.go.id/timeout", code: "TIMEOUT", retryable: true },
     ]);
   });
 
   it("follows Firecrawl's same-origin next URL without rewriting it as a cursor", async () => {
-    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-page.json")));
-    const client = new FirecrawlClient({
-      baseUrl: "http://firecrawl-api:3002",
-      fetchImpl,
-    });
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-page.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
     await client.getJobPage(
       "crawl",
       "crawl-1",
-      "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=10",
+      `${BASE_URL}/v2/crawl/crawl-1?skip=10`,
       AbortSignal.timeout(1000),
     );
 
-    expect(fetchImpl).toHaveBeenCalledWith(
-      "http://firecrawl-api:3002/v2/crawl/crawl-1?skip=10",
+    expect(fetchMock).toHaveBeenCalledWith(
+      `${BASE_URL}/v2/crawl/crawl-1?skip=10`,
       expect.objectContaining({ method: "GET" }),
     );
   });
 
-  it("classifies a missing remote job as FIRECRAWL_JOB_MISSING and retryable", async () => {
-    const fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 404 }));
-    const client = new FirecrawlClient({
-      baseUrl: "http://firecrawl-api:3002",
-      fetchImpl,
+  it("rejects a cross-origin pagination cursor", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("job-page.json")));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await expect(client.getJobPage(
+      "crawl", "crawl-1", "http://evil.example/v2/crawl/crawl-1?skip=10", AbortSignal.timeout(1000),
+    )).rejects.toMatchObject({
+      code: "FIRECRAWL_CONTRACT",
+      retryable: false,
     });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("classifies a missing remote job as FIRECRAWL_JOB_MISSING and retryable", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 404 }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
     await expect(client.getJobPage(
       "crawl", "missing-job", null, AbortSignal.timeout(1000),
     )).rejects.toMatchObject({
       code: "FIRECRAWL_JOB_MISSING",
+      retryable: true,
+    });
+  });
+
+  it("rejects an oversized response at the 1 MiB boundary", async () => {
+    const oversized = "x".repeat(1_048_577);
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
+      success: true,
+      data: {
+        markdown: oversized,
+        html: oversized,
+        metadata: { sourceURL: "https://example.go.id", url: "https://example.go.id", statusCode: 200 },
+      },
+    }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await expect(client.scrape(scrapeInput, new AbortController().signal)).rejects.toMatchObject({
+      code: "FIRECRAWL_CONTRACT",
+      retryable: false,
+    });
+  });
+
+  it("aborts the request after the server-owned 30-second timeout", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>((_url, init) => new Promise((_resolve, reject) => {
+      init.signal?.addEventListener("abort", () => {
+        const error = new Error("Aborted");
+        error.name = "AbortError";
+        reject(error);
+      });
+    }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    const pending = client.scrape(scrapeInput, new AbortController().signal);
+    const assertion = expect(pending).rejects.toMatchObject({
+      code: "FIRECRAWL_UNAVAILABLE",
+      retryable: true,
+    });
+    await vi.advanceTimersByTimeAsync(30_000);
+    await assertion;
+  });
+
+  it("cancels crawl and legacy batch jobs on the correct endpoints", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 204 }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await client.cancel("crawl", "crawl-1", AbortSignal.timeout(1000));
+    await client.cancel("legacy_batch", "batch-1", AbortSignal.timeout(1000));
+
+    expect(fetchMock.mock.calls.map(([url, init]) => [url, (init as RequestInit).method])).toEqual([
+      [`${BASE_URL}/v2/crawl/crawl-1`, "DELETE"],
+      [`${BASE_URL}/v2/batch/scrape/batch-1`, "DELETE"],
+    ]);
+  });
+
+  it("maps transient cancellation failures to a safe retryable code", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => new Response(null, { status: 503 }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await expect(client.cancel("crawl", "crawl-1", AbortSignal.timeout(1000))).rejects.toMatchObject({
+      code: "FIRECRAWL_UNAVAILABLE",
       retryable: true,
     });
   });

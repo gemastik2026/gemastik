@@ -55,24 +55,40 @@ function normalizeAttachmentRequirements(value: unknown) {
 }
 
 function errorMessage(error: unknown) { void error; return "MCP request failed"; }
-async function withClient<T>(connection: McpConnectionSecret, timeout: number, work: (client: Client) => Promise<T>): Promise<T> {
+async function withClient<T>(connection: McpConnectionSecret, timeout: number, signal: AbortSignal | undefined, work: (client: Client) => Promise<T>): Promise<T> {
+  signal?.throwIfAborted();
   const prepared = await prepareMcpEndpoint(connection.endpoint, mcpEndpointOptions(connection.referenceAdapter, timeout));
+  signal?.throwIfAborted();
   const bearer = connection.authType === "bearer_token" && connection.encryptedCredential && connection.credentialIv && connection.credentialTag
     ? decryptCredential({ ciphertext: connection.encryptedCredential, iv: connection.credentialIv, tag: connection.credentialTag }, credentialKeyFromEnv())
     : undefined;
   const headers = bearer ? { Authorization: `Bearer ${bearer}` } : undefined;
   const transport = new StreamableHTTPClientTransport(prepared.endpoint, { fetch: prepared.fetch, requestInit: headers ? { headers } : undefined, reconnectionOptions: { maxRetries: 0, initialReconnectionDelay: 1000, maxReconnectionDelay: 1000, reconnectionDelayGrowFactor: 1 } });
   const client = new Client({ name: "gov-agent-platform", version: "0.1.0" });
+  const onAbort = () => {
+    // Fire-and-forget close on abort; the finally block below closes again.
+    // The SDK close() is idempotent, so the intentional double-close is safe
+    // and ensures transports are torn down even when abort races completion.
+    void client.close().catch(() => undefined);
+    void prepared.close().catch(() => undefined);
+  };
   try {
+    if (signal) signal.addEventListener("abort", onAbort, { once: true });
+    signal?.throwIfAborted();
     await client.connect(transport, { timeout });
+    signal?.throwIfAborted();
     return await work(client);
-  } finally { await client.close().catch(() => undefined); await prepared.close().catch(() => undefined); }
+  } finally {
+    if (signal) signal.removeEventListener("abort", onAbort);
+    await client.close().catch(() => undefined);
+    await prepared.close().catch(() => undefined);
+  }
 }
 
 export async function checkMcpConnection(connection: McpConnectionSecret): Promise<McpHealth> {
   const checkedAt = new Date().toISOString();
   try {
-    await withClient(connection, HEALTH_TIMEOUT_MS, (client) => client.ping({ timeout: HEALTH_TIMEOUT_MS }));
+    await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) => client.ping({ timeout: HEALTH_TIMEOUT_MS }));
     return { status: "healthy", checkedAt, metadata: { transport: "streamable-http" } };
   } catch (error) { return { status: "unhealthy", checkedAt, metadata: sanitizeTrace({ error: errorMessage(error) }) as Record<string, unknown> }; }
 }
@@ -80,7 +96,7 @@ export async function checkMcpConnection(connection: McpConnectionSecret): Promi
 export async function discoverTools(connection: McpConnectionSecret): Promise<McpDiscoveredTool[]> {
   let response;
   try {
-    response = await withClient(connection, HEALTH_TIMEOUT_MS, (client) => client.listTools({}, { timeout: HEALTH_TIMEOUT_MS }));
+    response = await withClient(connection, HEALTH_TIMEOUT_MS, undefined, (client) => client.listTools({}, { timeout: HEALTH_TIMEOUT_MS }));
   } catch (error) { void error; throw new Error("MCP discovery failed"); }
   if (response.tools.length > 100) throw new Error("MCP discovery returned too many tools");
   return response.tools.map((tool) => {
@@ -109,24 +125,26 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
   });
 }
 
-async function invokeMcpTool(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string): Promise<McpCallResult> {
+async function invokeMcpTool(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string, signal?: AbortSignal): Promise<McpCallResult> {
   let dispatched = false;
   try {
-    const result = await withClient(connection, CALL_TIMEOUT_MS, async (client) => {
+    const result = await withClient(connection, CALL_TIMEOUT_MS, signal, async (client) => {
+      signal?.throwIfAborted();
       dispatched = true;
-      return client.callTool({ name, arguments: (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>, _meta: idempotencyKey ? { idempotencyKey } : undefined }, undefined, { timeout: CALL_TIMEOUT_MS, maxTotalTimeout: CALL_TIMEOUT_MS });
+      return client.callTool({ name, arguments: (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>, _meta: idempotencyKey ? { idempotencyKey } : undefined }, undefined, { timeout: CALL_TIMEOUT_MS, maxTotalTimeout: CALL_TIMEOUT_MS, ...(signal ? { signal } : {}) });
     });
     if (result.isError) return { status: "error", error: "MCP tool rejected the request", retryable: false };
     return { status: "success", result, retryable: false };
   } catch (error) {
+    if (signal?.aborted) return { status: "error", error: "MCP request cancelled", retryable: !mutation && !dispatched };
     if (error instanceof McpError) return { status: "error", error: "MCP tool rejected the request", retryable: false };
     if (mutation && dispatched) return { status: "unknown", retryable: false, verificationHint: "Verify the external system before attempting another mutation." };
     return { status: "error", error: errorMessage(error), retryable: !mutation && !dispatched };
   }
 }
 
-export async function callMcpTool(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string): Promise<McpCallResult> {
-  const response = await invokeMcpTool(connection, name, input, mutation, idempotencyKey);
+export async function callMcpTool(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string, signal?: AbortSignal): Promise<McpCallResult> {
+  const response = await invokeMcpTool(connection, name, input, mutation, idempotencyKey, signal);
   return response.status === "success"
     ? { ...response, result: sanitizeTrace(response.result) }
     : response;

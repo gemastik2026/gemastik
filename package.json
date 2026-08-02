@@ -32,5 +32,8 @@
   "engines": {
     "node": ">=22 <23",
     "npm": ">=10 <11"
+  },
+  "devDependencies": {
+    "next": "^16.2.10"
   }
 }

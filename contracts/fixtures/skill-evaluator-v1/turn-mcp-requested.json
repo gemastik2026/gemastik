@@ -1,9 +1,0 @@
-{
-  "type": "mcp_requested",
-  "request": {
-    "requestId": "00000000-0000-4000-8000-000000000011",
-    "skillId": "00000000-0000-4000-8000-000000000012",
-    "toolName": "ppid.submit_request",
-    "arguments": {"subject": "Permohonan informasi"}
-  }
-}

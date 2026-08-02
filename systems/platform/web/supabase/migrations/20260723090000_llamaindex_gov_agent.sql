@@ -53,7 +53,7 @@ create table public.llamaindex_nodes (
   id uuid primary key,
   content text not null,
   metadata jsonb not null check (jsonb_typeof(metadata) = 'object'),
-  embedding vector(768) not null,
+  embedding extensions.vector(768) not null,
   ingestion_batch_id uuid not null,
   created_at timestamptz not null default now(),
   foreign key (ingestion_batch_id)
@@ -61,7 +61,7 @@ create table public.llamaindex_nodes (
 );
 
 create index llamaindex_nodes_embedding_hnsw_idx
-  on public.llamaindex_nodes using hnsw (embedding vector_cosine_ops);
+  on public.llamaindex_nodes using hnsw (embedding extensions.vector_cosine_ops);
 create index llamaindex_nodes_metadata_gin_idx on public.llamaindex_nodes using gin (metadata);
 create index llamaindex_nodes_batch_idx on public.llamaindex_nodes (ingestion_batch_id);
 
@@ -228,12 +228,12 @@ create table public.agent_rate_limits (
 -- ============================================================
 
 create or replace function public.match_documents(
-  query_embedding vector(768),
+  query_embedding extensions.vector(768),
   match_count integer,
   filter jsonb
 )
 returns table (
-  id uuid, content text, metadata jsonb, embedding vector(768), similarity double precision
+  id uuid, content text, metadata jsonb, embedding extensions.vector(768), similarity double precision
 )
 language plpgsql set search_path = '' as $$
 begin

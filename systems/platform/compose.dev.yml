@@ -1,7 +1,23 @@
 services:
+  platform-web-dev-init:
+    image: alpine:3.22.1
+    user: "0:0"
+    command: ["sh", "-c", "chown -R ${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000} /next"]
+    volumes:
+      - type: volume
+        source: platform_web_next
+        target: /next
+
   platform-web:
     build:
       target: development
+    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
+    command: ["sh", "-c", "npm run dev --workspace @gemastik/platform-web -- --hostname 0.0.0.0"]
+    depends_on: !override
+      ai-plane-tunnel:
+        condition: service_healthy
+      platform-web-dev-init:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: development
       OLLAMA_BASE_URL: http://127.0.0.1:11434
@@ -17,11 +33,21 @@ services:
     volumes:
       - ./web:/usr/src/app/systems/platform/web
       - platform_web_node_modules:/usr/src/app/node_modules
-      - platform_web_next:/usr/src/app/systems/platform/web/.next
+      - type: volume
+        source: platform_web_next
+        target: /usr/src/app/systems/platform/web/.next
+        volume:
+          nocopy: true
 
   platform-attachment-worker:
     build:
       target: development
+    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
+    depends_on: !override
+      ai-plane-tunnel:
+        condition: service_healthy
+      platform-web:
+        condition: service_healthy
     environment:
       NODE_ENV: development
       OLLAMA_BASE_URL: http://127.0.0.1:11434

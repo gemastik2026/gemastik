@@ -1,17 +1,14 @@
 import { createManualSkillMarkdown } from "./skill-md";
 import { sha256 } from "./checksum";
-import type { SkillStudioState, SkillWorkingFile } from "./types";
+import type { SkillPackageFile, SkillStudioState, SkillWorkingFile } from "./types";
+import type { CreatorWorkspaceSnapshot } from "@/lib/skill-creator/workspace-contracts";
 
 export type SkillStudioAction =
   | { type: "SET_FILES"; files: SkillWorkingFile[] }
   | { type: "SET_SELECTED_PATH"; path: string }
   | { type: "UPDATE_FILE"; path: string; text: string }
   | { type: "SET_VALIDATION"; validation: SkillStudioState["validation"] }
-  | { type: "SET_PROPOSAL"; proposal: SkillStudioState["pendingProposal"] }
-  | { type: "ACCEPT_OPERATION"; operationId: string }
-  | { type: "REJECT_OPERATION"; operationId: string }
   | { type: "SET_DIRTY"; dirty: boolean }
-  | { type: "RESET_PROPOSAL" }
   | { type: "LOAD_STATE"; state: SkillStudioState };
 
 export function skillStudioReducer(
@@ -35,50 +32,8 @@ export function skillStudioReducer(
     case "SET_VALIDATION":
       return { ...state, validation: action.validation };
 
-    case "SET_PROPOSAL":
-      return {
-        ...state,
-        pendingProposal: action.proposal,
-        acceptedOperationIds: [],
-        rejectedOperationIds: [],
-      };
-
-    case "ACCEPT_OPERATION": {
-      const accepted = state.acceptedOperationIds.includes(action.operationId)
-        ? state.acceptedOperationIds.filter((id) => id !== action.operationId)
-        : [...state.acceptedOperationIds, action.operationId];
-      return {
-        ...state,
-        acceptedOperationIds: accepted,
-        rejectedOperationIds: state.rejectedOperationIds.filter(
-          (id) => id !== action.operationId,
-        ),
-      };
-    }
-
-    case "REJECT_OPERATION": {
-      const rejected = state.rejectedOperationIds.includes(action.operationId)
-        ? state.rejectedOperationIds.filter((id) => id !== action.operationId)
-        : [...state.rejectedOperationIds, action.operationId];
-      return {
-        ...state,
-        rejectedOperationIds: rejected,
-        acceptedOperationIds: state.acceptedOperationIds.filter(
-          (id) => id !== action.operationId,
-        ),
-      };
-    }
-
     case "SET_DIRTY":
       return { ...state, dirty: action.dirty };
-
-    case "RESET_PROPOSAL":
-      return {
-        ...state,
-        pendingProposal: null,
-        acceptedOperationIds: [],
-        rejectedOperationIds: [],
-      };
 
     case "LOAD_STATE":
       return action.state;
@@ -113,9 +68,67 @@ export function createInitialSkillStudioState(input: {
     files: [file],
     selectedPath: "SKILL.md",
     validation: null,
-    pendingProposal: null,
-    acceptedOperationIds: [],
-    rejectedOperationIds: [],
+    dirty: false,
+  };
+}
+
+export function toStudioState(loaded: {
+  skillId: string | null;
+  expectedLockVersion: number;
+  publicationStatus: SkillStudioState["publicationStatus"];
+  archivedAt: string | null;
+  files: SkillPackageFile[];
+  activePath: string;
+  validation: SkillStudioState["validation"];
+}): SkillStudioState {
+  return {
+    skillId: loaded.skillId,
+    lockVersion: loaded.expectedLockVersion,
+    publicationStatus: loaded.publicationStatus,
+    archivedAt: loaded.archivedAt,
+    files: loaded.files.map((f) => ({
+      ...f,
+      origin: { kind: "stored" as const, fileId: f.id, checksum: f.checksum },
+    })),
+    selectedPath: loaded.activePath,
+    validation: loaded.validation,
+    dirty: false,
+  };
+}
+
+/**
+ * Convert the server-owned Creator snapshot into the editor projection.
+ * Checkpoint bytes remain server-owned; the editor only receives the
+ * verified public metadata and content needed to render the draft.
+ */
+export function creatorSnapshotToStudioState(input: {
+  snapshot: CreatorWorkspaceSnapshot;
+  sessionId: string;
+  skillId: string | null;
+  lockVersion: number | null;
+  publicationStatus?: SkillStudioState["publicationStatus"];
+  archivedAt?: string | null;
+}): SkillStudioState {
+  return {
+    skillId: input.skillId,
+    lockVersion: input.lockVersion,
+    publicationStatus: input.publicationStatus ?? "unpublished",
+    archivedAt: input.archivedAt ?? null,
+    files: input.snapshot.files.map((file) => ({
+      id: file.id,
+      path: file.path,
+      mimeType: file.mimeType,
+      byteSize: file.byteSize,
+      checksum: file.checksum,
+      isText: file.isText,
+      text: file.text,
+      stagedFileToken: null,
+      origin: { kind: "workspace", sessionId: input.sessionId, checksum: file.checksum },
+    })),
+    selectedPath: input.snapshot.files.some((file) => file.path === "SKILL.md")
+      ? "SKILL.md"
+      : (input.snapshot.files[0]?.path ?? "SKILL.md"),
+    validation: null,
     dirty: false,
   };
 }

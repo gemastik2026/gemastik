@@ -4,191 +4,216 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { LightRagClient } from "@/lib/lightrag/client";
 import {
-  indexRevisionForScopes,
   deleteMappedDocument,
+  deleteRevisionFromServingScopes,
+  indexRevisionWithoutServing,
   mutationIdempotencyKey,
+  stageRevisionForServingScopes,
 } from "@/lib/lightrag/lifecycle";
+import {
+  deriveDocumentKey,
+  deriveKnowledgeIndexDocumentKey,
+  deriveKnowledgeIndexWorkspaceKey,
+  deriveWorkspaceKey,
+} from "@/lib/lightrag/keys";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 const IDS = {
-  institution: "00000000-0000-4000-8000-000000000001",
-  agent1: "00000000-0000-4000-8000-000000000002",
   source: "00000000-0000-4000-8000-000000000003",
   revision: "00000000-0000-4000-8000-000000000004",
-  agent2: "00000000-0000-4000-8000-000000000005",
   job: "00000000-0000-4000-8000-000000000010",
   mapping: "00000000-0000-4000-8000-000000000011",
 };
+const SECRET = Buffer.alloc(32, 7).toString("base64");
+const bytes = new TextEncoder().encode("approved policy");
+const contentChecksum = createHash("sha256").update(bytes).digest("hex");
 
-function lifecycleDb(hooks: {
-  insert?: (agentId: string) => void;
-  activate?: () => void;
-} = {}) {
-  let mapping: Record<string, unknown> = {};
-  const activate = vi.fn(async () => {
-    hooks.activate?.();
-    return { error: null };
-  });
-  const completeDelete = vi.fn(async () => ({ error: null }));
-  const value = {
-    activate,
-    completeDelete,
-    from: () => ({
-      insert: async (row: Record<string, unknown>) => {
-        mapping = { id: IDS.mapping, ...row };
-        hooks.insert?.(row.agent_id as string);
-        return { error: null };
-      },
-      select: () => {
-        const chain = {
-          eq: () => chain,
-          single: async () => ({ data: mapping, error: null }),
-        };
-        return chain;
-      },
-      update: () => {
-        const chain = {
-          eq: () => chain,
-          then: (resolve: (value: unknown) => unknown) =>
-            Promise.resolve({ error: null }).then(resolve),
-        };
-        return chain;
-      },
-    }),
-    rpc: (name: string) =>
-      name === "activate_lightrag_revision" ? activate() : completeDelete(),
-  };
-  return value as unknown as SupabaseClient<Database> & {
-    activate: typeof activate;
-    completeDelete: typeof completeDelete;
-  };
-}
-
-function lifecycleClient(trace: string[], agent: string, states: string[]) {
+function processedClient(states: string[] = ["processed"]) {
   let position = 0;
   return {
     getReadiness: vi.fn(async () => ({ pipelineHash: "d".repeat(64) })),
-    uploadDocument: vi.fn(async () => {
-      trace.push(`upload:${agent}`);
-      return { status: "pending" };
+    uploadDocument: vi.fn(async () => ({ status: "pending" })),
+    getDocument: vi.fn(async () => {
+      const status = states[Math.min(position++, states.length - 1)];
+      return {
+        status,
+        failure: status === "failed" ? { code: "PROCESSING_FAILED", retryable: true } : null,
+      };
     }),
-    getDocument: vi.fn(async () => ({
-      status: states[Math.min(position++, states.length - 1)],
-      failure: states[position - 1] === "failed"
-        ? { code: "PROCESSING_FAILED", retryable: true }
-        : null,
-    })),
     deleteDocument: vi.fn(async () => ({ status: "deleting" })),
   } as unknown as LightRagClient;
 }
 
-function baseIndexInput(db = lifecycleDb(), client = lifecycleClient([], "agent", ["processed"])) {
-  return {
-    db,
-    clientForAgent: () => client,
-    workspaceSecret: Buffer.alloc(32, 7).toString("base64"),
-    institutionId: IDS.institution,
-    sourceId: IDS.source,
-    revisionId: IDS.revision,
-    jobId: IDS.job,
-    workerId: "worker-1",
-    mediaType: "text/plain" as const,
-    bytes: new TextEncoder().encode("policy"),
-    agentIds: [IDS.agent1],
-    signal: AbortSignal.timeout(5_000),
+function lifecycleDb(opts: {
+  insert?: (table: string, row: unknown) => void;
+  update?: (table: string, set: Record<string, unknown>) => void;
+  mappingRow?: Record<string, unknown> | null;
+} = {}) {
+  const mappingRow = opts.mappingRow ?? {
+    id: IDS.mapping,
+    knowledge_space_id: "global",
+    agent_id: GLOBAL_AGENT_ID,
+    workspace_key: "a".repeat(64),
+    document_key: "b".repeat(64),
+    content_checksum: contentChecksum,
+    pipeline_hash: "d".repeat(64),
   };
+  const db = {
+    from: (table: string) => {
+      const chain = {
+        insert: async (row: unknown) => {
+          opts.insert?.(table, row);
+          return { error: null };
+        },
+        select: () => {
+          const selection = {
+            eq: () => selection,
+            single: async () => ({ data: mappingRow, error: null }),
+          };
+          return selection;
+        },
+        update: (set: Record<string, unknown>) => {
+          opts.update?.(table, set);
+          const update = {
+            eq: () => update,
+            then: (resolve: (value: unknown) => unknown) =>
+              Promise.resolve({ error: null }).then(resolve),
+          };
+          return update;
+        },
+      };
+      return chain;
+    },
+    storage: {
+      from: () => ({ upload: vi.fn(async () => ({ error: null })) }),
+    },
+    rpc: vi.fn(async () => ({ error: null })),
+  };
+  return db as unknown as SupabaseClient<Database>;
 }
 
-const mappedDocument = () => ({
-  id: IDS.mapping,
-  institution_id: IDS.institution,
-  workspace_key: "a".repeat(64),
-  document_key: "b".repeat(64),
-  content_checksum: "c".repeat(64),
-  pipeline_hash: "d".repeat(64),
+describe("global LightRAG keys", () => {
+  it("uses global Knowledge for non-serving and singleton Agent workspaces", () => {
+    const indexWorkspace = deriveKnowledgeIndexWorkspaceKey({ secret: SECRET, spaceKey: "global" });
+    const indexDocument = deriveKnowledgeIndexDocumentKey({
+      secret: SECRET, spaceKey: "global", sourceId: IDS.source, revisionId: IDS.revision,
+    });
+    const servingWorkspace = deriveWorkspaceKey({ secret: SECRET, agentId: GLOBAL_AGENT_ID });
+    const servingDocument = deriveDocumentKey({
+      secret: SECRET, sourceId: IDS.source, revisionId: IDS.revision,
+      pipelineHash: "d".repeat(64), ingestionId: IDS.job,
+    });
+    expect(indexWorkspace).toMatch(/^[a-f0-9]{64}$/);
+    expect(indexDocument).toMatch(/^[a-f0-9]{64}$/);
+    expect(servingWorkspace).toMatch(/^[a-f0-9]{64}$/);
+    expect(servingDocument).not.toBe(servingWorkspace);
+    expect(indexDocument).not.toBe(servingDocument);
+  });
 });
 
-describe("LightRAG lifecycle", () => {
-  it("inserts mappings before upload and activates only after every scope is processed", async () => {
-    const trace: string[] = [];
-    const db = lifecycleDb({
-      insert: (agentId) => trace.push(`mapping:${agentId}`),
-      activate: () => trace.push("activate"),
-    });
-    const clients = new Map([
-      [IDS.agent1, lifecycleClient(trace, "agent-1", ["pending", "processed"])],
-      [IDS.agent2, lifecycleClient(trace, "agent-2", ["processing", "processed"])],
-    ]);
-    const bytes = new TextEncoder().encode("policy");
-    const result = await indexRevisionForScopes({
+describe("indexRevisionWithoutServing", () => {
+  it("writes the global artifact and mapping metadata without serving", async () => {
+    const inserts: Array<{ table: string; row: Record<string, unknown> }> = [];
+    const db = lifecycleDb({ insert: (table, row) => inserts.push({ table, row: row as Record<string, unknown> }) });
+    const result = await indexRevisionWithoutServing({
       db,
-      clientForAgent: (agentId) => clients.get(agentId)!,
-      workspaceSecret: Buffer.alloc(32, 7).toString("base64"),
-      institutionId: IDS.institution,
+      client: processedClient(),
+      workspaceSecret: SECRET,
       sourceId: IDS.source,
       revisionId: IDS.revision,
-      jobId: IDS.job,
-      workerId: "worker-1",
+      ingestionId: IDS.job,
       mediaType: "text/plain",
       bytes,
-      agentIds: [IDS.agent1, IDS.agent2],
       signal: AbortSignal.timeout(5_000),
     });
-    expect(result).toHaveLength(2);
-    expect(trace.at(-1)).toBe("activate");
-    expect(result.every((mapping) => mapping.contentChecksum === createHash("sha256").update(bytes).digest("hex"))).toBe(true);
+    expect(result.contentChecksum).toBe(contentChecksum);
+    expect(inserts).toEqual([{
+      table: "knowledge_indexed_documents",
+      row: expect.objectContaining({
+        knowledge_space_id: "global",
+        artifact_storage_key: `global/${IDS.source}/indexed/${IDS.revision}/${contentChecksum}`,
+      }),
+    }]);
   });
+});
 
-  it("calls beforeActivate after all scopes are processed but before activation RPC", async () => {
-    const trace: string[] = [];
-    const db = lifecycleDb({
-      insert: (agentId) => trace.push(`mapping:${agentId}`),
-      activate: () => trace.push("activate"),
+describe("stageRevisionForServingScopes", () => {
+  it("stages exactly one mapping for the singleton global Agent", async () => {
+    const inserts: Array<Record<string, unknown>> = [];
+    const db = lifecycleDb({ insert: (_table, row) => inserts.push(row as Record<string, unknown>) });
+    const client = processedClient(["pending", "processed"]);
+    const mappings = await stageRevisionForServingScopes({
+      db,
+      client,
+      workspaceSecret: SECRET,
+      sourceId: IDS.source,
+      revisionId: IDS.revision,
+      publicationJobId: IDS.job,
+      mediaType: "text/markdown",
+      bytes,
+      signal: AbortSignal.timeout(5_000),
     });
-    const client = lifecycleClient(trace, "agent-1", ["pending", "processed"]);
-    const beforeActivate = vi.fn(async () => { trace.push("beforeActivate"); });
-    await indexRevisionForScopes({
-      ...baseIndexInput(db, client),
-      beforeActivate,
+    expect(mappings).toHaveLength(1);
+    expect(mappings[0]).toMatchObject({ agentId: GLOBAL_AGENT_ID, state: "processed" });
+    expect(inserts).toEqual([expect.objectContaining({
+      knowledge_space_id: "global",
+      agent_id: GLOBAL_AGENT_ID,
+    })]);
+  });
+});
+
+describe("deleteRevisionFromServingScopes", () => {
+  it("confirms remote deletion before marking the global mapping deleted", async () => {
+    const updates: Array<Record<string, unknown>> = [];
+    const db = lifecycleDb({ update: (_table, set) => updates.push(set) });
+    const mappings = await deleteRevisionFromServingScopes({
+      db,
+      client: processedClient(["deleting", "deleted"]),
+      mappings: [{
+        id: IDS.mapping,
+        agentId: GLOBAL_AGENT_ID,
+        workspaceKey: "a".repeat(64),
+        documentKey: "b".repeat(64),
+        contentChecksum,
+        pipelineHash: "d".repeat(64),
+        state: "processed",
+      }],
+      publicationJobId: IDS.job,
+      signal: AbortSignal.timeout(5_000),
     });
-    expect(beforeActivate).toHaveBeenCalledOnce();
-    expect(trace).toContain("beforeActivate");
-    expect(trace.indexOf("beforeActivate")).toBeLessThan(trace.indexOf("activate"));
+    expect(mappings).toEqual([{ id: IDS.mapping, agentId: GLOBAL_AGENT_ID, state: "deleted" }]);
+    expect(updates.some((set) => set.state === "deleted")).toBe(true);
   });
+});
 
-  it("does not switch the old revision when one new scope fails", async () => {
+describe("deleteMappedDocument", () => {
+  it("uses the current global delete RPC after remote deletion", async () => {
     const db = lifecycleDb();
-    const client = lifecycleClient([], "agent", ["failed", "deleted"]);
-    await expect(indexRevisionForScopes(baseIndexInput(db, client)))
-      .rejects.toMatchObject({ code: "PROCESSING_FAILED" });
-    expect(db.activate).not.toHaveBeenCalled();
-    expect(client.deleteDocument).toHaveBeenCalledOnce();
-  });
-
-  it("completes source deletion only after adapter deletion is observed", async () => {
-    const db = lifecycleDb();
-    const client = lifecycleClient([], "agent", ["deleting", "deleted"]);
+    const client = processedClient(["deleting", "deleted"]);
     await deleteMappedDocument({
       db,
       client,
-      jobId: "00000000-0000-4000-8000-000000000010",
+      jobId: IDS.job,
       workerId: "worker-1",
-      mapping: mappedDocument(),
+      mapping: {
+        id: IDS.mapping,
+        workspace_key: "a".repeat(64),
+        document_key: "b".repeat(64),
+        content_checksum: contentChecksum,
+        pipeline_hash: "d".repeat(64),
+      },
       signal: AbortSignal.timeout(5_000),
     });
-    expect(db.completeDelete).toHaveBeenCalledOnce();
+    expect((db.rpc as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(
+      "complete_lightrag_document_delete",
+      { job_id: IDS.job, worker_id: "worker-1", mapping_id: IDS.mapping },
+    );
   });
 
-  it("uses a fresh idempotency generation when a purged document is retried", () => {
-    const args = [
-      "insert",
-      IDS.mapping,
-      "b".repeat(64),
-      "c".repeat(64),
-      "d".repeat(64),
-    ] as const;
+  it("keeps idempotency generations stable", () => {
+    const args = ["insert", IDS.mapping, "b".repeat(64), contentChecksum, "d".repeat(64)] as const;
     const first = mutationIdempotencyKey(...args, "2026-07-26T00:00:00Z");
     const retry = mutationIdempotencyKey(...args, "2026-07-26T00:01:00Z");
-
     expect(first).not.toBe(retry);
     expect(mutationIdempotencyKey(...args, "2026-07-26T00:01:00Z")).toBe(retry);
   });

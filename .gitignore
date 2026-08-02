@@ -15,6 +15,7 @@ test-results/
 .opencode/
 situs-pemkab-original/
 tsconfig.tsbuildinfo
+*.tsbuildinfo
 next-env.d.ts
 
 # Python virtual environments
