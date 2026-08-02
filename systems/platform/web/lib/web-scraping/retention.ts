@@ -12,6 +12,7 @@ export type RetentionPorts = {
     derivativeStorageKey: string | null;
     pipelineHash: string;
     state: string;
+    resultState: string;
   }>>;
 
   deleteCandidate(input: {
@@ -63,7 +64,14 @@ export async function expireCandidates(
   const expired = await ports.claimExpired(now, limit);
   if (expired.length === 0) return 0;
 
+  let expiredCount = 0;
   for (const item of expired) {
+    // An indexed result has no candidate-expiry deadline: its normalized bytes
+    // and its isolated LightRAG document are the preserved non-serving index
+    // needed for a later Publish after Unpublish.
+    if (item.resultState === "indexed" || item.state === "kept") {
+      continue;
+    }
     if (item.normalizedStorageKey) {
       await ports.deleteStorageObject(item.normalizedStorageKey);
     }
@@ -84,7 +92,8 @@ export async function expireCandidates(
     });
 
     await ports.markExpired({ revisionId: item.id });
+    expiredCount++;
   }
 
-  return expired.length;
+  return expiredCount;
 }

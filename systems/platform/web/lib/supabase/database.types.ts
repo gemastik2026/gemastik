@@ -6,7 +6,7 @@ export type Json =
   | { [key: string]: Json | undefined }
   | Json[]
 
-export type Database = {
+export type MainDatabase = {
   public: {
     Tables: {
       agent_attachment_actions: {
@@ -282,7 +282,7 @@ export type Database = {
           object_iv: string
           object_ref: string
           safe_failure_code: string | null
-          state: Database["public"]["Enums"]["agent_attachment_state"]
+          state: MainDatabase["public"]["Enums"]["agent_attachment_state"]
           updated_at: string
         }
         Insert: {
@@ -299,7 +299,7 @@ export type Database = {
           object_iv: string
           object_ref: string
           safe_failure_code?: string | null
-          state?: Database["public"]["Enums"]["agent_attachment_state"]
+          state?: MainDatabase["public"]["Enums"]["agent_attachment_state"]
           updated_at?: string
         }
         Update: {
@@ -316,7 +316,7 @@ export type Database = {
           object_iv?: string
           object_ref?: string
           safe_failure_code?: string | null
-          state?: Database["public"]["Enums"]["agent_attachment_state"]
+          state?: MainDatabase["public"]["Enums"]["agent_attachment_state"]
           updated_at?: string
         }
         Relationships: [
@@ -445,8 +445,8 @@ export type Database = {
           created_at: string
           id: string
           ordinal: number
-          role: Database["public"]["Enums"]["agent_message_role"]
-          status: Database["public"]["Enums"]["agent_message_status"]
+          role: MainDatabase["public"]["Enums"]["agent_message_role"]
+          status: MainDatabase["public"]["Enums"]["agent_message_status"]
         }
         Insert: {
           citations?: Json
@@ -455,8 +455,8 @@ export type Database = {
           created_at?: string
           id?: string
           ordinal: number
-          role: Database["public"]["Enums"]["agent_message_role"]
-          status: Database["public"]["Enums"]["agent_message_status"]
+          role: MainDatabase["public"]["Enums"]["agent_message_role"]
+          status: MainDatabase["public"]["Enums"]["agent_message_status"]
         }
         Update: {
           citations?: Json
@@ -465,8 +465,8 @@ export type Database = {
           created_at?: string
           id?: string
           ordinal?: number
-          role?: Database["public"]["Enums"]["agent_message_role"]
-          status?: Database["public"]["Enums"]["agent_message_status"]
+          role?: MainDatabase["public"]["Enums"]["agent_message_role"]
+          status?: MainDatabase["public"]["Enums"]["agent_message_status"]
         }
         Relationships: [
           {
@@ -565,7 +565,7 @@ export type Database = {
           message_id: string | null
           request_hash: string
           safe_error_code: string | null
-          status: Database["public"]["Enums"]["agent_turn_status"]
+          status: MainDatabase["public"]["Enums"]["agent_turn_status"]
           updated_at: string
         }
         Insert: {
@@ -579,7 +579,7 @@ export type Database = {
           message_id?: string | null
           request_hash: string
           safe_error_code?: string | null
-          status: Database["public"]["Enums"]["agent_turn_status"]
+          status: MainDatabase["public"]["Enums"]["agent_turn_status"]
           updated_at?: string
         }
         Update: {
@@ -593,7 +593,7 @@ export type Database = {
           message_id?: string | null
           request_hash?: string
           safe_error_code?: string | null
-          status?: Database["public"]["Enums"]["agent_turn_status"]
+          status?: MainDatabase["public"]["Enums"]["agent_turn_status"]
           updated_at?: string
         }
         Relationships: [
@@ -817,7 +817,7 @@ export type Database = {
           id: string
           institution_id: string
           role: string
-          status: Database["public"]["Enums"]["membership_status"]
+          status: MainDatabase["public"]["Enums"]["membership_status"]
           updated_at: string
           user_id: string
         }
@@ -826,7 +826,7 @@ export type Database = {
           id?: string
           institution_id: string
           role?: string
-          status?: Database["public"]["Enums"]["membership_status"]
+          status?: MainDatabase["public"]["Enums"]["membership_status"]
           updated_at?: string
           user_id: string
         }
@@ -835,7 +835,7 @@ export type Database = {
           id?: string
           institution_id?: string
           role?: string
-          status?: Database["public"]["Enums"]["membership_status"]
+          status?: MainDatabase["public"]["Enums"]["membership_status"]
           updated_at?: string
           user_id?: string
         }
@@ -865,7 +865,7 @@ export type Database = {
           logo_path: string | null
           name: string
           slug: string
-          status: Database["public"]["Enums"]["institution_status"]
+          status: MainDatabase["public"]["Enums"]["institution_status"]
           updated_at: string
         }
         Insert: {
@@ -876,7 +876,7 @@ export type Database = {
           logo_path?: string | null
           name: string
           slug: string
-          status?: Database["public"]["Enums"]["institution_status"]
+          status?: MainDatabase["public"]["Enums"]["institution_status"]
           updated_at?: string
         }
         Update: {
@@ -887,7 +887,7 @@ export type Database = {
           logo_path?: string | null
           name?: string
           slug?: string
-          status?: Database["public"]["Enums"]["institution_status"]
+          status?: MainDatabase["public"]["Enums"]["institution_status"]
           updated_at?: string
         }
         Relationships: [
@@ -905,39 +905,39 @@ export type Database = {
           accepted_at: string | null
           accepted_by: string | null
           created_at: string
-          delivery_status: Database["public"]["Enums"]["invitation_delivery_status"]
+          delivery_status: MainDatabase["public"]["Enums"]["invitation_delivery_status"]
           email: string
           expires_at: string
           id: string
           institution_id: string
           invited_by: string
-          status: Database["public"]["Enums"]["invitation_status"]
+          status: MainDatabase["public"]["Enums"]["invitation_status"]
           updated_at: string
         }
         Insert: {
           accepted_at?: string | null
           accepted_by?: string | null
           created_at?: string
-          delivery_status?: Database["public"]["Enums"]["invitation_delivery_status"]
+          delivery_status?: MainDatabase["public"]["Enums"]["invitation_delivery_status"]
           email: string
           expires_at: string
           id?: string
           institution_id: string
           invited_by: string
-          status?: Database["public"]["Enums"]["invitation_status"]
+          status?: MainDatabase["public"]["Enums"]["invitation_status"]
           updated_at?: string
         }
         Update: {
           accepted_at?: string | null
           accepted_by?: string | null
           created_at?: string
-          delivery_status?: Database["public"]["Enums"]["invitation_delivery_status"]
+          delivery_status?: MainDatabase["public"]["Enums"]["invitation_delivery_status"]
           email?: string
           expires_at?: string
           id?: string
           institution_id?: string
           invited_by?: string
-          status?: Database["public"]["Enums"]["invitation_status"]
+          status?: MainDatabase["public"]["Enums"]["invitation_status"]
           updated_at?: string
         }
         Relationships: [
@@ -1033,12 +1033,12 @@ export type Database = {
           lease_owner: string | null
           mapping_id: string | null
           max_attempts: number | null
-          operation: Database["public"]["Enums"]["knowledge_job_operation"]
+          operation: MainDatabase["public"]["Enums"]["knowledge_job_operation"]
           progress: number
           revision_id: string | null
           source_id: string
           started_at: string | null
-          status: Database["public"]["Enums"]["job_status"]
+          status: MainDatabase["public"]["Enums"]["job_status"]
           superseded_at: string | null
         }
         Insert: {
@@ -1055,12 +1055,12 @@ export type Database = {
           lease_owner?: string | null
           mapping_id?: string | null
           max_attempts?: number | null
-          operation?: Database["public"]["Enums"]["knowledge_job_operation"]
+          operation?: MainDatabase["public"]["Enums"]["knowledge_job_operation"]
           progress?: number
           revision_id?: string | null
           source_id: string
           started_at?: string | null
-          status?: Database["public"]["Enums"]["job_status"]
+          status?: MainDatabase["public"]["Enums"]["job_status"]
           superseded_at?: string | null
         }
         Update: {
@@ -1077,12 +1077,12 @@ export type Database = {
           lease_owner?: string | null
           mapping_id?: string | null
           max_attempts?: number | null
-          operation?: Database["public"]["Enums"]["knowledge_job_operation"]
+          operation?: MainDatabase["public"]["Enums"]["knowledge_job_operation"]
           progress?: number
           revision_id?: string | null
           source_id?: string
           started_at?: string | null
-          status?: Database["public"]["Enums"]["job_status"]
+          status?: MainDatabase["public"]["Enums"]["job_status"]
           superseded_at?: string | null
         }
         Relationships: [
@@ -1136,7 +1136,7 @@ export type Database = {
           parser_markdown_path: string | null
           parser_version: string | null
           pipeline_version: string | null
-          review_status: Database["public"]["Enums"]["knowledge_review_status"]
+          review_status: MainDatabase["public"]["Enums"]["knowledge_review_status"]
           revision_id: string | null
           source_id: string
           updated_at: string
@@ -1162,7 +1162,7 @@ export type Database = {
           parser_markdown_path?: string | null
           parser_version?: string | null
           pipeline_version?: string | null
-          review_status?: Database["public"]["Enums"]["knowledge_review_status"]
+          review_status?: MainDatabase["public"]["Enums"]["knowledge_review_status"]
           revision_id?: string | null
           source_id: string
           updated_at?: string
@@ -1188,7 +1188,7 @@ export type Database = {
           parser_markdown_path?: string | null
           parser_version?: string | null
           pipeline_version?: string | null
-          review_status?: Database["public"]["Enums"]["knowledge_review_status"]
+          review_status?: MainDatabase["public"]["Enums"]["knowledge_review_status"]
           revision_id?: string | null
           source_id?: string
           updated_at?: string
@@ -1239,9 +1239,9 @@ export type Database = {
           id: string
           institution_id: string
           revision_number: number
-          serving_state: Database["public"]["Enums"]["knowledge_serving_state"]
+          serving_state: MainDatabase["public"]["Enums"]["knowledge_serving_state"]
           source_id: string
-          status: Database["public"]["Enums"]["processing_status"]
+          status: MainDatabase["public"]["Enums"]["processing_status"]
           superseded_at: string | null
           title_snapshot: string | null
         }
@@ -1257,9 +1257,9 @@ export type Database = {
           id?: string
           institution_id: string
           revision_number: number
-          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
+          serving_state?: MainDatabase["public"]["Enums"]["knowledge_serving_state"]
           source_id: string
-          status?: Database["public"]["Enums"]["processing_status"]
+          status?: MainDatabase["public"]["Enums"]["processing_status"]
           superseded_at?: string | null
           title_snapshot?: string | null
         }
@@ -1275,9 +1275,9 @@ export type Database = {
           id?: string
           institution_id?: string
           revision_number?: number
-          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
+          serving_state?: MainDatabase["public"]["Enums"]["knowledge_serving_state"]
           source_id?: string
-          status?: Database["public"]["Enums"]["processing_status"]
+          status?: MainDatabase["public"]["Enums"]["processing_status"]
           superseded_at?: string | null
           title_snapshot?: string | null
         }
@@ -1309,13 +1309,13 @@ export type Database = {
           id: string
           institution_id: string
           is_active: boolean
-          kind: Database["public"]["Enums"]["source_kind"]
+          kind: MainDatabase["public"]["Enums"]["source_kind"]
           last_error: Json | null
           latest_revision_id: string | null
           mime_type: string | null
-          serving_state: Database["public"]["Enums"]["knowledge_serving_state"]
+          serving_state: MainDatabase["public"]["Enums"]["knowledge_serving_state"]
           source_url: string | null
-          status: Database["public"]["Enums"]["processing_status"]
+          status: MainDatabase["public"]["Enums"]["processing_status"]
           storage_path: string | null
           title: string
           updated_at: string
@@ -1330,13 +1330,13 @@ export type Database = {
           id?: string
           institution_id: string
           is_active?: boolean
-          kind: Database["public"]["Enums"]["source_kind"]
+          kind: MainDatabase["public"]["Enums"]["source_kind"]
           last_error?: Json | null
           latest_revision_id?: string | null
           mime_type?: string | null
-          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
+          serving_state?: MainDatabase["public"]["Enums"]["knowledge_serving_state"]
           source_url?: string | null
-          status?: Database["public"]["Enums"]["processing_status"]
+          status?: MainDatabase["public"]["Enums"]["processing_status"]
           storage_path?: string | null
           title: string
           updated_at?: string
@@ -1351,13 +1351,13 @@ export type Database = {
           id?: string
           institution_id?: string
           is_active?: boolean
-          kind?: Database["public"]["Enums"]["source_kind"]
+          kind?: MainDatabase["public"]["Enums"]["source_kind"]
           last_error?: Json | null
           latest_revision_id?: string | null
           mime_type?: string | null
-          serving_state?: Database["public"]["Enums"]["knowledge_serving_state"]
+          serving_state?: MainDatabase["public"]["Enums"]["knowledge_serving_state"]
           source_url?: string | null
-          status?: Database["public"]["Enums"]["processing_status"]
+          status?: MainDatabase["public"]["Enums"]["processing_status"]
           storage_path?: string | null
           title?: string
           updated_at?: string
@@ -1395,7 +1395,7 @@ export type Database = {
       }
       knowledge_upload_batches: {
         Row: {
-          aggregate_status: Database["public"]["Enums"]["knowledge_batch_status"]
+          aggregate_status: MainDatabase["public"]["Enums"]["knowledge_batch_status"]
           created_at: string
           created_by: string
           file_count: number
@@ -1405,7 +1405,7 @@ export type Database = {
           updated_at: string
         }
         Insert: {
-          aggregate_status?: Database["public"]["Enums"]["knowledge_batch_status"]
+          aggregate_status?: MainDatabase["public"]["Enums"]["knowledge_batch_status"]
           created_at?: string
           created_by: string
           file_count: number
@@ -1415,7 +1415,7 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          aggregate_status?: Database["public"]["Enums"]["knowledge_batch_status"]
+          aggregate_status?: MainDatabase["public"]["Enums"]["knowledge_batch_status"]
           created_at?: string
           created_by?: string
           file_count?: number
@@ -1456,7 +1456,7 @@ export type Database = {
           revision_id: string
           serving_at: string | null
           source_id: string
-          state: Database["public"]["Enums"]["lightrag_document_state"]
+          state: MainDatabase["public"]["Enums"]["lightrag_document_state"]
           updated_at: string
           workspace_key: string
         }
@@ -1474,7 +1474,7 @@ export type Database = {
           revision_id: string
           serving_at?: string | null
           source_id: string
-          state?: Database["public"]["Enums"]["lightrag_document_state"]
+          state?: MainDatabase["public"]["Enums"]["lightrag_document_state"]
           updated_at?: string
           workspace_key: string
         }
@@ -1492,7 +1492,7 @@ export type Database = {
           revision_id?: string
           serving_at?: string | null
           source_id?: string
-          state?: Database["public"]["Enums"]["lightrag_document_state"]
+          state?: MainDatabase["public"]["Enums"]["lightrag_document_state"]
           updated_at?: string
           workspace_key?: string
         }
@@ -1639,7 +1639,7 @@ export type Database = {
       }
       mcp_connections: {
         Row: {
-          auth_type: Database["public"]["Enums"]["mcp_auth_type"]
+          auth_type: MainDatabase["public"]["Enums"]["mcp_auth_type"]
           created_at: string
           created_by: string
           credential_iv: string | null
@@ -1652,13 +1652,13 @@ export type Database = {
           institution_id: string | null
           last_checked_at: string | null
           name: string
-          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           reference_adapter: boolean
-          status: Database["public"]["Enums"]["connection_status"]
+          status: MainDatabase["public"]["Enums"]["connection_status"]
           updated_at: string
         }
         Insert: {
-          auth_type?: Database["public"]["Enums"]["mcp_auth_type"]
+          auth_type?: MainDatabase["public"]["Enums"]["mcp_auth_type"]
           created_at?: string
           created_by: string
           credential_iv?: string | null
@@ -1671,13 +1671,13 @@ export type Database = {
           institution_id?: string | null
           last_checked_at?: string | null
           name: string
-          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           reference_adapter?: boolean
-          status?: Database["public"]["Enums"]["connection_status"]
+          status?: MainDatabase["public"]["Enums"]["connection_status"]
           updated_at?: string
         }
         Update: {
-          auth_type?: Database["public"]["Enums"]["mcp_auth_type"]
+          auth_type?: MainDatabase["public"]["Enums"]["mcp_auth_type"]
           created_at?: string
           created_by?: string
           credential_iv?: string | null
@@ -1690,9 +1690,9 @@ export type Database = {
           institution_id?: string | null
           last_checked_at?: string | null
           name?: string
-          owner_scope?: Database["public"]["Enums"]["skill_owner_scope"]
+          owner_scope?: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           reference_adapter?: boolean
-          status?: Database["public"]["Enums"]["connection_status"]
+          status?: MainDatabase["public"]["Enums"]["connection_status"]
           updated_at?: string
         }
         Relationships: [
@@ -1882,7 +1882,7 @@ export type Database = {
           disabled_at: string | null
           display_name: string | null
           email: string
-          global_role: Database["public"]["Enums"]["platform_role"] | null
+          global_role: MainDatabase["public"]["Enums"]["platform_role"] | null
           id: string
           updated_at: string
         }
@@ -1891,7 +1891,7 @@ export type Database = {
           disabled_at?: string | null
           display_name?: string | null
           email: string
-          global_role?: Database["public"]["Enums"]["platform_role"] | null
+          global_role?: MainDatabase["public"]["Enums"]["platform_role"] | null
           id: string
           updated_at?: string
         }
@@ -1900,7 +1900,7 @@ export type Database = {
           disabled_at?: string | null
           display_name?: string | null
           email?: string
-          global_role?: Database["public"]["Enums"]["platform_role"] | null
+          global_role?: MainDatabase["public"]["Enums"]["platform_role"] | null
           id?: string
           updated_at?: string
         }
@@ -1925,8 +1925,8 @@ export type Database = {
           response: string | null
           retrieval_trace: Json
           scenario_id: string | null
-          status: Database["public"]["Enums"]["run_status"]
-          target: Database["public"]["Enums"]["run_target"]
+          status: MainDatabase["public"]["Enums"]["run_status"]
+          target: MainDatabase["public"]["Enums"]["run_target"]
           tool_trace: Json
           version_id: string | null
         }
@@ -1948,8 +1948,8 @@ export type Database = {
           response?: string | null
           retrieval_trace?: Json
           scenario_id?: string | null
-          status: Database["public"]["Enums"]["run_status"]
-          target: Database["public"]["Enums"]["run_target"]
+          status: MainDatabase["public"]["Enums"]["run_status"]
+          target: MainDatabase["public"]["Enums"]["run_target"]
           tool_trace?: Json
           version_id?: string | null
         }
@@ -1971,8 +1971,8 @@ export type Database = {
           response?: string | null
           retrieval_trace?: Json
           scenario_id?: string | null
-          status?: Database["public"]["Enums"]["run_status"]
-          target?: Database["public"]["Enums"]["run_target"]
+          status?: MainDatabase["public"]["Enums"]["run_status"]
+          target?: MainDatabase["public"]["Enums"]["run_target"]
           tool_trace?: Json
           version_id?: string | null
         }
@@ -2301,11 +2301,11 @@ export type Database = {
           instructions: string
           lock_version: number
           name: string
-          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           package_id: string | null
           package_revision_id: string
           package_root_checksum: string | null
-          publication_status: Database["public"]["Enums"]["skill_publication_status"]
+          publication_status: MainDatabase["public"]["Enums"]["skill_publication_status"]
           sort_order: number
           system_role: string | null
           updated_at: string
@@ -2320,11 +2320,11 @@ export type Database = {
           instructions?: string
           lock_version?: number
           name: string
-          owner_scope?: Database["public"]["Enums"]["skill_owner_scope"]
+          owner_scope?: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           package_id?: string | null
           package_revision_id: string
           package_root_checksum?: string | null
-          publication_status: Database["public"]["Enums"]["skill_publication_status"]
+          publication_status: MainDatabase["public"]["Enums"]["skill_publication_status"]
           sort_order?: number
           system_role?: string | null
           updated_at?: string
@@ -2339,11 +2339,11 @@ export type Database = {
           instructions?: string
           lock_version?: number
           name?: string
-          owner_scope?: Database["public"]["Enums"]["skill_owner_scope"]
+          owner_scope?: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           package_id?: string | null
           package_revision_id?: string
           package_root_checksum?: string | null
-          publication_status?: Database["public"]["Enums"]["skill_publication_status"]
+          publication_status?: MainDatabase["public"]["Enums"]["skill_publication_status"]
           sort_order?: number
           system_role?: string | null
           updated_at?: string
@@ -2383,7 +2383,7 @@ export type Database = {
           lease_owner: string | null
           operation_id: string
           revision_id: string
-          state: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_bulk_item_state"]
           updated_at: string
         }
         Insert: {
@@ -2396,7 +2396,7 @@ export type Database = {
           lease_owner?: string | null
           operation_id: string
           revision_id: string
-          state?: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_bulk_item_state"]
           updated_at?: string
         }
         Update: {
@@ -2409,7 +2409,7 @@ export type Database = {
           lease_owner?: string | null
           operation_id?: string
           revision_id?: string
-          state?: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_bulk_item_state"]
           updated_at?: string
         }
         Relationships: [
@@ -2438,7 +2438,7 @@ export type Database = {
       }
       web_scrape_bulk_operations: {
         Row: {
-          action: Database["public"]["Enums"]["web_scrape_bulk_action"]
+          action: MainDatabase["public"]["Enums"]["web_scrape_bulk_action"]
           actor_id: string
           completed_at: string | null
           created_at: string
@@ -2447,12 +2447,12 @@ export type Database = {
           idempotency_key: string
           institution_id: string
           started_at: string | null
-          state: Database["public"]["Enums"]["web_scrape_bulk_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_bulk_state"]
           succeeded_count: number
           total_count: number
         }
         Insert: {
-          action: Database["public"]["Enums"]["web_scrape_bulk_action"]
+          action: MainDatabase["public"]["Enums"]["web_scrape_bulk_action"]
           actor_id: string
           completed_at?: string | null
           created_at?: string
@@ -2461,12 +2461,12 @@ export type Database = {
           idempotency_key: string
           institution_id: string
           started_at?: string | null
-          state?: Database["public"]["Enums"]["web_scrape_bulk_state"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_bulk_state"]
           succeeded_count?: number
           total_count: number
         }
         Update: {
-          action?: Database["public"]["Enums"]["web_scrape_bulk_action"]
+          action?: MainDatabase["public"]["Enums"]["web_scrape_bulk_action"]
           actor_id?: string
           completed_at?: string | null
           created_at?: string
@@ -2475,7 +2475,7 @@ export type Database = {
           idempotency_key?: string
           institution_id?: string
           started_at?: string | null
-          state?: Database["public"]["Enums"]["web_scrape_bulk_state"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_bulk_state"]
           succeeded_count?: number
           total_count?: number
         }
@@ -2516,12 +2516,12 @@ export type Database = {
           next_run_at: string | null
           noise_selectors: string[]
           oldest_content_date: string | null
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          operation: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           schedule_cron: string | null
           schedule_lease_expires_at: string | null
           schedule_lease_owner: string | null
           seed_urls: Json
-          state: Database["public"]["Enums"]["web_scrape_config_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_config_state"]
           target_agent_id: string
           timezone: string
           updated_at: string
@@ -2547,12 +2547,12 @@ export type Database = {
           next_run_at?: string | null
           noise_selectors?: string[]
           oldest_content_date?: string | null
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          operation: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           schedule_cron?: string | null
           schedule_lease_expires_at?: string | null
           schedule_lease_owner?: string | null
           seed_urls: Json
-          state?: Database["public"]["Enums"]["web_scrape_config_state"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_config_state"]
           target_agent_id: string
           timezone: string
           updated_at?: string
@@ -2578,12 +2578,12 @@ export type Database = {
           next_run_at?: string | null
           noise_selectors?: string[]
           oldest_content_date?: string | null
-          operation?: Database["public"]["Enums"]["web_scrape_operation"]
+          operation?: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           schedule_cron?: string | null
           schedule_lease_expires_at?: string | null
           schedule_lease_owner?: string | null
           seed_urls?: Json
-          state?: Database["public"]["Enums"]["web_scrape_config_state"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_config_state"]
           target_agent_id?: string
           timezone?: string
           updated_at?: string
@@ -2649,7 +2649,7 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           run_id: string
-          state: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_candidate_state"]
           updated_at: string
         }
         Insert: {
@@ -2679,7 +2679,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           run_id: string
-          state: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_candidate_state"]
           updated_at?: string
         }
         Update: {
@@ -2709,7 +2709,7 @@ export type Database = {
           reviewed_at?: string | null
           reviewed_by?: string | null
           run_id?: string
-          state?: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_candidate_state"]
           updated_at?: string
         }
         Relationships: [
@@ -2825,7 +2825,7 @@ export type Database = {
           id: string
           institution_id: string
           item_id: string
-          outcome: Database["public"]["Enums"]["web_scrape_run_item_outcome"]
+          outcome: MainDatabase["public"]["Enums"]["web_scrape_run_item_outcome"]
           revision_id: string | null
           run_id: string
         }
@@ -2835,7 +2835,7 @@ export type Database = {
           id?: string
           institution_id: string
           item_id: string
-          outcome: Database["public"]["Enums"]["web_scrape_run_item_outcome"]
+          outcome: MainDatabase["public"]["Enums"]["web_scrape_run_item_outcome"]
           revision_id?: string | null
           run_id: string
         }
@@ -2845,7 +2845,7 @@ export type Database = {
           id?: string
           institution_id?: string
           item_id?: string
-          outcome?: Database["public"]["Enums"]["web_scrape_run_item_outcome"]
+          outcome?: MainDatabase["public"]["Enums"]["web_scrape_run_item_outcome"]
           revision_id?: string | null
           run_id?: string
         }
@@ -2901,11 +2901,11 @@ export type Database = {
           lease_expires_at: string | null
           lease_owner: string | null
           max_attempts: number
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          operation: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           parent_run_id: string | null
           started_at: string | null
-          state: Database["public"]["Enums"]["web_scrape_run_state"]
-          trigger: Database["public"]["Enums"]["web_scrape_trigger"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_run_state"]
+          trigger: MainDatabase["public"]["Enums"]["web_scrape_trigger"]
           trigger_actor_id: string | null
           updated_at: string
         }
@@ -2929,11 +2929,11 @@ export type Database = {
           lease_expires_at?: string | null
           lease_owner?: string | null
           max_attempts?: number
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          operation: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           parent_run_id?: string | null
           started_at?: string | null
-          state?: Database["public"]["Enums"]["web_scrape_run_state"]
-          trigger: Database["public"]["Enums"]["web_scrape_trigger"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_run_state"]
+          trigger: MainDatabase["public"]["Enums"]["web_scrape_trigger"]
           trigger_actor_id?: string | null
           updated_at?: string
         }
@@ -2957,11 +2957,11 @@ export type Database = {
           lease_expires_at?: string | null
           lease_owner?: string | null
           max_attempts?: number
-          operation?: Database["public"]["Enums"]["web_scrape_operation"]
+          operation?: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           parent_run_id?: string | null
           started_at?: string | null
-          state?: Database["public"]["Enums"]["web_scrape_run_state"]
-          trigger?: Database["public"]["Enums"]["web_scrape_trigger"]
+          state?: MainDatabase["public"]["Enums"]["web_scrape_run_state"]
+          trigger?: MainDatabase["public"]["Enums"]["web_scrape_trigger"]
           trigger_actor_id?: string | null
           updated_at?: string
         }
@@ -3078,7 +3078,7 @@ export type Database = {
               p_actor_id: string
               p_expected_lock_version: number
               p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_skill_id: string
             }
             Returns: Json
@@ -3128,12 +3128,12 @@ export type Database = {
           lease_owner: string | null
           mapping_id: string | null
           max_attempts: number | null
-          operation: Database["public"]["Enums"]["knowledge_job_operation"]
+          operation: MainDatabase["public"]["Enums"]["knowledge_job_operation"]
           progress: number
           revision_id: string | null
           source_id: string
           started_at: string | null
-          status: Database["public"]["Enums"]["job_status"]
+          status: MainDatabase["public"]["Enums"]["job_status"]
           superseded_at: string | null
         }[]
         SetofOptions: {
@@ -3185,12 +3185,12 @@ export type Database = {
           next_run_at: string | null
           noise_selectors: string[]
           oldest_content_date: string | null
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          operation: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           schedule_cron: string | null
           schedule_lease_expires_at: string | null
           schedule_lease_owner: string | null
           seed_urls: Json
-          state: Database["public"]["Enums"]["web_scrape_config_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_config_state"]
           target_agent_id: string
           timezone: string
           updated_at: string
@@ -3233,7 +3233,7 @@ export type Database = {
           reviewed_at: string | null
           reviewed_by: string | null
           run_id: string
-          state: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_candidate_state"]
           updated_at: string
         }[]
         SetofOptions: {
@@ -3259,12 +3259,12 @@ export type Database = {
           lease_owner: string | null
           mapping_id: string | null
           max_attempts: number | null
-          operation: Database["public"]["Enums"]["knowledge_job_operation"]
+          operation: MainDatabase["public"]["Enums"]["knowledge_job_operation"]
           progress: number
           revision_id: string | null
           source_id: string
           started_at: string | null
-          status: Database["public"]["Enums"]["job_status"]
+          status: MainDatabase["public"]["Enums"]["job_status"]
           superseded_at: string | null
         }[]
         SetofOptions: {
@@ -3295,7 +3295,7 @@ export type Database = {
       claim_web_scrape_bulk_operation: {
         Args: { lease_seconds?: number; worker_id: string }
         Returns: {
-          action: Database["public"]["Enums"]["web_scrape_bulk_action"]
+          action: MainDatabase["public"]["Enums"]["web_scrape_bulk_action"]
           actor_id: string
           completed_at: string | null
           created_at: string
@@ -3304,7 +3304,7 @@ export type Database = {
           idempotency_key: string
           institution_id: string
           started_at: string | null
-          state: Database["public"]["Enums"]["web_scrape_bulk_state"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_bulk_state"]
           succeeded_count: number
           total_count: number
         }[]
@@ -3337,11 +3337,11 @@ export type Database = {
           lease_expires_at: string | null
           lease_owner: string | null
           max_attempts: number
-          operation: Database["public"]["Enums"]["web_scrape_operation"]
+          operation: MainDatabase["public"]["Enums"]["web_scrape_operation"]
           parent_run_id: string | null
           started_at: string | null
-          state: Database["public"]["Enums"]["web_scrape_run_state"]
-          trigger: Database["public"]["Enums"]["web_scrape_trigger"]
+          state: MainDatabase["public"]["Enums"]["web_scrape_run_state"]
+          trigger: MainDatabase["public"]["Enums"]["web_scrape_trigger"]
           trigger_actor_id: string | null
           updated_at: string
         }[]
@@ -3404,7 +3404,7 @@ export type Database = {
               p_instructions?: string
               p_model_name?: string
               p_name?: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_root_checksum?: string
               p_skill_id?: string
               p_source?: string
@@ -3527,14 +3527,14 @@ export type Database = {
       create_mcp_connection: {
         Args: {
           p_actor_id: string
-          p_auth_type?: Database["public"]["Enums"]["mcp_auth_type"]
+          p_auth_type?: MainDatabase["public"]["Enums"]["mcp_auth_type"]
           p_credential_iv?: string
           p_credential_tag?: string
           p_encrypted_credential?: string
           p_endpoint: string
           p_institution_id: string
           p_name: string
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           p_reference_adapter?: boolean
         }
         Returns: string
@@ -3552,7 +3552,7 @@ export type Database = {
         Args: {
           actor_id: string
           request_id: string
-          requested_action: Database["public"]["Enums"]["web_scrape_bulk_action"]
+          requested_action: MainDatabase["public"]["Enums"]["web_scrape_bulk_action"]
           revision_ids: string[]
           target_institution_id: string
         }
@@ -3587,7 +3587,7 @@ export type Database = {
           p_actor_id: string
           p_connection_id: string
           p_institution_id: string
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
         }
         Returns: undefined
       }
@@ -3604,7 +3604,7 @@ export type Database = {
           actor_id: string
           config_id: string
           requested_parent_run_id?: string
-          run_trigger: Database["public"]["Enums"]["web_scrape_trigger"]
+          run_trigger: MainDatabase["public"]["Enums"]["web_scrape_trigger"]
           selected_urls?: Json
           target_institution_id: string
         }
@@ -3670,7 +3670,7 @@ export type Database = {
               p_actor_id: string
               p_expected_lock_version: number
               p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_skill_id: string
             }
             Returns: Json
@@ -3747,8 +3747,8 @@ export type Database = {
           p_connection_id: string
           p_health_metadata: Json
           p_institution_id: string
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-          p_status: Database["public"]["Enums"]["connection_status"]
+          p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
+          p_status: MainDatabase["public"]["Enums"]["connection_status"]
         }
         Returns: undefined
       }
@@ -3814,7 +3814,7 @@ export type Database = {
               p_connection_id: string
               p_health: Json
               p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_tools: Json
             }
             Returns: number
@@ -3850,7 +3850,7 @@ export type Database = {
               p_actor_id: string
               p_expected_lock_version: number
               p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_skill_id: string
             }
             Returns: Json
@@ -3951,7 +3951,7 @@ export type Database = {
               p_institution_id: string
               p_instructions: string
               p_name: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_scenarios?: Json
             }
             Returns: Json
@@ -3962,7 +3962,7 @@ export type Database = {
           p_connection_id: string
           p_institution_id: string
           p_is_active: boolean
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
           p_tool_id: string
         }
         Returns: undefined
@@ -3974,7 +3974,7 @@ export type Database = {
               p_expected_lock_version: number
               p_institution_id: string
               p_skill_id: string
-              p_target_status: Database["public"]["Enums"]["skill_publication_status"]
+              p_target_status: MainDatabase["public"]["Enums"]["skill_publication_status"]
             }
             Returns: Json
           }
@@ -3983,9 +3983,9 @@ export type Database = {
               p_actor_id: string
               p_expected_lock_version: number
               p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_skill_id: string
-              p_target_status: Database["public"]["Enums"]["skill_publication_status"]
+              p_target_status: MainDatabase["public"]["Enums"]["skill_publication_status"]
             }
             Returns: Json
           }
@@ -3995,8 +3995,8 @@ export type Database = {
       }
       transition_web_scrape_revision: {
         Args: {
-          expected_state: Database["public"]["Enums"]["web_scrape_candidate_state"]
-          next_state: Database["public"]["Enums"]["web_scrape_candidate_state"]
+          expected_state: MainDatabase["public"]["Enums"]["web_scrape_candidate_state"]
+          next_state: MainDatabase["public"]["Enums"]["web_scrape_candidate_state"]
           revision_id: string
           worker_id: string
         }
@@ -4011,7 +4011,7 @@ export type Database = {
             Args: {
               actor_id: string
               connection_id: string
-              new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
+              new_auth_type: MainDatabase["public"]["Enums"]["mcp_auth_type"]
               new_credential_iv: string
               new_credential_tag: string
               new_encrypted_credential: string
@@ -4028,14 +4028,14 @@ export type Database = {
               p_actor_id: string
               p_connection_id: string
               p_institution_id: string
-              p_new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
+              p_new_auth_type: MainDatabase["public"]["Enums"]["mcp_auth_type"]
               p_new_credential_iv: string
               p_new_credential_tag: string
               p_new_encrypted_credential: string
               p_new_endpoint: string
               p_new_name: string
               p_new_reference_adapter: boolean
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+              p_owner_scope: MainDatabase["public"]["Enums"]["skill_owner_scope"]
               p_replace_credential: boolean
             }
             Returns: string
@@ -4043,7 +4043,7 @@ export type Database = {
       update_web_scrape_bulk_item: {
         Args: {
           item_id: string
-          item_state: Database["public"]["Enums"]["web_scrape_bulk_item_state"]
+          item_state: MainDatabase["public"]["Enums"]["web_scrape_bulk_item_state"]
           operation_id: string
         }
         Returns: undefined
@@ -4180,6 +4180,84 @@ export type Database = {
     }
   }
 }
+
+/*
+ * The generated schema in this checkout spans two additive migrations: the
+ * knowledge snapshot/editor tables from main and the scrape-job/publication
+ * tables from the feature branch. Keep the generated main types as the
+ * authoritative baseline, and use a permissive compatibility shape only for
+ * relations/functions whose columns or signatures changed between migrations.
+ */
+type CompatibilityTable = {
+  Row: Record<string, any>
+  Insert: Record<string, any>
+  Update: Record<string, any>
+  Relationships: []
+}
+
+type CompatibilityFunction = {
+  Args: Record<string, any>
+  Returns: any
+}
+
+type CompatibilityTables = {
+  agent_knowledge_scopes: CompatibilityTable
+  agent_sensitive_values: CompatibilityTable
+  knowledge_indexed_documents: CompatibilityTable
+  knowledge_jobs: CompatibilityTable
+  knowledge_publication_jobs: CompatibilityTable
+  knowledge_source_revisions: CompatibilityTable
+  knowledge_sources: CompatibilityTable
+  skill_evaluation_sessions: CompatibilityTable
+  skill_package_upload_files: CompatibilityTable
+  skill_package_uploads: CompatibilityTable
+  web_scrape_idempotency_keys: CompatibilityTable
+  web_scrape_item_revisions: CompatibilityTable
+  web_scrape_items: CompatibilityTable
+  web_scrape_jobs: CompatibilityTable
+  web_scrape_map_selections: CompatibilityTable
+  web_scrape_result_artifacts: CompatibilityTable
+}
+
+type CompatibilityFunctions = {
+  claim_knowledge_publication_job: CompatibilityFunction
+  claim_web_scrape_attempt: CompatibilityFunction
+  claim_web_scrape_index_result: CompatibilityFunction
+  claim_web_scrape_options_purge: CompatibilityFunction
+  complete_knowledge_isolated_index: CompatibilityFunction
+  complete_knowledge_publish: CompatibilityFunction
+  complete_knowledge_publish_rollback: CompatibilityFunction
+  complete_knowledge_unpublish: CompatibilityFunction
+  complete_web_scrape_result_index: CompatibilityFunction
+  create_knowledge_revision: CompatibilityFunction
+  create_web_scrape_job: CompatibilityFunction
+  create_web_scrape_jobs_from_map_selections: CompatibilityFunction
+  delete_web_scrape_job: CompatibilityFunction
+  fail_knowledge_publication: CompatibilityFunction
+  fail_web_scrape_job: CompatibilityFunction
+  mark_knowledge_publication_remote_started: CompatibilityFunction
+  purge_web_scrape_job_options: CompatibilityFunction
+  reindex_knowledge_source: CompatibilityFunction
+  renew_knowledge_publication_lease: CompatibilityFunction
+  renew_web_scrape_attempt_lease: CompatibilityFunction
+  request_knowledge_publication: CompatibilityFunction
+  request_web_scrape_cancel: CompatibilityFunction
+  request_web_scrape_retry: CompatibilityFunction
+  request_web_scrape_review: CompatibilityFunction
+  retry_knowledge_index: CompatibilityFunction
+  retry_knowledge_source: CompatibilityFunction
+  transition_web_scrape_result: CompatibilityFunction
+  web_scrape_cutover_try_lock: CompatibilityFunction
+  web_scrape_cutover_unlock: CompatibilityFunction
+}
+
+type MergedPublicSchema = Omit<MainDatabase["public"], "Tables" | "Functions" | "Enums"> & {
+  Tables: Omit<MainDatabase["public"]["Tables"], keyof CompatibilityTables> & CompatibilityTables
+  Functions: MainDatabase["public"]["Functions"] & CompatibilityFunctions
+  Enums: MainDatabase["public"]["Enums"] & { [name: string]: string }
+}
+
+export type Database = Omit<MainDatabase, "public"> & { public: MergedPublicSchema }
 
 type DatabaseWithoutInternals = Omit<Database, "__InternalSupabase">
 

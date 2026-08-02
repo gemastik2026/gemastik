@@ -79,6 +79,79 @@ function office(bytes: Uint8Array) {
 
 const TOTAL_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
+const MAX_PUBLIC_DOCUMENT_BYTES = 10_485_760;
+
+export async function fetchPublicDocumentBytes(
+  input: { url: string; maxBytes?: number },
+  dependencies: AssetDependencies = {},
+): Promise<Uint8Array> {
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), TOTAL_TIMEOUT_MS);
+  try {
+    const maxBytes = input.maxBytes ?? MAX_PUBLIC_DOCUMENT_BYTES;
+    const { addresses } = await assertUrlAllowed(input.url, {
+      allowedDomains: [new URL(input.url).hostname],
+      includePaths: [],
+      excludePaths: [],
+    }, dependencies);
+    if (!addresses.length) throw assetError("URL_DNS", "Hostname dokumen tidak dapat diurai.");
+    const pinnedAddress = addresses[0];
+    const dispatcher = createPinnedDispatcher(pinnedAddress.address, pinnedAddress.family);
+    try {
+      const fetchFn = dependencies.fetchImpl
+        ?? (undiciFetch as unknown as (url: string, init: RequestInit) => Promise<Response>);
+      let currentUrl = canonicalizeUrl(input.url);
+      for (let redirects = 0; ; redirects++) {
+        if (controller.signal.aborted) throw assetError("ASSET_TIMEOUT", "Unduhan dokumen melewati batas waktu.");
+        const response = await fetchFn(currentUrl, {
+          redirect: "manual",
+          signal: controller.signal,
+          ...(dependencies.fetchImpl ? {} : { dispatcher: dispatcher as Agent }),
+        });
+        if ([301, 302, 303, 307, 308].includes(response.status)) {
+          await response.body?.cancel().catch(() => undefined);
+          if (redirects >= MAX_REDIRECTS) throw assetError("ASSET_REDIRECT_LIMIT", "Terlalu banyak pengalihan dokumen.");
+          const location = response.headers.get("location");
+          if (!location) throw assetError("ASSET_REDIRECT", "Pengalihan dokumen tidak memiliki lokasi.");
+          currentUrl = new URL(location, currentUrl).toString();
+          continue;
+        }
+        if (response.status < 200 || response.status >= 300) {
+          throw Object.assign(new Error(`Dokumen merespons HTTP ${response.status}.`), {
+            status: response.status,
+            code: "ASSET_HTTP",
+          });
+        }
+        const reader = response.body?.getReader();
+        if (!reader) return new Uint8Array();
+        const chunks: Uint8Array[] = [];
+        let total = 0;
+        while (true) {
+          if (controller.signal.aborted) throw assetError("ASSET_TIMEOUT", "Unduhan dokumen melewati batas waktu.");
+          const { done, value } = await reader.read();
+          if (done) break;
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            throw assetError("ASSET_TOO_LARGE", "Ukuran dokumen melebihi batas.");
+          }
+          chunks.push(value);
+        }
+        const bytes = new Uint8Array(total);
+        let offset = 0;
+        for (const chunk of chunks) {
+          bytes.set(chunk, offset);
+          offset += chunk.byteLength;
+        }
+        return bytes;
+      }
+    } finally {
+      await dispatcher.close().catch(() => undefined);
+    }
+  } finally {
+    clearTimeout(timeout);
+  }
+}
 
 export async function fetchOriginalAsset(
   input: FetchAssetInput,

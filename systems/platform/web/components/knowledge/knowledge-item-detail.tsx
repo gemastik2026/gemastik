@@ -1,0 +1,126 @@
+"use client";
+
+import { useState, useTransition } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Progress } from "@/components/ui/progress";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { readSafeApiError, type SafeApiError } from "@/components/web-scraping/playground-response";
+import type { KnowledgeItemDetailView, KnowledgePublicationAction } from "@/lib/knowledge/types";
+
+const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
+
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+
+function toSafeError(caught: unknown): SafeApiError {
+  if (caught && typeof caught === "object" && "code" in caught && "message" in caught) {
+    return caught as SafeApiError;
+  }
+  return {
+    status: 0,
+    code: "REQUEST_FAILED",
+    message: caught instanceof Error ? caught.message : "Permintaan ditolak.",
+    fieldErrors: {},
+  };
+}
+
+export function KnowledgeItemDetail({ institutionSlug, item }: {
+  institutionSlug: string;
+  item: KnowledgeItemDetailView;
+}) {
+  const router = useRouter();
+  const [isPending, startTransition] = useTransition();
+  const [error, setError] = useState<string | null>(null);
+  const action = item.publicationState === "published" ? "unpublish" : "publish";
+
+  async function requestPublication(requested: KnowledgePublicationAction) {
+    try {
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(institutionSlug)}/knowledge/${encodeURIComponent(item.id)}/${requested}`,
+        {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            origin: window.location.origin,
+            "idempotency-key": globalThis.crypto.randomUUID(),
+          },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) throw await readSafeApiError(response);
+      setError(null);
+      router.refresh();
+    } catch (caught) {
+      setError(toSafeError(caught).message);
+    }
+  }
+
+  const needsRepublish = item.publicationState === "published" && item.indexedRevisionId !== item.activeRevisionId;
+
+  return (
+    <div className="flex flex-col gap-5">
+      <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3 text-sm">
+        <dt className="text-muted-foreground">Tipe</dt><dd>{kindLabels[item.kind]}</dd>
+        <dt className="text-muted-foreground">Publikasi</dt>
+        <dd><Badge variant={item.publicationState === "published" ? "default" : "outline"}>{item.publicationState === "published" ? "Published" : "Unpublished"}</Badge></dd>
+        <dt className="text-muted-foreground">Revisi terindeks</dt><dd className="break-all">{item.indexedRevisionId}</dd>
+        <dt className="text-muted-foreground">Revisi aktif</dt><dd className="break-all">{item.activeRevisionId ?? "—"}</dd>
+        <dt className="text-muted-foreground">Checksum</dt><dd className="break-all">{item.checksum}</dd>
+        <dt className="text-muted-foreground">Diindeks</dt><dd>{dateTimeFormatter.format(new Date(item.indexedAt))}</dd>
+        <dt className="text-muted-foreground">Diperbarui</dt><dd>{dateTimeFormatter.format(new Date(item.updatedAt))}</dd>
+        {item.canonicalUrl ? <><dt className="text-muted-foreground">URL kanonikal</dt><dd className="break-all">{item.canonicalUrl}</dd></> : null}
+        {item.finalUrl ? <><dt className="text-muted-foreground">URL final</dt><dd className="break-all">{item.finalUrl}</dd></> : null}
+        {item.sourceJob ? <><dt className="text-muted-foreground">Pekerjaan Scrape</dt><dd><Link className="text-primary underline underline-offset-4" href={item.sourceJob.href}>{item.sourceJob.id}</Link></dd></> : null}
+        {item.sourceResultId ? <><dt className="text-muted-foreground">ID hasil</dt><dd className="break-all">{item.sourceResultId}</dd></> : null}
+      </dl>
+
+      {item.preview.text ? (
+        <Card>
+          <CardHeader><CardTitle>Pratinjau konten</CardTitle></CardHeader>
+          <CardContent>
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-3 text-xs">{item.preview.text}</pre>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {needsRepublish ? (
+        <p className="text-sm text-muted-foreground">Revisi terindeks lebih baru daripada revisi yang dilayani. Unpublish lalu Publish akan melayani revisi terindeks terbaru.</p>
+      ) : null}
+
+      {item.publicationFailure ? (
+        <Alert role="alert" variant="destructive">
+          <AlertTitle>{item.publicationFailure.code}</AlertTitle>
+          <AlertDescription>
+            {item.publicationFailure.summary || "Permintaan publikasi tidak selesai."}{" "}
+            Tekan tombol {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba ulang.
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {error ? <p role="alert" className="text-sm text-destructive">{error} Tekan tombol {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba ulang.</p> : null}
+
+      {item.pendingAction !== null ? (
+        <div className="flex flex-col gap-2">
+          <Progress aria-label={item.pendingAction === "publish" ? "Publikasi sedang diproses" : "Penarikan publikasi sedang diproses"} value={null} />
+          <span className="text-sm text-muted-foreground">
+            {item.pendingAction === "publish" ? "Publikasi sedang diproses…" : "Penarikan publikasi sedang diproses…"}
+          </span>
+        </div>
+      ) : null}
+
+      <div className="flex flex-wrap items-center gap-3 border-t pt-5">
+        <Button
+          type="button"
+          disabled={item.pendingAction !== null || isPending}
+          onClick={() => startTransition(() => requestPublication(action))}
+        >
+          {action === "publish" ? "Publish" : "Unpublish"}
+        </Button>
+        {item.pendingAction !== null ? <span className="text-sm text-muted-foreground">Tombol dinonaktifkan sampai pekerjaan selesai.</span> : null}
+      </div>
+    </div>
+  );
+}

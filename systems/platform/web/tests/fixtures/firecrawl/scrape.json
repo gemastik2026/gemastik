@@ -5,10 +5,16 @@
     "html": "<main><h1>FAQ</h1><p>Jawaban.</p></main>",
     "metadata": {
       "title": "FAQ",
-      "sourceURL": "https://example.go.id/faq",
-      "url": "https://example.go.id/faq",
+      "description": "Pertanyaan umum",
+      "sourceURL": "https://example.go.id/informasi",
+      "url": "https://example.go.id/informasi",
       "statusCode": 200,
-      "language": "id"
+      "language": "id",
+      "contentType": "text/html",
+      "publishedTime": "2026-07-01T00:00:00.000Z",
+      "requestId": "req-scrape-1",
+      "proxy": "us-east",
+      "worker": { "id": "w-1", "queue": "default" }
     }
   }
 }

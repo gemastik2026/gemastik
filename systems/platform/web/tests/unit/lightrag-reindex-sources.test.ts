@@ -128,43 +128,77 @@ describe("reloadKnowledgeDocument", () => {
 });
 
 describe("reloadWebCandidate", () => {
-  it("returns content from scrape revision storage", async () => {
+  it("resolves the linked result's verified normalized markdown manifest from web_scrape_result_artifacts", async () => {
     const content = "web content";
     const contentBytes = new TextEncoder().encode(content);
+    const contentHash = checksum(content);
     const db = {
       from: () => ({
         select: () => ({
           eq: () => ({
-            single: vi.fn(async () => ({
-              data: {
-                original_storage_key: "scrapes/item.html",
-                media_type: "text/html",
-              },
-              error: null,
-            })),
+            eq: () => ({
+              single: vi.fn(async () => ({
+                data: {
+                  result_id: IDS.revision,
+                  format: "markdown",
+                  storage_key: "job/result/normalized.md",
+                  media_type: "text/markdown",
+                  checksum: contentHash,
+                },
+                error: null,
+              })),
+            }),
           }),
         }),
       }),
       storage: mockStorage(contentBytes),
     } as unknown as SupabaseClient<Database>;
     const result = await reloadWebCandidate(db, IDS.revision);
-    expect(result.checksum).toBe(checksum(content));
-    expect(result.mediaType).toBe("text/html");
+    expect(result.checksum).toBe(contentHash);
+    expect(result.mediaType).toBe("text/markdown");
   });
 
-  it("fails when scrape revision not found", async () => {
+  it("fails when the linked result has no normalized markdown manifest", async () => {
     const db = {
       from: () => ({
         select: () => ({
           eq: () => ({
-            single: vi.fn(async () => ({
-              data: null,
-              error: new Error("WEB_SCRAPE_REVISION_NOT_FOUND"),
-            })),
+            eq: () => ({
+              single: vi.fn(async () => ({
+                data: null,
+                error: new Error("WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING"),
+              })),
+            }),
           }),
         }),
       }),
       storage: mockStorage(),
+    } as unknown as SupabaseClient<Database>;
+    await expect(reloadWebCandidate(db, IDS.revision)).rejects.toThrow();
+  });
+
+  it("rejects a manifest whose stored bytes do not match the recorded checksum", async () => {
+    const contentBytes = new TextEncoder().encode("web content");
+    const db = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              single: vi.fn(async () => ({
+                data: {
+                  result_id: IDS.revision,
+                  format: "markdown",
+                  storage_key: "job/result/normalized.md",
+                  media_type: "text/markdown",
+                  checksum: "a".repeat(64),
+                },
+                error: null,
+              })),
+            }),
+          }),
+        }),
+      }),
+      storage: mockStorage(contentBytes),
     } as unknown as SupabaseClient<Database>;
     await expect(reloadWebCandidate(db, IDS.revision)).rejects.toThrow();
   });

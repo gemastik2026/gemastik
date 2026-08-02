@@ -31,3 +31,20 @@ export function assertNoSensitiveValue(value: unknown): void {
     }
   }
 }
+
+/** Reduces an arbitrary failure to a stable uppercase snake-code, or to a
+ * fixed generic code when the source does not conform. Used before a failure
+ * object is emitted so log/audit payloads never carry raw upstream text. */
+export function stableFailureCode(code: string | undefined): string | undefined {
+  if (typeof code !== "string" || code.length === 0) return undefined;
+  return /^[A-Z][A-Z0-9_]{0,63}$/.test(code) ? code : "UNKNOWN_TELEMETRY_FAILURE";
+}
+
+/** Escapes a cell for CSV/text export: prefix leading spreadsheet-formula
+ * characters with an apostrophe and quote-wrap embedded delimiters. */
+export function escapeCsvText(value: string): string {
+  let cell = value;
+  if (/^[=+\-@\t\r]/.test(cell)) cell = `'${cell}`;
+  if (/[",\n\r]/.test(cell)) cell = `"${cell.replaceAll('"', '""')}"`;
+  return cell;
+}

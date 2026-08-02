@@ -1,37 +1,26 @@
 import { addSourceAction, createFileBatchAction } from "./actions";
-import { KnowledgeCollection } from "@/components/knowledge/knowledge-collection";
+import { KnowledgeIntakeQueue } from "@/components/knowledge/knowledge-intake-queue";
+import { KnowledgeItemCollection } from "@/components/knowledge/knowledge-item-collection";
 import { AddSourceSurface } from "@/components/knowledge/add-source-surface";
-import { CollectionToolbar } from "@/components/admin/collection-toolbar";
 import { CursorPagination } from "@/components/admin/cursor-pagination";
 import { PageHeader } from "@/components/admin/page-header";
 import { PageState } from "@/components/admin/page-state";
+import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { hrefWithQuery } from "@/lib/management/query";
-import { getKnowledgeCollection, parseKnowledgeCollectionQuery } from "@/lib/knowledge/queries";
+import { getKnowledgeItemCounts, getKnowledgeItems, parseKnowledgeItemsQuery } from "@/lib/knowledge/queries";
+import { getKnowledgeIntakeQueue } from "@/lib/knowledge/service";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 
-const kindOptions = [
-  { value: "all", label: "Semua tipe" },
-  { value: "file", label: "File" },
-  { value: "text", label: "Teks" },
-  { value: "url", label: "URL" },
-  { value: "web", label: "Web" },
+const publicationOptions = [
+  { value: "all", label: "Semua status" },
+  { value: "published", label: "Published" },
+  { value: "unpublished", label: "Unpublished" },
 ] as const;
 
-const statusOptions = [
-  { value: "all", label: "Semua status" },
-  { value: "uploaded", label: "Terunggah" },
-  { value: "parsing", label: "Memparsing" },
-  { value: "awaiting_review", label: "Menunggu Review" },
-  { value: "rejected", label: "Ditolak" },
-  { value: "approved", label: "Disetujui" },
-  { value: "indexing", label: "Mengindeks" },
-  { value: "ready", label: "Siap" },
-  { value: "parse_failed", label: "Gagal Parse" },
-  { value: "index_failed", label: "Gagal Indeks" },
-  { value: "pending", label: "Menunggu" },
-  { value: "processing", label: "Diproses" },
-  { value: "failed", label: "Gagal" },
+const countChips = [
+  { value: "published", label: "Published" },
+  { value: "unpublished", label: "Unpublished" },
 ] as const;
 
 export default async function KnowledgePage({ params, searchParams }: {
@@ -40,16 +29,44 @@ export default async function KnowledgePage({ params, searchParams }: {
 }) {
   const [{ institutionSlug }, raw] = await Promise.all([params, searchParams]);
   const { membership } = await requireInstitutionAdmin(institutionSlug);
-  const query = parseKnowledgeCollectionQuery(raw);
-  const page = await getKnowledgeCollection(membership.institutionId, query);
+  const query = parseKnowledgeItemsQuery(raw);
+  const [intake, page, counts] = await Promise.all([
+    getKnowledgeIntakeQueue(membership.institutionId),
+    getKnowledgeItems({ institutionId: membership.institutionId, status: query.status, cursor: query.cursor }),
+    getKnowledgeItemCounts(membership.institutionId),
+  ]);
   const pathname = `/workspace/${institutionSlug}/knowledge`;
-  const current = { search: query.search, type: query.type, status: query.status };
+  const current = { status: query.status ?? undefined, cursor: query.cursor ?? undefined };
   return <div className="flex flex-col gap-6">
-    <PageHeader title="Sumber pengetahuan" description="Tambahkan dokumen atau teks untuk pencarian agent. Gunakan Web Scraping untuk sumber dari situs web." action={<AddSourceSurface onSubmit={addSourceAction.bind(null, institutionSlug)} onBatchSubmit={createFileBatchAction.bind(null, institutionSlug)} />} />
-    <CollectionToolbar search={query.search} searchLabel="Cari judul sumber" filters={<><div className="flex flex-col gap-1.5 text-sm font-medium"><label htmlFor="knowledge-type">Tipe</label><Select name="type" defaultValue={query.type ?? "all"}><SelectTrigger id="knowledge-type" className="w-44"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{kindOptions.map((opt) => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}</SelectGroup></SelectContent></Select></div><div className="flex flex-col gap-1.5 text-sm font-medium"><label htmlFor="knowledge-status">Status</label><Select name="status" defaultValue={query.status ?? "all"}><SelectTrigger id="knowledge-status" className="w-44"><SelectValue /></SelectTrigger><SelectContent><SelectGroup>{statusOptions.map((opt) => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}</SelectGroup></SelectContent></Select></div></>} />
+    <PageHeader title="Knowledge Items" description="Konten terindeks dan status publikasinya. Gunakan Web Scraping untuk sumber dari situs web." action={<AddSourceSurface onSubmit={addSourceAction.bind(null, institutionSlug)} onBatchSubmit={createFileBatchAction.bind(null, institutionSlug)} />} />
+    <form method="get" className="management-frame--wide flex flex-col gap-3 rounded-[20px] border border-border p-4 lg:flex-row lg:items-end">
+      <div className="flex flex-col gap-1.5 text-sm font-medium">
+        <label htmlFor="knowledge-publication">Status publikasi</label>
+        <Select name="status" defaultValue={query.status ?? "all"}>
+          <SelectTrigger id="knowledge-publication" className="w-44"><SelectValue /></SelectTrigger>
+          <SelectContent><SelectGroup>{publicationOptions.map((opt) => <SelectItem key={opt.value} value={opt.value}>{opt.label}</SelectItem>)}</SelectGroup></SelectContent>
+        </Select>
+      </div>
+      <Button type="submit" variant="outline">Terapkan</Button>
+    </form>
+    <div role="group" aria-label="Jumlah Knowledge Items" className="flex flex-wrap gap-2">
+      {countChips.map((chip) => (
+        <a
+          key={chip.value}
+          href={hrefWithQuery(pathname, current, { status: chip.value === query.status ? null : chip.value, cursor: null })}
+          className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-input px-3 text-sm font-medium transition-colors ${
+            chip.value === query.status ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
+          }`}
+          aria-current={chip.value === query.status ? "true" : undefined}
+        >
+          {chip.label} {counts[chip.value]}
+        </a>
+      ))}
+    </div>
+    <KnowledgeIntakeQueue institutionSlug={institutionSlug} items={intake} />
     {page.items.length
-      ? <KnowledgeCollection institutionSlug={institutionSlug} items={page.items} hasActiveJobs={page.hasActiveJobs} />
-      : <PageState kind={page.filtered ? "filtered-empty" : "empty"} title={page.filtered ? "Tidak ada sumber yang cocok" : "Belum ada sumber"} description={page.filtered ? "Ubah pencarian atau filter untuk melihat sumber lain." : "Tambahkan sumber untuk mulai menyiapkan pengetahuan agent."} />}
+      ? <KnowledgeItemCollection institutionSlug={institutionSlug} items={page.items} />
+      : <PageState kind={query.status ? "filtered-empty" : "empty"} title={query.status ? "Tidak ada Knowledge Items" : "Belum ada Knowledge Items"} description={query.status ? "Ubah filter publikasi untuk melihat item lain." : "Indeks sumber terlebih dahulu untuk melihatnya di sini."} />}
     <CursorPagination
       previousHref={page.previousCursor ? hrefWithQuery(pathname, current, { cursor: page.previousCursor }) : null}
       nextHref={page.nextCursor ? hrefWithQuery(pathname, current, { cursor: page.nextCursor }) : null}

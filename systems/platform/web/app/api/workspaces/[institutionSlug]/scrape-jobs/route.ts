@@ -1,0 +1,60 @@
+import "server-only";
+
+import { NextRequest, NextResponse } from "next/server";
+import {
+  PRIVATE_NO_STORE_HEADERS,
+  apiErrorResponse,
+  assertSameOriginMutation,
+  readBoundedJson,
+} from "@/lib/api/request";
+import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import { parseIdempotencyKey } from "@/lib/api/idempotency";
+import { scrapeJobListQuerySchema } from "@/lib/web-scraping/job-schema";
+import { createScrapeJob } from "@/lib/web-scraping/job-service";
+import { getScrapeJobCollection } from "@/lib/web-scraping/queries";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type RouteContext = { params: Promise<{ institutionSlug: string }> };
+
+export async function POST(request: NextRequest, context: RouteContext) {
+  try {
+    const { institutionSlug } = await context.params;
+    assertSameOriginMutation(request);
+    const { actor } = await requireApiInstitutionAdmin(institutionSlug);
+    const idempotencyKey = parseIdempotencyKey(request.headers);
+    const body = await readBoundedJson(request, 64 * 1024);
+    const job = await createScrapeJob({
+      slug: institutionSlug,
+      actorId: actor.id,
+      idempotencyKey,
+      body,
+    });
+    return NextResponse.json(job, {
+      status: 201,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}
+
+export async function GET(request: NextRequest, context: RouteContext) {
+  try {
+    const { institutionSlug } = await context.params;
+    const { membership } = await requireApiInstitutionAdmin(institutionSlug);
+    const query = scrapeJobListQuerySchema.parse(
+      Object.fromEntries(new URL(request.url).searchParams),
+    );
+    const collection = await getScrapeJobCollection({
+      institutionId: membership.institutionId,
+      query,
+    });
+    return NextResponse.json(collection, {
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}

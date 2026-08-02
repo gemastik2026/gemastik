@@ -1,301 +1,397 @@
 import { createHash } from "node:crypto";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/supabase/database.types";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
-import type { fetchPublicDocument } from "@/lib/knowledge/url-policy";
-import {
-  InputFailure,
-  safeWorkerFailure,
-  SupersededKnowledgeJobError,
-} from "@/lib/knowledge/retry";
+import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
+import { classifyKnowledgeFailure, InputFailure } from "@/lib/knowledge/retry";
 import { normalizeKnowledgeMediaType } from "@/lib/knowledge/schema";
-import { downloadVerifiedKnowledgeSnapshot } from "@/lib/knowledge/snapshots";
+import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { LightRagParseClient } from "@/lib/knowledge/parse-client";
 import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
-import { indexRevisionForScopes, deleteMappedDocument } from "@/lib/lightrag/lifecycle";
+import {
+  indexRevisionWithoutServing,
+  stageRevisionForServingScopes,
+  deleteRevisionFromServingScopes,
+  deleteMappedDocument,
+  type ServingMapping,
+} from "@/lib/lightrag/lifecycle";
+import type { AdapterMediaType } from "@/lib/lightrag/client";
 import { serverEnv } from "@/lib/env";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { stableFailureCode } from "@/lib/audit/sanitize";
+import {
+  safeKnowledgePublicationEvent,
+  scrapeMetricLines,
+  type KnowledgePublicationAction,
+  type KnowledgePublicationState,
+} from "@/lib/web-scraping/telemetry";
 
 const BUCKET = "knowledge-files";
 const LEASE_SECONDS = 90;
 const POLL_MS = 1_000;
-const RENEWAL_INTERVAL_MS = 30_000;
 
-export type ClaimedJob = {
+type ClaimedJob = {
   id: string;
   institution_id: string;
   source_id: string;
-  revision_id: string | null;
+  revision_id: string;
   draft_id: string | null;
   operation: "parse_document" | "index_revision" | "delete_document";
   mapping_id: string | null;
   campaign_item_id?: string;
 };
 
-export type KnowledgeSourceRow = {
+export type ClaimedPublicationJob = {
   id: string;
-  institution_id: string;
-  kind: "file" | "text" | "url" | "web";
-  title: string;
-  storage_path: string | null;
-  content_text: string | null;
-  source_url: string | null;
-  mime_type: string | null;
-  active_revision_id: string | null;
-  latest_revision_id: string | null;
-  is_active: boolean;
-};
-
-export type KnowledgeRevisionRow = {
-  id: string;
-  institution_id: string;
-  source_id: string;
-  title_snapshot: string | null;
-  content_storage_bucket: string | null;
-  content_storage_path: string | null;
-  content_checksum: string | null;
-  superseded_at: string | null;
-};
-
-export type WorkerFailureLog = {
-  jobId: string;
+  institutionId: string;
   sourceId: string;
-  revisionId: string | null;
-  code: string;
-  retryable: boolean;
+  revisionId: string;
+  action: "publish" | "unpublish";
+  artifactBucket: "knowledge-files" | "web-scrape-files";
+  artifactStorageKey: string;
+  artifactMediaType: AdapterMediaType;
+  artifactChecksum: string;
+  expectedMappingIds: string[];
+  attempt: number;
+  maxAttempts: number;
+  leaseOwner: string;
+  remoteMutationStartedAt: string | null;
 };
-
-type StorageDownloadResult =
-  | { data: Blob; error: null }
-  | { data: null; error: { message: string } };
 
 export type KnowledgeWorkerDependencies = {
-  workerId: string;
-  env: Pick<ReturnType<typeof serverEnv>, "LIGHTRAG_WORKSPACE_SECRET">;
-  db(): ReturnType<typeof createAdminSupabase>;
-  storage: {
-    download(bucket: string, path: string): Promise<StorageDownloadResult>;
-    upload(
-      bucket: string,
-      path: string,
-      bytes: Uint8Array,
-      options: { contentType: string; upsert: boolean },
-    ): Promise<{ error: { message: string } | null }>;
-  };
-  fetchPublicDocument: typeof fetchPublicDocument;
-  lightRagClient(institutionId: string): LightRagClient;
-  parseClient(institutionId: string): LightRagParseClient;
-  downloadSnapshot(input: {
-    bucket: string;
-    path: string;
-    expectedChecksum: string;
-    institutionId?: string;
-    sourceId?: string;
-  }): Promise<string>;
-  log(entry: WorkerFailureLog): void;
-  renewalIntervalMs?: number;
+  createDb?(): SupabaseClient<Database>;
+  claimPublicationJob?(db: SupabaseClient<Database>, workerId: string): Promise<ClaimedPublicationJob | null>;
+  claimKnowledgeJob?(db: SupabaseClient<Database>, workerId: string): Promise<ClaimedJob | null>;
+  processPublication?(publication: ClaimedPublicationJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void>;
+  processIngestion?(job: ClaimedJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void>;
+  workspaceSecret?: string;
+  clientFor?(institutionId: string): LightRagClient;
 };
+
+type Source = { id: string; institution_id: string; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
+
+function safeMessage(error: unknown) {
+  const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
+  return message.replace(/[\r\n]+/g, " ").slice(0, 500);
+}
+
+function logPublicationMetrics(
+  publication: ClaimedPublicationJob,
+  input: {
+    action: KnowledgePublicationAction;
+    toState: KnowledgePublicationState;
+    outcome: "success" | "failure";
+    failureCode?: string;
+  },
+): void {
+  const action: "knowledge.published" | "knowledge.unpublished" =
+    input.action === "publish" ? "knowledge.published" : "knowledge.unpublished";
+  try {
+    const event = safeKnowledgePublicationEvent({
+      institutionId: publication.institutionId,
+      resourceId: publication.sourceId,
+      action: input.action,
+      toState: input.toState,
+      outcome: input.outcome,
+      ...(input.failureCode ? { failureCode: input.failureCode } : {}),
+    });
+    for (const line of scrapeMetricLines(action, event)) console.info(line);
+  } catch (error) {
+    const code = stableFailureCode((error as { code?: string }).code) ?? "KNOWLEDGE_TELEMETRY_FAILED";
+    console.error(`knowledge-worker publication telemetry rejected ${code}`);
+  }
+}
+
+function workerEnv() {
+  return serverEnv();
+}
+
+export async function claimPublicationJob(
+  db: SupabaseClient<Database>,
+  workerId: string,
+  leaseSeconds = LEASE_SECONDS,
+): Promise<ClaimedPublicationJob | null> {
+  const { data, error } = await db.rpc("claim_knowledge_publication_job", {
+    worker_id: workerId,
+    lease_seconds: leaseSeconds,
+  });
+  if (error) throw error;
+  const row = data?.[0] as {
+    id: string;
+    institution_id: string;
+    source_id: string;
+    revision_id: string;
+    action: "publish" | "unpublish";
+    artifact_bucket: "knowledge-files" | "web-scrape-files";
+    artifact_storage_key: string;
+    artifact_media_type: AdapterMediaType;
+    artifact_checksum: string;
+    expected_mapping_ids: string[];
+    attempt: number;
+    max_attempts: number;
+    lease_owner: string;
+    remote_mutation_started_at: string | null;
+  } | undefined;
+  if (!row) return null;
+  return {
+    id: row.id,
+    institutionId: row.institution_id,
+    sourceId: row.source_id,
+    revisionId: row.revision_id,
+    action: row.action,
+    artifactBucket: row.artifact_bucket,
+    artifactStorageKey: row.artifact_storage_key,
+    artifactMediaType: row.artifact_media_type,
+    artifactChecksum: row.artifact_checksum,
+    expectedMappingIds: row.expected_mapping_ids ?? [],
+    attempt: row.attempt,
+    maxAttempts: row.max_attempts,
+    leaseOwner: row.lease_owner,
+    remoteMutationStartedAt: row.remote_mutation_started_at,
+  };
+}
+
+export async function claimKnowledgeJob(
+  db: SupabaseClient<Database>,
+  workerId: string,
+  leaseSeconds = LEASE_SECONDS,
+): Promise<ClaimedJob | null> {
+  const { data, error } = await db.rpc("claim_knowledge_job", {
+    worker_id: workerId,
+    lease_seconds: leaseSeconds,
+  });
+  if (error) throw error;
+  const job = data?.[0] as ClaimedJob | undefined;
+  return job ?? null;
+}
+
+export async function markKnowledgePublicationRemoteStarted(
+  db: SupabaseClient<Database>,
+  jobId: string,
+  workerId: string,
+): Promise<void> {
+  const { error } = await db.rpc("mark_knowledge_publication_remote_started", {
+    job_id: jobId,
+    worker_id: workerId,
+  });
+  if (error) throw error;
+}
+
+export async function completeKnowledgePublish(
+  db: SupabaseClient<Database>,
+  jobId: string,
+  workerId: string,
+  expectedMappingIds: string[],
+): Promise<void> {
+  const { error } = await db.rpc("complete_knowledge_publish", {
+    job_id: jobId,
+    worker_id: workerId,
+    expected_mapping_ids: expectedMappingIds,
+  });
+  if (error) throw error;
+}
+
+export async function completeKnowledgePublishRollback(
+  db: SupabaseClient<Database>,
+  jobId: string,
+  workerId: string,
+  expectedMappingIds: string[],
+  failure: { code: string; message: string },
+): Promise<void> {
+  const { error } = await db.rpc("complete_knowledge_publish_rollback", {
+    job_id: jobId,
+    worker_id: workerId,
+    expected_mapping_ids: expectedMappingIds,
+    failure,
+  });
+  if (error) throw error;
+}
+
+export async function completeKnowledgeUnpublish(
+  db: SupabaseClient<Database>,
+  jobId: string,
+  workerId: string,
+  expectedMappingIds: string[],
+): Promise<void> {
+  const { error } = await db.rpc("complete_knowledge_unpublish", {
+    job_id: jobId,
+    worker_id: workerId,
+    expected_mapping_ids: expectedMappingIds,
+  });
+  if (error) throw error;
+}
+
+export async function failKnowledgePublication(
+  db: SupabaseClient<Database>,
+  jobId: string,
+  workerId: string,
+  failure: { code: string; message: string },
+): Promise<void> {
+  const { error } = await db.rpc("fail_knowledge_publication", {
+    job_id: jobId,
+    worker_id: workerId,
+    failure,
+  });
+  if (error) throw error;
+}
+
+async function downloadPublicationArtifact(db: SupabaseClient<Database>, publication: ClaimedPublicationJob): Promise<Uint8Array> {
+  const { data: blob, error } = await db.storage.from(publication.artifactBucket).download(publication.artifactStorageKey);
+  if (error || !blob) {
+    throw Object.assign(new Error("STORAGE_DOWNLOAD"), { code: "STORAGE_DOWNLOAD" });
+  }
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  const checksum = createHash("sha256").update(bytes).digest("hex");
+  if (checksum !== publication.artifactChecksum) {
+    throw Object.assign(new Error("ARTIFACT_CHECKSUM_MISMATCH"), {
+      code: "ARTIFACT_CHECKSUM_MISMATCH",
+      retryable: false,
+    });
+  }
+  return bytes;
+}
+
+function loadServingAgentIds(): string[] {
+  return [GLOBAL_AGENT_ID];
+}
+
+async function loadServingMappings(
+  db: SupabaseClient<Database>,
+  institutionId: string,
+  mappingIds: string[],
+): Promise<ServingMapping[]> {
+  if (mappingIds.length === 0) return [];
+  const { data, error } = await db.from("lightrag_document_mappings")
+    .select("id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
+    .eq("institution_id", institutionId)
+    .in("id", mappingIds);
+  if (error) throw error;
+  return (data ?? []).map((row) => ({
+    id: row.id,
+    agentId: row.agent_id,
+    workspaceKey: row.workspace_key,
+    documentKey: row.document_key,
+    contentChecksum: row.content_checksum,
+    pipelineHash: row.pipeline_hash,
+    state: "processed" as const,
+  }));
+}
 
 export class KnowledgeWorker {
   private stopping = false;
   private active: Promise<void> | undefined;
   readonly workerId: string;
 
-  constructor(private readonly deps: KnowledgeWorkerDependencies) {
-    this.workerId = deps.workerId;
-  }
-
+  constructor(
+    workerId = `knowledge-${process.pid}-${crypto.randomUUID()}`,
+    private readonly deps: KnowledgeWorkerDependencies = {},
+  ) { this.workerId = workerId; }
   stop() { this.stopping = true; }
 
   async run() {
     while (!this.stopping) {
-      const supabase = this.deps.db();
-      const { data, error } = await supabase.rpc("claim_knowledge_job", {
-        worker_id: this.workerId,
-        lease_seconds: LEASE_SECONDS,
-      });
-      if (error) {
-        console.error("knowledge-worker claim failed", { code: safeWorkerFailure(error).code });
-        await this.wait(POLL_MS);
-        continue;
-      }
-      const job = data?.[0] as ClaimedJob | undefined;
-      if (!job) { await this.wait(POLL_MS); continue; }
-      this.active = this.process(job).finally(() => { this.active = undefined; });
-      await this.active;
+      await this.runOne();
     }
+  }
+
+  /** Processes exactly one unit of work: a publication job first, then an
+   * ingestion job, otherwise polls. Public so the scheduling contract is
+   * directly testable. */
+  async runOne(): Promise<void> {
+    const db = this.deps.createDb ? this.deps.createDb() : createAdminSupabase();
+    let publication: ClaimedPublicationJob | null = null;
+    try {
+      publication = await (this.deps.claimPublicationJob ?? claimPublicationJob)(db, this.workerId);
+    } catch (error) {
+      console.error("knowledge-worker publication claim failed", safeMessage(error));
+      await this.wait(POLL_MS);
+      return;
+    }
+    if (publication) {
+      const process = this.deps.processPublication
+        ?? ((p, database, signal) => this.processPublication(p, database, signal));
+      this.active = Promise.resolve(process(publication, db, new AbortController().signal))
+        .finally(() => { this.active = undefined; });
+      await this.active;
+      return;
+    }
+
+    let ingestion: ClaimedJob | null = null;
+    try {
+      ingestion = await (this.deps.claimKnowledgeJob ?? claimKnowledgeJob)(db, this.workerId);
+    } catch (error) {
+      console.error("knowledge-worker claim failed", safeMessage(error));
+      await this.wait(POLL_MS);
+      return;
+    }
+    if (ingestion) {
+      const process = this.deps.processIngestion
+        ?? ((job) => this.process(job));
+      this.active = Promise.resolve(process(ingestion, db, new AbortController().signal))
+        .finally(() => { this.active = undefined; });
+      await this.active;
+      return;
+    }
+    await this.wait(POLL_MS);
   }
 
   async drain() { if (this.active) await this.active; }
   private wait(milliseconds: number) { return new Promise<void>((resolve) => setTimeout(resolve, milliseconds)); }
 
-  async process(job: ClaimedJob) {
-    const supabase = this.deps.db();
-    const controller = new AbortController();
-    let leaseLost = false;
+  private async process(job: ClaimedJob) {
+    const supabase = createAdminSupabase();
+    const controller = new AbortController(); let leaseLost = false;
     const renew = async () => {
-      const { data, error } = await supabase.rpc("renew_knowledge_job_lease", {
-        job_id: job.id,
-        worker_id: this.workerId,
-        lease_seconds: LEASE_SECONDS,
-      });
-      if (error || data !== true) {
-        leaseLost = true;
-        controller.abort(new Error("Knowledge job lease lost"));
-      }
+      const { data, error } = await supabase.rpc("renew_knowledge_job_lease", { job_id: job.id, worker_id: this.workerId, lease_seconds: LEASE_SECONDS });
+      if (error || data !== true) { leaseLost = true; controller.abort(new Error("Knowledge job lease lost")); }
     };
     let renewal: ReturnType<typeof setInterval> | undefined;
     try {
-      const source = await this.loadSource(supabase, job);
-      this.validateOperation(job, source);
-      const revision = job.operation === "index_revision"
-        ? await this.loadRevision(supabase, job)
-        : null;
-      renewal = setInterval(() => { void renew(); }, this.deps.renewalIntervalMs ?? RENEWAL_INTERVAL_MS);
+      const { data: source, error: sourceError } = await supabase.from("knowledge_sources")
+        .select("id,institution_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active")
+        .eq("id", job.source_id).eq("institution_id", job.institution_id).maybeSingle();
+      const { data: revision, error: revisionError } = await supabase.from("knowledge_source_revisions")
+        .select("id,institution_id,source_id").eq("id", job.revision_id).eq("institution_id", job.institution_id).eq("source_id", job.source_id).maybeSingle();
+      if (sourceError || revisionError || !source || !revision || !source.is_active || source.institution_id !== job.institution_id || revision.institution_id !== job.institution_id || revision.source_id !== job.source_id) {
+        throw new InputFailure("JOB_TENANT_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada instansi yang sama.");
+      }
+      if (job.draft_id) {
+        const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
+          .select("id,institution_id").eq("id", job.draft_id).eq("institution_id", job.institution_id).maybeSingle();
+        if (draftError || !draft) throw new InputFailure("JOB_TENANT_MISMATCH", "Draft tidak ditemukan atau tidak berada pada instansi yang sama.");
+      }
+      renewal = setInterval(() => { void renew(); }, 30_000);
+      const typedSource = source as Source;
 
       switch (job.operation) {
         case "parse_document":
-          await this.processParseJob(job, source, supabase, controller.signal);
+          await this.processParseJob(job, typedSource, supabase, controller.signal);
           break;
         case "index_revision":
-          await this.processIndexJob(job, source, revision!, supabase, controller.signal);
+          await this.processIndexJob(job, typedSource, supabase, controller.signal);
           break;
         case "delete_document":
           await this.processDeleteJob(job, supabase, controller.signal);
           break;
       }
     } catch (error) {
-      await this.handleFailure(job, supabase, error, leaseLost);
-    } finally {
-      if (renewal) clearInterval(renewal);
-    }
+      const failure = classifyKnowledgeFailure(error);
+      const { error: failError } = await supabase.rpc("fail_knowledge_job", {
+        job_id: job.id, worker_id: this.workerId, retryable: failure.retryable,
+        failure: { code: failure.code, message: safeMessage(error) },
+      });
+      if (failError) console.error("knowledge-worker failure report failed", safeMessage(failError));
+    } finally { if (renewal) clearInterval(renewal); }
   }
 
-  private async loadSource(
-    supabase: ReturnType<typeof createAdminSupabase>,
-    job: ClaimedJob,
-  ): Promise<KnowledgeSourceRow> {
-    const { data: source, error } = await supabase.from("knowledge_sources")
-      .select("id,institution_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,latest_revision_id,is_active")
-      .eq("id", job.source_id)
-      .eq("institution_id", job.institution_id)
-      .maybeSingle();
-    if (error || !source || source.institution_id !== job.institution_id) {
-      throw new InputFailure("JOB_TENANT_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada instansi yang sama.");
-    }
-    return source as KnowledgeSourceRow;
-  }
-
-  private async loadRevision(
-    supabase: ReturnType<typeof createAdminSupabase>,
-    job: ClaimedJob,
-  ): Promise<KnowledgeRevisionRow> {
-    const { data: revision, error } = await supabase.from("knowledge_source_revisions")
-      .select("id,institution_id,source_id,title_snapshot,content_storage_bucket,content_storage_path,content_checksum,superseded_at")
-      .eq("id", job.revision_id!)
-      .eq("institution_id", job.institution_id)
-      .eq("source_id", job.source_id)
-      .maybeSingle();
-    if (error || !revision || revision.institution_id !== job.institution_id || revision.source_id !== job.source_id) {
-      throw new InputFailure("JOB_TENANT_MISMATCH", "Pekerjaan dan revisi tidak berada pada instansi yang sama.");
-    }
-    return revision as KnowledgeRevisionRow;
-  }
-
-  private validateOperation(job: ClaimedJob, source: KnowledgeSourceRow) {
-    switch (job.operation) {
-      case "parse_document":
-        if (!job.draft_id) throw new InputFailure("DRAFT_REQUIRED", "Draft tidak tersedia.");
-        if (!source.is_active) throw new SupersededKnowledgeJobError();
-        break;
-      case "index_revision":
-        if (!job.revision_id) throw new InputFailure("REVISION_REQUIRED", "Revisi tidak tersedia.");
-        if (!source.is_active) throw new SupersededKnowledgeJobError();
-        break;
-      case "delete_document":
-        if (!job.revision_id || !job.mapping_id) {
-          throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
-        }
-        break;
-    }
-  }
-
-  private log(job: ClaimedJob, failure: { code: string; retryable: boolean }) {
-    this.deps.log({
-      jobId: job.id,
-      sourceId: job.source_id,
-      revisionId: job.revision_id,
-      code: failure.code,
-      retryable: failure.retryable,
-    });
-  }
-
-  private async handleFailure(
-    job: ClaimedJob,
-    supabase: ReturnType<typeof createAdminSupabase>,
-    error: unknown,
-    leaseLost: boolean,
-  ) {
-    if (error instanceof SupersededKnowledgeJobError) {
-      await this.finalizeSuperseded(job, supabase);
-      this.log(job, { code: "JOB_SUPERSEDED", retryable: false });
-      return;
-    }
-    if (leaseLost) {
-      const { data: jobRow } = await supabase.from("knowledge_jobs")
-        .select("status")
-        .eq("id", job.id)
-        .maybeSingle();
-      if (jobRow?.status === "superseded" && job.operation === "index_revision") {
-        await this.finalizeSuperseded(job, supabase);
-      }
-      return;
-    }
-    const failure = safeWorkerFailure(error);
-    this.log(job, failure);
-    const { error: failError } = await supabase.rpc("fail_knowledge_job", {
-      job_id: job.id,
-      worker_id: this.workerId,
-      retryable: failure.retryable,
-      failure: { code: failure.code, message: failure.message },
-    });
-    if (failError) {
-      const reported = safeWorkerFailure(failError);
-      this.log(job, reported);
-    }
-  }
-
-  private async finalizeSuperseded(
-    job: ClaimedJob,
-    supabase: ReturnType<typeof createAdminSupabase>,
-  ) {
-    if (job.operation !== "index_revision" || !job.revision_id) return;
-    const { data: mappings } = await supabase.from("lightrag_document_mappings")
-      .select("id")
-      .eq("revision_id", job.revision_id)
-      .eq("institution_id", job.institution_id);
-    const { error } = await supabase.rpc("finalize_superseded_knowledge_job", {
-      job_id: job.id,
-      expected_mapping_ids: (mappings ?? []).map((row) => row.id),
-    });
-    if (error) {
-      const reported = safeWorkerFailure(error);
-      this.log(job, reported);
-    }
-  }
-
-  private async processParseJob(
-    job: ClaimedJob,
-    source: KnowledgeSourceRow,
-    supabase: ReturnType<typeof createAdminSupabase>,
-    signal: AbortSignal,
-  ) {
-    if (source.kind !== "file" || !source.storage_path) {
+  private async processParseJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
+    if (typedSource.kind !== "file" || !typedSource.storage_path) {
       throw new InputFailure("INVALID_FILE_CONTENT", "Hanya sumber file yang dapat di-parse.");
     }
-    const draftId = job.draft_id!;
     const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
       .select("id,original_checksum")
-      .eq("id", draftId)
+      .eq("id", job.draft_id!)
       .eq("institution_id", job.institution_id)
       .single();
     if (draftError || !draft) throw new InputFailure("INVALID_FILE_CONTENT", "Draft tidak ditemukan.");
@@ -304,9 +400,9 @@ export class KnowledgeWorker {
       p_job_id: job.id, p_worker_id: this.workerId, p_progress: 5,
     });
 
-    const downloaded = await this.deps.storage.download(BUCKET, source.storage_path);
-    if (!downloaded.data) throw Object.assign(new Error("File sumber tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
-    const bytes = new Uint8Array(await downloaded.data.arrayBuffer());
+    const { data: blob, error: storageError } = await supabase.storage.from(BUCKET).download(typedSource.storage_path);
+    if (storageError || !blob) throw Object.assign(new Error("File sumber tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
+    const bytes = new Uint8Array(await blob.arrayBuffer());
 
     const checksum = createHash("sha256").update(bytes).digest("hex");
     if (checksum !== draft.original_checksum) {
@@ -317,9 +413,9 @@ export class KnowledgeWorker {
       p_job_id: job.id, p_worker_id: this.workerId, p_progress: 15,
     });
 
-    const parseClient = this.deps.parseClient(job.institution_id);
+    const parseClient = parseClientFor(job.institution_id);
     const workspaceKey = deriveWorkspaceKey({
-      secret: this.deps.env.LIGHTRAG_WORKSPACE_SECRET,
+      secret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
       institutionId: job.institution_id,
       agentId: GLOBAL_AGENT_ID,
     });
@@ -328,9 +424,9 @@ export class KnowledgeWorker {
     const created = await parseClient.createParseJob(
       workspaceKey,
       {
-        parseJobKey: draftId,
-        filename: source.title,
-        mediaType: source.mime_type ?? "application/octet-stream",
+        parseJobKey: job.draft_id!,
+        filename: typedSource.title,
+        mediaType: typedSource.mime_type ?? "application/octet-stream",
         inputChecksum: checksum,
       },
       bytes,
@@ -348,7 +444,7 @@ export class KnowledgeWorker {
     while (parseJob.status === "queued" || parseJob.status === "parsing") {
       if (signal.aborted) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
       await this.wait(2_000);
-      parseJob = await parseClient.getParseJob(workspaceKey, draftId, signal);
+      parseJob = await parseClient.getParseJob(workspaceKey, job.draft_id!, signal);
     }
 
     if (parseJob.status === "failed") {
@@ -363,12 +459,12 @@ export class KnowledgeWorker {
       p_job_id: job.id, p_worker_id: this.workerId, p_progress: 60,
     });
 
-    const manifest = await parseClient.getParseManifest(workspaceKey, draftId, signal);
+    const manifest = await parseClient.getParseManifest(workspaceKey, job.draft_id!, signal);
     if (manifest.inputChecksum !== checksum) {
       throw new InputFailure("INPUT_CHECKSUM_MISMATCH", "Checksum input pada manifest tidak sesuai.");
     }
 
-    const markdownBytes = await parseClient.downloadParseArtifact(workspaceKey, draftId, "markdown", signal);
+    const markdownBytes = await parseClient.downloadParseArtifact(workspaceKey, job.draft_id!, "markdown", signal);
     const markdownChecksum = createHash("sha256").update(markdownBytes).digest("hex");
     if (markdownChecksum !== manifest.markdownChecksum) {
       throw new InputFailure("APPROVED_MARKDOWN_CHECKSUM_MISMATCH", "Checksum markdown tidak sesuai.");
@@ -380,26 +476,26 @@ export class KnowledgeWorker {
 
     let derivativeBytes: Uint8Array | undefined;
     if (manifest.artifacts.derivative) {
-      derivativeBytes = await parseClient.downloadParseArtifact(workspaceKey, draftId, "derivative", signal);
+      derivativeBytes = await parseClient.downloadParseArtifact(workspaceKey, job.draft_id!, "derivative", signal);
     }
 
-    const parserMarkdownPath = [job.institution_id, job.source_id, "drafts", draftId, "parser-markdown.md"].join("/");
+    const parserMarkdownPath = `${job.institution_id}/${job.source_id}/${job.revision_id}/parser-markdown.md`;
     const derivativePath = derivativeBytes
-      ? [job.institution_id, job.source_id, "drafts", draftId, "derivative"].join("/")
+      ? `${job.institution_id}/${job.source_id}/${job.revision_id}/derivative`
       : null;
 
-    const { error: mdUploadError } = await this.deps.storage.upload(BUCKET, parserMarkdownPath, markdownBytes, {
+    const { error: mdUploadError } = await supabase.storage.from(BUCKET).upload(parserMarkdownPath, markdownBytes, {
       contentType: "text/markdown",
       upsert: true,
     });
-    if (mdUploadError) throw new Error(mdUploadError.message);
+    if (mdUploadError) throw mdUploadError;
 
     if (derivativePath && derivativeBytes) {
-      const { error: derivUploadError } = await this.deps.storage.upload(BUCKET, derivativePath, derivativeBytes, {
-        contentType: source.mime_type ?? "application/octet-stream",
+      const { error: derivUploadError } = await supabase.storage.from(BUCKET).upload(derivativePath, derivativeBytes, {
+        contentType: typedSource.mime_type ?? "application/octet-stream",
         upsert: true,
       });
-      if (derivUploadError) throw new Error(derivUploadError.message);
+      if (derivUploadError) throw derivUploadError;
     }
 
     await supabase.rpc("update_knowledge_job_progress", {
@@ -408,7 +504,7 @@ export class KnowledgeWorker {
 
     const { error: completeError } = await supabase.rpc("complete_knowledge_parse", {
       p_job_id: job.id,
-      p_draft_id: draftId,
+      p_draft_id: job.draft_id!,
       p_parser_version: manifest.parserVersion,
       p_pipeline_version: manifest.pipelineVersion,
       p_parser_markdown_path: parserMarkdownPath,
@@ -419,100 +515,72 @@ export class KnowledgeWorker {
     });
     if (completeError) throw completeError;
 
-    await parseClient.deleteParseJob(workspaceKey, draftId, job.id, signal);
+    await parseClient.deleteParseJob(workspaceKey, job.draft_id!, job.id, signal);
   }
 
-  private async processIndexJob(
-    job: ClaimedJob,
-    source: KnowledgeSourceRow,
-    revision: KnowledgeRevisionRow,
-    supabase: ReturnType<typeof createAdminSupabase>,
-    signal: AbortSignal,
-  ) {
-    let bytes: Uint8Array;
-    let mimeType: string;
+  private async processIndexJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
+    let bytes: Uint8Array; let mimeType: string;
 
-    if (isLegacyIngestionFallback(job, revision)) {
-      const legacy = await this.loadLegacyPayload(job, source);
-      bytes = legacy.bytes;
-      mimeType = legacy.mimeType;
-    } else {
-      if (revision.title_snapshot === null || revision.content_storage_path === null || revision.content_checksum === null) {
-        throw new InputFailure("REVISION_SNAPSHOT_MISSING", "Revisi belum memiliki snapshot konten.");
+    if (job.draft_id) {
+      const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
+        .select("final_markdown_path,final_markdown_checksum")
+        .eq("id", job.draft_id)
+        .eq("institution_id", job.institution_id)
+        .single();
+      if (draftError || !draft || !draft.final_markdown_path || !draft.final_markdown_checksum) {
+        throw new InputFailure("INVALID_FILE_CONTENT", "Draft belum memiliki markdown final.");
       }
-      const { data: isLatest, error: latestError } = await supabase.rpc("is_knowledge_job_latest", {
-        job_id: job.id,
-        worker_id: this.workerId,
-      });
-      if (latestError) throw latestError;
-      if (isLatest !== true) throw new SupersededKnowledgeJobError();
+      const { data: blob, error: storageError } = await supabase.storage.from(BUCKET).download(draft.final_markdown_path);
+      if (storageError || !blob) throw Object.assign(new Error("Markdown final tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
+      bytes = new Uint8Array(await blob.arrayBuffer());
 
-      const markdown = await this.deps.downloadSnapshot({
-        bucket: revision.content_storage_bucket ?? BUCKET,
-        path: revision.content_storage_path,
-        expectedChecksum: revision.content_checksum,
-        institutionId: job.institution_id,
-        sourceId: job.source_id,
-      });
-      bytes = new Uint8Array(new TextEncoder().encode(markdown));
+      const checksum = createHash("sha256").update(bytes).digest("hex");
+      if (checksum !== draft.final_markdown_checksum) {
+        throw new InputFailure("APPROVED_MARKDOWN_CHECKSUM_MISMATCH", "Checksum markdown final tidak sesuai.");
+      }
       mimeType = "text/markdown";
+    } else if (typedSource.kind === "file") {
+      if (!typedSource.storage_path || !typedSource.mime_type) throw new InputFailure("INVALID_FILE_CONTENT", "Metadata file sumber tidak lengkap.");
+      const { data: blob, error } = await supabase.storage.from(BUCKET).download(typedSource.storage_path);
+      if (error || !blob) throw Object.assign(new Error("File sumber tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
+      bytes = new Uint8Array(await blob.arrayBuffer()); mimeType = typedSource.mime_type;
+    } else if (typedSource.kind === "text") {
+      if (!typedSource.content_text) throw new InputFailure("INVALID_FILE_CONTENT", "Teks sumber kosong.");
+      bytes = new TextEncoder().encode(typedSource.content_text); mimeType = "text/plain";
+    } else {
+      if (!typedSource.source_url) throw new InputFailure("URL_INVALID", "URL sumber tidak tersedia.");
+      const remote = await fetchPublicDocument(typedSource.source_url);
+      bytes = remote.bytes; mimeType = remote.contentType;
     }
     if (signal.aborted) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
 
-    const result = await indexRevisionForScopes({
+    await indexRevisionWithoutServing({
       db: supabase,
-      clientForAgent: () => this.deps.lightRagClient(job.institution_id),
-      workspaceSecret: this.deps.env.LIGHTRAG_WORKSPACE_SECRET,
+      client: clientFor(job.institution_id),
+      workspaceSecret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
       institutionId: job.institution_id,
       sourceId: job.source_id,
-      revisionId: job.revision_id!,
-      jobId: job.id,
-      workerId: this.workerId,
+      revisionId: job.revision_id,
+      ingestionId: job.id,
       mediaType: adapterMediaType(mimeType),
       bytes,
-      agentIds: [GLOBAL_AGENT_ID],
       signal,
-      beforeActivate: async () => {
-        const { data: stillLatest, error: recheckError } = await supabase.rpc("is_knowledge_job_latest", {
-          job_id: job.id,
-          worker_id: this.workerId,
-        });
-        if (recheckError) throw recheckError;
-        if (stillLatest !== true) throw new SupersededKnowledgeJobError();
-      },
     });
 
-    if (result.activated !== true) {
-      const { error: finalizeError } = await supabase.rpc("finalize_superseded_knowledge_job", {
-        job_id: job.id,
-        expected_mapping_ids: result.mappings.map((mapping) => mapping.id),
-      });
-      if (finalizeError) throw finalizeError;
-      throw new SupersededKnowledgeJobError();
-    }
-  }
+    const { error: completeError } = await supabase.rpc("complete_knowledge_isolated_index", {
+      job_id: job.id,
+      worker_id: this.workerId,
+    });
+    if (completeError) throw completeError;
 
-  private async loadLegacyPayload(
-    job: ClaimedJob,
-    source: KnowledgeSourceRow,
-  ): Promise<{ bytes: Uint8Array; mimeType: string }> {
-    if (source.kind === "web") {
-      throw new InputFailure("REVISION_SNAPSHOT_MISSING", "Sumber web belum memiliki snapshot konten.");
+    if (typedSource.kind === "file") {
+      try {
+        await cleanupSupersededSourceFiles({ institutionId: job.institution_id, sourceId: job.source_id, activatedRevisionId: job.revision_id });
+      } catch (cleanupError) {
+        const failure = classifyKnowledgeFailure(cleanupError);
+        console.error("knowledge-worker post-index cleanup failed", JSON.stringify({ jobId: job.id, ...failure, message: safeMessage(cleanupError) }));
+      }
     }
-    if (source.kind === "file") {
-      if (!source.storage_path || !source.mime_type) throw new InputFailure("INVALID_FILE_CONTENT", "Metadata file sumber tidak lengkap.");
-      const downloaded = await this.deps.storage.download(BUCKET, source.storage_path);
-      if (!downloaded.data) throw Object.assign(new Error("File sumber tidak dapat diunduh."), { code: "STORAGE_DOWNLOAD" });
-      return { bytes: new Uint8Array(await downloaded.data.arrayBuffer()), mimeType: source.mime_type };
-    }
-    if (source.kind === "text") {
-      if (!source.content_text) throw new InputFailure("INVALID_FILE_CONTENT", "Teks sumber kosong.");
-      return { bytes: new TextEncoder().encode(source.content_text), mimeType: "text/plain" };
-    }
-    throw new InputFailure(
-      "REVISION_SNAPSHOT_MISSING",
-      "Sumber URL belum memiliki snapshot konten; URL hanya diambil saat sumber dibuat.",
-    );
   }
 
   private async processDeleteJob(job: ClaimedJob, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
@@ -526,19 +594,156 @@ export class KnowledgeWorker {
     if (error || !mapping) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
     await deleteMappedDocument({
       db: supabase,
-      client: this.deps.lightRagClient(job.institution_id),
+      client: clientFor(job.institution_id),
       jobId: job.id,
       workerId: this.workerId,
       mapping,
       signal,
     });
   }
+
+  private workspaceSecret() {
+    return this.deps.workspaceSecret ?? workerEnv().LIGHTRAG_WORKSPACE_SECRET;
+  }
+
+  private clientForAgent(institutionId: string) {
+    return this.deps.clientFor ? this.deps.clientFor(institutionId) : clientFor(institutionId);
+  }
+
+  /** Processes a claimed publication job (publish or unpublish) under its own
+   * lease. Terminal failures are routed to the reconciliation RPCs; this method
+   * never throws. */
+  async processPublication(publication: ClaimedPublicationJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void> {
+    const controller = new AbortController();
+    const renew = async () => {
+      const { data, error } = await db.rpc("renew_knowledge_publication_lease", {
+        job_id: publication.id,
+        worker_id: this.workerId,
+        lease_seconds: LEASE_SECONDS,
+      });
+      if (error || data !== true) controller.abort(new Error("Knowledge publication lease lost"));
+    };
+    const renewal = setInterval(() => { void renew(); }, 30_000);
+    let stagedMappings: ServingMapping[] = [];
+    let completionAttempted = false;
+    try {
+      if (publication.action === "publish") {
+        const artifact = await downloadPublicationArtifact(db, publication);
+        await markKnowledgePublicationRemoteStarted(db, publication.id, publication.leaseOwner);
+        const agentIds = loadServingAgentIds();
+        stagedMappings = await stageRevisionForServingScopes({
+          db,
+          clientForAgent: (agentId) => this.clientForAgent(publication.institutionId),
+          workspaceSecret: this.workspaceSecret(),
+          institutionId: publication.institutionId,
+          sourceId: publication.sourceId,
+          revisionId: publication.revisionId,
+          publicationJobId: publication.id,
+          mediaType: publication.artifactMediaType,
+          bytes: artifact,
+          agentIds,
+          signal: controller.signal,
+        });
+        completionAttempted = true;
+        await completeKnowledgePublish(
+          db,
+          publication.id,
+          publication.leaseOwner,
+          stagedMappings.map((mapping) => mapping.id),
+        );
+        logPublicationMetrics(publication, {
+          action: "publish",
+          toState: "published",
+          outcome: "success",
+        });
+        return;
+      }
+
+      const mappings = await loadServingMappings(db, publication.institutionId, publication.expectedMappingIds);
+      await markKnowledgePublicationRemoteStarted(db, publication.id, publication.leaseOwner);
+      await deleteRevisionFromServingScopes({
+        db,
+        clientForAgent: (agentId) => this.clientForAgent(publication.institutionId),
+        mappings,
+        publicationJobId: publication.id,
+        signal: controller.signal,
+      });
+      await completeKnowledgeUnpublish(db, publication.id, publication.leaseOwner, publication.expectedMappingIds);
+      logPublicationMetrics(publication, {
+        action: "unpublish",
+        toState: "unpublished",
+        outcome: "success",
+      });
+    } catch (error) {
+      const failure = classifyKnowledgeFailure(error);
+      const failureJson = { code: failure.code, message: safeMessage(error) };
+      const stableCode = stableFailureCode(failure.code) ?? "KNOWLEDGE_PUBLICATION_FAILED";
+      if (publication.action === "publish" && stagedMappings.length > 0 && !completionAttempted) {
+        // Pre-completion failure: the completion RPC was never attempted, so
+        // these staged mappings cannot be serving. Delete them and record the
+        // failure. Once completion has been attempted the outcome is
+        // indeterminate (the RPC may have committed server-side while the
+        // response was lost), so the mappings must be preserved and the job
+        // routed to fail_knowledge_publication for reconciliation.
+        try {
+          await deleteRevisionFromServingScopes({
+            db,
+            clientForAgent: (agentId) => this.clientForAgent(publication.institutionId),
+            mappings: stagedMappings,
+            publicationJobId: publication.id,
+            signal: controller.signal,
+          });
+          await completeKnowledgePublishRollback(
+            db,
+            publication.id,
+            publication.leaseOwner,
+            stagedMappings.map((mapping) => mapping.id),
+            failureJson,
+          );
+          logPublicationMetrics(publication, {
+            action: "publish",
+            toState: "published",
+            outcome: "failure",
+            failureCode: stableCode,
+          });
+          return;
+        } catch {
+          // Cleanup could not be confirmed; leave the job pending for reconciliation.
+        }
+      }
+      try {
+        await failKnowledgePublication(db, publication.id, publication.leaseOwner, failureJson);
+      } catch (failError) {
+        console.error("knowledge-worker publication failure report failed", safeMessage(failError));
+      }
+      logPublicationMetrics(publication, {
+        action: publication.action,
+        toState: publication.action === "publish" ? "published" : "unpublished",
+        outcome: "failure",
+        failureCode: stableCode,
+      });
+    } finally {
+      clearInterval(renewal);
+    }
+  }
 }
 
-function isLegacyIngestionFallback(job: ClaimedJob, revision: KnowledgeRevisionRow): boolean {
-  return job.operation === "index_revision"
-    && revision.content_storage_path === null
-    && revision.title_snapshot === null;
+function parseClientFor(institutionId: string) {
+  return new LightRagParseClient({
+    baseUrl: workerEnv().LIGHTRAG_ADAPTER_URL,
+    token: workerEnv().LIGHTRAG_SERVICE_TOKEN,
+    signingSecret: workerEnv().LIGHTRAG_SIGNING_SECRET,
+    timeoutMs: 300_000,
+  });
+}
+
+function clientFor(institutionId: string) {
+  return new LightRagClient({
+    baseUrl: workerEnv().LIGHTRAG_ADAPTER_URL,
+    token: workerEnv().LIGHTRAG_SERVICE_TOKEN,
+    signingSecret: workerEnv().LIGHTRAG_SIGNING_SECRET,
+    timeoutMs: 120_000,
+  });
 }
 
 function adapterMediaType(value: string) {
@@ -552,53 +757,9 @@ function adapterMediaType(value: string) {
   }
 }
 
-function productionDeps(): KnowledgeWorkerDependencies {
-  const env = serverEnv();
-  const supabase = createAdminSupabase();
-  return {
-    workerId: `knowledge-${process.pid}-${crypto.randomUUID()}`,
-    env,
-    db: () => createAdminSupabase(),
-    storage: {
-      download: async (bucket: string, path: string): Promise<StorageDownloadResult> => {
-        const { data, error } = await supabase.storage.from(bucket).download(path);
-        if (error || !data) return { data: null, error: { message: error?.message ?? "Object not found" } };
-        return { data, error: null };
-      },
-      upload: async (bucket: string, path: string, bytes: Uint8Array, options: { contentType: string; upsert: boolean }) => {
-        const { error } = await supabase.storage.from(bucket).upload(path, bytes, options);
-        return { error };
-      },
-    },
-    fetchPublicDocument: () => {
-      throw new InputFailure(
-        "URL_FETCH_FORBIDDEN",
-        "Worker tidak mengambil URL; sumber URL diambil sekali saat dibuat.",
-      );
-    },
-    lightRagClient: (institutionId) => new LightRagClient({
-      baseUrl: env.LIGHTRAG_ADAPTER_URL,
-      token: env.LIGHTRAG_SERVICE_TOKEN,
-      signingSecret: env.LIGHTRAG_SIGNING_SECRET,
-      timeoutMs: 120_000,
-    }),
-    parseClient: (institutionId) => new LightRagParseClient({
-      baseUrl: env.LIGHTRAG_ADAPTER_URL,
-      token: env.LIGHTRAG_SERVICE_TOKEN,
-      signingSecret: env.LIGHTRAG_SIGNING_SECRET,
-      timeoutMs: 300_000,
-    }),
-    downloadSnapshot: downloadVerifiedKnowledgeSnapshot,
-    log: (entry) => console.error("knowledge-worker failure", JSON.stringify(entry)),
-  };
-}
-
 if (import.meta.url === `file://${process.argv[1]}`) {
-  const worker = new KnowledgeWorker(productionDeps());
+  const worker = new KnowledgeWorker();
   const shutdown = () => { worker.stop(); void worker.drain().finally(() => process.exit(0)); };
   process.once("SIGINT", shutdown); process.once("SIGTERM", shutdown);
-  void worker.run().catch((error) => {
-    console.error("knowledge-worker terminated", safeWorkerFailure(error).code);
-    process.exitCode = 1;
-  });
+  void worker.run().catch((error) => { console.error("knowledge-worker terminated", safeMessage(error)); process.exitCode = 1; });
 }

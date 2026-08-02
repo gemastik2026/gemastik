@@ -5,6 +5,15 @@ import { createServerSupabase } from "@/lib/supabase/server";
 import { institutionLogoUrl } from "@/lib/institutions/logo";
 import type { VerifiedActor, VerifiedMembership } from "./types";
 
+export type InstitutionAdminMembership = VerifiedMembership & {
+  role: "institution_admin";
+};
+
+export type AuthorizedInstitutionAdmin = {
+  actor: VerifiedActor;
+  membership: InstitutionAdminMembership;
+};
+
 export function authorizePlatform(actor: VerifiedActor) {
   if (actor.disabled || actor.globalRole !== "platform_admin") {
     throw new Error("platform_admin required");
@@ -28,6 +37,17 @@ export function authorizeWorkspace(
     throw new Error("membership inactive");
   }
   return membership;
+}
+
+export function authorizeInstitutionAdmin(
+  actor: VerifiedActor,
+  slug: string,
+): InstitutionAdminMembership {
+  const membership = authorizeWorkspace(actor, slug);
+  if (membership.role !== "institution_admin") {
+    throw new Error("institution_admin required (institution admin required)");
+  }
+  return membership as InstitutionAdminMembership;
 }
 
 export const getVerifiedActor = cache(async (): Promise<VerifiedActor | null> => {
@@ -79,18 +99,7 @@ export async function requirePlatformAdmin() {
   }
 }
 
-export function authorizeInstitutionAdmin(
-  actor: VerifiedActor,
-  slug: string,
-): VerifiedMembership {
-  const membership = authorizeWorkspace(actor, slug);
-  if (membership.role !== "institution_admin") {
-    throw new Error("institution_admin required");
-  }
-  return membership;
-}
-
-export async function requireInstitutionAdmin(slug: string) {
+export async function requireInstitutionAdmin(slug: string): Promise<AuthorizedInstitutionAdmin> {
   const actor = await getVerifiedActor();
   if (!actor) redirect("/login");
   try {

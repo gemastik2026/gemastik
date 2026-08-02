@@ -13,7 +13,8 @@
     }
   ],
   "failures": [
-    { "url": "https://example.go.id/403", "code": "FORBIDDEN", "retryable": false }
+    { "url": "https://example.go.id/403", "code": "FORBIDDEN", "retryable": false },
+    { "url": "https://example.go.id/timeout", "code": "TIMEOUT", "retryable": true }
   ],
   "status": "completed",
   "next": null

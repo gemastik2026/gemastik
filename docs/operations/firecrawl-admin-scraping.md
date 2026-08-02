@@ -385,3 +385,261 @@ platform retries from Supabase state. Recreate Firecrawl Postgres volume:
 ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml down -v firecrawl-postgres"
 ssh ai-server "docker compose -f ~/gemastik-ai-plane/current/systems/ai-plane/compose.firecrawl.yml up -d firecrawl-postgres"
 ```
+
+## 13. Scrape Job operations
+
+The following sections supersede the configuration-run-candidate model described
+in §1–§12. Scrape Jobs are now the only user-facing execution aggregate; there
+are no reusable configurations, schedules, recurring jobs, or Batch Scrape
+operations.
+
+### 13.1 Scrape Job versus Knowledge Item responsibilities
+
+Two separate domains exist:
+
+| Domain | Owns | Lifecycle actions |
+|---|---|---|
+| Scrape Job | one operation (`scrape`, `crawl`, or `map`), a retained `source_url`, temporary request options, execution attempts, acquired results, review decisions, aggregate progress, and links to Knowledge Items | Create, Retry, Cancel, Fail, Review, Delete |
+| Knowledge Item | only successfully reviewed and indexed content; indexed-but-not-serving and serving states | Publish, Unpublish |
+
+A Scrape Job never creates a reusable configuration. A Knowledge Item never
+shows job actions (Retry, Cancel, Fail, Review) and never returns to Scrape
+Jobs. A Map job never creates a Knowledge Item directly; its selected URLs
+become the `source_url` identity of newly created Scrape Jobs.
+
+### 13.2 Routes and actions
+
+**Scrape Jobs UI** (React, responsive two-panel):
+
+- `/workspace/[institutionSlug]/knowledge/web-scraping` — operation launcher
+  (Scrape/Crawl/Map) and paginated job collection.
+- `/workspace/[institutionSlug]/knowledge/web-scraping/jobs/[jobId]` — attempt
+  history, aggregate state, result tabs, per-result review, and valid job actions.
+
+Legacy routes redirect to the base route:
+
+- `/knowledge/web-scraping/new`
+- `/knowledge/web-scraping/runs`
+- `/knowledge/web-scraping/results`
+- `/knowledge/web-scraping/runs/[runId]`
+
+**Scrape Jobs same-origin API** (all mutations require an idempotency key):
+
+```text
+POST   /api/workspaces/[institutionSlug]/scrape-jobs
+GET    /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]
+POST   /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/retry
+POST   /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/cancel
+POST   /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/fail
+DELETE /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]
+POST   /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/review
+POST   /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]/selections
+```
+
+`GET /api/workspaces/[institutionSlug]/scrape-jobs/[jobId]` returns the safe
+detail envelope by default; with validated `resultId` and `artifact` query
+parameters the same handler serves one sanitized/stored result artifact or a
+generated result-only JSON export. No artifact is ever served on a separate
+public route.
+
+**Knowledge Items UI and API**:
+
+- `/workspace/[institutionSlug]/knowledge` — collection with
+  Published/Unpublished filtering.
+- `/workspace/[institutionSlug]/knowledge/[sourceId]` — provenance and content
+  preview plus the one valid publication action.
+- `POST /api/workspaces/[institutionSlug]/knowledge/[sourceId]/publish`
+- `POST /api/workspaces/[institutionSlug]/knowledge/[sourceId]/unpublish`
+
+**Actions by job state:**
+
+| State | Available actions |
+|---|---|
+| `queued`, `scraping`, `retrying` | Cancel |
+| `needs_review` | Review, Fail |
+| `failed`, `cancelled` | Retry, Delete |
+| `indexing`, `purging` | none |
+| `completed` | Open Knowledge Items |
+
+### 13.3 Same-origin browser boundary and server-owned settings
+
+All browser traffic stays on authenticated, same-origin Next.js endpoints. The
+browser never talks to Firecrawl, the tunnel, Storage, or LightRAG directly:
+
+- Firecrawl base URL, Firecrawl credentials, the tunnel address, storage keys,
+  LightRAG workspaces, and all internal identifiers are derived server-side.
+- Delay, concurrency, worker retry count, polling cadence, timeouts, depth,
+  limits, and allowed-subdomain scope are server-owned policy. UI validation
+  mirrors the server policy, and the server clamps retained legacy options down
+  to current limits before invocation — never expands them.
+- The React client polls the job detail endpoint with bounded backoff while a
+  job is active, pausing while the document is hidden. There is no WebSocket,
+  SSE service, or additional process.
+- Every management page and mutation requires institution-admin authorization;
+  institution, actor, target agent, and serving scope are derived server-side.
+
+### 13.4 Option retention and permanent purge
+
+The full request exists in exactly one place: `web_scrape_jobs.request_options`.
+Attempts, results, audit events, structured logs, browser storage, API
+responses, exports, and result artifacts never copy it. `source_url` is retained
+as identity and provenance after purge.
+
+**Retention rules:**
+
+- Failed and cancelled jobs retain `request_options` so Retry needs one click.
+  Options remain until a later attempt completes the purge path or an
+  administrator deletes the job.
+- A successful Scrape/Crawl job reaches `purging` only when at least one result
+  is indexed and every other result is indexed or explicitly rejected. It
+  reaches `completed` only after `request_options` is `NULL` and
+  `options_purged_at` is set.
+- **All-rejected Scrape/Crawl:** a job whose results are all explicitly
+  rejected (and none indexed) retains options in `failed` until Retry or Delete.
+- **Map:** options are purged immediately after discoveries are durably
+  persisted. A failed or cancelled Map job retains options for Retry.
+- Deleting a failed/cancelled job removes options and non-promoted artifacts; it
+  never deletes an existing Knowledge Item.
+
+**Purge operation** locks the job, verifies eligibility, sets `request_options`
+to `NULL`, clears every legacy `config_snapshot`, removes any remaining
+ephemeral configuration record, scrubs the option-derived creation idempotency
+checksum, stamps `options_purged_at`, and advances `purging` → `completed`. If
+purge fails the job stays in `purging` and the worker retries the idempotent
+cleanup; the UI never reports completion early.
+
+### 13.5 Stuck acquisition, indexing, and purge recovery
+
+| Watch | Signal | Recovery |
+|---|---|---|
+| Stuck active job (queued/scraping/retrying) | `web_scrape_jobs_total{state}` plateaus or exceeds SLA; `web_scrape_state_duration_seconds` counter | Confirm worker heartbeat and Firecrawl health (§5, §12); check lease ownership; retry the idempotent claim or reset the lease |
+| Stuck in `indexing` | `web_scrape_state_duration_seconds{state="indexing"}`; job does not advance | Index failure leaves the result retryable and never materializes a visible Knowledge Item; re-run approval or Retry |
+| Stuck in `purging` | `web_scrape_purge_retries_total` climbing; job not `completed` | Worker retries the idempotent purge; verify no legacy `config_snapshot` or ephemeral config blocks the constraint |
+| Failed/cancelled with options retained | job `failed`/`cancelled`, `request_options` retained | Retry (revalidates URL and options against current policy) or Delete |
+
+Worker lease claims, renewals, and orphan recovery behave as in §5; the worker
+now claims job-owned attempts (including indexing and purge work) rather than
+configuration-owned runs.
+
+### 13.6 Safe errors, cancellation, Retry, review
+
+- **Safe errors:** failures expose a stable error code and a bounded summary;
+  upstream Firecrawl payloads are never returned to the browser.
+- **Cancellation:** records intent first (`cancel_requested_at`), then cancels
+  the internal Firecrawl job where supported; a cancelled job remains
+  retryable.
+- **Retry:** creates a new attempt under the same job; the administrator never
+  re-enters options. Duplicate Retry requests converge on one active attempt.
+  Retry processes failed or missing canonical URLs and deduplicates successful
+  results by canonical URL and normalized checksum.
+- **Review:** approve/reject is a bounded batch per acquired Scrape/Crawl
+  result. Job-level Fail marks remaining unreviewed results failed and
+  retryable; only an explicit per-result Reject is terminal and non-retryable.
+- **Publication:** approving a result stages and indexes a Knowledge Item as
+  Unpublished without serving it; the item becomes visible only after isolated
+  indexing succeeds.
+
+## 14. Knowledge Item operations
+
+### 14.1 Publish recovery
+
+Publish is idempotent and two-phase: mark the item publishing, activate the
+indexed revision for the institution's serving scope, then commit the database
+state. The item becomes Published only after both systems succeed. An
+interrupted activation is repaired or safely retried (reconciliation) without
+exposing a partially published item; a replay returns the recorded outcome
+instead of re-executing.
+
+### 14.2 Unpublish reconciliation
+
+Unpublish is the inverse idempotent two-phase operation: remove the active
+serving mappings, commit the item Unpublished, and preserve the source,
+revision, stored artifacts, and indexed content required for later publication.
+An interrupted unpublication preserves the prior Published state and is
+repaired by the reconciliation retry. Unpublishing never deletes or returns the
+item to Scrape Jobs.
+
+### 14.3 Metrics and alerts
+
+Named Prometheus metric families emitted by the platform:
+
+- `web_scrape_jobs_total{operation,state}` — jobs by operation and state.
+- `web_scrape_results_total{operation,state}` — results reviewed (indexed /
+  rejected) and worker-driven result transitions.
+- `web_scrape_attempt_duration_seconds{operation,outcome}` — attempt duration
+  and outcome.
+- `web_scrape_state_duration_seconds{state}` — state residency counter.
+- `web_scrape_purge_retries_total{operation}` — purge retry count.
+- `knowledge_publication_total{action,outcome}` — Publish/Unpublish success and
+  failure.
+
+Audit actions (identifiers plus bounded allowlisted metadata only):
+
+- `web_scrape.job_created`, `web_scrape.job_transitioned`,
+  `web_scrape.result_reviewed`, `web_scrape.job_retried`,
+  `web_scrape.job_cancelled`, `web_scrape.job_failed`, `web_scrape.job_deleted`,
+  `web_scrape.options_purged`, `knowledge.published`, `knowledge.unpublished`.
+
+Suggested alerts: jobs stuck in `queued`/`scraping`/`retrying` beyond SLA, jobs
+stuck in `indexing`, jobs stuck in `purging`, `knowledge_publication_total`
+failure rate, and `web_scrape_purge_retries_total` growth.
+
+## 15. Cutover
+
+The cutover is additive before legacy cleanup. Migration files live in
+`systems/platform/web/supabase/migrations/`:
+
+- `20260801090000_web_scrape_jobs_additive.sql` — job/attempt/result model,
+  publication boundary, and privileged RPCs.
+- `20260801100000_knowledge_item_publication.sql` — indexed-versus-serving
+  knowledge state and idempotent publication jobs/RPCs.
+- `20260801110000_web_scrape_jobs_cleanup.sql` — final ownership constraints and
+  removal of configuration/scheduler structures.
+
+**Deployment order:**
+
+1. Deploy the additive migrations and the knowledge publication migration.
+2. Stop the old scheduler and old worker claims so no configuration-owned work
+   is created or claimed.
+3. Run `npm run firecrawl:cutover -- status` (read-only reconciliation).
+4. Run `npm run firecrawl:cutover -- prepare` **twice** (transactional
+   backfill/deduplication; the second run must be a no-op).
+5. Review counts and checksums: run
+   `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/verify-web-scrape-job-cutover.sql`
+   and confirm no legacy ownership remains.
+6. Apply the cleanup migration.
+7. Deploy the React routes, same-origin handlers, and worker changes.
+8. Run `npm run firecrawl:cutover -- finalize` (read-only verification that the
+   cleanup completed).
+9. Resume the workers.
+
+The cutover does not add Docker services, ports, frontend runtimes, or public
+network paths. The untracked upstream `firecrawl-ui` checkout is a design
+reference only and is not shipped.
+
+### 15.1 Pre-cleanup rollback
+
+The rollback boundary is before the cleanup migration. Until the cleanup
+migration is applied, the legacy configuration/scheduler structures remain
+readable and the additive model coexists with them, so reverting the platform
+commit and the worker changes restores the previous behavior without a data
+repair. Do not apply the cleanup migration and do not run `finalize` if there
+is any possibility of rolling back.
+
+### 15.2 Post-cleanup forward repair
+
+After the cleanup migration drops legacy ownership, rollback is no longer
+supported: configuration columns, tables, enums, and RPCs are removed. Treat the
+migration as one-way and repair forward only. Reconciliation relies on the
+deterministic backfill ids and idempotent preparation in
+`scripts/firecrawl-cutover.ts`; re-running `prepare` converges rather than
+duplicates, and `finalize` re-verifies the reconciled model. Any anomaly found
+after cleanup must be fixed by re-running the idempotent cutover steps or
+correcting application data — never by re-adding legacy ownership.
+
+## 16. Acceptance evidence
+
+Full evidence lives in
+[Firecrawl Admin Scraping — Acceptance Evidence Matrix](../../quality/firecrawl-admin-scraping-acceptance.md).
+The 15-criterion release matrix and its recorded command output are maintained
+there.

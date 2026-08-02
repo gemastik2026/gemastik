@@ -119,9 +119,9 @@ async function waitForTerminalRun(
 ) {
   let runId = "";
   await expect.poll(async () => {
-    const result = await fixture.admin.from("web_scrape_runs")
+    const result = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_runs")
       .select("id,state")
-      .eq("config_id", configId).eq("trigger", trigger)
+      .eq("config_id" as never, configId as never).eq("trigger", trigger)
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (result.error) throw result.error;
     runId = result.data?.id ?? "";
@@ -151,9 +151,9 @@ async function getLatestRun(
   configId: string,
   trigger: "manual" | "map_selection" = "manual",
 ) {
-  const result = await fixture.admin.from("web_scrape_runs")
+  const result = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_runs")
     .select("id,state,attempt,max_attempts,failure_code")
-    .eq("config_id", configId).eq("trigger", trigger)
+    .eq("config_id" as never, configId as never).eq("trigger", trigger)
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
   if (result.error) throw result.error;
   return result.data;
@@ -218,7 +218,7 @@ test.describe("Firecrawl failure and recovery", () => {
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
       await expect(page.getByText(continuityName, { exact: true })).toBeVisible();
-      const continuityConfig = await fixture.admin.from("web_scrape_configs")
+      const continuityConfig = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
         .select("id").eq("name", continuityName).single();
       if (continuityConfig.error) throw continuityConfig.error;
       await page.getByRole("row", { name: new RegExp(continuityName) })
@@ -255,7 +255,7 @@ test.describe("Firecrawl failure and recovery", () => {
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
       await expect(page.getByText(apiOutageName, { exact: true })).toBeVisible();
-      const apiOutageConfig = await fixture.admin.from("web_scrape_configs")
+      const apiOutageConfig = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
         .select("id").eq("name", apiOutageName).single();
       if (apiOutageConfig.error) throw apiOutageConfig.error;
 
@@ -316,7 +316,7 @@ test.describe("Firecrawl failure and recovery", () => {
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
       await expect(page.getByText(pwOutageName, { exact: true })).toBeVisible();
-      const pwOutageConfig = await fixture.admin.from("web_scrape_configs")
+      const pwOutageConfig = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
         .select("id").eq("name", pwOutageName).single();
       if (pwOutageConfig.error) throw pwOutageConfig.error;
 
@@ -376,6 +376,165 @@ test.describe("Firecrawl failure and recovery", () => {
       } finally {
         await setFirecrawlService("firecrawl-playwright", "start").catch(() => {});
       }
+    });
+  });
+
+  test("index failure is retryable and options purge completes after every result is indexed or rejected", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      const markerBase = `idx-fail-${fixture.tag}`.toLowerCase();
+      const name = `Index Failure ${fixture.tag}`;
+      await fillConfiguration(page, base, {
+        label: "Scrape",
+        name,
+        url: `${fixtureOrigin}/e2e/${markerBase}/scrape`,
+      });
+      await page.getByRole("button", { name: "Create configuration" }).click();
+      const config = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+        .select("id").eq("name", name).single();
+      if (config.error) throw config.error;
+      await page.getByRole("row", { name: new RegExp(name) })
+        .getByRole("button", { name: "Run" }).click();
+      const runId = await waitForTerminalRun(fixture, config.data.id, "manual");
+      const candidate = await waitForCandidate(fixture, runId, markerBase);
+      await page.goto(`${base}/knowledge/web-scraping/results`);
+      const row = page.getByRole("row").filter({ hasText: candidate.canonical_url });
+      await row.locator('input[type="checkbox"]').check();
+      await page.getByRole("button", { name: "Keep" }).click();
+      await expect.poll(async () => {
+        const result = await fixture.admin.from("web_scrape_item_revisions")
+          .select("state").eq("id", candidate.id).single();
+        if (result.error) throw result.error;
+        return result.data.state;
+      }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).toBe("kept");
+
+      // Simulate a retryable index failure on the promoted result.
+      const promoted = await fixture.admin.from("web_scrape_item_revisions")
+        .select("id").eq("id", candidate.id).single();
+      expect(promoted.error).toBeNull();
+      await fixture.admin.from("web_scrape_item_revisions")
+        .update({ state: "indexing" } as never)
+        .eq("id", candidate.id);
+      await fixture.admin.from("web_scrape_result_artifacts")
+        .update({ checksum: "f".repeat(64) } as never)
+        .eq("result_id", candidate.id)
+        .eq("format", "markdown");
+
+      // The worker retries the claim and the result reaches a terminal state.
+      await expect.poll(async () => {
+        const result = await fixture.admin.from("web_scrape_item_revisions")
+          .select("state").eq("id", candidate.id).single();
+        if (result.error) throw result.error;
+        return result.data.state;
+      }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).toMatch(/^(indexed|failed)$/);
+
+      await expect.poll(async () => {
+        const job = await fixture.admin.from("web_scrape_jobs")
+          .select("state, options_purged_at")
+          .eq("institution_id", institutionId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        return job.data?.options_purged_at;
+      }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).not.toBeNull();
+    });
+  });
+
+  test("purge retry is idempotent until the job reaches completed", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      const tenant = await fixture.browserClient(fixture.emails.tenantA);
+      const actor = await tenant.auth.getUser();
+      if (actor.error || !actor.data?.user) throw actor.error ?? new Error("tenant user missing");
+      const created = await fixture.admin.rpc("create_web_scrape_job", {
+        actor_id: actor.data.user.id,
+        target_institution_id: institutionId,
+        payload: { operation: "scrape", sourceUrl: "https://example.go.id/purge", options: { onlyMainContent: true } },
+        idempotency_key: crypto.randomUUID(),
+        request_checksum: "p".repeat(64),
+      } as never);
+      expect(created.error).toBeNull();
+      const jobId = created.data!;
+      await fixture.admin.from("web_scrape_jobs")
+        .update({ state: "purging" } as never)
+        .eq("id", jobId)
+        .eq("institution_id", institutionId);
+
+      await expect.poll(async () => {
+        const job = await fixture.admin.from("web_scrape_jobs")
+          .select("state, request_options, options_purged_at")
+          .eq("id", jobId)
+          .single();
+        if (job.error) throw job.error;
+        return job.data;
+      }, { timeout: 120_000, intervals: [1_000, 2_000, 5_000] }).toMatchObject({
+        state: "completed",
+        request_options: null,
+      });
+      const job = await fixture.admin.from("web_scrape_jobs")
+        .select("options_purged_at").eq("id", jobId).single();
+      expect(job.data?.options_purged_at).not.toBeNull();
+    });
+  });
+
+  test("Publish failure surfaces and a retry publishes; Unpublish failure reconciles to not serving", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      const markerBase = `pub-fail-${fixture.tag}`.toLowerCase();
+      const name = `Publish Failure ${fixture.tag}`;
+      await fillConfiguration(page, base, {
+        label: "Scrape",
+        name,
+        url: `${fixtureOrigin}/e2e/${markerBase}/scrape`,
+      });
+      await page.getByRole("button", { name: "Create configuration" }).click();
+      const config = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+        .select("id").eq("name", name).single();
+      if (config.error) throw config.error;
+      await page.getByRole("row", { name: new RegExp(name) })
+        .getByRole("button", { name: "Run" }).click();
+      const runId = await waitForTerminalRun(fixture, config.data.id, "manual");
+      const candidate = await waitForCandidate(fixture, runId, markerBase);
+      await page.goto(`${base}/knowledge/web-scraping/results`);
+      const row = page.getByRole("row").filter({ hasText: candidate.canonical_url });
+      await row.locator('input[type="checkbox"]').check();
+      await page.getByRole("button", { name: "Keep" }).click();
+      await expect.poll(async () => {
+        const result = await fixture.admin.from("web_scrape_item_revisions")
+          .select("state").eq("id", candidate.id).single();
+        if (result.error) throw result.error;
+        return result.data.state;
+      }, { timeout: 180_000, intervals: [1_000, 2_000, 5_000] }).toBe("kept");
+
+      const source = await fixture.admin.from("knowledge_sources")
+        .select("id").eq("institution_id", institutionId).eq("kind", "web").single();
+      expect(source.error).toBeNull();
+      const sourceId = source.data!.id as string;
+
+      // Simulate a failed publish so the retry button is surfaced.
+      await fixture.admin.from("knowledge_sources")
+        .update({ publication_failure_code: "LIGHTRAG_UNAVAILABLE", publication_action: "publish" } as never)
+        .eq("id", sourceId);
+      await page.goto(`${base}/knowledge/${sourceId}`);
+      await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
+      await page.getByRole("button", { name: "Publish" }).click();
+      await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible({ timeout: 120_000 });
+      await expect.poll(async () => {
+        const item = await fixture.admin.from("knowledge_sources")
+          .select("serving_state").eq("id", sourceId).single();
+        return item.data?.serving_state;
+      }, { timeout: 120_000 }).toBe("serving");
+
+      await page.getByRole("button", { name: "Unpublish" }).click();
+      await expect(page.getByRole("button", { name: "Publish" })).toBeVisible({ timeout: 120_000 });
+      await expect.poll(async () => {
+        const item = await fixture.admin.from("knowledge_sources")
+          .select("serving_state").eq("id", sourceId).single();
+        return item.data?.serving_state;
+      }, { timeout: 120_000 }).toBe("not_serving");
     });
   });
 });

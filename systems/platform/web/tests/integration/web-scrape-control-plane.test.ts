@@ -1,208 +1,349 @@
-import { createHash } from "node:crypto";
 import { afterEach, describe, expect, it } from "vitest";
-import { adminClient, integrationEnabled, seedKnowledgeFixture } from "./helpers/supabase";
-import { KNOWLEDGE_SNAPSHOT_BUCKET } from "@/lib/knowledge/snapshots";
+import { adminClient, anonymousClient, integrationEnabled } from "./helpers/supabase";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
-function sha256(value: string): string {
-  return createHash("sha256").update(value).digest("hex");
+function jobPayload(operation: "scrape" | "crawl" | "map", sourceUrl: string, options: Record<string, unknown>) {
+  return { operation, sourceUrl, options };
+}
+
+type WebScrapeFixture = {
+  adminId: string;
+  institutionId: string;
+  cleanup: () => Promise<void>;
+};
+
+async function seedWebScrapeFixture(): Promise<WebScrapeFixture> {
+  const db = adminClient();
+  const suffix = crypto.randomUUID();
+  const created = await db.auth.admin.createUser({
+    email: `scrape-${suffix}@example.invalid`,
+    password: "Only-for-confirmed-development-42!",
+    email_confirm: true,
+  });
+  if (created.error || !created.data?.user) throw created.error ?? new Error("fixture user creation failed");
+  const adminId = created.data.user.id;
+  await db.from("profiles").upsert({ id: adminId, email: created.data.user.email ?? adminId });
+  const institutionId = crypto.randomUUID();
+  const institution = await db.from("institutions").insert({
+    id: institutionId,
+    name: `Scrape ${suffix}`,
+    slug: `scrape-${suffix}`,
+    status: "active",
+    created_by: adminId,
+  } as never).select("id").single();
+  if (institution.error) throw institution.error;
+  const member = await db.from("institution_members").insert({
+    institution_id: institutionId,
+    user_id: adminId,
+    role: "institution_admin",
+    status: "active",
+  } as never);
+  if (member.error) throw member.error;
+  const cleanup = async () => {
+    await db.from("institution_members").delete().eq("institution_id", institutionId);
+    await db.from("institutions").delete().eq("id", institutionId);
+    await db.auth.admin.deleteUser(adminId);
+  };
+  return { adminId, institutionId, cleanup };
 }
 
 suite("web scrape control plane", () => {
   let cleanup: (() => Promise<void>) | undefined;
   afterEach(async () => cleanup?.());
 
-  it("coalesces schedules, prevents overlap, and snapshots bulk selections", async () => {
-    const fixture = await seedKnowledgeFixture({ withPublishedAgent: true });
+  it("creates a scrape job with one queued attempt and replays the idempotency key", async () => {
+    const fixture = await seedWebScrapeFixture();
     cleanup = fixture.cleanup;
     const db = adminClient();
-    const payload = {
-      name: "News",
-      targetAgentId: fixture.agentId,
-      operation: "crawl",
-      seedUrls: ["https://example.go.id/berita"],
-      allowedDomains: ["example.go.id"],
-      includePaths: ["/berita"],
-      excludePaths: [],
-      maxPages: 20,
-      maxDepth: 2,
-      maxItems: null,
-      maxDocumentBytes: 20_971_520,
-      oldestContentDate: null,
-      assetTypes: ["pdf"],
-      noiseSelectors: ["nav", "footer"],
-      scheduleCron: "0 * * * *",
-      timezone: "Asia/Jakarta",
-      authenticationMode: "public",
-    };
-    const created = await db.rpc("create_web_scrape_config", {
+    const key = crypto.randomUUID();
+    const checksum = "a".repeat(64);
+    const payload = jobPayload("scrape", "https://example.go.id/berita", { onlyMainContent: true });
+
+    const first = await db.rpc("create_web_scrape_job", {
       actor_id: fixture.adminId,
       target_institution_id: fixture.institutionId,
       payload,
-    });
+      idempotency_key: key,
+      request_checksum: checksum,
+    } as never);
+    expect(first.error).toBeNull();
+    expect(first.data).toBeTruthy();
+    const replay = await db.rpc("create_web_scrape_job", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      payload,
+      idempotency_key: key,
+      request_checksum: checksum,
+    } as never);
+    expect(replay.error).toBeNull();
+    expect(replay.data).toBe(first.data);
+
+    const { data: attempt, error: attemptError } = await db
+      .from("web_scrape_runs")
+      .select("job_id, attempt, state")
+      .eq("job_id", first.data!)
+      .single();
+    expect(attemptError).toBeNull();
+    expect(attempt).toMatchObject({ attempt: 1, state: "queued" });
+  });
+
+  it("denies browser roles access to request_options and job creation", async () => {
+    const fixture = await seedWebScrapeFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    const created = await db.rpc("create_web_scrape_job", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      payload: jobPayload("map", "https://example.go.id", { limit: 100 }),
+      idempotency_key: crypto.randomUUID(),
+      request_checksum: "b".repeat(64),
+    } as never);
     expect(created.error).toBeNull();
 
-    const stored = await (db as never as { from: (t: string) => { select: (c: string) => { eq: (c: string, v: string) => { single: () => Promise<{ data: Record<string, unknown> | null; error: unknown }> } } } }).from("web_scrape_configs")
-      .select("target_agent_id")
+    const browser = anonymousClient();
+    const deniedSelect = await browser.from("web_scrape_jobs").select("request_options").limit(1);
+    expect(deniedSelect.error?.code).toBe("42501");
+    const deniedCreate = await browser.rpc("create_web_scrape_job", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      payload: jobPayload("scrape", "https://example.go.id/x", { onlyMainContent: true }),
+      idempotency_key: crypto.randomUUID(),
+      request_checksum: "c".repeat(64),
+    } as never);
+    expect(deniedCreate.error?.code).toBe("42501");
+  });
+
+  it("purges map options to completion after durable discovery", async () => {
+    const fixture = await seedWebScrapeFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    const created = await db.rpc("create_web_scrape_job", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      payload: jobPayload("map", "https://example.go.id", { limit: 100 }),
+      idempotency_key: crypto.randomUUID(),
+      request_checksum: "d".repeat(64),
+    } as never);
+    expect(created.error).toBeNull();
+    await db.from("web_scrape_jobs")
+      .update({ state: "purging" } as never)
+      .eq("id", created.data!)
+      .eq("institution_id", fixture.institutionId);
+
+    const purge = await db.rpc("purge_web_scrape_job_options", {
+      job_id: created.data!,
+      worker_id: "integration-worker",
+    } as never);
+    expect(purge.error).toBeNull();
+
+    const { data: job, error } = await db
+      .from("web_scrape_jobs")
+      .select("state, request_options, options_purged_at")
       .eq("id", created.data!)
       .single();
-    expect(stored.error).toBeNull();
-    expect(stored.data?.target_agent_id).toBe(fixture.agentId);
-
-    const first = await db.rpc("enqueue_web_scrape_run", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      config_id: created.data!,
-      run_trigger: "manual",
-      selected_urls: null,
-    });
-    expect(first.error).toBeNull();
-    const overlapping = await db.rpc("enqueue_web_scrape_run", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      config_id: created.data!,
-      run_trigger: "manual",
-      selected_urls: null,
-    });
-    expect(overlapping.error?.message).toContain("WEB_SCRAPE_RUN_ACTIVE");
+    expect(error).toBeNull();
+    expect(job).toMatchObject({ state: "completed", request_options: null });
+    expect((job as Record<string, unknown> | null)?.options_purged_at).not.toBeNull();
   });
 
-  it("prepares a complete snapshot revision from a web candidate", async () => {
-    const fixture = await seedKnowledgeFixture({ withPublishedAgent: true });
-    const db = adminClient();
-    const { adminId, institutionId, agentId } = fixture;
-    cleanup = async () => {
-      await db.from("knowledge_sources").delete().eq("institution_id", institutionId);
-      await fixture.cleanup();
-    };
-    const canonicalUrl = `https://web.example.go.id/${crypto.randomUUID()}`;
-
-    const { data: configId, error: configError } = await db.rpc("create_web_scrape_config", {
-      actor_id: adminId,
-      target_institution_id: institutionId,
-      payload: {
-        name: "Berita",
-        targetAgentId: agentId,
-        operation: "scrape",
-        seedUrls: [canonicalUrl],
-        allowedDomains: ["web.example.go.id"],
-        includePaths: [],
-        excludePaths: [],
-        maxPages: null,
-        maxDepth: null,
-        maxItems: null,
-        maxDocumentBytes: 20_971_520,
-        oldestContentDate: null,
-        assetTypes: [],
-        noiseSelectors: [],
-        candidateRetentionDays: 30,
-        scheduleCron: null,
-        timezone: "Asia/Jakarta",
-        authenticationMode: "public",
-      },
+  it("job Fail marks every unreviewed result failed/retryable while preserving indexed results", async () => {
+    const fixture = await seedWebScrapeFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient() as Untyped;
+    const { jobId, resultId } = await seedReviewableJob(db, fixture, {
+      results: ["needs_review", "indexed"],
     });
-    expect(configError).toBeNull();
 
-    const { data: runId, error: runError } = await db.rpc("enqueue_web_scrape_run", {
-      actor_id: adminId,
-      target_institution_id: institutionId,
-      config_id: configId!,
-      run_trigger: "manual",
-      selected_urls: null,
-    });
-    expect(runError).toBeNull();
+    const failed = await db.rpc("fail_web_scrape_job", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      job_id: jobId,
+      idempotency_key: crypto.randomUUID(),
+      request_checksum: "f".repeat(64),
+    } as never);
+    expect(failed.error).toBeNull();
 
-    const { data: item, error: itemError } = await db.from("web_scrape_items").insert({
-      institution_id: institutionId,
-      config_id: configId!,
-      canonical_url: canonicalUrl,
-    }).select("id").single();
-    expect(itemError).toBeNull();
-
-    const markdown = "# Berita web\n\nIsi web.\n";
-    const checksum = sha256(markdown);
-    const { data: candidate, error: candidateError } = await db.from("web_scrape_item_revisions").insert({
-      institution_id: institutionId,
-      item_id: item!.id,
-      run_id: runId!,
-      canonical_url: canonicalUrl,
-      final_url: canonicalUrl,
-      media_type: "text/markdown",
-      byte_size: markdown.length,
-      raw_checksum: sha256("raw"),
-      normalized_checksum: checksum,
-      original_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/original.md`,
-      normalized_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/normalized.md`,
-      candidate_workspace_key: sha256("workspace"),
-      candidate_document_key: sha256("document"),
-      state: "ready_for_review",
-    }).select("id").single();
-    expect(candidateError).toBeNull();
-
-    const { data: sourceId, error: resolveError } = await db.rpc("find_or_create_web_scrape_source", {
-      actor_id: adminId,
-      target_institution_id: institutionId,
-      candidate_revision_id: candidate!.id,
-    });
-    expect(resolveError).toBeNull();
-
-    const revisionId = crypto.randomUUID();
-    const revisionPath = `${institutionId}/${sourceId!}/revisions/${revisionId}/${checksum}.md`;
-    const uploaded = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
-      revisionPath,
-      new Blob([markdown], { type: "text/markdown" }),
-      { contentType: "text/markdown", upsert: false },
-    );
-    expect(uploaded.error).toBeNull();
-
-    const { data: prepared, error: prepareError } = await db.rpc("prepare_web_scrape_promotion", {
-      actor_id: adminId,
-      target_institution_id: institutionId,
-      candidate_revision_id: candidate!.id,
-      worker_id: "integration-worker",
-      p_revision_id: revisionId,
-      title_snapshot: "Berita web",
-      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
-      content_storage_path: revisionPath,
-      content_checksum: checksum,
-      lease_seconds: 90,
-    });
-    expect(prepareError).toBeNull();
-    const promotion = prepared?.[0] as { source_id: string; revision_id: string; job_id: string };
-    expect(promotion).toMatchObject({ source_id: sourceId!, revision_id: revisionId });
-
-    const { data: revision } = await db
-      .from("knowledge_source_revisions")
-      .select("title_snapshot,content_storage_bucket,content_storage_path,content_checksum,status")
-      .eq("id", revisionId)
-      .eq("institution_id", institutionId)
+    const { data: result, error: resultError } = await db
+      .from("web_scrape_item_revisions")
+      .select("state, failure_code, retryable")
+      .eq("id", resultId)
       .single();
-    expect(revision).toMatchObject({
-      title_snapshot: "Berita web",
-      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
-      content_storage_path: revisionPath,
-      content_checksum: checksum,
-      status: "indexing",
+    expect(resultError).toBeNull();
+    expect(result).toMatchObject({
+      state: "failed",
+      failure_code: "ADMIN_FAILED_REVIEW",
+      retryable: true,
     });
-    const { data: job } = await db
-      .from("knowledge_jobs")
-      .select("status,lease_owner,operation")
-      .eq("id", promotion.job_id)
-      .eq("institution_id", institutionId)
+    const { data: preserved } = await db.from("web_scrape_item_revisions")
+      .select("state")
+      .eq("job_id", jobId)
+      .eq("state", "indexed" as never);
+    expect(preserved).toHaveLength(1);
+    const { data: job } = await db.from("web_scrape_jobs")
+      .select("state, request_options")
+      .eq("id", jobId)
       .single();
-    expect(job).toMatchObject({ status: "processing", lease_owner: "integration-worker", operation: "index_revision" });
-    const { data: source } = await db
-      .from("knowledge_sources")
-      .select("latest_revision_id,edit_version,status,kind")
-      .eq("id", sourceId!)
-      .eq("institution_id", institutionId)
+    expect(job).toMatchObject({ state: "failed" });
+    expect((job as Record<string, unknown> | null)?.request_options).not.toBeNull();
+  });
+
+  it("an all-rejected review retains options and leaves the job failed", async () => {
+    const fixture = await seedWebScrapeFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient() as Untyped;
+    const { jobId, resultId } = await seedReviewableJob(db, fixture, { results: ["needs_review"] });
+
+    const review = await db.rpc("request_web_scrape_review", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      job_id: jobId,
+      decisions: [{ result_id: resultId, next_state: "rejected" }],
+      idempotency_key: crypto.randomUUID(),
+      request_checksum: "9".repeat(64),
+    } as never);
+    expect(review.error).toBeNull();
+
+    const { data: job, error } = await db.from("web_scrape_jobs")
+      .select("state, request_options")
+      .eq("id", jobId)
       .single();
-    expect(source).toMatchObject({
-      latest_revision_id: revisionId,
-      edit_version: 1,
-      status: "indexing",
-      kind: "web",
+    expect(error).toBeNull();
+    expect(job).toMatchObject({ state: "failed" });
+    expect((job as Record<string, unknown> | null)?.request_options).not.toBeNull();
+    const { data: result } = await db.from("web_scrape_item_revisions")
+      .select("state")
+      .eq("id", resultId)
+      .single();
+    expect(result?.state).toBe("rejected");
+  });
+
+  it("Delete soft-hides the failed job, clears options, and retains indexed results", async () => {
+    const fixture = await seedWebScrapeFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient() as Untyped;
+    const { jobId } = await seedReviewableJob(db, fixture, {
+      results: ["failed", "indexed"],
+      jobState: "failed",
     });
+
+    const deleted = await db.rpc("delete_web_scrape_job", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      job_id: jobId,
+      idempotency_key: crypto.randomUUID(),
+      request_checksum: "8".repeat(64),
+    } as never);
+    expect(deleted.error).toBeNull();
+
+    const { data: job } = await db.from("web_scrape_jobs")
+      .select("state, request_options, deleted_at, options_purged_at")
+      .eq("id", jobId)
+      .single();
+    expect((job as Record<string, unknown> | null)?.deleted_at).not.toBeNull();
+    expect((job as Record<string, unknown> | null)?.options_purged_at).not.toBeNull();
+    expect((job as Record<string, unknown> | null)?.request_options).toBeNull();
+
+    const { data: remaining } = await db.from("web_scrape_item_revisions")
+      .select("state")
+      .eq("job_id", jobId)
+      .order("state" as never);
+    expect(remaining?.map((row) => row.state)).toEqual(["indexed"]);
+  });
+
+  it("denies browser roles from reading or forging another tenant's job/result relationships", async () => {
+    const fixture = await seedWebScrapeFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient() as Untyped;
+    const { jobId } = await seedReviewableJob(db, fixture, { results: ["needs_review"] });
+    const browser = anonymousClient();
+
+    const deniedRead = await browser.from("web_scrape_jobs")
+      .select("id")
+      .eq("id", jobId)
+      .maybeSingle();
+    expect(deniedRead.error?.code).toBe("42501");
+
+    const deniedTransition = await browser.rpc("transition_web_scrape_result", {
+      result_id: jobId,
+      expected_state: "needs_review",
+      next_state: "indexed",
+      worker_id: "attacker-worker",
+    } as never);
+    expect(deniedTransition.error?.code).toBe("42501");
+
+    const deniedDelete = await browser.rpc("delete_web_scrape_job", {
+      actor_id: fixture.adminId,
+      target_institution_id: fixture.institutionId,
+      job_id: jobId,
+      idempotency_key: crypto.randomUUID(),
+      request_checksum: "d".repeat(64),
+    } as never);
+    expect(deniedDelete.error?.code).toBe("42501");
   });
 });
+
+type Untyped = ReturnType<typeof adminClient>;
+
+type SeededReviewableJob = {
+  jobId: string;
+  resultId: string;
+};
+
+async function seedReviewableJob(
+  db: ReturnType<typeof adminClient>,
+  fixture: WebScrapeFixture,
+  options: {
+    results?: Array<"needs_review" | "failed" | "indexed" | "rejected">;
+    jobState?: "needs_review" | "failed";
+  } = {},
+): Promise<SeededReviewableJob> {
+  const created = await db.rpc("create_web_scrape_job", {
+    actor_id: fixture.adminId,
+    target_institution_id: fixture.institutionId,
+    payload: jobPayload("scrape", "https://example.go.id/a", { onlyMainContent: true }),
+    idempotency_key: crypto.randomUUID(),
+    request_checksum: "e".repeat(64),
+  } as never);
+  if (created.error) throw created.error;
+  const jobId = created.data!;
+  const { data: run } = await db.from("web_scrape_runs")
+    .select("id")
+    .eq("job_id", jobId)
+    .single();
+  const results = options.results ?? ["needs_review"];
+  let firstResultId = "";
+  for (const resultState of results) {
+    const itemId = crypto.randomUUID();
+    await db.from("web_scrape_items").insert({
+      id: itemId,
+      institution_id: fixture.institutionId,
+      canonical_url: `https://example.go.id/${resultState}`,
+    } as never);
+    const resultId = crypto.randomUUID();
+    await db.from("web_scrape_item_revisions").insert({
+      id: resultId,
+      institution_id: fixture.institutionId,
+      item_id: itemId,
+      run_id: run!.id,
+      attempt_id: run!.id,
+      job_id: jobId,
+      canonical_url: `https://example.go.id/${resultState}`,
+      state: resultState,
+      result_kind: "content",
+      final_url: `https://example.go.id/${resultState}`,
+      media_type: "text/markdown",
+      byte_size: 12,
+      raw_checksum: "a".repeat(64),
+      normalized_checksum: "b".repeat(64),
+      original_storage_key: `inst/job/${resultId}/md`,
+      candidate_workspace_key: "c".repeat(64),
+      candidate_document_key: "d".repeat(64),
+    } as never);
+    if (!firstResultId) firstResultId = resultId;
+  }
+  await db.from("web_scrape_jobs").update({ state: options.jobState ?? "needs_review" } as never)
+    .eq("id", jobId)
+    .eq("institution_id", fixture.institutionId);
+  return { jobId, resultId: firstResultId };
+}

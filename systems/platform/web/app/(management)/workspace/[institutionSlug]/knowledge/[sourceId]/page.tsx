@@ -1,27 +1,18 @@
-import { KnowledgeSourceDetail } from "@/components/knowledge/knowledge-source-detail";
+import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/admin/page-header";
+import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { getKnowledgeSourceDetail } from "@/lib/knowledge/detail";
-import {
-  deleteSourceAction,
-  getKnowledgeProcessingAction,
-  getKnowledgeSourceDetailAction,
-  saveKnowledgeSourceAction,
-} from "../actions";
+import { getKnowledgeItemDetail } from "@/lib/knowledge/service";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export default async function KnowledgeDetailPage({ params }: { params: Promise<{ institutionSlug: string; sourceId: string }> }) {
   const { institutionSlug, sourceId } = await params;
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const detail = await getKnowledgeSourceDetail({
-    actorId: actor.id,
-    institutionId: membership.institutionId,
-    sourceId,
-  });
-  return <KnowledgeSourceDetail
-    institutionSlug={institutionSlug}
-    detail={detail}
-    saveAction={saveKnowledgeSourceAction.bind(null, institutionSlug)}
-    detailAction={getKnowledgeSourceDetailAction.bind(null, institutionSlug)}
-    statusAction={getKnowledgeProcessingAction.bind(null, institutionSlug)}
-    deleteAction={deleteSourceAction.bind(null, institutionSlug)}
-  />;
+  if (!UUID_PATTERN.test(sourceId)) notFound();
+  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const item = await getKnowledgeItemDetail(membership.institutionId, sourceId);
+  return <div className="flex flex-col gap-6">
+    <PageHeader title={item.title} description="Indexed content and publication state." />
+    <KnowledgeItemDetail institutionSlug={institutionSlug} item={item} />
+  </div>;
 }

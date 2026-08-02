@@ -2,10 +2,67 @@ import "server-only";
 import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
-import { deriveDocumentKey, deriveWorkspaceKey } from "./keys";
+import {
+  deriveDocumentKey,
+  deriveKnowledgeIndexDocumentKey,
+  deriveKnowledgeIndexWorkspaceKey,
+  deriveWorkspaceKey,
+} from "./keys";
 import type { AdapterMediaType, LightRagClient } from "./client";
 
 const POLL_MS = 1_000;
+
+export type IndexedDocument = {
+  workspaceKey: string;
+  documentKey: string;
+  contentChecksum: string;
+  pipelineHash: string;
+};
+
+export type ServingMapping = IndexedDocument & {
+  id: string;
+  agentId: string;
+  state: "processed";
+};
+
+export type DeletedServingMapping = Pick<ServingMapping, "id" | "agentId"> & {
+  state: "deleted";
+};
+
+export type IndexRevisionWithoutServingInput = {
+  db: SupabaseClient<Database>;
+  client: LightRagClient;
+  workspaceSecret: string;
+  institutionId: string;
+  sourceId: string;
+  revisionId: string;
+  ingestionId: string;
+  mediaType: AdapterMediaType;
+  bytes: Uint8Array;
+  signal: AbortSignal;
+};
+
+export type StageRevisionForServingScopesInput = {
+  db: SupabaseClient<Database>;
+  clientForAgent(agentId: string): LightRagClient;
+  workspaceSecret: string;
+  institutionId: string;
+  sourceId: string;
+  revisionId: string;
+  publicationJobId: string;
+  mediaType: AdapterMediaType;
+  bytes: Uint8Array;
+  agentIds: string[];
+  signal: AbortSignal;
+};
+
+export type DeleteRevisionFromServingScopesInput = {
+  db: SupabaseClient<Database>;
+  clientForAgent(agentId: string): LightRagClient;
+  mappings: ServingMapping[];
+  publicationJobId: string;
+  signal: AbortSignal;
+};
 
 function pause(signal: AbortSignal) {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -105,230 +162,6 @@ async function deleteRejectedDocument(input: {
   }
 }
 
-export type MappingSummary = {
-  id: string;
-  workspaceKey: string;
-  documentKey: string;
-  contentChecksum: string;
-  pipelineHash: string;
-};
-
-export async function indexRevisionForScopes(input: {
-  db: SupabaseClient<Database>;
-  clientForAgent(agentId: string): LightRagClient;
-  workspaceSecret: string;
-  institutionId: string;
-  sourceId: string;
-  revisionId: string;
-  jobId: string;
-  workerId: string;
-  mediaType: AdapterMediaType;
-  bytes: Uint8Array;
-  agentIds: string[];
-  signal: AbortSignal;
-  beforeActivate?: () => Promise<void>;
-}): Promise<{ activated: boolean; mappings: MappingSummary[] }> {
-  const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
-  const mappings = [];
-  for (const agentId of [...new Set(input.agentIds)].sort()) {
-    const client = input.clientForAgent(agentId);
-    const workspaceKey = deriveWorkspaceKey({
-      secret: input.workspaceSecret,
-      institutionId: input.institutionId,
-      agentId,
-    });
-    const readiness = await client.getReadiness(workspaceKey, input.signal);
-    const documentKey = deriveDocumentKey({
-      secret: input.workspaceSecret,
-      institutionId: input.institutionId,
-      agentId,
-      sourceId: input.sourceId,
-      revisionId: input.revisionId,
-      pipelineHash: readiness.pipelineHash,
-      ingestionId: input.jobId,
-    });
-    const row = {
-      institution_id: input.institutionId,
-      agent_id: agentId,
-      source_id: input.sourceId,
-      revision_id: input.revisionId,
-      workspace_key: workspaceKey,
-      document_key: documentKey,
-      content_checksum: contentChecksum,
-      pipeline_hash: readiness.pipelineHash,
-      state: "pending" as const,
-    };
-    const { error: insertError } = await input.db
-      .from("lightrag_document_mappings")
-      .insert(row);
-    if (insertError && insertError.code !== "23505") throw insertError;
-    let { data: selectedMapping, error } = await input.db
-      .from("lightrag_document_mappings")
-      .select("id,workspace_key,document_key,content_checksum,pipeline_hash,state,updated_at")
-      .eq("workspace_key", workspaceKey)
-      .eq("document_key", documentKey)
-      .single();
-    // Before pipeline-scoped document keys existed, a failed mapping could
-    // already have been upgraded to the current profile under its legacy key.
-    // Move that tombstoned mapping to the new key instead of creating a
-    // duplicate logical mapping for the same agent/revision/profile.
-    if (error?.code === "PGRST116" && insertError?.code === "23505") {
-      const legacy = await input.db
-        .from("lightrag_document_mappings")
-        .select("id,workspace_key,document_key,content_checksum,pipeline_hash,state,updated_at")
-        .eq("agent_id", agentId)
-        .eq("revision_id", input.revisionId)
-        .eq("pipeline_hash", readiness.pipelineHash)
-        .single();
-      if (!legacy.error && (legacy.data?.state === "deleted" || legacy.data?.state === "failed")) {
-        const { error: migrateError } = await input.db
-          .from("lightrag_document_mappings")
-          .update({
-            document_key: documentKey,
-            state: "pending",
-            adapter_status: {},
-            last_error: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("id", legacy.data.id)
-          .eq("institution_id", input.institutionId);
-        if (migrateError) throw migrateError;
-        selectedMapping = { ...legacy.data, document_key: documentKey, state: "pending" };
-        error = null;
-      }
-    }
-    if (error) throw error;
-    if (!selectedMapping) {
-      throw new Error("LIGHTRAG_MAPPING_NOT_FOUND");
-    }
-    let mapping = selectedMapping;
-    if (mapping.content_checksum !== contentChecksum) {
-      throw Object.assign(new Error("PIPELINE_PROFILE_MISMATCH"), {
-        code: "PIPELINE_PROFILE_MISMATCH",
-        retryable: false,
-      });
-    }
-    if (mapping.pipeline_hash !== readiness.pipelineHash) {
-      // A failed, non-serving document can be safely re-indexed after a
-      // controlled pipeline upgrade (for example, enabling the VLM role).
-      // Delete the old adapter document first: its metadata is deliberately
-      // immutable while active, so reusing it would be an idempotency conflict.
-      if (mapping.state !== "failed" && mapping.state !== "pending") {
-        throw Object.assign(new Error("PIPELINE_PROFILE_MISMATCH"), {
-          code: "PIPELINE_PROFILE_MISMATCH",
-          retryable: false,
-        });
-      }
-      await client.deleteDocument(
-        workspaceKey,
-        documentKey,
-        mutationIdempotencyKey("delete", mapping.id, documentKey, mapping.content_checksum, mapping.pipeline_hash),
-        input.signal,
-      );
-      for (;;) {
-        const status = await client.getDocument(workspaceKey, documentKey, input.signal);
-        if (status.status === "deleted") break;
-        if (status.status === "failed") {
-          throw Object.assign(new Error("DELETE_FAILED"), { code: "DELETE_FAILED", retryable: true });
-        }
-        await pause(input.signal);
-      }
-      const { error: replacementError } = await input.db
-        .from("lightrag_document_mappings")
-        .update({
-          pipeline_hash: readiness.pipelineHash,
-          state: "pending",
-          adapter_status: {},
-          last_error: null,
-          updated_at: new Date().toISOString(),
-        })
-        .eq("id", mapping.id)
-        .eq("institution_id", input.institutionId);
-      if (replacementError) throw replacementError;
-      mapping = { ...mapping, pipeline_hash: readiness.pipelineHash, state: "pending" };
-    }
-
-    await client.uploadDocument(
-      workspaceKey,
-      {
-        documentKey,
-        filename: documentKey,
-        mediaType: input.mediaType,
-        contentChecksum,
-        pipelineHash: readiness.pipelineHash,
-      },
-      input.bytes,
-      mutationIdempotencyKey(
-        "insert",
-        mapping.id,
-        documentKey,
-        contentChecksum,
-        readiness.pipelineHash,
-        mapping.updated_at,
-      ),
-      input.signal,
-    );
-    for (;;) {
-      const status = await client.getDocument(workspaceKey, documentKey, input.signal);
-      await input.db.from("lightrag_document_mappings").update({
-        state: status.status,
-        adapter_status: status,
-        last_error: status.failure,
-        updated_at: new Date().toISOString(),
-      }).eq("id", mapping.id).eq("institution_id", input.institutionId);
-      if (status.status === "processed") break;
-      if (status.status === "failed") {
-        const processingError = Object.assign(
-          new Error(status.failure?.code ?? "PROCESSING_FAILED"),
-          {
-            code: status.failure?.code ?? "PROCESSING_FAILED",
-            retryable: status.failure?.retryable ?? true,
-          },
-        );
-        // A failed LightRAG pipeline can leave chunks or graph entities behind
-        // even though the mapping is not eligible to serve. Purge that partial
-        // document before allowing a retry; otherwise later queries can cite
-        // the rejected revision and the citation gate must discard the whole
-        // answer.
-        await deleteRejectedDocument({
-          db: input.db,
-          client,
-          mapping: {
-            id: mapping.id,
-            workspace_key: workspaceKey,
-            document_key: documentKey,
-            content_checksum: contentChecksum,
-            pipeline_hash: readiness.pipelineHash,
-          },
-          signal: input.signal,
-        });
-        throw processingError;
-      }
-      await pause(input.signal);
-    }
-    mappings.push({
-      id: mapping.id,
-      workspaceKey,
-      documentKey,
-      contentChecksum,
-      pipelineHash: readiness.pipelineHash,
-    });
-  }
-
-  await input.beforeActivate?.();
-
-  const { data: activated, error: activationError } = await input.db.rpc(
-    "activate_lightrag_revision",
-    {
-      job_id: input.jobId,
-      worker_id: input.workerId,
-      expected_mapping_ids: mappings.map((mapping) => mapping.id),
-    },
-  );
-  if (activationError) throw activationError;
-  return { activated: activated === true, mappings };
-}
-
 export async function deleteMappedDocument(input: {
   db: SupabaseClient<Database>;
   client: LightRagClient;
@@ -387,6 +220,309 @@ export async function deleteMappedDocument(input: {
     mapping_id: input.mapping.id,
   });
   if (error) throw error;
+}
+
+export async function indexDocumentWithoutServing(input: {
+  client: LightRagClient;
+  workspaceKey: string;
+  documentKey: string;
+  mediaType: AdapterMediaType;
+  bytes: Uint8Array;
+  signal: AbortSignal;
+}): Promise<IndexedDocument> {
+  const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
+  const readiness = await input.client.getReadiness(input.workspaceKey, input.signal);
+  const pipelineHash = readiness.pipelineHash;
+  await input.client.uploadDocument(
+    input.workspaceKey,
+    {
+      documentKey: input.documentKey,
+      filename: input.documentKey,
+      mediaType: input.mediaType,
+      contentChecksum,
+      pipelineHash,
+    },
+    input.bytes,
+    mutationIdempotencyKey("insert", input.documentKey, input.documentKey, contentChecksum, pipelineHash),
+    input.signal,
+  );
+  for (;;) {
+    const status = await input.client.getDocument(input.workspaceKey, input.documentKey, input.signal);
+    if (status.status === "processed") {
+      return {
+        workspaceKey: input.workspaceKey,
+        documentKey: input.documentKey,
+        contentChecksum,
+        pipelineHash,
+      };
+    }
+    if (status.status === "failed") {
+      throw Object.assign(new Error(status.failure?.code ?? "PROCESSING_FAILED"), {
+        code: status.failure?.code ?? "PROCESSING_FAILED",
+        retryable: status.failure?.retryable ?? true,
+      });
+    }
+    await pause(input.signal);
+  }
+}
+
+/** Indexes approved bytes without publishing: writes the immutable artifact
+ * once, indexes into the tenant-isolated non-serving workspace, records the
+ * service-only knowledge_indexed_documents row, and sets indexed_revision_id
+ * while leaving active_revision_id null. */
+export async function indexRevisionWithoutServing(
+  input: IndexRevisionWithoutServingInput,
+): Promise<IndexedDocument> {
+  const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
+  const storageKey =
+    `indexed/${input.institutionId}/${input.sourceId}/${input.revisionId}/${contentChecksum}`;
+  const { error: uploadError } = await input.db
+    .storage.from("knowledge-files")
+    .upload(storageKey, input.bytes, { contentType: input.mediaType, upsert: true });
+  if (uploadError) throw uploadError;
+
+  const workspaceKey = deriveKnowledgeIndexWorkspaceKey({
+    secret: input.workspaceSecret,
+    institutionId: input.institutionId,
+  });
+  const documentKey = deriveKnowledgeIndexDocumentKey({
+    secret: input.workspaceSecret,
+    institutionId: input.institutionId,
+    sourceId: input.sourceId,
+    revisionId: input.revisionId,
+  });
+  const indexed = await indexDocumentWithoutServing({
+    client: input.client,
+    workspaceKey,
+    documentKey,
+    mediaType: input.mediaType,
+    bytes: input.bytes,
+    signal: input.signal,
+  });
+  if (indexed.contentChecksum !== contentChecksum) {
+    throw Object.assign(new Error("INDEX_CHECKSUM_MISMATCH"), {
+      code: "INDEX_CHECKSUM_MISMATCH",
+      retryable: false,
+    });
+  }
+
+  const { error: insertError } = await input.db
+    .from("knowledge_indexed_documents")
+    .insert({
+      institution_id: input.institutionId,
+      source_id: input.sourceId,
+      revision_id: input.revisionId,
+      workspace_key: indexed.workspaceKey,
+      document_key: indexed.documentKey,
+      content_checksum: indexed.contentChecksum,
+      pipeline_hash: indexed.pipelineHash,
+      artifact_bucket: "knowledge-files",
+      artifact_storage_key: storageKey,
+      artifact_media_type: input.mediaType,
+      artifact_checksum: contentChecksum,
+    });
+  if (insertError && insertError.code !== "23505") throw insertError;
+
+  const { error: updateError } = await input.db
+    .from("knowledge_sources")
+    .update({ indexed_revision_id: input.revisionId, updated_at: new Date().toISOString() })
+    .eq("id", input.sourceId)
+    .eq("institution_id", input.institutionId);
+  if (updateError) throw updateError;
+
+  return indexed;
+}
+
+/** Stages the exact artifact bytes in the global-agent serving workspace for
+ * every requested agent scope, polling each adapter document to processed.
+ * Returns the processed serving mappings for complete_knowledge_publish. */
+export async function stageRevisionForServingScopes(
+  input: StageRevisionForServingScopesInput,
+): Promise<ServingMapping[]> {
+  const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
+  const mappings: ServingMapping[] = [];
+  for (const agentId of [...new Set(input.agentIds)].sort()) {
+    const client = input.clientForAgent(agentId);
+    const workspaceKey = deriveWorkspaceKey({
+      secret: input.workspaceSecret,
+      institutionId: input.institutionId,
+      agentId,
+    });
+    const readiness = await client.getReadiness(workspaceKey, input.signal);
+    const pipelineHash = readiness.pipelineHash;
+    const documentKey = deriveDocumentKey({
+      secret: input.workspaceSecret,
+      institutionId: input.institutionId,
+      agentId,
+      sourceId: input.sourceId,
+      revisionId: input.revisionId,
+      pipelineHash,
+      ingestionId: input.publicationJobId,
+    });
+
+    const row = {
+      institution_id: input.institutionId,
+      agent_id: agentId,
+      source_id: input.sourceId,
+      revision_id: input.revisionId,
+      workspace_key: workspaceKey,
+      document_key: documentKey,
+      content_checksum: contentChecksum,
+      pipeline_hash: pipelineHash,
+      state: "pending" as const,
+    };
+    const { error: insertError } = await input.db.from("lightrag_document_mappings").insert(row);
+    if (insertError && insertError.code !== "23505") throw insertError;
+
+    const { data: mapping, error } = await input.db
+      .from("lightrag_document_mappings")
+      .select("id,workspace_key,document_key,content_checksum,pipeline_hash")
+      .eq("workspace_key", workspaceKey)
+      .eq("document_key", documentKey)
+      .single();
+    if (error) throw error;
+    if (!mapping) throw new Error("LIGHTRAG_MAPPING_NOT_FOUND");
+    if (mapping.content_checksum !== contentChecksum) {
+      throw Object.assign(new Error("PIPELINE_PROFILE_MISMATCH"), {
+        code: "PIPELINE_PROFILE_MISMATCH",
+        retryable: false,
+      });
+    }
+
+    await client.uploadDocument(
+      workspaceKey,
+      {
+        documentKey,
+        filename: documentKey,
+        mediaType: input.mediaType,
+        contentChecksum,
+        pipelineHash,
+      },
+      input.bytes,
+      mutationIdempotencyKey("insert", mapping.id, documentKey, contentChecksum, pipelineHash),
+      input.signal,
+    );
+    for (;;) {
+      const status = await client.getDocument(workspaceKey, documentKey, input.signal);
+      await input.db
+        .from("lightrag_document_mappings")
+        .update({
+          state: status.status,
+          adapter_status: status,
+          last_error: status.failure,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", mapping.id)
+        .eq("institution_id", input.institutionId);
+      if (status.status === "processed") break;
+      if (status.status === "failed") {
+        await deleteRejectedDocument({
+          db: input.db,
+          client,
+          mapping: {
+            id: mapping.id,
+            workspace_key: workspaceKey,
+            document_key: documentKey,
+            content_checksum: contentChecksum,
+            pipeline_hash: pipelineHash,
+          },
+          signal: input.signal,
+        });
+        throw Object.assign(new Error(status.failure?.code ?? "PROCESSING_FAILED"), {
+          code: status.failure?.code ?? "PROCESSING_FAILED",
+          retryable: status.failure?.retryable ?? true,
+        });
+      }
+      await pause(input.signal);
+    }
+
+    mappings.push({
+      id: mapping.id,
+      agentId,
+      workspaceKey,
+      documentKey,
+      contentChecksum,
+      pipelineHash,
+      state: "processed",
+    });
+  }
+  return mappings;
+}
+
+async function markMappingDeleted(
+  db: SupabaseClient<Database>,
+  mapping: Pick<ServingMapping, "id">,
+  adapterStatus?: unknown,
+) {
+  const row: Record<string, unknown> = {
+    state: "deleted",
+    deleted_at: new Date().toISOString(),
+    updated_at: new Date().toISOString(),
+  };
+  if (adapterStatus !== undefined) row.adapter_status = adapterStatus;
+  const { error } = await db
+    .from("lightrag_document_mappings")
+    .update(row as never)
+    .eq("id", mapping.id);
+  if (error) throw error;
+}
+
+/** Deletes the current active revision's serving mappings and confirms remote
+ * deletion before returning, so complete_knowledge_unpublish can commit. */
+export async function deleteRevisionFromServingScopes(
+  input: DeleteRevisionFromServingScopesInput,
+): Promise<DeletedServingMapping[]> {
+  const deleted: DeletedServingMapping[] = [];
+  for (const mapping of input.mappings) {
+    const client = input.clientForAgent(mapping.agentId);
+    let remoteGone = false;
+    try {
+      await client.deleteDocument(
+        mapping.workspaceKey,
+        mapping.documentKey,
+        mutationIdempotencyKey(
+          "delete",
+          mapping.id,
+          mapping.documentKey,
+          mapping.contentChecksum,
+          mapping.pipelineHash,
+        ),
+        input.signal,
+      );
+    } catch (error: unknown) {
+      const err = error as { code?: string };
+      if (err.code !== "NOT_FOUND") throw error;
+      remoteGone = true;
+    }
+    if (remoteGone) {
+      await markMappingDeleted(input.db, mapping);
+      deleted.push({ id: mapping.id, agentId: mapping.agentId, state: "deleted" });
+      continue;
+    }
+    for (;;) {
+      let status;
+      try {
+        status = await client.getDocument(mapping.workspaceKey, mapping.documentKey, input.signal);
+      } catch (error: unknown) {
+        const err = error as { code?: string };
+        if (err.code === "NOT_FOUND") {
+          await markMappingDeleted(input.db, mapping);
+          break;
+        }
+        throw error;
+      }
+      if (status.status === "deleted") {
+        await markMappingDeleted(input.db, mapping, status);
+        break;
+      }
+      if (status.status === "failed") {
+        throw Object.assign(new Error("DELETE_FAILED"), { code: "DELETE_FAILED", retryable: true });
+      }
+      await pause(input.signal);
+    }
+    deleted.push({ id: mapping.id, agentId: mapping.agentId, state: "deleted" });
+  }
+  return deleted;
 }
 
 export function mutationIdempotencyKey(

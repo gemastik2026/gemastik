@@ -1,0 +1,239 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { CollectionToolbar } from "@/components/admin/collection-toolbar";
+import { CursorPagination } from "@/components/admin/cursor-pagination";
+import { PageState } from "@/components/admin/page-state";
+import { ResponsiveCollection } from "@/components/admin/responsive-collection";
+import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
+import { ACTIVE_JOB_STATES, POLL_DELAYS_MS, useVisibilityPolling } from "@/hooks/use-visibility-polling";
+import { hrefWithQuery } from "@/lib/management/query";
+import type {
+  CursorPage,
+  ScrapeJobCounts,
+  ScrapeJobOperation,
+  ScrapeJobState,
+  ScrapeJobSummary,
+} from "@/lib/web-scraping/job-types";
+import { readSafeApiError } from "./playground-response";
+
+export type ScrapeJobCollectionQuery = {
+  operation: string | null;
+  state: string | null;
+  search: string | null;
+  cursor: string | null;
+};
+
+export const OPERATION_LABELS: Record<ScrapeJobOperation, string> = {
+  scrape: "Scrape",
+  crawl: "Crawl",
+  map: "Map",
+};
+
+export const STATE_LABELS: Record<ScrapeJobState, string> = {
+  queued: "Queued",
+  scraping: "Scraping",
+  needs_review: "Needs review",
+  failed: "Failed",
+  cancelled: "Cancelled",
+  retrying: "Retrying",
+  indexing: "Indexing",
+  purging: "Purging",
+  completed: "Completed",
+};
+
+const STATE_ORDER: ScrapeJobState[] = [
+  "queued", "scraping", "needs_review", "failed", "cancelled",
+  "retrying", "indexing", "purging", "completed",
+];
+
+const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+
+function sourcePath(url: string): string {
+  try {
+    const parsed = new URL(url);
+    const path = parsed.pathname === "/" ? "" : parsed.pathname;
+    return `${parsed.hostname}${path}`;
+  } catch {
+    return url;
+  }
+}
+
+function countSummary(counts: ScrapeJobCounts): string {
+  const parts: string[] = [];
+  if (counts.discovered) parts.push(`${counts.discovered} discovered`);
+  if (counts.acquired) parts.push(`${counts.acquired} acquired`);
+  if (counts.failed) parts.push(`${counts.failed} failed`);
+  if (counts.needsReview) parts.push(`${counts.needsReview} needs review`);
+  if (counts.indexing) parts.push(`${counts.indexing} indexing`);
+  if (counts.indexed) parts.push(`${counts.indexed} indexed`);
+  if (counts.rejected) parts.push(`${counts.rejected} rejected`);
+  return parts.join(" · ");
+}
+
+export function ScrapeJobCollection({ institutionSlug, page, counts, query }: {
+  institutionSlug: string;
+  page: CursorPage<ScrapeJobSummary>;
+  counts: Record<ScrapeJobState, number>;
+  query?: ScrapeJobCollectionQuery | null;
+}) {
+  const pathname = usePathname();
+  const queryRef = useRef(query ?? null);
+  queryRef.current = query ?? null;
+
+  const [view, setView] = useState<CursorPage<ScrapeJobSummary> | null>(null);
+  const display = view ?? page;
+  const active = display.items.some((item) => ACTIVE_JOB_STATES.has(item.state));
+
+  const polling = useVisibilityPolling<CursorPage<ScrapeJobSummary>>({
+    enabled: active,
+    fetcher: useCallback(async (signal) => {
+      const current = queryRef.current;
+      const params = new URLSearchParams();
+      if (current?.operation) params.set("operation", current.operation);
+      if (current?.state) params.set("state", current.state);
+      if (current?.search) params.set("search", current.search);
+      if (current?.cursor) params.set("cursor", current.cursor);
+      const serialized = params.toString();
+      const response = await fetch(
+        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs${serialized ? `?${serialized}` : ""}`,
+        { signal, cache: "no-store" },
+      );
+      if (!response.ok) throw await readSafeApiError(response);
+      return await response.json() as CursorPage<ScrapeJobSummary>;
+    }, [institutionSlug]),
+    fingerprint: useCallback((next: CursorPage<ScrapeJobSummary>) =>
+      JSON.stringify(next.items.map((item) => `${item.id}:${item.state}:${item.updatedAt}`).join("|")),
+      []),
+    delaysMs: POLL_DELAYS_MS,
+  });
+
+  useEffect(() => {
+    if (polling.data !== null) setView(polling.data);
+  }, [polling.data]);
+
+  useEffect(() => {
+    setView(null);
+  }, [page]);
+
+  const current: Record<string, string | undefined> = {
+    operation: query?.operation ?? undefined,
+    state: query?.state ?? undefined,
+    search: query?.search ?? undefined,
+  };
+
+  const detailHref = (id: string) => `/workspace/${institutionSlug}/knowledge/web-scraping/jobs/${id}`;
+
+  const table = (
+    <Table aria-label="Scrape jobs">
+      <TableHeader>
+        <TableRow>
+          <TableHead>Operation</TableHead>
+          <TableHead>Source</TableHead>
+          <TableHead>State</TableHead>
+          <TableHead>Counts</TableHead>
+          <TableHead>Attempts</TableHead>
+          <TableHead>Created</TableHead>
+          <TableHead>Updated</TableHead>
+          <TableHead><span className="sr-only">Detail</span></TableHead>
+        </TableRow>
+      </TableHeader>
+      <TableBody>
+        {display.items.map((item) => (
+          <TableRow key={item.id}>
+            <TableCell>{OPERATION_LABELS[item.operation]}</TableCell>
+            <TableCell className="max-w-64 truncate" title={item.sourceUrl}>{sourcePath(item.sourceUrl)}</TableCell>
+            <TableCell><Badge variant="outline">{STATE_LABELS[item.state]}</Badge></TableCell>
+            <TableCell className="text-sm text-muted-foreground">{countSummary(item.counts)}</TableCell>
+            <TableCell>{item.attemptCount}</TableCell>
+            <TableCell>{dateTimeFormatter.format(new Date(item.createdAt))}</TableCell>
+            <TableCell>{dateTimeFormatter.format(new Date(item.updatedAt))}</TableCell>
+            <TableCell><Link className={buttonVariants({ size: "sm", variant: "outline" })} href={detailHref(item.id)}>Detail</Link></TableCell>
+          </TableRow>
+        ))}
+      </TableBody>
+    </Table>
+  );
+
+  const cards = (
+    <div className="flex flex-col gap-3">
+      {display.items.map((item) => (
+        <Card key={item.id}>
+          <CardHeader><CardTitle><Link className="text-primary underline underline-offset-4" href={detailHref(item.id)}>{sourcePath(item.sourceUrl)}</Link></CardTitle></CardHeader>
+          <CardContent className="grid grid-cols-2 gap-2 text-sm">
+            <span>Operation</span><span>{OPERATION_LABELS[item.operation]}</span>
+            <span>State</span><span>{STATE_LABELS[item.state]}</span>
+            <span>Counts</span><span>{countSummary(item.counts)}</span>
+            <span>Attempts</span><span>{item.attemptCount}</span>
+            <span>Created</span><span>{dateTimeFormatter.format(new Date(item.createdAt))}</span>
+            <span>Updated</span><span>{dateTimeFormatter.format(new Date(item.updatedAt))}</span>
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+
+  return (
+    <div className="flex flex-col gap-6">
+      <CollectionToolbar
+        search={query?.search ?? ""}
+        searchLabel="Cari pekerjaan"
+        filters={<>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            Operation
+            <select name="operation" defaultValue={query?.operation ?? ""} className="flex h-9 w-44 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors">
+              <option value="">All operations</option>
+              <option value="scrape">Scrape</option>
+              <option value="crawl">Crawl</option>
+              <option value="map">Map</option>
+            </select>
+          </label>
+          <label className="flex flex-col gap-1.5 text-sm font-medium">
+            State
+            <select name="state" defaultValue={query?.state ?? ""} className="flex h-9 w-44 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors">
+              <option value="">All states</option>
+              {STATE_ORDER.map((state) => <option key={state} value={state}>{STATE_LABELS[state]}</option>)}
+            </select>
+          </label>
+        </>}
+      />
+      <div role="group" aria-label="Counts by state" className="flex flex-wrap gap-2">
+        {STATE_ORDER.filter((state) => counts[state] > 0).map((state) => (
+          <Link
+            key={state}
+            href={hrefWithQuery(pathname, current, { state: state === query?.state ? null : state })}
+            className="inline-flex h-7 items-center gap-1.5 rounded-full border border-input px-3 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+          >
+            {STATE_LABELS[state]} {counts[state]}
+          </Link>
+        ))}
+      </div>
+      {display.items.length === 0 ? (
+        <PageState kind="empty" title="Belum ada pekerjaan" description="Mulai pekerjaan Scrape, Crawl, atau Map di panel atas untuk melihatnya di sini." />
+      ) : (
+        <ResponsiveCollection label="Scrape jobs" table={table} cards={cards} />
+      )}
+      <CursorPagination
+        previousHref={null}
+        nextHref={display.nextCursor ? hrefWithQuery(pathname, current, { cursor: display.nextCursor }) : null}
+      />
+    </div>
+  );
+}

@@ -1,6 +1,15 @@
-import type { FirecrawlDocument, FirecrawlDiscovery, FirecrawlJobPage } from "@/lib/firecrawl/contracts";
+import type {
+  FirecrawlCrawlInput,
+  FirecrawlDiscovery,
+  FirecrawlDocument,
+  FirecrawlJobPage,
+  FirecrawlMapInput,
+  FirecrawlScrapeInput,
+} from "@/lib/firecrawl/contracts";
+import type { FirecrawlClient } from "@/lib/firecrawl/client";
 import type { AcquiredAsset } from "./assets";
-import type { CandidateArtifact, ScrapeOperation } from "./types";
+import type { CandidateArtifact, ScrapeOperation } from "./job-types";
+import type { ScrapeJobRequestOptions, ScrapeOptions } from "./job-schema";
 
 export type ClaimedScrapeRun = {
   id: string;
@@ -27,6 +36,86 @@ export type ClaimedScrapeRun = {
   maxAttempts: number;
 };
 
+export type ClaimedScrapeAttempt = {
+  jobId: string;
+  attemptId: string;
+  attempt: number;
+  institutionId: string;
+  operation: "scrape" | "crawl" | "map";
+  sourceUrl: string;
+  requestOptions: ScrapeJobRequestOptions | LegacyBatchJobOptions;
+  firecrawlJobId: string | null;
+  cancelRequestedAt: string | null;
+  leaseOwner: string;
+  maxAutomaticRetries: number;
+};
+
+export type LegacyBatchJobOptions = {
+  legacyBatch: true;
+  urls: string[];
+  scrape: ScrapeOptions;
+};
+
+export type ScrapeAttemptNextState =
+  | "needs_review" | "failed" | "purging" | "cancelled";
+
+export type ScrapeAcquisitionPorts = {
+  firecrawl: Pick<
+    FirecrawlClient,
+    "scrape" | "startCrawl" | "getJobPage" | "map" | "cancel"
+  >;
+  persistAcquiredDocument(input: {
+    attempt: ClaimedScrapeAttempt;
+    document: FirecrawlDocument;
+    signal: AbortSignal;
+  }): Promise<void>;
+  persistDiscovery(input: {
+    attempt: ClaimedScrapeAttempt;
+    discovery: FirecrawlDiscovery;
+  }): Promise<void>;
+  persistSafeFailure(input: {
+    attemptId: string;
+    canonicalUrl: string;
+    code: string;
+    retryable: boolean;
+  }): Promise<void>;
+  finishAcquisition(
+    jobId: string,
+    input: { nextState: ScrapeAttemptNextState },
+  ): Promise<void>;
+  renewLease(attemptId: string, signal: AbortSignal): Promise<{
+    cancelRequestedAt: string | null;
+  }>;
+  validatePublicUrl(url: string, allowedHosts: readonly string[]): Promise<URL>;
+  now(): Date;
+};
+
+const SAFE_FAILURE_SUMMARIES: Record<string, string> = {
+  FIRECRAWL_UNAVAILABLE: "Firecrawl tidak tersedia untuk sementara.",
+  FIRECRAWL_REJECTED: "Firecrawl menolak permintaan.",
+  FIRECRAWL_JOB_MISSING: "Pekerjaan Firecrawl tidak ditemukan.",
+  FIRECRAWL_CONTRACT: "Respons Firecrawl tidak sesuai kontrak.",
+  URL_INVALID: "URL tidak valid.",
+  URL_PROTOCOL: "URL harus menggunakan HTTP atau HTTPS.",
+  URL_CREDENTIALS: "Kredensial pada URL tidak diizinkan.",
+  URL_PORT: "Port kustom pada URL tidak diizinkan.",
+  URL_DOMAIN: "URL berada di luar cakupan yang diizinkan.",
+  URL_PATH: "Jalur URL berada di luar kebijakan.",
+  URL_DNS: "Hostname URL tidak dapat diurai.",
+  URL_PRIVATE_ADDRESS: "URL menunjuk alamat privat.",
+  SCRAPE_FAILED: "Pengambilan konten gagal.",
+  CRAWL_FAILED: "Crawl tidak menyelesaikan semua halaman.",
+  MAP_FAILED: "Pemetaan tautan gagal.",
+  NORMALIZATION_FAILED: "Normalisasi konten gagal.",
+  STORAGE_UPLOAD_FAILED: "Penyimpanan artefak gagal.",
+  SCREENSHOT_DOWNLOAD_FAILED: "Unduhan tangkapan layar gagal.",
+  UNKNOWN_FAILURE: "Kegagalan akuisisi tidak dikenal.",
+};
+
+export function safeFailureSummary(code: string): string {
+  return SAFE_FAILURE_SUMMARIES[code] ?? SAFE_FAILURE_SUMMARIES.UNKNOWN_FAILURE;
+}
+
 export type FirecrawlAcquisitionFailure = {
   url: string;
   code: string;
@@ -41,6 +130,14 @@ export type FirecrawlAcquisition = {
 export type ScrapingWorkerDependencies = {
   checkFirecrawl(): Promise<{ status: "healthy" | "unhealthy"; latencyMs?: number }>;
   sleep(milliseconds: number): Promise<void>;
+  claimAttempt?: (
+    input: { workerId: string; leaseSeconds: number },
+  ) => Promise<ClaimedScrapeAttempt | null>;
+  processAttempt?: (
+    claimed: ClaimedScrapeAttempt,
+    ports: ScrapeAcquisitionPorts,
+    signal: AbortSignal,
+  ) => Promise<void>;
   processRun?: (
     run: ClaimedScrapeRun,
     signal: AbortSignal,
@@ -63,12 +160,12 @@ export class ScrapeDependencyError extends Error {
 
 export type WorkerPorts = {
   firecrawl: {
-    scrape(input: { url: string; excludeTags: string[] }, signal: AbortSignal): Promise<FirecrawlDocument>;
-    map(input: { url: string; limit: number }, signal: AbortSignal): Promise<FirecrawlDiscovery[]>;
+    scrape(input: FirecrawlScrapeInput, signal: AbortSignal): Promise<FirecrawlDocument>;
+    map(input: FirecrawlMapInput, signal: AbortSignal): Promise<FirecrawlDiscovery[]>;
     startBatch(input: { urls: string[] }, signal: AbortSignal): Promise<{ jobId: string }>;
-    startCrawl(input: { url: string; limit: number; maxDiscoveryDepth: number; includePaths: string[]; excludePaths: string[] }, signal: AbortSignal): Promise<{ jobId: string }>;
-    getJobPage(operation: "batch_scrape" | "crawl", jobId: string, cursor: string | null, signal: AbortSignal): Promise<FirecrawlJobPage>;
-    cancel(jobId: string, signal: AbortSignal): Promise<void>;
+    startCrawl(input: FirecrawlCrawlInput, signal: AbortSignal): Promise<{ jobId: string }>;
+    getJobPage(operation: "crawl" | "legacy_batch", jobId: string, cursor: string | null, signal: AbortSignal): Promise<FirecrawlJobPage>;
+    cancel(operation: "crawl" | "legacy_batch", jobId: string, signal: AbortSignal): Promise<void>;
   };
   assets: {
     fetch(input: { url: string; run: ClaimedScrapeRun; publicationDate: string | null }, signal: AbortSignal): Promise<AcquiredAsset>;

@@ -71,25 +71,29 @@ export async function reloadWebCandidate(
   supabase: SupabaseClient<Database>,
   scrapeRevisionId: string,
 ): Promise<ReloadResult> {
-  const { data: revision, error } = await supabase
-    .from("web_scrape_item_revisions")
-    .select("original_storage_key,media_type")
-    .eq("id", scrapeRevisionId)
+  const { data: artifact, error } = await supabase
+    .from("web_scrape_result_artifacts")
+    .select("storage_key,media_type,checksum")
+    .eq("result_id", scrapeRevisionId)
+    .eq("format", "markdown")
     .single();
-  if (error || !revision) {
-    throw Object.assign(new Error("WEB_SCRAPE_REVISION_NOT_FOUND"), { code: "WEB_SCRAPE_REVISION_NOT_FOUND" });
+  if (error || !artifact || !artifact.storage_key) {
+    throw Object.assign(new Error("WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING"), {
+      code: "WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING",
+    });
   }
-  const storageKey = revision.original_storage_key;
-  if (!storageKey) {
-    throw Object.assign(new Error("WEB_SCRAPE_STORAGE_KEY_MISSING"), { code: "STORAGE_KEY_MISSING" });
-  }
-  const { data: blob, error: storageError } = await supabase.storage.from("web-scrape-files").download(storageKey);
+  const { data: blob, error: storageError } = await supabase.storage.from("web-scrape-files").download(artifact.storage_key);
   if (storageError || !blob) {
     throw Object.assign(new Error("WEB_SCRAPE_STORAGE_DOWNLOAD_FAILED"), { code: "STORAGE_DOWNLOAD" });
   }
   const bytes = new Uint8Array(await blob.arrayBuffer());
   const checksum = createHash("sha256").update(bytes).digest("hex");
-  return { bytes, mediaType: revision.media_type, checksum };
+  if (checksum !== artifact.checksum) {
+    throw Object.assign(new Error("WEB_SCRAPE_ARTIFACT_CHECKSUM_MISMATCH"), {
+      code: "ARTIFACT_CHECKSUM_MISMATCH",
+    });
+  }
+  return { bytes, mediaType: artifact.media_type, checksum };
 }
 
 export async function reloadAttachment(

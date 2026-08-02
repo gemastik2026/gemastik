@@ -204,7 +204,7 @@ test.describe("workspace web scraping configuration wizard", () => {
             }
           }
         }
-      }).from("web_scrape_configs")
+      }).from("web_scrape_configs" as never)
         .select("name,target_agent_id")
         .eq("institution_id", institutionId)
         .in("name", cases.map(({ name }) => name));
@@ -416,9 +416,9 @@ async function waitForTerminalRun(
 ) {
   let runId = "";
   await expect.poll(async () => {
-    const result = await fixture.admin.from("web_scrape_runs")
+    const result = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_runs")
       .select("id,state")
-      .eq("config_id", configId).eq("trigger", trigger)
+      .eq("config_id" as never, configId as never).eq("trigger", trigger)
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
     if (result.error) throw result.error;
     runId = result.data?.id ?? "";
@@ -452,7 +452,7 @@ async function createAndRun(
   await fillConfiguration(page, base, input);
   await page.getByRole("button", { name: "Create configuration" }).click();
   await expect(page.getByText(input.name, { exact: true })).toBeVisible();
-  const config = await fixture.admin.from("web_scrape_configs")
+  const config = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
     .select("id").eq("name", input.name).single();
   if (config.error) throw config.error;
   await page.getByRole("row", { name: new RegExp(input.name) })
@@ -586,6 +586,275 @@ test.describe("Scrape to knowledgebase E2E", () => {
         body: JSON.stringify(evidence, null, 2),
         contentType: "application/json",
       });
+    });
+  });
+});
+
+const lifecycleFixtureUrls = {
+  allFormats: `${fixtureOrigin}/e2e/lifecycle-all-formats/all-formats`,
+  mixedCrawl: `${fixtureOrigin}/e2e/lifecycle-mixed/crawl`,
+  mixedBad: `${fixtureOrigin}/e2e/lifecycle-mixed/mixed-bad`,
+  failOnce: `${fixtureOrigin}/e2e/lifecycle-retry/fail-once`,
+  mapSource: `${fixtureOrigin}/e2e/lifecycle-map/map`,
+  paged: `${fixtureOrigin}/e2e/lifecycle-pagination/paged`,
+};
+
+const CANARY_OPTION = "#secret-selector-7241";
+
+async function openScrapeJobs(page: Page, base: string) {
+  await page.goto(`${base}/knowledge/web-scraping`);
+  await expect(page.getByRole("heading", { name: "Scrape Jobs" })).toBeVisible();
+}
+
+async function submitScrape(page: Page, url: string) {
+  await page.getByRole("tab", { name: "Scrape" }).click();
+  await page.getByLabel("Public URL").fill(url);
+  await page.getByRole("button", { name: "Start job" }).click();
+}
+
+async function expectJobState(page: Page, state: string) {
+  await expect(page.getByText(state.replaceAll("_", " "), { exact: true })).toBeVisible({
+    timeout: 120_000,
+  });
+}
+
+async function approveVisibleResults(page: Page) {
+  const reviewable = page.getByRole("checkbox", { name: /select result/i });
+  await expect(reviewable.first()).toBeVisible({ timeout: 120_000 });
+  while (await reviewable.count()) {
+    for (const check of await reviewable.all()) await check.check();
+    await page.getByRole("button", { name: "Approve" }).click();
+    await expect(reviewable).toHaveCount(0, { timeout: 120_000 });
+  }
+}
+
+async function assertNoCanariesInBrowserStorage(page: Page) {
+  const storage = await page.evaluate(() => JSON.stringify({
+    local: { ...localStorage },
+    session: { ...sessionStorage },
+  }));
+  for (const value of [
+    CANARY_OPTION,
+    "SCRAPED_BODY_CANARY_9337",
+    "request_options",
+    "candidate_workspace_key",
+    "firecrawl_job_id",
+  ]) {
+    expect(storage).not.toContain(value);
+  }
+}
+
+test.describe("Secure scrape job lifecycles", () => {
+  test.skip(
+    !scrapingJourneyEnabled(),
+    "Requires confirmed development stack, Firecrawl fixture, and NODE_ENV=test.",
+  );
+
+  test("Scrape review, index, publish, and unpublish", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+
+      await openScrapeJobs(page, base);
+      await submitScrape(page, lifecycleFixtureUrls.allFormats);
+      await expectJobState(page, "needs_review");
+      await assertNoCanariesInBrowserStorage(page);
+      await approveVisibleResults(page);
+      await expectJobState(page, "completed");
+      await expect.poll(async () => {
+        const job = await fixture.admin.from("web_scrape_jobs")
+          .select("options_purged_at")
+          .eq("institution_id", institutionId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        return job.data?.options_purged_at;
+      }, { timeout: 120_000 }).not.toBeNull();
+
+      const item = await fixture.admin.from("knowledge_sources")
+        .select("id")
+        .eq("institution_id", institutionId)
+        .eq("kind", "web")
+        .eq("serving_state", "not_serving")
+        .single();
+      expect(item.error).toBeNull();
+      await page.goto(`${base}/knowledge/${item.data!.id}`);
+      await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
+      await page.getByRole("button", { name: "Publish" }).click();
+      await expect(page.getByRole("button", { name: "Unpublish" })).toBeVisible();
+      await assertNoCanariesInBrowserStorage(page);
+      await page.getByRole("button", { name: "Unpublish" }).click();
+      await expect(page.getByRole("button", { name: "Publish" })).toBeVisible();
+    });
+  });
+
+  test("Failed Scrape retries without options UI then purges", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+
+      // Fail-once content: the first attempt fails, Retry succeeds without
+      // ever showing the options UI.
+      await openScrapeJobs(page, base);
+      await submitScrape(page, lifecycleFixtureUrls.failOnce);
+      await expectJobState(page, "failed");
+      await assertNoCanariesInBrowserStorage(page);
+      await page.getByRole("button", { name: "Retry" }).click();
+      await expectJobState(page, "needs_review");
+      await approveVisibleResults(page);
+      await expectJobState(page, "completed");
+      await expect.poll(async () => {
+        const job = await fixture.admin.from("web_scrape_jobs")
+          .select("options_purged_at")
+          .eq("institution_id", institutionId)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle();
+        return job.data?.options_purged_at;
+      }, { timeout: 120_000 }).not.toBeNull();
+    });
+  });
+
+  test("mixed Crawl reviews successes and records retryable failures", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+
+      await openScrapeJobs(page, base);
+      await page.getByRole("tab", { name: "Crawl" }).click();
+      await page.getByLabel("Public URL").fill(lifecycleFixtureUrls.mixedCrawl);
+      await page.getByRole("button", { name: "Start job" }).click();
+
+      await expectJobState(page, "needs_review");
+      await expect.poll(async () => {
+        const failed = await fixture.admin.from("web_scrape_item_revisions")
+          .select("canonical_url, retryable")
+          .eq("institution_id", institutionId)
+          .eq("result_kind", "content")
+          .eq("state", "failed");
+        const rows = failed.data ?? [];
+        return rows.length >= 1
+          && rows.every((r) => r.retryable === true)
+          && rows.some((r) => r.canonical_url.includes("mixed-bad"));
+      }, { timeout: 120_000 }).toBe(true);
+
+      await approveVisibleResults(page);
+      await expectJobState(page, "failed");
+      await expect(page.getByRole("button", { name: "Retry" })).toBeVisible();
+      await assertNoCanariesInBrowserStorage(page);
+
+      await expect.poll(async () => {
+        const links = await fixture.admin.from("knowledge_sources")
+          .select("id")
+          .eq("institution_id", institutionId)
+          .eq("kind", "web");
+        return links.data?.length ?? 0;
+      }, { timeout: 120_000 }).toBeGreaterThanOrEqual(1);
+    });
+  });
+
+  test("Map discoveries purge and selections create one Scrape Job each with no direct Knowledge Item", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+
+      await openScrapeJobs(page, base);
+      await page.getByRole("tab", { name: "Map" }).click();
+      await page.getByLabel("Public URL").fill(lifecycleFixtureUrls.mapSource);
+      await page.getByRole("button", { name: "Start job" }).click();
+      await expect.poll(async () => {
+        const discoveries = await fixture.admin.from("web_scrape_item_revisions")
+          .select("id")
+          .eq("institution_id", institutionId)
+          .eq("result_kind", "discovery");
+        return discoveries.data?.length ?? 0;
+      }, { timeout: 120_000 }).toBeGreaterThanOrEqual(1);
+      await assertNoCanariesInBrowserStorage(page);
+
+      const discoveryChecks = page.getByRole("checkbox", { name: /select discovery/i });
+      await expect(discoveryChecks.first()).toBeVisible();
+      const discoveryCount = await discoveryChecks.count();
+      expect(discoveryCount).toBeGreaterThanOrEqual(1);
+      for (let i = 0; i < discoveryCount; i++) {
+        await discoveryChecks.nth(i).check();
+      }
+      await page.getByRole("button", { name: "Scrape selected" }).click();
+
+      await expect(page.getByLabel("Created jobs")).toBeVisible();
+      const createdLinks = page.getByLabel("Created jobs").getByRole("link");
+      await expect(createdLinks).toHaveCount(discoveryCount);
+      await expect.poll(async () => {
+        const created = await fixture.admin.from("web_scrape_jobs")
+          .select("id, operation")
+          .eq("institution_id", institutionId)
+          .eq("operation", "scrape")
+          .neq("source_url", lifecycleFixtureUrls.mapSource);
+        return created.data?.length ?? 0;
+      }, { timeout: 120_000 }).toBeGreaterThanOrEqual(discoveryCount);
+      const webSources = await fixture.admin.from("knowledge_sources")
+        .select("id")
+        .eq("institution_id", institutionId)
+        .eq("kind", "web");
+      expect(webSources.data?.length ?? 0).toBe(0);
+    });
+  });
+
+  test("cross-tenant job/result/artifact/item access is denied", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      await openScrapeJobs(page, base);
+      await submitScrape(page, lifecycleFixtureUrls.allFormats);
+      await expectJobState(page, "needs_review");
+      const job = await fixture.admin.from("web_scrape_jobs")
+        .select("id")
+        .eq("institution_id", institutionId)
+        .limit(1)
+        .single();
+      expect(job.error).toBeNull();
+      const slug = base.split("/").pop()!;
+
+      // A user with no membership in tenant A cannot read or render the job.
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantB);
+      await page.goto(`${base}/knowledge/web-scraping/jobs/${job.data!.id}`);
+      await expect(page.getByText("Approve")).toHaveCount(0);
+      const apiRes = await page.evaluate(async (jobId) => {
+        const res = await fetch(`/api/workspaces/${slug}/scrape-jobs/${jobId}`, {
+          headers: { Accept: "application/json" },
+        });
+        return { status: res.status };
+      }, job.data!.id);
+      expect(apiRes.status).toBe(403);
+    });
+  });
+
+  test("desktop and mobile surfaces expose no legacy or cross-domain controls", async ({ page }, testInfo) => {
+    await withPlatformFixture(async (fixture) => {
+      const { base } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+
+      await openScrapeJobs(page, base);
+      for (const text of ["Configurations", "Schedule", "API settings", "Extract", "Search"]) {
+        await expect(page.getByText(text, { exact: true })).toHaveCount(0);
+      }
+      await expect(page.getByText("firecrawl.dev", { exact: false })).toHaveCount(0);
+
+      const jobDetail = `${base}/knowledge/web-scraping/jobs/00000000-0000-4000-8000-000000000000`;
+      await page.goto(jobDetail);
+      await expect(page.getByRole("button", { name: "Publish" })).toHaveCount(0);
+      await expect(page.getByRole("button", { name: "Unpublish" })).toHaveCount(0);
     });
   });
 });

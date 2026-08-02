@@ -3,8 +3,8 @@
 import Link from "next/link";
 
 const tabs = [
-  { id: "sources", label: "Sumber", href: (slug: string) => `/workspace/${slug}/knowledge` },
-  { id: "web-scraping", label: "Web Scraping", href: (slug: string) => `/workspace/${slug}/knowledge/web-scraping` },
+  { id: "sources", label: "Knowledge Items", href: (slug: string) => `/workspace/${slug}/knowledge` },
+  { id: "web-scraping", label: "Scrape Jobs", href: (slug: string) => `/workspace/${slug}/knowledge/web-scraping` },
 ] as const;
 
 export function KnowledgeNavigation({ institutionSlug, active }: {

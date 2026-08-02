@@ -86,4 +86,28 @@ describe("Firecrawl E2E Compose conformance", () => {
         .not.toContain("firecrawl-fixture-net");
     }
   });
+
+  it("keeps the platform service set with no Vue/frontend/Nginx service", () => {
+    const platformServices = Object.keys(compose.services ?? {})
+      .filter((name) => name.startsWith("platform-") || name === "ai-plane-tunnel")
+      .sort();
+    expect(platformServices).toEqual([
+      "platform-scraping-worker",
+      "platform-web",
+    ]);
+    expect(platformServices.some((name) => /vue|frontend|nginx/i.test(name))).toBe(false);
+    expect(Object.keys(compose.services ?? {})
+      .some((name) => /vue|frontend|nginx/i.test(name))).toBe(false);
+  });
+
+  it("exposes no published ports on the platform services", () => {
+    for (const svc of ["platform-web", "platform-scraping-worker"]) {
+      const ports = compose.services[svc]?.ports;
+      if (!ports) continue;
+      for (const port of ports) {
+        expect(String(port), `${svc} has a published port: ${port}`)
+          .not.toMatch(/^\d+:/);
+      }
+    }
+  });
 });

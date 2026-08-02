@@ -1,0 +1,83 @@
+import "server-only";
+
+import { NextRequest, NextResponse } from "next/server";
+import {
+  PRIVATE_NO_STORE_HEADERS,
+  apiErrorResponse,
+  assertSameOriginMutation,
+  uuidSchema,
+} from "@/lib/api/request";
+import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import { parseIdempotencyKey } from "@/lib/api/idempotency";
+import { scrapeJobDetailQuerySchema } from "@/lib/web-scraping/job-schema";
+import { mutateScrapeJob } from "@/lib/web-scraping/job-service";
+import { getScrapeJobDetail, loadResultArtifact } from "@/lib/web-scraping/queries";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+type JobRouteContext = {
+  params: Promise<{ institutionSlug: string; jobId: string }>;
+};
+
+export async function GET(request: NextRequest, context: JobRouteContext) {
+  try {
+    const { institutionSlug, jobId } = await context.params;
+    const { membership } = await requireApiInstitutionAdmin(institutionSlug);
+    const query = scrapeJobDetailQuerySchema.parse(
+      Object.fromEntries(new URL(request.url).searchParams),
+    );
+    const parsedJobId = uuidSchema.parse(jobId);
+    if (query.resultId !== null && query.artifact !== null) {
+      return loadResultArtifact({
+        institutionId: membership.institutionId,
+        jobId: parsedJobId,
+        resultId: query.resultId,
+        artifact: query.artifact,
+      });
+    }
+    const detail = await getScrapeJobDetail({
+      institutionId: membership.institutionId,
+      jobId: parsedJobId,
+      query,
+    });
+    if (!detail) {
+      return NextResponse.json(
+        { error: "WEB_SCRAPE_JOB_NOT_FOUND" },
+        { status: 404, headers: PRIVATE_NO_STORE_HEADERS },
+      );
+    }
+    return NextResponse.json(detail, {
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}
+
+export async function DELETE(request: NextRequest, context: JobRouteContext) {
+  try {
+    const { institutionSlug, jobId } = await context.params;
+    assertSameOriginMutation(request);
+    const { actor } = await requireApiInstitutionAdmin(institutionSlug);
+    const idempotencyKey = parseIdempotencyKey(request.headers);
+    const job = await mutateScrapeJob({
+      slug: institutionSlug,
+      actorId: actor.id,
+      jobId: uuidSchema.parse(jobId),
+      action: "delete",
+      idempotencyKey,
+    });
+    if (job === null) {
+      return new NextResponse(null, {
+        status: 204,
+        headers: PRIVATE_NO_STORE_HEADERS,
+      });
+    }
+    return NextResponse.json(job, {
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
+  } catch (error) {
+    return apiErrorResponse(error);
+  }
+}

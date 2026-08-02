@@ -1,7 +1,10 @@
 import type {
+  FirecrawlCrawlInput,
   FirecrawlDiscovery,
   FirecrawlDocument,
   FirecrawlJobPage,
+  FirecrawlMapInput,
+  FirecrawlScrapeInput,
 } from "./contracts";
 import {
   firecrawlJobPageResponseSchema,
@@ -10,10 +13,75 @@ import {
   firecrawlScrapeResponseSchema,
 } from "./contracts";
 
-const CRAWLER_USER_AGENT = "GemastikPublicKnowledgeBot/1.0";
-const CRAWLER_HEADERS = { "User-Agent": CRAWLER_USER_AGENT } as const;
+const CRAWLER_HEADERS = { "User-Agent": "GemastikPublicKnowledgeBot/1.0" } as const;
 const FIRECRAWL_DOMAIN_CONCURRENCY = 2;
 const FIRECRAWL_DOMAIN_DELAY_SECONDS = 1;
+const FIRECRAWL_RESPONSE_BYTE_LIMIT = 1_048_576;
+
+const METADATA_ALLOWLIST = [
+  "title",
+  "description",
+  "language",
+  "statusCode",
+  "contentType",
+  "publishedTime",
+  "modifiedTime",
+  "canonicalURL",
+  "url",
+] as const;
+
+function reduceMetadata(raw: Record<string, unknown>): Record<string, unknown> {
+  const result: Record<string, unknown> = {};
+  for (const key of METADATA_ALLOWLIST) {
+    if (raw[key] !== undefined) result[key] = raw[key];
+  }
+  return result;
+}
+
+function screenshotFormat(mode: "viewport" | "fullPage"): { type: "viewport" | "fullPage"; fullPage: boolean } {
+  return { type: mode, fullPage: mode === "fullPage" };
+}
+
+function buildScrapeFormats(input: FirecrawlScrapeInput): unknown[] {
+  const formats: unknown[] = ["markdown"];
+  let screenshotAdded = false;
+  for (const format of input.formats) {
+    if (format === "markdown") continue;
+    if (format === "screenshot") {
+      if (input.screenshot !== "none") {
+        formats.push(screenshotFormat(input.screenshot));
+        screenshotAdded = true;
+      }
+      continue;
+    }
+    formats.push(format);
+  }
+  if (input.screenshot !== "none" && !screenshotAdded) {
+    formats.push(screenshotFormat(input.screenshot));
+  }
+  return formats;
+}
+
+function buildScrapeOptions(input: FirecrawlScrapeInput): Record<string, unknown> {
+  const payload: Record<string, unknown> = {
+    formats: buildScrapeFormats(input),
+    onlyMainContent: input.onlyMainContent,
+    includeTags: input.includeTags,
+    excludeTags: input.excludeTags,
+    waitFor: input.waitFor,
+    timeout: input.timeout,
+    mobile: input.mobile,
+    blockAds: input.blockAds,
+    headers: { ...CRAWLER_HEADERS },
+  };
+  if (input.parsePdf) {
+    payload.parsers = [{ type: "pdf", mode: "auto" }];
+  }
+  if (input.attributes.length > 0) {
+    payload.attributes = input.attributes;
+  }
+  return payload;
+}
 
 export class FirecrawlError extends Error {
   readonly retryable: boolean;
@@ -72,7 +140,7 @@ export class FirecrawlClient {
     let text: string;
     try {
       text = await response.text();
-      if (text.length > 1_048_576) {
+      if (text.length > FIRECRAWL_RESPONSE_BYTE_LIMIT) {
         throw new FirecrawlError("FIRECRAWL_CONTRACT", false, "Respons Firecrawl terlalu besar.");
       }
     } catch (error) {
@@ -90,8 +158,12 @@ export class FirecrawlClient {
 
   private normalizeDocument(data: {
     markdown: string;
-    html: string;
+    html?: string | null;
+    rawHtml?: string | null;
     links?: string[];
+    images?: string[];
+    screenshot?: string | null;
+    attributes?: Array<Record<string, string>>;
     metadata: Record<string, unknown> & {
       sourceURL?: string;
       url?: string;
@@ -100,7 +172,7 @@ export class FirecrawlClient {
   }): FirecrawlDocument {
     let publicationDate: string | null = null;
     const meta = data.metadata;
-    for (const key of ["publishedTime", "date"]) {
+    for (const key of ["publishedTime", "date"] as const) {
       const value = meta[key];
       if (typeof value === "string") {
         const parsed = new Date(value);
@@ -116,43 +188,38 @@ export class FirecrawlClient {
       title: meta.title ?? null,
       publicationDate,
       markdown: data.markdown,
-      html: data.html,
+      html: data.html ?? null,
+      rawHtml: data.rawHtml ?? null,
       links: data.links ?? [],
-      metadata: meta,
+      images: data.images ?? [],
+      screenshot: data.screenshot ?? null,
+      attributes: data.attributes ?? [],
+      metadata: reduceMetadata(meta),
     };
   }
 
-  async scrape(request: {
-    url: string;
-    excludeTags: string[];
-  }, signal: AbortSignal): Promise<FirecrawlDocument> {
+  async scrape(input: FirecrawlScrapeInput, signal: AbortSignal): Promise<FirecrawlDocument> {
     const payload = {
-      url: request.url,
-      formats: ["markdown", "html", "links"],
-      onlyMainContent: true,
-      excludeTags: request.excludeTags,
-      headers: { ...CRAWLER_HEADERS },
-      waitFor: 0,
-      timeout: 30_000,
+      url: input.url,
+      ...buildScrapeOptions(input),
     };
     const response = await this.request("/scrape", payload, signal);
     const result = await this.parseJson(response, firecrawlScrapeResponseSchema);
     return this.normalizeDocument(result.data);
   }
 
-  async map(request: {
-    url: string;
-    limit: number;
-  }, signal: AbortSignal): Promise<FirecrawlDiscovery[]> {
-    const payload = {
-      url: request.url,
-      limit: request.limit,
-      includeSubdomains: false,
-      ignoreQueryParameters: false,
+  async map(input: FirecrawlMapInput, signal: AbortSignal): Promise<FirecrawlDiscovery[]> {
+    const payload: Record<string, unknown> = {
+      url: input.url,
+      sitemap: input.sitemap,
+      includeSubdomains: input.includeSubdomains,
+      limit: input.limit,
+      timeout: input.timeout,
       ignoreRobotsTxt: false,
       delay: FIRECRAWL_DOMAIN_DELAY_SECONDS,
       headers: { ...CRAWLER_HEADERS },
     };
+    if (input.search !== "") payload.search = input.search;
     const response = await this.request("/map", payload, signal);
     const result = await this.parseJson(response, firecrawlMapResponseSchema);
     const discoveries = result.links.map((link) => ({
@@ -166,9 +233,22 @@ export class FirecrawlClient {
     // sitemap, despite the page exposing links.  Scrape's `links` format is a
     // reliable same-request fallback; scope enforcement still occurs in the
     // pipeline before any discovery is stored.
-    const document = await this.scrape({ url: request.url, excludeTags: [] }, signal);
+    const document = await this.scrape({
+      url: input.url,
+      formats: ["links"],
+      screenshot: "none",
+      attributes: [],
+      onlyMainContent: true,
+      includeTags: [],
+      excludeTags: [],
+      waitFor: 0,
+      timeout: input.timeout,
+      mobile: false,
+      blockAds: true,
+      parsePdf: true,
+    }, signal);
     return [...new Set(document.links)]
-      .slice(0, request.limit)
+      .slice(0, input.limit)
       .map((url) => ({ url, title: null, description: null }));
   }
 
@@ -188,29 +268,22 @@ export class FirecrawlClient {
     return { jobId: result.id };
   }
 
-  async startCrawl(request: {
-    url: string;
-    limit: number;
-    maxDiscoveryDepth: number;
-    includePaths: string[];
-    excludePaths: string[];
-  }, signal: AbortSignal): Promise<{ jobId: string }> {
+  async startCrawl(input: FirecrawlCrawlInput, signal: AbortSignal): Promise<{ jobId: string }> {
     const payload = {
-      url: request.url,
-      limit: request.limit,
-      maxDiscoveryDepth: request.maxDiscoveryDepth,
-      includePaths: request.includePaths,
-      excludePaths: request.excludePaths,
-      allowExternalLinks: false,
-      ignoreRobotsTxt: false,
+      url: input.url,
+      includePaths: input.includePaths,
+      excludePaths: input.excludePaths,
+      maxPathDepth: input.maxPathDepth,
+      maxDiscoveryDepth: input.maxDiscoveryDepth,
+      limit: input.limit,
+      sitemap: input.sitemap,
+      ignoreQueryParameters: input.ignoreQueryParameters,
+      allowSubdomains: input.allowedSubdomains.length > 0,
       delay: FIRECRAWL_DOMAIN_DELAY_SECONDS,
       maxConcurrency: FIRECRAWL_DOMAIN_CONCURRENCY,
-      scrapeOptions: {
-        formats: ["markdown", "html", "links"],
-        onlyMainContent: true,
-        headers: { ...CRAWLER_HEADERS },
-        timeout: 30_000,
-      },
+      scrapeOptions: buildScrapeOptions(input.scrape),
+      allowExternalLinks: false,
+      ignoreRobotsTxt: false,
     };
     const response = await this.request("/crawl", payload, signal);
     const result = await this.parseJson(response, firecrawlJobStartResponseSchema);
@@ -218,12 +291,12 @@ export class FirecrawlClient {
   }
 
   async getJobPage(
-    operation: "batch_scrape" | "crawl",
+    operation: "crawl" | "legacy_batch",
     jobId: string,
     cursor: string | null,
     signal: AbortSignal,
   ): Promise<FirecrawlJobPage> {
-    const resource = operation === "batch_scrape" ? "batch/scrape" : "crawl";
+    const resource = operation === "legacy_batch" ? "batch/scrape" : "crawl";
     const baseUrl = new URL(this.options.baseUrl);
     let url: string;
     if (cursor?.startsWith("http://") || cursor?.startsWith("https://")) {
@@ -258,11 +331,11 @@ export class FirecrawlClient {
       const result = await this.parseJson(response, firecrawlJobPageResponseSchema);
       return {
         status: result.status,
-        total: result.total ?? null,
-        completed: result.completed ?? null,
         documents: result.data.map((d) => this.normalizeDocument(d)),
         failures: result.failures ?? [],
-        nextCursor: result.next,
+        nextCursor: result.next ?? null,
+        total: result.total ?? null,
+        completed: result.completed ?? null,
       };
     } catch (error) {
       if (error instanceof FirecrawlError) throw error;
@@ -272,13 +345,18 @@ export class FirecrawlClient {
     }
   }
 
-  async cancel(jobId: string, signal: AbortSignal): Promise<void> {
+  async cancel(
+    operation: "crawl" | "legacy_batch",
+    jobId: string,
+    signal: AbortSignal,
+  ): Promise<void> {
+    const resource = operation === "legacy_batch" ? "batch/scrape" : "crawl";
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 30_000);
     const combined = AbortSignal.any?.([signal, controller.signal]) ?? signal;
     try {
       const response = await this.fetch(
-        `${this.options.baseUrl}/v2/crawl/${encodeURIComponent(jobId)}`,
+        `${this.options.baseUrl}/v2/${resource}/${encodeURIComponent(jobId)}`,
         {
           method: "DELETE",
           headers: { "Content-Type": "application/json" },

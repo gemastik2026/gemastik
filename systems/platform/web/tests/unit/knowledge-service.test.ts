@@ -1,271 +1,208 @@
-import { createHash } from "node:crypto";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createTextSource, createUrlSource, type TextSourcePorts, type UrlSourcePorts } from "@/lib/knowledge/service";
-import { promoteCandidate, type ModerationPorts } from "@/lib/web-scraping/moderation";
-import { createKnowledgeSnapshot } from "@/lib/knowledge/snapshots";
-import { extractedKnowledgeToMarkdown } from "@/lib/knowledge/extract";
+import { describe, expect, it, vi } from "vitest";
+import {
+  cleanupSourceStorageObjects,
+  sanitizeKnowledgeHtml,
+  getKnowledgeSources,
+  getKnowledgeItemDetail,
+  getKnowledgeIntakeQueue,
+} from "@/lib/knowledge/service";
 
-const actorId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
-const institutionId = "11111111-1111-4111-8111-111111111111";
-const sourceId = "22222222-2222-4222-8222-222222222222";
-const revisionId = "33333333-3333-4333-8333-333333333333";
-const jobId = "44444444-4444-4444-8444-444444444444";
+const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
 
-const canonicalText = "Konten sumber teks";
-const textChecksum = createHash("sha256").update(canonicalText).digest("hex");
+type Row = Record<string, unknown>;
+type Recorded = { table: string; col: string; op: string; value: unknown };
 
-function textPorts(overrides: Partial<TextSourcePorts> = {}): TextSourcePorts {
-  return {
-    assertAccess: async () => undefined,
-    upload: async () => undefined,
-    create: async () => ({ source_id: sourceId, revision_id: revisionId, job_id: jobId }),
-    remove: async () => undefined,
-    logCleanupFailure: async () => undefined,
-    ...overrides,
-  };
+function mockSupabase(tables: Record<string, Row | Row[] | null>) {
+  const filters: Recorded[] = [];
+  const limits: Array<{ table: string; limit: number }> = [];
+  createAdminSupabaseMock.mockReturnValue({
+    from: (table: string) => {
+      const chain = {
+        select: () => chain,
+        eq: (col: string, value: unknown) => { filters.push({ table, col, op: "eq", value }); return chain; },
+        not: (col: string, op: string, value: unknown) => { filters.push({ table, col, op: `not.${op}`, value }); return chain; },
+        is: (col: string, value: null) => { filters.push({ table, col, op: "is", value }); return chain; },
+        in: (col: string, value: unknown) => { filters.push({ table, col, op: "in", value }); return chain; },
+        order: () => chain,
+        limit: (n: number) => { limits.push({ table, limit: n }); return chain; },
+        maybeSingle: () => Promise.resolve({ data: (tables[table] ?? null) as Row | null, error: null }),
+        then: (onfulfilled: (value: { data: Row[] | null; error: null }) => unknown) =>
+          Promise.resolve({ data: (tables[table] ?? []) as Row[] | null, error: null }).then(onfulfilled),
+      };
+      return chain;
+    },
+  });
+  return { filters, limits };
 }
 
-const remoteHtml = "<html><head><title>Halaman Berita</title></head><body><main><h1>Halaman Berita</h1><p>Isi berita utama.</p></main></body></html>";
-const extractedMarkdown = extractedKnowledgeToMarkdown({
-  title: "Halaman Berita",
-  sections: [
-    { heading: "Halaman Berita", text: "Isi berita utama.", reference: "https://example.go.id/berita" },
-  ],
-});
-
-function urlPorts(overrides: Partial<UrlSourcePorts> = {}): UrlSourcePorts {
-  return {
-    assertAccess: async () => undefined,
-    fetch: async () => ({
-      finalUrl: "https://example.go.id/berita",
-      contentType: "text/html" as const,
-      bytes: new TextEncoder().encode(remoteHtml),
-    }),
-    extract: async (input) => ({
-      title: "Halaman Berita",
-      sections: [{ heading: "Halaman Berita", text: "Isi berita utama.", reference: input.finalUrl ?? "" }],
-    }),
-    upload: async () => undefined,
-    create: async () => ({ source_id: sourceId, revision_id: revisionId, job_id: jobId }),
-    remove: async () => undefined,
-    logCleanupFailure: async () => undefined,
-    ...overrides,
-  };
-}
-
-let uuids: string[] = [];
-beforeEach(() => {
-  uuids = [sourceId, revisionId];
-  vi.spyOn(crypto, "randomUUID").mockImplementation(() => uuids.shift() ?? revisionId);
-});
-afterEach(() => {
-  vi.restoreAllMocks();
-});
-
-describe("createTextSource", () => {
-  it("uploads the canonical text snapshot once before the create RPC", async () => {
-    const calls: string[] = [];
-    const result = await createTextSource({
-      actorId,
-      institutionId,
-      title: "Sumber teks",
-      text: canonicalText,
-    }, textPorts({
-      assertAccess: async () => { calls.push("access"); },
-      upload: async () => { calls.push("upload"); },
-      create: async () => { calls.push("rpc"); return { source_id: sourceId, revision_id: revisionId, job_id: jobId }; },
-    }));
-
-    expect(calls).toEqual(["access", "upload", "rpc"]);
-    expect(result).toMatchObject({ sourceId, revisionId, jobId });
-  });
-
-  it("creates a complete snapshot revision for the canonical text", async () => {
-    const uploaded: Array<{ bucket: string; path: string }> = [];
-    const expected = createKnowledgeSnapshot({
-      institutionId,
-      sourceId,
-      revisionId,
-      markdown: canonicalText,
+describe("cleanupSourceStorageObjects", () => {
+  describe("sanitizeKnowledgeHtml", () => {
+    it("strips script, iframe, and img tags", () => {
+      const html = '<script>alert(1)</script><iframe src="x"></iframe><img src="x"><h1>Safe</h1>';
+      expect(sanitizeKnowledgeHtml(html)).toBe("<h1>Safe</h1>");
     });
-    const result = await createTextSource({
-      actorId,
-      institutionId,
-      title: "Sumber teks",
-      text: canonicalText,
-    }, textPorts({
-      upload: async ({ bucket, path }) => { uploaded.push({ bucket, path }); },
-    }));
 
-    expect(result).toMatchObject({ sourceId, revisionId, jobId });
-    expect(uploaded).toEqual([{ bucket: "knowledge-files", path: expected.path }]);
-    expect(expected.checksum).toBe(textChecksum);
+    it("preserves allowed structural tags with no attributes", () => {
+      const html = '<article><section><h1>Title</h1><p>Content</p><table><tr><td>Cell</td></tr></table></section></article>';
+      const result = sanitizeKnowledgeHtml(html);
+      expect(result).toContain("<h1>");
+      expect(result).toContain("<p>");
+      expect(result).toContain("<table>");
+      expect(result).not.toContain("class=");
+    });
+
+    it("discards unknown tags entirely", () => {
+      expect(sanitizeKnowledgeHtml("<custom>text</custom><p>ok</p>")).toBe("text<p>ok</p>");
+    });
   });
 
-  it("compensates the uploaded snapshot when the create RPC fails", async () => {
-    const removed: Array<{ bucket: string; path: string }> = [];
-    const expected = createKnowledgeSnapshot({
-      institutionId,
-      sourceId,
-      revisionId,
-      markdown: canonicalText,
+  it("exhaustively removes every object under a source prefix except its current path", async () => {
+    const list = vi.fn(async (prefix: string, options: { offset: number }) => {
+      if (prefix === "institution/source" && options.offset === 0) {
+        return { data: [{ name: "current.pdf", id: "current" }, { name: "old.pdf", id: "old" }, { name: "nested", id: null }], error: null };
+      }
+      if (prefix === "institution/source" && options.offset === 3) return { data: [], error: null };
+      if (prefix === "institution/source/nested" && options.offset === 0) return { data: [{ name: "older.txt", id: "older" }], error: null };
+      if (prefix === "institution/source/nested" && options.offset === 1) return { data: [], error: null };
+      throw new Error(`unexpected list ${prefix}/${options.offset}`);
     });
-    await expect(createTextSource({
-      actorId,
-      institutionId,
-      title: "Sumber teks",
-      text: canonicalText,
-    }, textPorts({
-      create: async () => { throw new Error("create failed"); },
-      remove: async (object) => { removed.push(object); },
-    }))).rejects.toThrow("create failed");
+    const remove = vi.fn().mockResolvedValue({ error: null });
 
-    expect(removed).toEqual([{ bucket: "knowledge-files", path: expected.path }]);
+    await cleanupSourceStorageObjects({
+      prefix: "institution/source",
+      currentStoragePath: "institution/source/current.pdf",
+      storage: { list, remove },
+    });
+
+    expect(remove).toHaveBeenCalledWith(["institution/source/old.pdf", "institution/source/nested/older.txt"]);
+    expect(list).toHaveBeenCalledWith("institution/source", { limit: 1000, offset: 3 });
   });
 });
 
-describe("createUrlSource", () => {
-  it("fetches and extracts the URL exactly once before snapshot creation", async () => {
-    const fetch = vi.fn(async () => ({
-      finalUrl: "https://example.go.id/berita",
-      contentType: "text/html" as const,
-      bytes: new TextEncoder().encode(remoteHtml),
-    }));
-    const extract = vi.fn(async () => ({
-      title: "Halaman Berita",
-      sections: [{ heading: "Halaman Berita", text: "Isi berita utama.", reference: "https://example.go.id/berita" }],
-    }));
-    const result = await createUrlSource({
-      actorId,
-      institutionId,
-      title: "Berita",
-      url: "https://example.go.id/berita",
-    }, urlPorts({ fetch, extract }));
+describe("getKnowledgeSources collection boundary", () => {
+  const institutionId = "00000000-0000-4000-8000-000000000010";
 
-    expect(fetch).toHaveBeenCalledTimes(1);
-    expect(extract).toHaveBeenCalledTimes(1);
-    expect(result).toMatchObject({ sourceId, revisionId, jobId });
-  });
-
-  it("creates the snapshot from the extracted canonical Markdown", async () => {
-    const uploaded: Array<{ path: string }> = [];
-    const expected = createKnowledgeSnapshot({
-      institutionId,
-      sourceId,
-      revisionId,
-      markdown: extractedMarkdown,
-    });
-    const result = await createUrlSource({
-      actorId,
-      institutionId,
-      title: "Berita",
-      url: "https://example.go.id/berita",
-    }, urlPorts({
-      upload: async ({ path }) => { uploaded.push({ path }); },
-    }));
-
-    expect(result).toMatchObject({ sourceId, revisionId, jobId });
-    expect(uploaded).toEqual([{ path: expected.path }]);
-  });
-
-  it("creates neither a source nor revision when fetching fails", async () => {
-    const create = vi.fn();
-    await expect(createUrlSource({
-      actorId,
-      institutionId,
-      title: "Berita",
-      url: "https://example.go.id/berita",
-    }, urlPorts({
-      fetch: async () => { throw new Error("URL_PRIVATE_ADDRESS"); },
-      create,
-    }))).rejects.toThrow("URL_PRIVATE_ADDRESS");
-
-    expect(create).not.toHaveBeenCalled();
-  });
-});
-
-describe("promoteCandidate web promotion", () => {
-  const candidate = {
-    originalStorageKey: "orig/key.pdf",
-    normalizedStorageKey: "norm/key.md",
-    derivativeStorageKey: null,
-    mediaType: "text/markdown",
-    rawChecksum: "0".repeat(64),
-    normalizedChecksum: textChecksum,
-    byteSize: canonicalText.length,
-  };
-  const normalizedMarkdownBytes = new TextEncoder().encode(canonicalText);
-
-  function webPorts(overrides: Partial<ModerationPorts> = {}): ModerationPorts {
-    return {
-      resolveSource: async () => ({ sourceId }),
-      getObject: async () => ({ body: normalizedMarkdownBytes, contentType: "text/markdown" }),
-      putSnapshot: async () => undefined,
-      removeSnapshot: async () => undefined,
-      prepare: async () => ({ sourceId, revisionId, jobId }),
-      indexRevision: async () => ({ activated: true, mappings: [] }),
-      completeKeep: async () => undefined,
-      ...overrides,
+  it("filters the collection to items that have completed isolated indexing", async () => {
+    const filters: Array<{ col: string; op: string; value: unknown }> = [];
+    const chain: Record<string, unknown> = {
+      select: () => chain,
+      eq: (col: string, value: unknown) => { filters.push({ col, op: "eq", value }); return chain; },
+      not: (col: string, op: string, value: unknown) => { filters.push({ col, op: `not.${op}`, value }); return chain; },
+      order: () => chain,
+      then: (resolve: (value: { data: Array<Record<string, string>>; error: null }) => unknown) =>
+        Promise.resolve({ data: [{ id: "1", title: "x", kind: "text", status: "ready", updated_at: "2026-08-02T00:00:00Z" }], error: null }).then(resolve),
     };
-  }
+    createAdminSupabaseMock.mockReturnValue({ from: () => chain });
 
-  it("promotes the normalized object as the immutable snapshot", async () => {
-    const getObject = vi.fn(async () => ({ body: normalizedMarkdownBytes, contentType: "text/markdown" }));
-    const putSnapshot = vi.fn();
-    const prepare = vi.fn(async () => ({ sourceId, revisionId, jobId }));
-    const completeKeep = vi.fn();
-    const indexRevision = vi.fn(async () => ({ activated: true, mappings: [] }));
+    const items = await getKnowledgeSources(institutionId);
+    expect(items).toHaveLength(1);
+    expect(filters).toContainEqual({ col: "indexed_revision_id", op: "not.is", value: null });
+  });
+});
 
-    await promoteCandidate({
-      actorId,
-      institutionId,
-      candidateRevisionId: revisionId,
-      workerId: "worker-1",
-      configTargetAgentId: actorId,
-      workspaceSecret: "secret",
-      artifact: candidate,
-      bytes: new Uint8Array(),
-      mediaType: "text/markdown",
-      agentIds: [actorId],
-    }, webPorts({ getObject, putSnapshot, prepare, indexRevision, completeKeep }), new AbortController().signal);
+describe("getKnowledgeItemDetail", () => {
+  const institutionId = "00000000-0000-4000-8000-000000000010";
 
-    expect(getObject).toHaveBeenCalledWith(candidate.normalizedStorageKey);
-    expect(getObject).not.toHaveBeenCalledWith(candidate.originalStorageKey);
-    expect(putSnapshot).toHaveBeenCalledWith(expect.objectContaining({
-      bucket: "knowledge-files",
-      bytes: normalizedMarkdownBytes,
-      upsert: false,
-    }));
-    expect(prepare).toHaveBeenCalledWith(expect.objectContaining({
-      contentChecksum: candidate.normalizedChecksum,
-    }));
-    expect(indexRevision).toHaveBeenCalledWith(expect.objectContaining({
-      bytes: normalizedMarkdownBytes,
-      mediaType: "text/markdown",
-    }));
-    expect(completeKeep).toHaveBeenCalledWith(expect.objectContaining({
-      targetPromotedRevisionId: revisionId,
-    }));
+  it("exposes a scraped item with job/result provenance, URLs, checksum, timestamps, and a bounded sanitized preview", async () => {
+    const longExcerpt = "x".repeat(2_000);
+    mockSupabase({
+      knowledge_sources: {
+        id: "00000000-0000-4000-8000-000000000011", title: "Laporan Tahunan", kind: "web", indexed_revision_id: "00000000-0000-4000-8000-000000000014",
+        active_revision_id: "00000000-0000-4000-8000-000000000014", publication_action: null, publication_failure_code: null,
+        updated_at: "2026-08-02T00:00:00Z",
+      },
+      institutions: { slug: "acme" },
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: { artifact_media_type: "text/markdown", artifact_checksum: "cafe1234" },
+      web_scrape_item_revisions: {
+        id: "00000000-0000-4000-8000-000000000013", job_id: "00000000-0000-4000-8000-000000000012", canonical_url: "https://example.go.id/laporan",
+        final_url: "https://example.go.id/laporan#final", markdown_excerpt: longExcerpt, media_type: "text/markdown",
+      },
+      knowledge_publication_jobs: null,
+    });
+
+    const view = await getKnowledgeItemDetail(institutionId, "00000000-0000-4000-8000-000000000011");
+    expect(view).toMatchObject({
+      id: "00000000-0000-4000-8000-000000000011",
+      title: "Laporan Tahunan",
+      kind: "web",
+      publicationState: "published",
+      availableAction: "unpublish",
+      pendingAction: null,
+      indexedRevisionId: "00000000-0000-4000-8000-000000000014",
+      activeRevisionId: "00000000-0000-4000-8000-000000000014",
+      checksum: "cafe1234",
+      indexedAt: "2026-08-01T00:00:00Z",
+      updatedAt: "2026-08-02T00:00:00Z",
+      sourceJob: { id: "00000000-0000-4000-8000-000000000012", href: "/workspace/acme/knowledge/web-scraping/jobs/00000000-0000-4000-8000-000000000012" },
+      sourceResultId: "00000000-0000-4000-8000-000000000013",
+      canonicalUrl: "https://example.go.id/laporan",
+      finalUrl: "https://example.go.id/laporan#final",
+      publicationFailure: null,
+    });
+    expect(view.preview.text).toHaveLength(1_000);
+    expect(view.preview.text).toBe(longExcerpt.slice(0, 1_000));
+    expect(view.preview.mediaType).toBe("text/markdown");
   });
 
-  it("skips completeKeep when activation is not achieved", async () => {
-    const completeKeep = vi.fn();
-    const indexRevision = vi.fn(async () => ({ activated: false, mappings: [] }));
+  it("reports a stable failed publication with its stored summary", async () => {
+    mockSupabase({
+      knowledge_sources: {
+        id: "00000000-0000-4000-8000-000000000011", title: "Dokumen", kind: "text", indexed_revision_id: "00000000-0000-4000-8000-000000000014",
+        active_revision_id: null, publication_action: null, publication_failure_code: "PUBLISH_FAILED",
+        updated_at: "2026-08-02T00:00:00Z", content_text: "Isi dokumen.",
+      },
+      institutions: { slug: "acme" },
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: { artifact_media_type: "text/plain", artifact_checksum: "cafe1234" },
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: { failure_code: "PUBLISH_FAILED", failure_summary: "Publikasi dibatalkan." },
+    });
 
-    const result = await promoteCandidate({
-      actorId,
-      institutionId,
-      candidateRevisionId: revisionId,
-      workerId: "worker-1",
-      configTargetAgentId: actorId,
-      workspaceSecret: "secret",
-      artifact: candidate,
-      bytes: new Uint8Array(),
-      mediaType: "text/markdown",
-      agentIds: [actorId],
-    }, webPorts({ indexRevision, completeKeep }), new AbortController().signal);
+    const view = await getKnowledgeItemDetail(institutionId, "00000000-0000-4000-8000-000000000011");
+    expect(view.publicationState).toBe("unpublished");
+    expect(view.availableAction).toBe("publish");
+    expect(view.publicationFailure).toEqual({ code: "PUBLISH_FAILED", summary: "Publikasi dibatalkan." });
+    expect(view.sourceJob).toBeNull();
+    expect(view.canonicalUrl).toBeNull();
+    expect(view.finalUrl).toBeNull();
+    expect(view.preview).toEqual({ mediaType: "text/plain", text: "Isi dokumen." });
+  });
 
-    expect(completeKeep).not.toHaveBeenCalled();
-    expect(result).toMatchObject({ sourceId, revisionId });
+  it("rejects detail for sources that are not part of the item collection", async () => {
+    mockSupabase({
+      knowledge_sources: null,
+      institutions: null,
+      knowledge_source_revisions: null,
+      knowledge_indexed_documents: null,
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: null,
+    });
+    await expect(getKnowledgeItemDetail(institutionId, "00000000-0000-4000-8000-000000000011")).rejects.toThrow("Item pengetahuan tidak ditemukan.");
+  });
+});
+
+describe("getKnowledgeIntakeQueue", () => {
+  const institutionId = "00000000-0000-4000-8000-000000000010";
+
+  it("returns a bounded pre-index queue with review links only when review is available", async () => {
+    const { filters, limits } = mockSupabase({
+      institutions: { slug: "acme" },
+      knowledge_sources: [
+        { id: "i1", title: "Draft A", kind: "file", status: "awaiting_review", updated_at: "2026-08-02T00:00:00Z" },
+        { id: "i2", title: "Draft B", kind: "text", status: "indexing", updated_at: "2026-08-02T00:01:00Z" },
+      ],
+    });
+
+    const queue = await getKnowledgeIntakeQueue(institutionId);
+    expect(queue).toEqual([
+      { id: "i1", title: "Draft A", kind: "file", processingState: "Menunggu review", reviewHref: "/workspace/acme/knowledge/i1/review", updatedAt: "2026-08-02T00:00:00Z" },
+      { id: "i2", title: "Draft B", kind: "text", processingState: "Mengindeks", reviewHref: null, updatedAt: "2026-08-02T00:01:00Z" },
+    ]);
+    expect(filters).toContainEqual({ table: "knowledge_sources", col: "is_active", op: "eq", value: true });
+    expect(filters).toContainEqual({ table: "knowledge_sources", col: "indexed_revision_id", op: "is", value: null });
+    expect(filters).toContainEqual({ table: "knowledge_sources", col: "kind", op: "in", value: ["file", "text", "url"] });
+    expect(limits).toContainEqual({ table: "knowledge_sources", limit: 25 });
   });
 });

@@ -1,0 +1,21 @@
+{
+  "success": true,
+  "data": [
+    {
+      "markdown": "# Beranda\n\nKonten.",
+      "html": "<main><h1>Beranda</h1></main>",
+      "links": ["https://example.go.id/layanan"],
+      "metadata": {
+        "title": "Beranda",
+        "sourceURL": "https://example.go.id",
+        "url": "https://example.go.id",
+        "statusCode": 200,
+        "language": "id"
+      }
+    }
+  ],
+  "status": "scraping",
+  "total": 2,
+  "completed": 1,
+  "next": "http://firecrawl-api:3002/v2/crawl/fc-crawl-2?skip=1"
+}

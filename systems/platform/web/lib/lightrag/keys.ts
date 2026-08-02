@@ -94,3 +94,54 @@ export function deriveSessionDocumentKey(input: {
     .update(`session-document:v1:${fields.join(":")}`)
     .digest("hex");
 }
+
+export function deriveScrapeIndexWorkspaceKey(input: {
+  secret: string;
+  institutionId: string;
+  jobId: string;
+}) {
+  return createHmac("sha256", key(input.secret))
+    .update(`scrape-index:v1:${uuid.parse(input.institutionId)}:${uuid.parse(input.jobId)}`)
+    .digest("hex");
+}
+
+export function deriveScrapeIndexDocumentKey(input: {
+  secret: string;
+  institutionId: string;
+  jobId: string;
+  resultId: string;
+}) {
+  const fields = [
+    uuid.parse(input.institutionId),
+    uuid.parse(input.jobId),
+    uuid.parse(input.resultId),
+  ];
+  return createHmac("sha256", key(input.secret))
+    .update(`scrape-result:v1:${fields.join(":")}`)
+    .digest("hex");
+}
+
+export function deriveKnowledgeIndexWorkspaceKey(input: {
+  secret: string;
+  institutionId: string;
+}) {
+  return createHmac("sha256", key(input.secret))
+    .update(`knowledge-index:v1:${uuid.parse(input.institutionId)}`)
+    .digest("hex");
+}
+
+export function deriveKnowledgeIndexDocumentKey(input: {
+  secret: string;
+  institutionId: string;
+  sourceId: string;
+  revisionId: string;
+}) {
+  const fields = [
+    uuid.parse(input.institutionId),
+    uuid.parse(input.sourceId),
+    uuid.parse(input.revisionId),
+  ];
+  return createHmac("sha256", key(input.secret))
+    .update(`knowledge-index-document:v1:${fields.join(":")}`)
+    .digest("hex");
+}

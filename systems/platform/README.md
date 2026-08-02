@@ -39,6 +39,17 @@ the AI-plane Firecrawl API via the private SSH tunnel (`ai-plane-tunnel`:
 - direct outbound mode (no egress proxy)
 - Loopback-only port 3002 exposed on the AI server
 
+Scrape Jobs are the only user-facing execution aggregate. There are no reusable
+scrape configurations, schedules, recurring jobs, or Batch Scrape operations.
+Full request options live only in `web_scrape_jobs.request_options` and are
+permanently purged after accepted results are indexed (or immediately after Map
+discovery persistence); failed/cancelled jobs retain them for one-click Retry.
+Reviewed and indexed content becomes a Knowledge Item that exposes only
+Publish/Unpublish. Browser traffic stays on authenticated same-origin Next.js
+routes; Firecrawl, tunnel, Storage, and LightRAG settings are server-owned.
+See [Firecrawl Admin Scraping](../../docs/operations/firecrawl-admin-scraping.md)
+for operations and cutover runbook sections.
+
 ### Local E2E
 
 For E2E testing, use `scripts/firecrawl-e2e` which starts a self-contained

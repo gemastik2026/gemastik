@@ -33,7 +33,7 @@ export async function getKnowledgeReviewDetail(input: {
 
   const { data: source, error: sourceError } = await supabase
     .from("knowledge_sources")
-    .select("id, title, status, mime_type")
+    .select("id, title, status, mime_type, indexed_revision_id, active_revision_id")
     .eq("id", input.sourceId)
     .eq("institution_id", input.institutionId)
     .single();
@@ -88,6 +88,8 @@ export async function getKnowledgeReviewDetail(input: {
     approvedAt: (d as any).approved_at,
     finalChecksum: (d as any).final_markdown_checksum,
     sourceChecksum: revision?.content_checksum ?? null,
+    indexedRevisionId: (source as any).indexed_revision_id ?? null,
+    activeRevisionId: (source as any).active_revision_id ?? null,
   };
 }
 
