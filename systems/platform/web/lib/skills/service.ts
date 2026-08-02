@@ -6,47 +6,8 @@ import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
 import { skillStorageKey, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
 import type { SkillRepository } from "./repository";
-import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus } from "./types";
+import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus, SkillSystemRole } from "./types";
 import { validatePackageFilesWithBytes } from "./validator";
-
-export async function commitEvaluationCandidate(
-  repository: SkillRepository,
-  ctx: {
-    actorId: string;
-    scope: ResourceScope;
-    agentId: string;
-    skillId: string;
-    packageId: string | null;
-  },
-  params: {
-    archive: Buffer;
-    lockVersion: number;
-  },
-): Promise<{ revisionId: string }> {
-  const { parseSkillUploadWithBytes } = await import("./archive");
-  const input = await parseSkillUploadWithBytes({ fileName: "candidate.skill", bytes: params.archive });
-  const files = input.package.files.map((f) => ({
-    path: f.path,
-    bytes: input.bytesByPath.get(f.path)!,
-  }));
-  const service = createSkillRevisionService(repository);
-  const result = await service.commit({
-    actorId: ctx.actorId,
-    scope: ctx.scope,
-    agentId: ctx.agentId,
-    skillId: ctx.skillId,
-    packageId: ctx.packageId,
-    stagedUploadId: null,
-    expectedLockVersion: params.lockVersion,
-    source: "ai",
-    modelName: "qwen3:14b",
-    files,
-  });
-  if (result.status !== "success") {
-    throw new Error("PROMOTION_COMMIT_FAILED");
-  }
-  return { revisionId: result.revisionId };
-}
 
 type CommitInput = {
   actorId: string;
@@ -333,7 +294,11 @@ export function createSkillRevisionService(repository: SkillRepository) {
       return bytes;
     },
 
-    async load(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<SkillEditorState> {
+    async load(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<SkillEditorState & {
+      publicationStatus: SkillPublicationStatus;
+      archivedAt: string | null;
+      systemRole: SkillSystemRole | null;
+    }> {
       const studio = await repository.loadStudio(input);
       if (!studio) throw new Error("Skill tidak ditemukan.");
 
@@ -366,6 +331,9 @@ export function createSkillRevisionService(repository: SkillRepository) {
         files,
         validation: studio.validation,
         dirty: false,
+        publicationStatus: studio.publicationStatus,
+        archivedAt: studio.archivedAt,
+        systemRole: studio.systemRole,
       };
     },
 

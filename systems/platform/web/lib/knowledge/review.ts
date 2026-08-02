@@ -1,7 +1,9 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { sourceIdSchema } from "./schema";
+import { knowledgeEditSchema, sourceIdSchema } from "./schema";
+import { createKnowledgeSnapshot } from "./snapshots";
+import { uploadThenTransactKnowledgeSnapshot } from "./editing";
 import type { KnowledgeReviewDetail } from "./types";
 
 const BUCKET = "knowledge-files";
@@ -178,49 +180,196 @@ export async function rejectKnowledgeDraft(input: {
   if (error) throw new Error(error.message);
 }
 
-export async function approveKnowledgeDraft(input: {
+export type ApproveKnowledgeDraftInput = {
   actorId: string;
   institutionId: string;
   sourceId: string;
   draftId: string;
   expectedVersion: number;
   markdown: string;
-}): Promise<{ jobId: string; checksum: string }> {
-  sourceIdSchema.parse(input.sourceId);
-  sourceIdSchema.parse(input.draftId);
-  const supabase = await assertActorAccess(input.actorId, input.institutionId);
+};
 
-  const normalized = input.markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const bytes = new TextEncoder().encode(normalized);
-  const checksum = sha256(bytes);
-  const storagePath = `${input.institutionId}/${input.sourceId}/final-${checksum}.md`;
+export type ApproveKnowledgeDraftResult = {
+  revisionId: string;
+  editVersion: number;
+  jobId: string;
+  status: "indexing";
+  checksum: string;
+};
 
-  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, bytes, {
-    contentType: "text/markdown",
-    upsert: false,
-  });
-  if (uploadError) throw new Error(`Gagal menyimpan: ${uploadError.message}`);
+export type ApproveKnowledgeDraftPorts = {
+  assertAccess(input: { actorId: string; institutionId: string; sourceId: string; draftId: string }): Promise<void>;
+  readLinkage(input: { institutionId: string; sourceId: string; draftId: string }): Promise<{
+    revisionId: string | null;
+    version: number;
+    title: string;
+  }>;
+  upload(input: {
+    bucket: string;
+    path: string;
+    bytes: Uint8Array;
+    contentType: "text/markdown";
+    upsert: false;
+  }): Promise<void>;
+  approve(input: {
+    actorId: string;
+    institutionId: string;
+    sourceId: string;
+    draftId: string;
+    expectedVersion: number;
+    revisionId: string;
+    title: string;
+    bucket: string;
+    path: string;
+    checksum: string;
+  }): Promise<{ revision_id: string; edit_version: number; job_id: string }>;
+  remove(input: { bucket: string; path: string }): Promise<void>;
+  logCleanupFailure(input: {
+    code: "ORPHAN_SNAPSHOT_CLEANUP_FAILED";
+    institutionId: string;
+    sourceId: string;
+    revisionId: string;
+  }): Promise<void>;
+};
 
+type ApprovalRow = { revision_id: string; edit_version: number; job_id: string };
+
+export function productionApprovalPorts(): ApproveKnowledgeDraftPorts {
+  return {
+    async assertAccess(input) {
+      await assertActorAccess(input.actorId, input.institutionId);
+    },
+    async readLinkage(input) {
+      const supabase = createAdminSupabase();
+      const { data, error } = await supabase
+        .from("knowledge_parse_drafts")
+        .select("revision_id, version, knowledge_sources(title)")
+        .eq("id", input.draftId)
+        .eq("institution_id", input.institutionId)
+        .eq("source_id", input.sourceId)
+        .maybeSingle();
+      if (error || !data) throw new Error("Draft tidak ditemukan.");
+      const source = data.knowledge_sources as { title: string } | null;
+      return {
+        revisionId: data.revision_id,
+        version: data.version,
+        title: source?.title ?? "",
+      };
+    },
+    async upload(input) {
+      const supabase = createAdminSupabase();
+      const { error } = await supabase.storage
+        .from(input.bucket)
+        .upload(input.path, input.bytes, {
+          contentType: input.contentType,
+          upsert: input.upsert,
+        });
+      if (error) throw new Error("SNAPSHOT_UPLOAD_FAILED");
+    },
+    async approve(input) {
+      const supabase = createAdminSupabase();
+      const rpc = supabase.rpc.bind(supabase) as unknown as (
+        name: string,
+        args: Record<string, string | number>,
+      ) => Promise<{ data: ApprovalRow[] | null; error: { code?: string; message: string } | null }>;
+      const { data, error } = await rpc("approve_knowledge_parse_draft", {
+        actor_id: input.actorId,
+        target_institution_id: input.institutionId,
+        p_source_id: input.sourceId,
+        p_draft_id: input.draftId,
+        expected_version: input.expectedVersion,
+        p_revision_id: input.revisionId,
+        p_title_snapshot: input.title,
+        p_content_storage_bucket: input.bucket,
+        p_content_storage_path: input.path,
+        p_content_checksum: input.checksum,
+      });
+      if (error) throw Object.assign(new Error(error.message), { code: error.code ?? "RPC_FAILED" });
+      const row = data?.[0];
+      if (!row) throw new Error("APPROVE_NO_RESULT");
+      return { revision_id: row.revision_id, edit_version: row.edit_version, job_id: row.job_id };
+    },
+    async remove(input) {
+      const supabase = createAdminSupabase();
+      const { error } = await supabase.storage.from(input.bucket).remove([input.path]);
+      if (error) throw new Error("SNAPSHOT_REMOVE_FAILED");
+    },
+    async logCleanupFailure(input) {
+      console.error(
+        "[knowledge-snapshot]",
+        input.code,
+        input.institutionId,
+        input.sourceId,
+        input.revisionId,
+      );
+    },
+  };
+}
+
+export async function approveKnowledgeDraft(
+  input: ApproveKnowledgeDraftInput,
+  ports: ApproveKnowledgeDraftPorts = productionApprovalPorts(),
+): Promise<ApproveKnowledgeDraftResult> {
   try {
-    const rpc = supabase.rpc.bind(supabase) as unknown as
-      (name: string, args: Record<string, string | number>) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
-
-    const { data, error } = await rpc("approve_knowledge_draft", {
-      p_institution_id: input.institutionId,
-      p_actor_id: input.actorId,
-      p_draft_id: input.draftId,
-      p_expected_version: input.expectedVersion,
-      p_final_markdown_checksum: checksum,
-    });
-
-    if (error) throw new Error(error.message);
-    const result = data?.[0] as { job_id: string; revision_id: string; final_checksum: string } | undefined;
-    if (!result) throw new Error("Gagal menyetujui draft.");
-    return { jobId: result.job_id, checksum: result.final_checksum };
-  } catch (error) {
-    await supabase.storage.from(BUCKET).remove([storagePath]).catch(() => undefined);
-    throw error;
+    sourceIdSchema.parse(input.actorId);
+    sourceIdSchema.parse(input.institutionId);
+    sourceIdSchema.parse(input.sourceId);
+    sourceIdSchema.parse(input.draftId);
+    if (!Number.isSafeInteger(input.expectedVersion) || input.expectedVersion < 1) {
+      throw new Error("VALIDATION");
+    }
+  } catch {
+    throw new Error("Data yang dikirim tidak valid.");
   }
+
+  await ports.assertAccess({
+    actorId: input.actorId,
+    institutionId: input.institutionId,
+    sourceId: input.sourceId,
+    draftId: input.draftId,
+  });
+
+  const linkage = await ports.readLinkage({
+    institutionId: input.institutionId,
+    sourceId: input.sourceId,
+    draftId: input.draftId,
+  });
+
+  const parsed = knowledgeEditSchema.parse({ title: linkage.title || "Draft", markdown: input.markdown });
+  const revisionId = linkage.revisionId ?? crypto.randomUUID();
+  const snapshot = createKnowledgeSnapshot({
+    institutionId: input.institutionId,
+    sourceId: input.sourceId,
+    revisionId,
+    markdown: parsed.markdown,
+  });
+
+  return uploadThenTransactKnowledgeSnapshot({
+    institutionId: input.institutionId,
+    sourceId: input.sourceId,
+    snapshot,
+    async transact(current) {
+      const saved = await ports.approve({
+        actorId: input.actorId,
+        institutionId: input.institutionId,
+        sourceId: input.sourceId,
+        draftId: input.draftId,
+        expectedVersion: input.expectedVersion,
+        revisionId: current.revisionId,
+        title: linkage.title,
+        bucket: current.bucket,
+        path: current.path,
+        checksum: current.checksum,
+      });
+      return {
+        revisionId: saved.revision_id,
+        editVersion: saved.edit_version,
+        jobId: saved.job_id,
+        status: "indexing" as const,
+        checksum: current.checksum,
+      };
+    },
+  }, ports);
 }
 
 export async function reparseKnowledgeSource(input: {
@@ -263,25 +412,5 @@ export async function retryKnowledgeParse(input: {
   });
 
   if (error || !data?.[0]) throw new Error(error?.message ?? "Gagal mengulang parsing.");
-  return { jobId: data[0] as unknown as string };
-}
-
-export async function retryKnowledgeIndex(input: {
-  actorId: string;
-  institutionId: string;
-  sourceId: string;
-}): Promise<{ jobId: string }> {
-  sourceIdSchema.parse(input.sourceId);
-  const supabase = await assertActorAccess(input.actorId, input.institutionId);
-
-  const rpc = supabase.rpc.bind(supabase) as unknown as
-    (name: string, args: Record<string, string>) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
-
-  const { data, error } = await rpc("retry_knowledge_index", {
-    p_institution_id: input.institutionId,
-    p_source_id: input.sourceId,
-  });
-
-  if (error || !data?.[0]) throw new Error(error?.message ?? "Gagal mengulang indeks.");
   return { jobId: data[0] as unknown as string };
 }

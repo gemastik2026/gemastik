@@ -569,3 +569,84 @@ catalogSuite("platform central skills and MCP scope schema", () => {
     expect(checks[0]).toMatch(/slug.*platform/);
   });
 });
+
+catalogSuite("skill creator system workflow catalog", () => {
+  it("adds a nullable system_role identity to skills", () => {
+    expect(query(`
+      select column_name || '|' || is_nullable
+      from information_schema.columns
+      where table_schema = 'public'
+        and table_name = 'skills'
+        and column_name = 'system_role'
+    `)).toEqual(["system_role|YES"]);
+  });
+
+  it("has the partial unique system_role index", () => {
+    expect(query(`
+      select indexname from pg_indexes
+      where schemaname='public' and tablename='skills'
+        and indexname = 'skills_system_role_key'
+    `)).toEqual(["skills_system_role_key"]);
+  });
+
+  it("has system_role value and platform ownership check constraints", () => {
+    const checks = query(`
+      select conname from pg_constraint
+      where conrelid='public.skills'::regclass
+        and conname in ('skills_system_role_value_check', 'skills_system_role_owner_check')
+      order by 1
+    `);
+    expect(checks).toEqual([
+      "skills_system_role_owner_check",
+      "skills_system_role_value_check",
+    ]);
+    const valueCheck = query(`
+      select pg_get_constraintdef(oid)
+      from pg_constraint
+      where conrelid='public.skills'::regclass
+        and conname='skills_system_role_value_check'
+    `);
+    expect(valueCheck[0]).toMatch(/skill_creator_workflow/);
+  });
+
+  it("seeds exactly one published non-archived platform workflow once a platform admin exists", () => {
+    expect(query(`
+      select (
+        not exists (
+          select 1 from public.profiles
+          where global_role = 'platform_admin' and disabled_at is null
+        )
+        or (
+          select count(*) from public.skills
+          where system_role = 'skill_creator_workflow'
+            and publication_status = 'published'
+            and archived_at is null
+            and owner_scope = 'platform'
+            and institution_id is null
+        ) = 1
+      )::text
+    `)).toEqual(["true"]);
+  });
+
+  it("installs the idempotent seed function and profiles trigger", () => {
+    const funcs = query(`
+      select proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+      from pg_proc p
+      join pg_namespace n on n.oid=p.pronamespace
+      where n.nspname='private'
+        and p.proname in ('seed_skill_creator_workflow', 'seed_skill_creator_workflow_after_profile')
+      order by 1
+    `);
+    expect(funcs).toEqual([
+      "seed_skill_creator_workflow()",
+      "seed_skill_creator_workflow_after_profile()",
+    ]);
+    expect(query(`
+      select tgname
+      from pg_trigger
+      where tgrelid='public.profiles'::regclass
+        and tgname='profiles_seed_skill_creator_workflow'
+        and not tgisinternal
+    `)).toEqual(["profiles_seed_skill_creator_workflow"]);
+  });
+});

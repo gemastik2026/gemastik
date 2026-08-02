@@ -1,0 +1,612 @@
+import { createHash } from "node:crypto";
+import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { adminClient, integrationEnabled, stubServerEnv } from "./helpers/supabase";
+import { getKnowledgeSourceDetail, getKnowledgeProcessingSnapshot } from "@/lib/knowledge/detail";
+import { saveKnowledgeSourceRevision } from "@/lib/knowledge/editing";
+import { KNOWLEDGE_SNAPSHOT_BUCKET } from "@/lib/knowledge/snapshots";
+const suite = integrationEnabled ? describe : describe.skip;
+
+beforeAll(() => stubServerEnv());
+
+type Fixture = {
+  db: ReturnType<typeof adminClient>;
+  adminId: string;
+  institutionId: string;
+  sourceId: string;
+  latestRevisionId: string;
+  activeRevisionId: string;
+  jobId: string;
+  markdown: string;
+  path: string;
+  checksum: string;
+  cleanup: () => Promise<void>;
+};
+
+async function createEditableFixture(): Promise<Fixture> {
+  const db = adminClient();
+  const suffix = crypto.randomUUID();
+  const email = `edit-${suffix}@example.invalid`;
+  const { data: user, error: userError } = await db.auth.admin.createUser({
+    email,
+    password: "Only-for-confirmed-development-42!",
+    email_confirm: true,
+  });
+  if (userError) throw userError;
+  const adminId = user.user.id;
+  await db.from("profiles").upsert({ id: adminId, email });
+  const { data: institution, error: institutionError } = await db
+    .from("institutions")
+    .insert({ name: `Editable ${suffix}`, slug: `editable-${suffix}`, created_by: adminId })
+    .select("id")
+    .single();
+  if (institutionError) throw institutionError;
+  const institutionId = institution.id;
+  await db.from("institution_members").insert({
+    institution_id: institutionId,
+    user_id: adminId,
+    role: "institution_admin",
+    status: "active",
+  });
+
+  const sourceId = crypto.randomUUID();
+  const latestRevisionId = crypto.randomUUID();
+  const activeRevisionId = crypto.randomUUID();
+  const jobId = crypto.randomUUID();
+  const markdown = "# Snapshot terbaru\n";
+  const checksum = createHash("sha256").update(markdown).digest("hex");
+  const path = `${institutionId}/${sourceId}/revisions/${latestRevisionId}/${checksum}.md`;
+
+  const upload = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+    path,
+    new Blob([markdown], { type: "text/markdown" }),
+    { contentType: "text/markdown", upsert: false },
+  );
+  if (upload.error) throw upload.error;
+
+  await db.from("knowledge_sources").insert({
+    id: sourceId,
+    institution_id: institutionId,
+    kind: "text",
+    title: "Judul terbaru",
+    content_text: "Konten sumber asli",
+    status: "indexing",
+    edit_version: 3,
+    is_active: true,
+    created_by: adminId,
+  });
+  await db.from("knowledge_source_revisions").insert([
+    {
+      id: latestRevisionId,
+      institution_id: institutionId,
+      source_id: sourceId,
+      revision_number: 3,
+      status: "processing",
+      title_snapshot: "Judul terbaru",
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: path,
+      content_checksum: checksum,
+      serving_state: "not_serving",
+    },
+    {
+      id: activeRevisionId,
+      institution_id: institutionId,
+      source_id: sourceId,
+      revision_number: 2,
+      status: "ready",
+      serving_state: "serving",
+      activated_at: new Date().toISOString(),
+    },
+  ]);
+  await db.from("knowledge_jobs").insert({
+    id: jobId,
+    institution_id: institutionId,
+    source_id: sourceId,
+    revision_id: latestRevisionId,
+    operation: "index_revision",
+    status: "processing",
+    progress: 60,
+    max_attempts: 3,
+  });
+  await db.from("knowledge_sources")
+    .update({ latest_revision_id: latestRevisionId, active_revision_id: activeRevisionId })
+    .eq("id", sourceId)
+    .eq("institution_id", institutionId);
+
+  return {
+    db,
+    adminId,
+    institutionId,
+    sourceId,
+    latestRevisionId,
+    activeRevisionId,
+    jobId,
+    markdown,
+    path,
+    checksum,
+    cleanup: async () => {
+      await db.from("knowledge_sources").delete().eq("id", sourceId).eq("institution_id", institutionId);
+      await db.from("institutions").delete().eq("id", institutionId);
+      await db.auth.admin.deleteUser(adminId);
+    },
+  };
+}
+
+suite("knowledge inline editing services", () => {
+  let cleanup: (() => Promise<void>) | undefined;
+  afterEach(async () => cleanup?.());
+
+  it("returns the complete verified detail for an authorized admin", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+
+    const detail = await getKnowledgeSourceDetail({
+      actorId: fixture.adminId,
+      institutionId: fixture.institutionId,
+      sourceId: fixture.sourceId,
+    });
+
+    expect(detail).toMatchObject({
+      id: fixture.sourceId,
+      title: "Judul terbaru",
+      contentState: "available",
+      markdown: "# Snapshot terbaru\n",
+      editVersion: 3,
+      latestRevisionId: fixture.latestRevisionId,
+      activeRevisionId: fixture.activeRevisionId,
+      latestJob: { id: fixture.jobId, status: "processing", progress: 60, error: null },
+    });
+  });
+
+  it("keeps the polling snapshot free of editor content", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+
+    const status = await getKnowledgeProcessingSnapshot({
+      actorId: fixture.adminId,
+      institutionId: fixture.institutionId,
+      sourceId: fixture.sourceId,
+    });
+
+    expect(Object.keys(status)).not.toContain("markdown");
+    expect(Object.keys(status)).not.toContain("contentState");
+    expect(status.latestRevision).toMatchObject({ id: fixture.latestRevisionId, status: "processing" });
+    expect(status.activeRevision).toMatchObject({ id: fixture.activeRevisionId, status: "ready" });
+  });
+
+  it("rejects cross-tenant access even for another institution admin", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const other = await createEditableFixture();
+
+    await expect(getKnowledgeSourceDetail({
+      actorId: other.adminId,
+      institutionId: other.institutionId,
+      sourceId: fixture.sourceId,
+    })).rejects.toThrow();
+    await other.cleanup();
+  });
+
+  it("rejects a non-member actor even when authenticated", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    const { data: outsider, error } = await db.auth.admin.createUser({
+      email: `outsider-${crypto.randomUUID()}@example.invalid`,
+      password: "Only-for-confirmed-development-42!",
+      email_confirm: true,
+    });
+    if (error) throw error;
+
+    await expect(getKnowledgeSourceDetail({
+      actorId: outsider.user.id,
+      institutionId: fixture.institutionId,
+      sourceId: fixture.sourceId,
+    })).rejects.toThrow();
+    await db.auth.admin.deleteUser(outsider.user.id);
+  });
+
+  it("rejects a disabled admin actor", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    await db.from("profiles").update({ disabled_at: new Date().toISOString() }).eq("id", fixture.adminId);
+
+    await expect(getKnowledgeSourceDetail({
+      actorId: fixture.adminId,
+      institutionId: fixture.institutionId,
+      sourceId: fixture.sourceId,
+    })).rejects.toThrow("Akses instansi tidak valid.");
+  });
+
+  it("reports content_unavailable when the snapshot object is missing", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const { db, institutionId, sourceId } = fixture;
+    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).remove([fixture.path]);
+
+    const detail = await getKnowledgeSourceDetail({
+      actorId: fixture.adminId,
+      institutionId,
+      sourceId,
+    });
+
+    expect(detail.contentState).toBe("content_unavailable");
+    expect(detail.markdown).toBeNull();
+  });
+
+  it("reports content_unavailable when the downloaded checksum mismatches", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const { db, institutionId, sourceId } = fixture;
+    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).update(
+      fixture.path,
+      new Blob(["# Isi B\n"], { type: "text/markdown" }),
+      { upsert: true },
+    );
+
+    const detail = await getKnowledgeSourceDetail({
+      actorId: fixture.adminId,
+      institutionId,
+      sourceId,
+    });
+
+    expect(detail.contentState).toBe("content_unavailable");
+    expect(detail.markdown).toBeNull();
+  });
+
+  it("reports content_unavailable for a legacy row without a stored result", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const { db, institutionId, sourceId, latestRevisionId, activeRevisionId } = fixture;
+    await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).remove([fixture.path]);
+    await db.from("knowledge_source_revisions")
+      .update({
+        title_snapshot: null,
+        content_storage_bucket: null,
+        content_storage_path: null,
+        content_checksum: null,
+      })
+      .eq("id", latestRevisionId)
+      .eq("institution_id", institutionId);
+
+    const detail = await getKnowledgeSourceDetail({
+      actorId: fixture.adminId,
+      institutionId,
+      sourceId,
+    });
+
+    expect(detail.contentState).toBe("content_unavailable");
+    expect(detail.markdown).toBeNull();
+    expect(detail.activeRevisionId).toBe(activeRevisionId);
+  });
+
+  it("saves a revision end-to-end and returns a conflict-safe result on stale version", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+
+    const result = await saveKnowledgeSourceRevision({
+      actorId: fixture.adminId,
+      institutionId: fixture.institutionId,
+      sourceId: fixture.sourceId,
+      expectedEditVersion: 3,
+      title: "Judul suntingan",
+      markdown: "# Isi suntingan\n",
+    });
+
+    expect(result).toMatchObject({ status: "indexing", editVersion: 4 });
+    if (!("error" in result)) {
+      const snapshotPath = `${fixture.institutionId}/${fixture.sourceId}/revisions/${result.revisionId}/${createHash("sha256").update("# Isi suntingan\n").digest("hex")}.md`;
+      const { data: stored, error: storedError } = await fixture.db.storage
+        .from(KNOWLEDGE_SNAPSHOT_BUCKET)
+        .download(snapshotPath);
+      expect(storedError).toBeNull();
+      expect(await stored!.text()).toBe("# Isi suntingan\n");
+    }
+
+    const conflict = await saveKnowledgeSourceRevision({
+      actorId: fixture.adminId,
+      institutionId: fixture.institutionId,
+      sourceId: fixture.sourceId,
+      expectedEditVersion: 3,
+      title: "Kedaluwarsa",
+      markdown: "# Kedaluwarsa\n",
+    });
+    expect(conflict).toMatchObject({
+      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 4 },
+    });
+
+    const detail = await getKnowledgeSourceDetail({
+      actorId: fixture.adminId,
+      institutionId: fixture.institutionId,
+      sourceId: fixture.sourceId,
+    });
+    expect(detail.title).toBe("Judul suntingan");
+    expect(detail.editVersion).toBe(4);
+  });
+});
+
+suite("knowledge snapshot ingestion enforcement contract", () => {
+  let cleanup: (() => Promise<void>) | undefined;
+  afterEach(async () => cleanup?.());
+
+  it("dropped the four legacy snapshot-ingestion functions", async () => {
+    const db = adminClient();
+    const calls = [
+      { name: "create_knowledge_revision", args: { actor_id: crypto.randomUUID(), target_institution_id: crypto.randomUUID(), source_id: crypto.randomUUID() } },
+      { name: "reindex_knowledge_source", args: { actor_id: crypto.randomUUID(), target_institution_id: crypto.randomUUID(), source_id: crypto.randomUUID() } },
+      { name: "retry_knowledge_source", args: { actor_id: crypto.randomUUID(), target_institution_id: crypto.randomUUID(), source_id: crypto.randomUUID() } },
+      { name: "retry_knowledge_index", args: { p_institution_id: crypto.randomUUID(), p_source_id: crypto.randomUUID() } },
+    ];
+    for (const call of calls) {
+      const { error } = await (db.rpc as any)(call.name, call.args);
+      expect(error?.code, `${call.name} must not resolve through PostgREST`).toBe("PGRST202");
+    }
+  });
+
+  it("every creation/approval/promotion path leaves a complete payload", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    const { adminId, institutionId } = fixture;
+
+    const sourceId = crypto.randomUUID();
+    const revisionId = crypto.randomUUID();
+    const markdown = "# Teks lengkap\n";
+    const checksum = createHash("sha256").update(markdown).digest("hex");
+    const path = `${institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
+    const uploaded = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+      path,
+      new Blob([markdown], { type: "text/markdown" }),
+      { contentType: "text/markdown", upsert: false },
+    );
+    expect(uploaded.error).toBeNull();
+
+    const { data, error } = await db.rpc("create_knowledge_text_source_with_snapshot", {
+      actor_id: adminId,
+      target_institution_id: institutionId,
+      p_source_id: sourceId,
+      p_revision_id: revisionId,
+      title_snapshot: "Teks lengkap",
+      original_text: markdown,
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: path,
+      content_checksum: checksum,
+    });
+    expect(error).toBeNull();
+
+    const { data: revisions, error: revisionsError } = await db.from("knowledge_source_revisions")
+      .select("title_snapshot,content_storage_bucket,content_storage_path,content_checksum,revision_number")
+      .eq("institution_id", institutionId)
+      .eq("source_id", sourceId)
+      .order("revision_number", { ascending: true });
+    expect(revisionsError).toBeNull();
+    for (const revision of revisions ?? []) {
+      expect(revision.title_snapshot).toBeTruthy();
+      expect(revision.content_storage_bucket).toBe(KNOWLEDGE_SNAPSHOT_BUCKET);
+      expect(revision.content_storage_path).toBeTruthy();
+      expect(revision.content_checksum).toMatch(/^[0-9a-f]{64}$/);
+    }
+    expect(data?.[0]).toMatchObject({ source_id: sourceId, revision_id: revisionId });
+  });
+
+  it("blocks incomplete payload writes through the table constraint", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    const { institutionId, sourceId } = fixture;
+
+    const { error } = await db.from("knowledge_source_revisions").insert({
+      institution_id: institutionId,
+      source_id: sourceId,
+      revision_number: 99,
+      status: "pending",
+      title_snapshot: "Judul tanpa konten",
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: null,
+      content_checksum: null,
+    });
+    expect(error?.code).toBe("23514");
+  });
+
+  it("file-draft approval leaves a complete snapshot payload", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    const { adminId, institutionId } = fixture;
+
+    const originalPath = `${institutionId}/fixture/approve.md`;
+    const original = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+      originalPath,
+      new Blob(["# Konten asli\n"], { type: "text/markdown" }),
+      { contentType: "text/markdown", upsert: false },
+    );
+    expect(original.error).toBeNull();
+
+    const { data: draftData, error: draftError } = await (db.rpc as any)("create_knowledge_file_draft", {
+      p_institution_id: institutionId,
+      p_batch_id: null,
+      p_created_by: adminId,
+      p_title: "Draft approval",
+      p_mime_type: "text/markdown",
+      p_byte_size: 15,
+      p_content_checksum: createHash("sha256").update("# Konten asli\n").digest("hex"),
+      p_storage_path: originalPath,
+      p_source_kind: "file",
+    });
+    expect(draftError).toBeNull();
+    const draft = draftData?.[0] as { source_id: string; draft_id: string; job_id: string };
+    if (!draft?.source_id || !draft.draft_id || !draft.job_id) throw new Error("file draft not created");
+
+    const parse = await (db.rpc as any)("complete_knowledge_parse", {
+      p_job_id: draft.job_id,
+      p_draft_id: draft.draft_id,
+      p_parser_version: "parser-1",
+      p_pipeline_version: "pipeline-1",
+      p_parser_markdown_path: `${institutionId}/${draft.source_id}/drafts/${draft.draft_id}/parser-markdown.md`,
+      p_derivative_path: "",
+      p_parse_metadata: { canonicalMediaType: "text/markdown" },
+      p_parse_statistics: { pages: 1 },
+      p_warnings: [],
+    });
+    expect(parse.error).toBeNull();
+
+    const markdown = "# Hasil disetujui\n";
+    const checksum = createHash("sha256").update(markdown).digest("hex");
+    const revisionId = crypto.randomUUID();
+    const revisionPath = `${institutionId}/${draft.source_id}/revisions/${revisionId}/${checksum}.md`;
+    const uploaded = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+      revisionPath,
+      new Blob([markdown], { type: "text/markdown" }),
+      { contentType: "text/markdown", upsert: false },
+    );
+    expect(uploaded.error).toBeNull();
+
+    const { data: approved, error: approveError } = await (db.rpc as any)("approve_knowledge_parse_draft", {
+      actor_id: adminId,
+      target_institution_id: institutionId,
+      p_source_id: draft.source_id,
+      p_draft_id: draft.draft_id,
+      expected_version: 1,
+      p_revision_id: revisionId,
+      p_title_snapshot: "Hasil disetujui",
+      p_content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      p_content_storage_path: revisionPath,
+      p_content_checksum: checksum,
+    });
+    expect(approveError).toBeNull();
+    expect(approved?.[0]).toMatchObject({ revision_id: revisionId });
+
+    const { data: revision, error: revisionError } = await db.from("knowledge_source_revisions")
+      .select("title_snapshot,content_storage_bucket,content_storage_path,content_checksum")
+      .eq("id", revisionId)
+      .eq("institution_id", institutionId)
+      .single();
+    expect(revisionError).toBeNull();
+    expect(revision).toMatchObject({
+      title_snapshot: "Hasil disetujui",
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: revisionPath,
+      content_checksum: checksum,
+    });
+    expect(revision?.content_checksum).toMatch(/^[0-9a-f]{64}$/);
+  });
+
+  it("web promotion leaves a complete snapshot payload", async () => {
+    const fixture = await createEditableFixture();
+    cleanup = fixture.cleanup;
+    const db = adminClient();
+    const { adminId, institutionId } = fixture;
+
+    const canonicalUrl = `https://web.example.go.id/${crypto.randomUUID()}`;
+    const { data: configId, error: configError } = await db.rpc("create_web_scrape_config", {
+      actor_id: adminId,
+      target_institution_id: institutionId,
+      payload: {
+        name: "Berita",
+        targetAgentId: "00000000-0000-4000-8000-000000000001",
+        operation: "scrape",
+        seedUrls: [canonicalUrl],
+        allowedDomains: ["web.example.go.id"],
+        includePaths: [],
+        excludePaths: [],
+        maxPages: null,
+        maxDepth: null,
+        maxItems: null,
+        maxDocumentBytes: 20_971_520,
+        oldestContentDate: null,
+        assetTypes: [],
+        noiseSelectors: [],
+        candidateRetentionDays: 30,
+        scheduleCron: null,
+        timezone: "Asia/Jakarta",
+        authenticationMode: "public",
+      },
+    });
+    expect(configError).toBeNull();
+    const configIdNonNull = configId as string;
+
+    const { data: runId, error: runError } = await db.rpc("enqueue_web_scrape_run", {
+      actor_id: adminId,
+      target_institution_id: institutionId,
+      config_id: configIdNonNull,
+      run_trigger: "manual",
+      selected_urls: null,
+    });
+    expect(runError).toBeNull();
+
+    const { data: item, error: itemError } = await db.from("web_scrape_items").insert({
+      institution_id: institutionId,
+      config_id: configIdNonNull,
+      canonical_url: canonicalUrl,
+    }).select("id").single();
+    expect(itemError).toBeNull();
+    if (!item) throw new Error("web scrape item not created");
+
+    const markdown = "# Berita web\n\nIsi web.\n";
+    const checksum = createHash("sha256").update(markdown).digest("hex");
+    const { data: candidate, error: candidateError } = await db.from("web_scrape_item_revisions").insert({
+      institution_id: institutionId,
+      item_id: item.id,
+      run_id: runId as string,
+      canonical_url: canonicalUrl,
+      final_url: canonicalUrl,
+      media_type: "text/markdown",
+      byte_size: markdown.length,
+      raw_checksum: createHash("sha256").update("raw").digest("hex"),
+      normalized_checksum: checksum,
+      original_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/original.md`,
+      normalized_storage_key: `${institutionId}/candidates/${crypto.randomUUID()}/normalized.md`,
+      candidate_workspace_key: createHash("sha256").update("workspace").digest("hex"),
+      candidate_document_key: createHash("sha256").update("document").digest("hex"),
+      state: "ready_for_review",
+    }).select("id").single();
+    expect(candidateError).toBeNull();
+    if (!candidate) throw new Error("web scrape candidate not created");
+
+    const { data: sourceId, error: resolveError } = await db.rpc("find_or_create_web_scrape_source", {
+      actor_id: adminId,
+      target_institution_id: institutionId,
+      candidate_revision_id: candidate.id,
+    });
+    expect(resolveError).toBeNull();
+    const sourceIdNonNull = sourceId as string;
+
+    const revisionId = crypto.randomUUID();
+    const revisionPath = `${institutionId}/${sourceIdNonNull}/revisions/${revisionId}/${checksum}.md`;
+    const uploaded = await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+      revisionPath,
+      new Blob([markdown], { type: "text/markdown" }),
+      { contentType: "text/markdown", upsert: false },
+    );
+    expect(uploaded.error).toBeNull();
+
+    const { data: prepared, error: prepareError } = await db.rpc("prepare_web_scrape_promotion", {
+      actor_id: adminId,
+      target_institution_id: institutionId,
+      candidate_revision_id: candidate.id,
+      worker_id: "integration-worker",
+      p_revision_id: revisionId,
+      title_snapshot: "Berita web",
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: revisionPath,
+      content_checksum: checksum,
+      lease_seconds: 90,
+    });
+    expect(prepareError).toBeNull();
+    expect(prepared?.[0]).toMatchObject({ source_id: sourceIdNonNull, revision_id: revisionId });
+
+    const { data: revision, error: revisionError } = await db.from("knowledge_source_revisions")
+      .select("title_snapshot,content_storage_bucket,content_storage_path,content_checksum")
+      .eq("id", revisionId)
+      .eq("institution_id", institutionId)
+      .single();
+    expect(revisionError).toBeNull();
+    expect(revision).toMatchObject({
+      title_snapshot: "Berita web",
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: revisionPath,
+      content_checksum: checksum,
+    });
+    expect(revision?.content_checksum).toMatch(/^[0-9a-f]{64}$/);
+  });
+});

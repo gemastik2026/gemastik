@@ -2,7 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { createFileSource, createTextSource, deleteSource, reindexSource, replaceFileSource } from "@/lib/knowledge/service";
+import { createFileSource, createTextSource, deleteSource } from "@/lib/knowledge/service";
+import { saveKnowledgeSourceRevision } from "@/lib/knowledge/editing";
+import { getKnowledgeProcessingSnapshot, getKnowledgeSourceDetail } from "@/lib/knowledge/detail";
 import { createFileBatch } from "@/lib/knowledge/batches";
 import {
   getKnowledgeReviewDetail,
@@ -12,8 +14,8 @@ import {
   approveKnowledgeDraft,
   reparseKnowledgeSource,
   retryKnowledgeParse,
-  retryKnowledgeIndex,
 } from "@/lib/knowledge/review";
+import type { KnowledgeProcessingSnapshot, KnowledgeSaveResult, KnowledgeSourceDetail } from "@/lib/knowledge/types";
 import type { AddSourceInput } from "@/components/knowledge/add-source-form";
 
 function refresh(slug: string, sourceId?: string) {
@@ -40,16 +42,49 @@ export async function createFileBatchAction(institutionSlug: string, files: File
   return batch;
 }
 
-export async function reindexSourceAction(institutionSlug: string, sourceId: string) {
+export async function saveKnowledgeSourceAction(
+  institutionSlug: string,
+  input: {
+    sourceId: string;
+    expectedEditVersion: number;
+    title: string;
+    markdown: string;
+  },
+): Promise<KnowledgeSaveResult> {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  await reindexSource({ actorId: actor.id, institutionId: membership.institutionId, sourceId });
-  refresh(institutionSlug, sourceId);
+  const result = await saveKnowledgeSourceRevision({
+    ...input,
+    actorId: actor.id,
+    institutionId: membership.institutionId,
+  });
+  if (!("error" in result)) {
+    revalidatePath(`/workspace/${institutionSlug}/knowledge`);
+  }
+  return result;
 }
 
-export async function replaceFileSourceAction(institutionSlug: string, sourceId: string, file: File) {
+export async function getKnowledgeSourceDetailAction(
+  institutionSlug: string,
+  sourceId: string,
+): Promise<KnowledgeSourceDetail> {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  await replaceFileSource({ actorId: actor.id, institutionId: membership.institutionId, sourceId, file });
-  refresh(institutionSlug, sourceId);
+  return getKnowledgeSourceDetail({
+    actorId: actor.id,
+    institutionId: membership.institutionId,
+    sourceId,
+  });
+}
+
+export async function getKnowledgeProcessingAction(
+  institutionSlug: string,
+  sourceId: string,
+): Promise<KnowledgeProcessingSnapshot> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  return getKnowledgeProcessingSnapshot({
+    actorId: actor.id,
+    institutionId: membership.institutionId,
+    sourceId,
+  });
 }
 
 export async function deleteSourceAction(institutionSlug: string, sourceId: string) {
@@ -121,13 +156,6 @@ export async function reparseSourceAction(institutionSlug: string, input: { sour
 export async function retryParseAction(institutionSlug: string, input: { sourceId: string }) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const result = await retryKnowledgeParse({ ...input, actorId: actor.id, institutionId: membership.institutionId });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
-  return result;
-}
-
-export async function retryIndexAction(institutionSlug: string, input: { sourceId: string }) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const result = await retryKnowledgeIndex({ ...input, actorId: actor.id, institutionId: membership.institutionId });
   revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
   return result;
 }

@@ -1,17 +1,170 @@
-import { describe, expect, it } from "vitest";
-import { sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
+import { createHash } from "node:crypto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createFileDraft, type FileDraftPorts } from "@/lib/knowledge/batches";
+import { approveKnowledgeDraft, type ApproveKnowledgeDraftPorts } from "@/lib/knowledge/review";
+import { createKnowledgeSnapshot } from "@/lib/knowledge/snapshots";
 
-describe("sanitizeKnowledgeHtml", () => {
-  it("removes scripts", () => {
-    expect(sanitizeKnowledgeHtml('<script>alert(1)</script><h1>SOP</h1>')).toBe("<h1>SOP</h1>");
+const actorId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const institutionId = "11111111-1111-4111-8111-111111111111";
+const sourceId = "22222222-2222-4222-8222-222222222222";
+const draftId = "33333333-3333-4333-8333-333333333333";
+const revisionId = "44444444-4444-4444-8444-444444444444";
+const jobId = "55555555-5555-4555-8555-555555555555";
+
+const approvedMarkdown = "# Hasil disetujui\n";
+const approvedChecksum = createHash("sha256").update(approvedMarkdown).digest("hex");
+
+function fileDraftPorts(overrides: Partial<FileDraftPorts> = {}): FileDraftPorts {
+  return {
+    assertAccess: async () => undefined,
+    createDraft: async () => ({ sourceId, draftId, jobId }),
+    countSourceRevisions: async () => 0,
+    ...overrides,
+  };
+}
+
+function approvalPorts(overrides: Partial<ApproveKnowledgeDraftPorts> = {}): ApproveKnowledgeDraftPorts {
+  return {
+    assertAccess: async () => undefined,
+    readLinkage: async () => ({ revisionId: null, version: 2, title: "Judul draft" }),
+    upload: async () => undefined,
+    approve: async () => ({ revision_id: revisionId, edit_version: 1, job_id: jobId }),
+    remove: async () => undefined,
+    logCleanupFailure: async () => undefined,
+    ...overrides,
+  };
+}
+
+let uuids: string[] = [];
+beforeEach(() => {
+  uuids = [revisionId];
+  vi.spyOn(crypto, "randomUUID").mockImplementation(() => uuids.shift() ?? revisionId);
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe("createFileDraft", () => {
+  it("creates a draft and parse job with no Knowledge revision", async () => {
+    const draft = await createFileDraft({
+      actorId,
+      institutionId,
+      title: "Hasil disetujui",
+      mimeType: "text/markdown",
+      byteSize: 32,
+      contentChecksum: approvedChecksum,
+      storagePath: `${institutionId}/${sourceId}/original/fixture.md`,
+    }, fileDraftPorts());
+
+    expect(draft).toMatchObject({ sourceId, draftId, jobId });
+    expect(draft.revisionId).toBeNull();
+    expect(await draft).not.toBeNull();
   });
 
-  it("removes iframes", () => {
-    expect(sanitizeKnowledgeHtml('<iframe src="x"></iframe><p>Content</p>')).toBe("<p>Content</p>");
+  it("creates no Knowledge revision for a source with no revisions", async () => {
+    const ports = fileDraftPorts({
+      countSourceRevisions: async () => 0,
+    });
+    const draft = await createFileDraft({
+      actorId,
+      institutionId,
+      title: "Hasil disetujui",
+      mimeType: "text/markdown",
+      byteSize: 32,
+      contentChecksum: approvedChecksum,
+      storagePath: `${institutionId}/${sourceId}/original/fixture.md`,
+    }, ports);
+
+    expect(await ports.countSourceRevisions(draft.sourceId)).toBe(0);
+  });
+});
+
+describe("approveKnowledgeDraft", () => {
+  it("uploads the immutable snapshot before the approval RPC", async () => {
+    const calls: string[] = [];
+    const result = await approveKnowledgeDraft({
+      actorId,
+      institutionId,
+      sourceId,
+      draftId,
+      expectedVersion: 2,
+      markdown: approvedMarkdown,
+    }, approvalPorts({
+      assertAccess: async () => { calls.push("access"); },
+      readLinkage: async () => { calls.push("linkage"); return { revisionId: null, version: 2, title: "Judul draft" }; },
+      upload: async () => { calls.push("upload"); },
+      approve: async () => { calls.push("rpc"); return { revision_id: revisionId, edit_version: 1, job_id: jobId }; },
+    }));
+
+    expect(calls).toEqual(["access", "linkage", "upload", "rpc"]);
+    expect(result).toMatchObject({
+      revisionId,
+      editVersion: 1,
+      jobId,
+      status: "indexing",
+      checksum: approvedChecksum,
+    });
   });
 
-  it("removes remote image references", () => {
-    const result = sanitizeKnowledgeHtml('<img src="https://evil.invalid/a.png"><h1>SOP</h1>');
-    expect(result).toBe("<h1>SOP</h1>");
+  it("uses the existing draft revision linkage when one is present", async () => {
+    const approve = vi.fn(async () => ({
+      revision_id: "66666666-6666-4666-8666-666666666666",
+      edit_version: 1,
+      job_id: jobId,
+    }));
+    const approved = await approveKnowledgeDraft({
+      actorId,
+      institutionId,
+      sourceId,
+      draftId,
+      expectedVersion: 2,
+      markdown: approvedMarkdown,
+    }, approvalPorts({
+      readLinkage: async () => ({ revisionId: "66666666-6666-4666-8666-666666666666", version: 2, title: "Judul draft" }),
+      approve,
+    }));
+
+    expect(approved.revisionId).toBe("66666666-6666-4666-8666-666666666666");
+    expect(approve).toHaveBeenCalledWith(expect.objectContaining({
+      revisionId: "66666666-6666-4666-8666-666666666666",
+    }));
+  });
+
+  it("compensates only the just-uploaded snapshot after an RPC conflict", async () => {
+    const removed: Array<{ bucket: string; path: string }> = [];
+    const expectedPath = createKnowledgeSnapshot({
+      institutionId,
+      sourceId,
+      revisionId,
+      markdown: approvedMarkdown,
+    }).path;
+    await expect(approveKnowledgeDraft({
+      actorId,
+      institutionId,
+      sourceId,
+      draftId,
+      expectedVersion: 2,
+      markdown: approvedMarkdown,
+    }, approvalPorts({
+      approve: async () => { throw new Error("VERSION_CONFLICT:9"); },
+      remove: async (object) => { removed.push(object); },
+    }))).rejects.toThrow("VERSION_CONFLICT:9");
+
+    expect(removed).toEqual([{ bucket: "knowledge-files", path: expectedPath }]);
+  });
+
+  it("returns the prior job on a duplicate approval", async () => {
+    const approved = await approveKnowledgeDraft({
+      actorId,
+      institutionId,
+      sourceId,
+      draftId,
+      expectedVersion: 2,
+      markdown: approvedMarkdown,
+    }, approvalPorts({
+      approve: async () => ({ revision_id: revisionId, edit_version: 1, job_id: jobId }),
+    }));
+
+    expect(approved).toMatchObject({ revisionId, jobId, editVersion: 1 });
   });
 });

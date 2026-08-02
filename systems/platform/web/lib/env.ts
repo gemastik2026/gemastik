@@ -37,6 +37,30 @@ const serverSchema = publicSchema.extend({
     (value) => Buffer.from(value, "base64").byteLength === 32,
     "LIGHTRAG_WORKSPACE_SECRET must decode to 32 bytes",
   ),
+  SKILL_CREATOR_ENABLED: z.enum(["true", "false"]).default("false")
+    .transform((value) => value === "true"),
+  CREATOR_SANDBOX_URL: z.string().url().refine((value) => {
+    const host = new URL(value).hostname;
+    return host === "127.0.0.1" || host === "localhost" || host === "ai-plane-tunnel";
+  }, "CREATOR_SANDBOX_URL must use the private sandbox tunnel").optional(),
+  CREATOR_SANDBOX_TOKEN: z.string().min(32).optional(),
+}).superRefine((value, context) => {
+  if (value.SKILL_CREATOR_ENABLED) {
+    if (value.CREATOR_SANDBOX_URL === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["CREATOR_SANDBOX_URL"],
+        message: "CREATOR_SANDBOX_URL is required when the Creator sandbox is enabled",
+      });
+    }
+    if (value.CREATOR_SANDBOX_TOKEN === undefined) {
+      context.addIssue({
+        code: "custom",
+        path: ["CREATOR_SANDBOX_TOKEN"],
+        message: "CREATOR_SANDBOX_TOKEN is required when the Creator sandbox is enabled",
+      });
+    }
+  }
 });
 
 export function publicEnv() {
@@ -61,6 +85,9 @@ export function serverEnv() {
     LIGHTRAG_SERVICE_TOKEN: process.env.LIGHTRAG_SERVICE_TOKEN,
     LIGHTRAG_SIGNING_SECRET: process.env.LIGHTRAG_SIGNING_SECRET,
     LIGHTRAG_WORKSPACE_SECRET: process.env.LIGHTRAG_WORKSPACE_SECRET,
+    SKILL_CREATOR_ENABLED: process.env.SKILL_CREATOR_ENABLED,
+    CREATOR_SANDBOX_URL: process.env.CREATOR_SANDBOX_URL || undefined,
+    CREATOR_SANDBOX_TOKEN: process.env.CREATOR_SANDBOX_TOKEN || undefined,
   });
 }
 
@@ -82,6 +109,7 @@ export function scrapingWorkerEnv() {
     FIRECRAWL_BASE_URL: process.env.FIRECRAWL_BASE_URL,
     SCRAPING_GLOBAL_CONCURRENCY: process.env.SCRAPING_GLOBAL_CONCURRENCY,
     SCRAPING_INSTITUTION_CONCURRENCY: process.env.SCRAPING_INSTITUTION_CONCURRENCY,
+    SKILL_CREATOR_ENABLED: process.env.SKILL_CREATOR_ENABLED,
   });
 }
 

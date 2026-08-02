@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { projectSkillMarkdown } from "@/lib/skills/skill-md";
 import { createSkillRevisionService } from "@/lib/skills/service";
-import type { SkillRepository } from "@/lib/skills/repository";
+import { createAdminSupabase } from "@/lib/supabase/admin";
+import { createSupabaseSkillRepository, type SkillRepository } from "@/lib/skills/repository";
+import { rootChecksum, sha256 } from "@/lib/skills/checksum";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import type { ResourceScope } from "@/lib/resources/scope";
+import { platformScope, type ResourceScope } from "@/lib/resources/scope";
 
 function repository(): SkillRepository {
   return {
@@ -22,6 +24,7 @@ function repository(): SkillRepository {
     }),
     duplicateSkill: vi.fn(),
     loadStoredFile: vi.fn(),
+    loadRevision: vi.fn(),
     downloadObject: vi.fn(),
     removeObjects: vi.fn().mockResolvedValue(undefined),
     enqueueCleanup: vi.fn().mockResolvedValue(undefined),
@@ -100,6 +103,9 @@ describe("Skill revision service", () => {
     vi.mocked(repo.loadStoredFile).mockResolvedValue({
       storageKey: "internal",
       checksum: "0".repeat(64),
+      path: "SKILL.md",
+      mimeType: "text/markdown",
+      byteSize: 10,
     });
     vi.mocked(repo.downloadObject).mockResolvedValue(Buffer.from("tampered"));
     const service = createSkillRevisionService(repo);
@@ -149,6 +155,9 @@ describe("Skill revision service", () => {
         instructions: "",
       },
       files: [],
+      publicationStatus: "unpublished",
+      archivedAt: null,
+      systemRole: null,
     });
 
     const state = await createSkillRevisionService(repo).load({
@@ -168,6 +177,140 @@ describe("Skill revision service", () => {
       name: "layanan-ppid",
       description: "Jelaskan kapan Skill ini harus digunakan.",
       instructions: "",
+    });
+  });
+});
+
+type TableRow = Record<string, unknown>;
+
+class FakeQuery {
+  private filters: Array<{ column: string; op: "eq" | "is"; value: unknown }> = [];
+  private single = false;
+  constructor(private rows: TableRow[]) {}
+
+  eq(column: string, value: unknown) {
+    this.filters.push({ column, op: "eq", value });
+    return this;
+  }
+
+  is(column: string, value: unknown) {
+    this.filters.push({ column, op: "is", value });
+    return this;
+  }
+
+  order() {
+    return this;
+  }
+
+  select() {
+    return this;
+  }
+
+  maybeSingle() {
+    this.single = true;
+    return this;
+  }
+
+  private result() {
+    const matched = this.rows.filter((row) =>
+      this.filters.every(({ column, op, value }) =>
+        op === "eq" ? row[column] === value : row[column] == null,
+      ),
+    );
+    return { data: this.single ? (matched[0] ?? null) : matched, error: null };
+  }
+
+  then<T>(resolve: (value: unknown) => T, reject?: (reason?: unknown) => T) {
+    return Promise.resolve(this.result()).then(resolve, reject);
+  }
+}
+
+function repositoryWithClient(
+  tables: Partial<Record<"skills" | "skill_package_revisions" | "skill_package_files", TableRow[]>>,
+): SkillRepository {
+  const client = {
+    from: (table: string) => new FakeQuery((tables as Record<string, TableRow[]>)[table] ?? []),
+    storage: {
+      from: () => ({
+        download: vi.fn(async (_key: string) => {
+          throw new Error("STORAGE_SHOULD_NOT_BE_REACHED");
+        }),
+      }),
+    },
+    rpc: vi.fn(),
+  };
+  return createSupabaseSkillRepository(client as unknown as ReturnType<typeof createAdminSupabase>);
+}
+
+describe("inline skill object locators", () => {
+  it("decodes a checksummed inline+base64 stored file", async () => {
+    const text = "---\nname: workflow\ndescription: Workflow.\n---\nBody\n";
+    const bytes = new TextEncoder().encode(text);
+    const key = `inline+base64:${Buffer.from(bytes).toString("base64")}`;
+    const repository = repositoryWithClient({});
+    const decoded = await repository.downloadObject(key);
+    expect(decoded).toBeInstanceOf(Uint8Array);
+    expect([...decoded]).toEqual([...bytes]);
+  });
+
+  it("rejects malformed and oversized inline locators", async () => {
+    const repository = repositoryWithClient({});
+    await expect(repository.downloadObject("inline+base64:not base64"))
+      .rejects.toThrow("INLINE_SKILL_OBJECT_INVALID");
+    const oversized = Buffer.alloc(70 * 1024).toString("base64");
+    await expect(repository.downloadObject(`inline+base64:${oversized}`))
+      .rejects.toThrow("INLINE_SKILL_OBJECT_TOO_LARGE");
+  });
+});
+
+describe("pinned revision loads", () => {
+  it("loads a pinned revision that differs from the active pointer", async () => {
+    const agentId = "00000000-0000-4000-8000-000000000001";
+    const skillId = "00000000-0000-4000-8000-0000000000c1";
+    const packageId = "00000000-0000-4000-8000-0000000000c2";
+    const fileId = "00000000-0000-4000-8000-0000000000c4";
+    const oldText = "---\nname: workflow\ndescription: Workflow.\n---\nBody\n";
+    const oldBytes = new TextEncoder().encode(oldText);
+    const oldKey = `inline+base64:${Buffer.from(oldBytes).toString("base64")}`;
+    const oldChecksum = sha256(oldBytes);
+    const oldRoot = rootChecksum([{ path: "SKILL.md", checksum: oldChecksum, byteSize: oldBytes.byteLength }]);
+
+    const repository = repositoryWithClient({
+      skills: [{
+        id: skillId, agent_id: agentId, owner_scope: "platform", institution_id: null,
+        package_id: packageId, package_revision_id: "revision-new",
+        publication_status: "published", archived_at: null, system_role: "skill_creator_workflow",
+      }],
+      skill_package_revisions: [
+        { id: "revision-old", package_id: packageId, institution_id: null, source: "migration",
+          spec_flavor: "generic", validation_status: "valid", warnings: [], root_checksum: oldRoot },
+        { id: "revision-new", package_id: packageId, institution_id: null, source: "migration",
+          spec_flavor: "generic", validation_status: "valid", warnings: [], root_checksum: "f".repeat(64) },
+      ],
+      skill_package_files: [{
+        id: fileId, revision_id: "revision-old", institution_id: null, path: "SKILL.md",
+        storage_key: oldKey, mime_type: "text/markdown", byte_size: oldBytes.byteLength,
+        checksum: oldChecksum, is_text: true,
+      }],
+    });
+
+    const loaded = await repository.loadRevision({
+      scope: platformScope(),
+      agentId,
+      skillId,
+      revisionId: "revision-old",
+    });
+
+    expect(loaded).not.toBeNull();
+    expect(loaded!.revisionId).toBe("revision-old");
+    expect(loaded!.rootChecksum).toBe(oldRoot);
+    expect(loaded!.files).toHaveLength(1);
+    expect(loaded!.files[0]).toMatchObject({
+      id: fileId,
+      path: "SKILL.md",
+      storageKey: oldKey,
+      checksum: oldChecksum,
+      text: oldText,
     });
   });
 });

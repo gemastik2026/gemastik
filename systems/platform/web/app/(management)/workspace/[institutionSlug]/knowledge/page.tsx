@@ -15,6 +15,7 @@ const kindOptions = [
   { value: "file", label: "File" },
   { value: "text", label: "Teks" },
   { value: "url", label: "URL" },
+  { value: "web", label: "Web" },
 ] as const;
 
 const statusOptions = [

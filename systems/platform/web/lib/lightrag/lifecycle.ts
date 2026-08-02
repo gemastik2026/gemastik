@@ -105,6 +105,14 @@ async function deleteRejectedDocument(input: {
   }
 }
 
+export type MappingSummary = {
+  id: string;
+  workspaceKey: string;
+  documentKey: string;
+  contentChecksum: string;
+  pipelineHash: string;
+};
+
 export async function indexRevisionForScopes(input: {
   db: SupabaseClient<Database>;
   clientForAgent(agentId: string): LightRagClient;
@@ -119,7 +127,7 @@ export async function indexRevisionForScopes(input: {
   agentIds: string[];
   signal: AbortSignal;
   beforeActivate?: () => Promise<void>;
-}) {
+}): Promise<{ activated: boolean; mappings: MappingSummary[] }> {
   const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
   const mappings = [];
   for (const agentId of [...new Set(input.agentIds)].sort()) {
@@ -298,18 +306,27 @@ export async function indexRevisionForScopes(input: {
       }
       await pause(input.signal);
     }
-    mappings.push({ ...mapping, contentChecksum, pipelineHash: readiness.pipelineHash });
+    mappings.push({
+      id: mapping.id,
+      workspaceKey,
+      documentKey,
+      contentChecksum,
+      pipelineHash: readiness.pipelineHash,
+    });
   }
 
   await input.beforeActivate?.();
 
-  const { error: activationError } = await (input.db.rpc as any)("activate_lightrag_revision", {
-    job_id: input.jobId,
-    worker_id: input.workerId,
-    expected_mapping_ids: mappings.map((mapping) => mapping.id),
-  });
+  const { data: activated, error: activationError } = await input.db.rpc(
+    "activate_lightrag_revision",
+    {
+      job_id: input.jobId,
+      worker_id: input.workerId,
+      expected_mapping_ids: mappings.map((mapping) => mapping.id),
+    },
+  );
   if (activationError) throw activationError;
-  return mappings;
+  return { activated: activated === true, mappings };
 }
 
 export async function deleteMappedDocument(input: {

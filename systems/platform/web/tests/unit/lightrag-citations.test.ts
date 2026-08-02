@@ -32,6 +32,7 @@ const citationRows = (states: string[]) => states.map((state, index) => ({
   revision: {
     id: `revision-${index + 1}`,
     serving_state: state === "serving" ? "serving" : "not_serving",
+    title_snapshot: null,
   },
 }));
 
@@ -92,5 +93,45 @@ describe("projectCitations", () => {
     const db = fakeCitationDb([serving, staleReplica], [serving]);
 
     await expect(projectCitations(db, citationInput())).resolves.toHaveLength(2);
+  });
+
+  it("projects the serving revision title, not the pending latest source title, until cutover", async () => {
+    const row = citationRows(["serving"])[0]!;
+    const beforeCutover = {
+      ...row,
+      source: { ...row.source, title: "New pending title" },
+      revision: { ...row.revision, title_snapshot: "Old serving title" },
+    };
+    const beforeDb = fakeCitationDb([beforeCutover]);
+    const before = await projectCitations(beforeDb, {
+      institutionId: "institution-1",
+      agentId: "agent-1",
+      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+    });
+    expect(before[0].title).toBe("Old serving title");
+
+    const afterCutover = {
+      ...beforeCutover,
+      revision: { ...beforeCutover.revision, title_snapshot: "New serving title" },
+    };
+    const afterDb = fakeCitationDb([afterCutover]);
+    const after = await projectCitations(afterDb, {
+      institutionId: "institution-1",
+      agentId: "agent-1",
+      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+    });
+    expect(after[0].title).toBe("New serving title");
+  });
+
+  it("serving web mappings keep the file retrieval scope", async () => {
+    const row = citationRows(["serving"])[0]!;
+    const webRow = { ...row, source: { ...row.source, kind: "web" as const } };
+    const db = fakeCitationDb([webRow]);
+    const citations = await projectCitations(db, {
+      institutionId: "institution-1",
+      agentId: "agent-1",
+      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+    });
+    expect(citations[0]).toMatchObject({ location: { type: "file" }, title: "Policy 1" });
   });
 });

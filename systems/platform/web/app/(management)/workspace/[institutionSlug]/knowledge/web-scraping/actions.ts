@@ -133,6 +133,7 @@ type CandidateRow = {
   original_storage_key: string;
   normalized_storage_key: string | null;
   derivative_storage_key: string | null;
+  canonical_url: string;
 };
 
 /** Promote reviewed candidates one-at-a-time so Keep is transactional at the
@@ -148,7 +149,7 @@ export async function keepScrapeCandidatesAction(
   const db = createAdminSupabase();
   const selected = [...new Set(candidateRevisionIds)];
   const result = await db.from("web_scrape_item_revisions")
-    .select("id,institution_id,run_id,state,media_type,raw_checksum,normalized_checksum,byte_size,original_storage_key,normalized_storage_key,derivative_storage_key")
+    .select("id,institution_id,run_id,state,media_type,raw_checksum,normalized_checksum,byte_size,original_storage_key,normalized_storage_key,derivative_storage_key,canonical_url")
     .eq("institution_id", membership.institutionId)
     .in("id", selected);
   if (result.error || result.data?.length !== selected.length
@@ -188,33 +189,55 @@ export async function keepScrapeCandidatesAction(
         },
         bytes: new Uint8Array(),
         mediaType: candidate.media_type,
+        title: candidate.canonical_url,
         // Workspace scraping is intentionally bound to the single global
         // Gov-Agent workspace. The config target is still validated above so a
         // stale/foreign run can never be promoted.
         agentIds: [GLOBAL_AGENT_ID],
       }, {
+        resolveSource: async (input) => {
+          const { data, error } = await (db.rpc as any)("find_or_create_web_scrape_source", {
+            actor_id: input.actorId,
+            target_institution_id: input.institutionId,
+            candidate_revision_id: input.candidateRevisionId,
+          });
+          if (error || !data) throw error ?? new Error("Web source resolution failed.");
+          return { sourceId: data as string };
+        },
+        getObject: async (storageKey: string) => {
+          const { data, error } = await db.storage.from("web-scrape-files").download(storageKey);
+          if (error || !data) throw error ?? new Error("Candidate artifact unavailable.");
+          return { body: new Uint8Array(await data.arrayBuffer()), contentType: data.type || candidate.media_type };
+        },
+        putSnapshot: async (input) => {
+          const { error } = await db.storage.from("knowledge-files").upload(
+            input.path,
+            input.bytes,
+            { contentType: input.contentType, upsert: input.upsert },
+          );
+          if (error) throw error;
+        },
+        removeSnapshot: async (input) => {
+          const { error } = await db.storage.from(input.bucket).remove([input.path]);
+          if (error) throw error;
+        },
         prepare: async (input) => {
           const { data, error } = await (db.rpc as any)("prepare_web_scrape_promotion", {
             actor_id: input.actorId,
             target_institution_id: input.institutionId,
             candidate_revision_id: input.candidateRevisionId,
             worker_id: input.workerId,
-            lease_seconds: 90,
+            p_revision_id: input.revisionId,
+            title_snapshot: input.title,
+            content_storage_bucket: input.bucket,
+            content_storage_path: input.path,
+            content_checksum: input.contentChecksum,
+            lease_seconds: input.leaseSeconds ?? 90,
           });
           if (error || !data?.[0]) throw error ?? new Error("Promotion preparation failed.");
           return { sourceId: data[0].source_id, revisionId: data[0].revision_id, jobId: data[0].job_id };
         },
-        getObject: async (storageKey) => {
-          const { data, error } = await db.storage.from("web-scrape-files").download(storageKey);
-          if (error || !data) throw error ?? new Error("Candidate artifact unavailable.");
-          return { body: new Uint8Array(await data.arrayBuffer()), contentType: data.type || candidate.media_type };
-        },
-        getDerivative: async (storageKey) => {
-          const { data, error } = await db.storage.from("web-scrape-files").download(storageKey);
-          if (error || !data) throw error ?? new Error("Candidate derivative unavailable.");
-          return { body: new Uint8Array(await data.arrayBuffer()), contentType: data.type || "application/pdf" };
-        },
-        indexRevision: async (input) => (await indexRevisionForScopes({
+        indexRevision: async (input) => indexRevisionForScopes({
           db,
           clientForAgent: () => new LightRagClient({
             baseUrl: env.LIGHTRAG_ADAPTER_URL,
@@ -233,13 +256,7 @@ export async function keepScrapeCandidatesAction(
           agentIds: input.agentIds,
           signal: input.signal,
           beforeActivate: input.beforeActivate,
-        })).map((mapping) => ({
-          id: mapping.id,
-          workspaceKey: mapping.workspace_key,
-          documentKey: mapping.document_key,
-          contentChecksum: mapping.contentChecksum,
-          pipelineHash: mapping.pipelineHash,
-        })),
+        }),
         completeKeep: async (input) => {
           const { error } = await (db.rpc as any)("complete_web_scrape_keep", {
             candidate_revision_id: input.candidateRevisionId,

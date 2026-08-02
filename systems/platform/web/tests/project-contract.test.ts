@@ -335,7 +335,6 @@ describe("Agent Skill Studio source contract", () => {
       "app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/new/page.tsx",
       "app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/[skillId]/page.tsx",
       "components/skill-studio/skill-studio.tsx",
-      "lib/skills/generator.ts",
       "lib/skills/exporter.ts",
       "lib/skills/archive.ts",
       "lib/skills/proposal.ts",
@@ -347,16 +346,67 @@ describe("Agent Skill Studio source contract", () => {
     }
   });
 
-  it("provides the E2E mock skill generator server", () => {
-    expect(fs.existsSync(
-      path.join(process.cwd(), "tests/e2e/helpers/skill-generator-server.ts"),
-    )).toBe(true);
-  });
-
   it("has a cleanup:skills npm script", () => {
     const pkg = JSON.parse(fs.readFileSync(path.join(process.cwd(), "package.json"), "utf8"));
     expect(pkg.scripts).toHaveProperty("cleanup:skills");
     expect(pkg.scripts["cleanup:skills"]).toContain("cleanup-skill-packages");
+  });
+});
+
+describe("Skill Creator E2E contract", () => {
+  const configPath = path.join(process.cwd(), "playwright.config.ts");
+
+  it("provides the deterministic Creator fixture servers", () => {
+    const root = process.cwd();
+    for (const file of [
+      "tests/e2e/helpers/creator-model-server.ts",
+      "tests/e2e/helpers/creator-sandbox-server.ts",
+      "tests/e2e/helpers/evaluation-mcp-server.ts",
+    ]) {
+      expect(fs.existsSync(path.join(root, file)), file).toBe(true);
+    }
+    for (const retired of [
+      "tests/e2e/helpers/skill-generator-server.ts",
+      "tests/e2e/helpers/skill-evaluator-server.ts",
+    ]) {
+      expect(fs.existsSync(path.join(root, retired)), `Retired fixture ${retired} must be removed`).toBe(false);
+    }
+  });
+
+  it("runs the Creator model and sandbox fixtures as Playwright web servers", () => {
+    const config = fs.readFileSync(configPath, "utf8");
+    expect(config).toContain("creator-model-server.ts");
+    expect(config).toContain("creator-sandbox-server.ts");
+    expect(config).toContain("evaluation-mcp-server.ts");
+    expect(config).not.toContain("skill-generator-server");
+    expect(config).not.toContain("skill-evaluator-server");
+  });
+
+  it("enables the Creator feature flag and sandbox for the E2E application command", () => {
+    const config = fs.readFileSync(configPath, "utf8");
+    expect(config).toContain('SKILL_CREATOR_ENABLED: "true"');
+    expect(config).toContain("CREATOR_SANDBOX_URL");
+    expect(config).toContain("CREATOR_SANDBOX_TOKEN");
+    expect(config).toContain("OLLAMA_BASE_URL");
+    expect(config).toContain("11435");
+    expect(config).toContain("9631");
+    expect(config).toContain("11436");
+  });
+
+  it("discovers the Creator journeys on the desktop and mobile projects", () => {
+    const root = process.cwd();
+    for (const file of [
+      "tests/e2e/skill-creator-workspace.spec.ts",
+      "tests/e2e/skill-creator-recovery.spec.ts",
+      "tests/e2e/agent-skill-studio.spec.ts",
+      "tests/e2e/management-accessibility.spec.ts",
+    ]) {
+      expect(fs.existsSync(path.join(root, file)), file).toBe(true);
+    }
+    const config = fs.readFileSync(configPath, "utf8");
+    expect(config).toContain('testDir: "./tests/e2e"');
+    expect(config).toContain('name: "desktop-chromium"');
+    expect(config).toContain('name: "mobile-chromium"');
   });
 });
 

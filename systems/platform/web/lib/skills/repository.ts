@@ -1,7 +1,7 @@
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { sha256 } from "./checksum";
+import { rootChecksum, sha256 } from "./checksum";
 import { scopeColumns, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
-import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillPublicationStatus, SkillValidationResult } from "./types";
+import type { SkillPackageFile, SkillPackageSource, SkillProjection, SkillPublicationStatus, SkillSystemRole, SkillValidationResult, StoredSkillRevision } from "./types";
 
 export type SkillMutationReceipt = {
   skillId: string;
@@ -45,6 +45,9 @@ export type StoredStudioData = {
   validation: SkillValidationResult;
   projection: SkillProjection;
   files: Array<SkillPackageFile & { storageKey: string | null }>;
+  publicationStatus: SkillPublicationStatus;
+  archivedAt: string | null;
+  systemRole: SkillSystemRole | null;
 };
 
 export type DuplicateSkillRecord = {
@@ -66,6 +69,12 @@ export type SkillRepository = {
     scope: ResourceScope; agentId: string; skillId: string | null;
   }): Promise<{ lockVersion: number; packageId: string | null } | null>;
   loadStudio(input: { scope: ResourceScope; agentId: string; skillId: string }): Promise<StoredStudioData | null>;
+  loadRevision(input: {
+    scope: ResourceScope;
+    agentId: string;
+    skillId: string;
+    revisionId: string;
+  }): Promise<StoredSkillRevision | null>;
   createUpload(input: {
     id: string; scope: ResourceScope; agentId: string; skillId: string;
     revisionId: string; actorId: string; expiresAt: string;
@@ -90,7 +99,9 @@ export type SkillRepository = {
   duplicateSkill(input: DuplicateSkillRecord): Promise<{ skillId: string; revisionId: string; lockVersion: number }>;
   loadStoredFile(input: {
     scope: ResourceScope; agentId: string; skillId: string; fileId: string;
-  }): Promise<{ storageKey: string; checksum: string } | null>;
+  }): Promise<{
+    storageKey: string; checksum: string; path: string; mimeType: string; byteSize: number;
+  } | null>;
   downloadObject(key: string): Promise<Uint8Array>;
   removeObjects(keys: string[]): Promise<void>;
   enqueueCleanup(input: { scope: ResourceScope; actorId: string; reason: "failed_commit"; objectKeys: string[] }): Promise<void>;
@@ -132,6 +143,26 @@ export type SkillRepository = {
 };
 
 export type StoredRevisionFile = SkillPackageFile & { storageKey: string };
+
+const INLINE_SKILL_OBJECT_PREFIX = "inline+base64:";
+const INLINE_SKILL_OBJECT_MAX_BYTES = 64 * 1024;
+
+export function isInlineSkillObjectLocator(key: string) {
+  return key.startsWith(INLINE_SKILL_OBJECT_PREFIX);
+}
+
+export function decodeInlineSkillObject(key: string): Uint8Array {
+  if (!isInlineSkillObjectLocator(key)) throw new Error("INLINE_SKILL_OBJECT_INVALID");
+  const encoded = key.slice(INLINE_SKILL_OBJECT_PREFIX.length);
+  if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) {
+    throw new Error("INLINE_SKILL_OBJECT_INVALID");
+  }
+  const bytes = Buffer.from(encoded, "base64");
+  if (bytes.byteLength > INLINE_SKILL_OBJECT_MAX_BYTES) {
+    throw new Error("INLINE_SKILL_OBJECT_TOO_LARGE");
+  }
+  return new Uint8Array(bytes);
+}
 
 const BUCKET = "skill-packages";
 
@@ -216,6 +247,89 @@ export function createSupabaseSkillRepository(
   const client = supabase ?? createAdminSupabase();
   const stagedManifests = new Map<string, StagedManifestFile[]>();
 
+  async function downloadObject(key: string): Promise<Uint8Array> {
+    if (isInlineSkillObjectLocator(key)) {
+      return decodeInlineSkillObject(key);
+    }
+    const { data, error } = await client.storage.from(BUCKET).download(key);
+    if (error) throw error;
+    const buffer = await data.arrayBuffer();
+    return new Uint8Array(buffer);
+  }
+
+  async function loadRevisionRows(params: {
+    packageId: string;
+    revisionId: string;
+    scope: ResourceScope;
+  }): Promise<{
+    source: SkillPackageSource;
+    specFlavor: "openai" | "anthropic" | "generic";
+    validation: SkillValidationResult;
+    rootChecksum: string;
+    files: Array<StoredRevisionFile>;
+  } | null> {
+    let revisionQuery = client
+      .from("skill_package_revisions")
+      .select("source, spec_flavor, validation_status, warnings, model_name, root_checksum")
+      .eq("id", params.revisionId)
+      .eq("package_id", params.packageId);
+    revisionQuery = applyInstitutionScope(revisionQuery, params.scope);
+    const { data: revision, error: revError } = await revisionQuery.maybeSingle();
+    if (revError) throw revError;
+    if (!revision) return null;
+
+    let fileQuery = client
+      .from("skill_package_files")
+      .select("id, path, storage_key, mime_type, byte_size, checksum, is_text")
+      .eq("revision_id", params.revisionId)
+      .order("path");
+    fileQuery = applyInstitutionScope(fileQuery, params.scope);
+    const { data: fileRows, error: fileError } = await fileQuery;
+    if (fileError) throw fileError;
+
+    const files = await Promise.all((fileRows ?? []).map(async (row) => {
+      let text: string | null = null;
+      if (row.is_text) {
+        const bytes = await downloadObject(row.storage_key);
+        if (sha256(bytes) !== row.checksum) {
+          throw new Error("Checksum file tersimpan tidak cocok.");
+        }
+        text = new TextDecoder().decode(bytes);
+      }
+      return {
+        id: row.id,
+        path: row.path,
+        mimeType: row.mime_type,
+        byteSize: row.byte_size,
+        checksum: row.checksum,
+        isText: row.is_text,
+        text,
+        stagedFileToken: null,
+        storageKey: row.storage_key,
+      };
+    }));
+
+    if (rootChecksum(files) !== revision.root_checksum) {
+      throw new Error("Checksum root revisi tidak cocok.");
+    }
+
+    return {
+      source: revision.source as SkillPackageSource,
+      specFlavor: (revision.spec_flavor as "openai" | "anthropic" | "generic") ?? "generic",
+      validation: {
+        status: (revision.validation_status === "valid"
+          ? "valid"
+          : revision.validation_status === "invalid"
+            ? "invalid"
+            : "warning") as SkillValidationResult["status"],
+        errors: [],
+        warnings: (revision.warnings ?? []) as SkillValidationResult["warnings"],
+      },
+      rootChecksum: revision.root_checksum,
+      files,
+    };
+  }
+
   return {
     async loadAgentContext(input) {
       const { data, error } = await client
@@ -257,7 +371,7 @@ export function createSupabaseSkillRepository(
 
       let skillQuery = client
         .from("skills")
-        .select("id, name, description, instructions, package_id, package_revision_id, lock_version")
+        .select("id, name, description, instructions, package_id, package_revision_id, lock_version, publication_status, archived_at, system_role")
         .eq("id", input.skillId)
         .eq("agent_id", input.agentId);
       skillQuery = applySkillScope(skillQuery, input.scope);
@@ -270,56 +384,18 @@ export function createSupabaseSkillRepository(
       let validation: SkillValidationResult = { status: "valid", errors: [], warnings: [] };
       let source: SkillPackageSource = "manual";
 
-      // package_revision_id is guaranteed NOT NULL after migration
-      let revisionQuery = client
-        .from("skill_package_revisions")
-        .select("source, spec_flavor, validation_status, warnings, model_name, root_checksum")
-        .eq("id", skill.package_revision_id!);
-      revisionQuery = applyInstitutionScope(revisionQuery, input.scope);
-      const { data: revision, error: revError } = await revisionQuery.maybeSingle();
-      if (!revError && revision) {
-        source = revision.source as SkillPackageSource;
-        specFlavor = (revision.spec_flavor as "openai" | "anthropic" | "generic") ?? "generic";
-        validation = {
-          status: revision.validation_status === "valid" ? "valid" : revision.validation_status === "invalid" ? "invalid" : "warning",
-          errors: [],
-          warnings: (revision.warnings ?? []) as SkillValidationResult["warnings"],
-        };
-      }
-
-      let fileQuery = client
-        .from("skill_package_files")
-        .select("id, path, storage_key, mime_type, byte_size, checksum, is_text")
-        .eq("revision_id", skill.package_revision_id!)
-        .order("path");
-      fileQuery = applyInstitutionScope(fileQuery, input.scope);
-      const { data: fileRows, error: fileError } = await fileQuery;
-      if (!fileError && fileRows) {
-        files = await Promise.all(fileRows.map(async (row) => {
-          let text: string | null = null;
-          if (row.is_text) {
-            const { data, error } = await client.storage
-              .from(BUCKET)
-              .download(row.storage_key);
-            if (error) throw error;
-            const bytes = new Uint8Array(await data.arrayBuffer());
-            if (sha256(bytes) !== row.checksum) {
-              throw new Error("Checksum file tersimpan tidak cocok.");
-            }
-            text = new TextDecoder().decode(bytes);
-          }
-          return {
-            id: row.id,
-            path: row.path,
-            mimeType: row.mime_type,
-            byteSize: row.byte_size,
-            checksum: row.checksum,
-            isText: row.is_text,
-            text,
-            stagedFileToken: null,
-            storageKey: row.storage_key,
-          };
-        }));
+      if (skill.package_id && skill.package_revision_id) {
+        const loaded = await loadRevisionRows({
+          packageId: skill.package_id,
+          revisionId: skill.package_revision_id,
+          scope: input.scope,
+        });
+        if (loaded) {
+          source = loaded.source;
+          specFlavor = loaded.specFlavor;
+          validation = loaded.validation;
+          files = loaded.files;
+        }
       }
 
       return {
@@ -337,6 +413,39 @@ export function createSupabaseSkillRepository(
           instructions: skill.instructions,
         },
         files,
+        publicationStatus: (skill.publication_status ?? "unpublished") as SkillPublicationStatus,
+        archivedAt: skill.archived_at,
+        systemRole: skill.system_role === "skill_creator_workflow" ? "skill_creator_workflow" : null,
+      };
+    },
+
+    async loadRevision(input) {
+      let skillQuery = client
+        .from("skills")
+        .select("id, package_id")
+        .eq("id", input.skillId)
+        .eq("agent_id", input.agentId);
+      skillQuery = applySkillScope(skillQuery, input.scope);
+      const { data: skill, error: skillError } = await skillQuery.maybeSingle();
+      if (skillError) throw skillError;
+      if (!skill || !skill.package_id) return null;
+
+      const loaded = await loadRevisionRows({
+        packageId: skill.package_id,
+        revisionId: input.revisionId,
+        scope: input.scope,
+      });
+      if (!loaded) return null;
+
+      return {
+        skillId: input.skillId,
+        packageId: skill.package_id,
+        revisionId: input.revisionId,
+        rootChecksum: loaded.rootChecksum,
+        source: loaded.source,
+        specFlavor: loaded.specFlavor,
+        validation: loaded.validation,
+        files: loaded.files,
       };
     },
 
@@ -479,26 +588,51 @@ export function createSupabaseSkillRepository(
     },
 
     async loadStoredFile(input) {
-      let query = client
+      let skillQuery = client
+        .from("skills")
+        .select("id, package_id")
+        .eq("id", input.skillId)
+        .eq("agent_id", input.agentId);
+      skillQuery = applySkillScope(skillQuery, input.scope);
+      const { data: skill, error: skillError } = await skillQuery.maybeSingle();
+      if (skillError) throw skillError;
+      if (!skill || !skill.package_id) return null;
+
+      let fileQuery = client
         .from("skill_package_files")
-        .select("storage_key, checksum")
+        .select("revision_id, storage_key, checksum, path, mime_type, byte_size")
         .eq("id", input.fileId);
-      query = applyInstitutionScope(query, input.scope);
-      const { data, error } = await query.maybeSingle();
-      if (error) throw error;
-      if (!data) return null;
-      return { storageKey: data.storage_key, checksum: data.checksum };
+      fileQuery = applyInstitutionScope(fileQuery, input.scope);
+      const { data: file, error: fileError } = await fileQuery.maybeSingle();
+      if (fileError) throw fileError;
+      if (!file) return null;
+
+      const { data: revision, error: revisionError } = await client
+        .from("skill_package_revisions")
+        .select("id")
+        .eq("id", file.revision_id)
+        .eq("package_id", skill.package_id)
+        .maybeSingle();
+      if (revisionError) throw revisionError;
+      if (!revision) return null;
+
+      return {
+        storageKey: file.storage_key,
+        checksum: file.checksum,
+        path: file.path,
+        mimeType: file.mime_type,
+        byteSize: file.byte_size,
+      };
     },
 
     async downloadObject(key) {
-      const { data, error } = await client.storage.from(BUCKET).download(key);
-      if (error) throw error;
-      const buffer = await data.arrayBuffer();
-      return new Uint8Array(buffer);
+      return downloadObject(key);
     },
 
     async removeObjects(keys) {
-      const { error } = await client.storage.from(BUCKET).remove(keys);
+      const storageKeys = keys.filter((key) => !isInlineSkillObjectLocator(key));
+      if (storageKeys.length === 0) return;
+      const { error } = await client.storage.from(BUCKET).remove(storageKeys);
       if (error) throw error;
     },
 

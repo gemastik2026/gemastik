@@ -2,18 +2,34 @@ import { randomUUID } from "node:crypto";
 import { sha256 } from "./checksum";
 import { normalizedSkillPathSchema } from "./schema";
 import { parseSkillMarkdown } from "./skill-md";
+import { SKILL_ENTRYPOINT } from "./types";
 import type { SkillPackageFile, SkillWorkingFile, SkillProposalOperation, SkillProposal } from "./types";
 
 export type { SkillProposal, SkillProposalOperation };
+
+export function normalizeSafePath(path: string): string {
+  return normalizedSkillPathSchema.parse(path.normalize("NFC"));
+}
+
+const TEXT_EXTENSIONS = new Set([
+  ".md", ".txt", ".json", ".yaml", ".yml", ".ts", ".js", ".tsx", ".jsx",
+  ".py", ".html", ".css", ".csv", ".xml", ".svg", ".toml", ".cfg", ".conf",
+]);
+
+export function isTextFilePath(path: string): boolean {
+  const dot = path.lastIndexOf(".");
+  if (dot < 0) return true;
+  return TEXT_EXTENSIONS.has(path.slice(dot).toLowerCase());
+}
 
 export function applySkillProposalOperation(
   files: SkillWorkingFile[],
   operation: SkillProposalOperation,
 ): SkillWorkingFile[] {
-  const path = normalizedSkillPathSchema.parse(operation.path.normalize("NFC"));
+  const path = normalizeSafePath(operation.path);
 
   if (operation.kind === "delete") {
-    if (path === "SKILL.md") throw new Error("SKILL.md tidak dapat dihapus.");
+    if (path === SKILL_ENTRYPOINT) throw new Error("SKILL.md tidak dapat dihapus.");
     return files.filter((f) => f.path !== path);
   }
 
@@ -62,24 +78,13 @@ export function applySkillProposalOperation(
   return files;
 }
 
-const TEXT_EXTENSIONS = new Set([
-  ".md", ".txt", ".json", ".yaml", ".yml", ".ts", ".js", ".tsx", ".jsx",
-  ".py", ".html", ".css", ".csv", ".xml", ".svg", ".toml", ".cfg", ".conf",
-]);
-
-function isTextPath(path: string): boolean {
-  const dot = path.lastIndexOf(".");
-  if (dot < 0) return true;
-  return TEXT_EXTENSIONS.has(path.slice(dot).toLowerCase());
-}
-
 export function validateProposalOperation(
   operation: SkillProposalOperation,
   files: SkillPackageFile[],
 ): boolean {
-  if (operation.kind === "delete" && operation.path === "SKILL.md") return false;
+  if (operation.kind === "delete" && operation.path === SKILL_ENTRYPOINT) return false;
   if (operation.kind === "create") {
-    if (!isTextPath(operation.path)) return false;
+    if (!isTextFilePath(operation.path)) return false;
     const existing = files.find((f) => f.path === operation.path);
     if (existing && !existing.isText) return false;
     return true;
@@ -90,23 +95,9 @@ export function validateProposalOperation(
     return true;
   }
   if (operation.kind === "delete") {
-    return operation.path !== "SKILL.md";
+    return operation.path !== SKILL_ENTRYPOINT;
   }
   return true;
-}
-
-export function applySkillProposal(
-  files: SkillWorkingFile[],
-  proposal: SkillProposal,
-  selected = new Set(proposal.operations.map((o) => o.id)),
-): SkillWorkingFile[] {
-  let result = [...files];
-  for (const op of proposal.operations) {
-    if (!selected.has(op.id)) continue;
-    if (!validateProposalOperation(op, result)) continue;
-    result = applySkillProposalOperation(result, op);
-  }
-  return result;
 }
 
 type RawAiOperation = { op?: string; kind?: string; path: string; text?: string; before?: string | null; after?: string | null };
@@ -147,12 +138,12 @@ export function assertDescriptionOnlyChange(before: SkillPackageFile[], after: S
   for (const file of before) {
     const changed = after.find((candidate) => candidate.path === file.path);
     if (!changed) throw new Error("Perbaiki deskripsi tidak boleh menghapus file.");
-    if (file.path !== "SKILL.md" && file.text !== changed.text) {
+    if (file.path !== SKILL_ENTRYPOINT && file.text !== changed.text) {
       throw new Error("Perbaiki deskripsi tidak boleh mengubah file lain.");
     }
   }
-  const oldSkill = parseSkillMarkdown(before.find((file) => file.path === "SKILL.md")!.text!);
-  const newSkill = parseSkillMarkdown(after.find((file) => file.path === "SKILL.md")!.text!);
+  const oldSkill = parseSkillMarkdown(before.find((file) => file.path === SKILL_ENTRYPOINT)!.text!);
+  const newSkill = parseSkillMarkdown(after.find((file) => file.path === SKILL_ENTRYPOINT)!.text!);
   const { description: oldDescription, ...oldFrontmatter } = oldSkill.frontmatter;
   const { description: newDescription, ...newFrontmatter } = newSkill.frontmatter;
   void oldDescription;

@@ -79,11 +79,22 @@ export async function requirePlatformAdmin() {
   }
 }
 
+export function authorizeInstitutionAdmin(
+  actor: VerifiedActor,
+  slug: string,
+): VerifiedMembership {
+  const membership = authorizeWorkspace(actor, slug);
+  if (membership.role !== "institution_admin") {
+    throw new Error("institution_admin required");
+  }
+  return membership;
+}
+
 export async function requireInstitutionAdmin(slug: string) {
   const actor = await getVerifiedActor();
   if (!actor) redirect("/login");
   try {
-    return { actor, membership: authorizeWorkspace(actor, slug) };
+    return { actor, membership: authorizeInstitutionAdmin(actor, slug) };
   } catch {
     redirect("/login?error=workspace-blocked");
   }

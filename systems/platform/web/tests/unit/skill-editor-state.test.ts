@@ -20,9 +20,6 @@ const BASE_STATE: SkillStudioState = {
   }],
   selectedPath: "SKILL.md",
   validation: null,
-  pendingProposal: null,
-  acceptedOperationIds: [],
-  rejectedOperationIds: [],
   dirty: false,
 };
 
@@ -62,54 +59,9 @@ describe("skillStudioReducer", () => {
     expect(next.validation).toEqual(validation);
   });
 
-  it("SET_PROPOSAL stores proposal", () => {
-    const proposal = { operations: [{ id: "o1", kind: "update" as const, path: "SKILL.md", before: "old", after: "new" }] };
-    const next = skillStudioReducer(BASE_STATE, { type: "SET_PROPOSAL", proposal });
-    expect(next.pendingProposal).toEqual(proposal);
-  });
-
-  it("ACCEPT_OPERATION adds to accepted list and clears rejected", () => {
-    const state = {
-      ...BASE_STATE,
-      pendingProposal: {
-        operations: [
-          { id: "o1", kind: "update" as const, path: "SKILL.md", before: "old", after: "new" },
-        ],
-      },
-    };
-    const next = skillStudioReducer(state, { type: "ACCEPT_OPERATION", operationId: "o1" });
-    expect(next.acceptedOperationIds).toEqual(["o1"]);
-  });
-
-  it("REJECT_OPERATION adds to rejected list and clears accepted", () => {
-    const state = {
-      ...BASE_STATE,
-      pendingProposal: {
-        operations: [
-          { id: "o1", kind: "update" as const, path: "SKILL.md", before: "old", after: "new" },
-        ],
-      },
-    };
-    const next = skillStudioReducer(state, { type: "REJECT_OPERATION", operationId: "o1" });
-    expect(next.rejectedOperationIds).toEqual(["o1"]);
-  });
-
   it("SET_DIRTY updates dirty flag", () => {
     const next = skillStudioReducer(BASE_STATE, { type: "SET_DIRTY", dirty: true });
     expect(next.dirty).toBe(true);
-  });
-
-  it("RESET_PROPOSAL clears proposal and accept/reject lists", () => {
-    const state = {
-      ...BASE_STATE,
-      pendingProposal: { operations: [] },
-      acceptedOperationIds: ["o1"],
-      rejectedOperationIds: ["o2"],
-    };
-    const next = skillStudioReducer(state, { type: "RESET_PROPOSAL" });
-    expect(next.pendingProposal).toBeNull();
-    expect(next.acceptedOperationIds).toEqual([]);
-    expect(next.rejectedOperationIds).toEqual([]);
   });
 
   it("LOAD_STATE replaces entire state", () => {
@@ -121,9 +73,6 @@ describe("skillStudioReducer", () => {
       files: [],
       selectedPath: "",
       validation: null,
-      pendingProposal: null,
-      acceptedOperationIds: [],
-      rejectedOperationIds: [],
       dirty: false,
     };
     const next = skillStudioReducer(BASE_STATE, { type: "LOAD_STATE", state: newState });

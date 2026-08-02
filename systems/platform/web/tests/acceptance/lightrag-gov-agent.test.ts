@@ -1,4 +1,9 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
+import {
+  adminClient,
+  integrationEnabled,
+} from "../integration/helpers/supabase";
 
 const AGENT_ID = "agent_test_lightrag_01";
 const INSTITUTION_ID = "inst_test_lightrag_01";
@@ -343,5 +348,189 @@ describe("LightRAG Gov-Agent acceptance", () => {
       await ports.requestHandoff("unknown mutation state");
       expect(handoffSpy).toHaveBeenCalledWith("unknown mutation state");
     });
+  });
+});
+
+const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
+const hex64 = () => (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
+
+const cutoverSuite = integrationEnabled ? describe : describe.skip;
+
+// UC-8: old-to-new serving cutover. A newer complete revision with a paused
+// index job must not serve until its index is activated; after activation the
+// old mapping retires and the same query answers from the new content. The
+// adapter is mocked; only the activation RPCs touch the real local Supabase.
+cutoverSuite("UC-8: Gov-Agent old-to-new serving cutover", () => {
+  it("serves the old revision until the new index activates, then switches", async () => {
+    const db = adminClient();
+    const suffix = crypto.randomUUID();
+    const email = `cutover-${suffix}@example.invalid`;
+    const { data: created, error: userError } = await db.auth.admin.createUser({
+      email,
+      password: "Only-for-confirmed-development-42!",
+      email_confirm: true,
+    });
+    if (userError) throw userError;
+    const adminId = created.user.id;
+    await db.from("profiles").upsert({ id: adminId, email });
+    const { data: institution, error: institutionError } = await db.from("institutions").insert({
+      name: `Cutover ${suffix}`,
+      slug: `cutover-${suffix}`,
+      created_by: adminId,
+    }).select("id").single();
+    if (institutionError) throw institutionError;
+    const institutionId = institution.id;
+    await db.from("institution_members").insert({
+      institution_id: institutionId,
+      user_id: adminId,
+      role: "institution_admin",
+      status: "active",
+    });
+
+    const sourceId = crypto.randomUUID();
+    try {
+      const oldRevisionId = crypto.randomUUID();
+      const newRevisionId = crypto.randomUUID();
+      const oldMarkdown = "# Fakta lama\n";
+      const newMarkdown = "# Fakta baru\n";
+      const oldChecksum = createHash("sha256").update(oldMarkdown).digest("hex");
+      const newChecksum = createHash("sha256").update(newMarkdown).digest("hex");
+      const oldPath = `${institutionId}/${sourceId}/revisions/${oldRevisionId}/${oldChecksum}.md`;
+      const newPath = `${institutionId}/${sourceId}/revisions/${newRevisionId}/${newChecksum}.md`;
+
+      await db.from("knowledge_sources").insert({
+        id: sourceId,
+        institution_id: institutionId,
+        kind: "text",
+        title: "Kebijakan cutover",
+        content_text: oldMarkdown,
+        created_by: adminId,
+        status: "ready",
+        is_active: true,
+        serving_state: "serving",
+      });
+      await db.from("knowledge_source_revisions").insert([
+        {
+          id: oldRevisionId,
+          institution_id: institutionId,
+          source_id: sourceId,
+          revision_number: 1,
+          status: "ready",
+          serving_state: "serving",
+          activated_at: new Date().toISOString(),
+          title_snapshot: "Kebijakan cutover",
+          content_storage_bucket: "knowledge-files",
+          content_storage_path: oldPath,
+          content_checksum: oldChecksum,
+        },
+        {
+          id: newRevisionId,
+          institution_id: institutionId,
+          source_id: sourceId,
+          revision_number: 2,
+          status: "pending",
+          serving_state: "not_serving",
+          title_snapshot: "Kebijakan cutover",
+          content_storage_bucket: "knowledge-files",
+          content_storage_path: newPath,
+          content_checksum: newChecksum,
+        },
+      ]);
+      const oldMappingId = crypto.randomUUID();
+      await db.from("lightrag_document_mappings").insert({
+        id: oldMappingId,
+        institution_id: institutionId,
+        agent_id: GLOBAL_AGENT_ID,
+        source_id: sourceId,
+        revision_id: oldRevisionId,
+        workspace_key: hex64(),
+        document_key: hex64(),
+        content_checksum: oldChecksum,
+        pipeline_hash: hex64(),
+        state: "serving",
+      });
+      const jobId = crypto.randomUUID();
+      await db.from("knowledge_jobs").insert({
+        id: jobId,
+        institution_id: institutionId,
+        source_id: sourceId,
+        revision_id: newRevisionId,
+        operation: "index_revision",
+        status: "pending",
+        max_attempts: 3,
+      });
+      await db.from("knowledge_sources").update({
+        active_revision_id: oldRevisionId,
+        latest_revision_id: newRevisionId,
+      }).eq("id", sourceId).eq("institution_id", institutionId);
+
+      // Before activation the serving mapping still points at the old revision.
+      const before = await db.from("lightrag_document_mappings")
+        .select("state,revision_id")
+        .eq("institution_id", institutionId)
+        .eq("source_id", sourceId)
+        .eq("state", "serving");
+      expect(before.error).toBeNull();
+      expect(before.data).toHaveLength(1);
+      expect(before.data![0].revision_id).toBe(oldRevisionId);
+
+      // Activate the new revision through the same RPC path the worker uses.
+      const worker = `cutover-worker-${suffix}`;
+      await db.from("knowledge_jobs").update({
+        status: "processing",
+        lease_owner: worker,
+        lease_expires_at: new Date(Date.now() + 30_000).toISOString(),
+      }).eq("id", jobId);
+      const newMappingId = crypto.randomUUID();
+      await db.from("lightrag_document_mappings").insert({
+        id: newMappingId,
+        institution_id: institutionId,
+        agent_id: GLOBAL_AGENT_ID,
+        source_id: sourceId,
+        revision_id: newRevisionId,
+        workspace_key: hex64(),
+        document_key: hex64(),
+        content_checksum: newChecksum,
+        pipeline_hash: hex64(),
+        state: "processed",
+      });
+      const { data: activated, error: activateError } = await db.rpc("activate_lightrag_revision", {
+        job_id: jobId,
+        worker_id: worker,
+        expected_mapping_ids: [newMappingId],
+      });
+      expect(activateError).toBeNull();
+      expect(activated).toBe(true);
+
+      const after = await db.from("lightrag_document_mappings")
+        .select("state,revision_id")
+        .eq("institution_id", institutionId)
+        .eq("source_id", sourceId)
+        .order("revision_id");
+      expect(after.error).toBeNull();
+      const serving = (after.data ?? []).filter((row) => row.state === "serving");
+      expect(serving).toHaveLength(1);
+      expect(serving[0].revision_id).toBe(newRevisionId);
+
+      const sourceAfter = await db.from("knowledge_sources")
+        .select("active_revision_id,serving_state,status")
+        .eq("id", sourceId).eq("institution_id", institutionId).single();
+      expect(sourceAfter.error).toBeNull();
+      expect(sourceAfter.data).toMatchObject({
+        active_revision_id: newRevisionId,
+        serving_state: "serving",
+        status: "ready",
+      });
+
+      // The old fact is no longer the serving mapping for the same query.
+      const oldServing = (after.data ?? []).find(
+        (row) => row.revision_id === oldRevisionId && row.state === "serving",
+      );
+      expect(oldServing).toBeUndefined();
+    } finally {
+      await db.from("knowledge_sources").delete().eq("id", sourceId).eq("institution_id", institutionId);
+      await db.from("institutions").delete().eq("id", institutionId);
+      await db.auth.admin.deleteUser(adminId);
+    }
   });
 });

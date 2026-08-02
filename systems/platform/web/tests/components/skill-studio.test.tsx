@@ -32,9 +32,6 @@ function createStudioFixture(): SkillStudioState {
     }],
     selectedPath: "SKILL.md",
     validation: null,
-    pendingProposal: null,
-    acceptedOperationIds: [],
-    rejectedOperationIds: [],
     dirty: false,
   };
 }
@@ -48,7 +45,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
         revisionId="revision-id"
         previewKey="Permohonan Informasi Publik"
@@ -66,7 +62,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
       />,
     );
@@ -83,7 +78,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
       />,
     );
@@ -92,79 +86,16 @@ describe("SkillStudio unified editor", () => {
     expect(screen.getByLabelText("Edit SKILL.md")).toBeInTheDocument();
   });
 
-  it("hides the AI skill generator when adding a new skill", () => {
-    render(
-      <SkillStudio
-        initialState={createStudioFixture()}
-        onSave={vi.fn()}
-        onReload={vi.fn()}
-        onInspect={vi.fn()}
-        onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
-        basePath="/workspace/test/agent/123"
-      />,
-    );
-
-    expect(screen.queryByText("AI Skill Generator")).not.toBeInTheDocument();
-  });
-
-  it("keeps the AI skill generator hidden after saving from the add skill page", async () => {
+  it("manual editing stays enabled without the AI panel", async () => {
     const user = userEvent.setup();
 
     render(
       <SkillStudio
         initialState={createStudioFixture()}
-        onSave={vi.fn().mockResolvedValue({
-          status: "success",
-          data: { lockVersion: 2, skillId: "created-id" },
-        })}
-        onReload={vi.fn()}
-        onInspect={vi.fn()}
-        onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
-        basePath="/workspace/test/agent/123"
-      />,
-    );
-
-    await user.click(screen.getByRole("button", { name: "Simpan skill" }));
-
-    expect(screen.queryByText("AI Skill Generator")).not.toBeInTheDocument();
-  });
-
-  it("keeps the AI skill generator when editing an existing skill", () => {
-    const editState = createStudioFixture();
-    editState.skillId = "existing-id";
-
-    render(
-      <SkillStudio
-        initialState={editState}
         onSave={vi.fn()}
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
-        basePath="/workspace/test/agent/123"
-      />,
-    );
-
-    expect(screen.getByText("AI Skill Generator")).toBeInTheDocument();
-  });
-
-  it("AI failure leaves manual editing enabled", async () => {
-    const user = userEvent.setup();
-    const onAiGenerate = vi.fn().mockResolvedValue({
-      status: "unavailable",
-      message: "AI sedang sibuk.",
-    });
-
-    render(
-      <SkillStudio
-        initialState={createStudioFixture()}
-        onSave={vi.fn()}
-        onReload={vi.fn()}
-        onInspect={vi.fn()}
-        onValidate={vi.fn()}
-        onAiGenerate={onAiGenerate}
         basePath="/workspace/test/agent/123"
       />,
     );
@@ -187,7 +118,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
       />,
     );
@@ -213,7 +143,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={onValidate}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
       />,
     );
@@ -232,17 +161,12 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
       />,
     );
 
     expect(screen.getByLabelText("Edit SKILL.md")).toBeInTheDocument();
   });
-
-  it("save builds FormData with manifest and import files", () => { });
-
-  it("successful Save replaces local origins with returned stored origins, updates Skill lock", () => { });
 
   it("conflict shows Reload Server Version and Reapply Local Changes", async () => {
     const user = userEvent.setup();
@@ -256,7 +180,6 @@ describe("SkillStudio unified editor", () => {
         onReload={onReload}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
       />,
     );
@@ -279,7 +202,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
       />,
     );
@@ -300,7 +222,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
         initialMcpConnections={[]}
         onRefreshMcpReference={vi.fn()}
@@ -328,7 +249,6 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        onAiGenerate={vi.fn()}
         basePath="/workspace/test/agent/123"
         initialMcpConnections={[]}
         onRefreshMcpReference={vi.fn()}

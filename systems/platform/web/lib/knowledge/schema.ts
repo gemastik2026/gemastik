@@ -92,6 +92,28 @@ export const urlSourceSchema = z.object({
 });
 export const sourceIdSchema = z.uuid();
 
+export const MAX_KNOWLEDGE_MARKDOWN_BYTES = 20 * 1024 * 1024;
+
+export function normalizeKnowledgeMarkdown(value: string): string {
+  return value.replace(/\r\n?/g, "\n");
+}
+
+export function knowledgeMarkdownBytes(value: string): Uint8Array {
+  return new TextEncoder().encode(normalizeKnowledgeMarkdown(value));
+}
+
+export const knowledgeEditSchema = z.object({
+  title: sourceTitle,
+  markdown: z.string().transform(normalizeKnowledgeMarkdown).superRefine((value, context) => {
+    if (value.trim().length === 0) {
+      context.addIssue({ code: "custom", message: "Markdown tidak boleh kosong." });
+    }
+    if (new TextEncoder().encode(value).byteLength > MAX_KNOWLEDGE_MARKDOWN_BYTES) {
+      context.addIssue({ code: "custom", message: "Markdown maksimal 20 MiB." });
+    }
+  }),
+});
+
 export function sanitizePastedText(value: string) {
   return value.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
     .replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();

@@ -160,6 +160,7 @@ export async function loadLiveGovAgent(
     .eq("agent_id", GLOBAL_AGENT_ID)
     .eq("publication_status", "published")
     .is("archived_at", null)
+    .is("system_role", null)
     .order("sort_order", { ascending: true });
 
   const knowledgePromise = (supabase as any)

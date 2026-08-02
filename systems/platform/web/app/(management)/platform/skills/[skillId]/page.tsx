@@ -1,10 +1,15 @@
 import { notFound } from "next/navigation";
+import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { requirePlatformAdmin } from "@/lib/auth/access";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { platformScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { serverEnv } from "@/lib/env";
+import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
+import { toStudioState } from "@/lib/skills/editor-state";
+import type { CreatorRequest } from "@/lib/skill-creator/contracts";
 import type { SkillStudioState } from "@/lib/skills/types";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
@@ -13,11 +18,15 @@ import {
   loadLatestSkillStudioAction,
   inspectSkillUploadStudioAction,
   validateSkillStudioAction,
-  generateSkillStudioAction,
   loadMcpReferenceAction,
+  publishSkillAction,
 } from "../actions";
 
-async function loadEditor(skillId: string): Promise<{ state: SkillStudioState; packageRevisionId: string | null }> {
+const PLATFORM_CREATOR_SCOPE: CreatorRequest["scope"] = { kind: "platform" };
+
+async function loadEditor(
+  skillId: string,
+): Promise<{ state: SkillStudioState; packageRevisionId: string | null; systemRole: "skill_creator_workflow" | null }> {
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
   const loaded = await service.load({
@@ -26,23 +35,9 @@ async function loadEditor(skillId: string): Promise<{ state: SkillStudioState; p
     skillId,
   });
   return {
-    state: {
-      skillId: loaded.skillId,
-      lockVersion: loaded.expectedLockVersion,
-      publicationStatus: "unpublished" as const,
-      archivedAt: null,
-      files: loaded.files.map((f) => ({
-        ...f,
-        origin: { kind: "stored" as const, fileId: f.id, checksum: f.checksum },
-      })),
-      selectedPath: loaded.activePath,
-      validation: loaded.validation,
-      pendingProposal: null,
-      acceptedOperationIds: [],
-      rejectedOperationIds: [],
-      dirty: false,
-    },
+    state: toStudioState(loaded),
     packageRevisionId: loaded.packageRevisionId,
+    systemRole: loaded.systemRole,
   };
 }
 
@@ -55,6 +50,7 @@ export default async function EditPlatformSkillPage({
   const actor = await requirePlatformAdmin() as { id: string };
 
   const scope = platformScope();
+  const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
   const loadStudio = loadEditor(skillId).catch(() => notFound());
 
   const [result, mcpConnections, mcpError] = await Promise.all([
@@ -65,8 +61,37 @@ export default async function EditPlatformSkillPage({
     ),
   ]).then(([studio, [connections, error]]) => [studio, connections, error] as const);
 
-  const { state, packageRevisionId } = result;
-  const onGenerate = generateSkillStudioAction.bind(null, "interview");
+  const { state, packageRevisionId, systemRole } = result;
+
+  if (creatorEnabled) {
+    serverEnv();
+    // Editing the system workflow itself is only reachable on this platform
+    // route and must pin the exact revision loaded at page start so a save in
+    // another tab never changes the workflow this session runs against.
+    const creatorAvailability = await loadCreatorAvailability(
+      systemRole === "skill_creator_workflow" ? packageRevisionId ?? undefined : undefined,
+      "Workflow Creator tidak dapat dimuat saat ini. Anda tetap dapat menyunting Skill secara manual.",
+    );
+    return (
+      <SkillCreatorWorkspace
+        initialStudioState={state}
+        creatorAvailability={creatorAvailability}
+        scope={PLATFORM_CREATOR_SCOPE}
+        baselineRevisionId={packageRevisionId}
+        basePath="/platform/skills"
+        onSave={saveSkillStudioAction}
+        onPublish={publishSkillAction}
+        onReload={loadLatestSkillStudioAction.bind(null, skillId)}
+        onInspect={inspectSkillUploadStudioAction}
+        onValidate={validateSkillStudioAction}
+        mcpReference={{
+          initialConnections: mcpConnections,
+          onRefresh: loadMcpReferenceAction,
+          error: mcpError,
+        }}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -76,7 +101,6 @@ export default async function EditPlatformSkillPage({
         onReload={loadLatestSkillStudioAction.bind(null, skillId)}
         onInspect={inspectSkillUploadStudioAction}
         onValidate={validateSkillStudioAction}
-        onAiGenerate={onGenerate}
         basePath="/platform/skills"
         revisionId={packageRevisionId ?? undefined}
         initialMcpConnections={mcpConnections}

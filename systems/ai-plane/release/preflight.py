@@ -128,7 +128,7 @@ def check_compose_ports(compose_file: Path) -> dict:
     for entry in published:
         if not entry.startswith("127.0.0.1:"):
             return fail("UNEXPECTED_PUBLISHED_PORT", f"port not restricted to 127.0.0.1: {entry}")
-    expected = {"127.0.0.1:9621:9621"}
+    expected = {"127.0.0.1:9621:9621", "127.0.0.1:9631:9631"}
     actual = set(published)
     unexpected = actual - expected
     if unexpected:

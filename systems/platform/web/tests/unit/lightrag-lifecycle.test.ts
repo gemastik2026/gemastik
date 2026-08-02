@@ -3,10 +3,12 @@ import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import type { LightRagClient } from "@/lib/lightrag/client";
+import { deriveDocumentKey, deriveWorkspaceKey } from "@/lib/lightrag/keys";
 import {
   indexRevisionForScopes,
   deleteMappedDocument,
   mutationIdempotencyKey,
+  type MappingSummary,
 } from "@/lib/lightrag/lifecycle";
 
 const IDS = {
@@ -19,14 +21,17 @@ const IDS = {
   mapping: "00000000-0000-4000-8000-000000000011",
 };
 
+const WORKSPACE_SECRET = Buffer.alloc(32, 7).toString("base64");
+
 function lifecycleDb(hooks: {
   insert?: (agentId: string) => void;
   activate?: () => void;
+  activationResult?: boolean;
 } = {}) {
   let mapping: Record<string, unknown> = {};
   const activate = vi.fn(async () => {
     hooks.activate?.();
-    return { error: null };
+    return { data: hooks.activationResult ?? true, error: null };
   });
   const completeDelete = vi.fn(async () => ({ error: null }));
   const value = {
@@ -85,7 +90,7 @@ function baseIndexInput(db = lifecycleDb(), client = lifecycleClient([], "agent"
   return {
     db,
     clientForAgent: () => client,
-    workspaceSecret: Buffer.alloc(32, 7).toString("base64"),
+    workspaceSecret: WORKSPACE_SECRET,
     institutionId: IDS.institution,
     sourceId: IDS.source,
     revisionId: IDS.revision,
@@ -122,7 +127,7 @@ describe("LightRAG lifecycle", () => {
     const result = await indexRevisionForScopes({
       db,
       clientForAgent: (agentId) => clients.get(agentId)!,
-      workspaceSecret: Buffer.alloc(32, 7).toString("base64"),
+      workspaceSecret: WORKSPACE_SECRET,
       institutionId: IDS.institution,
       sourceId: IDS.source,
       revisionId: IDS.revision,
@@ -133,9 +138,9 @@ describe("LightRAG lifecycle", () => {
       agentIds: [IDS.agent1, IDS.agent2],
       signal: AbortSignal.timeout(5_000),
     });
-    expect(result).toHaveLength(2);
+    expect(result.mappings).toHaveLength(2);
     expect(trace.at(-1)).toBe("activate");
-    expect(result.every((mapping) => mapping.contentChecksum === createHash("sha256").update(bytes).digest("hex"))).toBe(true);
+    expect(result.mappings.every((mapping) => mapping.contentChecksum === createHash("sha256").update(bytes).digest("hex"))).toBe(true);
   });
 
   it("calls beforeActivate after all scopes are processed but before activation RPC", async () => {
@@ -153,6 +158,42 @@ describe("LightRAG lifecycle", () => {
     expect(beforeActivate).toHaveBeenCalledOnce();
     expect(trace).toContain("beforeActivate");
     expect(trace.indexOf("beforeActivate")).toBeLessThan(trace.indexOf("activate"));
+  });
+
+  it("returns the guarded activation result with the created mappings", async () => {
+    const pipelineHash = "d".repeat(64);
+    const expectedMapping: MappingSummary = {
+      id: IDS.mapping,
+      workspaceKey: deriveWorkspaceKey({
+        secret: WORKSPACE_SECRET,
+        institutionId: IDS.institution,
+        agentId: IDS.agent1,
+      }),
+      documentKey: deriveDocumentKey({
+        secret: WORKSPACE_SECRET,
+        institutionId: IDS.institution,
+        agentId: IDS.agent1,
+        sourceId: IDS.source,
+        revisionId: IDS.revision,
+        pipelineHash,
+        ingestionId: IDS.job,
+      }),
+      contentChecksum: createHash("sha256").update(new TextEncoder().encode("policy")).digest("hex"),
+      pipelineHash,
+    };
+    const inputWithActivation = (activated: boolean) => ({
+      ...baseIndexInput(lifecycleDb({ activationResult: activated })),
+    });
+
+    expect(await indexRevisionForScopes(inputWithActivation(true))).toEqual({
+      activated: true,
+      mappings: [expectedMapping],
+    });
+
+    expect(await indexRevisionForScopes(inputWithActivation(false))).toEqual({
+      activated: false,
+      mappings: [expectedMapping],
+    });
   });
 
   it("does not switch the old revision when one new scope fails", async () => {

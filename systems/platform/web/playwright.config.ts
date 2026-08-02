@@ -6,6 +6,9 @@ for (const [key, value] of Object.entries(localEnv)) {
   if (process.env[key] === undefined) process.env[key] = value;
 }
 
+const CREATOR_SANDBOX_TOKEN = "creator-e2e-sandbox-token-0123456789abcdef";
+const CREATOR_OLLAMA_URL = "http://127.0.0.1:11435";
+
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 600_000,
@@ -41,19 +44,26 @@ export default defineConfig({
       url: "http://localhost:3000",
       reuseExistingServer: true,
       timeout: 120_000,
-      env: { EVALUATOR_BASE_URL: "http://127.0.0.1:9631" },
+      env: {
+        SKILL_CREATOR_ENABLED: "true",
+        CREATOR_SANDBOX_URL: "http://127.0.0.1:9631",
+        CREATOR_SANDBOX_TOKEN,
+        OLLAMA_BASE_URL: CREATOR_OLLAMA_URL,
+        OLLAMA_MODEL: "qwen3:14b",
+      },
     },
     {
-      command: "tsx tests/e2e/helpers/skill-generator-server.ts",
+      command: "tsx tests/e2e/helpers/creator-model-server.ts",
       port: 11435,
       reuseExistingServer: false,
       timeout: 30_000,
     },
     {
-      command: "tsx tests/e2e/helpers/skill-evaluator-server.ts",
+      command: "tsx tests/e2e/helpers/creator-sandbox-server.ts",
       port: 9631,
       reuseExistingServer: false,
       timeout: 30_000,
+      env: { CREATOR_SANDBOX_TOKEN },
     },
     {
       command: "tsx tests/e2e/helpers/evaluation-mcp-server.ts",

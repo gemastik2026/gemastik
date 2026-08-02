@@ -28,6 +28,17 @@ export type SkillPackage = {
   validation: SkillValidationResult;
 };
 
+export type StoredSkillRevision = {
+  skillId: string;
+  packageId: string;
+  revisionId: string;
+  rootChecksum: string;
+  source: SkillPackageSource;
+  specFlavor: "openai" | "anthropic" | "generic";
+  validation: SkillValidationResult;
+  files: Array<SkillPackageFile & { storageKey: string }>;
+};
+
 export type SkillValidationIssue = {
   code: string;
   message: string;
@@ -77,9 +88,6 @@ export type SkillStudioState = {
   files: SkillWorkingFile[];
   selectedPath: string;
   validation: SkillValidationResult | null;
-  pendingProposal: SkillProposal | null;
-  acceptedOperationIds: string[];
-  rejectedOperationIds: string[];
   dirty: boolean;
 };
 
@@ -111,6 +119,8 @@ export type SkillCommitResult =
 export type SkillPublicationStatus = "published" | "unpublished";
 export type SkillCollectionFilter = "all" | "published" | "unpublished" | "archived";
 
+export type SkillSystemRole = "skill_creator_workflow";
+
 export type SkillLifecycleState = {
   publicationStatus: SkillPublicationStatus;
   archivedAt: string | null;
@@ -126,6 +136,7 @@ export type SkillSummary = {
   activePackageRevisionId: string;
   lockVersion: number;
   updatedAt: string;
+  systemRole: SkillSystemRole | null;
 };
 
 export type SkillFileOrigin =

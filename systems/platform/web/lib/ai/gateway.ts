@@ -4,6 +4,9 @@ import {
   EMBEDDING_DIMENSIONS,
   EMBEDDING_MODEL,
   GENERATION_MODEL,
+  type AiToolCall,
+  type AiToolTurnRequest,
+  type AiToolTurnResult,
   type GenerateRequest,
   type GenerateResult,
 } from "./types";
@@ -32,6 +35,7 @@ export class AiGatewayError extends Error {
 export type AiGateway = {
   generate(request: GenerateRequest): Promise<GenerateResult>;
   embed(inputs: string[], signal?: AbortSignal): Promise<number[][]>;
+  toolTurn(request: AiToolTurnRequest): Promise<AiToolTurnResult>;
 };
 
 type CreateAiGatewayOptions = {
@@ -113,6 +117,34 @@ function responseError(response: Response, body: unknown): AiGatewayError {
     response.status === 404 ? "MODEL_NOT_FOUND" : "OLLAMA_HTTP",
     { status: response.status },
   );
+}
+
+function parseToolCall(entry: unknown): AiToolCall {
+  if (!isRecord(entry) || !isRecord(entry.function)) {
+    throw new AiGatewayError("Tool call Ollama tidak valid", "OLLAMA_RESPONSE");
+  }
+  const fn = entry.function;
+  if (typeof fn.name !== "string" || fn.name.length === 0) {
+    throw new AiGatewayError("Tool call Ollama tidak memiliki nama", "OLLAMA_RESPONSE");
+  }
+
+  let argumentsValue: unknown;
+  if (isRecord(fn.arguments)) {
+    argumentsValue = fn.arguments;
+  } else if (typeof fn.arguments === "string") {
+    try {
+      argumentsValue = JSON.parse(fn.arguments);
+    } catch {
+      throw new AiGatewayError("Argumen tool call Ollama tidak valid", "OLLAMA_RESPONSE");
+    }
+    if (!isRecord(argumentsValue)) {
+      throw new AiGatewayError("Argumen tool call Ollama tidak valid", "OLLAMA_RESPONSE");
+    }
+  } else {
+    throw new AiGatewayError("Argumen tool call Ollama tidak valid", "OLLAMA_RESPONSE");
+  }
+
+  return { name: fn.name, arguments: argumentsValue };
 }
 
 function configuredBaseUrl() {
@@ -206,6 +238,49 @@ export function createAiGateway({
         return embedding;
       });
     },
+
+    async toolTurn({ messages, tools, signal }: AiToolTurnRequest) {
+      const response = await post(
+        "/api/chat",
+        {
+          model: GENERATION_MODEL,
+          messages,
+          tools: tools.map((tool) => ({
+            type: "function",
+            function: {
+              name: tool.name,
+              description: tool.description,
+              parameters: tool.inputSchema,
+            },
+          })),
+          stream: false,
+        },
+        signal,
+      );
+
+      if (!isRecord(response) || !isRecord(response.message)) {
+        throw new AiGatewayError("Respons tool turn Ollama tidak valid", "OLLAMA_RESPONSE");
+      }
+
+      const message = response.message;
+      const content = typeof message.content === "string" ? message.content : "";
+
+      let toolCalls: AiToolCall[] = [];
+      if (message.tool_calls !== undefined) {
+        if (!Array.isArray(message.tool_calls)) {
+          throw new AiGatewayError("Respons tool turn Ollama tidak valid", "OLLAMA_RESPONSE");
+        }
+        toolCalls = message.tool_calls.map(parseToolCall);
+      }
+
+      return {
+        content,
+        toolCalls,
+        totalDurationNs: numberField(response, "total_duration"),
+        promptTokens: numberField(response, "prompt_eval_count"),
+        completionTokens: numberField(response, "eval_count"),
+      };
+    },
   };
 }
 
@@ -222,5 +297,8 @@ export const aiGateway: AiGateway = {
   },
   embed(inputs, signal) {
     return getConfiguredGateway().embed(inputs, signal);
+  },
+  toolTurn(request) {
+    return getConfiguredGateway().toolTurn(request);
   },
 };

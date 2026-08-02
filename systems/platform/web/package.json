@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "verify:mvp": "tsx --env-file-if-exists=.env.local scripts/verify-mvp.mjs",
+    "verify:skill-creator": "tsx --env-file-if-exists=.env.local scripts/verify-skill-creator.mjs",
     "bootstrap:platform-admin": "tsx --env-file-if-exists=.env.local scripts/bootstrap-platform-admin.ts",
     "bootstrap:accounts": "tsx --env-file-if-exists=.env.local scripts/bootstrap-accounts.ts",
     "bootstrap:ppid-mvp": "tsx --env-file-if-exists=../../../.env --env-file-if-exists=.env.local --conditions=react-server scripts/bootstrap-ppid-mvp.ts",
@@ -21,7 +22,10 @@
     "retention:gov-agent": "tsx --env-file-if-exists=.env.local scripts/purge-gov-agent.ts",
     "cleanup:skills": "tsx --env-file-if-exists=.env.local scripts/cleanup-skill-packages.ts",
     "reindex:lightrag": "tsx --env-file-if-exists=.env.local scripts/reindex-lightrag.ts",
-    "firecrawl:cutover": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/firecrawl-cutover.ts"
+    "firecrawl:cutover": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/firecrawl-cutover.ts",
+    "backfill:knowledge-snapshots": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/backfill-knowledge-revision-snapshots.ts",
+    "backfill:knowledge-snapshots:inventory": "npm run backfill:knowledge-snapshots -- inventory",
+    "backfill:knowledge-snapshots:verify": "npm run backfill:knowledge-snapshots -- verify"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

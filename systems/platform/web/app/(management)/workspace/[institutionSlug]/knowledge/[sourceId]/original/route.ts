@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
 
@@ -8,21 +9,15 @@ export async function GET(
 ) {
   const { institutionSlug, sourceId } = await params;
 
+  const { membership } = await requireInstitutionAdmin(institutionSlug);
+
   const supabase = createAdminSupabase();
-
-  const { data: institution } = await supabase
-    .from("institutions")
-    .select("id")
-    .eq("slug", institutionSlug)
-    .single();
-
-  if (!institution) return NextResponse.json({ error: "Not found" }, { status: 404 });
 
   const { data: source } = await supabase
     .from("knowledge_sources")
     .select("id, kind, mime_type, storage_path")
     .eq("id", sourceId)
-    .eq("institution_id", institution.id)
+    .eq("institution_id", membership.institutionId)
     .eq("is_active", true)
     .single();
 
@@ -49,8 +44,9 @@ export async function GET(
   return new NextResponse(sanitized, {
     headers: {
       "content-type": "text/html; charset=utf-8",
-      "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+      "content-security-policy": "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
       "x-content-type-options": "nosniff",
+      "content-disposition": "inline",
     },
   });
 }

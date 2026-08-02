@@ -17,6 +17,7 @@ function item(overrides: Partial<{
   activePackageRevisionId: string;
   lockVersion: number;
   updatedAt: string;
+  systemRole: "skill_creator_workflow" | null;
 }> = {}) {
   return {
     id: overrides.id ?? `${baseId}11`,
@@ -27,6 +28,7 @@ function item(overrides: Partial<{
     activePackageRevisionId: overrides.activePackageRevisionId ?? `${baseId}22`,
     lockVersion: overrides.lockVersion ?? 3,
     updatedAt: overrides.updatedAt ?? "2025-06-01T00:00:00.000Z",
+    systemRole: overrides.systemRole ?? null,
   };
 }
 
@@ -73,7 +75,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={sampleItems}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -100,7 +102,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={sampleItems}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -136,7 +138,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={sampleItems}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -158,7 +160,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={sampleItems}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -179,7 +181,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={sampleItems}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -199,7 +201,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -218,7 +220,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[unpublished()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={onPublish}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -237,7 +239,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={onUnpublish}
         onArchive={vi.fn()}
@@ -256,7 +258,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -275,7 +277,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[unpublished()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={onArchive}
@@ -295,7 +297,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[archived({ id: restoreId, name: "Arsip Skill" })]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -313,7 +315,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -336,7 +338,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -356,7 +358,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -377,7 +379,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -398,7 +400,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[unpublished()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={onPublish}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -426,7 +428,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -450,7 +452,7 @@ describe("SkillCollection", () => {
           unpublished({ name: "Unpublished Skill" }),
           archived({ name: "Archived Skill" }),
         ]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -471,7 +473,7 @@ describe("SkillCollection", () => {
     render(
       <SkillCollection
         items={[published()]}
-        agentBase={agentBase}
+        skillsBasePath={`${agentBase}/skills`}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -483,5 +485,30 @@ describe("SkillCollection", () => {
 
     expect(screen.getByRole("table")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Buka tindakan Layanan PPID" })).toBeInTheDocument();
+  });
+
+  it("renders System workflow badge only on system-role rows", () => {
+    render(
+      <SkillCollection
+        items={[
+          published({ name: "Workflow Skill", systemRole: "skill_creator_workflow" }),
+          published({ name: "Normal Skill" }),
+        ]}
+        skillsBasePath={agentBase}
+        onPublish={vi.fn()}
+        onUnpublish={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+        onHardDelete={vi.fn()}
+        onDuplicate={vi.fn()}
+      />,
+    );
+
+    const workflowRow = screen.getByText("Workflow Skill").closest("tr");
+    expect(workflowRow).not.toBeNull();
+    expect(workflowRow).toHaveTextContent("System workflow");
+    const normalRow = screen.getByText("Normal Skill").closest("tr");
+    expect(normalRow).not.toBeNull();
+    expect(normalRow).not.toHaveTextContent("System workflow");
   });
 });

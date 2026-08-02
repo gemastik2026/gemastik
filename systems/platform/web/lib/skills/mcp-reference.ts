@@ -26,7 +26,7 @@ export async function queryMcpReference(
   uuid.parse(actorId);
 
   const supabase = createAdminSupabase();
-  const { ownerScope, institutionId } = scopeColumns(scope);
+  const { institutionId } = scopeColumns(scope);
 
   if (scope.kind === "platform") {
     const { data: profile } = await supabase
@@ -52,27 +52,67 @@ export async function queryMcpReference(
     }
   }
 
-  let connectionQuery = supabase
-    .from("mcp_connections")
-    .select("id, name, status") as any;
+  const connectionRows: Array<{ id: string; name: string; status: string | null }> = [];
+  const seenConnectionIds = new Set<string>();
 
   if (institutionId) {
-    connectionQuery = connectionQuery.eq("institution_id", institutionId);
+    const { data: institutionConnections, error: institutionError } = await (supabase
+      .from("mcp_connections") as any)
+      .select("id, name, status")
+      .eq("institution_id", institutionId)
+      .order("name");
+
+    if (institutionError) {
+      throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
+    }
+    for (const connection of (institutionConnections ?? []) as Array<{ id: string; name: string; status: string | null }>) {
+      seenConnectionIds.add(connection.id);
+      connectionRows.push(connection);
+    }
+
+    // Workspace admins may also use platform-owned references without ever
+    // seeing connection credentials. Legacy schemas without the owner_scope
+    // column simply contribute no platform references.
+    const { data: platformConnections, error: platformError } = await (supabase
+      .from("mcp_connections") as any)
+      .select("id, name, status")
+      .eq("owner_scope", "platform")
+      .is("institution_id", null)
+      .order("name");
+
+    if (!platformError) {
+      for (const connection of (platformConnections ?? []) as Array<{ id: string; name: string; status: string | null }>) {
+        if (seenConnectionIds.has(connection.id)) continue;
+        seenConnectionIds.add(connection.id);
+        connectionRows.push(connection);
+      }
+    } else {
+      // Unlike a legacy schema that lacks the owner_scope column (which
+      // surfaces as an error here too), a genuine transient failure should be
+      // distinguishable in logs. Behavior is unchanged: both degrade to no
+      // platform references.
+      console.error("Platform MCP reference query failed", platformError);
+    }
   } else {
-    connectionQuery = connectionQuery
-      .eq("owner_scope", ownerScope)
-      .is("institution_id", null);
+    const { data: platformConnections, error: connectionsError } = await (supabase
+      .from("mcp_connections") as any)
+      .select("id, name, status")
+      .eq("owner_scope", "platform")
+      .is("institution_id", null)
+      .order("name");
+
+    if (connectionsError) {
+      throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
+    }
+    for (const connection of (platformConnections ?? []) as Array<{ id: string; name: string; status: string | null }>) {
+      seenConnectionIds.add(connection.id);
+      connectionRows.push(connection);
+    }
   }
 
-  const { data: connections, error: connectionsError } = await connectionQuery.order("name");
+  if (connectionRows.length === 0) return [];
 
-  if (connectionsError) {
-    throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-  }
-
-  if (!connections || connections.length === 0) return [];
-
-  const connectionIds = connections.map((c: { id: string }) => c.id);
+  const connectionIds = connectionRows.map((connection) => connection.id);
 
   const toolsQuery = supabase
     .from("mcp_tools")
@@ -102,7 +142,7 @@ export async function queryMcpReference(
     }
   }
 
-  return connections.map((conn: { id: string; name: string; status: string | null }) => ({
+  return connectionRows.map((conn) => ({
     id: conn.id,
     name: conn.name,
     health: (conn.status ?? "unknown") as "healthy" | "unhealthy" | "unknown",

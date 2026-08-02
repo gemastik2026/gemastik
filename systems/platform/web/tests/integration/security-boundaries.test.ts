@@ -4,8 +4,9 @@ import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { runSandbox } from "@/lib/sandbox/orchestrator";
-import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
-import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
+import { adminClient, authenticatedClient, integrationEnabled, stubServerEnv } from "./helpers/supabase";
+
+const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
 
 const suite = integrationEnabled ? describe : describe.skip;
 vi.mock("server-only", () => ({}));
@@ -17,12 +18,14 @@ suite("hosted security boundaries", () => {
   const admin = integrationEnabled ? adminClient() : null;
   const userIds: string[] = [];
   const institutionIds: string[] = [];
-  let agentId = "";
+  let agentId = GLOBAL_AGENT_ID;
   let versionId = "";
   let connectionId = "";
   let storagePath = "";
 
   beforeAll(async () => {
+    stubServerEnv();
+    await admin!.from("agent_versions").delete().eq("agent_id", GLOBAL_AGENT_ID);
     for (const email of emails) {
       const result = await admin!.auth.admin.createUser({ email, password, email_confirm: true });
       if (result.error) throw result.error;
@@ -30,32 +33,31 @@ suite("hosted security boundaries", () => {
     }
     const platform = await admin!.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[2]);
     if (platform.error) throw platform.error;
-    const tenantA = await insertInstitutionWithDefaultAgent(admin!, {
+    const tenantA = await admin!.from("institutions").insert({
       name: `Task16 A ${tag}`,
       slug: `task16-a-${tag}`,
-      createdBy: userIds[2],
-      agentName: `Task16 Agent ${tag}`,
-    });
+      created_by: userIds[2],
+    }).select("id").single();
+    if (tenantA.error) throw tenantA.error;
     const institutionsB = await admin!.from("institutions").insert([
       { name: `Task16 B ${tag}`, slug: `task16-b-${tag}`, created_by: userIds[2] },
     ]).select("id");
     if (institutionsB.error) throw institutionsB.error;
-    institutionIds.push(tenantA.institutionId, institutionsB.data[0].id);
-    agentId = tenantA.agentId;
+    institutionIds.push(tenantA.data.id, institutionsB.data[0].id);
     const members = await admin!.from("institution_members").insert([
-      { institution_id: tenantA.institutionId, user_id: userIds[0] },
+      { institution_id: tenantA.data.id, user_id: userIds[0] },
       { institution_id: institutionsB.data[0].id, user_id: userIds[1] },
     ]);
     if (members.error) throw members.error;
     const invitation = await admin!.from("invitations").insert({
-      institution_id: tenantA.institutionId, email: `task16-invited-${tag}@example.invalid`,
+      institution_id: tenantA.data.id, email: `task16-invited-${tag}@example.invalid`,
       invited_by: userIds[2], expires_at: new Date(Date.now() + 3_600_000).toISOString(),
     });
     if (invitation.error) throw invitation.error;
     const version = await admin!.from("agent_versions").insert({ institution_id: institutionIds[0], agent_id: agentId, version_number: 1, published_by: userIds[0], snapshot: { tag } }).select("id").single();
     if (version.error) throw version.error;
     versionId = version.data.id;
-    const connection = await admin!.from("mcp_connections").insert({ institution_id: institutionIds[0], name: `Task16 MCP ${tag}`, endpoint: "http://127.0.0.1:3100/mcp", reference_adapter: true, auth_type: "none", created_by: userIds[0] }).select("id").single();
+    const connection = await admin!.from("mcp_connections").insert({ institution_id: institutionIds[0], name: `Task16 MCP ${tag}`, endpoint: "http://127.0.0.1:3100/mcp", reference_adapter: true, auth_type: "none", created_by: userIds[0], owner_scope: "institution" }).select("id").single();
     if (connection.error) throw connection.error;
     connectionId = connection.data.id;
     storagePath = `${institutionIds[0]}/${tag}/boundary.txt`;
@@ -64,6 +66,7 @@ suite("hosted security boundaries", () => {
   });
 
   afterAll(async () => {
+    if (versionId) await admin!.from("agent_versions").delete().eq("id", versionId).eq("institution_id", institutionIds[0]);
     if (storagePath) await admin!.storage.from("knowledge-files").remove([storagePath]);
     for (const id of institutionIds) await admin!.from("institutions").delete().eq("id", id);
     for (const id of userIds) await admin!.auth.admin.deleteUser(id);
@@ -131,6 +134,36 @@ suite("hosted security boundaries", () => {
     }
   });
 
+  it("rejects knowledge mutation RPCs for cross-tenant admins and outsiders", async () => {
+    const admin = adminClient();
+    const crossTenant = await admin.rpc("deactivate_knowledge_source", {
+      actor_id: userIds[0],
+      target_institution_id: institutionIds[1],
+      source_id: crypto.randomUUID(),
+    });
+    expect(crossTenant.error?.code).toBe("42501");
+
+    const { data: outsider, error: outsiderError } = await admin.auth.admin.createUser({
+      email: `task16-outsider-${tag}@example.invalid`,
+      password,
+      email_confirm: true,
+    });
+    if (outsiderError) throw outsiderError;
+    const save = await admin.rpc("save_knowledge_source_revision", {
+      p_actor_id: outsider.user.id,
+      p_target_institution_id: institutionIds[0],
+      p_source_id: crypto.randomUUID(),
+      p_revision_id: crypto.randomUUID(),
+      p_expected_edit_version: 1,
+      p_title_snapshot: "Judul luar",
+      p_content_storage_bucket: "knowledge-files",
+      p_content_storage_path: `${institutionIds[0]}/not-a-source/revisions/${crypto.randomUUID()}/${"a".repeat(64)}.md`,
+      p_content_checksum: "a".repeat(64),
+    });
+    expect(save.error?.code).toBe("42501");
+    await admin.auth.admin.deleteUser(outsider.user.id);
+  });
+
   it("keeps signed Storage access private, short-lived, and tenant scoped", async () => {
     const tenantA = await authenticatedClient(emails[0], password);
     const tenantB = await authenticatedClient(emails[1], password);
@@ -153,12 +186,12 @@ suite("hosted security boundaries", () => {
   it("denies access to deactivated knowledge sources via preview route", async () => {
     const admin = adminClient();
     const sourceId = crypto.randomUUID();
-    const storagePath = `${institutionIds[0]}/${sourceId}/test.html`;
-    const upload = await admin.storage.from("knowledge-files").upload(storagePath, new Blob(["<h1>Test</h1>"], { type: "text/html" }));
+    const storagePath = `${institutionIds[0]}/${sourceId}/test.md`;
+    const upload = await admin.storage.from("knowledge-files").upload(storagePath, new Blob(["# Test"], { type: "text/markdown" }));
     if (upload.error) throw upload.error;
     const insert = await admin.from("knowledge_sources").insert({
       id: sourceId, institution_id: institutionIds[0], kind: "file", title: "Preview Test",
-      storage_path: storagePath, mime_type: "text/html", is_active: true, created_by: userIds[0],
+      storage_path: storagePath, mime_type: "text/markdown", is_active: true, created_by: userIds[0],
     });
     if (insert.error) throw insert.error;
     const supabase = createAdminSupabase();

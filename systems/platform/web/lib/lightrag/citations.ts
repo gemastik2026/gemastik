@@ -20,12 +20,12 @@ type CitationMapping = {
   source: {
     id: string;
     title: string;
-    kind: "url" | "file" | "text";
+    kind: "url" | "file" | "text" | "web";
     source_url: string | null;
     storage_path: string | null;
     serving_state: string;
   };
-  revision: { id: string; serving_state: string };
+  revision: { id: string; serving_state: string; title_snapshot: string | null };
 };
 
 function replicaIdentity(row: Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">) {
@@ -51,7 +51,7 @@ export async function projectCitations(
     .select(`
       document_key,institution_id,agent_id,state,source_id,revision_id,content_checksum,
       source:knowledge_sources!inner(id,title,kind,source_url,storage_path,serving_state),
-      revision:knowledge_source_revisions!inner(id,serving_state)
+      revision:knowledge_source_revisions!inner(id,serving_state,title_snapshot)
     `)
     .eq("agent_id", input.agentId)
     .in("document_key", keys);
@@ -94,7 +94,7 @@ export async function projectCitations(
     const row = byKey.get(reference.documentKey)!;
     return {
       sourceId: row.source.id,
-      title: row.source.title,
+      title: row.revision.title_snapshot ?? row.source.title,
       location: row.source.kind === "url"
         ? { type: "url", url: row.source.source_url }
         : { type: "file" },

@@ -15,6 +15,7 @@ function createMockRepo(): SkillRepository {
     commitRevision: vi.fn(),
     duplicateSkill: vi.fn(),
     loadStoredFile: vi.fn(),
+    loadRevision: vi.fn(),
     downloadObject: vi.fn(),
     removeObjects: vi.fn(),
     enqueueCleanup: vi.fn(),
@@ -120,6 +121,9 @@ describe("SkillLifecycleService", () => {
         stagedFileToken: null,
         storageKey: null,
       }],
+      publicationStatus: "unpublished",
+      archivedAt: null,
+      systemRole: null,
     });
     vi.mocked(repo.commitSkillRevision).mockResolvedValue({
       skillId: "00000000-0000-4000-8000-000000000011",

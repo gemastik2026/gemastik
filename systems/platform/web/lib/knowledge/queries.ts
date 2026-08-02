@@ -78,7 +78,7 @@ export async function queryKnowledgeCollection({
     ...page,
     hasActiveJobs: false,
     filtered: !!query.search || !!query.type || !!query.status,
-    statusCounts: { uploaded: 0, parsing: 0, awaiting_review: 0, rejected: 0, approved: 0, indexing: 0, ready: 0, parse_failed: 0, index_failed: 0, pending: 0, processing: 0, failed: 0 },
+    statusCounts: { uploaded: 0, parsing: 0, awaiting_review: 0, rejected: 0, approved: 0, indexing: 0, ready: 0, parse_failed: 0, index_failed: 0, pending: 0, processing: 0, failed: 0, superseded: 0 },
   };
 }
 
@@ -123,7 +123,7 @@ export async function getKnowledgeCollection(
       },
     },
   });
-  const statuses: KnowledgeProcessingStatus[] = ["uploaded", "parsing", "awaiting_review", "rejected", "approved", "indexing", "ready", "parse_failed", "index_failed", "pending", "processing", "failed"];
+  const statuses: KnowledgeProcessingStatus[] = ["uploaded", "parsing", "awaiting_review", "rejected", "approved", "indexing", "ready", "parse_failed", "index_failed", "pending", "processing", "failed", "superseded"];
   const counts = await Promise.all(
     statuses.map(async (s) => {
       const { count } = await supabase.from("knowledge_sources")

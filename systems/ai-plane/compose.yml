@@ -16,6 +16,8 @@ networks:
     internal: true
   inference:
     internal: true
+  creator-sandbox-control:
+    internal: true
 
 services:
   lightrag-postgres:
@@ -174,6 +176,38 @@ services:
       - inference
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9621/health', timeout=2)"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+
+  creator-sandbox:
+    <<: *runtime
+    image: "gemastik/creator-sandbox:${AI_PLANE_RELEASE_SHA:?AI_PLANE_RELEASE_SHA required}"
+    build:
+      context: .
+      dockerfile: creator-sandbox.Dockerfile
+      args:
+        AI_PLANE_RELEASE_SHA: "${AI_PLANE_RELEASE_SHA}"
+    # creator-sandbox-docker-seccomp.json is the whole-container Docker seccomp
+    # profile (defaultAction SCMP_ACT_ERRNO), roughly the Docker default plus
+    # the syscalls bubblewrap needs to create its user namespace. It is a
+    # coarser outer layer than the inner child filter loaded via bwrap
+    # --seccomp; accept4 (not accept) is listed because glibc on x86-64 only
+    # ever issues accept4.
+    security_opt:
+      - "no-new-privileges:true"
+      - "seccomp:creator-sandbox-docker-seccomp.json"
+    environment:
+      CREATOR_SANDBOX_TOKEN: ${CREATOR_SANDBOX_TOKEN:?CREATOR_SANDBOX_TOKEN required}
+    ports: ["127.0.0.1:9631:9631"]
+    read_only: true
+    tmpfs: ["/tmp:size=768m,mode=1777,exec"]
+    pids_limit: 256
+    mem_limit: 1536m
+    networks:
+      - creator-sandbox-control
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9631/health', timeout=2)"]
       interval: 10s
       timeout: 3s
       retries: 12

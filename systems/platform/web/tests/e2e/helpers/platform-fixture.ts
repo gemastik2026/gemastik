@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { execFile } from "node:child_process";
 import { promisify } from "node:util";
+import { createHash } from "node:crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { expect, type Page } from "@playwright/test";
 import type { Database } from "@/lib/supabase/database.types";
@@ -401,6 +402,18 @@ export async function createPlatformFixture() {
     return data as { lock_version: number; publication_status: string };
   }
 
+  async function readPublishedRuntimeSkill(skillId: string) {
+    const result = await admin.from("skills")
+      .select("id,package_revision_id,instructions,publication_status,archived_at,system_role")
+      .eq("id", skillId)
+      .eq("publication_status", "published")
+      .is("archived_at", null)
+      .is("system_role", null)
+      .single();
+    if (result.error) throw result.error;
+    return result.data;
+  }
+
   return {
     tag, admin, emails, password: PASSWORD, userIds, institutionIds,
     platformSkillIds, mcpConnectionIds, storagePrefixes, platformAgentId,
@@ -409,6 +422,7 @@ export async function createPlatformFixture() {
     browserClient,
     commitSkillRevision,
     setSkillPublication,
+    readPublishedRuntimeSkill,
     createPlatformSkill: (input: { name: string; published: boolean }) => {
       const fn = (async () => {
         if (!platformAgentId) throw new Error("Platform agent not initialized");
@@ -428,7 +442,13 @@ export async function createPlatformFixture() {
       })();
       return fn;
     },
-    createMcpConnection: (input: { scope: ResourceScope; name: string; status: "healthy" | "unhealthy"; tools: Array<{ name: string; active: boolean }> }) => {
+    createMcpConnection: (input: {
+      scope: ResourceScope;
+      name: string;
+      status: "healthy" | "unhealthy";
+      tools: Array<{ name: string; active: boolean; capabilityMetadata?: Record<string, unknown> }>;
+      endpoint?: string;
+    }) => {
       const fn = (async () => {
         const institutionId = input.scope === "institution" ? institutionIds[0] : null;
         const connResult = await (admin.rpc as any)("create_mcp_connection", {
@@ -436,7 +456,7 @@ export async function createPlatformFixture() {
           p_owner_scope: input.scope,
           p_institution_id: institutionId ?? null,
           p_name: input.name,
-          p_endpoint: "http://127.0.0.1:3100/mcp",
+          p_endpoint: input.endpoint ?? "http://127.0.0.1:3100/mcp",
           p_reference_adapter: true,
           p_auth_type: "none",
           p_encrypted_credential: null,
@@ -449,8 +469,11 @@ export async function createPlatformFixture() {
         const toolsPayload = input.tools.map((t) => ({
           name: t.name,
           description: `Tool ${t.name}`,
-          input_schema: { type: "object", properties: {} },
+          inputSchema: { type: "object", properties: {} },
           is_active: t.active,
+          ...(t.capabilityMetadata !== undefined
+            ? { capabilityMetadata: t.capabilityMetadata }
+            : {}),
         }));
         const healthPayload = { status: input.status, checked_at: new Date().toISOString() };
         const discResult = await (admin.rpc as any)("replace_mcp_discovery", {
@@ -599,4 +622,434 @@ export async function createGovAgentConversationViaAPI(baseURL: string): Promise
   if (!res.ok) throw new Error(`Gov-Agent conversation API returned ${res.status}`);
   const data = await res.json();
   return { conversationId: data.conversationId as string, response: res };
+}
+
+const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
+const KNOWLEDGE_SNAPSHOT_BUCKET = "knowledge-files";
+const hex64 = () => (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
+
+export type KnowledgeLifecycleControl = {
+  seedEditableSource(
+    kind: "file" | "text" | "web",
+    title: string,
+    markdown: string,
+  ): Promise<{ sourceId: string; detailUrl: string; email: string; institutionId: string }>;
+  pauseIndex(jobId: string): Promise<void>;
+  completeIndex(jobId: string): Promise<void>;
+  completeLatestIndex(sourceId: string): Promise<void>;
+  latestIndexJobId(sourceId: string): Promise<string>;
+  failIndex(jobId: string, code: string): Promise<void>;
+  readPointers(sourceId: string): Promise<{
+    latestRevisionId: string | null;
+    activeRevisionId: string | null;
+  }>;
+  readServingText(sourceId: string): Promise<string | null>;
+  readMappingStates(sourceId: string): Promise<Array<{ state: string; revision_id: string | null }>>;
+  awaitMappingDeletion(sourceId: string): Promise<void>;
+};
+
+type TenantInfo = {
+  email: string;
+  userId: string;
+  institutionId: string;
+  slug: string;
+};
+
+/**
+ * Lifecycle controls for the inline-editing browser journeys. The control
+ * creates ONE tenant (user + institution + membership) on first use and reuses
+ * it for every source it seeds, so a same-title re-upload lands in the same
+ * institution like the real system. Every source-keyed helper resolves the
+ * institution from the SOURCE ROW (`select institution_id from
+ * knowledge_sources where id = sourceId`) so any number of sources work no
+ * matter which tenant created them. The control seeds complete snapshot
+ * sources and simulates the worker's index activation/failure/delete
+ * deterministically so browser journeys never depend on the real LightRAG
+ * adapter or the parse worker (except the upload/review journey, which is
+ * separately skip-guarded).
+ */
+export function createKnowledgeLifecycleControl(fixture: PlatformFixture): KnowledgeLifecycleControl {
+  const { admin, userIds, institutionIds } = fixture;
+  const pausedJobs = new Set<string>();
+  const workerId = `fixture-worker-${fixture.tag}`;
+  let tenant: TenantInfo | null = null;
+
+  async function institutionForSource(sourceId: string): Promise<string> {
+    const { data, error } = await admin.from("knowledge_sources")
+      .select("institution_id")
+      .eq("id", sourceId)
+      .maybeSingle();
+    if (error || !data) throw new Error(`Source ${sourceId} not found`);
+    return data.institution_id;
+  }
+
+  async function ensureTenant(kind: "file" | "text" | "web"): Promise<TenantInfo> {
+    if (tenant) return tenant;
+    const suffix = crypto.randomUUID();
+    const slug = `kedit-${suffix}`;
+    const email = `kedit-${kind}-${suffix}@example.invalid`;
+    const { data: created, error: userError } = await admin.auth.admin.createUser({
+      email,
+      password: PASSWORD,
+      email_confirm: true,
+    });
+    if (userError) throw userError;
+    const userId = created.user.id;
+    userIds.push(userId);
+    await admin.from("profiles").upsert({ id: userId, email });
+    const { data: institution, error: institutionError } = await admin.from("institutions").insert({
+      name: `Knowledge Tenant ${suffix}`,
+      slug,
+      created_by: userId,
+    }).select("id").single();
+    if (institutionError) throw institutionError;
+    institutionIds.push(institution.id);
+    await admin.from("institution_members").insert({
+      institution_id: institution.id,
+      user_id: userId,
+      role: "institution_admin",
+      status: "active",
+    });
+    tenant = { email, userId, institutionId: institution.id, slug };
+    return tenant;
+  }
+
+  async function seedFileOrText(kind: "file" | "text", title: string, markdown: string, current: TenantInfo) {
+    const sourceId = crypto.randomUUID();
+    const revisionId = crypto.randomUUID();
+    const checksum = createHash("sha256").update(markdown).digest("hex");
+    const path = `${current.institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
+    const upload = await admin.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+      path,
+      new Blob([markdown], { type: "text/markdown" }),
+      { contentType: "text/markdown", upsert: false },
+    );
+    if (upload.error) throw upload.error;
+    const sourceRow = {
+      id: sourceId,
+      institution_id: current.institutionId,
+      kind,
+      title,
+      status: "ready" as const,
+      is_active: true,
+      serving_state: "serving" as const,
+      created_by: current.userId,
+      ...(kind === "file"
+        ? { storage_path: `${current.institutionId}/${sourceId}/original.md` }
+        : { content_text: markdown }),
+    };
+    const inserted = await (admin.from("knowledge_sources") as never as {
+      insert(row: Record<string, unknown>): { select(c: string): { single(): Promise<{ data: { id: string } | null; error: { message: string } | null }> } };
+    }).insert(sourceRow).select("id").single();
+    if (inserted.error) throw inserted.error;
+    if (kind === "file") {
+      const original = await admin.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+        `${current.institutionId}/${sourceId}/original.md`,
+        new Blob([markdown], { type: "text/markdown" }),
+        { contentType: "text/markdown", upsert: false },
+      );
+      if (original.error) throw original.error;
+    }
+    await admin.from("knowledge_source_revisions").insert({
+      id: revisionId,
+      institution_id: current.institutionId,
+      source_id: sourceId,
+      revision_number: 1,
+      status: "ready",
+      title_snapshot: title,
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: path,
+      content_checksum: checksum,
+      serving_state: "serving",
+      activated_at: new Date().toISOString(),
+      created_by: current.userId,
+    });
+    await admin.from("knowledge_sources")
+      .update({ latest_revision_id: revisionId, active_revision_id: revisionId })
+      .eq("id", sourceId)
+      .eq("institution_id", current.institutionId);
+    await admin.from("knowledge_jobs").insert({
+      institution_id: current.institutionId,
+      source_id: sourceId,
+      revision_id: revisionId,
+      operation: "index_revision",
+      status: "pending",
+      max_attempts: 3,
+    });
+    return sourceId;
+  }
+
+  async function seedWeb(title: string, markdown: string, current: TenantInfo) {
+    const canonicalUrl = `https://kedit-${crypto.randomUUID()}.example.go.id/doc`;
+    const { data: configId, error: configError } = await admin.rpc("create_web_scrape_config", {
+      actor_id: current.userId,
+      target_institution_id: current.institutionId,
+      payload: {
+        name: "Kedit",
+        targetAgentId: GLOBAL_AGENT_ID,
+        operation: "scrape",
+        seedUrls: [canonicalUrl],
+        allowedDomains: ["example.go.id"],
+        includePaths: [],
+        excludePaths: [],
+        maxPages: null,
+        maxDepth: null,
+        maxItems: null,
+        maxDocumentBytes: 20_971_520,
+        oldestContentDate: null,
+        assetTypes: [],
+        noiseSelectors: [],
+        candidateRetentionDays: 30,
+        scheduleCron: null,
+        timezone: "Asia/Jakarta",
+        authenticationMode: "public",
+      },
+    });
+    if (configError) throw configError;
+    const { data: runId, error: runError } = await admin.rpc("enqueue_web_scrape_run", {
+      actor_id: current.userId,
+      target_institution_id: current.institutionId,
+      config_id: configId,
+      run_trigger: "manual",
+      selected_urls: null,
+    });
+    if (runError) throw runError;
+    const { data: item, error: itemError } = await admin.from("web_scrape_items").insert({
+      institution_id: current.institutionId,
+      config_id: configId,
+      canonical_url: canonicalUrl,
+    }).select("id").single();
+    if (itemError) throw itemError;
+    const { data: candidate, error: candidateError } = await admin.from("web_scrape_item_revisions").insert({
+      institution_id: current.institutionId,
+      item_id: item.id,
+      run_id: runId,
+      canonical_url: canonicalUrl,
+      final_url: canonicalUrl,
+      media_type: "text/markdown",
+      byte_size: markdown.length,
+      raw_checksum: hex64(),
+      normalized_checksum: hex64(),
+      original_storage_key: `${current.institutionId}/candidates/${crypto.randomUUID()}/original.md`,
+      normalized_storage_key: `${current.institutionId}/candidates/${crypto.randomUUID()}/normalized.md`,
+      candidate_workspace_key: hex64(),
+      candidate_document_key: hex64(),
+      state: "ready_for_review",
+    }).select("id").single();
+    if (candidateError) throw candidateError;
+
+    const { data: sourceId, error: resolveError } = await admin.rpc("find_or_create_web_scrape_source", {
+      actor_id: current.userId,
+      target_institution_id: current.institutionId,
+      candidate_revision_id: candidate.id,
+    });
+    if (resolveError) throw resolveError;
+
+    const revisionId = crypto.randomUUID();
+    const checksum = createHash("sha256").update(markdown).digest("hex");
+    const revisionPath = `${current.institutionId}/${sourceId}/revisions/${revisionId}/${checksum}.md`;
+    const uploaded = await admin.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).upload(
+      revisionPath,
+      new Blob([markdown], { type: "text/markdown" }),
+      { contentType: "text/markdown", upsert: false },
+    );
+    if (uploaded.error) throw uploaded.error;
+
+    const { data: prepared, error: prepareError } = await admin.rpc("prepare_web_scrape_promotion", {
+      actor_id: current.userId,
+      target_institution_id: current.institutionId,
+      candidate_revision_id: candidate.id,
+      worker_id: workerId,
+      p_revision_id: revisionId,
+      title_snapshot: title,
+      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      content_storage_path: revisionPath,
+      content_checksum: checksum,
+      lease_seconds: 90,
+    });
+    if (prepareError) throw prepareError;
+    const promotion = prepared?.[0] as { source_id: string; revision_id: string; job_id: string };
+    const jobId = promotion.job_id;
+    if (!jobId) throw new Error("Web promotion produced no index job");
+    await completeIndex(jobId);
+    // The real Keep action finalizes the candidate through complete_web_scrape_keep
+    // after the revision is activated (see web-scraping/actions.ts
+    // keepScrapeCandidatesAction). Mirror that finalize step so the candidate is
+    // marked kept, exactly like the production promotion path.
+    const { error: keepError } = await admin.rpc("complete_web_scrape_keep", {
+      candidate_revision_id: candidate.id,
+      actor_id: current.userId,
+      target_promoted_revision_id: revisionId,
+    });
+    if (keepError) throw keepError;
+    return promotion.source_id;
+  }
+
+  async function completeIndex(jobId: string) {
+    if (pausedJobs.has(jobId)) throw new Error(`Job ${jobId} is paused by the fixture`);
+    const claimed = await admin.from("knowledge_jobs").update({
+      status: "processing",
+      lease_owner: workerId,
+      lease_expires_at: new Date(Date.now() + 30_000).toISOString(),
+      started_at: new Date().toISOString(),
+    }).eq("id", jobId).eq("operation", "index_revision").select("id,institution_id,source_id,revision_id").single();
+    if (claimed.error) throw claimed.error;
+    const job = claimed.data;
+    if (!job.revision_id) throw new Error(`Job ${jobId} has no revision`);
+    const { data: revision, error: revisionError } = await admin.from("knowledge_source_revisions")
+      .select("content_checksum")
+      .eq("id", job.revision_id)
+      .eq("institution_id", job.institution_id)
+      .maybeSingle();
+    if (revisionError) throw revisionError;
+    const mappingId = crypto.randomUUID();
+    const { error: mappingError } = await admin.from("lightrag_document_mappings").insert({
+      id: mappingId,
+      institution_id: job.institution_id,
+      agent_id: GLOBAL_AGENT_ID,
+      source_id: job.source_id,
+      revision_id: job.revision_id,
+      workspace_key: hex64(),
+      document_key: hex64(),
+      content_checksum: revision?.content_checksum ?? hex64(),
+      pipeline_hash: hex64(),
+      state: "processed",
+    });
+    if (mappingError) throw mappingError;
+    const { data: activated, error: activateError } = await admin.rpc("activate_lightrag_revision", {
+      job_id: jobId,
+      worker_id: workerId,
+      expected_mapping_ids: [mappingId],
+    });
+    if (activateError) throw activateError;
+    if (activated !== true) throw new Error(`Job ${jobId} did not activate`);
+  }
+
+  async function latestIndexJobId(sourceId: string) {
+    const institutionId = await institutionForSource(sourceId);
+    const { data: job, error } = await admin.from("knowledge_jobs")
+      .select("id")
+      .eq("institution_id", institutionId)
+      .eq("source_id", sourceId)
+      .eq("operation", "index_revision")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw error;
+    if (!job) throw new Error(`No index job found for source ${sourceId}`);
+    return job.id;
+  }
+
+  async function completeLatestIndex(sourceId: string) {
+    await completeIndex(await latestIndexJobId(sourceId));
+  }
+
+  async function failIndex(jobId: string, code: string) {
+    if (pausedJobs.has(jobId)) throw new Error(`Job ${jobId} is paused by the fixture`);
+    await admin.from("knowledge_jobs").update({
+      status: "processing",
+      lease_owner: workerId,
+      lease_expires_at: new Date(Date.now() + 30_000).toISOString(),
+    }).eq("id", jobId).eq("operation", "index_revision");
+    const { error } = await admin.rpc("fail_knowledge_job", {
+      job_id: jobId,
+      worker_id: workerId,
+      retryable: false,
+      failure: { code, message: code },
+    });
+    if (error) throw error;
+  }
+
+  async function awaitMappingDeletion(sourceId: string) {
+    const institutionId = await institutionForSource(sourceId);
+    const { data: jobs, error } = await admin.from("knowledge_jobs")
+      .select("id,mapping_id")
+      .eq("institution_id", institutionId)
+      .eq("source_id", sourceId)
+      .eq("operation", "delete_document")
+      .in("status", ["pending", "processing"]);
+    if (error) throw error;
+    for (const job of jobs ?? []) {
+      if (!job.mapping_id) continue;
+      await admin.from("knowledge_jobs").update({
+        status: "processing",
+        lease_owner: workerId,
+        lease_expires_at: new Date(Date.now() + 30_000).toISOString(),
+      }).eq("id", job.id);
+      const { error: completeError } = await admin.rpc("complete_lightrag_document_delete", {
+        job_id: job.id,
+        worker_id: workerId,
+        mapping_id: job.mapping_id,
+      });
+      if (completeError) throw completeError;
+    }
+  }
+
+  return {
+    async seedEditableSource(kind, title, markdown) {
+      const current = await ensureTenant(kind);
+      const sourceId = kind === "web"
+        ? await seedWeb(title, markdown, current)
+        : await seedFileOrText(kind, title, markdown, current);
+      return {
+        sourceId,
+        detailUrl: `/workspace/${current.slug}/knowledge/${sourceId}`,
+        email: current.email,
+        institutionId: current.institutionId,
+      };
+    },
+    async pauseIndex(jobId) {
+      pausedJobs.add(jobId);
+    },
+    completeIndex,
+    completeLatestIndex,
+    latestIndexJobId,
+    failIndex,
+    awaitMappingDeletion,
+    async readPointers(sourceId) {
+      const institutionId = await institutionForSource(sourceId);
+      const { data, error } = await admin.from("knowledge_sources")
+        .select("latest_revision_id,active_revision_id")
+        .eq("id", sourceId)
+        .eq("institution_id", institutionId)
+        .single();
+      if (error) throw error;
+      return {
+        latestRevisionId: data.latest_revision_id,
+        activeRevisionId: data.active_revision_id,
+      };
+    },
+    async readServingText(sourceId) {
+      const institutionId = await institutionForSource(sourceId);
+      const { data: source, error: sourceError } = await admin.from("knowledge_sources")
+        .select("active_revision_id")
+        .eq("id", sourceId)
+        .eq("institution_id", institutionId)
+        .single();
+      if (sourceError) throw sourceError;
+      if (!source.active_revision_id) return null;
+      const { data: revision, error: revisionError } = await admin.from("knowledge_source_revisions")
+        .select("content_storage_bucket,content_storage_path")
+        .eq("id", source.active_revision_id)
+        .eq("source_id", sourceId)
+        .eq("institution_id", institutionId)
+        .single();
+      if (revisionError) throw revisionError;
+      if (!revision.content_storage_path) return null;
+      const { data: blob, error: downloadError } = await admin.storage
+        .from(revision.content_storage_bucket ?? KNOWLEDGE_SNAPSHOT_BUCKET)
+        .download(revision.content_storage_path);
+      if (downloadError || !blob) return null;
+      return await blob.text();
+    },
+    async readMappingStates(sourceId) {
+      const institutionId = await institutionForSource(sourceId);
+      const { data, error } = await admin.from("lightrag_document_mappings")
+        .select("state,revision_id")
+        .eq("institution_id", institutionId)
+        .eq("source_id", sourceId);
+      if (error) throw error;
+      return data.map((row) => ({ state: row.state, revision_id: row.revision_id }));
+    },
+  };
 }

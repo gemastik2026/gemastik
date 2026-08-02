@@ -18,6 +18,36 @@ export type GenerateResult = {
   completionTokens: number;
 };
 
+export type AiToolDefinition = {
+  name: string;
+  description: string;
+  inputSchema: Record<string, unknown>;
+};
+
+export type AiToolMessage = {
+  role: "system" | "user" | "assistant";
+  content: string;
+};
+
+export type AiToolTurnRequest = {
+  messages: AiToolMessage[];
+  tools: AiToolDefinition[];
+  signal?: AbortSignal;
+};
+
+export type AiToolCall = {
+  name: string;
+  arguments: unknown;
+};
+
+export type AiToolTurnResult = {
+  content: string;
+  toolCalls: AiToolCall[];
+  totalDurationNs: number;
+  promptTokens: number;
+  completionTokens: number;
+};
+
 export type AiHealth =
   | { status: "healthy"; models: string[]; dependencies: Record<string, string> }
   | { status: "tunnel_unavailable"; message: string }

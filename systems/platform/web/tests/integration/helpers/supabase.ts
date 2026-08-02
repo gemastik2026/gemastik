@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { vi } from "vitest";
 import type { Database } from "@/lib/supabase/database.types";
 
 const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -9,6 +10,21 @@ export const integrationEnabled = Boolean(
   url && publishableKey && secretKey &&
   process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true",
 );
+
+// Server services that build an admin client through lib/supabase/admin rely on
+// serverEnv(), whose schema demands the full AI-plane configuration. Local
+// integration runs only provide the three Supabase variables, so stub the rest
+// with values that satisfy the schema before exercising those services.
+export function stubServerEnv() {
+  vi.stubEnv("APP_URL", "http://127.0.0.1:3000");
+  vi.stubEnv("OLLAMA_BASE_URL", "http://127.0.0.1:11434");
+  vi.stubEnv("GOV_AGENT_COOKIE_HASH_KEY", Buffer.alloc(32, 1).toString("base64"));
+  vi.stubEnv("GOV_AGENT_ATTACHMENT_KEY", Buffer.alloc(32, 2).toString("base64"));
+  vi.stubEnv("LIGHTRAG_ADAPTER_URL", "http://ai-plane-tunnel:11434");
+  vi.stubEnv("LIGHTRAG_SERVICE_TOKEN", "x".repeat(32));
+  vi.stubEnv("LIGHTRAG_SIGNING_SECRET", Buffer.alloc(32, 3).toString("base64"));
+  vi.stubEnv("LIGHTRAG_WORKSPACE_SECRET", Buffer.alloc(32, 4).toString("base64"));
+}
 
 export function adminClient() {
   if (!url || !secretKey) throw new Error("Supabase integration env belum lengkap");
@@ -34,7 +50,8 @@ export async function authenticatedClient(email: string, password: string) {
   return client;
 }
 
-import { insertInstitutionWithDefaultAgent } from "../../helpers/workspace-agent";
+const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
+const hex64 = () => (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, "");
 
 export async function seedKnowledgeFixture(_options: { withPublishedAgent: true }) {
   const db = adminClient();
@@ -47,39 +64,20 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
   if (userError) throw userError;
   const adminId = created.user.id;
   await db.from("profiles").upsert({ id: adminId, email });
-  const workspace = await insertInstitutionWithDefaultAgent(db, {
+  const { data: institution, error: institutionError } = await db.from("institutions").insert({
     name: `LightRAG ${suffix}`,
     slug: `lightrag-${suffix}`,
-    createdBy: adminId,
-    agentName: `LightRAG Agent ${suffix}`,
-  });
-  const institutionId = workspace.institutionId;
-  const agentId = workspace.agentId;
+    created_by: adminId,
+  }).select("id").single();
+  if (institutionError) throw institutionError;
+  const institutionId = institution.id;
+  const agentId = GLOBAL_AGENT_ID;
   await db.from("institution_members").insert({
     institution_id: institutionId,
     user_id: adminId,
     role: "institution_admin",
     status: "active",
   });
-  await db.from("agents")
-    .update({ status: "published", updated_by: adminId })
-    .eq("id", agentId)
-    .eq("institution_id", institutionId);
-  const { data: version, error: versionError } = await db
-    .from("agent_versions")
-    .insert({
-      institution_id: institutionId,
-      agent_id: agentId,
-      version_number: 1,
-      snapshot: {},
-      published_by: adminId,
-      published_at: new Date().toISOString(),
-    })
-    .select("id")
-    .single();
-  if (versionError) throw versionError;
-  await db.from("agents").update({ active_version_id: version.id })
-    .eq("id", agentId).eq("institution_id", institutionId);
   const sourceId = crypto.randomUUID();
   await db.from("knowledge_sources").insert({
     id: sourceId,
@@ -113,17 +111,19 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
       revision_number: 2,
       status: "pending",
       serving_state: "not_serving",
+      title_snapshot: `Policy ${suffix}`,
+      content_storage_bucket: "knowledge-files",
+      content_storage_path: `${institutionId}/${sourceId}/revisions/pending.md`,
+      content_checksum: hex64(),
     })
     .select("id")
     .single();
   if (pendingError) throw pendingError;
-  await db.from("knowledge_sources").update({ active_revision_id: active.id })
+  await db.from("knowledge_sources").update({
+    active_revision_id: active.id,
+    latest_revision_id: pending.id,
+  })
     .eq("id", sourceId).eq("institution_id", institutionId);
-  await db.from("agent_knowledge_scopes").insert({
-    institution_id: institutionId,
-    agent_id: agentId,
-    source_id: sourceId,
-  });
   await db.from("knowledge_jobs").insert({
     institution_id: institutionId,
     source_id: sourceId,
@@ -139,7 +139,11 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
     activeRevisionId: active.id,
     pendingRevisionId: pending.id,
     cleanup: async () => {
-      await db.from("audit_events").delete().eq("institution_id", institutionId);
+      // Deleting the source cascades to its revisions, jobs, and mappings so
+      // globally-unique mapping keys never accumulate between runs. The
+      // institution itself cannot be removed once an immutable audit row
+      // references it (ON DELETE RESTRICT), so that delete is best-effort.
+      await db.from("knowledge_sources").delete().eq("id", sourceId);
       await db.from("institutions").delete().eq("id", institutionId);
       await db.auth.admin.deleteUser(adminId);
     },

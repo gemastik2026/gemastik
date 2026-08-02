@@ -3,7 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth/access";
-import { createSkillRevisionService, createSkillLifecycleService, commitEvaluationCandidate } from "@/lib/skills/service";
+import { createSkillRevisionService, createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { skillCommitInputSchema } from "@/lib/skills/schema";
 import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
@@ -11,14 +11,10 @@ import { SkillPackageError } from "@/lib/skills/errors";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { platformScope } from "@/lib/resources/scope";
-import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillPackageFile, SkillWorkingFile } from "@/lib/skills/types";
-import type { AiMessage, SkillGeneratorResponseData } from "@/components/skill-studio/ai-panel";
+import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import { promoteEvaluationCandidate } from "@/lib/skill-evaluations/promotion";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { createSkillGenerator, type SkillGeneratorRequest } from "@/lib/skills/generator";
-import { aiGateway } from "@/lib/ai/gateway";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 
@@ -175,51 +171,6 @@ export async function loadLatestSkillAction(
   });
 }
 
-const aiSkillGeneratorInputSchema = z.object({
-  intent: z.enum(["interview", "generate", "improve_description"]),
-  conversation: z.array(z.object({
-    role: z.enum(["user", "assistant"]),
-    content: z.string().max(4_000),
-  })).max(20),
-  files: z.array(z.object({
-    path: z.string(),
-    text: z.string(),
-  })).max(50),
-}).strict();
-
-export async function generateSkillAction(
-  input: z.infer<typeof aiSkillGeneratorInputSchema>,
-): Promise<ManagementActionResult<{
-  nextQuestion: string | null;
-  understandingSummary: string;
-  proposal: {
-    operations: Array<
-      | { op: "create" | "update"; path: string; text: string }
-      | { op: "delete"; path: string }
-    >;
-  } | null;
-  warnings: string[];
-  readyToGenerate: boolean;
-}>> {
-  await requirePlatformAdmin();
-
-  const parsed = aiSkillGeneratorInputSchema.safeParse(input);
-  if (!parsed.success) {
-    return managementFailure("validation", "Input AI generator tidak valid.", {
-      fieldErrors: parsed.error.flatten().fieldErrors,
-    });
-  }
-
-  const generator = createSkillGenerator(aiGateway);
-
-  try {
-    const result = await generator.generate(parsed.data as SkillGeneratorRequest);
-    return managementSuccess("Respons AI diterima.", result);
-  } catch (error) {
-    return managementFailure("unavailable", error instanceof Error ? error.message : "Gagal menghasilkan proposal AI.");
-  }
-}
-
 export async function duplicateSkillAction(
   sourceSkillId: string,
   duplicateName: string,
@@ -276,22 +227,6 @@ export async function loadNewSkillStudioAction(): Promise<SkillStudioState> {
   return createInitialSkillStudioState({
     agentId: GLOBAL_AGENT_ID,
     lockVersion: 1,
-  });
-}
-
-export async function generateSkillStudioAction(
-  intent: "interview" | "improve_description",
-  conversation: AiMessage[],
-  files: SkillPackageFile[],
-): Promise<ManagementActionResult<SkillGeneratorResponseData>> {
-  return generateSkillAction({
-    intent,
-    conversation,
-    files: files.flatMap((file) =>
-      file.isText && file.text !== null
-        ? [{ path: file.path, text: file.text }]
-        : [],
-    ),
   });
 }
 
@@ -510,9 +445,6 @@ export async function loadLatestSkillStudioAction(
     })),
     selectedPath: state.activePath,
     validation: state.validation,
-    pendingProposal: null,
-    acceptedOperationIds: [],
-    rejectedOperationIds: [],
     dirty: false,
   };
 }

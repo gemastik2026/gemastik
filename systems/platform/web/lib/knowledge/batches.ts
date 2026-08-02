@@ -15,6 +15,93 @@ async function assertActorAccess(actorId: string, institutionId: string) {
   return supabase;
 }
 
+export type CreateFileDraftInput = {
+  actorId: string;
+  institutionId: string;
+  title: string;
+  mimeType: string;
+  byteSize: number;
+  contentChecksum: string;
+  storagePath: string;
+  batchId?: string;
+  sourceKind?: "file";
+};
+
+export type FileDraftPorts = {
+  assertAccess(input: { actorId: string; institutionId: string }): Promise<void>;
+  createDraft(input: {
+    institutionId: string;
+    batchId: string | null;
+    createdBy: string;
+    title: string;
+    mimeType: string;
+    byteSize: number;
+    contentChecksum: string;
+    storagePath: string;
+    sourceKind: string;
+  }): Promise<{ sourceId: string; draftId: string; jobId: string }>;
+  countSourceRevisions(sourceId: string): Promise<number>;
+};
+
+type DraftRow = { source_id: string; draft_id: string; job_id: string };
+
+function productionFileDraftPorts(): FileDraftPorts {
+  return {
+    async assertAccess({ actorId, institutionId }) {
+      await assertActorAccess(actorId, institutionId);
+    },
+    async createDraft(input) {
+      const supabase = createAdminSupabase();
+      const rpc = supabase.rpc.bind(supabase) as unknown as (
+        name: string,
+        args: Record<string, string | number | null>,
+      ) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
+      const { data, error } = await rpc("create_knowledge_file_draft", {
+        p_institution_id: input.institutionId,
+        p_batch_id: input.batchId,
+        p_created_by: input.createdBy,
+        p_title: input.title,
+        p_mime_type: input.mimeType,
+        p_byte_size: input.byteSize,
+        p_content_checksum: input.contentChecksum,
+        p_storage_path: input.storagePath,
+        p_source_kind: input.sourceKind,
+      });
+      if (error || !data?.[0]) throw new Error(error?.message ?? "Gagal membuat draft.");
+      const row = data[0] as unknown as DraftRow;
+      return { sourceId: row.source_id, draftId: row.draft_id, jobId: row.job_id };
+    },
+    async countSourceRevisions(sourceId) {
+      const supabase = createAdminSupabase();
+      const { count, error } = await supabase
+        .from("knowledge_source_revisions")
+        .select("id", { count: "exact", head: true })
+        .eq("source_id", sourceId);
+      if (error) throw error;
+      return count ?? 0;
+    },
+  };
+}
+
+export async function createFileDraft(
+  input: CreateFileDraftInput,
+  ports: FileDraftPorts = productionFileDraftPorts(),
+): Promise<{ sourceId: string; draftId: string; revisionId: null; jobId: string }> {
+  await ports.assertAccess({ actorId: input.actorId, institutionId: input.institutionId });
+  const created = await ports.createDraft({
+    institutionId: input.institutionId,
+    batchId: input.batchId ?? null,
+    createdBy: input.actorId,
+    title: input.title,
+    mimeType: input.mimeType,
+    byteSize: input.byteSize,
+    contentChecksum: input.contentChecksum,
+    storagePath: input.storagePath,
+    sourceKind: input.sourceKind ?? "file",
+  });
+  return { ...created, revisionId: null };
+}
+
 async function inspectKnowledgeFile(file: File): Promise<{
   bytes: Uint8Array;
   safeName: string;
@@ -117,22 +204,18 @@ export async function createFileBatch(input: {
     }
 
     try {
-      const { data: draftData, error: draftError } = await rpc("create_knowledge_file_draft", {
-        p_institution_id: input.institutionId,
-        p_batch_id: batchId,
-        p_created_by: input.actorId,
-        p_title: file.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " ").trim() || file.name,
-        p_mime_type: result.canonicalMediaType,
-        p_byte_size: file.size,
-        p_content_checksum: result.checksum,
-        p_source_kind: "file",
-      });
+      const draft = await createFileDraft({
+        actorId: input.actorId,
+        institutionId: input.institutionId,
+        batchId,
+        title: file.name.replace(/\.[^.]+$/, "").replace(/[_-]/g, " ").trim() || file.name,
+        mimeType: result.canonicalMediaType,
+        byteSize: file.size,
+        contentChecksum: result.checksum,
+        storagePath,
+      }, productionFileDraftPorts());
 
-      if (draftError || !draftData?.[0]) {
-        throw new Error(draftError?.message ?? "Gagal membuat draft.");
-      }
-      const draft = draftData[0] as unknown as { source_id: string };
-      fileResults.push({ name: file.name, sourceId: draft.source_id });
+      fileResults.push({ name: file.name, sourceId: draft.sourceId });
     } catch (e) {
       await supabase.storage.from("knowledge-files").remove([storagePath]).catch(() => undefined);
       fileResults.push({ name: file.name, error: e instanceof Error ? e.message : "Gagal memproses file." });

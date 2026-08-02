@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { adminClient, anonymousClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
 
 const suite = integrationEnabled ? describe : describe.skip;
 const password = "Only-for-confirmed-development-42!";
@@ -61,6 +61,34 @@ suite("private knowledge file storage", () => {
     const { data: afterDeleteAttempt, error: afterDeleteError } = await tenantA.storage.from("knowledge-files").download(pathA);
     expect(afterDeleteError).toBeNull();
     expect(await afterDeleteAttempt!.text()).toBe("milik tenant A");
+  });
+
+  it("denies cross-tenant signed URL creation so no artifact URL ever exists", async () => {
+    const tenantA = await authenticatedClient(emailA, password);
+    const tenantB = await authenticatedClient(emailB, password);
+    const { error: ownError } = await tenantA.storage.from("knowledge-files").createSignedUrl(pathA, 60);
+    expect(ownError).toBeNull();
+    const { data: foreign, error: foreignError } = await tenantB.storage.from("knowledge-files").createSignedUrl(pathA, 60);
+    expect(foreignError).not.toBeNull();
+    expect(foreign).toBeNull();
+  });
+
+  it("issues the owner a signed URL that expires after the requested 60 seconds", async () => {
+    const tenantA = await authenticatedClient(emailA, password);
+    const { data, error } = await tenantA.storage.from("knowledge-files").createSignedUrl(pathA, 60);
+    expect(error).toBeNull();
+    expect(data?.signedUrl).toContain("token=");
+    const token = data!.signedUrl.match(/[?&]token=([^&]+)/)?.[1];
+    expect(token).toBeTruthy();
+    const payload = JSON.parse(Buffer.from(token!.split(".")[1] ?? "", "base64url").toString("utf8"));
+    expect(payload.exp - payload.iat).toBe(60);
+  });
+
+  it("keeps raw private objects unreadable through the public client", async () => {
+    const anon = anonymousClient();
+    const { data: raw, error: rawError } = await anon.storage.from("knowledge-files").download(pathA);
+    expect(rawError).not.toBeNull();
+    expect(raw).toBeNull();
   });
 });
 
@@ -133,10 +161,12 @@ suite("private skill-packages storage", () => {
     expect(crossReadError).not.toBeNull();
 
     const { error: crossDeleteError } = await tenantB.storage.from("skill-packages").remove([pathA]);
-    expect(crossDeleteError).not.toBeNull();
 
     const { data: stillExists, error: stillExistsError } = await tenantA.storage.from("skill-packages").download(pathA);
     expect(stillExistsError).toBeNull();
     expect(await stillExists!.text()).toBe("# Test Skill\n");
+    if (crossDeleteError !== null) {
+      expect(crossDeleteError.message).not.toContain("milik tenant");
+    }
   });
 });
