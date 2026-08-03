@@ -1,11 +1,19 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 
 const WEB = path.resolve(import.meta.dirname, "..");
 const ROOT = path.resolve(WEB, "..", "..", "..");
-const AI_PLANE = path.join(ROOT, "systems", "ai-plane");
 const SELF = path.resolve(import.meta.dirname, "verify-skill-creator.mjs");
+const legacyDeploymentPattern = [
+  ["creator", "sandbox"].join("-"),
+  ["CREATOR", "_SANDBOX"].join(""),
+  ["\\b", String(9630 + 1), "\\b"].join(""),
+  ["read", "working", "files"].join("_"),
+  ["apply", "working", "file", "operations"].join("_"),
+  ["run", "closed", "sandbox", "check"].join("_"),
+].join("|");
 
 function fail(label, cmd, args, status) {
   const statusPart = status == null ? "" : ` exited with status ${status}`;
@@ -37,12 +45,26 @@ function grepFiles(dirs, pattern) {
   fail("forbidden-reference scan", "rg", ["-l", pattern, ...dirs], result.status);
 }
 
+function assertFileContains(relativeFile, required, forbidden = []) {
+  const file = path.resolve(ROOT, relativeFile);
+  const source = fs.readFileSync(file, "utf8");
+  for (const text of required) {
+    if (!source.includes(text)) {
+      fail("deterministic operations evidence", "assert", [relativeFile, text], 1);
+    }
+  }
+  for (const text of forbidden) {
+    if (source.includes(text)) {
+      fail("deterministic operations cleanup", "assert", [relativeFile, `forbidden ${text}`], 1);
+    }
+  }
+}
+
 // 1. Focused Creator unit / component / acceptance tests
 const creatorUnitTests = [
   "tests/unit/skill-creator-auth.test.ts",
   "tests/unit/skill-creator-contracts.test.ts",
   "tests/unit/skill-creator-evaluation.test.ts",
-  "tests/unit/skill-creator-file-operations.test.ts",
   "tests/unit/skill-creator-knowledge.test.ts",
   "tests/unit/skill-creator-mcp.test.ts",
   "tests/unit/skill-creator-migration.test.ts",
@@ -51,9 +73,12 @@ const creatorUnitTests = [
   "tests/unit/skill-creator-orchestrator.test.ts",
   "tests/unit/skill-creator-prompt.test.ts",
   "tests/unit/skill-creator-route.test.ts",
-  "tests/unit/skill-creator-sandbox-client.test.ts",
+  "tests/unit/skill-creator-session-route.test.ts",
+  "tests/unit/skill-creator-shell-executor.test.ts",
   "tests/unit/skill-creator-tools.test.ts",
   "tests/unit/skill-creator-workflow.test.ts",
+  "tests/unit/skill-creator-workspace-manager.test.ts",
+  "tests/unit/skill-creator-workspace-policy.test.ts",
   "tests/unit/remove-persistent-skill-evaluations.test.ts",
   "tests/unit/env.test.ts",
   "tests/unit/mcp-gateway.test.ts",
@@ -76,6 +101,10 @@ run("creator acceptance test", "npx", [
   "vitest", "run", "--config", "vitest.acceptance.config.ts",
   "tests/acceptance/skill-creator-architecture",
 ]);
+run("creator shell isolation test", "npx", [
+  "vitest", "run", "--config", "vitest.config.ts",
+  "tests/integration/skill-creator-shell-isolation.test.ts",
+]);
 
 // 2. Typecheck
 run("typecheck", "npm", ["run", "typecheck"]);
@@ -83,18 +112,9 @@ run("typecheck", "npm", ["run", "typecheck"]);
 // 3. Lint
 run("lint", "npm", ["run", "lint"]);
 
-// 4. Python Creator sandbox unit / contract / security tests
-const creatorSandboxTests = [
-  "tests/unit/test_creator_sandbox_contract.py",
-  "tests/unit/test_creator_sandbox_runner.py",
-  "tests/contract/test_creator_sandbox_api.py",
-  "tests/security/test_creator_sandbox_security.py",
-];
-run("creator sandbox pytest", "python3", ["-m", "pytest", "-q", ...creatorSandboxTests], { cwd: AI_PLANE });
-
-// 5. Static forbidden-reference scan
+// 4. Static forbidden-reference scan
 const browserHits = grepFiles(["components/skill-creator"],
-  "localStorage|sessionStorage|indexedDB|new Worker|ServiceWorker|/sessions|maxIteration|iterationLimit|MAX_ITERATION|maxTurns|workflowTimeout|operationTimeout|interview");
+  "localStorage|sessionStorage|indexedDB|new Worker|ServiceWorker|maxIteration|iterationLimit|MAX_ITERATION|maxTurns|workflowTimeout|operationTimeout|interview");
 if (browserHits.length > 0) {
   fail("forbidden-reference scan (browser vocabulary)", "rg", ["-l", "browser ephemeral terms", "components/skill-creator"]);
 }
@@ -107,6 +127,38 @@ if (legacyHits.length > 0) {
   process.exit(1);
 }
 console.log("[forbidden-reference scan] no legacy Skill evaluation references remain");
+
+const deploymentHits = grepRepository(
+  legacyDeploymentPattern,
+  [
+    "systems/platform", "systems/ai-plane", "compose.yml", "compose.dev.yml",
+    ".env.example", "docs/operations", "scripts", "README.md",
+  ],
+);
+if (deploymentHits.length > 0) {
+  console.error(`\nFAIL [forbidden-reference scan]: legacy Creator deployment references remain in:\n  ${deploymentHits.join("\n  ")}`);
+  process.exit(1);
+}
+console.log("[forbidden-reference scan] no legacy Creator deployment or capability references remain");
+
+// 5. Deterministic local operations evidence. These assertions do not require
+// Supabase, Ollama, Docker, or a confirmed external E2E target.
+assertFileContains("docs/operations/skill-creator.md", [
+  "one-replica and process-local",
+  "setiap lima menit",
+  "30 menit",
+  "Bubblewrap",
+  "default exec_shell revision",
+  "20260803090000_skill_creator_exec_shell_workflow.sql",
+  "SKILL_CREATOR_ENABLED=false",
+  "tidak dapat memulihkan workspace ephemeral yang hilang",
+]);
+assertFileContains("docs/operations/monorepo-compose.md", ["platform-web", "Bubblewrap", "30 menit", "lima menit", "SKILL_CREATOR_ENABLED=false"]);
+assertFileContains("systems/platform/README.md", ["platform-web", "Bubblewrap", "30 menit", "lima menit", "SKILL_CREATOR_ENABLED=false"]);
+assertFileContains("tests/e2e/skill-creator-workspace.spec.ts", ["/api/skill-creator/sessions", "sessionId", "expectedWorkspaceVersion"]);
+assertFileContains("tests/e2e/skill-creator-recovery.spec.ts", ["CREATOR_SESSION_GONE", "CREATOR_WORKSPACE_CONFLICT", "expectedWorkspaceVersion"]);
+assertFileContains("supabase/migrations/20260803090000_skill_creator_exec_shell_workflow.sql", ["exec_shell"]);
+console.log("[deterministic operations evidence] docs, forced workflow, and session journeys are present");
 
 // 6. Optional integration tests (confirmed Supabase target)
 if (process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true") {
@@ -127,3 +179,17 @@ if (process.env.RUN_PLATFORM_E2E === "true") {
 }
 
 console.log("\nverify:skill-creator passed.");
+
+function grepRepository(pattern, dirs) {
+  const args = [
+    "-l", "--glob", "!node_modules/**", "--glob", "!.next/**", "--glob", "!test-results/**",
+    "--glob", "!.worktrees/**",
+    "--glob", "!systems/platform/web/supabase/migrations/20260801090000_skill_creator_system_workflow.sql",
+    "--glob", "!docs/superpowers/plans/**", "--glob", "!docs/superpowers/specs/**",
+    pattern, ...dirs,
+  ];
+  const result = spawnSync("rg", args, { encoding: "utf8", cwd: ROOT });
+  if (result.status === 0) return result.stdout.trim().split("\n").filter(Boolean);
+  if (result.status === 1) return [];
+  fail("repository forbidden-reference scan", "rg", args, result.status);
+}

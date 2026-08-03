@@ -153,7 +153,62 @@ function contextItem(overrides: Partial<CreatorContextItem> = {}): CreatorContex
   };
 }
 
+function stateAtVersion(workspaceVersion: number): SkillCreatorState {
+  const state = makeState() as SkillCreatorState & { workspaceVersion: number };
+  state.workspaceVersion = workspaceVersion;
+  return state;
+}
+
+function completedEvent(workspaceVersion: number): CreatorEventEnvelope {
+  const files = [textFile("SKILL.md", `# Server ${workspaceVersion}\n`)];
+  return {
+    ...envelope("operation_completed"),
+    continue: false,
+    workspaceVersion,
+    snapshot: {
+      workspaceVersion,
+      files: files.map(({ id, path, mimeType, byteSize, checksum, isText, text }) => ({
+        id,
+        path,
+        mimeType,
+        byteSize,
+        checksum,
+        isText,
+        text,
+        contentBase64: null,
+      })),
+      rootChecksum: "0".repeat(64),
+    },
+    rootChecksum: "0".repeat(64),
+  } as unknown as CreatorEventEnvelope;
+}
+
 describe("Skill Creator browser reducer", () => {
+  it("accepts a shell snapshot only when its version is exactly the next version", () => {
+    const state = stateAtVersion(3);
+    const next = skillCreatorReducer(state, { type: "EVENT", event: completedEvent(5) });
+    expect(next.lastStableFiles).toEqual(state.lastStableFiles);
+    expect(next.error?.code).toBe("CREATOR_WORKSPACE_VERSION_GAP");
+  });
+
+  it("accepts an operation completion at the current version for a no-op boundary", () => {
+    const state = stateAtVersion(3);
+    const next = skillCreatorReducer(state, { type: "EVENT", event: completedEvent(3) });
+
+    expect(next.error).toBeNull();
+    expect(next.workspaceVersion).toBe(3);
+    expect(next.lastStableFiles).toBe(state.lastStableFiles);
+  });
+
+  it("marks a gone session recoverable without replacing the stable draft", () => {
+    const state = stateAtVersion(3);
+    const next = skillCreatorReducer(state, { type: "SESSION_GONE" } as never);
+    expect(next.status).toBe("error");
+    expect((next as SkillCreatorState & { canRecoverSession: boolean }).canRecoverSession).toBe(true);
+    expect((next as SkillCreatorState & { workspaceVersion: number }).workspaceVersion).toBe(3);
+    expect(next.lastStableFiles).toBe(state.lastStableFiles);
+  });
+
   it("initializes idle, collaborative, and stores the pinned workflow and baseline IDs", () => {
     const state = makeState();
     expect(state.status).toBe("idle");
@@ -259,13 +314,14 @@ describe("Skill Creator browser reducer", () => {
     }
   });
 
-  it("treats operation_completed as a no-op because the stream client holds it", () => {
+  it("rejects operation_completed when its workspace version is not the next version", () => {
     const state = makeState({ status: "running" });
     const next = skillCreatorReducer(state, {
       type: "EVENT",
       event: envelope("operation_completed"),
     });
-    expect(next).toBe(state);
+    expect(next).not.toBe(state);
+    expect(next.error?.code).toBe("CREATOR_WORKSPACE_VERSION_GAP");
   });
 
   it("does not apply a working_files_changed event to the editor files", () => {
@@ -494,7 +550,7 @@ describe("Skill Creator browser reducer", () => {
     expect(state.transcript[1]!.role).toBe("assistant");
   });
 
-  it("reuses the studio reducer and treats file mutations as stable", () => {
+  it("reuses the studio reducer while keeping manual edits optimistic", () => {
     let state = makeState();
     state = skillCreatorReducer(state, {
       type: "STUDIO_ACTION",
@@ -502,7 +558,7 @@ describe("Skill Creator browser reducer", () => {
     });
 
     expect(state.studio.files[0]!.text).toBe("# Edited\n");
-    expect(state.lastStableFiles[0]!.text).toBe("# Edited\n");
+    expect(state.lastStableFiles[0]!.text).toBe("# Demo skill\n");
     expect(state.studio.dirty).toBe(true);
     expect(state.studio.validation).toBeNull();
   });

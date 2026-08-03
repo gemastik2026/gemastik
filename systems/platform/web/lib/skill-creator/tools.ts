@@ -1,41 +1,27 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AiToolDefinition } from "@/lib/ai/types";
-import { normalizedSkillPathSchema } from "@/lib/skills/schema";
+import type { ResourceScope, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import {
-  creatorFileOperationSchema,
   creatorTestCaseSchema,
   rejectDuplicateTestCaseIds,
   type CreatorContextItem,
   type CreatorEvaluationResult,
   type CreatorEventPayloadByType,
-  type CreatorFileOperation,
   type CreatorKnowledgeResult,
   type CreatorMcpResult,
-  type CreatorSandboxResult,
   type CreatorTestCase,
   type CreatorToolName,
 } from "./contracts";
-import { SKILL_ENTRYPOINT } from "@/lib/skills/types";
+import { CREATOR_TOOL_NAMES } from "./contracts";
+import { execShellInputSchema } from "./workspace-contracts";
 import type {
-  ResourceScope,
-  SkillValidationResult,
-  SkillWorkingFile,
-} from "@/lib/skills/types";
-import type { CreatorFileOperationResult } from "./file-operations";
+  CreatorWorkspaceManager,
+  CreatorWorkspaceSnapshot,
+} from "./workspace-contracts";
+import type { PinnedCreatorWorkflow } from "./workflow";
 
-export const CREATOR_TOOL_NAMES = [
-  "ask_admin",
-  "read_working_files",
-  "apply_working_file_operations",
-  "search_knowledge",
-  "call_read_only_mcp",
-  "define_test_cases",
-  "run_validation",
-  "run_behavioral_evaluation",
-  "run_closed_sandbox_check",
-  "report_ready",
-] as const;
+export { CREATOR_TOOL_NAMES };
 
 export type CreatorToolDefinition = AiToolDefinition;
 
@@ -55,33 +41,25 @@ export type CreatorEvaluationInput = {
   signal: AbortSignal;
 };
 
-export type CreatorSandboxInput = {
-  workingFiles: SkillWorkingFile[];
-  argv: string[];
-  inputFiles: Array<{ path: string; text: string }>;
-  signal: AbortSignal;
-};
-
 export type CreatorToolPorts = {
-  applyFiles(input: { files: SkillWorkingFile[]; operations: CreatorFileOperation[]; signal: AbortSignal }): Promise<CreatorFileOperationResult>;
-  validate(input: { files: SkillWorkingFile[]; signal: AbortSignal }): Promise<SkillValidationResult>;
+  manager: CreatorWorkspaceManager;
+  workflow: PinnedCreatorWorkflow;
+  validate(input: {
+    files: SkillWorkingFile[];
+    actorId: string;
+    scope: ResourceScope;
+    sessionId: string;
+    workspaceVersion: number;
+    signal: AbortSignal;
+  }): Promise<SkillValidationResult>;
   searchKnowledge(input: CreatorScopedCall<{ query: string }>): Promise<CreatorKnowledgeResult>;
   callReadOnlyMcp(input: CreatorScopedCall<{ qualifiedName: string; arguments: Record<string, unknown> }>): Promise<CreatorMcpResult>;
   evaluate(input: CreatorEvaluationInput): Promise<CreatorEvaluationResult[]>;
-  runSandbox(input: CreatorSandboxInput): Promise<CreatorSandboxResult>;
 };
 
 const askAdminInput = z.object({
   question: z.string().trim().min(1).max(8_000),
   context: z.string().trim().max(8_000).nullable().default(null),
-}).strict();
-
-const readFilesInput = z.object({
-  paths: z.array(normalizedSkillPathSchema).default([]),
-}).strict();
-
-const applyFilesInput = z.object({
-  operations: z.array(creatorFileOperationSchema).min(1),
 }).strict();
 
 const searchKnowledgeInput = z.object({
@@ -103,14 +81,6 @@ const evaluationInput = z.object({
   testCaseIds: z.array(z.uuid()).default([]),
 }).strict();
 
-const sandboxInput = z.object({
-  argv: z.array(z.string().min(1).max(4_096)).min(2).max(64),
-  inputFiles: z.array(z.object({
-    path: normalizedSkillPathSchema,
-    text: z.string().max(1_048_576),
-  }).strict()).default([]),
-}).strict();
-
 const readyInput = z.object({
   summary: z.string().trim().min(1).max(8_000),
   caveats: z.array(z.string().trim().min(1).max(2_000)).default([]),
@@ -120,7 +90,9 @@ export type CreatorToolExecutionContext = {
   actorId: string;
   scope: ResourceScope;
   signal: AbortSignal;
-  files: SkillWorkingFile[];
+  sessionId: string;
+  workspaceVersion: number;
+  snapshot: CreatorWorkspaceSnapshot;
   validation: SkillValidationResult | null;
   testCases: CreatorTestCase[];
   evaluationResults: CreatorEvaluationResult[];
@@ -140,7 +112,6 @@ export type CreatorToolEvent =
 
 export type CreatorToolSnapshot = {
   events: CreatorToolEvent[];
-  files: SkillWorkingFile[];
   validation: SkillValidationResult | null;
   testCases: CreatorTestCase[];
   evaluationResults: CreatorEvaluationResult[];
@@ -206,9 +177,20 @@ function safeMessage(error: unknown, fallback: string): string {
   return fallback;
 }
 
-function findFile(files: SkillWorkingFile[], path: string): SkillWorkingFile | undefined {
-  const key = path.toLocaleLowerCase("en-US");
-  return files.find((entry) => entry.path.toLocaleLowerCase("en-US") === key);
+export function snapshotWorkingFiles(snapshot: CreatorWorkspaceSnapshot): SkillWorkingFile[] {
+  return snapshot.files.map((file) => {
+    const base: Omit<SkillWorkingFile, "origin"> = {
+      id: file.id,
+      path: file.path,
+      mimeType: file.mimeType,
+      byteSize: file.byteSize,
+      checksum: file.checksum,
+      isText: file.isText,
+      text: file.text,
+      stagedFileToken: null,
+    };
+    return { ...base, origin: { kind: "workspace", sessionId: "", checksum: file.checksum } };
+  });
 }
 
 function toolResultItem(tool: CreatorToolName, content: Record<string, unknown>): CreatorContextItem {
@@ -227,13 +209,12 @@ function executedResult(
   ctx: CreatorToolExecutionContext,
   events: CreatorToolEvent[],
   contextItems: CreatorContextItem[],
-  overrides: Partial<Pick<CreatorToolSnapshot, "files" | "validation" | "testCases" | "evaluationResults">> = {},
+  overrides: Partial<Pick<CreatorToolSnapshot, "validation" | "testCases" | "evaluationResults">> = {},
 ): CreatorToolExecutionResult {
   return {
     kind: "executed",
     status: "continue",
     events,
-    files: overrides.files ?? ctx.files,
     validation: overrides.validation ?? ctx.validation,
     testCases: overrides.testCases ?? ctx.testCases,
     evaluationResults: overrides.evaluationResults ?? ctx.evaluationResults,
@@ -263,32 +244,11 @@ function failedResult(
     code,
     message,
     events,
-    files: ctx.files,
     validation: ctx.validation,
     testCases: ctx.testCases,
     evaluationResults: ctx.evaluationResults,
     contextItems: [toolErrorItem(capability, code, message)],
   };
-}
-
-function denyFileOperations(
-  operations: CreatorFileOperation[],
-  files: SkillWorkingFile[],
-): { code: string; message: string } | null {
-  for (const operation of operations) {
-    if (operation.kind === "delete" && operation.path === SKILL_ENTRYPOINT) {
-      return { code: "CREATOR_SKILL_ENTRYPOINT_REQUIRED", message: "SKILL.md tidak dapat dihapus." };
-    }
-    if (operation.kind === "rename" && operation.from === SKILL_ENTRYPOINT) {
-      return { code: "CREATOR_SKILL_ENTRYPOINT_REQUIRED", message: "SKILL.md tidak dapat diubah namanya." };
-    }
-    const path = operation.kind === "rename" ? operation.from : operation.path;
-    const target = findFile(files, path);
-    if (target && !target.isText) {
-      return { code: "CREATOR_BINARY_EDIT_DENIED", message: `Operasi menargetkan file biner ${path}.` };
-    }
-  }
-  return null;
 }
 
 function denyMcpCall(qualifiedName: string): { code: string; message: string } | null {
@@ -301,59 +261,75 @@ function denyMcpCall(qualifiedName: string): { code: string; message: string } |
   return null;
 }
 
-function denySandboxArgv(argv: string[]): { code: string; message: string } | null {
-  for (const entry of argv) {
-    if (entry.startsWith("/") || entry.split("/").includes("..")) {
-      return { code: "CREATOR_SANDBOX_ARGV_DENIED", message: "Argumen sandbox memuat path absolut atau traversal." };
-    }
-  }
-  return null;
+export function summarizeShellCommand(command: string): string {
+  const firstToken = command.trim().split(/[\s;&|]+/)[0];
+  const binary = ["bash", "node", "python3", "python"].includes(firstToken)
+    ? firstToken
+    : "shell";
+  const length = command.length;
+  const category = length <= 64 ? "pendek" : length <= 256 ? "sedang" : "panjang";
+  return `binary ${binary}, kategori ${category}, ${length} karakter`;
 }
 
-function changedPathsOf(operations: CreatorFileOperation[]): string[] {
-  const paths = new Set<string>();
-  for (const operation of operations) {
-    if (operation.kind === "rename") {
-      paths.add(operation.from);
-      paths.add(operation.to);
-    } else {
-      paths.add(operation.path);
-    }
+function shellFailureMessage(code: string): string {
+  switch (code) {
+    case "CREATOR_SHELL_TIMEOUT":
+      return "Command melebihi batas waktu eksekusi.";
+    case "CREATOR_SHELL_RESOURCE_LIMIT":
+      return "Command melampaui batas resource yang diizinkan.";
+    case "CREATOR_SHELL_OUTPUT_LIMIT":
+      return "Output command melebihi batas yang diizinkan.";
+    case "CREATOR_SHELL_UNAVAILABLE":
+      return "Runtime shell tidak tersedia.";
+    case "CREATOR_WORKSPACE_POLICY_DENIED":
+      return "Hasil command ditolak kebijakan workspace.";
+    default:
+      return "Command shell gagal.";
   }
-  return [...paths];
 }
 
-function operationCounts(operations: CreatorFileOperation[]) {
+function shellContextSummary(outcome: Awaited<ReturnType<CreatorWorkspaceManager["executeShell"]>>) {
+  const { execution, promoted, workspaceVersion, rootChecksum, errorCode } = outcome;
   return {
-    created: operations.filter((operation) => operation.kind === "create").length,
-    updated: operations.filter((operation) => operation.kind === "update").length,
-    renamed: operations.filter((operation) => operation.kind === "rename").length,
-    deleted: operations.filter((operation) => operation.kind === "delete").length,
+    tool: "exec_shell",
+    exitCode: execution.exitCode,
+    workspaceVersion,
+    promoted,
+    rootChecksum,
+    stdout: execution.stdout.slice(0, 64_000),
+    stderr: execution.stderr.slice(0, 64_000),
+    stdoutTruncated: execution.stdoutTruncated,
+    stderrTruncated: execution.stderrTruncated,
+    timedOut: execution.timedOut,
+    resourceLimit: execution.resourceLimit,
+    errorCode,
   };
 }
 
-function projectFile(file: SkillWorkingFile, withText: boolean) {
+function shellActivityResult(outcome: Awaited<ReturnType<CreatorWorkspaceManager["executeShell"]>>) {
+  const { execution, promoted, workspaceVersion, errorCode, changedPaths } = outcome;
   return {
-    path: file.path,
-    mimeType: file.mimeType,
-    byteSize: file.byteSize,
-    checksum: file.checksum,
-    isText: file.isText,
-    text: withText && file.isText && file.text !== null ? file.text.slice(0, 64_000) : null,
+    exitCode: execution.exitCode,
+    workspaceVersion,
+    promoted,
+    stdoutTruncated: execution.stdoutTruncated,
+    stderrTruncated: execution.stderrTruncated,
+    timedOut: execution.timedOut,
+    resourceLimit: execution.resourceLimit,
+    errorCode,
+    changedPaths,
   };
 }
 
 export function createCreatorToolRegistry(ports: CreatorToolPorts) {
   const definitions: CreatorToolDefinition[] = [
     { name: "ask_admin", description: "Tanyakan keputusan atau informasi yang dibutuhkan kepada admin.", inputSchema: z.toJSONSchema(askAdminInput) },
-    { name: "read_working_files", description: "Baca isi dan metadata file dalam working package. Kosongkan paths untuk membaca metadata seluruh file.", inputSchema: z.toJSONSchema(readFilesInput) },
-    { name: "apply_working_file_operations", description: "Terapkan operasi create, update, rename, atau delete pada working package secara atomik. Operasi pada file biner atau penghapusan/rename SKILL.md ditolak.", inputSchema: z.toJSONSchema(applyFilesInput) },
+    { name: "exec_shell", description: "Jalankan command Bash, Node.js, atau Python 3 pada workspace sesi yang stabil. Gunakan untuk membaca, mengubah, menghapus, dan menjalankan file. Hasil hanya dipromosikan jika perintah sukses dan lolos kebijakan filesystem.", inputSchema: z.toJSONSchema(execShellInputSchema) },
     { name: "search_knowledge", description: "Cari dokumen Knowledge terindeks sesuai scope admin.", inputSchema: z.toJSONSchema(searchKnowledgeInput) },
     { name: "call_read_only_mcp", description: "Panggil tool MCP yang diklasifikasikan baca-saja dengan nama namespace/tool.", inputSchema: z.toJSONSchema(callReadOnlyMcpInput) },
     { name: "define_test_cases", description: "Ganti seluruh daftar kasus uji dengan daftar baru beserta kriteria keberhasilannya.", inputSchema: z.toJSONSchema(defineTestCasesInput) },
-    { name: "run_validation", description: "Validasi struktur, konten, dan checksum working package.", inputSchema: z.toJSONSchema(noArgumentsInput) },
+    { name: "run_validation", description: "Validasi struktur, konten, dan checksum snapshot workspace stabil.", inputSchema: z.toJSONSchema(noArgumentsInput) },
     { name: "run_behavioral_evaluation", description: "Jalankan evaluasi kandidat terhadap baseline untuk kasus uji terpilih. Kosongkan testCaseIds untuk menjalankan semua kasus.", inputSchema: z.toJSONSchema(evaluationInput) },
-    { name: "run_closed_sandbox_check", description: "Periksa skrip paket dalam sandbox tertutup tanpa kredensial, network, atau akses host.", inputSchema: z.toJSONSchema(sandboxInput) },
     { name: "report_ready", description: "Laporkan bahwa draft siap ditinjau admin beserta ringkasan dan caveat.", inputSchema: z.toJSONSchema(readyInput) },
   ];
 
@@ -377,7 +353,6 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             question: input.question,
             context: input.context,
           }],
-          files: ctx.files,
           validation: ctx.validation,
           testCases: ctx.testCases,
           evaluationResults: ctx.evaluationResults,
@@ -385,87 +360,71 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
         };
       }
 
-      case "read_working_files": {
+      case "exec_shell": {
         checkAborted(ctx.signal);
-        const input = readFilesInput.parse(argumentsValue);
+        const input = execShellInputSchema.parse(argumentsValue);
         const activityId = randomUUID();
         const events: CreatorToolEvent[] = [{
           type: "activity_started",
           activityId,
-          capability: "read_working_files",
-          title: "Membaca working package",
-          detail: input.paths.length > 0 ? input.paths.slice(0, 20).join(", ").slice(0, 8_000) : null,
+          capability: "exec_shell",
+          title: "Menjalankan command shell",
+          detail: summarizeShellCommand(input.command),
         }];
-        const selected = input.paths.length === 0
-          ? ctx.files
-          : input.paths.map((path) => findFile(ctx.files, path)).filter((entry): entry is SkillWorkingFile => entry !== undefined);
-        const missing = input.paths.length === 0
-          ? []
-          : input.paths.filter((path) => findFile(ctx.files, path) === undefined);
+        const outcome = await ports.manager.executeShell({
+          actorId: ctx.actorId,
+          scope: ctx.scope,
+          sessionId: ctx.sessionId,
+          expectedWorkspaceVersion: ctx.workspaceVersion,
+          command: input.command,
+          signal: ctx.signal,
+        });
         checkAborted(ctx.signal);
+
+        if (outcome.errorCode !== null) {
+          const message = shellFailureMessage(outcome.errorCode);
+          events.push({
+            type: "activity_failed",
+            activityId,
+            capability: "exec_shell",
+            title: "Menjalankan command shell",
+            errorCode: outcome.errorCode,
+          });
+          return {
+            kind: "failed",
+            status: "continue",
+            code: outcome.errorCode,
+            message,
+            events,
+            validation: ctx.validation,
+            testCases: ctx.testCases,
+            evaluationResults: ctx.evaluationResults,
+            contextItems: [
+              toolResultItem("exec_shell", shellContextSummary(outcome)),
+              toolErrorItem("exec_shell", outcome.errorCode, message),
+            ],
+          };
+        }
+
+        if (outcome.promoted) {
+          events.push({
+            type: "working_files_changed",
+            workspaceVersion: outcome.workspaceVersion,
+            rootChecksum: outcome.rootChecksum,
+            changedPaths: outcome.changedPaths,
+            diff: outcome.diff,
+          });
+        }
         events.push({
           type: "activity_completed",
           activityId,
-          capability: "read_working_files",
-          title: "Membaca working package",
-          result: {
-            files: selected.map((entry) => projectFile(entry, input.paths.length > 0)),
-            missingPaths: missing,
-          },
+          capability: "exec_shell",
+          title: "Menjalankan command shell",
+          result: sanitizeCreatorValue(shellActivityResult(outcome)) as Record<string, unknown>,
         });
         return executedResult(ctx, events, [
-          toolResultItem("read_working_files", { tool: "read_working_files", fileCount: selected.length, missingPaths: missing }),
+          toolResultItem("exec_shell", shellContextSummary(outcome)),
         ]);
-      }
-
-      case "apply_working_file_operations": {
-        checkAborted(ctx.signal);
-        const input = applyFilesInput.parse(argumentsValue);
-        const activityId = randomUUID();
-        const events: CreatorToolEvent[] = [{
-          type: "activity_started",
-          activityId,
-          capability: "apply_working_file_operations",
-          title: "Memperbarui paket Skill",
-          detail: `${input.operations.length} operasi`,
-        }];
-        const denial = denyFileOperations(input.operations, ctx.files);
-        if (denial) return failedResult("denied", "apply_working_file_operations", denial.code, denial.message, events, ctx);
-
-        let result: CreatorFileOperationResult;
-        try {
-          result = await ports.applyFiles({ files: ctx.files, operations: input.operations, signal: ctx.signal });
-          checkAborted(ctx.signal);
-        } catch (error) {
-          if (ctx.signal.aborted || isAbortError(error)) throw error;
-          return failedResult(
-            "failed",
-            "apply_working_file_operations",
-            errorCodeOf(error, "CREATOR_FILE_OPERATION_FAILED"),
-            safeMessage(error, "Operasi file ditolak."),
-            events,
-            ctx,
-          );
-        }
-
-        events.push(
-          {
-            type: "activity_completed",
-            activityId,
-            capability: "apply_working_file_operations",
-            title: "Memperbarui paket Skill",
-            result: operationCounts(input.operations),
-          },
-          {
-            type: "working_files_changed",
-            operations: result.operations,
-            rootChecksum: result.rootChecksum,
-            changedPaths: changedPathsOf(input.operations),
-          },
-        );
-        return executedResult(ctx, events, [
-          toolResultItem("apply_working_file_operations", { tool: "apply_working_file_operations", operations: input.operations.length }),
-        ], { files: result.files, validation: result.validation });
       }
 
       case "search_knowledge": {
@@ -611,7 +570,14 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
         }];
         let result: SkillValidationResult;
         try {
-          result = await ports.validate({ files: ctx.files, signal: ctx.signal });
+          result = await ports.validate({
+            files: snapshotWorkingFiles(ctx.snapshot),
+            actorId: ctx.actorId,
+            scope: ctx.scope,
+            sessionId: ctx.sessionId,
+            workspaceVersion: ctx.workspaceVersion,
+            signal: ctx.signal,
+          });
           checkAborted(ctx.signal);
         } catch (error) {
           if (ctx.signal.aborted || isAbortError(error)) throw error;
@@ -655,7 +621,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
           results = await ports.evaluate({
             targetSkillId: ctx.target.skillId,
             baselineRevisionId: ctx.target.baselineRevisionId,
-            workingFiles: ctx.files,
+            workingFiles: snapshotWorkingFiles(ctx.snapshot),
             testCases: ctx.testCases,
             selectedTestCaseIds: input.testCaseIds,
             signal: ctx.signal,
@@ -694,64 +660,6 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
         ], { evaluationResults });
       }
 
-      case "run_closed_sandbox_check": {
-        checkAborted(ctx.signal);
-        const input = sandboxInput.parse(argumentsValue);
-        const activityId = randomUUID();
-        const events: CreatorToolEvent[] = [{
-          type: "activity_started",
-          activityId,
-          capability: "run_closed_sandbox_check",
-          title: "Cek sandbox tertutup",
-          detail: input.argv[0],
-        }];
-        const denial = denySandboxArgv(input.argv);
-        if (denial) return failedResult("denied", "run_closed_sandbox_check", denial.code, denial.message, events, ctx);
-
-        let result: CreatorSandboxResult;
-        try {
-          result = await ports.runSandbox({
-            workingFiles: ctx.files,
-            argv: input.argv,
-            inputFiles: input.inputFiles,
-            signal: ctx.signal,
-          });
-          checkAborted(ctx.signal);
-        } catch (error) {
-          if (ctx.signal.aborted || isAbortError(error)) throw error;
-          return failedResult(
-            "failed",
-            "run_closed_sandbox_check",
-            errorCodeOf(error, "CREATOR_SANDBOX_FAILED"),
-            safeMessage(error, "Sandbox check gagal."),
-            events,
-            ctx,
-          );
-        }
-        events.push({
-          type: "activity_completed",
-          activityId,
-          capability: "run_closed_sandbox_check",
-          title: "Cek sandbox tertutup",
-          result: sanitizeCreatorValue({
-            requestId: result.requestId,
-            status: result.status,
-            exitCode: result.exitCode,
-            errorCode: result.errorCode,
-            stdout: result.stdout.slice(0, 4_000),
-            stderr: result.stderr.slice(0, 4_000),
-          }) as Record<string, unknown>,
-        });
-        return executedResult(ctx, events, [
-          toolResultItem("run_closed_sandbox_check", {
-            tool: "run_closed_sandbox_check",
-            status: result.status,
-            exitCode: result.exitCode,
-            errorCode: result.errorCode,
-          }),
-        ]);
-      }
-
       case "report_ready": {
         const input = readyInput.parse(argumentsValue);
         return {
@@ -760,7 +668,6 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
           summary: input.summary,
           caveats: input.caveats,
           events: [{ type: "ready", summary: input.summary, caveats: input.caveats }],
-          files: ctx.files,
           validation: ctx.validation,
           testCases: ctx.testCases,
           evaluationResults: ctx.evaluationResults,

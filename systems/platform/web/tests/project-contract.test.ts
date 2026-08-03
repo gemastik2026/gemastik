@@ -360,7 +360,6 @@ describe("Skill Creator E2E contract", () => {
     const root = process.cwd();
     for (const file of [
       "tests/e2e/helpers/creator-model-server.ts",
-      "tests/e2e/helpers/creator-sandbox-server.ts",
       "tests/e2e/helpers/evaluation-mcp-server.ts",
     ]) {
       expect(fs.existsSync(path.join(root, file)), file).toBe(true);
@@ -373,23 +372,19 @@ describe("Skill Creator E2E contract", () => {
     }
   });
 
-  it("runs the Creator model and sandbox fixtures as Playwright web servers", () => {
+  it("runs the Creator model and MCP fixtures as Playwright web servers", () => {
     const config = fs.readFileSync(configPath, "utf8");
     expect(config).toContain("creator-model-server.ts");
-    expect(config).toContain("creator-sandbox-server.ts");
     expect(config).toContain("evaluation-mcp-server.ts");
     expect(config).not.toContain("skill-generator-server");
     expect(config).not.toContain("skill-evaluator-server");
   });
 
-  it("enables the Creator feature flag and sandbox for the E2E application command", () => {
+  it("enables the Creator feature flag and model fixture for the E2E application command", () => {
     const config = fs.readFileSync(configPath, "utf8");
     expect(config).toContain('SKILL_CREATOR_ENABLED: "true"');
-    expect(config).toContain("CREATOR_SANDBOX_URL");
-    expect(config).toContain("CREATOR_SANDBOX_TOKEN");
     expect(config).toContain("OLLAMA_BASE_URL");
     expect(config).toContain("11435");
-    expect(config).toContain("9631");
     expect(config).toContain("11436");
   });
 

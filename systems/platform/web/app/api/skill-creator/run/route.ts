@@ -3,20 +3,16 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { serverEnv } from "@/lib/env";
 import { checkOrigin } from "@/lib/gov-agent/http";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import type { ResourceScope } from "@/lib/resources/scope";
-import { sha256 } from "@/lib/skills/checksum";
-import type { SkillRepository } from "@/lib/skills/repository";
-import type { SkillWorkingFile } from "@/lib/skills/types";
-import { validateSkillWorkingFiles } from "@/lib/skills/validator";
 import { CreatorAuthError, resolveCreatorActor, type CreatorActorContext } from "@/lib/skill-creator/auth";
 import {
-  creatorRequestSchema,
+  CREATOR_PROTOCOL_VERSION,
+  creatorRunRequestSchema,
   type CreatorEventEnvelope,
-  type CreatorRequest,
+  type CreatorRunRequest,
 } from "@/lib/skill-creator/contracts";
 import { encodeCreatorEvent } from "@/lib/skill-creator/ndjson";
 import { runCreatorOperation } from "@/lib/skill-creator/orchestrator";
@@ -29,6 +25,12 @@ import {
   loadPinnedCreatorWorkflow,
   type PinnedCreatorWorkflow,
 } from "@/lib/skill-creator/workflow";
+import {
+  CreatorWorkspaceError,
+  type CreatorSessionInfo,
+  type CreatorWorkspaceManager,
+} from "@/lib/skill-creator/workspace-contracts";
+import { getCreatorWorkspaceManager } from "@/lib/skill-creator/workspace-manager";
 import { createProductionCreatorOperation } from "@/lib/skill-creator/production";
 
 const MAX_BODY_BYTES = 24 * 1024 * 1024;
@@ -101,96 +103,29 @@ async function readJsonBody(request: NextRequest): Promise<unknown> {
   return parseJsonText(text);
 }
 
-async function guardTarget(
-  repository: Pick<SkillRepository, "loadStudio" | "loadRevision">,
-  scope: ResourceScope,
-  target: { skillId: string | null; baselineRevisionId: string | null },
-  signal: AbortSignal,
-): Promise<{ status: number; code: string } | null> {
-  if (target.skillId === null) {
-    if (target.baselineRevisionId !== null) {
-      return { status: 400, code: "CREATOR_TARGET_MISMATCH" };
-    }
-    return null;
-  }
-
-  checkAborted(signal);
-  const studio = await repository.loadStudio({
-    scope,
-    agentId: GLOBAL_AGENT_ID,
-    skillId: target.skillId,
-  });
-  if (!studio) return { status: 409, code: "CREATOR_TARGET_SKILL_INVALID" };
-
-  if (target.baselineRevisionId !== null) {
-    checkAborted(signal);
-    const baseline = await repository.loadRevision({
-      scope,
-      agentId: GLOBAL_AGENT_ID,
-      skillId: target.skillId,
-      revisionId: target.baselineRevisionId,
-    });
-    if (!baseline || baseline.skillId !== target.skillId) {
-      return { status: 409, code: "CREATOR_TARGET_BASELINE_INVALID" };
-    }
-  }
-  return null;
-}
-
-async function verifyBinaryOrigins(input: {
-  repository: Pick<SkillRepository, "loadStoredFile" | "downloadObject">;
-  scope: ResourceScope;
-  skillId: string;
-  files: SkillWorkingFile[];
-  signal: AbortSignal;
-}): Promise<string | null> {
-  for (const file of input.files) {
-    if (file.isText) continue;
-    checkAborted(input.signal);
-    if (file.origin.kind !== "stored") return "CREATOR_BINARY_ORIGIN_UNVERIFIED";
-    const stored = await input.repository.loadStoredFile({
-      scope: input.scope,
-      agentId: GLOBAL_AGENT_ID,
-      skillId: input.skillId,
-      fileId: file.origin.fileId,
-    });
-    if (
-      !stored
-      || stored.checksum !== file.origin.checksum
-      || stored.checksum !== file.checksum
-      || stored.path !== file.path
-      || stored.mimeType !== file.mimeType
-      || stored.byteSize !== file.byteSize
-    ) {
-      return "CREATOR_BINARY_ORIGIN_UNVERIFIED";
-    }
-    const bytes = await input.repository.downloadObject(stored.storageKey);
-    if (bytes.byteLength !== file.byteSize || sha256(bytes) !== stored.checksum) {
-      return "CREATOR_BINARY_ORIGIN_UNVERIFIED";
-    }
-  }
-  return null;
-}
-
-function stoppedEnvelope(sequence: number, operationId: string): CreatorEventEnvelope {
+function stoppedEnvelope(sequence: number, operationId: string, sessionId: string): CreatorEventEnvelope {
   return {
     type: "stopped",
     reason: "admin",
+    version: CREATOR_PROTOCOL_VERSION,
     eventId: randomUUID(),
+    sessionId,
     sequence,
     operationId,
     createdAt: new Date().toISOString(),
   };
 }
 
-function errorEnvelope(sequence: number, operationId: string, code: string): CreatorEventEnvelope {
+function errorEnvelope(sequence: number, operationId: string, sessionId: string, code: string): CreatorEventEnvelope {
   return {
     type: "error",
     code,
     message: "Terjadi kesalahan pada operasi Creator.",
     retryable: false,
     subsystem: "workflow",
+    version: CREATOR_PROTOCOL_VERSION,
     eventId: randomUUID(),
+    sessionId,
     sequence,
     operationId,
     createdAt: new Date().toISOString(),
@@ -198,10 +133,12 @@ function errorEnvelope(sequence: number, operationId: string, code: string): Cre
 }
 
 function creatorEventStream(input: {
-  request: CreatorRequest;
+  session: CreatorSessionInfo;
+  request: CreatorRunRequest;
   workflow: PinnedCreatorWorkflow;
   model: CreatorModelPort;
   tools: CreatorToolRegistry;
+  manager: CreatorWorkspaceManager;
   actorId: string;
   scope: ResourceScope;
   signal: AbortSignal;
@@ -211,10 +148,12 @@ function creatorEventStream(input: {
     async start(controller) {
       try {
         for await (const event of runCreatorOperation({
+          session: input.session,
           request: input.request,
           workflow: input.workflow,
           model: input.model,
           tools: input.tools,
+          manager: input.manager,
           signal: input.signal,
           actorId: input.actorId,
           scope: input.scope,
@@ -238,8 +177,8 @@ function creatorEventStream(input: {
         try {
           controller.enqueue(encodeCreatorEvent(
             aborting
-              ? stoppedEnvelope(sequence, input.request.operationId)
-              : errorEnvelope(sequence, input.request.operationId, code),
+              ? stoppedEnvelope(sequence, input.request.operationId, input.request.sessionId)
+              : errorEnvelope(sequence, input.request.operationId, input.request.sessionId, code),
           ));
           sequence += 1;
         } catch {
@@ -283,7 +222,7 @@ export async function POST(request: NextRequest) {
     return errorJson(code, code === "REQUEST_TOO_LARGE" ? 413 : 400);
   }
 
-  const parsed = creatorRequestSchema.safeParse(rawBody);
+  const parsed = creatorRunRequestSchema.safeParse(rawBody);
   if (!parsed.success) return errorJson("CREATOR_REQUEST_INVALID", 400);
   const creatorRequest = parsed.data;
 
@@ -296,11 +235,33 @@ export async function POST(request: NextRequest) {
   }
 
   const repository = createCreatorBootstrapRepository();
+  const manager = getCreatorWorkspaceManager();
+
+  let session: CreatorSessionInfo;
+  try {
+    checkAborted(signal);
+    session = await manager.getSession({
+      actorId: actor.actorId,
+      scope: actor.scope,
+      sessionId: creatorRequest.sessionId,
+    });
+    checkAborted(signal);
+  } catch (error) {
+    if (signal.aborted || isAbortError(error)) return errorJson("CREATOR_ABORTED", 400);
+    if (error instanceof CreatorWorkspaceError) {
+      return errorJson(error.code, error.code === "CREATOR_SESSION_GONE" ? 404 : 409);
+    }
+    return errorJson("CREATOR_SESSION_GONE", 404);
+  }
+
+  if (session.snapshot.workspaceVersion !== creatorRequest.expectedWorkspaceVersion) {
+    return errorJson("CREATOR_WORKSPACE_CONFLICT", 409);
+  }
 
   let workflow: PinnedCreatorWorkflow;
   try {
     checkAborted(signal);
-    workflow = await loadPinnedCreatorWorkflow(repository, creatorRequest.workflowRevisionId, signal);
+    workflow = await loadPinnedCreatorWorkflow(repository, session.workflowRevisionId, signal);
     checkAborted(signal);
   } catch (error) {
     if (signal.aborted || isAbortError(error)) return errorJson("CREATOR_ABORTED", 400);
@@ -308,37 +269,20 @@ export async function POST(request: NextRequest) {
     return errorJson("CREATOR_WORKFLOW_MISSING", 409);
   }
 
-  const targetGuard = await guardTarget(
-    repository,
-    actor.scope,
-    creatorRequest.target,
-    signal,
-  );
-  if (targetGuard) return errorJson(targetGuard.code, targetGuard.status);
-
-  const originCode = await verifyBinaryOrigins({
-    repository,
-    scope: actor.scope,
-    skillId: creatorRequest.target.skillId ?? workflow.skillId,
-    files: creatorRequest.workingFiles,
-    signal,
-  });
-  if (originCode) return errorJson(originCode, 409);
-
-  const validation = validateSkillWorkingFiles(creatorRequest.workingFiles);
-  if (validation.status === "invalid") return errorJson("CREATOR_WORKING_TREE_INVALID", 409);
-
   const { model, tools } = createProductionCreatorOperation({
     actor,
     request: creatorRequest,
     workflow,
+    manager,
   });
 
   const stream = creatorEventStream({
+    session,
     request: creatorRequest,
     workflow,
     model,
     tools,
+    manager,
     actorId: actor.actorId,
     scope: actor.scope,
     signal,

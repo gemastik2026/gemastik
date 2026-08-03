@@ -19,6 +19,9 @@ const STATUS_LABELS: Record<CreatorStatus, string> = {
 export function CreatorHeader({
   basePath,
   targetSkillId,
+  sessionState,
+  workspaceVersion,
+  canRecoverSession,
   publicationStatus,
   workflowRevisionId,
   mode,
@@ -32,12 +35,16 @@ export function CreatorHeader({
   aiDisabled,
   onChangeMode,
   onStop,
+  onRecoverSession,
   onSave,
   onPublish,
   onOpenEditor,
 }: {
   basePath: string;
   targetSkillId: string | null;
+  sessionState: "starting" | "active" | "gone" | "stopping";
+  workspaceVersion: number;
+  canRecoverSession: boolean;
   publicationStatus: SkillPublicationStatus;
   workflowRevisionId: string;
   mode: CreatorMode;
@@ -51,6 +58,7 @@ export function CreatorHeader({
   aiDisabled: boolean;
   onChangeMode: (mode: CreatorMode) => void;
   onStop: () => void;
+  onRecoverSession: () => void;
   onSave: () => void;
   onPublish: () => void;
   onOpenEditor: () => void;
@@ -76,6 +84,9 @@ export function CreatorHeader({
           aria-label={`Revisi workflow: ${workflowRevisionId}`}
         >
           {shortenedRevision}
+        </span>
+        <span className="font-mono text-xs text-muted-foreground" aria-label={`Versi workspace ${workspaceVersion}`}>
+          workspace v{workspaceVersion} · {sessionState}
         </span>
       </div>
 
@@ -115,6 +126,7 @@ export function CreatorHeader({
             Hentikan AI
           </Button>
         ) : null}
+        {canRecoverSession ? <Badge variant="destructive">Sesi perlu dipulihkan</Badge> : null}
 
         <Button
           type="button"

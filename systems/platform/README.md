@@ -3,6 +3,25 @@
 Platform Layanan Publik berbasis AI dengan Gov-Agent concierge, agent management
 workspace, dan PPID MCP adapter untuk integrasi dengan sistem PPID.
 
+## Creator session shell
+
+Skill Creator is an optional platform-web admin surface. Its transcript and
+workspace are page-ephemeral; the one-replica/process-local registry sweeps
+idle sessions every lima menit and expires them after 30 menit. The
+platform-web image owns Bubblewrap/seccomp and `exec_shell`; the AI-plane does
+not host a Creator sandbox or its fixtures. Restart loss is expected.
+
+```bash
+cd systems/platform/web
+npm run verify:skill-creator
+```
+
+Use the [Skill Creator operations runbook](../../docs/operations/skill-creator.md)
+for forced workflow revision SQL, security checks, and rollback. Fast rollback
+sets `SKILL_CREATOR_ENABLED=false`; manual editing, validation, Save, and
+Publish remain available. A full rollback redeploys the old source/image/config
+and cannot restore lost ephemeral workspaces.
+
 ## Components
 
 | Component | Tech | Port |

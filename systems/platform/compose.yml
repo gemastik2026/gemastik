@@ -34,8 +34,16 @@ services:
       GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
       FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
       SKILL_CREATOR_ENABLED: ${SKILL_CREATOR_ENABLED:-false}
-      CREATOR_SANDBOX_URL: http://ai-plane-tunnel:9631
-      CREATOR_SANDBOX_TOKEN: ${CREATOR_SANDBOX_TOKEN:-}
+    security_opt:
+      - no-new-privileges:true
+      # Bubblewrap creates an unprivileged user/pid namespace. The outer
+      # Docker default seccomp profile blocks that setup; the inner
+      # creator-shell-seccomp filter remains mandatory and fail-closed.
+      - seccomp=unconfined
+    cap_drop:
+      - ALL
+    tmpfs:
+      - /tmp:size=768m,mode=1777
     networks:
       - default
     healthcheck:
@@ -180,8 +188,6 @@ services:
       - 0.0.0.0:11434:127.0.0.1:11434
       - -L
       - 0.0.0.0:3002:127.0.0.1:3002
-      - -L
-      - 0.0.0.0:9631:127.0.0.1:9631
     volumes:
       - "${AI_SERVER_IDENTITY_FILE:-/dev/null}:/run/ai-server/identity:ro"
       - "${AI_SERVER_KNOWN_HOSTS_FILE:-/dev/null}:/run/ai-server/known_hosts:ro"

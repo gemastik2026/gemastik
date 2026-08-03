@@ -12,6 +12,7 @@ export function encodeCreatorEvent(event: CreatorEventEnvelope) {
 export async function consumeCreatorEventStream(input: {
   stream: ReadableStream<Uint8Array>;
   operationId: string;
+  sessionId?: string;
   onEvent(event: CreatorEventEnvelope): void | Promise<void>;
 }): Promise<void> {
   const decoder = new TextDecoder("utf-8", { stream: true } as TextDecoderOptions);
@@ -38,6 +39,9 @@ export async function consumeCreatorEventStream(input: {
     }
     if (parsed.data.operationId !== input.operationId) {
       throw new Error("Event belongs to a different operation");
+    }
+    if (input.sessionId !== undefined && parsed.data.sessionId !== input.sessionId) {
+      throw new Error("Event belongs to a different session");
     }
     if (parsed.data.sequence <= lastSequence) {
       throw new Error("Event sequence must be strictly increasing");

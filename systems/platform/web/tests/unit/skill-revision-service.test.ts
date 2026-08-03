@@ -138,6 +138,46 @@ describe("Skill revision service", () => {
     );
   });
 
+  it("returns a validation result when checkpoint bytes are not a valid Skill package", async () => {
+    const repo = repository();
+    const result = await createSkillRevisionService(repo).commit({
+      actorId: "00000000-0000-4000-8000-000000000001",
+      scope,
+      agentId: "00000000-0000-4000-8000-000000000003",
+      skillId: null,
+      packageId: null,
+      expectedLockVersion: 1,
+      source: "ai",
+      modelName: GENERATION_MODEL,
+      files: [{ path: "notes.txt", bytes: Buffer.from("not a package") }],
+    });
+
+    expect(result).toMatchObject({
+      status: "validation",
+      validation: { status: "invalid" },
+    });
+    expect(repo.createUpload).not.toHaveBeenCalled();
+    expect(repo.commitRevision).not.toHaveBeenCalled();
+  });
+
+  it("maps malformed SKILL.md frontmatter to validation instead of throwing", async () => {
+    const repo = repository();
+    const result = await createSkillRevisionService(repo).commit({
+      actorId: "00000000-0000-4000-8000-000000000001",
+      scope,
+      agentId: "00000000-0000-4000-8000-000000000003",
+      skillId: null,
+      packageId: null,
+      expectedLockVersion: 1,
+      source: "ai",
+      modelName: GENERATION_MODEL,
+      files: [{ path: "SKILL.md", bytes: Buffer.from("not markdown") }],
+    });
+
+    expect(result).toMatchObject({ status: "validation", validation: { status: "invalid" } });
+    expect(repo.commitRevision).not.toHaveBeenCalled();
+  });
+
   it("opens a stored legacy skill as a canonical editable SKILL.md", async () => {
     const repo = repository();
     vi.mocked(repo.loadStudio).mockResolvedValue({

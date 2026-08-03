@@ -38,6 +38,9 @@ export type CreatorWorkflowRepository = Pick<SkillRepository, "loadRevision"> & 
   } | null>;
 };
 
+export type CreatorSessionRepository = CreatorWorkflowRepository &
+  Pick<SkillRepository, "loadAgentContext" | "loadStudio" | "downloadObject">;
+
 export type SystemWorkflowRow = {
   skillId: string;
   revisionId: string;

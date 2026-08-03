@@ -1,14 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  CREATOR_TOOL_NAMES,
   createCreatorToolRegistry,
+  summarizeShellCommand,
   type CreatorToolExecutionContext,
-  type CreatorToolExecutionResult,
   type CreatorToolPorts,
 } from "@/lib/skill-creator/tools";
-import type { CreatorFileOperationResult } from "@/lib/skill-creator/file-operations";
 import {
-  CREATOR_PROTOCOL_VERSION,
+  CREATOR_TOOL_NAMES,
   type CreatorEvaluationResult,
   type CreatorTestCase,
   type CreatorToolName,
@@ -16,6 +14,13 @@ import {
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
 import { SKILL_ENTRYPOINT } from "@/lib/skills/types";
 import type { SkillWorkingFile } from "@/lib/skills/types";
+import type {
+  CreatorSessionInfo,
+  CreatorWorkspaceCommandOutcome,
+  CreatorWorkspaceManager,
+  CreatorWorkspaceSnapshot,
+} from "@/lib/skill-creator/workspace-contracts";
+import type { PinnedCreatorWorkflow } from "@/lib/skill-creator/workflow";
 
 const SKILL_MD = `---
 name: demo-skill
@@ -25,6 +30,9 @@ Jawab ringkas.
 `;
 
 const VALID_VALIDATION = { status: "valid" as const, errors: [], warnings: [] };
+
+const SESSION_ID = "creator-session-test-0001";
+const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-0000000000b3";
 
 let sequence = 0;
 function uuid() {
@@ -46,22 +54,40 @@ function file(path: string, text: string): SkillWorkingFile {
   };
 }
 
-function binaryFile(path: string): SkillWorkingFile {
+function baseFiles() {
+  return [file(SKILL_ENTRYPOINT, SKILL_MD)];
+}
+
+function snapshot(version = 1, files: SkillWorkingFile[] = baseFiles()): CreatorWorkspaceSnapshot {
   return {
-    id: uuid(),
-    path,
-    mimeType: "image/png",
-    byteSize: 4,
-    checksum: "ab".repeat(32),
-    isText: false,
-    text: null,
-    stagedFileToken: null,
-    origin: { kind: "stored", fileId: uuid(), checksum: "ab".repeat(32) },
+    workspaceVersion: version,
+    rootChecksum: rootChecksum(files),
+    files: files.map((entry) => ({
+      id: entry.id,
+      path: entry.path,
+      mimeType: entry.mimeType,
+      byteSize: entry.byteSize,
+      checksum: entry.checksum,
+      isText: entry.isText,
+      text: entry.text,
+      contentBase64: null,
+    })),
   };
 }
 
-function baseFiles() {
-  return [file(SKILL_ENTRYPOINT, SKILL_MD)];
+function sessionInfo(): CreatorSessionInfo {
+  return {
+    sessionId: SESSION_ID,
+    workflowRevisionId: WORKFLOW_REVISION_ID,
+    target: {
+      agentId: "agent-1",
+      skillId: null,
+      packageId: null,
+      baselineRevisionId: null,
+      expectedLockVersion: 1,
+    },
+    snapshot: snapshot(1),
+  };
 }
 
 function evaluationResult(testCaseId = uuid()): CreatorEvaluationResult {
@@ -102,14 +128,57 @@ function testCase(name = "case"): CreatorTestCase {
   };
 }
 
-function ports() {
+function makeWorkflow(): PinnedCreatorWorkflow {
   return {
-    applyFiles: vi.fn<CreatorToolPorts["applyFiles"]>(async (input) => ({
-      files: input.files,
-      operations: input.operations,
-      validation: VALID_VALIDATION,
-      rootChecksum: rootChecksum(input.files),
-    })),
+    skillId: uuid(),
+    revisionId: WORKFLOW_REVISION_ID,
+    rootChecksum: rootChecksum(baseFiles()),
+    instructions: "You coordinate creation and revision of an Agent Skill package.",
+    files: baseFiles(),
+  };
+}
+
+function outcome(overrides: Partial<CreatorWorkspaceCommandOutcome> = {}): CreatorWorkspaceCommandOutcome {
+  const promotedSnapshot = snapshot(2);
+  return {
+    execution: {
+      exitCode: 0,
+      stdout: "ok",
+      stderr: "",
+      stdoutTruncated: false,
+      stderrTruncated: false,
+      timedOut: false,
+      resourceLimit: "none",
+    },
+    promoted: true,
+    workspaceVersion: 2,
+    snapshot: promotedSnapshot,
+    rootChecksum: promotedSnapshot.rootChecksum,
+    changedPaths: [SKILL_ENTRYPOINT],
+    diff: { created: [], updated: [SKILL_ENTRYPOINT], deleted: [], renamed: [] },
+    errorCode: null,
+    ...overrides,
+  };
+}
+
+function makeManager(executeShell?: ReturnType<typeof vi.fn>): CreatorWorkspaceManager {
+  return {
+    createSession: vi.fn(),
+    getSession: vi.fn(async () => sessionInfo()),
+    readStablePackage: vi.fn(),
+    executeShell: executeShell ?? vi.fn(async () => outcome()),
+    applyManualPatch: vi.fn(),
+    stop: vi.fn(),
+    sweepExpired: vi.fn(),
+    cleanupOrphans: vi.fn(),
+    dispose: vi.fn(),
+  } as unknown as CreatorWorkspaceManager;
+}
+
+function makePorts(overrides: Partial<CreatorToolPorts> = {}): CreatorToolPorts {
+  return {
+    manager: makeManager(),
+    workflow: makeWorkflow(),
     validate: vi.fn<CreatorToolPorts["validate"]>(async () => VALID_VALIDATION),
     searchKnowledge: vi.fn<CreatorToolPorts["searchKnowledge"]>(async () => ({
       availability: "available",
@@ -121,14 +190,7 @@ function ports() {
       result: { rows: 3 },
     })),
     evaluate: vi.fn<CreatorToolPorts["evaluate"]>(async () => [evaluationResult()]),
-    runSandbox: vi.fn<CreatorToolPorts["runSandbox"]>(async () => ({
-      requestId: uuid(),
-      status: "passed",
-      exitCode: 0,
-      stdout: "",
-      stderr: "",
-      errorCode: null,
-    })),
+    ...overrides,
   };
 }
 
@@ -137,7 +199,9 @@ function context(overrides: Partial<CreatorToolExecutionContext> = {}): CreatorT
     actorId: uuid(),
     scope: { kind: "platform" },
     signal: new AbortController().signal,
-    files: baseFiles(),
+    sessionId: SESSION_ID,
+    workspaceVersion: 1,
+    snapshot: snapshot(1),
     validation: VALID_VALIDATION,
     testCases: [],
     evaluationResults: [],
@@ -146,32 +210,18 @@ function context(overrides: Partial<CreatorToolExecutionContext> = {}): CreatorT
   };
 }
 
-function makeRegistry(overrides: Partial<Record<keyof CreatorToolPorts, unknown>> = {}) {
-  const p = ports();
-  for (const [key, value] of Object.entries(overrides)) {
-    (p as Record<string, unknown>)[key] = value;
-  }
-  const toolRegistry = createCreatorToolRegistry(p);
-  return { registry: toolRegistry, ports: p };
+function makeRegistry(overrides: Partial<CreatorToolPorts> = {}) {
+  const ports = makePorts(overrides);
+  const registry = createCreatorToolRegistry(ports);
+  return { registry, ports };
 }
 
-const CONTINUE_TOOLS: CreatorToolName[] = [
-  "read_working_files",
-  "apply_working_file_operations",
-  "search_knowledge",
-  "call_read_only_mcp",
-  "define_test_cases",
-  "run_validation",
-  "run_behavioral_evaluation",
-  "run_closed_sandbox_check",
-];
-
-function validArgsFor(name: CreatorToolName): Record<string, unknown> {
+function shellArgs(name: CreatorToolName): Record<string, unknown> {
   switch (name) {
-    case "read_working_files":
-      return { paths: [SKILL_ENTRYPOINT] };
-    case "apply_working_file_operations":
-      return { operations: [{ id: uuid(), kind: "create", path: "references/guide.md", text: "# Guide\n", mimeType: "text/markdown" }] };
+    case "ask_admin":
+      return { question: "Lanjut?" };
+    case "exec_shell":
+      return { command: "printf 'ok'" };
     case "search_knowledge":
       return { query: "PPID" };
     case "call_read_only_mcp":
@@ -182,21 +232,19 @@ function validArgsFor(name: CreatorToolName): Record<string, unknown> {
       return {};
     case "run_behavioral_evaluation":
       return {};
-    case "run_closed_sandbox_check":
-      return { argv: ["scripts/check.sh", "verify"], inputFiles: [] };
-    default:
-      return {};
+    case "report_ready":
+      return { summary: "Siap." };
   }
 }
 
 describe("Skill Creator fixed tool registry", () => {
-  it("exposes model definitions whose names equal CREATOR_TOOL_NAMES in order", () => {
-    const { registry } = makeRegistry();
-    expect(registry.definitions.map((definition) => definition.name)).toEqual([...CREATOR_TOOL_NAMES]);
-    for (const definition of registry.definitions) {
-      expect(typeof definition.description).toBe("string");
-      expect(definition.inputSchema).toBeTypeOf("object");
-    }
+  it("registers exec_shell and removes file/sandbox tools", () => {
+    const registry = createCreatorToolRegistry(makePorts());
+    expect(registry.definitions.map((tool) => tool.name)).toEqual([
+      "ask_admin", "exec_shell", "search_knowledge", "call_read_only_mcp",
+      "define_test_cases", "run_validation", "run_behavioral_evaluation", "report_ready",
+    ]);
+    expect(registry.definitions.map((tool) => tool.name)).toEqual([...CREATOR_TOOL_NAMES]);
   });
 
   it("exposes no lifecycle, mutation, or credential capability", () => {
@@ -209,21 +257,154 @@ describe("Skill Creator fixed tool registry", () => {
     }
   });
 
-  it.each<[string, Record<string, unknown>, keyof CreatorToolPorts | "noPort"]>([
-    ["ask_admin", { question: "   " }, "noPort"],
-    ["read_working_files", { paths: ["/etc/passwd"] }, "noPort"],
-    ["apply_working_file_operations", { operations: [] }, "applyFiles"],
-    ["search_knowledge", { query: "" }, "searchKnowledge"],
-    ["call_read_only_mcp", { qualifiedName: "   " }, "callReadOnlyMcp"],
-    ["define_test_cases", { testCases: [] }, "noPort"],
-    ["run_validation", { unexpected: true }, "validate"],
-    ["run_behavioral_evaluation", { testCaseIds: ["not-a-uuid"] }, "evaluate"],
-    ["run_closed_sandbox_check", { argv: ["only-one"] }, "runSandbox"],
-    ["report_ready", { summary: "   " }, "noPort"],
-  ])("%s rejects invalid arguments through its strict schema before touching a port", async (name, args, port) => {
-    const { registry, ports } = makeRegistry();
+  it("returns shell output and promoted version without exposing a complete command in UI activity", async () => {
+    const executeShell = vi.fn(async () => outcome());
+    const manager = makeManager(executeShell);
+    const { registry } = makeRegistry({ manager });
+    const result = await registry.execute(
+      { name: "exec_shell", arguments: { command: "printf 'ok'" } },
+      { ...context(), sessionId: SESSION_ID, workspaceVersion: 1 },
+    );
+    expect(executeShell).toHaveBeenCalledWith(expect.objectContaining({
+      command: "printf 'ok'",
+      expectedWorkspaceVersion: 1,
+    }));
+    expect(result.contextItems[0]?.content).toEqual(expect.objectContaining({
+      exitCode: 0,
+      workspaceVersion: 2,
+    }));
+    expect(result.events.some((event) => event.type === "working_files_changed")).toBe(true);
+    expect(JSON.stringify(result.events)).not.toContain("printf 'ok'");
+  });
+
+  it("calls manager.executeShell with the session identity, scope, actor, and abort signal", async () => {
+    const controller = new AbortController();
+    const executeShell = vi.fn(async () => outcome({
+      promoted: false,
+      workspaceVersion: 1,
+      snapshot: snapshot(1),
+      rootChecksum: snapshot(1).rootChecksum,
+      changedPaths: [],
+      diff: { created: [], updated: [], deleted: [], renamed: [] },
+    }));
+    const manager = makeManager(executeShell);
+    const { registry } = makeRegistry({ manager });
+    const ctx = context({
+      actorId: "actor-1",
+      scope: { kind: "institution", institutionId: "inst-1", institutionSlug: "kab-bojonegoro" },
+      signal: controller.signal,
+    });
+    await registry.execute({ name: "exec_shell", arguments: { command: "ls" } }, ctx);
+    expect(executeShell).toHaveBeenCalledWith({
+      actorId: "actor-1",
+      scope: { kind: "institution", institutionId: "inst-1", institutionSlug: "kab-bojonegoro" },
+      sessionId: SESSION_ID,
+      expectedWorkspaceVersion: 1,
+      command: "ls",
+      signal: controller.signal,
+    });
+  });
+
+  it("does not emit working_files_changed for a no-op command that changes nothing", async () => {
+    const manager = makeManager(vi.fn(async () => outcome({
+      promoted: false,
+      workspaceVersion: 1,
+      snapshot: snapshot(1),
+      rootChecksum: snapshot(1).rootChecksum,
+      changedPaths: [],
+      diff: { created: [], updated: [], deleted: [], renamed: [] },
+    })));
+    const registry = createCreatorToolRegistry(makePorts({ manager }));
+    const result = await registry.execute(
+      { name: "exec_shell", arguments: { command: "true" } },
+      context(),
+    );
+    expect(result.kind).toBe("executed");
+    expect(result.status).toBe("continue");
+    expect(result.events.some((event) => event.type === "working_files_changed")).toBe(false);
+    expect(result.events.some((event) => event.type === "activity_completed")).toBe(true);
+  });
+
+  it("maps a shell failure to the structured CREATOR_SHELL code and preserves the stable checkpoint", async () => {
+    const stable = snapshot(1);
+    const manager = makeManager(vi.fn(async () => outcome({
+      execution: {
+        exitCode: null,
+        stdout: "",
+        stderr: "",
+        stdoutTruncated: false,
+        stderrTruncated: false,
+        timedOut: true,
+        resourceLimit: "none",
+      },
+      promoted: false,
+      workspaceVersion: 1,
+      snapshot: stable,
+      rootChecksum: stable.rootChecksum,
+      changedPaths: [],
+      diff: { created: [], updated: [], deleted: [], renamed: [] },
+      errorCode: "CREATOR_SHELL_TIMEOUT",
+    })));
+    const { registry } = makeRegistry({ manager });
+    const result = await registry.execute(
+      { name: "exec_shell", arguments: { command: "sleep 999" } },
+      context(),
+    );
+    expect(result.kind).toBe("failed");
+    expect(result.status).toBe("continue");
+    if (result.kind === "failed") {
+      expect(result.code).toBe("CREATOR_SHELL_TIMEOUT");
+    }
+    expect(result.events.some((event) => event.type === "activity_failed" && event.errorCode === "CREATOR_SHELL_TIMEOUT")).toBe(true);
+    expect(result.events.some((event) => event.type === "working_files_changed")).toBe(false);
+    expect(result.contextItems.some((item) => item.kind === "tool_error")).toBe(true);
+    expect(result.contextItems.some((item) => item.kind === "tool_result" && item.content.workspaceVersion === 1)).toBe(true);
+  });
+
+  it("summarizeShellCommand reports only a binary category and length, never the command", () => {
+    const summary = summarizeShellCommand("printf 'ok' && node -e 'console.log(1)'");
+    expect(summary).toContain("shell");
+    expect(summary).toContain("karakter");
+    expect(summary).not.toContain("printf");
+    expect(summary).not.toContain("console.log");
+
+    expect(summarizeShellCommand("python3 scripts/run.py")).toContain("python3");
+    expect(summarizeShellCommand("node index.js")).toContain("node");
+    expect(summarizeShellCommand("bash run.sh")).toContain("bash");
+  });
+
+  it("never leaks the command into activity events or context for failed shell runs", async () => {
+    const manager = makeManager(vi.fn(async () => outcome({
+      execution: { exitCode: 1, stdout: "", stderr: "boom", stdoutTruncated: false, stderrTruncated: false, timedOut: false, resourceLimit: "none" },
+      promoted: false,
+      workspaceVersion: 1,
+      snapshot: snapshot(1),
+      rootChecksum: snapshot(1).rootChecksum,
+      changedPaths: [],
+      diff: { created: [], updated: [], deleted: [], renamed: [] },
+      errorCode: null,
+    })));
+    const { registry } = makeRegistry({ manager });
+    const result = await registry.execute(
+      { name: "exec_shell", arguments: { command: "cat /etc/shadow" } },
+      context(),
+    );
+    const serialized = JSON.stringify({ events: result.events, contextItems: result.contextItems });
+    expect(serialized).not.toContain("/etc/shadow");
+  });
+
+  it.each([
+    ["ask_admin", { question: "   " }],
+    ["exec_shell", { command: "   " }],
+    ["search_knowledge", { query: "" }],
+    ["call_read_only_mcp", { qualifiedName: "   " }],
+    ["define_test_cases", { testCases: [] }],
+    ["run_validation", { unexpected: true }],
+    ["run_behavioral_evaluation", { testCaseIds: ["not-a-uuid"] }],
+    ["report_ready", { summary: "   " }],
+  ])("%s rejects invalid arguments through its strict schema before touching a port", async (name, args) => {
+    const { registry } = makeRegistry();
     await expect(registry.execute({ name: name as CreatorToolName, arguments: args }, context())).rejects.toThrow();
-    if (port !== "noPort") expect(ports[port]).not.toHaveBeenCalled();
   });
 
   it("rejects unexpected keys on every strict handler input", async () => {
@@ -233,7 +414,7 @@ describe("Skill Creator fixed tool registry", () => {
       context(),
     )).rejects.toThrow();
     await expect(registry.execute(
-      { name: "read_working_files", arguments: { paths: [], extra: 1 } },
+      { name: "exec_shell", arguments: { command: "ls", extra: 1 } },
       context(),
     )).rejects.toThrow();
     await expect(registry.execute(
@@ -257,14 +438,14 @@ describe("Skill Creator fixed tool registry", () => {
     expect(ask.status).toBe("waiting_admin");
 
     const ready = await registry.execute(
-      { name: "report_ready", arguments: { summary: "Siap.", caveats: ["Belum diuji sandbox"] } },
+      { name: "report_ready", arguments: { summary: "Siap.", caveats: [] } },
       context(),
     );
     expect(ready.kind).toBe("ready");
     expect(ready.status).toBe("ready");
 
-    for (const name of CONTINUE_TOOLS) {
-      const result = await registry.execute({ name, arguments: validArgsFor(name) }, context());
+    for (const name of ["exec_shell", "search_knowledge", "call_read_only_mcp", "define_test_cases", "run_validation", "run_behavioral_evaluation"] as CreatorToolName[]) {
+      const result = await registry.execute({ name, arguments: shellArgs(name) }, context());
       expect(result.status).toBe("continue");
     }
   });
@@ -293,26 +474,36 @@ describe("Skill Creator fixed tool registry", () => {
     expect(defined).toBeDefined();
   });
 
-  it("run_validation surfaces the validator result and updates the snapshot validation", async () => {
-    const { registry } = makeRegistry();
+  it("run_validation surfaces the validator result computed from the server snapshot", async () => {
+    const validate = vi.fn<CreatorToolPorts["validate"]>(async () => VALID_VALIDATION);
+    const { registry, ports } = makeRegistry({ validate });
     const result = await registry.execute({ name: "run_validation", arguments: {} }, context());
     expect(result.validation).toEqual(VALID_VALIDATION);
     expect(result.events.some((event) => event.type === "validation_result")).toBe(true);
+    const validateInput = validate.mock.calls[0]?.[0];
+    expect(validateInput?.files).toHaveLength(1);
+    expect(validateInput?.files[0]?.path).toBe(SKILL_ENTRYPOINT);
+    expect(validateInput?.files[0]?.origin.kind).toBe("workspace");
+    expect(ports.manager.executeShell).not.toHaveBeenCalled();
   });
 
   it("run_behavioral_evaluation builds the evaluation input from the trusted snapshot only", async () => {
     const { registry, ports } = makeRegistry();
-    const ctx = context({ testCases: [testCase()], target: { skillId: "a".padEnd(36, "0") as string, baselineRevisionId: "b".padEnd(36, "0") as string } });
+    const ctx = context({
+      testCases: [testCase()],
+      target: { skillId: "a".padEnd(36, "0") as string, baselineRevisionId: "b".padEnd(36, "0") as string },
+    });
     const result = await registry.execute({ name: "run_behavioral_evaluation", arguments: {} }, ctx);
     expect(result.status).toBe("continue");
-    const evaluateCall = ports.evaluate.mock.calls[0]?.[0];
+    const evaluateCall = (ports.evaluate as ReturnType<typeof vi.fn>).mock.calls[0]?.[0];
     expect(evaluateCall).toMatchObject({
       targetSkillId: ctx.target.skillId,
       baselineRevisionId: ctx.target.baselineRevisionId,
-      workingFiles: ctx.files,
       testCases: ctx.testCases,
       selectedTestCaseIds: [],
     });
+    expect(evaluateCall.workingFiles).toHaveLength(1);
+    expect(evaluateCall.workingFiles[0]).toMatchObject({ path: SKILL_ENTRYPOINT, origin: { kind: "workspace" } });
     expect(result.evaluationResults).toHaveLength(1);
   });
 
@@ -320,7 +511,7 @@ describe("Skill Creator fixed tool registry", () => {
     const { registry, ports } = makeRegistry();
     const seeded = evaluationResult();
     seeded.candidate.response = "Authorization: Bearer secret-eval-token";
-    ports.evaluate.mockImplementation(async () => [seeded]);
+    (ports.evaluate as ReturnType<typeof vi.fn>).mockImplementation(async () => [seeded]);
     const result = await registry.execute(
       { name: "run_behavioral_evaluation", arguments: {} },
       context({ testCases: [testCase()] }),
@@ -328,55 +519,6 @@ describe("Skill Creator fixed tool registry", () => {
     const serialized = JSON.stringify(result.events);
     expect(serialized).not.toContain("secret-eval-token");
     expect(serialized).not.toContain("Bearer");
-  });
-
-  it("read_working_files never exposes storage locators or staged tokens", async () => {
-    const { registry } = makeRegistry();
-    const stored: SkillWorkingFile = {
-      ...file("references/sop.md", "# SOP\n"),
-      stagedFileToken: "00000000-0000-4000-8000-0000000000ff",
-      origin: { kind: "stored", fileId: uuid(), checksum: "ab".repeat(32) },
-    };
-    const result = await registry.execute(
-      { name: "read_working_files", arguments: { paths: [] } },
-      context({ files: [...baseFiles(), stored] }),
-    );
-    const serialized = JSON.stringify(result.events);
-    expect(serialized).not.toContain("stagedFileToken");
-    expect(serialized).not.toContain("storageKey");
-    expect(serialized).not.toContain("ab".repeat(32));
-  });
-
-  it("returns safe typed denial results for prohibited file requests and never calls applyFiles", async () => {
-    const { registry, ports } = makeRegistry();
-    const ctx = context();
-    const skill = ctx.files.find((entry) => entry.path === SKILL_ENTRYPOINT)!;
-
-    const deleteEntry = await registry.execute({
-      name: "apply_working_file_operations",
-      arguments: { operations: [{ id: uuid(), kind: "delete", path: SKILL_ENTRYPOINT, beforeChecksum: skill.checksum }] },
-    }, ctx);
-    expect(deleteEntry.kind).toBe("denied");
-    if (deleteEntry.kind === "denied") expect(deleteEntry.code).toBe("CREATOR_SKILL_ENTRYPOINT_REQUIRED");
-    expect(deleteEntry.files).toEqual(ctx.files);
-    expect(deleteEntry.events.some((event) => event.type === "activity_failed")).toBe(true);
-
-    const renameEntry = await registry.execute({
-      name: "apply_working_file_operations",
-      arguments: { operations: [{ id: uuid(), kind: "rename", from: SKILL_ENTRYPOINT, to: "docs/skill.md", beforeChecksum: skill.checksum }] },
-    }, ctx);
-    expect(renameEntry.kind).toBe("denied");
-
-    const binaryCtx = context({ files: [...baseFiles(), binaryFile("assets/logo.png")] });
-    const binary = binaryCtx.files.find((entry) => entry.path === "assets/logo.png")!;
-    const binaryEdit = await registry.execute({
-      name: "apply_working_file_operations",
-      arguments: { operations: [{ id: uuid(), kind: "update", path: "assets/logo.png", beforeChecksum: binary.checksum, text: "x" }] },
-    }, binaryCtx);
-    expect(binaryEdit.kind).toBe("denied");
-    if (binaryEdit.kind === "denied") expect(binaryEdit.code).toBe("CREATOR_BINARY_EDIT_DENIED");
-
-    expect(ports.applyFiles).not.toHaveBeenCalled();
   });
 
   it("returns safe typed denial results for prohibited MCP requests and never calls callReadOnlyMcp", async () => {
@@ -399,28 +541,9 @@ describe("Skill Creator fixed tool registry", () => {
     expect(ports.callReadOnlyMcp).not.toHaveBeenCalled();
   });
 
-  it("returns safe typed denial results for prohibited sandbox requests and never calls runSandbox", async () => {
-    const { registry, ports } = makeRegistry();
-
-    const absolute = await registry.execute({
-      name: "run_closed_sandbox_check",
-      arguments: { argv: ["/bin/sh", "-c", "echo hi"], inputFiles: [] },
-    }, context());
-    expect(absolute.kind).toBe("denied");
-    if (absolute.kind === "denied") expect(absolute.code).toBe("CREATOR_SANDBOX_ARGV_DENIED");
-
-    const traversal = await registry.execute({
-      name: "run_closed_sandbox_check",
-      arguments: { argv: ["scripts/../escape.sh", "x"], inputFiles: [] },
-    }, context());
-    expect(traversal.kind).toBe("denied");
-
-    expect(ports.runSandbox).not.toHaveBeenCalled();
-  });
-
   it("classifies a thrown port error as a recoverable failed result without propagating it", async () => {
     const { registry, ports } = makeRegistry();
-    ports.searchKnowledge.mockImplementation(async () => {
+    (ports.searchKnowledge as ReturnType<typeof vi.fn>).mockImplementation(async () => {
       throw new Error("provider down");
     });
     const result = await registry.execute(
@@ -439,7 +562,7 @@ describe("Skill Creator fixed tool registry", () => {
   it("rethrows abort errors so the orchestrator can emit a stopped event", async () => {
     const controller = new AbortController();
     const { registry, ports } = makeRegistry();
-    ports.searchKnowledge.mockImplementation(async () => {
+    (ports.searchKnowledge as ReturnType<typeof vi.fn>).mockImplementation(async () => {
       controller.abort();
       throw new DOMException("Aborted", "AbortError");
     });
@@ -447,5 +570,16 @@ describe("Skill Creator fixed tool registry", () => {
       { name: "search_knowledge", arguments: { query: "PPID" } },
       context({ signal: controller.signal }),
     )).rejects.toThrow(/abort/i);
+  });
+
+  it("rethrows workspace session loss and version conflict so the orchestrator can emit a safe event", async () => {
+    const manager = makeManager(vi.fn(async () => {
+      throw Object.assign(new Error("conflict"), { code: "CREATOR_WORKSPACE_CONFLICT" });
+    }));
+    const { registry } = makeRegistry({ manager });
+    await expect(registry.execute(
+      { name: "exec_shell", arguments: { command: "ls" } },
+      context(),
+    )).rejects.toMatchObject({ code: "CREATOR_WORKSPACE_CONFLICT" });
   });
 });

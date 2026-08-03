@@ -2,16 +2,20 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
-import { rootChecksum, sha256 } from "@/lib/skills/checksum";
+import { sha256 } from "@/lib/skills/checksum";
 import type {
-  CreatorRequest,
+  CreatorRunRequest,
 } from "@/lib/skill-creator/contracts";
+import type { CreatorSessionInfo } from "@/lib/skill-creator/workspace-contracts";
 import type { SkillStudioState, SkillWorkingFile, SkillFileOrigin } from "@/lib/skills/types";
+import { workspaceSnapshotFromFiles } from "@/components/skill-creator/workspace-client";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-000000000002";
 const TARGET_SKILL_ID = "00000000-0000-4000-8000-000000000003";
+const AGENT_ID = "00000000-0000-4000-8000-000000000004";
+const SESSION_ID = "00000000-0000-4000-8000-000000000005";
 
 let sequence = 0;
 function uuid() {
@@ -53,13 +57,17 @@ type Boundary = {
   hanging?: boolean;
 };
 
-function buildResponse(request: CreatorRequest, boundary: Boundary): Response {
+async function buildResponse(request: CreatorRunRequest, boundary: Boundary): Promise<Response> {
+  const files = [textFile("SKILL.md", "# Demo\n")];
+  const snapshot = await workspaceSnapshotFromFiles(files, request.expectedWorkspaceVersion + 1);
   const lines: string[] = [];
   let seq = 0;
   const emit = (body: Record<string, unknown>) => {
     lines.push(
       JSON.stringify({
         ...body,
+        version: 1,
+        sessionId: request.sessionId,
         eventId: uuid(),
         sequence: seq++,
         operationId: request.operationId,
@@ -67,20 +75,34 @@ function buildResponse(request: CreatorRequest, boundary: Boundary): Response {
       }),
     );
   };
-  if (request.emitSessionStarted) {
-    emit({ type: "session_started", mode: request.mode, workflowRevisionId: request.workflowRevisionId });
-  }
   for (const event of boundary.events ?? []) emit(event);
   emit({
     type: "operation_completed",
     continue: boundary.continue ?? false,
-    workingFiles: request.workingFiles,
-    rootChecksum: rootChecksum(request.workingFiles),
+    workspaceVersion: request.expectedWorkspaceVersion + 1,
+    snapshot,
+    rootChecksum: snapshot.rootChecksum,
   });
   return new Response(`${lines.join("\n")}\n`, {
     status: 200,
     headers: { "content-type": "application/x-ndjson" },
   });
+}
+
+async function sessionInfo(files: SkillWorkingFile[] = [textFile("SKILL.md", "# Demo\n")]): Promise<CreatorSessionInfo> {
+  const snapshot = await workspaceSnapshotFromFiles(files, 1);
+  return {
+    sessionId: SESSION_ID,
+    workflowRevisionId: WORKFLOW_REVISION_ID,
+    target: {
+      agentId: AGENT_ID,
+      skillId: null,
+      packageId: null,
+      baselineRevisionId: null,
+      expectedLockVersion: 1,
+    },
+    snapshot,
+  };
 }
 
 function readyBoundary(): Boundary {
@@ -105,21 +127,28 @@ function adminQuestionBoundary(): Record<string, unknown> {
   return { type: "admin_question", messageId: uuid(), question: "Lanjutkan?", context: null };
 }
 
-type PendingEntry = { request: CreatorRequest; resolve: (response: Response) => void };
+type PendingEntry = { request: CreatorRunRequest; resolve: (response: Response) => void };
 
 function createHarness(options: { script?: Boundary[]; published?: boolean; saved?: boolean } = {}) {
-  const requestBodies: CreatorRequest[] = [];
+  const requestBodies: CreatorRunRequest[] = [];
   const pending: PendingEntry[] = [];
   const script = options.script ?? [readyBoundary()];
   const fetchMock = vi.fn((_url: string, init: RequestInit) => {
-    const request = JSON.parse(init.body as string) as CreatorRequest;
+    if (_url === "/api/skill-creator/sessions") {
+      return sessionInfo().then((info) => new Response(JSON.stringify(info), {
+          status: 201,
+          headers: { "content-type": "application/json" },
+        }));
+    }
+    if (_url.includes("/stop")) return Promise.resolve(new Response(null, { status: 204 }));
+    const request = JSON.parse(init.body as string) as CreatorRunRequest;
     requestBodies.push(request);
     const index = Math.min(requestBodies.length - 1, script.length - 1);
     const boundary = script[index]!;
     if (boundary.hanging) {
       return new Promise<Response>((resolve) => pending.push({ request, resolve }));
     }
-    return Promise.resolve(buildResponse(request, boundary));
+    return buildResponse(request, boundary);
   });
   vi.stubGlobal("fetch", fetchMock);
 
@@ -143,15 +172,26 @@ function createHarness(options: { script?: Boundary[]; published?: boolean; save
   const utils = render(
     <SkillCreatorWorkspace
       initialStudioState={initialStudioState}
+      agentId={AGENT_ID}
       creatorAvailability={{ status: "available", workflowRevisionId: WORKFLOW_REVISION_ID }}
       scope={{ kind: "platform" }}
       baselineRevisionId={null}
       basePath="/platform/skills"
       onSave={onSave}
+      onSaveCreator={vi.fn().mockResolvedValue({
+        status: "success",
+        message: "Tersimpan.",
+        data: { skillId: TARGET_SKILL_ID, lockVersion: 2, workspaceVersion: 1 },
+      })}
       onPublish={onPublish}
       onReload={vi.fn()}
       onInspect={vi.fn()}
       onValidate={vi.fn().mockResolvedValue({
+        status: "success",
+        message: "Validasi sukses.",
+        data: { status: "valid", errors: [], warnings: [] },
+      })}
+      onValidateCreator={vi.fn().mockResolvedValue({
         status: "success",
         message: "Validasi sukses.",
         data: { status: "valid", errors: [], warnings: [] },

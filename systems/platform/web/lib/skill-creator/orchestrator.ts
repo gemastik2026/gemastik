@@ -1,28 +1,34 @@
 import { randomUUID } from "node:crypto";
-import { rootChecksum } from "@/lib/skills/checksum";
 import { validateSkillWorkingFiles } from "@/lib/skills/validator";
-import type { ResourceScope, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
+import type { ResourceScope, SkillValidationResult } from "@/lib/skills/types";
 import {
+  CREATOR_PROTOCOL_VERSION,
   creatorEventEnvelopeSchema,
-  creatorRequestSchema,
-  creatorWorkingFilesSnapshotSchema,
+  creatorRunRequestSchema,
   type CreatorContextItem,
   type CreatorEventEnvelope,
   type CreatorEventPayloadByType,
   type CreatorEventType,
   type CreatorEvaluationResult,
-  type CreatorRequest,
+  type CreatorRunRequest,
   type CreatorStatus,
   type CreatorTestCase,
 } from "./contracts";
 import type { CreatorModelPort, CreatorModelTurn } from "./model";
-import { isAbortError, sanitizeCreatorValue, type CreatorToolRegistry } from "./tools";
+import { errorCodeOf, isAbortError, sanitizeCreatorValue, snapshotWorkingFiles, type CreatorToolRegistry } from "./tools";
 import type { PinnedCreatorWorkflow } from "./workflow";
+import {
+  CreatorWorkspaceError,
+  type CreatorSessionInfo,
+  type CreatorWorkspaceManager,
+  type CreatorWorkspaceSnapshot,
+} from "./workspace-contracts";
 
 export type CreatorOperationResult = {
   status: CreatorStatus;
   continue: boolean;
-  workingFiles: SkillWorkingFile[];
+  snapshot: CreatorWorkspaceSnapshot;
+  workspaceVersion: number;
   validation: SkillValidationResult | null;
   testCases: CreatorTestCase[];
   evaluationResults: CreatorEvaluationResult[];
@@ -30,10 +36,12 @@ export type CreatorOperationResult = {
 };
 
 export type RunCreatorOperationInput = {
-  request: CreatorRequest;
+  session: CreatorSessionInfo;
+  request: CreatorRunRequest;
   workflow: PinnedCreatorWorkflow;
   model: CreatorModelPort;
   tools: CreatorToolRegistry;
+  manager: CreatorWorkspaceManager;
   signal: AbortSignal;
   actorId: string;
   scope: ResourceScope;
@@ -62,7 +70,9 @@ export async function* runCreatorOperation(
     }
     const envelope = {
       ...safeBody,
+      version: CREATOR_PROTOCOL_VERSION,
       eventId: randomUUID(),
+      sessionId: input.request.sessionId,
       sequence: sequence++,
       operationId,
       createdAt,
@@ -70,11 +80,14 @@ export async function* runCreatorOperation(
     return creatorEventEnvelopeSchema.parse(envelope);
   };
 
+  let latestSnapshot: CreatorWorkspaceSnapshot = input.session.snapshot;
+
   const result: CreatorOperationResult = {
     status: "running",
     continue: true,
-    workingFiles: input.request.workingFiles,
-    validation: input.request.validation,
+    snapshot: input.session.snapshot,
+    workspaceVersion: input.session.snapshot.workspaceVersion,
+    validation: null,
     testCases: input.request.testCases,
     evaluationResults: input.request.evaluationResults,
     contextItems: input.request.context,
@@ -83,21 +96,23 @@ export async function* runCreatorOperation(
   const finish = async function* (
     status: CreatorStatus,
     continueFlag: boolean,
+    snapshot: CreatorWorkspaceSnapshot = latestSnapshot,
   ): AsyncGenerator<CreatorEventEnvelope, CreatorOperationResult> {
     result.status = status;
     result.continue = continueFlag;
-    if (creatorWorkingFilesSnapshotSchema.safeParse(result.workingFiles).success) {
-      yield emit({
-        type: "operation_completed",
-        continue: continueFlag,
-        workingFiles: result.workingFiles,
-        rootChecksum: rootChecksum(result.workingFiles),
-      });
-    }
+    result.snapshot = snapshot;
+    result.workspaceVersion = snapshot.workspaceVersion;
+    yield emit({
+      type: "operation_completed",
+      continue: continueFlag,
+      workspaceVersion: snapshot.workspaceVersion,
+      snapshot,
+      rootChecksum: snapshot.rootChecksum,
+    });
     return result;
   };
 
-  const parsed = creatorRequestSchema.safeParse(input.request);
+  const parsed = creatorRunRequestSchema.safeParse(input.request);
   if (!parsed.success) {
     yield emit({
       type: "error",
@@ -110,30 +125,67 @@ export async function* runCreatorOperation(
   }
   const request = parsed.data;
 
-  const packageValidation = validateSkillWorkingFiles(request.workingFiles);
-  if (packageValidation.status === "invalid") {
+  if (input.signal.aborted) {
+    yield emit({ type: "stopped", reason: "admin" });
+    return yield* finish("stopped", false);
+  }
+
+  let session: CreatorSessionInfo;
+  try {
+    session = await input.manager.getSession({
+      actorId: input.actorId,
+      scope: input.scope,
+      sessionId: request.sessionId,
+    });
+  } catch (error) {
+    if (input.signal.aborted || isAbortError(error)) {
+      yield emit({ type: "stopped", reason: "admin" });
+      return yield* finish("stopped", false);
+    }
+    if (error instanceof CreatorWorkspaceError) {
+      yield emit({
+        type: "error",
+        code: error.code,
+        message: "Sesi workspace tidak tersedia.",
+        retryable: false,
+        subsystem: "workflow",
+      });
+      return yield* finish("error", false);
+    }
     yield emit({
       type: "error",
-      code: "CREATOR_WORKING_TREE_INVALID",
-      message: "Working package tidak valid.",
+      code: errorCodeOf(error, "CREATOR_SESSION_GONE"),
+      message: "Sesi workspace tidak tersedia.",
       retryable: false,
       subsystem: "workflow",
     });
     return yield* finish("error", false);
   }
-  result.workingFiles = request.workingFiles;
-  result.validation = packageValidation;
-  result.testCases = request.testCases;
-  result.evaluationResults = request.evaluationResults;
-  result.contextItems = request.context;
+  latestSnapshot = session.snapshot;
 
-  if (request.emitSessionStarted) {
+  if (session.snapshot.workspaceVersion !== request.expectedWorkspaceVersion) {
     yield emit({
-      type: "session_started",
-      mode: request.mode,
-      workflowRevisionId: request.workflowRevisionId,
+      type: "error",
+      code: "CREATOR_WORKSPACE_CONFLICT",
+      message: "Versi workspace sudah berubah.",
+      retryable: false,
+      subsystem: "workflow",
     });
+    return yield* finish("error", false);
   }
+
+  const packageValidation = validateSkillWorkingFiles(snapshotWorkingFiles(session.snapshot));
+  if (packageValidation.status === "invalid") {
+    yield emit({
+      type: "error",
+      code: "CREATOR_WORKING_TREE_INVALID",
+      message: "Snapshot workspace tidak valid.",
+      retryable: false,
+      subsystem: "workflow",
+    });
+    return yield* finish("error", false);
+  }
+  result.validation = packageValidation;
 
   if (input.signal.aborted) {
     yield emit({ type: "stopped", reason: "admin" });
@@ -145,6 +197,8 @@ export async function* runCreatorOperation(
     turn = await input.model.decide({
       request,
       workflow: input.workflow,
+      snapshot: latestSnapshot,
+      validation: packageValidation,
       tools: input.tools.definitions,
       signal: input.signal,
     });
@@ -194,16 +248,31 @@ export async function* runCreatorOperation(
       actorId: input.actorId,
       scope: input.scope,
       signal: input.signal,
-      files: result.workingFiles,
+      sessionId: request.sessionId,
+      workspaceVersion: latestSnapshot.workspaceVersion,
+      snapshot: latestSnapshot,
       validation: result.validation,
       testCases: result.testCases,
       evaluationResults: result.evaluationResults,
-      target: request.target,
+      target: {
+        skillId: session.target.skillId,
+        baselineRevisionId: session.target.baselineRevisionId,
+      },
     });
   } catch (error) {
     if (input.signal.aborted || isAbortError(error)) {
       yield emit({ type: "stopped", reason: "admin" });
       return yield* finish("stopped", false);
+    }
+    if (error instanceof CreatorWorkspaceError) {
+      yield emit({
+        type: "error",
+        code: error.code,
+        message: "Workspace sesi tidak dapat digunakan untuk operasi ini.",
+        retryable: false,
+        subsystem: "workflow",
+      });
+      return yield* finish("error", false);
     }
     yield emit({
       type: "error",
@@ -219,7 +288,6 @@ export async function* runCreatorOperation(
     yield emit(event);
   }
 
-  result.workingFiles = execution.files;
   result.validation = execution.validation;
   result.testCases = execution.testCases;
   result.evaluationResults = execution.evaluationResults;
@@ -230,6 +298,29 @@ export async function* runCreatorOperation(
       content: sanitizeCreatorValue(item.content) as Record<string, unknown>,
     })),
   ];
+
+  let current: CreatorSessionInfo;
+  try {
+    current = await input.manager.getSession({
+      actorId: input.actorId,
+      scope: input.scope,
+      sessionId: request.sessionId,
+    });
+    latestSnapshot = current.snapshot;
+  } catch (error) {
+    if (input.signal.aborted || isAbortError(error)) {
+      yield emit({ type: "stopped", reason: "admin" });
+      return yield* finish("stopped", false);
+    }
+    yield emit({
+      type: "error",
+      code: errorCodeOf(error, "CREATOR_SESSION_GONE"),
+      message: "Sesi workspace tidak tersedia.",
+      retryable: false,
+      subsystem: "workflow",
+    });
+    return yield* finish("error", false);
+  }
 
   if (execution.kind === "waiting_admin") {
     return yield* finish("waiting_admin", false);

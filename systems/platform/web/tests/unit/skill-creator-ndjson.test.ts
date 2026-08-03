@@ -3,9 +3,13 @@ import {
   consumeCreatorEventStream,
   encodeCreatorEvent,
 } from "@/lib/skill-creator/ndjson";
-import type { CreatorEventEnvelope } from "@/lib/skill-creator/contracts";
+import {
+  CREATOR_PROTOCOL_VERSION,
+  type CreatorEventEnvelope,
+} from "@/lib/skill-creator/contracts";
 
 const operationId = "00000000-0000-4000-8000-0000000000a2";
+const sessionId = "creator-session-test-0001";
 
 let sequence = 0;
 function uuid() {
@@ -15,9 +19,11 @@ function uuid() {
 function envelope(overrides: Record<string, unknown> = {}): CreatorEventEnvelope {
   return {
     type: "assistant_message",
+    version: CREATOR_PROTOCOL_VERSION,
     eventId: uuid(),
-    sequence: 0,
+    sessionId,
     operationId,
+    sequence: 0,
     createdAt: "2026-08-01T00:00:00.000Z",
     messageId: uuid(),
     content: "Halo",
@@ -40,11 +46,12 @@ function streamFrom(parts: Array<string | Uint8Array>) {
   });
 }
 
-async function consume(parts: Array<string | Uint8Array>, forOperationId: string = operationId) {
+async function consume(parts: Array<string | Uint8Array>, options: { operationId?: string; sessionId?: string } = {}) {
   const events: CreatorEventEnvelope[] = [];
   await consumeCreatorEventStream({
     stream: streamFrom(parts),
-    operationId: forOperationId,
+    operationId: options.operationId ?? operationId,
+    sessionId: options.sessionId ?? sessionId,
     onEvent: (event) => {
       events.push(event);
     },
@@ -64,9 +71,11 @@ describe("Skill Creator NDJSON codec", () => {
     const second = envelope({ sequence: 1 });
     const third: CreatorEventEnvelope = {
       type: "assumption",
+      version: CREATOR_PROTOCOL_VERSION,
       eventId: uuid(),
-      sequence: 2,
+      sessionId,
       operationId,
+      sequence: 2,
       createdAt: "2026-08-01T00:00:00.000Z",
       summary: "Asumsi dipertanyakan.",
     } as unknown as CreatorEventEnvelope;
@@ -82,20 +91,17 @@ describe("Skill Creator NDJSON codec", () => {
 
   it("rejects a line over 256 KiB counted in UTF-8 bytes", async () => {
     const oversized: CreatorEventEnvelope = {
-      type: "working_files_changed",
+      type: "activity_completed",
+      version: CREATOR_PROTOCOL_VERSION,
       eventId: uuid(),
-      sequence: 0,
+      sessionId,
       operationId,
+      sequence: 0,
       createdAt: "2026-08-01T00:00:00.000Z",
-      operations: [{
-        id: uuid(),
-        kind: "create",
-        path: "big.txt",
-        text: "x".repeat(256 * 1024),
-        mimeType: "text/plain",
-      }],
-      rootChecksum: "0".repeat(64),
-      changedPaths: ["big.txt"],
+      activityId: uuid(),
+      capability: "exec_shell",
+      title: "Menjalankan command shell",
+      result: { blob: "x".repeat(256 * 1024) },
     } as unknown as CreatorEventEnvelope;
     await expect(consume([line(oversized)])).rejects.toThrow(/256 KiB/);
   });
@@ -131,11 +137,30 @@ describe("Skill Creator NDJSON codec", () => {
     await expect(consume([line(foreign)])).rejects.toThrow(/operation/);
   });
 
+  it("rejects an event for another session when a session identity is expected", async () => {
+    const foreign = envelope({ sessionId: "creator-session-other-0002" });
+    await expect(consume([line(foreign)])).rejects.toThrow(/session/);
+  });
+
+  it("ignores session identity when the consumer does not declare one", async () => {
+    const event = envelope();
+    const events: CreatorEventEnvelope[] = [];
+    await consumeCreatorEventStream({
+      stream: streamFrom([line(event)]),
+      operationId,
+      onEvent: (entry) => {
+        events.push(entry);
+      },
+    });
+    expect(events).toEqual([event]);
+  });
+
   it("never invokes the consumer for a partial line", async () => {
     let invoked = 0;
     await expect(consumeCreatorEventStream({
       stream: streamFrom([JSON.stringify(envelope({ sequence: 0 })).slice(0, -8)]),
       operationId,
+      sessionId,
       onEvent: () => {
         invoked += 1;
       },

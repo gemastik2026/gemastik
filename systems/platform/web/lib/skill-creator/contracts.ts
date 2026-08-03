@@ -2,8 +2,11 @@ import { z } from "zod";
 import {
   normalizedSkillPathSchema,
   skillValidationResultSchema,
-  skillWorkingFileSchema,
 } from "@/lib/skills/schema";
+import {
+  creatorWorkspaceDiffSchema,
+  creatorWorkspaceSnapshotSchema,
+} from "./workspace-contracts";
 
 export const CREATOR_PROTOCOL_VERSION = 1 as const;
 
@@ -12,18 +15,18 @@ export const creatorStatusSchema = z.enum([
   "idle", "running", "waiting_admin", "ready", "stopped", "error",
 ]);
 
-export const creatorToolNameSchema = z.enum([
+export const CREATOR_TOOL_NAMES = [
   "ask_admin",
-  "read_working_files",
-  "apply_working_file_operations",
+  "exec_shell",
   "search_knowledge",
   "call_read_only_mcp",
   "define_test_cases",
   "run_validation",
   "run_behavioral_evaluation",
-  "run_closed_sandbox_check",
   "report_ready",
-]);
+] as const;
+
+export const creatorToolNameSchema = z.enum(CREATOR_TOOL_NAMES);
 
 export const creatorCriterionSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("contains"), value: z.string().min(1).max(2_000) }).strict(),
@@ -104,29 +107,39 @@ export const creatorEvaluationResultSchema = z.object({
   }).strict(),
 }).strict();
 
-export const creatorRequestSchema = z.object({
+export const creatorScopeSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("platform") }).strict(),
+  z.object({ kind: z.literal("workspace"), institutionSlug: z.string().min(1).max(120) }).strict(),
+]);
+
+export const creatorRunRequestSchema = z.object({
   version: z.literal(CREATOR_PROTOCOL_VERSION),
-  sessionId: z.uuid(),
+  sessionId: z.string().min(16).max(128),
   operationId: z.uuid(),
-  emitSessionStarted: z.boolean(),
-  scope: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("platform") }).strict(),
-    z.object({ kind: z.literal("workspace"), institutionSlug: z.string().min(1).max(120) }).strict(),
-  ]),
-  workflowRevisionId: z.uuid(),
-  target: z.object({
-    skillId: z.uuid().nullable(),
-    baselineRevisionId: z.uuid().nullable(),
-  }).strict(),
+  expectedWorkspaceVersion: z.number().int().positive(),
+  scope: creatorScopeSchema,
   mode: creatorModeSchema,
   transcript: z.array(creatorTranscriptItemSchema),
   context: z.array(creatorContextItemSchema),
-  workingFiles: z.array(skillWorkingFileSchema).min(1),
-  validation: skillValidationResultSchema.nullable(),
   testCases: z.array(creatorTestCaseSchema),
   evaluationResults: z.array(creatorEvaluationResultSchema),
   boundaryInstruction: z.string().trim().min(1).max(32_000).nullable(),
 }).strict().superRefine(rejectDuplicateTestCaseIds);
+
+export type CreatorRunRequest = z.infer<typeof creatorRunRequestSchema>;
+
+export const creatorSessionCreateRequestSchema = z.object({
+  version: z.literal(CREATOR_PROTOCOL_VERSION),
+  scope: creatorScopeSchema,
+  target: z.object({
+    agentId: z.string().min(1).max(200),
+    skillId: z.uuid().nullable(),
+    baselineRevisionId: z.uuid().nullable(),
+  }).strict(),
+  initialSnapshot: creatorWorkspaceSnapshotSchema.nullable(),
+}).strict();
+
+export type CreatorSessionCreateRequest = z.infer<typeof creatorSessionCreateRequestSchema>;
 
 export type CreatorMode = z.infer<typeof creatorModeSchema>;
 export type CreatorStatus = z.infer<typeof creatorStatusSchema>;
@@ -136,7 +149,7 @@ export type CreatorTestCase = z.infer<typeof creatorTestCaseSchema>;
 export type CreatorTranscriptItem = z.infer<typeof creatorTranscriptItemSchema>;
 export type CreatorContextItem = z.infer<typeof creatorContextItemSchema>;
 export type CreatorEvaluationResult = z.infer<typeof creatorEvaluationResultSchema>;
-export type CreatorRequest = z.infer<typeof creatorRequestSchema>;
+export type CreatorScope = z.infer<typeof creatorScopeSchema>;
 
 export type CreatorKnowledgeResult = {
   availability: "available" | "empty" | "no_platform_knowledge_model";
@@ -152,37 +165,6 @@ export type CreatorMcpResult = {
   qualifiedName: string;
   result: unknown;
 };
-
-export type CreatorSandboxResult = {
-  requestId: string;
-  status: "passed" | "failed" | "unavailable";
-  exitCode: number | null;
-  stdout: string;
-  stderr: string;
-  errorCode: string | null;
-};
-
-export const creatorFileOperationSchema = z.discriminatedUnion("kind", [
-  z.object({
-    id: z.uuid(), kind: z.literal("create"), path: normalizedSkillPathSchema,
-    text: z.string(), mimeType: z.string().min(1).max(255),
-  }).strict(),
-  z.object({
-    id: z.uuid(), kind: z.literal("update"), path: normalizedSkillPathSchema,
-    beforeChecksum: z.string().regex(/^[a-f0-9]{64}$/), text: z.string(),
-  }).strict(),
-  z.object({
-    id: z.uuid(), kind: z.literal("rename"), from: normalizedSkillPathSchema,
-    to: normalizedSkillPathSchema,
-    beforeChecksum: z.string().regex(/^[a-f0-9]{64}$/),
-  }).strict(),
-  z.object({
-    id: z.uuid(), kind: z.literal("delete"), path: normalizedSkillPathSchema,
-    beforeChecksum: z.string().regex(/^[a-f0-9]{64}$/),
-  }).strict(),
-]);
-
-export type CreatorFileOperation = z.infer<typeof creatorFileOperationSchema>;
 
 export const creatorEventTypeSchema = z.enum([
   "session_started", "assistant_message", "admin_question", "assumption",
@@ -235,9 +217,10 @@ export const creatorActivityFailedPayloadSchema = z.object({
 }).strict();
 
 export const creatorWorkingFilesChangedPayloadSchema = z.object({
-  operations: z.array(creatorFileOperationSchema),
+  workspaceVersion: z.number().int().positive(),
   rootChecksum: z.string().regex(/^[a-f0-9]{64}$/),
   changedPaths: z.array(normalizedSkillPathSchema),
+  diff: creatorWorkspaceDiffSchema,
 }).strict();
 
 export const creatorValidationResultPayloadSchema = skillValidationResultSchema;
@@ -261,22 +244,13 @@ export const creatorErrorPayloadSchema = z.object({
   code: z.string().min(1).max(120),
   message: z.string().min(1).max(8_000),
   retryable: z.boolean(),
-  subsystem: z.enum(["provider", "knowledge", "mcp", "evaluator", "sandbox", "workflow"]),
+  subsystem: z.enum(["provider", "knowledge", "mcp", "evaluator", "shell", "workflow"]),
 }).strict();
-
-export const creatorWorkingFilesSnapshotSchema = z.array(skillWorkingFileSchema).min(1).superRefine((files, context) => {
-  if (!files.some((file) => file.path === "SKILL.md")) {
-    context.addIssue({
-      code: "custom",
-      path: [],
-      message: "Snapshot wajib memuat SKILL.md.",
-    });
-  }
-});
 
 export const creatorOperationCompletedPayloadSchema = z.object({
   continue: z.boolean(),
-  workingFiles: creatorWorkingFilesSnapshotSchema,
+  workspaceVersion: z.number().int().positive(),
+  snapshot: creatorWorkspaceSnapshotSchema,
   rootChecksum: z.string().regex(/^[a-f0-9]{64}$/),
 }).strict();
 
@@ -303,9 +277,11 @@ export type CreatorEventPayloadByType = {
 };
 
 const creatorEventEnvelopeSharedFields = {
+  version: z.literal(CREATOR_PROTOCOL_VERSION),
   eventId: z.uuid(),
-  sequence: z.number().int().nonnegative(),
+  sessionId: z.string().min(16).max(128),
   operationId: z.uuid(),
+  sequence: z.number().int().nonnegative(),
   createdAt: z.iso.datetime({ offset: true }),
 };
 

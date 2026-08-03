@@ -1,23 +1,22 @@
 import "server-only";
 
+import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { aiGateway } from "@/lib/ai/gateway";
-import { serverEnv } from "@/lib/env";
 import type { SkillRepository } from "@/lib/skills/repository";
-import { validateSkillWorkingFiles } from "@/lib/skills/validator";
+import { validatePackageFilesWithBytes } from "@/lib/skills/validator";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import { runEphemeralGovAgentCase } from "@/lib/gov-agent/evaluation";
 import { createCreatorBootstrapRepository } from "./workflow";
-import type { CreatorRequest } from "./contracts";
-import { applyCreatorFileOperations } from "./file-operations";
+import type { CreatorRunRequest } from "./contracts";
 import { createCreatorModel } from "./model";
 import { createCreatorToolRegistry, type CreatorToolPorts } from "./tools";
 import type { PinnedCreatorWorkflow } from "./workflow";
 import type { CreatorActorContext } from "./auth";
+import type { CreatorWorkspaceManager } from "./workspace-contracts";
 import { searchCreatorKnowledge } from "./knowledge";
 import { callCreatorReadOnlyMcp } from "./mcp";
-import { createCreatorSandboxClient, type CreatorSandboxClient } from "./sandbox-client";
 import {
   CREATOR_EVALUATOR_BASELINE_REVISION_MISSING,
   CREATOR_EVALUATOR_RUBRIC_INVALID,
@@ -25,19 +24,6 @@ import {
   runCreatorBehavioralEvaluation,
   type CreatorEvaluationPorts,
 } from "./evaluation";
-
-const CREATOR_CAPABILITY_NOT_CONFIGURED = "CREATOR_CAPABILITY_NOT_CONFIGURED" as const;
-
-class CreatorCapabilityUnavailableError extends Error {
-  constructor(readonly code: typeof CREATOR_CAPABILITY_NOT_CONFIGURED) {
-    super(code);
-    this.name = "CreatorCapabilityUnavailableError";
-  }
-}
-
-function capabilityNotConfigured(): never {
-  throw new CreatorCapabilityUnavailableError(CREATOR_CAPABILITY_NOT_CONFIGURED);
-}
 
 const rubricJudgeResultSchema = z.object({
   passed: z.boolean(),
@@ -74,9 +60,10 @@ function rubricJudgePrompt(input: { rubric: string; prompt: string; response: st
 
 export function createProductionCreatorToolPorts(input: {
   actor: CreatorActorContext;
-  request: CreatorRequest;
+  request: CreatorRunRequest;
   repository: SkillRepository;
-  sandbox: CreatorSandboxClient;
+  manager: CreatorWorkspaceManager;
+  workflow: PinnedCreatorWorkflow;
 }): CreatorToolPorts {
   const evaluationPorts: CreatorEvaluationPorts = {
     async loadLive() {
@@ -106,11 +93,19 @@ export function createProductionCreatorToolPorts(input: {
   };
 
   return {
-    async applyFiles({ files, operations }) {
-      return applyCreatorFileOperations({ files, operations });
-    },
-    async validate({ files }) {
-      return validateSkillWorkingFiles(files);
+    manager: input.manager,
+    workflow: input.workflow,
+    async validate({ actorId, scope, sessionId, workspaceVersion }) {
+      const stable = await input.manager.readStablePackage({
+        actorId,
+        scope,
+        sessionId,
+        expectedWorkspaceVersion: workspaceVersion,
+      });
+      const validated = validatePackageFilesWithBytes(
+        stable.files.map((file) => ({ id: randomUUID(), path: file.path, bytes: file.bytes })),
+      );
+      return validated.package.validation;
     },
     async searchKnowledge({ scope, signal, input }) {
       return searchCreatorKnowledge({ scope, query: input.query, signal });
@@ -127,32 +122,23 @@ export function createProductionCreatorToolPorts(input: {
     async evaluate(evaluationInput) {
       return runCreatorBehavioralEvaluation({ ...evaluationInput, ports: evaluationPorts });
     },
-    async runSandbox(sandboxInput) {
-      return input.sandbox.run(sandboxInput);
-    },
   };
 }
 
 export function createProductionCreatorOperation(input: {
   actor: CreatorActorContext;
-  request: CreatorRequest;
+  request: CreatorRunRequest;
   workflow: PinnedCreatorWorkflow;
+  manager: CreatorWorkspaceManager;
 }) {
-  const env = serverEnv();
-  if (!env.CREATOR_SANDBOX_URL || !env.CREATOR_SANDBOX_TOKEN) {
-    throw new CreatorCapabilityUnavailableError(CREATOR_CAPABILITY_NOT_CONFIGURED);
-  }
   const repository = createCreatorBootstrapRepository();
   const model = createCreatorModel(aiGateway);
-  const sandbox = createCreatorSandboxClient({
-    url: env.CREATOR_SANDBOX_URL,
-    token: env.CREATOR_SANDBOX_TOKEN,
-  });
   const tools = createCreatorToolRegistry(createProductionCreatorToolPorts({
     actor: input.actor,
     request: input.request,
     repository,
-    sandbox,
+    manager: input.manager,
+    workflow: input.workflow,
   }));
   return { model, tools };
 }

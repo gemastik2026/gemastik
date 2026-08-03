@@ -1,65 +1,75 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
-import {
-  createInitialSkillCreatorState,
-  skillCreatorReducer,
-} from "@/components/skill-creator/reducer";
+import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
+import type { CreatorSessionInfo, CreatorWorkspaceFile } from "@/lib/skill-creator/workspace-contracts";
+import type { SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
-import type {
-  CreatorRequest,
-  CreatorTestCase,
-} from "@/lib/skill-creator/contracts";
-import type {
-  SkillStudioState,
-  SkillValidationResult,
-  SkillWorkingFile,
-  SkillFileOrigin,
-} from "@/lib/skills/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import type { SkillSaveData } from "@/components/skill-studio/skill-editor-surface";
+import { workspaceSnapshotFromFiles } from "@/components/skill-creator/workspace-client";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 
 const SESSION_ID = "00000000-0000-4000-8000-000000000001";
 const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-000000000002";
-const TARGET_SKILL_ID = "00000000-0000-4000-8000-000000000003";
+const AGENT_ID = "00000000-0000-4000-8000-000000000003";
 
-let sequence = 0;
-function uuid() {
-  return `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`;
-}
-
-const INITIAL_SKILL_TEXT = `---
-name: demo-skill
-description: Menjawab permintaan demo.
----
-Gunakan sumber resmi.
-`;
-
-function textFile(path: string, text: string, id: string = uuid()): SkillWorkingFile {
+function file(text = "# Demo\n"): SkillWorkingFile {
   const bytes = new TextEncoder().encode(text);
   return {
-    id,
-    path,
+    id: "00000000-0000-4000-8000-000000000010",
+    path: "SKILL.md",
     mimeType: "text/markdown",
     byteSize: bytes.byteLength,
     checksum: sha256(bytes),
     isText: true,
     text,
     stagedFileToken: null,
-    origin: { kind: "inline" } as SkillFileOrigin,
+    origin: { kind: "inline" },
   };
 }
 
-function studioFixture(overrides: Partial<SkillStudioState> = {}): SkillStudioState {
+function binaryFile(): SkillWorkingFile {
+  const bytes = new Uint8Array([0, 255, 42, 10]);
+  return {
+    id: "00000000-0000-4000-8000-000000000011",
+    path: "references/data.bin",
+    mimeType: "application/octet-stream",
+    byteSize: bytes.byteLength,
+    checksum: sha256(bytes),
+    isText: false,
+    text: null,
+    stagedFileToken: null,
+    origin: { kind: "workspace", sessionId: SESSION_ID, checksum: sha256(bytes) },
+  };
+}
+
+async function mixedSnapshot(text = "# Server\n") {
+  const textSnapshot = await workspaceSnapshotFromFiles([file(text)], 1);
+  const bytes = new Uint8Array([0, 255, 42, 10]);
+  const binary: CreatorWorkspaceFile = {
+    id: "00000000-0000-4000-8000-000000000011",
+    path: "references/data.bin",
+    mimeType: "application/octet-stream",
+    byteSize: bytes.byteLength,
+    checksum: sha256(bytes),
+    isText: false,
+    text: null,
+    contentBase64: Buffer.from(bytes).toString("base64"),
+  };
+  const files = [...textSnapshot.files, binary];
+  return { workspaceVersion: 1, files, rootChecksum: rootChecksum(files) };
+}
+
+function studio(overrides: Partial<SkillStudioState> = {}): SkillStudioState {
   return {
     skillId: null,
     lockVersion: 1,
     publicationStatus: "unpublished",
     archivedAt: null,
-    files: [textFile("SKILL.md", INITIAL_SKILL_TEXT)],
+    files: [file()],
     selectedPath: "SKILL.md",
     validation: null,
     dirty: false,
@@ -67,670 +77,293 @@ function studioFixture(overrides: Partial<SkillStudioState> = {}): SkillStudioSt
   };
 }
 
-type Boundary = {
-  events?: Array<Record<string, unknown>>;
-  continue?: boolean;
-  workingFiles?: SkillWorkingFile[];
-  hanging?: boolean;
-};
-
-function buildResponse(request: CreatorRequest, boundary: Boundary): Response {
-  const lines: string[] = [];
-  let seq = 0;
-  const emit = (body: Record<string, unknown>) => {
-    lines.push(
-      JSON.stringify({
-        ...body,
-        eventId: uuid(),
-        sequence: seq++,
-        operationId: request.operationId,
-        createdAt: "2026-08-01T00:00:00.000Z",
-      }),
-    );
+async function sessionInfo(files: SkillWorkingFile[] = [file()]): Promise<CreatorSessionInfo> {
+  const snapshot = await workspaceSnapshotFromFiles(files, 1);
+  return {
+    sessionId: SESSION_ID,
+    workflowRevisionId: WORKFLOW_REVISION_ID,
+    target: {
+      agentId: AGENT_ID,
+      skillId: null,
+      packageId: null,
+      baselineRevisionId: null,
+      expectedLockVersion: 1,
+    },
+    snapshot,
   };
-  if (request.emitSessionStarted) {
-    emit({ type: "session_started", mode: request.mode, workflowRevisionId: request.workflowRevisionId });
-  }
-  for (const event of boundary.events ?? []) emit(event);
-  const finalFiles = boundary.workingFiles ?? request.workingFiles;
-  emit({
-    type: "operation_completed",
-    continue: boundary.continue ?? false,
-    workingFiles: finalFiles,
-    rootChecksum: rootChecksum(finalFiles),
-  });
-  return new Response(`${lines.join("\n")}\n`, {
-    status: 200,
-    headers: { "content-type": "application/x-ndjson" },
-  });
 }
 
-type SaveHandler = (state: SkillStudioState) => Promise<ManagementActionResult<SkillSaveData>>;
-type PublishHandler = (
-  skillId: string,
-  lockVersion: number,
-) => Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>>;
-type ReloadHandler = () => Promise<SkillStudioState>;
-type ValidateHandler = (files: SkillWorkingFile[]) => Promise<ManagementActionResult<SkillValidationResult>>;
+async function sessionInfoAtVersion(
+  files: SkillWorkingFile[],
+  workspaceVersion: number,
+  target: Partial<CreatorSessionInfo["target"]> = {},
+): Promise<CreatorSessionInfo> {
+  const snapshot = await workspaceSnapshotFromFiles(files, workspaceVersion);
+  return {
+    sessionId: SESSION_ID,
+    workflowRevisionId: WORKFLOW_REVISION_ID,
+    target: {
+      agentId: AGENT_ID,
+      skillId: null,
+      packageId: null,
+      baselineRevisionId: null,
+      expectedLockVersion: 1,
+      ...target,
+    },
+    snapshot,
+  };
+}
 
-type PendingEntry = { request: CreatorRequest; resolve: (response: Response) => void };
+async function runResponse(request: CreatorRunRequest, files: SkillWorkingFile[], version = 2): Promise<Response> {
+  const snapshot = await workspaceSnapshotFromFiles(files, version);
+  const events = [
+    { type: "ready", summary: "Draft siap.", caveats: [] },
+    { type: "operation_completed", continue: false, workspaceVersion: version, snapshot, rootChecksum: snapshot.rootChecksum },
+  ].map((body, sequence) => JSON.stringify({
+    version: 1,
+    sessionId: request.sessionId,
+    operationId: request.operationId,
+    eventId: `00000000-0000-4000-8000-${String(sequence + 20).padStart(12, "0")}`,
+    sequence,
+    createdAt: "2026-08-01T00:00:00.000Z",
+    ...body,
+  })).join("\n");
+  return new Response(`${events}\n`, { status: 200, headers: { "content-type": "application/x-ndjson" } });
+}
 
-type HarnessOptions = {
+function renderWorkspace(options: {
+  fetchImpl?: typeof fetch;
   initialStudioState?: SkillStudioState;
-  script?: Boundary[];
-  onSave?: SaveHandler;
-  onPublish?: PublishHandler;
-  onReload?: ReloadHandler;
-  onValidate?: ValidateHandler;
-  unavailable?: { code: string; message: string };
-};
-
-function createHarness(options: HarnessOptions = {}) {
-  const requestBodies: CreatorRequest[] = [];
-  const pending: PendingEntry[] = [];
-  const script = options.script ?? [readyBoundary()];
-
-  const onSave: SaveHandler = options.onSave ?? vi.fn().mockResolvedValue({
-    status: "success",
-    message: "Tersimpan.",
-    data: { skillId: TARGET_SKILL_ID, lockVersion: 2 },
-  });
-  const onPublish: PublishHandler = options.onPublish ?? vi.fn().mockResolvedValue({
-    status: "success",
-    message: "Dipublikasikan.",
-    data: { skillId: TARGET_SKILL_ID, lockVersion: 3 },
-  });
-  const onReload: ReloadHandler = options.onReload ?? vi.fn().mockResolvedValue(studioFixture());
-  const onValidate: ValidateHandler = options.onValidate ?? vi.fn().mockResolvedValue({
-    status: "success",
-    message: "Validasi sukses.",
-    data: { status: "valid", errors: [], warnings: [] },
-  });
-
-  const fetchMock = vi.fn((_url: string, init: RequestInit) => {
-    const request = JSON.parse(init.body as string) as CreatorRequest;
-    requestBodies.push(request);
-    const index = Math.min(requestBodies.length - 1, script.length - 1);
-    const boundary = script[index]!;
-    if (boundary.hanging) {
-      return new Promise<Response>((resolve) => pending.push({ request, resolve }));
+  onSave?: (state: SkillStudioState) => Promise<ManagementActionResult<SkillSaveData>>;
+  onSaveCreator?: (sessionId: string, version: number, lock: number) => Promise<ManagementActionResult<SkillSaveData & { workspaceVersion: number }>>;
+  onValidateCreator?: (sessionId: string, version: number) => Promise<ManagementActionResult<SkillValidationResult>>;
+} = {}) {
+  const onSaveCreator = options.onSaveCreator ?? vi.fn().mockResolvedValue({ status: "success", message: "Tersimpan.", data: { skillId: "00000000-0000-4000-8000-000000000099", lockVersion: 2, workspaceVersion: 1 } });
+  const onValidateCreator = options.onValidateCreator ?? vi.fn().mockResolvedValue({ status: "success", message: "Valid.", data: { status: "valid", errors: [], warnings: [] } });
+  const fetchImpl = options.fetchImpl ?? vi.fn(async (url: string, init?: RequestInit) => {
+    if (url === "/api/skill-creator/sessions") return new Response(JSON.stringify(await sessionInfo()), { status: 201, headers: { "content-type": "application/json" } });
+    if (url === "/api/skill-creator/run") return runResponse(JSON.parse(init?.body as string) as CreatorRunRequest, [file("# AI\n")]);
+    if (url.includes("/files")) {
+      const request = JSON.parse(init?.body as string) as { expectedWorkspaceVersion: number };
+      return new Response(JSON.stringify(await sessionInfoAtVersion([file("# Edited\n")], request.expectedWorkspaceVersion + 1)), { status: 200, headers: { "content-type": "application/json" } });
     }
-    return Promise.resolve(buildResponse(request, boundary));
-  });
-
-  vi.stubGlobal("fetch", fetchMock);
-
-  const utils = render(
+    return new Response(null, { status: 204 });
+  }) as unknown as typeof fetch;
+  vi.stubGlobal("fetch", fetchImpl);
+  const result = render(
     <SkillCreatorWorkspace
-      initialStudioState={options.initialStudioState ?? studioFixture()}
-      creatorAvailability={
-        options.unavailable
-          ? { status: "unavailable", code: options.unavailable.code, message: options.unavailable.message }
-          : { status: "available", workflowRevisionId: WORKFLOW_REVISION_ID }
-      }
+      initialStudioState={options.initialStudioState ?? studio()}
+      agentId={AGENT_ID}
+      creatorAvailability={{ status: "available", workflowRevisionId: WORKFLOW_REVISION_ID }}
       scope={{ kind: "platform" }}
       baselineRevisionId={null}
       basePath="/platform/skills"
-      onSave={onSave}
-      onPublish={onPublish}
-      onReload={onReload}
+      onSave={options.onSave ?? vi.fn().mockResolvedValue({ status: "success", message: "Tersimpan.", data: { skillId: "00000000-0000-4000-8000-000000000099", lockVersion: 3 } })}
+      onSaveCreator={onSaveCreator}
+      onPublish={vi.fn()}
+      onReload={vi.fn().mockResolvedValue(studio())}
       onInspect={vi.fn()}
-      onValidate={onValidate}
+      onValidate={vi.fn()}
+      onValidateCreator={onValidateCreator}
       mcpReference={{ initialConnections: [], onRefresh: vi.fn(), error: null }}
     />,
   );
-
-  return {
-    ...utils,
-    requestBodies,
-    pending,
-    onSave: onSave as ReturnType<typeof vi.fn>,
-    onPublish: onPublish as ReturnType<typeof vi.fn>,
-    onReload: onReload as ReturnType<typeof vi.fn>,
-    onValidate: onValidate as ReturnType<typeof vi.fn>,
-    fetchMock,
-  };
+  return { ...result, fetchImpl, onSaveCreator, onValidateCreator };
 }
-
-const waitForRequests = (requestBodies: unknown[], count: number) =>
-  vi.waitFor(() => expect(requestBodies).toHaveLength(count));
-
-function releasePending(pending: PendingEntry[], index: number, boundary: Boundary) {
-  const entry = pending[index];
-  const request = entry.request;
-  pending.splice(index, 1);
-  entry.resolve(buildResponse(request, boundary));
-}
-
-function readyBoundary(): Boundary {
-  return {
-    events: [{ type: "ready", summary: "Draft siap ditinjau.", caveats: [] }],
-    continue: false,
-  };
-}
-
-function hangingBoundary(): Boundary {
-  return { events: [], continue: false, hanging: true };
-}
-
-function assistantMessage(content: string): Record<string, unknown> {
-  return { type: "assistant_message", messageId: uuid(), content };
-}
-
-function adminQuestion(question: string): Record<string, unknown> {
-  return { type: "admin_question", messageId: uuid(), question, context: null };
-}
-
-function testCase(id: string, name = "Kasus uji"): CreatorTestCase {
-  return {
-    id,
-    name,
-    prompt: "Jawab pertanyaan.",
-    criteria: [{ kind: "contains", value: "jawaban" }],
-  };
-}
-
-function evaluationBody(id: string) {
-  return {
-    id,
-    testCaseId: uuid(),
-    candidate: {
-      configuration: "candidate" as const,
-      response: "jawaban kandidat",
-      toolCalls: ["halo_tool"],
-      criteria: [
-        { criterion: { kind: "contains" as const, value: "jawaban" }, passed: true, evidence: "Mengandung jawaban." },
-      ],
-      passed: true,
-      errorCode: null,
-    },
-    baseline: {
-      configuration: "baseline" as const,
-      response: "jawaban baseline",
-      toolCalls: [],
-      criteria: [
-        { criterion: { kind: "contains" as const, value: "jawaban" }, passed: false, evidence: "Tidak mengandung jawaban." },
-      ],
-      passed: false,
-      errorCode: null,
-    },
-    comparison: {
-      candidatePassed: true,
-      baselinePassed: false,
-      improved: true,
-      summary: "Kandidat lebih baik.",
-    },
-  };
-}
-
-function errorBoundary(): Record<string, unknown> {
-  return {
-    type: "error",
-    code: "CREATOR_PROVIDER_FAILURE",
-    message: "Provider sedang sibuk.",
-    retryable: true,
-    subsystem: "provider",
-  };
-}
-
-function workingFilesChanged(operations: Array<Record<string, unknown>>): Record<string, unknown> {
-  return {
-    type: "working_files_changed",
-    operations,
-    rootChecksum: "0".repeat(64),
-    changedPaths: [],
-  };
-}
-
-beforeEach(() => {
-  sequence = 0;
-});
 
 describe("SkillCreatorWorkspace", () => {
-  it("renders the create workspace before a skill exists", async () => {
-    const harness = createHarness();
-    await waitForRequests(harness.requestBodies, 1);
+  it("creates one page-bound session and runs using the accepted server version", async () => {
+    const requests: Array<{ url: string; body?: string }> = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url, body: init?.body as string | undefined });
+      if (url === "/api/skill-creator/sessions") return new Response(JSON.stringify(await sessionInfo()), { status: 201, headers: { "content-type": "application/json" } });
+      return runResponse(JSON.parse(init?.body as string) as CreatorRunRequest, [file("# AI\n")]);
+    }) as unknown as typeof fetch;
+    renderWorkspace({ fetchImpl });
+    await waitFor(() => expect(requests.filter((entry) => entry.url === "/api/skill-creator/sessions")).toHaveLength(1));
+    await waitFor(() => expect(screen.getByText("Siap ditinjau")).toBeInTheDocument());
 
-    expect(screen.getByRole("heading", { name: "Skill Creator" })).toBeInTheDocument();
-    expect(screen.getByLabelText(`Revisi workflow: ${WORKFLOW_REVISION_ID}`)).toBeInTheDocument();
-    expect(screen.getByText("Belum dipublikasikan")).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Kolaboratif" })).toBeChecked();
-    expect(screen.getByRole("radio", { name: "Otopilot" })).not.toBeChecked();
-    expect(screen.getByRole("button", { name: "Simpan" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Publikasikan" })).not.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Instruksi untuk AI" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Editor manual" })).toBeInTheDocument();
+    const run = requests.find((entry) => entry.url === "/api/skill-creator/run");
+    expect(JSON.parse(run?.body ?? "{}")).toMatchObject({ sessionId: SESSION_ID, expectedWorkspaceVersion: 1 });
+  });
 
+  it("keeps manual edits visible while patching only structured operations", async () => {
+    const requests: Array<{ url: string; body?: string }> = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url, body: init?.body as string | undefined });
+      if (url === "/api/skill-creator/sessions") return new Response(JSON.stringify(await sessionInfo()), { status: 201, headers: { "content-type": "application/json" } });
+      if (url === "/api/skill-creator/run") return runResponse(JSON.parse(init?.body as string) as CreatorRunRequest, [file("# AI\n")]);
+      return new Response(JSON.stringify(await sessionInfo([file("# Edited\n")])), { status: 200, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+    renderWorkspace({ fetchImpl });
+    await waitFor(() => expect(screen.getByText("Siap ditinjau")).toBeInTheDocument());
     await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
-    expect(await screen.findByRole("dialog")).toBeInTheDocument();
-    expect(screen.getByLabelText("Edit SKILL.md")).toBeInTheDocument();
-  });
-
-  it("shows the real published status without an extra save warning for an edit target", async () => {
-    const harness = createHarness({
-      initialStudioState: studioFixture({
-        skillId: TARGET_SKILL_ID,
-        publicationStatus: "published",
-        lockVersion: 5,
-      }),
-    });
-    await waitForRequests(harness.requestBodies, 1);
-
-    expect(screen.getByText("Dipublikasikan")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Publikasikan" })).not.toBeInTheDocument();
-    expect(screen.queryByText("Konflik penyimpanan")).not.toBeInTheDocument();
-    expect(screen.queryByText("Skill belum tersimpan")).not.toBeInTheDocument();
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-  });
-
-  it("renders transcript and activity events chronologically in one main column", async () => {
-    const events = [      assistantMessage("Saya mulai meninjau paket."),
-      { type: "assumption", summary: "Paket berisi satu entrypoint." },
-      {
-        type: "activity_started",
-        activityId: uuid(),
-        capability: "run_validation",
-        title: "Validasi struktur",
-        detail: "Memeriksa frontmatter.",
-      },
-      workingFilesChanged([
-        { id: uuid(), kind: "create", path: "scripts/halo.ts", text: "console.log(1)", mimeType: "text/typescript" },
-        { id: uuid(), kind: "update", path: "SKILL.md", beforeChecksum: "a".repeat(64), text: "# v2" },
-      ]),
-      {
-        type: "validation_result",
-        status: "valid",
-        errors: [],
-        warnings: [],
-      },
-      {
-        type: "test_cases_defined",
-        testCases: [testCase(uuid())],
-      },
-      {
-        type: "evaluation_result",
-        ...evaluationBody(uuid()),
-      },
-      { type: "ready", summary: "Draft siap ditinjau.", caveats: [] },
-    ];
-    createHarness({ script: [{ events, continue: false }] });
-
-    expect(await screen.findByText("Saya mulai meninjau paket.")).toBeInTheDocument();
-    expect(screen.getByText("Paket berisi satu entrypoint.")).toBeInTheDocument();
-    expect(screen.getByText("Validasi struktur")).toBeInTheDocument();
-    expect(screen.getByText("1 file dibuat · 1 file diubah")).toBeInTheDocument();
-    expect(screen.getByText("1 kasus uji")).toBeInTheDocument();
-    expect(screen.getByText("Kandidat lebih baik dari baseline.")).toBeInTheDocument();
-    expect(await screen.findByText("Draft siap ditinjau.")).toBeInTheDocument();
-  });
-
-  it("exposes activity details through semantic buttons, not click-only cards", async () => {
-    createHarness({
-      script: [
-        {
-          events: [workingFilesChanged([]), { type: "ready", summary: "Draft siap ditinjau.", caveats: [] }],
-          continue: false,
-        },
-      ],
-    });
-
-    const button = await screen.findByRole("button", { name: "Lihat hasil" });
-    expect(button.tagName).toBe("BUTTON");
-    expect(button.closest("section")).not.toBeNull();
-  });
-
-  it("opens the file drawer and returns focus to the invoking button on close", async () => {
-    createHarness({
-      script: [
-        {
-          events: [
-            workingFilesChanged([
-              { id: uuid(), kind: "update", path: "SKILL.md", beforeChecksum: "a".repeat(64), text: "# v2" },
-            ]),
-            { type: "ready", summary: "Draft siap ditinjau.", caveats: [] },
-          ],
-          continue: false,
-        },
-      ],
-    });
-
-    const trigger = await screen.findByRole("button", { name: "Lihat hasil" });
-    await userEvent.click(trigger);
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByText("Diubah")).toBeInTheDocument();
-    expect(within(dialog).getByLabelText("Edit SKILL.md")).toBeInTheDocument();
-
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-    await waitFor(() => expect(document.activeElement).toBe(trigger));
-    expect(screen.getByRole("heading", { name: "Skill Creator" })).toBeInTheDocument();
-  });
-
-  it("focuses and selects the related file when a validation issue is clicked", async () => {
-    createHarness({
-      script: [
-        {
-          events: [
-            {
-              type: "validation_result",
-              status: "invalid",
-              errors: [{ code: "FRONTMATTER", message: "Frontmatter tidak valid", path: "SKILL.md" }],
-              warnings: [],
-            },
-            { type: "ready", summary: "Draft siap ditinjau.", caveats: [] },
-          ],
-          continue: false,
-        },
-      ],
-    });
-
-    const card = (await screen.findByText("Hasil validasi paket")).closest("section")!;
-    await userEvent.click(within(card).getByRole("button", { name: "Lihat hasil" }));
-
-    const dialog = await screen.findByRole("dialog");
-    await userEvent.click(within(dialog).getByRole("button", { name: /Frontmatter tidak valid/ }));
-
-    expect(await screen.findByLabelText("Edit SKILL.md")).toBeInTheDocument();
-  });
-
-  it("applies test case edits made in the drawer to the next request", async () => {
-    const harness = createHarness({
-      script: [
-        {
-          events: [
-            { type: "test_cases_defined", testCases: [testCase(uuid(), "Versi asli")] },
-            { type: "ready", summary: "Draft siap ditinjau.", caveats: [] },
-          ],
-          continue: false,
-        },
-        readyBoundary(),
-      ],
-    });
-    await waitForRequests(harness.requestBodies, 1);
-
-    const testCard = screen.getByText("Kasus uji ditetapkan").closest("section")!;
-    await userEvent.click(within(testCard).getByRole("button", { name: "Lihat hasil" }));
-
-    const dialog = await screen.findByRole("dialog");
-    const nameInput = within(dialog).getByLabelText("Nama kasus uji");
-    await userEvent.clear(nameInput);
-    await userEvent.type(nameInput, "Versi edit");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Simpan kasus uji" }));
-
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-    const composer = screen.getByRole("textbox", { name: "Instruksi untuk AI" });
-    await userEvent.type(composer, "validasi ulang");
-    await userEvent.keyboard("{Enter}");
-    await waitForRequests(harness.requestBodies, 2);
-
-    expect(harness.requestBodies[1]!.testCases[0]!.name).toBe("Versi edit");
-  });
-
-  it("shows candidate and baseline side by side with criterion evidence", async () => {
-    const evaluation = evaluationBody(uuid());
-    createHarness({
-      script: [
-        {
-          events: [
-            { type: "evaluation_result", ...evaluation },
-            { type: "ready", summary: "Draft siap ditinjau.", caveats: [] },
-          ],
-          continue: false,
-        },
-      ],
-    });
-
-    const card = (await screen.findByText("Hasil evaluasi kandidat vs baseline")).closest("section")!;
-    await userEvent.click(within(card).getByRole("button", { name: "Lihat hasil" }));
-
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getAllByText("Kandidat").length).toBeGreaterThan(0);
-    expect(within(dialog).getAllByText("Baseline").length).toBeGreaterThan(0);
-    expect(within(dialog).getByText("jawaban kandidat")).toBeInTheDocument();
-    expect(within(dialog).getByText("jawaban baseline")).toBeInTheDocument();
-    expect(within(dialog).getAllByText(/Memuat: jawaban/).length).toBeGreaterThan(0);
-    expect(within(dialog).getByText("Perbandingan")).toBeInTheDocument();
-  });
-
-  it("switches mode while running", async () => {
-    const harness = createHarness({ script: [hangingBoundary()] });
-    await waitForRequests(harness.requestBodies, 1);
-
-    expect(screen.getByRole("radio", { name: "Kolaboratif" })).toBeChecked();
-    await userEvent.click(screen.getByRole("radio", { name: "Otopilot" }));
-    expect(screen.getByRole("radio", { name: "Otopilot" })).toBeChecked();
-  });
-
-  it("accepts a mode change while idle in the reducer", () => {
-    const state = createInitialSkillCreatorState({
-      sessionId: SESSION_ID,
-      workflowRevisionId: WORKFLOW_REVISION_ID,
-      targetSkillId: null,
-      baselineRevisionId: null,
-      files: [textFile("SKILL.md", INITIAL_SKILL_TEXT)],
-    });
-    expect(state.status).toBe("idle");
-    const next = skillCreatorReducer(state, { type: "SET_MODE", mode: "autopilot" });
-    expect(next.mode).toBe("autopilot");
-  });
-
-  it("keeps the composer enabled while running and queues the message", async () => {
-    const harness = createHarness({ script: [hangingBoundary()] });
-    await waitForRequests(harness.requestBodies, 1);
-
-    expect(screen.getByRole("button", { name: "Hentikan AI" })).toBeInTheDocument();
-    const composer = screen.getByRole("textbox", { name: "Instruksi untuk AI" });
-    expect(composer).toBeEnabled();
-
-    await userEvent.type(composer, "koreksi arah");
-    await userEvent.keyboard("{Enter}");
-    expect(composer).toHaveValue("");
-    expect(await screen.findByText("koreksi arah")).toBeInTheDocument();
-
-    releasePending(harness.pending, 0, { events: [], continue: true });
-    await waitForRequests(harness.requestBodies, 2);
-    expect(harness.requestBodies[1]!.boundaryInstruction).toContain("koreksi arah");
-  });
-
-  it("sends on Enter and inserts a newline on Shift+Enter", async () => {
-    const harness = createHarness({ script: [readyBoundary(), readyBoundary()] });
-    await waitForRequests(harness.requestBodies, 1);
-
-    const composer = screen.getByRole("textbox", { name: "Instruksi untuk AI" });
-    await userEvent.type(composer, "buat draf");
-    await userEvent.keyboard("{Enter}");
-    expect(composer).toHaveValue("");
-    expect(await screen.findByText("buat draf")).toBeInTheDocument();
-
-    await userEvent.type(composer, "baris satu{Shift>}{Enter}{/Shift}baris dua");
-    expect(composer).toHaveValue("baris satu\nbaris dua");
-  });
-
-  it("does not submit while IME composition is active, then submits on a plain Enter", async () => {
-    const harness = createHarness({ script: [hangingBoundary()] });
-    await waitForRequests(harness.requestBodies, 1);
-
-    const composer = screen.getByRole("textbox", { name: "Instruksi untuk AI" });
-    await userEvent.type(composer, "draf dengan IME");
-
-    fireEvent.keyDown(composer, { key: "Enter", isComposing: true });
-    expect(harness.requestBodies).toHaveLength(1);
-    expect(composer).toHaveValue("draf dengan IME");
-
-    fireEvent.keyDown(composer, { key: "Enter" });
-    expect(composer).toHaveValue("");
-    expect(await screen.findByText("draf dengan IME")).toBeInTheDocument();
-
-    releasePending(harness.pending, 0, { events: [], continue: true });
-    await waitForRequests(harness.requestBodies, 2);
-    expect(harness.requestBodies[1]!.boundaryInstruction).toContain("draf dengan IME");
-  });
-
-  it("focuses a blocking question and reports waiting status", async () => {
-    createHarness({
-      script: [
-        {
-          events: [adminQuestion("Apakah boleh lanjut menyusun draft?")],
-          continue: false,
-        },
-      ],
-    });
-
-    expect(await screen.findByText("Apakah boleh lanjut menyusun draft?")).toBeInTheDocument();
-    expect(await screen.findByText("Menunggu jawaban Anda")).toBeInTheDocument();
-
-    const questionRegion = document.querySelector("[data-waiting-question]");
-    expect(questionRegion).not.toBeNull();
-    await waitFor(() => expect(document.activeElement).toBe(questionRegion));
-  });
-
-  it("stops via keyboard and retains the last stable editor content", async () => {
-    const harness = createHarness({ script: [hangingBoundary()] });
-    await waitForRequests(harness.requestBodies, 1);
-
-    const stopButton = screen.getByRole("button", { name: "Hentikan AI" });
-    stopButton.focus();
-    await userEvent.keyboard("{Enter}");
-    expect(await screen.findByText("Dihentikan")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Edit SKILL.md")).toHaveValue(INITIAL_SKILL_TEXT);
-  });
-
-  it("hides recovery actions on capability errors when no saved target exists", async () => {
-    createHarness({
-      script: [{ events: [errorBoundary()], continue: false }],
-    });
-
-    expect(await screen.findByText("Provider sedang sibuk.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Coba lagi" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Lanjutkan manual" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Mulai ulang dari draft tersimpan" })).not.toBeInTheDocument();
-  });
-
-  it("shows recovery actions when a saved target exists", async () => {
-    createHarness({
-      initialStudioState: studioFixture({ skillId: TARGET_SKILL_ID, publicationStatus: "unpublished" }),
-      script: [{ events: [errorBoundary()], continue: false }],
-    });
-
-    expect(await screen.findByText("Provider sedang sibuk.")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Coba lagi" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Lanjutkan manual" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Mulai ulang dari draft tersimpan" })).toBeInTheDocument();
-  });
-
-  it("keeps editor, import, validate, Save, and Publish usable after an AI error", async () => {
-    createHarness({
-      initialStudioState: studioFixture({ skillId: TARGET_SKILL_ID, publicationStatus: "unpublished" }),
-      script: [{ events: [errorBoundary()], continue: false }],
-    });
-
-    expect(await screen.findByText("Provider sedang sibuk.")).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Edit SKILL.md")).toBeEnabled();
-    expect(within(dialog).getByRole("button", { name: "Validasi" })).toBeEnabled();
-
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-
-    await userEvent.click(screen.getByRole("button", { name: "Lampirkan paket/context" }));
-    expect(screen.getByText("Impor Paket Skill")).toBeInTheDocument();
-
-    expect(screen.getByRole("button", { name: "Simpan" })).toBeEnabled();
-    expect(screen.getByRole("button", { name: "Publikasikan" })).toBeEnabled();
-  });
-
-  it("disables only AI controls and explains the safe code when workflow is unavailable", async () => {
-    createHarness({
-      unavailable: { code: "WORKFLOW_UNAVAILABLE", message: "Workflow Creator belum dipublikasikan." },
-    });
-
-    expect(await screen.findByText("AI Creator tidak tersedia")).toBeInTheDocument();
-    expect(screen.getByText("WORKFLOW_UNAVAILABLE")).toBeInTheDocument();
-    expect(screen.getByText("Workflow Creator belum dipublikasikan.")).toBeInTheDocument();
-
-    expect(screen.getByRole("textbox", { name: "Instruksi untuk AI" })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "Kolaboratif" })).toBeDisabled();
-    expect(screen.getByRole("radio", { name: "Otopilot" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Hentikan AI" })).not.toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Edit SKILL.md")).toBeEnabled();
-
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    expect(screen.getByRole("button", { name: "Simpan" })).toBeEnabled();
-  });
-
-  it("updates skillId, lock version, saved snapshot, and dirty status after a successful save", async () => {
-    const harness = createHarness({ script: [readyBoundary(), readyBoundary()] });
-    await waitForRequests(harness.requestBodies, 1);
-
-    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
-    const dialog = await screen.findByRole("dialog");
-    const editor = within(dialog).getByLabelText("Edit SKILL.md");
+    const editor = screen.getByRole("textbox", { name: "Edit SKILL.md" });
     await userEvent.clear(editor);
-    await userEvent.type(editor, "Konten baru.");
+    await userEvent.type(editor, "# Edited\n");
+    await waitFor(() => expect(requests.some((entry) => entry.url.includes("/files"))).toBe(true));
+    const patch = requests.find((entry) => entry.url.includes("/files"));
+    const body = JSON.parse(patch?.body ?? "{}");
+    expect(body).toMatchObject({ expectedWorkspaceVersion: 2 });
+    expect(body.operations).toHaveLength(1);
+    expect(body).not.toHaveProperty("files");
+  });
+
+  it("wires Save and Validate to the session checkpoint actions", async () => {
+    const onSaveCreator = vi.fn().mockResolvedValue({ status: "success", message: "Tersimpan.", data: { skillId: "00000000-0000-4000-8000-000000000099", lockVersion: 2, workspaceVersion: 1 } });
+    const onValidateCreator = vi.fn().mockResolvedValue({ status: "success", message: "Valid.", data: { status: "valid", errors: [], warnings: [] } });
+    renderWorkspace({ onSaveCreator, onValidateCreator });
+    await waitFor(() => expect(screen.getByText("Siap ditinjau")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
+    await userEvent.click(screen.getByRole("button", { name: "Validasi" }));
+    await waitFor(() => expect(onValidateCreator).toHaveBeenCalledWith(SESSION_ID, 2));
     await userEvent.keyboard("{Escape}");
-
-    expect(screen.getByText("Belum disimpan")).toBeInTheDocument();
-
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    expect(await screen.findByText("Tersimpan")).toBeInTheDocument();
-    expect(harness.onSave).toHaveBeenCalledTimes(1);
-
-    expect(screen.getByRole("button", { name: "Publikasikan" })).toBeInTheDocument();
-
-    const composer = screen.getByRole("textbox", { name: "Instruksi untuk AI" });
-    await userEvent.type(composer, "lanjut");
-    await userEvent.keyboard("{Enter}");
-    await waitForRequests(harness.requestBodies, 2);
-    expect(harness.requestBodies[1]!.target.skillId).toBe(TARGET_SKILL_ID);
+    await waitFor(() => expect(onSaveCreator).toHaveBeenCalledWith(SESSION_ID, 2, 1));
   });
 
-  it("retains server-version and reapply-local conflict recovery", async () => {
-    const harness = createHarness({
-      initialStudioState: studioFixture({ skillId: TARGET_SKILL_ID, publicationStatus: "unpublished" }),
-      script: [readyBoundary()],
-      onSave: vi.fn().mockResolvedValue({ status: "conflict", message: "Skill telah diubah." }),
-      onReload: vi.fn().mockResolvedValue(studioFixture({ skillId: TARGET_SKILL_ID })),
+  it("retires the checkpoint before a later manual Save", async () => {
+    const onSaveCreator = vi.fn().mockResolvedValue({ status: "success", message: "Tersimpan.", data: { skillId: "00000000-0000-4000-8000-000000000099", lockVersion: 2, workspaceVersion: 2 } });
+    const onSave = vi.fn().mockResolvedValue({ status: "success", message: "Tersimpan manual.", data: { skillId: "00000000-0000-4000-8000-000000000099", lockVersion: 3 } });
+    renderWorkspace({ onSaveCreator, onSave });
+    await waitFor(() => expect(screen.getByText("Siap ditinjau")).toBeInTheDocument());
+
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+    await waitFor(() => expect(onSaveCreator).toHaveBeenCalledTimes(1));
+    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    expect(onSaveCreator).toHaveBeenCalledTimes(1);
+  });
+
+  it("re-seeds an existing skill session from the current in-memory draft during recovery", async () => {
+    const requests: Array<{ url: string; body?: string }> = [];
+    let creates = 0;
+    const initialState = studio({ skillId: "00000000-0000-4000-8000-000000000099" });
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url, body: init?.body as string | undefined });
+      if (url === "/api/skill-creator/sessions") {
+        creates += 1;
+        const request = JSON.parse(init?.body as string) as { target: { skillId: string | null }; initialSnapshot: { files: unknown[] } | null };
+        const files = request.initialSnapshot === null ? [file("# Server\n")] : [file("# Local draft\n")];
+        return new Response(JSON.stringify(await sessionInfoAtVersion(files, 1, { skillId: request.target.skillId })), { status: 201, headers: { "content-type": "application/json" } });
+      }
+      if (url === "/api/skill-creator/run") return new Response(JSON.stringify({ error: "CREATOR_SESSION_GONE" }), { status: 404 });
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
+
+    renderWorkspace({ fetchImpl, initialStudioState: initialState });
+    await waitFor(() => expect(screen.getByText("Mulai sesi baru dari draft terakhir")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
+    const editor = screen.getByRole("textbox", { name: "Edit SKILL.md" });
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "# Local draft\n");
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(screen.getByRole("button", { name: "Mulai sesi baru dari draft terakhir" }));
+
+    await waitFor(() => expect(creates).toBe(2));
+    const recoveryRequest = requests.filter((entry) => entry.url === "/api/skill-creator/sessions")[1]!;
+    expect(JSON.parse(recoveryRequest.body ?? "{}").initialSnapshot.files[0].text).toBe("# Local draft\n");
+    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
+    expect(screen.getByRole("textbox", { name: "Edit SKILL.md" })).toHaveValue("# Local draft\n");
+  });
+
+  it("preserves accepted binary content when recovering an existing skill session", async () => {
+    const requests: Array<{ url: string; body?: string }> = [];
+    let creates = 0;
+    const initialState = studio({
+      skillId: "00000000-0000-4000-8000-000000000099",
+      files: [file(), binaryFile()],
     });
-    await waitForRequests(harness.requestBodies, 1);
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url, body: init?.body as string | undefined });
+      if (url === "/api/skill-creator/sessions") {
+        creates += 1;
+        const request = JSON.parse(init?.body as string) as { target: { skillId: string | null } };
+        return new Response(JSON.stringify({
+          sessionId: SESSION_ID,
+          workflowRevisionId: WORKFLOW_REVISION_ID,
+          target: { agentId: AGENT_ID, skillId: request.target.skillId, packageId: "00000000-0000-4000-8000-000000000012", baselineRevisionId: "00000000-0000-4000-8000-000000000013", expectedLockVersion: 1 },
+          snapshot: await mixedSnapshot(),
+        }), { status: 201, headers: { "content-type": "application/json" } });
+      }
+      if (url === "/api/skill-creator/run") return new Response(JSON.stringify({ error: "CREATOR_SESSION_GONE" }), { status: 404 });
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
 
-    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    expect(await screen.findByText("Konflik penyimpanan")).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Muat versi terbaru" }));
+    renderWorkspace({ fetchImpl, initialStudioState: initialState });
+    await waitFor(() => expect(screen.getByText("Mulai sesi baru dari draft terakhir")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Mulai sesi baru dari draft terakhir" }));
+    await waitFor(() => expect(creates).toBe(2));
 
-    expect(screen.getByRole("button", { name: "Gunakan versi server" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Terapkan ulang perubahan lokal" })).toBeInTheDocument();
-
-    await userEvent.click(screen.getByRole("button", { name: "Gunakan versi server" }));
-    expect(await screen.findByText("Tersimpan")).toBeInTheDocument();
-    expect(harness.onReload).toHaveBeenCalledTimes(1);
+    const recoveryRequest = requests.filter((entry) => entry.url === "/api/skill-creator/sessions")[1]!;
+    const snapshot = JSON.parse(recoveryRequest.body ?? "{}").initialSnapshot;
+    expect(snapshot.files.find((entry: { path: string }) => entry.path === "references/data.bin").contentBase64).toBe("AP8qCg==");
   });
 
-  it("publishes only for a saved unpublished skill and updates status and lock", async () => {
-    const harness = createHarness({ script: [readyBoundary()] });
-    await waitForRequests(harness.requestBodies, 1);
+  it("replays the latest local diff after an in-flight patch response", async () => {
+    const requests: Array<{ url: string; body?: string }> = [];
+    const pending: Array<{ request: { expectedWorkspaceVersion: number; operations: Array<{ text: string | null }> }; resolve: (response: Response) => void }> = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      requests.push({ url, body: init?.body as string | undefined });
+      if (url === "/api/skill-creator/sessions") return new Response(JSON.stringify(await sessionInfo()), { status: 201, headers: { "content-type": "application/json" } });
+      if (url === "/api/skill-creator/run") return runResponse(JSON.parse(init?.body as string) as CreatorRunRequest, [file("# AI\n")]);
+      if (url.includes("/files")) {
+        const request = JSON.parse(init?.body as string) as { expectedWorkspaceVersion: number; operations: Array<{ text: string | null }> };
+        return new Promise<Response>((resolve) => pending.push({ request, resolve }));
+      }
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
 
-    expect(screen.queryByRole("button", { name: "Publikasikan" })).not.toBeInTheDocument();
+    renderWorkspace({ fetchImpl });
+    await waitFor(() => expect(screen.getByText("Siap ditinjau")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
+    const editor = screen.getByRole("textbox", { name: "Edit SKILL.md" });
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "# First\n");
+    await waitFor(() => expect(pending).toHaveLength(1));
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "# Second\n");
 
-    await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
-    expect(await screen.findByRole("button", { name: "Publikasikan" })).toBeInTheDocument();
+    pending[0]!.resolve(new Response(JSON.stringify(await sessionInfoAtVersion([file("# First\n")], 3)), { status: 200, headers: { "content-type": "application/json" } }));
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(pending[1]!.request.expectedWorkspaceVersion).toBe(3);
+    expect(pending[1]!.request.operations[0]!.text).toBe("# Second\n");
+    pending[1]!.resolve(new Response(JSON.stringify(await sessionInfoAtVersion([file("# Second\n")], 4)), { status: 200, headers: { "content-type": "application/json" } }));
+  });
 
-    await userEvent.click(screen.getByRole("button", { name: "Publikasikan" }));
-    expect(harness.onPublish).toHaveBeenCalledWith(TARGET_SKILL_ID, 2);
+  it("shows an authoritative reload action when a patch response has a version gap", async () => {
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url === "/api/skill-creator/sessions") return new Response(JSON.stringify(await sessionInfo()), { status: 201, headers: { "content-type": "application/json" } });
+      if (url === "/api/skill-creator/run") return runResponse(JSON.parse(init?.body as string) as CreatorRunRequest, [file("# AI\n")]);
+      if (url.includes("/files")) return new Response(JSON.stringify(await sessionInfoAtVersion([file("# Wrong version\n")], 9)), { status: 200, headers: { "content-type": "application/json" } });
+      if (url.startsWith("/api/skill-creator/sessions/")) return new Response(JSON.stringify(await sessionInfoAtVersion([file("# Authoritative\n")], 3)), { status: 200, headers: { "content-type": "application/json" } });
+      return new Response(null, { status: 204 });
+    }) as unknown as typeof fetch;
 
-    expect(await screen.findByText("Dipublikasikan")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Publikasikan" })).not.toBeInTheDocument();
+    renderWorkspace({ fetchImpl });
+    await waitFor(() => expect(screen.getByText("Siap ditinjau")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
+    const editor = screen.getByRole("textbox", { name: "Edit SKILL.md" });
+    await userEvent.clear(editor);
+    await userEvent.type(editor, "# Local\n");
+
+    expect(await screen.findByRole("button", { name: "Muat ulang checkpoint server" })).toBeInTheDocument();
+  });
+
+  it("keeps the draft recoverable after a gone session", async () => {
+    let creates = 0;
+    const fetchImpl = vi.fn(async (url: string) => {
+      if (url === "/api/skill-creator/sessions") {
+        creates += 1;
+        const info = await sessionInfo();
+        return new Response(JSON.stringify({ ...info, sessionId: `${SESSION_ID.slice(0, -1)}${creates}` }), { status: 201, headers: { "content-type": "application/json" } });
+      }
+      return new Response(JSON.stringify({ error: "CREATOR_SESSION_GONE" }), { status: 404 });
+    }) as unknown as typeof fetch;
+    renderWorkspace({ fetchImpl });
+    await waitFor(() => expect(screen.getByText("Mulai sesi baru dari draft terakhir")).toBeInTheDocument());
+    await userEvent.click(screen.getByRole("button", { name: "Mulai sesi baru dari draft terakhir" }));
+    await waitFor(() => expect(creates).toBe(2));
   });
 });

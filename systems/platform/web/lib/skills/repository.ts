@@ -144,6 +144,40 @@ export type SkillRepository = {
 
 export type StoredRevisionFile = SkillPackageFile & { storageKey: string };
 
+export type StoredRevisionSeedFile = {
+  path: string;
+  mimeType: string;
+  bytes: Uint8Array;
+};
+
+export type DownloadableRevisionFile = Pick<
+  SkillPackageFile,
+  "path" | "mimeType" | "byteSize" | "checksum"
+> & { storageKey: string | null };
+
+export async function loadRevisionBytes(
+  repository: Pick<SkillRepository, "downloadObject">,
+  files: DownloadableRevisionFile[],
+): Promise<StoredRevisionSeedFile[]> {
+  const seed: StoredRevisionSeedFile[] = [];
+  for (const file of files) {
+    if (file.storageKey === null) throw new Error("STORED_REVISION_FILE_UNVERIFIED");
+    const bytes = await repository.downloadObject(file.storageKey);
+    if (bytes.byteLength !== file.byteSize || sha256(bytes) !== file.checksum) {
+      throw new Error("STORED_REVISION_FILE_UNVERIFIED");
+    }
+    seed.push({ path: file.path, mimeType: file.mimeType, bytes });
+  }
+  return seed;
+}
+
+export async function downloadRevisionFiles(
+  repository: Pick<SkillRepository, "downloadObject">,
+  files: DownloadableRevisionFile[],
+): Promise<StoredRevisionSeedFile[]> {
+  return loadRevisionBytes(repository, files);
+}
+
 const INLINE_SKILL_OBJECT_PREFIX = "inline+base64:";
 const INLINE_SKILL_OBJECT_MAX_BYTES = 64 * 1024;
 
@@ -288,14 +322,11 @@ export function createSupabaseSkillRepository(
     if (fileError) throw fileError;
 
     const files = await Promise.all((fileRows ?? []).map(async (row) => {
-      let text: string | null = null;
-      if (row.is_text) {
-        const bytes = await downloadObject(row.storage_key);
-        if (sha256(bytes) !== row.checksum) {
-          throw new Error("Checksum file tersimpan tidak cocok.");
-        }
-        text = new TextDecoder().decode(bytes);
+      const bytes = await downloadObject(row.storage_key);
+      if (bytes.byteLength !== row.byte_size || sha256(bytes) !== row.checksum) {
+        throw new Error("Checksum file tersimpan tidak cocok.");
       }
+      const text = row.is_text ? new TextDecoder().decode(bytes) : null;
       return {
         id: row.id,
         path: row.path,
@@ -332,11 +363,14 @@ export function createSupabaseSkillRepository(
 
   return {
     async loadAgentContext(input) {
-      const { data, error } = await client
+      let agentQuery = client
         .from("agents")
         .select("lock_version")
-        .eq("id", input.agentId)
-        .maybeSingle();
+        .eq("id", input.agentId);
+      if (input.scope.kind === "institution") {
+        agentQuery = agentQuery.eq("institution_id", input.scope.institutionId);
+      }
+      const { data, error } = await agentQuery.maybeSingle();
       if (error) throw error;
       if (!data) return null;
 
@@ -361,11 +395,14 @@ export function createSupabaseSkillRepository(
     },
 
     async loadStudio(input) {
-      const { data: agent, error: agentError } = await client
+      let agentQuery = client
         .from("agents")
         .select("lock_version")
-        .eq("id", input.agentId)
-        .maybeSingle();
+        .eq("id", input.agentId);
+      if (input.scope.kind === "institution") {
+        agentQuery = agentQuery.eq("institution_id", input.scope.institutionId);
+      }
+      const { data: agent, error: agentError } = await agentQuery.maybeSingle();
       if (agentError) throw agentError;
       if (!agent) return null;
 

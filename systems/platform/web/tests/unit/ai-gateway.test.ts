@@ -9,9 +9,9 @@ import {
 const toolTurnRequest = {
   messages: [{ role: "user" as const, content: "Periksa paket skill." }],
   tools: [{
-    name: "read_working_files",
-    description: "Membaca file dalam paket kerja.",
-    inputSchema: { type: "object", properties: { paths: { type: "array" } } },
+    name: "exec_shell",
+    description: "Menjalankan command pada workspace sesi.",
+    inputSchema: { type: "object", properties: { command: { type: "string" } } },
   }],
   signal: undefined as AbortSignal | undefined,
 };
@@ -36,8 +36,8 @@ const toolTurnFixture = {
     thinking: "private reasoning",
     tool_calls: [{
       function: {
-        name: "read_working_files",
-        arguments: { paths: ["SKILL.md"] },
+        name: "exec_shell",
+        arguments: { command: "cat SKILL.md" },
       },
     }],
   },
@@ -121,9 +121,9 @@ describe("AI gateway tool turns", () => {
       tools: [{
         type: "function",
         function: {
-          name: "read_working_files",
-          description: "Membaca file dalam paket kerja.",
-          parameters: { type: "object", properties: { paths: { type: "array" } } },
+          name: "exec_shell",
+          description: "Menjalankan command pada workspace sesi.",
+          parameters: { type: "object", properties: { command: { type: "string" } } },
         },
       }],
       stream: false,
@@ -138,7 +138,7 @@ describe("AI gateway tool turns", () => {
 
     expect(result.content).toBe("Saya akan memeriksa paket.");
     expect(result.toolCalls).toEqual([
-      { name: "read_working_files", arguments: { paths: ["SKILL.md"] } },
+      { name: "exec_shell", arguments: { command: "cat SKILL.md" } },
     ]);
     expect(result.totalDurationNs).toBe(1_000_000);
     expect(result.promptTokens).toBe(30);
@@ -151,8 +151,8 @@ describe("AI gateway tool turns", () => {
       content: "Membaca.",
       tool_calls: [{
         function: {
-          name: "read_working_files",
-          arguments: JSON.stringify({ paths: ["SKILL.md"] }),
+          name: "exec_shell",
+          arguments: JSON.stringify({ command: "cat SKILL.md" }),
         },
       }],
     }));
@@ -161,7 +161,7 @@ describe("AI gateway tool turns", () => {
     const result = await gateway.toolTurn(toolTurnRequest);
 
     expect(result.toolCalls).toEqual([
-      { name: "read_working_files", arguments: { paths: ["SKILL.md"] } },
+      { name: "exec_shell", arguments: { command: "cat SKILL.md" } },
     ]);
   });
 
@@ -170,7 +170,7 @@ describe("AI gateway tool turns", () => {
       role: "assistant",
       content: "Dua panggilan.",
       tool_calls: [
-        { function: { name: "read_working_files", arguments: { paths: ["SKILL.md"] } } },
+        { function: { name: "exec_shell", arguments: { command: "cat SKILL.md" } } },
         { function: { name: "search_knowledge", arguments: { query: "PPID" } } },
       ],
     }));
@@ -179,7 +179,7 @@ describe("AI gateway tool turns", () => {
     const result = await gateway.toolTurn(toolTurnRequest);
 
     expect(result.toolCalls).toHaveLength(2);
-    expect(result.toolCalls[0]?.name).toBe("read_working_files");
+    expect(result.toolCalls[0]?.name).toBe("exec_shell");
     expect(result.toolCalls[1]?.name).toBe("search_knowledge");
   });
 
@@ -216,10 +216,10 @@ describe("AI gateway tool turns", () => {
 
   it("rejects malformed tool arguments with OLLAMA_RESPONSE", async () => {
     const malformedArguments = [
-      { role: "assistant", content: "x", tool_calls: [{ function: { name: "read_working_files", arguments: ["not", "object"] } }] },
-      { role: "assistant", content: "x", tool_calls: [{ function: { name: "read_working_files", arguments: "{not json" } }] },
-      { role: "assistant", content: "x", tool_calls: [{ function: { name: "read_working_files", arguments: "" } }] },
-      { role: "assistant", content: "x", tool_calls: [{ function: { name: "read_working_files" } }] },
+      { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell", arguments: ["not", "object"] } }] },
+      { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell", arguments: "{not json" } }] },
+      { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell", arguments: "" } }] },
+      { role: "assistant", content: "x", tool_calls: [{ function: { name: "exec_shell" } }] },
       { role: "assistant", content: "x", tool_calls: [{ function: {} }] },
     ];
     for (const message of malformedArguments) {

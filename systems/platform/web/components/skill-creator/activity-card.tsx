@@ -5,7 +5,6 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type {
   CreatorEventEnvelope,
-  CreatorFileOperation,
   CreatorToolName,
 } from "@/lib/skill-creator/contracts";
 import type { SkillCreatorState } from "./reducer";
@@ -14,22 +13,21 @@ export type ArtifactSelection = SkillCreatorState["selectedArtifact"];
 
 const CAPABILITY_LABELS: Record<CreatorToolName, string> = {
   ask_admin: "Menanyakan admin",
-  read_working_files: "Membaca file kerja",
-  apply_working_file_operations: "Memperbarui file kerja",
+  exec_shell: "Menjalankan pemeriksaan workspace",
   search_knowledge: "Membaca Knowledge",
   call_read_only_mcp: "Memanggil MCP baca-saja",
   define_test_cases: "Menyusun kasus uji",
   run_validation: "Validasi paket",
   run_behavioral_evaluation: "Evaluasi perilaku",
-  run_closed_sandbox_check: "Pemeriksaan sandbox",
   report_ready: "Melaporkan kesiapan",
 };
 
-function countOperations(operations: CreatorFileOperation[]): string[] {
+function countOperations(diff: { created: string[]; updated: string[]; renamed: unknown[]; deleted: string[] }): string[] {
   const counts = { create: 0, update: 0, rename: 0, delete: 0 };
-  for (const operation of operations) {
-    counts[operation.kind] += 1;
-  }
+  counts.create = diff.created.length;
+  counts.update = diff.updated.length;
+  counts.rename = diff.renamed.length;
+  counts.delete = diff.deleted.length;
   const parts: string[] = [];
   if (counts.create > 0) parts.push(`${counts.create} file dibuat`);
   if (counts.update > 0) parts.push(`${counts.update} file diubah`);
@@ -104,10 +102,10 @@ export function ActivityCard({
       );
 
     case "working_files_changed": {
-      const counts = countOperations(event.operations);
+      const counts = countOperations(event.diff);
       return (
         <CardShell>
-          <CardHeading>AI memperbarui paket Skill</CardHeading>
+          <CardHeading>AI memperbarui workspace Skill</CardHeading>
           {counts.length > 0 ? (
             <CardBody>
               <span className="font-mono text-xs">{counts.join(" · ")}</span>

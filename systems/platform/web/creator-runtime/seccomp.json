@@ -21,7 +21,7 @@
     "rt_sigqueueinfo", "rt_sigreturn", "rt_sigtimedwait", "rt_sigsuspend", "sched_get_priority_max", "sched_get_priority_min", "sched_getaffinity", "sched_getattr", "sched_getparam", "sched_getscheduler",
     "sched_rr_get_interval", "sched_setaffinity", "sched_setattr", "sched_setparam", "sched_setscheduler", "sched_yield", "seccomp", "select", "semctl", "semget",
     "semop", "semtimedop", "sendfile", "sendmmsg", "sendmsg", "sendto", "set_robust_list", "set_thread_area", "set_tid_address", "setpriority",
-    "setrlimit", "setsid", "setsockopt", "setxattr", "shmctl", "shmdt", "shmget", "shutdown", "sigaltstack", "signalfd",
+    "setrlimit", "setsockopt", "setxattr", "shmctl", "shmdt", "shmget", "shutdown", "sigaltstack", "signalfd",
     "signalfd4", "socket", "socketpair", "splice", "stat", "statfs", "statx", "symlink", "symlinkat", "sync",
     "sync_file_range", "syncfs", "sysinfo", "tee", "tgkill", "time", "timer_create", "timer_delete", "timer_getoverrun", "timer_gettime",
     "timer_settime", "timerfd_create", "timerfd_gettime", "timerfd_settime", "times", "tkill", "truncate", "umask", "uname",

@@ -7,9 +7,10 @@ import {
 import {
   CREATOR_PROTOCOL_VERSION,
   creatorToolNameSchema,
-  type CreatorRequest,
+  type CreatorRunRequest,
 } from "@/lib/skill-creator/contracts";
 import type { PinnedCreatorWorkflow } from "@/lib/skill-creator/workflow";
+import type { CreatorWorkspaceSnapshot } from "@/lib/skill-creator/workspace-contracts";
 import type { AiGateway } from "@/lib/ai/gateway";
 import type { AiToolDefinition } from "@/lib/ai/types";
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
@@ -19,28 +20,26 @@ const WORKFLOW = `You coordinate creation and revision of an Agent Skill package
 
 The available capabilities are exactly:
 - ask_admin
-- read_working_files
-- apply_working_file_operations
+- exec_shell
 - search_knowledge
 - call_read_only_mcp
 - define_test_cases
 - run_validation
 - run_behavioral_evaluation
-- run_closed_sandbox_check
 - report_ready`;
 
 const TOOLS: AiToolDefinition[] = [
   { name: "ask_admin", description: "Menanyakan admin.", inputSchema: { type: "object" } },
-  { name: "read_working_files", description: "Membaca file.", inputSchema: { type: "object" } },
-  { name: "apply_working_file_operations", description: "Mengubah file.", inputSchema: { type: "object" } },
+  { name: "exec_shell", description: "Menjalankan shell.", inputSchema: { type: "object" } },
   { name: "search_knowledge", description: "Mencari pengetahuan.", inputSchema: { type: "object" } },
   { name: "call_read_only_mcp", description: "Memanggil MCP baca-saja.", inputSchema: { type: "object" } },
   { name: "define_test_cases", description: "Mendefinisikan kasus uji.", inputSchema: { type: "object" } },
   { name: "run_validation", description: "Menjalankan validasi.", inputSchema: { type: "object" } },
   { name: "run_behavioral_evaluation", description: "Evaluasi perilaku.", inputSchema: { type: "object" } },
-  { name: "run_closed_sandbox_check", description: "Cek sandbox tertutup.", inputSchema: { type: "object" } },
   { name: "report_ready", description: "Melaporkan siap.", inputSchema: { type: "object" } },
 ];
+
+const SESSION_ID = "creator-session-test-0001";
 
 let sequence = 0;
 function uuid() {
@@ -64,19 +63,30 @@ function file(path: string, text: string): SkillWorkingFile {
 
 const workingFiles = [file("SKILL.md", "# Demo skill\nJawab ringkas.")];
 
-const request: CreatorRequest = {
+const snapshot: CreatorWorkspaceSnapshot = {
+  workspaceVersion: 1,
+  rootChecksum: rootChecksum(workingFiles),
+  files: workingFiles.map((entry) => ({
+    id: entry.id,
+    path: entry.path,
+    mimeType: entry.mimeType,
+    byteSize: entry.byteSize,
+    checksum: entry.checksum,
+    isText: entry.isText,
+    text: entry.text,
+    contentBase64: null,
+  })),
+};
+
+const request: CreatorRunRequest = {
   version: CREATOR_PROTOCOL_VERSION,
-  sessionId: uuid(),
+  sessionId: SESSION_ID,
   operationId: uuid(),
-  emitSessionStarted: true,
+  expectedWorkspaceVersion: 1,
   scope: { kind: "platform" },
-  workflowRevisionId: uuid(),
-  target: { skillId: null, baselineRevisionId: null },
   mode: "autopilot",
   transcript: [],
   context: [],
-  workingFiles,
-  validation: null,
   testCases: [],
   evaluationResults: [],
   boundaryInstruction: null,
@@ -85,7 +95,7 @@ const request: CreatorRequest = {
 const workflow: PinnedCreatorWorkflow = {
   skillId: uuid(),
   revisionId: uuid(),
-  rootChecksum: rootChecksum(workingFiles),
+  rootChecksum: snapshot.rootChecksum,
   instructions: WORKFLOW,
   files: workingFiles,
 };
@@ -93,7 +103,7 @@ const workflow: PinnedCreatorWorkflow = {
 function gateway() {
   const toolTurn = vi.fn<AiGateway["toolTurn"]>(async () => ({
     content: "Saya akan memeriksa paket.",
-    toolCalls: [{ name: "read_working_files", arguments: { paths: ["SKILL.md"] } }],
+    toolCalls: [{ name: "exec_shell", arguments: { command: "ls" } }],
     totalDurationNs: 1_000_000,
     promptTokens: 30,
     completionTokens: 12,
@@ -109,6 +119,8 @@ function decide(model: ReturnType<typeof createCreatorModel>, overrides = {}) {
   return model.decide({
     request,
     workflow,
+    snapshot,
+    validation: { status: "valid", errors: [], warnings: [] },
     tools: TOOLS,
     signal: new AbortController().signal,
     ...overrides,
@@ -124,7 +136,7 @@ describe("Creator model port", () => {
 
     expect(turn).toEqual<CreatorModelTurn>({
       assistantContent: "Saya akan memeriksa paket.",
-      toolCalls: [{ name: "read_working_files", arguments: { paths: ["SKILL.md"] } }],
+      toolCalls: [{ name: "exec_shell", arguments: { command: "ls" } }],
       usage: { promptTokens: 30, completionTokens: 12 },
     });
     expect(turn).not.toHaveProperty("totalDurationNs");
@@ -135,7 +147,7 @@ describe("Creator model port", () => {
     }));
   });
 
-  it("builds messages from the pinned workflow and request state", async () => {
+  it("builds messages from the pinned workflow and the server snapshot", async () => {
     const g = gateway();
     const model = createCreatorModel(g);
 
@@ -147,6 +159,7 @@ describe("Creator model port", () => {
     expect(input.messages[0]?.content).toContain(WORKFLOW);
     expect(input.messages[1]?.role).toBe("user");
     expect(input.messages[1]?.content).toContain("autopilot");
+    expect(input.messages[1]?.content).toContain("# Demo skill");
   });
 
   it("preserves multiple tool calls for the orchestrator to reject", async () => {
@@ -154,7 +167,7 @@ describe("Creator model port", () => {
     g.toolTurn.mockImplementation(async () => ({
       content: "Dua panggilan.",
       toolCalls: [
-        { name: "read_working_files", arguments: { paths: ["SKILL.md"] } },
+        { name: "exec_shell", arguments: { command: "ls" } },
         { name: "search_knowledge", arguments: { query: "PPID" } },
       ],
       totalDurationNs: 1,
@@ -167,7 +180,7 @@ describe("Creator model port", () => {
 
     expect(turn.toolCalls).toHaveLength(2);
     expect(turn.toolCalls.map((call) => call.name)).toEqual([
-      "read_working_files",
+      "exec_shell",
       "search_knowledge",
     ]);
   });
@@ -191,5 +204,12 @@ describe("Creator model port", () => {
     for (const name of creatorToolNameSchema.options) {
       expect(creatorToolNameSchema.safeParse(name).success).toBe(true);
     }
+  });
+
+  it("accepts exec_shell while rejecting the removed file and sandbox tools", () => {
+    expect(creatorToolNameSchema.safeParse("exec_shell").success).toBe(true);
+    expect(creatorToolNameSchema.safeParse("legacy_file_reader").success).toBe(false);
+    expect(creatorToolNameSchema.safeParse("legacy_file_writer").success).toBe(false);
+    expect(creatorToolNameSchema.safeParse("legacy_shell_checker").success).toBe(false);
   });
 });

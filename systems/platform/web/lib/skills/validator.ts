@@ -147,8 +147,14 @@ export function validatePackageFilesWithBytes(rawFiles: RawSkillFile[]) {
 }
 
 function hasAuthenticatedBinaryOrigin(file: SkillWorkingFile): boolean {
-  if (file.origin.kind === "inline") return false;
-  return "checksum" in file.origin && file.origin.checksum === file.checksum;
+  switch (file.origin.kind) {
+    case "inline":
+      return false;
+    case "stored":
+    case "import":
+    case "workspace":
+      return file.origin.checksum === file.checksum;
+  }
 }
 
 function collectWorkingFileFrontmatterWarnings(

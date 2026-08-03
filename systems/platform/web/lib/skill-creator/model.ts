@@ -2,11 +2,13 @@ import "server-only";
 
 import type { AiGateway } from "@/lib/ai/gateway";
 import type { AiToolDefinition } from "@/lib/ai/types";
+import type { SkillValidationResult } from "@/lib/skills/types";
 import {
   creatorToolNameSchema,
-  type CreatorRequest,
+  type CreatorRunRequest,
   type CreatorToolName,
 } from "./contracts";
+import type { CreatorWorkspaceSnapshot } from "./workspace-contracts";
 import { buildCreatorModelMessages } from "./prompt";
 import type { PinnedCreatorWorkflow } from "./workflow";
 
@@ -18,8 +20,10 @@ export type CreatorModelTurn = {
 
 export type CreatorModelPort = {
   decide(input: {
-    request: CreatorRequest;
+    request: CreatorRunRequest;
     workflow: PinnedCreatorWorkflow;
+    snapshot: CreatorWorkspaceSnapshot;
+    validation: SkillValidationResult | null;
     tools: AiToolDefinition[];
     signal: AbortSignal;
   }): Promise<CreatorModelTurn>;
@@ -37,14 +41,15 @@ export class CreatorModelError extends Error {
 
 export function createCreatorModel(aiGateway: AiGateway): CreatorModelPort {
   return {
-    async decide({ request, workflow, tools, signal }) {
+    async decide({ request, workflow, snapshot, validation, tools, signal }) {
       const messages = buildCreatorModelMessages({
+        sessionId: request.sessionId,
         workflowInstructions: workflow.instructions,
         mode: request.mode,
         transcript: request.transcript,
         context: request.context,
-        workingFiles: request.workingFiles,
-        validation: request.validation,
+        snapshot,
+        validation,
         testCases: request.testCases,
         evaluationResults: request.evaluationResults,
         boundaryInstruction: request.boundaryInstruction,

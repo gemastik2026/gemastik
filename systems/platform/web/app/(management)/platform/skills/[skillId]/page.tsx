@@ -9,7 +9,7 @@ import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { serverEnv } from "@/lib/env";
 import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
 import { toStudioState } from "@/lib/skills/editor-state";
-import type { CreatorRequest } from "@/lib/skill-creator/contracts";
+import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import type { SkillStudioState } from "@/lib/skills/types";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
@@ -20,9 +20,11 @@ import {
   validateSkillStudioAction,
   loadMcpReferenceAction,
   publishSkillAction,
+  saveCreatorSessionAction,
+  validateCreatorSessionAction,
 } from "../actions";
 
-const PLATFORM_CREATOR_SCOPE: CreatorRequest["scope"] = { kind: "platform" };
+const PLATFORM_CREATOR_SCOPE: CreatorRunRequest["scope"] = { kind: "platform" };
 
 async function loadEditor(
   skillId: string,
@@ -75,15 +77,18 @@ export default async function EditPlatformSkillPage({
     return (
       <SkillCreatorWorkspace
         initialStudioState={state}
+        agentId={GLOBAL_AGENT_ID}
         creatorAvailability={creatorAvailability}
         scope={PLATFORM_CREATOR_SCOPE}
         baselineRevisionId={packageRevisionId}
         basePath="/platform/skills"
         onSave={saveSkillStudioAction}
+        onSaveCreator={saveCreatorSessionAction}
         onPublish={publishSkillAction}
         onReload={loadLatestSkillStudioAction.bind(null, skillId)}
         onInspect={inspectSkillUploadStudioAction}
         onValidate={validateSkillStudioAction}
+        onValidateCreator={validateCreatorSessionAction}
         mcpReference={{
           initialConnections: mcpConnections,
           onRefresh: loadMcpReferenceAction,

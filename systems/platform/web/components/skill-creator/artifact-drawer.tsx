@@ -19,7 +19,6 @@ import type {
   CreatorCriterion,
   CreatorEvaluationResult,
   CreatorEventEnvelope,
-  CreatorFileOperation,
   CreatorTestCase,
 } from "@/lib/skill-creator/contracts";
 import type { SkillProposalOperation, SkillValidationIssue } from "@/lib/skills/types";
@@ -149,7 +148,7 @@ function FilesArtifact({
         <section aria-label="Perubahan file">
           <h3 className="mb-2 text-sm font-medium">Perubahan dari AI</h3>
           <div className="flex flex-col gap-2">
-            {toProposalOperations(fileEvent.operations).map((operation) => (
+            {toProposalOperations(fileEvent.diff).map((operation) => (
               <SkillChangeDiff
                 key={operation.id}
                 operation={operation}
@@ -271,25 +270,18 @@ function FilesArtifact({
   );
 }
 
-function toProposalOperations(operations: CreatorFileOperation[]): SkillProposalOperation[] {
-  return operations.map((operation) => {
-    switch (operation.kind) {
-      case "create":
-        return { id: operation.id, kind: "create", path: operation.path, before: null, after: operation.text };
-      case "update":
-        return { id: operation.id, kind: "update", path: operation.path, before: null, after: operation.text };
-      case "rename":
-        return {
-          id: operation.id,
-          kind: "update",
-          path: `${operation.from} \u2192 ${operation.to}`,
-          before: null,
-          after: null,
-        };
-      case "delete":
-        return { id: operation.id, kind: "delete", path: operation.path, before: null, after: null };
-    }
-  });
+function toProposalOperations(diff: {
+  created: string[];
+  updated: string[];
+  deleted: string[];
+  renamed: Array<{ from: string; to: string }>;
+}): SkillProposalOperation[] {
+  return [
+    ...diff.created.map((path) => ({ id: crypto.randomUUID(), kind: "create" as const, path, before: null, after: null })),
+    ...diff.updated.map((path) => ({ id: crypto.randomUUID(), kind: "update" as const, path, before: null, after: null })),
+    ...diff.renamed.map(({ from, to }) => ({ id: crypto.randomUUID(), kind: "update" as const, path: `${from} \u2192 ${to}`, before: null, after: null })),
+    ...diff.deleted.map((path) => ({ id: crypto.randomUUID(), kind: "delete" as const, path, before: null, after: null })),
+  ];
 }
 
 function groupIssuesByPath(issues: SkillValidationIssue[]): Map<string, SkillValidationIssue[]> {

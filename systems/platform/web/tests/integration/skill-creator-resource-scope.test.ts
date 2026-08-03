@@ -9,6 +9,19 @@ import {
   callCreatorReadOnlyMcp,
   listCreatorMcpTools,
 } from "@/lib/skill-creator/mcp";
+import { createCreatorSession } from "@/lib/skill-creator/session-service";
+import { createSupabaseSkillRepository } from "@/lib/skills/repository";
+import { rootChecksum, sha256 } from "@/lib/skills/checksum";
+import type { CreatorWorkspaceSeedFile } from "@/lib/skill-creator/workspace-contracts";
+
+const sessionMocks = vi.hoisted(() => ({
+  loadCurrentCreatorWorkflow: vi.fn(),
+}));
+
+vi.mock("@/lib/skill-creator/workflow", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/skill-creator/workflow")>();
+  return { ...original, loadCurrentCreatorWorkflow: sessionMocks.loadCurrentCreatorWorkflow };
+});
 
 const dbUrl = process.env.SUPABASE_DB_URL;
 function hasPsql() {
@@ -43,10 +56,74 @@ suite("skill creator resource scope boundaries", () => {
   const admin = schemaPresent ? adminClient() : null;
   const userIds: string[] = [];
   const institutionIds: string[] = [];
+  const agentIds: string[] = [];
   const cleanupIds = { mcpConnections: [] as string[], sources: [] as string[] };
 
   let sourceA = "";
   let sourceB = "";
+  const seededSkills: Array<{ skillId: string; packageId: string; revisionId: string; rootChecksum: string; skillMdBytes: Uint8Array }> = [];
+
+  async function seedSkill(input: {
+    institutionId: string;
+    createdBy: string;
+    name: string;
+  }): Promise<{ skillId: string; packageId: string; revisionId: string; rootChecksum: string; skillMdBytes: Uint8Array }> {
+    const skillId = crypto.randomUUID();
+    const packageId = crypto.randomUUID();
+    const revisionId = crypto.randomUUID();
+    const skillMd = `---\nname: ${input.name}\ndescription: test\n---\nKonten ${input.name}.\n`;
+    const bytes = new Uint8Array(Buffer.from(skillMd, "utf8"));
+    const checksum = sha256(bytes);
+    const root = rootChecksum([{ path: "SKILL.md", checksum, byteSize: bytes.byteLength }]);
+
+    const { error: skillError } = await admin!.from("skills").insert({
+      id: skillId,
+      institution_id: input.institutionId,
+      agent_id: GLOBAL_AGENT_ID,
+      name: input.name,
+      description: "test",
+      instructions: "",
+      publication_status: "unpublished",
+      package_id: packageId,
+      package_revision_id: revisionId,
+      package_root_checksum: root,
+    });
+    if (skillError) throw skillError;
+    const { error: packageError } = await admin!.from("skill_packages").insert({
+      id: packageId,
+      institution_id: input.institutionId,
+      agent_id: GLOBAL_AGENT_ID,
+      skill_id: skillId,
+      active_revision_id: revisionId,
+      created_by: input.createdBy,
+      updated_by: input.createdBy,
+    });
+    if (packageError) throw packageError;
+    const { error: revisionError } = await admin!.from("skill_package_revisions").insert({
+      id: revisionId,
+      institution_id: input.institutionId,
+      package_id: packageId,
+      source: "api",
+      root_checksum: root,
+      entrypoint: "SKILL.md",
+      validation_status: "valid",
+      created_by: input.createdBy,
+    });
+    if (revisionError) throw revisionError;
+    const { error: fileError } = await admin!.from("skill_package_files").insert({
+      id: crypto.randomUUID(),
+      institution_id: input.institutionId,
+      revision_id: revisionId,
+      path: "SKILL.md",
+      storage_key: `inline+base64:${Buffer.from(bytes).toString("base64")}`,
+      mime_type: "text/markdown",
+      byte_size: bytes.byteLength,
+      checksum,
+      is_text: true,
+    });
+    if (fileError) throw fileError;
+    return { skillId, packageId, revisionId, rootChecksum: root, skillMdBytes: bytes };
+  }
 
   beforeAll(async () => {
     for (const email of emails) {
@@ -68,6 +145,7 @@ suite("skill creator resource scope boundaries", () => {
       name: `Creator B ${tag}`, slug: `creator-b-${tag}`, createdBy: platformId, agentName: `Creator Agent B ${tag}`,
     });
     institutionIds.push(a.institutionId, b.institutionId);
+    agentIds.push(a.agentId, b.agentId);
     for (const [userId, institutionId] of [[adminA, a.institutionId], [adminB, b.institutionId]] as const) {
       const member = await admin!.from("institution_members").insert({
         institution_id: institutionId,
@@ -77,6 +155,18 @@ suite("skill creator resource scope boundaries", () => {
       });
       if (member.error) throw member.error;
     }
+
+    seededSkills.push(
+      await seedSkill({ institutionId: a.institutionId, createdBy: adminA, name: `session-a-one-${tag}` }),
+      await seedSkill({ institutionId: a.institutionId, createdBy: adminA, name: `session-a-two-${tag}` }),
+    );
+    sessionMocks.loadCurrentCreatorWorkflow.mockResolvedValue({
+      skillId: seededSkills[0].skillId,
+      revisionId: seededSkills[0].revisionId,
+      rootChecksum: seededSkills[0].rootChecksum,
+      instructions: "test workflow",
+      files: [],
+    });
 
     async function seedKnowledge(institutionId: string, title: string) {
       const sourceId = crypto.randomUUID();
@@ -198,6 +288,12 @@ suite("skill creator resource scope boundaries", () => {
         await admin.from("knowledge_sources").delete().eq("id", sourceId);
       }
     } catch { /* best-effort */ }
+    for (const seeded of seededSkills) {
+      await admin!.from("skill_package_files").delete().eq("revision_id", seeded.revisionId);
+      await admin!.from("skill_package_revisions").delete().eq("id", seeded.revisionId);
+      await admin!.from("skill_packages").delete().eq("id", seeded.packageId);
+      await admin!.from("skills").delete().eq("id", seeded.skillId);
+    }
     for (const id of institutionIds) await admin.from("institutions").delete().eq("id", id);
     for (const id of userIds) await admin.auth.admin.deleteUser(id);
   });
@@ -317,5 +413,148 @@ suite("skill creator resource scope boundaries", () => {
     expect(message).not.toContain("platform-secret-token-value");
     expect(message).not.toContain("mcp.example.test");
     expect(GLOBAL_AGENT_ID).toBeTruthy();
+  });
+
+  it("a platform admin cannot materialize an institution workspace Skill into a session", async () => {
+    const target = seededSkills[0];
+    const recorded: unknown[] = [];
+    const manager = {
+      createSession: vi.fn(async (input: unknown) => { recorded.push(input); return { sessionId: "integration-session-00000000000000000001", workflowRevisionId: "x", target: (input as { target: unknown }).target, snapshot: { workspaceVersion: 1, rootChecksum: "a".repeat(64), files: [] } }; }),
+      getSession: vi.fn(), applyManualPatch: vi.fn(), stop: vi.fn(), sweepExpired: vi.fn(), cleanupOrphans: vi.fn(), dispose: vi.fn(),
+    };
+
+    await expect(createCreatorSession({
+      actor: { actorId: userIds[0], scope: platformScope(), agentId: GLOBAL_AGENT_ID },
+      target: { agentId: GLOBAL_AGENT_ID, skillId: target.skillId, baselineRevisionId: target.revisionId },
+      initialSnapshot: null,
+      repository: createSupabaseSkillRepository(admin!) as never,
+      manager: manager as never,
+    })).rejects.toMatchObject({ code: "CREATOR_TARGET_SKILL_INVALID" });
+    expect(recorded).toHaveLength(0);
+  });
+
+  it("an institution admin cannot use another institution's Skill", async () => {
+    const target = seededSkills[0];
+    const recorded: unknown[] = [];
+    const manager = {
+      createSession: vi.fn(async (input: unknown) => { recorded.push(input); return { sessionId: "integration-session-00000000000000000001", workflowRevisionId: "x", target: (input as { target: unknown }).target, snapshot: { workspaceVersion: 1, rootChecksum: "a".repeat(64), files: [] } }; }),
+      getSession: vi.fn(), applyManualPatch: vi.fn(), stop: vi.fn(), sweepExpired: vi.fn(), cleanupOrphans: vi.fn(), dispose: vi.fn(),
+    };
+
+    await expect(createCreatorSession({
+      actor: { actorId: userIds[2], scope: institutionScope({ institutionId: institutionIds[1], institutionSlug: `creator-b-${tag}` }), agentId: GLOBAL_AGENT_ID },
+      target: { agentId: GLOBAL_AGENT_ID, skillId: target.skillId, baselineRevisionId: target.revisionId },
+      initialSnapshot: null,
+      repository: createSupabaseSkillRepository(admin!) as never,
+      manager: manager as never,
+    })).rejects.toMatchObject({ code: "CREATOR_TARGET_SKILL_INVALID" });
+    expect(recorded).toHaveLength(0);
+  });
+
+  it("rejects a new-Skill target agent from another institution", async () => {
+    const recorded: unknown[] = [];
+    const manager = {
+      createSession: vi.fn(async (input: unknown) => {
+        recorded.push(input);
+        return { sessionId: "integration-session-00000000000000000001", workflowRevisionId: "x", target: (input as { target: unknown }).target, snapshot: { workspaceVersion: 1, rootChecksum: "a".repeat(64), files: [] } };
+      }),
+      getSession: vi.fn(), applyManualPatch: vi.fn(), stop: vi.fn(), sweepExpired: vi.fn(), cleanupOrphans: vi.fn(), dispose: vi.fn(),
+    };
+    const snapshotFile = { path: "SKILL.md", mimeType: "text/markdown", bytes: new Uint8Array(Buffer.from("# New skill\n", "utf8")) };
+    const snapshotChecksum = sha256(snapshotFile.bytes);
+
+    await expect(createCreatorSession({
+      actor: { actorId: userIds[2], scope: institutionScope({ institutionId: institutionIds[1], institutionSlug: `creator-b-${tag}` }), agentId: GLOBAL_AGENT_ID },
+      target: { agentId: agentIds[0]!, skillId: null, baselineRevisionId: null },
+      initialSnapshot: {
+        workspaceVersion: 1,
+        rootChecksum: rootChecksum([{ path: "SKILL.md", checksum: snapshotChecksum, byteSize: snapshotFile.bytes.byteLength }]),
+        files: [{ id: crypto.randomUUID(), path: "SKILL.md", mimeType: "text/markdown", byteSize: snapshotFile.bytes.byteLength, checksum: snapshotChecksum, isText: true, text: "# New skill\n", contentBase64: null }],
+      },
+      repository: createSupabaseSkillRepository(admin!) as never,
+      manager: manager as never,
+    })).rejects.toMatchObject({ code: "CREATOR_TARGET_AGENT_INVALID" });
+    expect(recorded).toHaveLength(0);
+  });
+
+  it("the owning admin materializes the stored revision, and changing the target Skill never alters a stored session target", async () => {
+    const first = seededSkills[0];
+    const second = seededSkills[1];
+    const recorded: Array<{ actorId: string; target: { skillId: string; baselineRevisionId: string }; seedFiles: CreatorWorkspaceSeedFile[] }> = [];
+    const manager = {
+      createSession: vi.fn(async (input: { actorId: string; target: { skillId: string; baselineRevisionId: string }; seedFiles: CreatorWorkspaceSeedFile[] }) => {
+        recorded.push(input);
+        return {
+          sessionId: `integration-session-${String(recorded.length).padStart(18, "0")}`,
+          workflowRevisionId: "00000000-0000-4000-8000-0000000000e1",
+          target: input.target,
+          snapshot: {
+            workspaceVersion: 1,
+            rootChecksum: rootChecksum(input.seedFiles.map((f) => ({ path: f.path, checksum: sha256(f.bytes), byteSize: f.bytes.byteLength }))),
+            files: input.seedFiles.map((f) => ({ id: crypto.randomUUID(), path: f.path, mimeType: f.mimeType, byteSize: f.bytes.byteLength, checksum: sha256(f.bytes), isText: true, text: new TextDecoder().decode(f.bytes), contentBase64: null })),
+          },
+        };
+      }),
+      getSession: vi.fn(), applyManualPatch: vi.fn(), stop: vi.fn(), sweepExpired: vi.fn(), cleanupOrphans: vi.fn(), dispose: vi.fn(),
+    };
+    const scopeA = institutionScope({ institutionId: institutionIds[0], institutionSlug: `creator-a-${tag}` });
+    const repository = createSupabaseSkillRepository(admin!) as never;
+
+    const firstInfo = await createCreatorSession({
+      actor: { actorId: userIds[1], scope: scopeA, agentId: GLOBAL_AGENT_ID },
+      target: { agentId: GLOBAL_AGENT_ID, skillId: first.skillId, baselineRevisionId: first.revisionId },
+      initialSnapshot: null,
+      repository,
+      manager: manager as never,
+    });
+    expect(recorded[0]).toMatchObject({
+      actorId: userIds[1],
+      target: { skillId: first.skillId, baselineRevisionId: first.revisionId },
+    });
+    expect(recorded[0].seedFiles[0]?.path).toBe("SKILL.md");
+    expect(Buffer.from(recorded[0].seedFiles[0]!.bytes)).toEqual(Buffer.from(first.skillMdBytes));
+    expect(JSON.stringify(firstInfo)).not.toContain("/tmp/");
+
+    const secondInfo = await createCreatorSession({
+      actor: { actorId: userIds[1], scope: scopeA, agentId: GLOBAL_AGENT_ID },
+      target: { agentId: GLOBAL_AGENT_ID, skillId: second.skillId, baselineRevisionId: second.revisionId },
+      initialSnapshot: null,
+      repository,
+      manager: manager as never,
+    });
+    expect(recorded).toHaveLength(2);
+    expect(recorded[0].target).toMatchObject({ skillId: first.skillId, baselineRevisionId: first.revisionId });
+    expect(recorded[1].target).toMatchObject({ skillId: second.skillId, baselineRevisionId: second.revisionId });
+    expect(firstInfo.target).toMatchObject({ skillId: first.skillId });
+    expect(secondInfo.target).toMatchObject({ skillId: second.skillId });
+  });
+
+  it("stop stays idempotent for cleanup retry and never blocks a navigation-style retry", async () => {
+    const target = seededSkills[0];
+    const recorded: Array<{ actorId: string; target: { skillId: string } }> = [];
+    const manager = {
+      createSession: vi.fn(async (input: { actorId: string; target: { skillId: string } }) => {
+        recorded.push(input);
+        return { sessionId: "integration-session-00000000000000000001", workflowRevisionId: "x", target: input.target, snapshot: { workspaceVersion: 1, rootChecksum: "a".repeat(64), files: [] } };
+      }),
+      getSession: vi.fn(),
+      applyManualPatch: vi.fn(),
+      stop: vi.fn(async (..._args: unknown[]) => undefined),
+      sweepExpired: vi.fn(), cleanupOrphans: vi.fn(), dispose: vi.fn(),
+    };
+    const scopeA = institutionScope({ institutionId: institutionIds[0], institutionSlug: `creator-a-${tag}` });
+
+    await createCreatorSession({
+      actor: { actorId: userIds[1], scope: scopeA, agentId: GLOBAL_AGENT_ID },
+      target: { agentId: GLOBAL_AGENT_ID, skillId: target.skillId, baselineRevisionId: target.revisionId },
+      initialSnapshot: null,
+      repository: createSupabaseSkillRepository(admin!) as never,
+      manager: manager as never,
+    });
+
+    await manager.stop({ actorId: userIds[1], scope: scopeA, sessionId: "integration-session-00000000000000000001" });
+    await manager.stop({ actorId: userIds[1], scope: scopeA, sessionId: "integration-session-00000000000000000001" });
+    expect(manager.stop).toHaveBeenCalledTimes(2);
+    expect(recorded).toHaveLength(1);
   });
 });

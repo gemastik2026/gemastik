@@ -2,6 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Json } from "@/lib/supabase/database.types";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
 import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
+import {
+  createCreatorBootstrapRepository,
+  loadCurrentCreatorWorkflow,
+  loadPinnedCreatorWorkflow,
+} from "@/lib/skill-creator/workflow";
 
 // NOTE: Requires the new RPCs applied: commit_skill_revision, set_skill_publication,
 // archive_skill, restore_skill, hard_delete_skill, save_live_agent_config
@@ -67,6 +72,26 @@ suite("skill package revision lifecycle", () => {
       { upload_id: uploadId, path: "SKILL.md", storage_key: `${institutionId}/${uploadId}/SKILL.md`, mime_type: "text/markdown", byte_size: 50, checksum: "abc123", is_text: true },
       { upload_id: uploadId, path: "instructions.md", storage_key: `${institutionId}/${uploadId}/instructions.md`, mime_type: "text/markdown", byte_size: 100, checksum: "def456", is_text: true },
     ]);
+  });
+
+  it("forces the exec_shell Creator revision while retaining a pinned historical revision", async () => {
+    const repository = createCreatorBootstrapRepository();
+    const current = await loadCurrentCreatorWorkflow(repository);
+    expect(current.revisionId).toBe("00000000-0000-4000-8000-0000000000c5");
+    expect(current.instructions).toContain("exec_shell");
+
+    const { data: revisions, error } = await admin!.from("skill_package_revisions")
+      .select("id")
+      .eq("package_id", "00000000-0000-4000-8000-0000000000c2")
+      .order("created_at", { ascending: true });
+    expect(error).toBeNull();
+    expect(revisions!.map((revision) => revision.id)).toContain("00000000-0000-4000-8000-0000000000c3");
+    expect(revisions!.map((revision) => revision.id)).toContain(current.revisionId);
+
+    const historicalId = revisions!.find((revision) => revision.id !== current.revisionId)?.id;
+    expect(historicalId).toBeTruthy();
+    const pinned = await loadPinnedCreatorWorkflow(repository, historicalId!);
+    expect(pinned.revisionId).toBe(historicalId);
   });
 
   afterAll(async () => {

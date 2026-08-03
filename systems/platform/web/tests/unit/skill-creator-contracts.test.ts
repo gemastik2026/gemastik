@@ -1,20 +1,30 @@
 import { describe, expect, it } from "vitest";
 import {
   CREATOR_PROTOCOL_VERSION,
+  CREATOR_TOOL_NAMES,
   creatorCriterionSchema,
   creatorEventEnvelopeSchema,
   creatorEventTypeSchema,
   creatorEvaluationResultSchema,
   creatorEvaluationSideSchema,
   creatorModeSchema,
-  creatorRequestSchema,
+  creatorRunRequestSchema,
   creatorStatusSchema,
   creatorTestCaseSchema,
   creatorToolNameSchema,
   type CreatorEventEnvelope,
-  type CreatorRequest,
+  type CreatorRunRequest,
 } from "@/lib/skill-creator/contracts";
+import {
+  CREATOR_WORKSPACE_LIMITS,
+  creatorWorkspacePatchOperationSchema,
+  creatorWorkspaceSnapshotSchema,
+  execShellInputSchema,
+  type CreatorWorkspaceFile,
+  type CreatorWorkspaceSnapshot,
+} from "@/lib/skill-creator/workspace-contracts";
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
+import { skillWorkingFileSchema } from "@/lib/skills/schema";
 import type { SkillWorkingFile } from "@/lib/skills/types";
 
 const SKILL_MD = `---
@@ -24,12 +34,14 @@ description: Demo skill.
 Jawab ringkas.
 `;
 
+const SESSION_ID = "creator-session-test";
+
 let sequence = 0;
 function uuid() {
   return `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`;
 }
 
-function file(path: string, text: string): SkillWorkingFile {
+function workingFile(path: string, text: string): CreatorWorkspaceFile {
   const bytes = new TextEncoder().encode(text);
   return {
     id: uuid(),
@@ -39,45 +51,83 @@ function file(path: string, text: string): SkillWorkingFile {
     checksum: sha256(bytes),
     isText: true,
     text,
+    contentBase64: null,
+  };
+}
+
+function binaryFile(path: string, bytes: Uint8Array): CreatorWorkspaceFile {
+  return {
+    id: uuid(),
+    path,
+    mimeType: "application/octet-stream",
+    byteSize: bytes.byteLength,
+    checksum: sha256(bytes),
+    isText: false,
+    text: null,
+    contentBase64: Buffer.from(bytes).toString("base64"),
+  };
+}
+
+function skillWorkingFile(path: string, text: string): SkillWorkingFile {
+  const file = workingFile(path, text);
+  return {
+    id: file.id,
+    path: file.path,
+    mimeType: file.mimeType,
+    byteSize: file.byteSize,
+    checksum: file.checksum,
+    isText: file.isText,
+    text: file.text,
     stagedFileToken: null,
     origin: { kind: "inline" },
   };
 }
 
-const validRequest: CreatorRequest = {
+const validRunRequest: CreatorRunRequest = {
   version: CREATOR_PROTOCOL_VERSION,
-  sessionId: uuid(),
+  sessionId: SESSION_ID,
   operationId: uuid(),
-  emitSessionStarted: true,
+  expectedWorkspaceVersion: 1,
   scope: { kind: "platform" },
-  workflowRevisionId: uuid(),
-  target: { skillId: null, baselineRevisionId: null },
   mode: "collaborative",
   transcript: [],
   context: [],
-  workingFiles: [file("SKILL.md", SKILL_MD)],
-  validation: null,
   testCases: [],
   evaluationResults: [],
   boundaryInstruction: null,
 };
 
-const TEN_TOOLS = [
-  "ask_admin",
-  "read_working_files",
-  "apply_working_file_operations",
-  "search_knowledge",
-  "call_read_only_mcp",
-  "define_test_cases",
-  "run_validation",
-  "run_behavioral_evaluation",
-  "run_closed_sandbox_check",
-  "report_ready",
-] as const;
-
 describe("Skill Creator request contracts", () => {
-  it("accepts protocol version 1, the six generic statuses, both modes, and the exact ten tool names", () => {
-    expect(creatorRequestSchema.safeParse(validRequest).success).toBe(true);
+  it("exposes only the eight current Creator capabilities", () => {
+    expect(CREATOR_TOOL_NAMES).toEqual([
+      "ask_admin", "exec_shell", "search_knowledge", "call_read_only_mcp",
+      "define_test_cases", "run_validation", "run_behavioral_evaluation", "report_ready",
+    ]);
+    for (const name of CREATOR_TOOL_NAMES) {
+      expect(creatorToolNameSchema.safeParse(name).success).toBe(true);
+    }
+  });
+
+  it("accepts a run request without a client working package", () => {
+    const result = creatorRunRequestSchema.safeParse({
+      version: CREATOR_PROTOCOL_VERSION,
+      sessionId: SESSION_ID,
+      operationId: crypto.randomUUID(),
+      expectedWorkspaceVersion: 1,
+      scope: { kind: "platform" },
+      mode: "collaborative",
+      transcript: [],
+      context: [],
+      testCases: [],
+      evaluationResults: [],
+      boundaryInstruction: null,
+    });
+    expect(result.success).toBe(true);
+    expect(result.success && "workingFiles" in result.data).toBe(false);
+  });
+
+  it("accepts protocol version 1, the six generic statuses, and both modes", () => {
+    expect(creatorRunRequestSchema.safeParse(validRunRequest).success).toBe(true);
 
     for (const status of ["idle", "running", "waiting_admin", "ready", "stopped", "error"]) {
       expect(creatorStatusSchema.safeParse(status).success).toBe(true);
@@ -86,15 +136,14 @@ describe("Skill Creator request contracts", () => {
     for (const mode of ["collaborative", "autopilot"]) {
       expect(creatorModeSchema.safeParse(mode).success).toBe(true);
     }
-
-    for (const name of TEN_TOOLS) {
-      expect(creatorToolNameSchema.safeParse(name).success).toBe(true);
-    }
   });
 
   it("rejects version 2, fixed-stage statuses, unknown event types, unexpected request keys, and lifecycle-like tool names", () => {
-    expect(creatorRequestSchema.safeParse({ ...validRequest, version: 2 }).success).toBe(false);
-    expect(creatorRequestSchema.safeParse({ ...validRequest, unexpectedKey: true }).success).toBe(false);
+    expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, version: 2 }).success).toBe(false);
+    expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, unexpectedKey: true }).success).toBe(false);
+    expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, workingFiles: [] }).success).toBe(false);
+    expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, emitSessionStarted: true }).success).toBe(false);
+    expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, workflowRevisionId: uuid() }).success).toBe(false);
 
     for (const status of ["interview", "draft", "evaluation", "collecting"]) {
       expect(creatorStatusSchema.safeParse(status).success).toBe(false);
@@ -103,6 +152,9 @@ describe("Skill Creator request contracts", () => {
     expect(creatorEventTypeSchema.safeParse("mystery_event").success).toBe(false);
 
     for (const name of ["save", "publish", "commit_revision", "apply_for_publication", "archive", "lifecycle"]) {
+      expect(creatorToolNameSchema.safeParse(name).success).toBe(false);
+    }
+    for (const name of ["legacy_file_reader", "legacy_file_writer", "legacy_shell_checker"]) {
       expect(creatorToolNameSchema.safeParse(name).success).toBe(false);
     }
   });
@@ -140,8 +192,8 @@ describe("Skill Creator request contracts", () => {
     expect(creatorCriterionSchema.safeParse({ kind: "regex", pattern: "x", flags: "im" }).success).toBe(true);
 
     const duplicateId = uuid();
-    const duplicated = creatorRequestSchema.safeParse({
-      ...validRequest,
+    const duplicated = creatorRunRequestSchema.safeParse({
+      ...validRunRequest,
       testCases: [
         { id: duplicateId, name: "a", prompt: "p1", criteria: [{ kind: "contains", value: "x" }] },
         { id: duplicateId, name: "b", prompt: "p2", criteria: [{ kind: "contains", value: "y" }] },
@@ -154,26 +206,105 @@ describe("Skill Creator request contracts", () => {
   });
 
   it("accepts platform scope without an institution and workspace scope with institutionSlug", () => {
-    expect(creatorRequestSchema.safeParse({
-      ...validRequest,
+    expect(creatorRunRequestSchema.safeParse({
+      ...validRunRequest,
       scope: { kind: "platform" },
     }).success).toBe(true);
 
-    expect(creatorRequestSchema.safeParse({
-      ...validRequest,
+    expect(creatorRunRequestSchema.safeParse({
+      ...validRunRequest,
       scope: { kind: "workspace", institutionSlug: "kabupaten-malang" },
     }).success).toBe(true);
   });
 
   it("rejects a browser-supplied institution UUID on the scope", () => {
-    expect(creatorRequestSchema.safeParse({
-      ...validRequest,
+    expect(creatorRunRequestSchema.safeParse({
+      ...validRunRequest,
       scope: { kind: "workspace", institutionSlug: "kabupaten-malang", institutionId: uuid() },
     }).success).toBe(false);
 
-    expect(creatorRequestSchema.safeParse({
-      ...validRequest,
+    expect(creatorRunRequestSchema.safeParse({
+      ...validRunRequest,
       scope: { kind: "platform", institutionId: uuid() },
+    }).success).toBe(false);
+  });
+});
+
+describe("Skill Creator exec_shell contract", () => {
+  it("accepts short UTF-8 commands and rejects NUL, whitespace-only, empty, oversized, and extra-key inputs", () => {
+    expect(execShellInputSchema.safeParse({ command: "printf 'ok'" }).success).toBe(true);
+    expect(execShellInputSchema.safeParse({ command: "x".repeat(CREATOR_WORKSPACE_LIMITS.commandBytes) }).success).toBe(true);
+
+    expect(execShellInputSchema.safeParse({ command: "printf '\0'" }).success).toBe(false);
+    expect(execShellInputSchema.safeParse({ command: "   " }).success).toBe(false);
+    expect(execShellInputSchema.safeParse({ command: "" }).success).toBe(false);
+    expect(execShellInputSchema.safeParse({ command: "x".repeat(CREATOR_WORKSPACE_LIMITS.commandBytes + 1) }).success).toBe(false);
+    expect(execShellInputSchema.safeParse({ command: "printf 'ok'", cwd: "/workspace" }).success).toBe(false);
+  });
+
+  it("rejects commands that do not survive a lossless UTF-8 round trip and accepts multibyte text", () => {
+    expect(execShellInputSchema.safeParse({ command: "printf 'héllo wörld'" }).success).toBe(true);
+    expect(execShellInputSchema.safeParse({ command: "echo 😀" }).success).toBe(true);
+
+    expect(execShellInputSchema.safeParse({ command: "\uD800" }).success).toBe(false);
+    expect(execShellInputSchema.safeParse({ command: "printf '\uD800'" }).success).toBe(false);
+    expect(execShellInputSchema.safeParse({ command: "\uDC00" }).success).toBe(false);
+  });
+});
+
+describe("Skill Creator workspace snapshot and patch contracts", () => {
+  it("accepts text snapshots carrying text and binary snapshots carrying contentBase64", () => {
+    const text = workingFile("SKILL.md", SKILL_MD);
+    const binary = binaryFile("assets/logo.bin", new Uint8Array([0, 1, 2, 250, 251, 255]));
+    const snapshot = {
+      workspaceVersion: 1,
+      rootChecksum: rootChecksum([text, binary]),
+      files: [text, binary],
+    };
+    expect(creatorWorkspaceSnapshotSchema.safeParse(snapshot).success).toBe(true);
+    expect(text.text).toBe(SKILL_MD);
+    expect(text.contentBase64).toBeNull();
+    expect(binary.text).toBeNull();
+    expect(binary.contentBase64).toBe("AAEC+vv/");
+  });
+
+  it("rejects a snapshot with no files or with an inconsistent binary file", () => {
+    const text = workingFile("SKILL.md", SKILL_MD);
+    expect(creatorWorkspaceSnapshotSchema.safeParse({
+      workspaceVersion: 1,
+      rootChecksum: rootChecksum([text]),
+      files: [],
+    }).success).toBe(false);
+
+    expect(creatorWorkspaceSnapshotSchema.safeParse({
+      workspaceVersion: 1,
+      rootChecksum: rootChecksum([text]),
+      files: [{ ...binaryFile("assets/logo.bin", new Uint8Array([0, 1])), text: "x" }],
+    }).success).toBe(false);
+  });
+
+  it("accepts structured create/update/rename/delete patch operations", () => {
+    const ops = [
+      { kind: "create", path: "SKILL.md", mimeType: "text/markdown", text: SKILL_MD, contentBase64: null },
+      { kind: "update", path: "SKILL.md", beforeChecksum: sha256(new TextEncoder().encode(SKILL_MD)), mimeType: "text/markdown", text: SKILL_MD, contentBase64: null },
+      { kind: "rename", from: "old.txt", to: "new.txt", beforeChecksum: "a".repeat(64) },
+      { kind: "delete", path: "old.txt", beforeChecksum: "a".repeat(64) },
+    ];
+    for (const op of ops) {
+      expect(creatorWorkspacePatchOperationSchema.safeParse(op).success).toBe(true);
+    }
+    expect(creatorWorkspacePatchOperationSchema.safeParse({ kind: "delete", path: "SKILL.md" }).success).toBe(false);
+  });
+
+  it("accepts a workspace file origin carrying only sessionId and checksum", () => {
+    expect(skillWorkingFileSchema.safeParse({
+      ...skillWorkingFile("SKILL.md", SKILL_MD),
+      origin: { kind: "workspace", sessionId: SESSION_ID, checksum: sha256(new TextEncoder().encode(SKILL_MD)) },
+    }).success).toBe(true);
+
+    expect(skillWorkingFileSchema.safeParse({
+      ...skillWorkingFile("SKILL.md", SKILL_MD),
+      origin: { kind: "workspace", sessionId: SESSION_ID, checksum: "A".repeat(64) },
     }).success).toBe(false);
   });
 });
@@ -189,18 +320,26 @@ function readySummaryOf(event: CreatorEventEnvelope): string | null {
 
 describe("Skill Creator operation_completed events", () => {
   const operationId = uuid();
-  const snapshot = [file("SKILL.md", SKILL_MD)];
+  const files = [workingFile("SKILL.md", SKILL_MD)];
+  const snapshot: CreatorWorkspaceSnapshot = {
+    workspaceVersion: 1,
+    rootChecksum: rootChecksum(files),
+    files,
+  };
 
   function envelope(overrides: Record<string, unknown> = {}) {
     return {
       type: "operation_completed",
+      version: CREATOR_PROTOCOL_VERSION,
       eventId: uuid(),
+      sessionId: SESSION_ID,
       sequence: 0,
       operationId,
       createdAt: "2026-08-01T00:00:00.000Z",
       continue: false,
-      workingFiles: snapshot,
-      rootChecksum: rootChecksum(snapshot),
+      workspaceVersion: snapshot.workspaceVersion,
+      snapshot,
+      rootChecksum: snapshot.rootChecksum,
       ...overrides,
     };
   }
@@ -209,11 +348,11 @@ describe("Skill Creator operation_completed events", () => {
     expect(creatorEventEnvelopeSchema.safeParse(envelope()).success).toBe(true);
   });
 
-  it("rejects operation_completed without a full valid snapshot", () => {
-    expect(creatorEventEnvelopeSchema.safeParse(envelope({ workingFiles: [] })).success).toBe(false);
+  it("rejects operation_completed without a full valid snapshot or with a bad workspaceVersion", () => {
     expect(creatorEventEnvelopeSchema.safeParse(envelope({
-      workingFiles: [file("references/extra.txt", "x")],
+      snapshot: { workspaceVersion: 1, rootChecksum: snapshot.rootChecksum, files: [] },
     })).success).toBe(false);
+    expect(creatorEventEnvelopeSchema.safeParse(envelope({ workspaceVersion: 0 })).success).toBe(false);
   });
 
   it("rejects operation_completed without a 64-character lowercase root checksum", () => {
@@ -221,13 +360,21 @@ describe("Skill Creator operation_completed events", () => {
     expect(creatorEventEnvelopeSchema.safeParse(envelope({ rootChecksum: "abc" })).success).toBe(false);
     expect(creatorEventEnvelopeSchema.safeParse(envelope({ rootChecksum: undefined })).success).toBe(false);
   });
+
+  it("rejects an event without session identity or protocol version", () => {
+    const { version, sessionId, ...withoutIdentity } = envelope();
+    expect(creatorEventEnvelopeSchema.safeParse(withoutIdentity).success).toBe(false);
+    expect(creatorEventEnvelopeSchema.safeParse({ ...envelope(), sessionId: "short" }).success).toBe(false);
+  });
 });
 
 describe("CreatorEventEnvelope discriminated union", () => {
   it("narrows on type so a ready envelope exposes summary", () => {
     const envelope = {
       type: "ready",
+      version: CREATOR_PROTOCOL_VERSION,
       eventId: uuid(),
+      sessionId: SESSION_ID,
       sequence: 0,
       operationId: uuid(),
       createdAt: "2026-08-01T00:00:00.000Z",
@@ -238,36 +385,58 @@ describe("CreatorEventEnvelope discriminated union", () => {
     expect(readySummaryOf(envelope)).toBe("Skill siap.");
   });
 
+  it("uses the shell subsystem and rejects the legacy sandbox subsystem", () => {
+    const base = {
+      version: CREATOR_PROTOCOL_VERSION,
+      eventId: uuid(),
+      sessionId: SESSION_ID,
+      sequence: 0,
+      operationId: uuid(),
+      createdAt: "2026-08-01T00:00:00.000Z",
+      code: "boom",
+      message: "Gagal",
+      retryable: false,
+    };
+    expect(creatorEventEnvelopeSchema.safeParse({ ...base, type: "error", subsystem: "shell" }).success).toBe(true);
+    expect(creatorEventEnvelopeSchema.safeParse({ ...base, type: "error", subsystem: "sandbox" }).success).toBe(false);
+  });
+
   it("round-trips every event type through the envelope schema", () => {
     const operationId = uuid();
-    const snapshot = [file("SKILL.md", SKILL_MD)];
+    const files = [workingFile("SKILL.md", SKILL_MD)];
+    const snapshot: CreatorWorkspaceSnapshot = {
+      workspaceVersion: 1,
+      rootChecksum: rootChecksum(files),
+      files,
+    };
 
     const fixtures: Array<CreatorEventEnvelope> = [
-      { type: "session_started", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", mode: "autopilot", workflowRevisionId: uuid() },
-      { type: "assistant_message", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", messageId: uuid(), content: "Halo" },
-      { type: "admin_question", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", messageId: uuid(), question: "Lanjut?", context: null },
-      { type: "assumption", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", summary: "Asumsi" },
-      { type: "activity_started", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", activityId: uuid(), capability: "run_validation", title: "Validasi", detail: null },
-      { type: "activity_completed", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", activityId: uuid(), capability: "run_validation", title: "Validasi", result: { valid: true } },
-      { type: "activity_failed", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", activityId: uuid(), capability: "run_validation", title: "Validasi", errorCode: "provider_timeout" },
+      { type: "session_started", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", mode: "autopilot", workflowRevisionId: uuid() },
+      { type: "assistant_message", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", messageId: uuid(), content: "Halo" },
+      { type: "admin_question", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", messageId: uuid(), question: "Lanjut?", context: null },
+      { type: "assumption", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", summary: "Asumsi" },
+      { type: "activity_started", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", activityId: uuid(), capability: "run_validation", title: "Validasi", detail: null },
+      { type: "activity_completed", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", activityId: uuid(), capability: "run_validation", title: "Validasi", result: { valid: true } },
+      { type: "activity_failed", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", activityId: uuid(), capability: "run_validation", title: "Validasi", errorCode: "provider_timeout" },
       {
-        type: "working_files_changed", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z",
-        operations: [{ id: uuid(), kind: "create", path: "SKILL.md", text: SKILL_MD, mimeType: "text/markdown" }],
-        rootChecksum: rootChecksum(snapshot),
+        type: "working_files_changed", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z",
+        workspaceVersion: 1,
+        rootChecksum: snapshot.rootChecksum,
         changedPaths: ["SKILL.md"],
+        diff: { created: ["SKILL.md"], updated: [], deleted: [], renamed: [] },
       },
-      { type: "validation_result", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", status: "valid", errors: [], warnings: [] },
-      { type: "test_cases_defined", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", testCases: [] },
+      { type: "validation_result", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", status: "valid", errors: [], warnings: [] },
+      { type: "test_cases_defined", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", testCases: [] },
       {
-        type: "evaluation_result", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", id: uuid(), testCaseId: uuid(),
+        type: "evaluation_result", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", id: uuid(), testCaseId: uuid(),
         candidate: { configuration: "candidate", response: "A", toolCalls: [], criteria: [], passed: true, errorCode: null },
         baseline: { configuration: "baseline", response: "B", toolCalls: [], criteria: [], passed: false, errorCode: null },
         comparison: { candidatePassed: true, baselinePassed: false, improved: true, summary: "Lebih baik." },
       },
-      { type: "ready", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", summary: "Siap.", caveats: [] },
-      { type: "stopped", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", reason: "admin" },
-      { type: "error", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", code: "boom", message: "Gagal", retryable: false, subsystem: "workflow" },
-      { type: "operation_completed", eventId: uuid(), sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", continue: false, workingFiles: snapshot, rootChecksum: rootChecksum(snapshot) },
+      { type: "ready", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", summary: "Siap.", caveats: [] },
+      { type: "stopped", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", reason: "admin" },
+      { type: "error", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", code: "boom", message: "Gagal", retryable: false, subsystem: "shell" },
+      { type: "operation_completed", version: CREATOR_PROTOCOL_VERSION, eventId: uuid(), sessionId: SESSION_ID, sequence: 0, operationId, createdAt: "2026-08-01T00:00:00.000Z", continue: false, workspaceVersion: 1, snapshot, rootChecksum: snapshot.rootChecksum },
     ];
 
     expect(fixtures).toHaveLength(15);
@@ -323,7 +492,9 @@ describe("Skill Creator evaluation result contracts", () => {
   it("accepts evaluation_result events carrying this exact shape", () => {
     const parsed = creatorEventEnvelopeSchema.safeParse({
       type: "evaluation_result",
+      version: CREATOR_PROTOCOL_VERSION,
       eventId: uuid(),
+      sessionId: SESSION_ID,
       sequence: 0,
       operationId: uuid(),
       createdAt: "2026-08-01T00:00:00.000Z",

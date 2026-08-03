@@ -28,16 +28,32 @@ describe("Skill Creator lifecycle boundaries (static)", () => {
     }
     expect(CREATOR_TOOL_NAMES).toEqual([
       "ask_admin",
-      "read_working_files",
-      "apply_working_file_operations",
+      "exec_shell",
       "search_knowledge",
       "call_read_only_mcp",
       "define_test_cases",
       "run_validation",
       "run_behavioral_evaluation",
-      "run_closed_sandbox_check",
       "report_ready",
     ]);
+  });
+
+  it("keeps lifecycle services outside the model and Creator tool ports", () => {
+    for (const relativePath of [
+      "lib/skill-creator/model.ts",
+      "lib/skill-creator/tools.ts",
+      "lib/skill-creator/production.ts",
+    ]) {
+      const source = fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
+      expect(source).not.toMatch(/createSkillRevisionService|createSkillLifecycleService/);
+      expect(source).not.toMatch(/saveSkillAction|publishSkillAction|unpublishSkillAction|archiveSkillAction|restoreSkillAction/);
+    }
+  });
+
+  it("does not expose a save or publish capability to a system workflow session", () => {
+    expect(CREATOR_TOOL_NAMES).not.toContain("save" as never);
+    expect(CREATOR_TOOL_NAMES).not.toContain("publish" as never);
+    expect(CREATOR_TOOL_NAMES).not.toContain("commit" as never);
   });
 
   it("the streaming run route exposes only POST and imports no lifecycle actions", () => {

@@ -22,6 +22,8 @@ const mocks = vi.hoisted(() => ({
   loadLatestSkillStudioAction: vi.fn(),
   inspectSkillUploadStudioAction: vi.fn(),
   validateSkillStudioAction: vi.fn(),
+  saveCreatorSessionAction: vi.fn(),
+  validateCreatorSessionAction: vi.fn(),
   loadMcpReferenceAction: vi.fn(),
   notFound: vi.fn(),
 }));
@@ -78,6 +80,8 @@ vi.mock("@/app/(management)/platform/skills/actions", () => ({
   loadLatestSkillStudioAction: mocks.loadLatestSkillStudioAction,
   inspectSkillUploadStudioAction: mocks.inspectSkillUploadStudioAction,
   validateSkillStudioAction: mocks.validateSkillStudioAction,
+  saveCreatorSessionAction: mocks.saveCreatorSessionAction,
+  validateCreatorSessionAction: mocks.validateCreatorSessionAction,
   loadMcpReferenceAction: mocks.loadMcpReferenceAction,
 }));
 
@@ -88,6 +92,8 @@ vi.mock("@/app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/a
   loadLatestSkillStudioAction: mocks.loadLatestSkillStudioAction,
   inspectSkillUploadStudioAction: mocks.inspectSkillUploadStudioAction,
   validateSkillStudioAction: mocks.validateSkillStudioAction,
+  saveCreatorSessionAction: mocks.saveCreatorSessionAction,
+  validateCreatorSessionAction: mocks.validateCreatorSessionAction,
   loadMcpReferenceAction: mocks.loadMcpReferenceAction,
 }));
 
@@ -326,6 +332,17 @@ describe("Skill Creator create/edit page wiring", () => {
     expect(mocks.loadMcpReferenceAction).toHaveBeenCalledTimes(1);
   });
 
+  it("binds platform Creator Save and Validate to session checkpoint actions", async () => {
+    await render(await NewPlatformSkillPage());
+    const props = last(mocks.workspaceProps);
+
+    await props.onSaveCreator("session-id", 7, 4);
+    expect(mocks.saveCreatorSessionAction).toHaveBeenCalledWith("session-id", 7, 4);
+
+    await props.onValidateCreator("session-id", 7);
+    expect(mocks.validateCreatorSessionAction).toHaveBeenCalledWith("session-id", 7);
+  });
+
   it("binds workspace Save, Publish, reload, inspect, validate, and MCP reference to scoped actions", async () => {
     await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID }) }));
     const props = last(mocks.workspaceProps);
@@ -347,6 +364,17 @@ describe("Skill Creator create/edit page wiring", () => {
 
     await props.mcpReference.onRefresh();
     expect(mocks.loadMcpReferenceAction).toHaveBeenCalledWith(SLUG);
+  });
+
+  it("binds workspace Creator Save and Validate to scoped session checkpoint actions", async () => {
+    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID }) }));
+    const props = last(mocks.workspaceProps);
+
+    await props.onSaveCreator("session-id", 7, 4);
+    expect(mocks.saveCreatorSessionAction).toHaveBeenCalledWith(SLUG, "session-id", 7, 4);
+
+    await props.onValidateCreator("session-id", 7);
+    expect(mocks.validateCreatorSessionAction).toHaveBeenCalledWith(SLUG, "session-id", 7);
   });
 
   it("binds platform edit reload and publish to scoped actions", async () => {

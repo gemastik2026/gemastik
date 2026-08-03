@@ -3,6 +3,30 @@
 Panduan operasional untuk menjalankan, melakukan health check, migrasi, backup,
 dan troubleshooting seluruh layanan dalam monorepo Gemastik.
 
+## Platform-web Creator runtime
+
+Creator shell execution belongs to `platform-web`, not the AI-plane. The image
+must contain Bubblewrap, the seccomp filter, and the fixed runtime toolchain.
+The session registry is one-replica and process-local: no Creator workspace is
+stored in a database or shared volume. An idle session expires after **30 menit**
+and the sweeper runs setiap **lima menit**; restart loss is expected.
+The only agent filesystem capability is `exec_shell`, with fixed command,
+output, wall-time, file-count, and package-size limits.
+
+```bash
+curl -fsS http://localhost:3000/api/health
+cd systems/platform/web
+npm run verify:skill-creator
+```
+
+The old AI-plane Creator sandbox is not part of Compose. Do not add a service,
+port, image, tunnel, or fixture for it. The platform-web Bubblewrap runtime is
+the security boundary. For operational details and the safe rollback path,
+see [Skill Creator session shell](skill-creator.md).
+
+Fast rollback sets `SKILL_CREATOR_ENABLED=false` and redeploys platform-web;
+manual editor continuity remains available.
+
 ## Prerequisites
 
 | Dependency | Minimum Version |

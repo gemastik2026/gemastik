@@ -13,10 +13,21 @@ import type {
   CreatorTestCase,
   CreatorTranscriptItem,
 } from "@/lib/skill-creator/contracts";
+import type {
+  CreatorSessionInfo,
+  CreatorWorkspacePatchOperation,
+  CreatorWorkspaceSnapshot,
+} from "@/lib/skill-creator/workspace-contracts";
+import { workingFilesFromSnapshot } from "./workspace-client";
 
 export type SkillCreatorState = {
-  sessionId: string;
+  sessionId: string | null;
   workflowRevisionId: string;
+  workspaceVersion: number;
+  sessionState: "starting" | "active" | "gone" | "stopping";
+  pendingManualPatch: CreatorWorkspacePatchOperation[];
+  canRecoverSession: boolean;
+  sessionConflict: CreatorSessionInfo | null;
   targetSkillId: string | null;
   baselineRevisionId: string | null;
   mode: CreatorMode;
@@ -24,6 +35,7 @@ export type SkillCreatorState = {
   studio: SkillStudioState;
   savedFiles: SkillWorkingFile[];
   lastStableFiles: SkillWorkingFile[];
+  lastStableSnapshot: CreatorWorkspaceSnapshot | null;
   transcript: CreatorTranscriptItem[];
   context: CreatorContextItem[];
   events: CreatorEventEnvelope[];
@@ -58,6 +70,14 @@ export type SkillCreatorAction =
   | { type: "STUDIO_ACTION"; action: SkillStudioAction }
   | { type: "SELECT_ARTIFACT"; artifact: SkillCreatorState["selectedArtifact"] }
   | { type: "SET_TEST_CASES"; testCases: CreatorTestCase[] }
+  | { type: "SESSION_CREATED"; info: CreatorSessionInfo; draft?: SkillWorkingFile[] }
+  | { type: "SESSION_STOPPING" }
+  | { type: "SESSION_GONE" }
+  | { type: "SESSION_RETIRED" }
+  | { type: "SESSION_CONFLICT"; info: CreatorSessionInfo }
+  | { type: "PATCH_STARTED"; operations: CreatorWorkspacePatchOperation[] }
+  | { type: "PATCH_SUCCEEDED"; info: CreatorSessionInfo }
+  | { type: "PATCH_FAILED"; error: { code: string; message: string; retryable: boolean } }
   | { type: "SAVE_SUCCEEDED"; skillId: string; lockVersion: number }
   | { type: "PUBLISH_SUCCEEDED"; lockVersion: number };
 
@@ -90,13 +110,14 @@ function transcriptItem(
 function withSelectedPathValidated(
   studio: SkillStudioState,
   files: SkillWorkingFile[],
+  dirty = true,
 ): SkillStudioState {
   const selectedPath = studio.files.some((file) => file.path === studio.selectedPath)
     ? studio.selectedPath
     : files.some((file) => file.path === "SKILL.md")
       ? "SKILL.md"
       : (files[0]?.path ?? "SKILL.md");
-  return { ...studio, files, selectedPath, dirty: true };
+  return { ...studio, files, selectedPath, dirty };
 }
 
 export function skillCreatorReducer(
@@ -164,6 +185,46 @@ export function skillCreatorReducer(
         };
       }
 
+      if (event.type === "operation_completed") {
+        if (!Number.isInteger(event.workspaceVersion) || event.workspaceVersion < state.workspaceVersion || event.workspaceVersion > state.workspaceVersion + 1) {
+          return {
+            ...state,
+            status: "error",
+            activeOperationId: null,
+            activeOperationBaseRootChecksum: null,
+            queuedBoundaryInstructions: [],
+            error: {
+              code: "CREATOR_WORKSPACE_VERSION_GAP",
+              message: "Versi workspace Creator tidak berurutan. Muat ulang checkpoint server.",
+              retryable: true,
+            },
+          };
+        }
+        if (event.workspaceVersion === state.workspaceVersion) {
+          return {
+            ...state,
+            error: null,
+            events: [...state.events, event],
+            timeline: [...state.timeline, timelineEntry],
+          };
+        }
+        if (state.sessionId === null) return state;
+        const files = workingFilesFromSnapshot(event.snapshot, state.sessionId);
+        return {
+          ...state,
+          status: state.status === "running" ? "running" : state.status,
+          workspaceVersion: event.workspaceVersion,
+          sessionState: "active",
+          canRecoverSession: false,
+          studio: withSelectedPathValidated(state.studio, files),
+          lastStableFiles: files,
+          lastStableSnapshot: event.snapshot,
+          error: null,
+          events: [...state.events, event],
+          timeline: [...state.timeline, timelineEntry],
+        };
+      }
+
       const status = EVENT_STATUS[event.type];
       if (status === undefined) return state;
 
@@ -173,6 +234,8 @@ export function skillCreatorReducer(
         error: null,
         events: [...state.events, event],
         timeline: [...state.timeline, timelineEntry],
+        sessionState: state.sessionId === null ? state.sessionState : "active",
+        canRecoverSession: false,
       };
 
       if (event.type === "validation_result") {
@@ -256,6 +319,8 @@ export function skillCreatorReducer(
         activeOperationBaseRootChecksum: null,
         queuedBoundaryInstructions: [],
         error: null,
+        sessionState: "gone",
+        canRecoverSession: true,
       };
 
     case "ERROR":
@@ -265,6 +330,121 @@ export function skillCreatorReducer(
         activeOperationId: null,
         activeOperationBaseRootChecksum: null,
         queuedBoundaryInstructions: [],
+        error: action.error,
+      };
+
+    case "SESSION_CREATED": {
+      const files = workingFilesFromSnapshot(action.info.snapshot, action.info.sessionId);
+      const visibleFiles = action.draft ?? files;
+      return {
+        ...state,
+        sessionId: action.info.sessionId,
+        workflowRevisionId: action.info.workflowRevisionId,
+        workspaceVersion: action.info.snapshot.workspaceVersion,
+        sessionState: "active",
+        canRecoverSession: false,
+        sessionConflict: null,
+        studio: withSelectedPathValidated(state.studio, visibleFiles, action.draft ? state.studio.dirty : false),
+        lastStableFiles: files,
+        lastStableSnapshot: action.info.snapshot,
+        error: null,
+      };
+    }
+
+    case "SESSION_STOPPING":
+      return { ...state, sessionState: "stopping" };
+
+    case "SESSION_GONE":
+      return {
+        ...state,
+        sessionId: null,
+        sessionState: "gone",
+        status: "error",
+        activeOperationId: null,
+        activeOperationBaseRootChecksum: null,
+        queuedBoundaryInstructions: [],
+        canRecoverSession: true,
+        sessionConflict: null,
+        error: {
+          code: "CREATOR_SESSION_GONE",
+          message: "Sesi Creator sudah berakhir. Mulai sesi baru dari draft terakhir.",
+          retryable: false,
+        },
+      };
+
+    case "SESSION_RETIRED":
+      return {
+        ...state,
+        sessionId: null,
+        sessionState: "gone",
+        canRecoverSession: false,
+        sessionConflict: null,
+        error: null,
+      };
+
+    case "SESSION_CONFLICT":
+      return {
+        ...state,
+        status: "error",
+        activeOperationId: null,
+        activeOperationBaseRootChecksum: null,
+        queuedBoundaryInstructions: [],
+        sessionConflict: action.info,
+        error: {
+          code: "CREATOR_WORKSPACE_VERSION_GAP",
+          message: "Versi workspace berubah di server. Muat ulang checkpoint sebelum melanjutkan.",
+          retryable: true,
+        },
+      };
+
+    case "PATCH_STARTED":
+      return { ...state, pendingManualPatch: action.operations };
+
+    case "PATCH_SUCCEEDED": {
+      if (action.info.snapshot.workspaceVersion !== state.workspaceVersion + 1) {
+        return {
+          ...state,
+          status: "error",
+          pendingManualPatch: [],
+          sessionConflict: action.info,
+          error: {
+            code: "CREATOR_WORKSPACE_VERSION_GAP",
+            message: "Versi workspace berubah di server. Muat ulang checkpoint sebelum melanjutkan.",
+            retryable: true,
+          },
+        };
+      }
+      const files = state.sessionId === null
+        ? state.lastStableFiles
+        : workingFilesFromSnapshot(action.info.snapshot, action.info.sessionId);
+      return {
+        ...state,
+        sessionId: action.info.sessionId,
+        workflowRevisionId: action.info.workflowRevisionId,
+        workspaceVersion: action.info.snapshot.workspaceVersion,
+        sessionState: "active",
+        canRecoverSession: false,
+        sessionConflict: null,
+        lastStableFiles: files,
+        lastStableSnapshot: action.info.snapshot,
+        pendingManualPatch: [],
+        error: null,
+      };
+    }
+
+    case "PATCH_FAILED":
+      return {
+        ...state,
+        pendingManualPatch: [],
+        ...(action.error.code === "CREATOR_SESSION_GONE"
+          ? {
+              sessionId: null,
+              sessionState: "gone" as const,
+              status: "error" as const,
+              canRecoverSession: true,
+              sessionConflict: null,
+            }
+          : {}),
         error: action.error,
       };
 
@@ -285,6 +465,8 @@ export function skillCreatorReducer(
           dirty: false,
         },
         lastStableFiles: state.savedFiles,
+        pendingManualPatch: [],
+        sessionConflict: null,
         transcript: [],
         context: [],
         events: [],
@@ -300,14 +482,10 @@ export function skillCreatorReducer(
 
     case "STUDIO_ACTION": {
       const nextStudio = skillStudioReducer(state.studio, action.action);
-      const fileMutating =
-        action.action.type === "SET_FILES"
-        || action.action.type === "UPDATE_FILE"
-        || action.action.type === "LOAD_STATE";
       return {
         ...state,
         studio: nextStudio,
-        lastStableFiles: fileMutating ? nextStudio.files : state.lastStableFiles,
+        lastStableFiles: state.lastStableFiles,
       };
     }
 
@@ -346,13 +524,15 @@ export function skillCreatorReducer(
 }
 
 export function createInitialSkillCreatorState(input: {
-  sessionId: string;
+  sessionId: string | null;
   workflowRevisionId: string;
   targetSkillId: string | null;
   baselineRevisionId: string | null;
   mode?: CreatorMode;
   files: SkillWorkingFile[];
   validation?: SkillValidationResult | null;
+  workspaceVersion?: number;
+  sessionState?: SkillCreatorState["sessionState"];
 }): SkillCreatorState {
   const selectedPath = input.files.some((file) => file.path === "SKILL.md")
     ? "SKILL.md"
@@ -360,6 +540,11 @@ export function createInitialSkillCreatorState(input: {
   return {
     sessionId: input.sessionId,
     workflowRevisionId: input.workflowRevisionId,
+    workspaceVersion: input.workspaceVersion ?? 1,
+    sessionState: input.sessionState ?? (input.sessionId ? "active" : "starting"),
+    pendingManualPatch: [],
+    canRecoverSession: false,
+    sessionConflict: null,
     targetSkillId: input.targetSkillId,
     baselineRevisionId: input.baselineRevisionId,
     mode: input.mode ?? "collaborative",
@@ -376,6 +561,7 @@ export function createInitialSkillCreatorState(input: {
     },
     savedFiles: input.files,
     lastStableFiles: input.files,
+    lastStableSnapshot: null,
     transcript: [],
     context: [],
     events: [],

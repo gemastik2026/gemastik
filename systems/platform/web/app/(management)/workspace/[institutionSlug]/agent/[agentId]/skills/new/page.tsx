@@ -6,7 +6,7 @@ import { institutionScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { serverEnv } from "@/lib/env";
 import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
-import type { CreatorRequest } from "@/lib/skill-creator/contracts";
+import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
@@ -18,6 +18,8 @@ import {
   validateSkillStudioAction,
   loadMcpReferenceAction,
   publishSkillAction,
+  saveCreatorSessionAction,
+  validateCreatorSessionAction,
 } from "../actions";
 
 export default async function NewSkillPage({
@@ -30,7 +32,7 @@ export default async function NewSkillPage({
 
   const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
-  const creatorScope: CreatorRequest["scope"] = { kind: "workspace", institutionSlug };
+  const creatorScope: CreatorRunRequest["scope"] = { kind: "workspace", institutionSlug };
 
   const repository = createSupabaseSkillRepository();
   const agentContext = await repository.loadAgentContext({
@@ -62,15 +64,18 @@ export default async function NewSkillPage({
     return (
       <SkillCreatorWorkspace
         initialStudioState={initialState}
+        agentId={agentId}
         creatorAvailability={creatorAvailability}
         scope={creatorScope}
         baselineRevisionId={null}
         basePath={basePath}
         onSave={saveSkillStudioAction.bind(null, institutionSlug)}
+        onSaveCreator={saveCreatorSessionAction.bind(null, institutionSlug)}
         onPublish={publishSkillAction.bind(null, institutionSlug, GLOBAL_AGENT_ID)}
         onReload={loadNewSkillStudioAction.bind(null, institutionSlug, agentId)}
         onInspect={inspectSkillUploadStudioAction.bind(null, institutionSlug)}
         onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
+        onValidateCreator={validateCreatorSessionAction.bind(null, institutionSlug)}
         mcpReference={{
           initialConnections: mcpConnections,
           onRefresh: loadMcpReferenceAction.bind(null, institutionSlug),

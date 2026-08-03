@@ -17,6 +17,136 @@ import { GENERATION_MODEL } from "@/lib/ai/types";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
+import { getCreatorWorkspaceManager } from "@/lib/skill-creator/workspace-manager";
+import { CreatorWorkspaceError, type CreatorWorkspaceSeedFile } from "@/lib/skill-creator/workspace-contracts";
+import { validatePackageFilesWithBytes } from "@/lib/skills/validator";
+
+type CreatorSessionSaveData = {
+  skillId: string;
+  packageId: string;
+  revisionId: string;
+  lockVersion: number;
+  rootChecksum: string;
+  workspaceVersion: number;
+};
+
+function creatorWorkspaceFailure(error: unknown): ManagementActionResult<never> {
+  if (error instanceof CreatorWorkspaceError && error.code === "CREATOR_WORKSPACE_CONFLICT") {
+    return managementFailure("conflict", "Workspace Creator telah berubah. Muat versi terbaru sebelum menyimpan.");
+  }
+  if (error instanceof CreatorWorkspaceError && error.code === "CREATOR_SESSION_GONE") {
+    return managementFailure("unavailable", "Sesi Creator sudah berakhir. Mulai sesi baru dari draft terakhir.");
+  }
+  return managementFailure("unavailable", "Workspace Creator tidak dapat digunakan.");
+}
+
+function creatorValidationFailure(error: unknown): ManagementActionResult<never> {
+  if (error instanceof CreatorWorkspaceError) return creatorWorkspaceFailure(error);
+  const path = error && typeof error === "object" && "path" in error
+    ? (error as { path?: unknown }).path
+    : null;
+  const message = error instanceof Error ? error.message : "Paket skill tidak valid.";
+  return managementFailure("validation", message, {
+    fieldErrors: typeof path === "string" ? { [path]: [message] } : undefined,
+  });
+}
+
+function creatorFilesForCommit(files: CreatorWorkspaceSeedFile[]) {
+  return files.map(({ path, bytes }) => ({ path, bytes }));
+}
+
+export async function saveCreatorSessionAction(
+  institutionSlug: string,
+  sessionId: string,
+  expectedWorkspaceVersion: number,
+  expectedLockVersion: number,
+): Promise<ManagementActionResult<CreatorSessionSaveData>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1 ||
+      !Number.isInteger(expectedLockVersion) || expectedLockVersion < 1) {
+    return managementFailure("validation", "Versi workspace atau lock tidak valid.");
+  }
+
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const manager = getCreatorWorkspaceManager();
+  try {
+    return await manager.withStablePackage({
+      actorId: actor.id,
+      scope,
+      sessionId,
+      expectedWorkspaceVersion,
+    }, async (checkpoint) => {
+      if (checkpoint.info.target.expectedLockVersion !== expectedLockVersion) {
+        return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+      }
+
+      const repository = createSupabaseSkillRepository();
+      const service = createSkillRevisionService(repository);
+      const result = await service.commit({
+        actorId: actor.id,
+        scope,
+        agentId: checkpoint.info.target.agentId,
+        skillId: checkpoint.info.target.skillId,
+        packageId: checkpoint.info.target.packageId,
+        stagedUploadId: null,
+        expectedLockVersion,
+        source: "ai",
+        modelName: GENERATION_MODEL,
+        files: creatorFilesForCommit(checkpoint.files),
+      });
+
+      if (result.status === "success") {
+        revalidatePath(`/workspace/${institutionSlug}`);
+        revalidatePath(`/workspace/${institutionSlug}/agent/${checkpoint.info.target.agentId}/skills`);
+        return managementSuccess("Skill tersimpan.", {
+          ...result,
+          workspaceVersion: checkpoint.info.snapshot.workspaceVersion,
+        });
+      }
+      if (result.status === "conflict") {
+        return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+      }
+      if (result.status === "validation") {
+        return managementFailure("validation", result.message, {
+          fieldErrors: result.validation?.errors.reduce<Record<string, string[]>>((fields, issue) => {
+            if (issue.path) fields[issue.path] = [issue.message];
+            return fields;
+          }, {}),
+        });
+      }
+      return managementFailure("unavailable", "Skill tidak dapat disimpan. Draft Creator tetap tersedia.");
+    });
+  } catch (error) {
+    return creatorWorkspaceFailure(error);
+  }
+}
+
+export async function validateCreatorSessionAction(
+  institutionSlug: string,
+  sessionId: string,
+  expectedWorkspaceVersion: number,
+): Promise<ManagementActionResult<SkillValidationResult>> {
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1) {
+    return managementFailure("validation", "Versi workspace tidak valid.");
+  }
+
+  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  try {
+    const checkpoint = await getCreatorWorkspaceManager().readStablePackage({
+      actorId: actor.id,
+      scope,
+      sessionId,
+      expectedWorkspaceVersion,
+    });
+    const validated = validatePackageFilesWithBytes(
+      checkpoint.files.map((file) => ({ id: crypto.randomUUID(), path: file.path, bytes: file.bytes })),
+    );
+    return managementSuccess("Validasi sukses.", validated.package.validation);
+  } catch (error) {
+    return creatorValidationFailure(error);
+  }
+}
 
 export async function saveSkillAction(
   institutionSlug: string,

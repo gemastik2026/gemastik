@@ -1,5 +1,12 @@
 #!/usr/bin/env python3
-"""Compile creator-sandbox-seccomp.json into a BPF filter for Bubblewrap."""
+"""Compile creator-runtime/seccomp.json into a BPF filter for Bubblewrap.
+
+The output is the inner child filter loaded with `bwrap --seccomp`, so it
+applies only to the sandboxed child process. Its default action is
+KILL_PROCESS: any syscall outside the allowlist kills the child. The compiler
+is fail-hard: the image build aborts when libseccomp is missing, a listed
+syscall cannot be resolved, or filter construction/export fails.
+"""
 import ctypes
 import ctypes.util
 import json
@@ -41,14 +48,26 @@ def compile_policy(json_path: str, bpf_path: str) -> None:
         print("FATAL: seccomp_init failed", file=sys.stderr)
         sys.exit(1)
 
-    for name in policy["allow"]:
+    allow = policy.get("allow")
+    if not isinstance(allow, list) or not allow:
+        print("FATAL: policy must define a non-empty allow list", file=sys.stderr)
+        lib.seccomp_release(ctx)
+        sys.exit(1)
+
+    for name in allow:
+        if not isinstance(name, str) or not name:
+            print(f"FATAL: invalid syscall entry in allow list: {name!r}", file=sys.stderr)
+            lib.seccomp_release(ctx)
+            sys.exit(1)
         syscall_num = lib.seccomp_syscall_resolve_name(name.encode())
         if syscall_num < 0:
-            print(f"WARNING: unknown syscall '{name}', skipping", file=sys.stderr)
-            continue
+            print(f"FATAL: unknown syscall '{name}' cannot be resolved", file=sys.stderr)
+            lib.seccomp_release(ctx)
+            sys.exit(1)
         rc = lib.seccomp_rule_add(ctx, SCMP_ACT_ALLOW, syscall_num, 0)
         if rc < 0:
             print(f"FATAL: seccomp_rule_add failed for '{name}': {rc}", file=sys.stderr)
+            lib.seccomp_release(ctx)
             sys.exit(1)
 
     os.makedirs(os.path.dirname(bpf_path) or ".", exist_ok=True)
@@ -57,6 +76,7 @@ def compile_policy(json_path: str, bpf_path: str) -> None:
         rc = lib.seccomp_export_bpf(ctx, fd)
         if rc < 0:
             print(f"FATAL: seccomp_export_bpf failed: {rc}", file=sys.stderr)
+            lib.seccomp_release(ctx)
             sys.exit(1)
     finally:
         os.close(fd)
@@ -66,6 +86,6 @@ def compile_policy(json_path: str, bpf_path: str) -> None:
 
 
 if __name__ == "__main__":
-    json_path = sys.argv[1] if len(sys.argv) > 1 else "/opt/creator-sandbox-seccomp.json"
-    bpf_path = sys.argv[2] if len(sys.argv) > 2 else "/opt/sandbox-seccomp.bpf"
+    json_path = sys.argv[1] if len(sys.argv) > 1 else "/opt/creator-shell-seccomp.json"
+    bpf_path = sys.argv[2] if len(sys.argv) > 2 else "/opt/creator-shell-seccomp.bpf"
     compile_policy(json_path, bpf_path)

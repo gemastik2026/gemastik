@@ -8,6 +8,7 @@ import {
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
 import { platformScope } from "@/lib/resources/scope";
+import { loadRevisionBytes } from "@/lib/skills/repository";
 import type { SkillRepository } from "@/lib/skills/repository";
 import type { StoredSkillRevision } from "@/lib/skills/types";
 
@@ -138,13 +139,20 @@ describe("Skill Creator workflow loader", () => {
   });
 
   it("returns the exact pinned revision after the active pointer moves on", async () => {
-    const pinned = revision({ revisionId: "revision-old" });
+    const pinned = revision({
+      revisionId: "revision-old",
+      files: revision().files.map((file) => ({
+        ...file,
+        text: `${file.text}\nHistorical body retained for an already-pinned session.`,
+      })),
+    });
     const repo = repository({
       workflow: { skillId, revisionId: "revision-new", publicationStatus: "published", archivedAt: null },
       revisions: new Map([["revision-old", pinned]]),
     });
     const workflow = await loadPinnedCreatorWorkflow(repo, "revision-old");
     expect(workflow.revisionId).toBe("revision-old");
+    expect(workflow.instructions).toContain("Historical body retained");
     expect(repo.loadRevision).toHaveBeenCalledWith(expect.objectContaining({
       scope: platformScope(),
       agentId: GLOBAL_AGENT_ID,
@@ -187,6 +195,23 @@ describe("Skill Creator workflow loader", () => {
     expect(inline).toEqual(storage);
     expect(inline.files[0].origin).toEqual({ kind: "stored", fileId, checksum: inline.files[0].checksum });
     expect(inline.files[0]).not.toHaveProperty("storageKey");
+  });
+
+  it("materializes inline and private-storage revision bytes with checksum verification", async () => {
+    const bytes = new Uint8Array([0, 1, 2, 250, 251, 255]);
+    const checksum = sha256(bytes);
+    const inlineKey = `inline+base64:${Buffer.from(bytes).toString("base64")}`;
+    const repository = {
+      downloadObject: vi.fn(async (key: string) => key === inlineKey ? bytes : bytes),
+    };
+
+    await expect(loadRevisionBytes(repository, [
+      { path: "inline.bin", mimeType: "application/octet-stream", byteSize: bytes.byteLength, checksum, storageKey: inlineKey },
+      { path: "private.bin", mimeType: "application/octet-stream", byteSize: bytes.byteLength, checksum, storageKey: "private/revision/private.bin" },
+    ])).resolves.toEqual([
+      { path: "inline.bin", mimeType: "application/octet-stream", bytes },
+      { path: "private.bin", mimeType: "application/octet-stream", bytes },
+    ]);
   });
 
   it("tolerates an abort signal parameter", async () => {

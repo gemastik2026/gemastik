@@ -2,10 +2,17 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { CreatorWorkflowError } from "@/lib/skill-creator/workflow";
-import { CREATOR_PROTOCOL_VERSION, type CreatorRequest } from "@/lib/skill-creator/contracts";
+import { CREATOR_PROTOCOL_VERSION } from "@/lib/skill-creator/contracts";
+import { CreatorWorkspaceError } from "@/lib/skill-creator/workspace-contracts";
+import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import type { CreatorModelTurn, CreatorModelPort } from "@/lib/skill-creator/model";
 import type { CreatorToolExecutionResult, CreatorToolRegistry } from "@/lib/skill-creator/tools";
 import type { PinnedCreatorWorkflow } from "@/lib/skill-creator/workflow";
+import type {
+  CreatorSessionInfo,
+  CreatorWorkspaceManager,
+  CreatorWorkspaceSnapshot,
+} from "@/lib/skill-creator/workspace-contracts";
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
 import { SKILL_ENTRYPOINT } from "@/lib/skills/types";
 import type { SkillWorkingFile } from "@/lib/skills/types";
@@ -18,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   createSupabaseSkillRepository: vi.fn(),
   createAdminFindSystemWorkflow: vi.fn(),
   loadPinnedCreatorWorkflow: vi.fn(),
+  getCreatorWorkspaceManager: vi.fn(),
 }));
 
 vi.mock("@/lib/env", () => ({
@@ -50,15 +58,16 @@ vi.mock("@/lib/skill-creator/workflow", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/skill-creator/workspace-manager", () => ({
+  getCreatorWorkspaceManager: mocks.getCreatorWorkspaceManager,
+}));
+
 import { POST } from "@/app/api/skill-creator/run/route";
 
 const ACTOR_ID = "00000000-0000-4000-8000-0000000000b1";
 const WORKFLOW_SKILL_ID = "00000000-0000-4000-8000-0000000000b2";
 const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-0000000000b3";
-const TARGET_SKILL_ID = "00000000-0000-4000-8000-0000000000b4";
-const BASELINE_REVISION_ID = "00000000-0000-4000-8000-0000000000b5";
-const INSTITUTION_ID = "00000000-0000-4000-8000-0000000000b6";
-const SLUG = "kab-bojonegoro";
+const SESSION_ID = "creator-session-test-0001";
 
 const SKILL_MD = `---
 name: demo-skill
@@ -89,20 +98,35 @@ function file(path: string, text: string): SkillWorkingFile {
   };
 }
 
-const BINARY_BYTES = new TextEncoder().encode("binary-payload");
-
-function binaryStoredFile(overrides: Partial<SkillWorkingFile> = {}): SkillWorkingFile {
-  const checksum = sha256(BINARY_BYTES);
+function snapshot(version = 1, files: SkillWorkingFile[] = [file(SKILL_ENTRYPOINT, SKILL_MD)]): CreatorWorkspaceSnapshot {
   return {
-    id: uuid(),
-    path: "assets/data.bin",
-    mimeType: "application/octet-stream",
-    byteSize: BINARY_BYTES.byteLength,
-    checksum,
-    isText: false,
-    text: null,
-    stagedFileToken: null,
-    origin: { kind: "stored", fileId: uuid(), checksum },
+    workspaceVersion: version,
+    rootChecksum: rootChecksum(files),
+    files: files.map((entry) => ({
+      id: entry.id,
+      path: entry.path,
+      mimeType: entry.mimeType,
+      byteSize: entry.byteSize,
+      checksum: entry.checksum,
+      isText: entry.isText,
+      text: entry.text,
+      contentBase64: null,
+    })),
+  };
+}
+
+function makeSession(overrides: Partial<CreatorSessionInfo> = {}): CreatorSessionInfo {
+  return {
+    sessionId: SESSION_ID,
+    workflowRevisionId: WORKFLOW_REVISION_ID,
+    target: {
+      agentId: GLOBAL_AGENT_ID,
+      skillId: null,
+      packageId: null,
+      baselineRevisionId: null,
+      expectedLockVersion: 1,
+    },
+    snapshot: snapshot(1),
     ...overrides,
   };
 }
@@ -116,37 +140,16 @@ const platformActor = {
   memberships: [],
 };
 
-const workspaceActor = {
-  id: ACTOR_ID,
-  email: "admin@example.go.id",
-  displayName: "Admin",
-  globalRole: null,
-  disabled: false,
-  memberships: [{
-    institutionId: INSTITUTION_ID,
-    institutionSlug: SLUG,
-    institutionName: "Kab Bojonegoro",
-    institutionLogoUrl: "",
-    institutionStatus: "active" as const,
-    membershipStatus: "active" as const,
-    role: "institution_admin",
-  }],
-};
-
-function makeBody(overrides: Partial<CreatorRequest> = {}): CreatorRequest {
+function makeBody(overrides: Partial<CreatorRunRequest> = {}): CreatorRunRequest {
   return {
     version: CREATOR_PROTOCOL_VERSION,
-    sessionId: uuid(),
+    sessionId: SESSION_ID,
     operationId: uuid(),
-    emitSessionStarted: true,
+    expectedWorkspaceVersion: 1,
     scope: { kind: "platform" },
-    workflowRevisionId: WORKFLOW_REVISION_ID,
-    target: { skillId: null, baselineRevisionId: null },
     mode: "autopilot",
     transcript: [],
     context: [],
-    workingFiles: [file(SKILL_ENTRYPOINT, SKILL_MD)],
-    validation: { status: "valid", errors: [], warnings: [] },
     testCases: [],
     evaluationResults: [],
     boundaryInstruction: null,
@@ -158,7 +161,7 @@ function makeWorkflow(overrides: Partial<PinnedCreatorWorkflow> = {}): PinnedCre
   return {
     skillId: WORKFLOW_SKILL_ID,
     revisionId: WORKFLOW_REVISION_ID,
-    rootChecksum: rootChecksum([file(SKILL_ENTRYPOINT, SKILL_MD)]),
+    rootChecksum: snapshot(1).rootChecksum,
     instructions: WORKFLOW_TEXT,
     files: [file(SKILL_ENTRYPOINT, SKILL_MD)],
     ...overrides,
@@ -203,7 +206,6 @@ function executedResult(
     kind: "executed",
     status: "continue",
     events,
-    files: [file(SKILL_ENTRYPOINT, SKILL_MD)],
     validation: { status: "valid", errors: [], warnings: [] },
     testCases: [],
     evaluationResults: [],
@@ -246,15 +248,18 @@ async function collectEvents(response: Response) {
   return lines.map((line) => JSON.parse(line) as { type: string; sequence: number });
 }
 
-function mockRepository(overrides: Record<string, unknown> = {}) {
+function makeManager(getSessionImpl?: CreatorWorkspaceManager["getSession"]): CreatorWorkspaceManager {
   return {
-    loadStudio: vi.fn(async () => null),
-    loadRevision: vi.fn(async () => null),
-    loadStoredFile: vi.fn(async () => null),
-    downloadObject: vi.fn(async () => new Uint8Array()),
-    findSystemWorkflow: vi.fn(async () => null),
-    ...overrides,
-  };
+    createSession: vi.fn(),
+    getSession: getSessionImpl ?? vi.fn(async () => makeSession()),
+    readStablePackage: vi.fn(),
+    executeShell: vi.fn(),
+    applyManualPatch: vi.fn(),
+    stop: vi.fn(),
+    sweepExpired: vi.fn(),
+    cleanupOrphans: vi.fn(),
+    dispose: vi.fn(),
+  } as unknown as CreatorWorkspaceManager;
 }
 
 function defaultWiring(options: {
@@ -262,18 +267,20 @@ function defaultWiring(options: {
   workflow?: PinnedCreatorWorkflow;
   model?: CreatorModelPort;
   tools?: CreatorToolRegistry;
-  repository?: ReturnType<typeof mockRepository>;
+  manager?: CreatorWorkspaceManager;
+  getSession?: CreatorWorkspaceManager["getSession"];
 } = {}) {
   const actor = options.actor ?? platformActor;
   const workflow = options.workflow ?? makeWorkflow();
   const model = options.model ?? scriptedModel({});
   const tools = options.tools ?? executedTools();
-  const repository = options.repository ?? mockRepository();
+  const manager = options.manager ?? makeManager(options.getSession);
   mocks.getVerifiedActor.mockResolvedValue(actor);
   mocks.loadPinnedCreatorWorkflow.mockResolvedValue(workflow);
-  mocks.createSupabaseSkillRepository.mockReturnValue(repository);
+  mocks.createSupabaseSkillRepository.mockReturnValue({});
   mocks.createProductionCreatorOperation.mockReturnValue({ model, tools });
-  return { actor, workflow, model, tools, repository };
+  mocks.getCreatorWorkspaceManager.mockReturnValue(manager);
+  return { actor, workflow, model, tools, manager };
 }
 
 describe("POST /api/skill-creator/run", () => {
@@ -287,6 +294,7 @@ describe("POST /api/skill-creator/run", () => {
     mocks.createSupabaseSkillRepository.mockReset();
     mocks.createAdminFindSystemWorkflow.mockReset();
     mocks.loadPinnedCreatorWorkflow.mockReset();
+    mocks.getCreatorWorkspaceManager.mockReset();
     mocks.createAdminFindSystemWorkflow.mockReturnValue(vi.fn());
   });
 
@@ -296,7 +304,7 @@ describe("POST /api/skill-creator/run", () => {
     expect(response.status).toBe(404);
     expect(await response.json()).toEqual({ error: "NOT_FOUND" });
     expect(mocks.createProductionCreatorOperation).not.toHaveBeenCalled();
-    expect(mocks.loadPinnedCreatorWorkflow).not.toHaveBeenCalled();
+    expect(mocks.getCreatorWorkspaceManager).not.toHaveBeenCalled();
   });
 
   it("rejects missing and wrong Origin before orchestration", async () => {
@@ -338,7 +346,7 @@ describe("POST /api/skill-creator/run", () => {
 
   it("rejects a wrong protocol version with 400", async () => {
     defaultWiring();
-    const response = await POST(makeRequest(makeBody({ version: 999 } as unknown as CreatorRequest)));
+    const response = await POST(makeRequest(makeBody({ version: 999 } as unknown as CreatorRunRequest)));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "CREATOR_REQUEST_INVALID" });
     expect(mocks.createProductionCreatorOperation).not.toHaveBeenCalled();
@@ -351,148 +359,57 @@ describe("POST /api/skill-creator/run", () => {
     expect(await response.json()).toEqual({ error: "CREATOR_REQUEST_INVALID" });
   });
 
-  it.each([
-    "CREATOR_WORKFLOW_MISSING",
-    "CREATOR_WORKFLOW_UNPUBLISHED",
-    "CREATOR_WORKFLOW_ARCHIVED",
-    "CREATOR_WORKFLOW_INVALID",
-    "CREATOR_WORKFLOW_REVISION_MISMATCH",
-  ])("returns a safe 409 event response for %s without touching mutation ports", async (code) => {
-    defaultWiring();
-    mocks.loadPinnedCreatorWorkflow.mockRejectedValue(new CreatorWorkflowError(code as never));
+  it.each(["workingFiles", "target", "workflowRevisionId", "validation", "emitSessionStarted"])(
+    "rejects a client-supplied %s key because the session owns the workspace and workflow",
+    async (forbiddenKey) => {
+      defaultWiring();
+      const body = { ...makeBody(), [forbiddenKey]: forbiddenKey === "workingFiles" ? [] : null };
+      const response = await POST(makeRequest(body));
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({ error: "CREATOR_REQUEST_INVALID" });
+      expect(mocks.getCreatorWorkspaceManager).not.toHaveBeenCalled();
+    },
+  );
+
+  it("returns 404 CREATOR_SESSION_GONE for an unknown or foreign session", async () => {
+    defaultWiring({ getSession: vi.fn(async () => {
+      throw new CreatorWorkspaceError("CREATOR_SESSION_GONE");
+    }) });
     const response = await POST(makeRequest(makeBody()));
-    expect(response.status).toBe(409);
-    expect(await response.json()).toEqual({ error: code });
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "CREATOR_SESSION_GONE" });
     expect(mocks.createProductionCreatorOperation).not.toHaveBeenCalled();
   });
 
-  it("checks the target Skill and baseline revision against the resolved scope", async () => {
-    const OTHER_SKILL = "00000000-0000-4000-8000-0000000000c1";
-    const targetRequest = makeBody({
-      scope: { kind: "workspace", institutionSlug: SLUG },
-      target: { skillId: TARGET_SKILL_ID, baselineRevisionId: BASELINE_REVISION_ID },
-    });
-    defaultWiring({ actor: workspaceActor });
-
-    // The real repository returns null from loadStudio for a missing or
-    // out-of-scope skill, unlike loadAgentContext which is truthy for any
-    // existing Agent row. The guard must follow that behavior.
-    const loadStudio = vi.fn(async (input: { skillId: string; scope: { kind: string; institutionId?: string } }) => (
-      input.skillId === TARGET_SKILL_ID
-        ? {
-            agentId: GLOBAL_AGENT_ID,
-            skillId: input.skillId,
-            packageId: null,
-            revisionId: null,
-            lockVersion: 1,
-            source: "manual",
-            specFlavor: "generic",
-            validation: { status: "valid", errors: [], warnings: [] },
-            projection: { name: "target", description: "", instructions: "" },
-            files: [],
-            publicationStatus: "unpublished",
-            archivedAt: null,
-            systemRole: null,
-          }
-        : null
-    ));
-    const loadRevision = vi.fn();
-    mocks.createSupabaseSkillRepository.mockReturnValue(mockRepository({ loadStudio, loadRevision }));
-
-    const outOfScope = await POST(makeRequest(makeBody({
-      scope: { kind: "workspace", institutionSlug: SLUG },
-      target: { skillId: OTHER_SKILL, baselineRevisionId: BASELINE_REVISION_ID },
-    })));
-    expect(outOfScope.status).toBe(409);
-    expect(await outOfScope.json()).toEqual({ error: "CREATOR_TARGET_SKILL_INVALID" });
-
-    loadRevision.mockResolvedValue({ skillId: "another-skill", revisionId: BASELINE_REVISION_ID });
-    const badBaseline = await POST(makeRequest(targetRequest));
-    expect(badBaseline.status).toBe(409);
-    expect(await badBaseline.json()).toEqual({ error: "CREATOR_TARGET_BASELINE_INVALID" });
-
-    loadRevision.mockResolvedValue({ skillId: TARGET_SKILL_ID, revisionId: BASELINE_REVISION_ID });
-    const inScope = await POST(makeRequest(targetRequest));
-    expect(inScope.status).toBe(200);
-    const events = await collectEvents(inScope);
-    expect(events[events.length - 1]?.type).toBe("operation_completed");
-    expect(loadStudio).toHaveBeenCalledWith(expect.objectContaining({
-      scope: { kind: "institution", institutionId: INSTITUTION_ID, institutionSlug: SLUG },
-      agentId: GLOBAL_AGENT_ID,
-    }));
+  it("returns 409 CREATOR_WORKSPACE_CONFLICT when the client version is stale", async () => {
+    defaultWiring({ getSession: vi.fn(async () => makeSession({ snapshot: snapshot(3) })) });
+    const response = await POST(makeRequest(makeBody({ expectedWorkspaceVersion: 1 })));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "CREATOR_WORKSPACE_CONFLICT" });
+    expect(mocks.createProductionCreatorOperation).not.toHaveBeenCalled();
   });
 
-  it("rejects a baseline revision without a target Skill", async () => {
-    defaultWiring();
-    const response = await POST(makeRequest(makeBody({
-      target: { skillId: null, baselineRevisionId: BASELINE_REVISION_ID },
-    })));
-    expect(response.status).toBe(400);
-    expect(await response.json()).toEqual({ error: "CREATOR_TARGET_MISMATCH" });
-  });
-
-  it("rejects stored binary files whose metadata does not match the manifest or target Skill", async () => {
-    const storedRow = {
-      storageKey: "agent/binary/data.bin",
-      checksum: sha256(BINARY_BYTES),
-      path: "assets/data.bin",
-      mimeType: "application/octet-stream",
-      byteSize: BINARY_BYTES.byteLength,
-    };
-    const loadStoredFile = vi.fn(async (): Promise<typeof storedRow | null> => storedRow);
-    const downloadObject = vi.fn(async () => BINARY_BYTES);
-    defaultWiring({ repository: mockRepository({ loadStoredFile, downloadObject }) });
-
-    const matching = await POST(makeRequest(makeBody({
-      workingFiles: [file(SKILL_ENTRYPOINT, SKILL_MD), binaryStoredFile()],
-    })));
-    expect(matching.status).toBe(200);
-    await collectEvents(matching);
-    expect(loadStoredFile).toHaveBeenCalledWith(expect.objectContaining({
-      skillId: WORKFLOW_SKILL_ID,
-    }));
-
-    loadStoredFile.mockResolvedValue({ ...storedRow, path: "other/assets/x.bin" });
-    const pathMismatch = await POST(makeRequest(makeBody({
-      workingFiles: [file(SKILL_ENTRYPOINT, SKILL_MD), binaryStoredFile()],
-    })));
-    expect(pathMismatch.status).toBe(409);
-    expect(await pathMismatch.json()).toEqual({ error: "CREATOR_BINARY_ORIGIN_UNVERIFIED" });
-
-    loadStoredFile.mockResolvedValue({ ...storedRow, mimeType: "text/plain" });
-    const mimeMismatch = await POST(makeRequest(makeBody({
-      workingFiles: [file(SKILL_ENTRYPOINT, SKILL_MD), binaryStoredFile()],
-    })));
-    expect(mimeMismatch.status).toBe(409);
-    expect(await mimeMismatch.json()).toEqual({ error: "CREATOR_BINARY_ORIGIN_UNVERIFIED" });
-
-    // A fileId that resolves to no row at all (e.g. owned by another Skill in
-    // the same institution) is rejected by the skill-scoped stored lookup.
-    loadStoredFile.mockResolvedValue(null);
-    const foreign = await POST(makeRequest(makeBody({
-      workingFiles: [file(SKILL_ENTRYPOINT, SKILL_MD), binaryStoredFile()],
-    })));
-    expect(foreign.status).toBe(409);
-    expect(await foreign.json()).toEqual({ error: "CREATOR_BINARY_ORIGIN_UNVERIFIED" });
-  });
-
-  it("uses the pinned workflow revision even after the active revision changes", async () => {
-    const workflow = makeWorkflow({ revisionId: WORKFLOW_REVISION_ID });
+  it("uses the session workflow revision and never reloads the active workflow", async () => {
+    const workflow = makeWorkflow();
     defaultWiring({ workflow });
     mocks.loadPinnedCreatorWorkflow.mockResolvedValue(workflow);
 
-    const body = makeBody({ workflowRevisionId: WORKFLOW_REVISION_ID });
-    const response = await POST(makeRequest(body));
+    const response = await POST(makeRequest(makeBody()));
     await collectEvents(response);
 
-    expect(mocks.loadPinnedCreatorWorkflow).toHaveBeenCalledWith(
-      expect.anything(),
-      WORKFLOW_REVISION_ID,
-      expect.anything(),
-    );
+    expect(mocks.loadPinnedCreatorWorkflow.mock.calls[0]?.[1]).toBe(WORKFLOW_REVISION_ID);
     expect(mocks.createProductionCreatorOperation).toHaveBeenCalledWith(
       expect.objectContaining({ workflow: expect.objectContaining({ revisionId: WORKFLOW_REVISION_ID }) }),
     );
+  });
+
+  it("maps workflow load errors to a safe 409", async () => {
+    defaultWiring();
+    mocks.loadPinnedCreatorWorkflow.mockRejectedValue(new CreatorWorkflowError("CREATOR_WORKFLOW_REVISION_MISMATCH"));
+    const response = await POST(makeRequest(makeBody()));
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({ error: "CREATOR_WORKFLOW_REVISION_MISMATCH" });
+    expect(mocks.createProductionCreatorOperation).not.toHaveBeenCalled();
   });
 
   it("sets streaming response headers", async () => {
@@ -505,16 +422,16 @@ describe("POST /api/skill-creator/run", () => {
     await collectEvents(response);
   });
 
-  it("streams events in order and closes after operation_completed", async () => {
+  it("streams events in order, carrying session identity, and closes after operation_completed", async () => {
     const model = scriptedModel({
       assistantContent: "Saya akan memeriksa paket.",
-      toolCalls: [{ name: "read_working_files", arguments: {} }],
+      toolCalls: [{ name: "exec_shell", arguments: { command: "printf 'ok'" } }],
     });
     const activityId = uuid();
     const completedId = uuid();
     const tools = executedTools(vi.fn(async () => executedResult([
-      { type: "activity_started", activityId, capability: "read_working_files", title: "Membaca", detail: null },
-      { type: "activity_completed", activityId: completedId, capability: "read_working_files", title: "Membaca", result: { ok: true } },
+      { type: "activity_started", activityId, capability: "exec_shell", title: "Menjalankan command shell", detail: "binary shell, kategori pendek, 9 karakter" },
+      { type: "activity_completed", activityId: completedId, capability: "exec_shell", title: "Menjalankan command shell", result: { exitCode: 0, workspaceVersion: 1, promoted: false } },
     ])));
     defaultWiring({ model, tools });
 
@@ -524,27 +441,32 @@ describe("POST /api/skill-creator/run", () => {
     const types = events.map((event) => event.type);
 
     expect(types).toEqual([
-      "session_started",
       "assistant_message",
       "activity_started",
       "activity_completed",
       "operation_completed",
     ]);
-    events.forEach((event, index) => expect(event.sequence).toBe(index));
-    expect(events[events.length - 1]).toMatchObject({ type: "operation_completed", continue: true });
+    events.forEach((event, index) => {
+      expect(event.sequence).toBe(index);
+      expect(event.sessionId).toBe(SESSION_ID);
+      expect(event.version).toBe(CREATOR_PROTOCOL_VERSION);
+    });
+    expect(events[events.length - 1]).toMatchObject({ type: "operation_completed", continue: true, workspaceVersion: 1 });
   });
 
-  it("reaches request.signal into workflow loading, the model, and the tool execution context", async () => {
+  it("reaches request.signal into the session read, workflow loading, the model, and the tool execution context", async () => {
     const controller = new AbortController();
     const model = scriptedModel({ toolCalls: [{ name: "run_validation", arguments: {} }] });
     const tools = executedTools();
-    defaultWiring({ model, tools });
+    const getSession = vi.fn(async () => makeSession());
+    defaultWiring({ model, tools, getSession });
 
     const request = makeRequest(makeBody(), { signal: controller.signal });
     const requestSignal = request.signal;
     const response = await POST(request);
     await collectEvents(response);
 
+    expect(getSession).toHaveBeenCalledWith(expect.objectContaining({ sessionId: SESSION_ID }));
     expect(mocks.loadPinnedCreatorWorkflow).toHaveBeenCalledWith(
       expect.anything(),
       WORKFLOW_REVISION_ID,
@@ -557,20 +479,22 @@ describe("POST /api/skill-creator/run", () => {
     );
   });
 
-  it("aborts before loading the workflow when the signal is already aborted", async () => {
+  it("aborts before reading the session when the signal is already aborted", async () => {
     const controller = new AbortController();
     controller.abort();
-    defaultWiring();
+    const getSession = vi.fn(async () => makeSession());
+    defaultWiring({ getSession });
     const response = await POST(makeRequest(makeBody(), { signal: controller.signal }));
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: "CREATOR_ABORTED" });
+    expect(getSession).not.toHaveBeenCalled();
     expect(mocks.loadPinnedCreatorWorkflow).not.toHaveBeenCalled();
   });
 
   it("does not turn the last stable snapshot into a partial file event when the request aborts mid-tool", async () => {
     const controller = new AbortController();
     const model = scriptedModel({
-      toolCalls: [{ name: "apply_working_file_operations", arguments: {} }],
+      toolCalls: [{ name: "exec_shell", arguments: { command: "sleep 999" } }],
     });
     const tools = executedTools(vi.fn(async (_call, ctx) => {
       await new Promise<void>((_resolve, reject) => {

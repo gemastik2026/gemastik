@@ -1,6 +1,7 @@
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
 import type { AiToolMessage } from "@/lib/ai/types";
-import type { SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
+import type { SkillValidationResult } from "@/lib/skills/types";
+import type { CreatorWorkspaceFile, CreatorWorkspaceSnapshot } from "./workspace-contracts";
 import type {
   CreatorContextItem,
   CreatorEvaluationResult,
@@ -43,7 +44,7 @@ function untrustedSection(label: string, value: unknown) {
   return `UNTRUSTED_DATA ${label}\n${JSON.stringify(value, null, 2)}`;
 }
 
-function projectWorkingFile(file: SkillWorkingFile) {
+function projectSnapshotFile(file: CreatorWorkspaceFile) {
   const projected: Record<string, unknown> = {
     path: file.path,
     mimeType: file.mimeType,
@@ -56,11 +57,12 @@ function projectWorkingFile(file: SkillWorkingFile) {
 }
 
 export function buildCreatorModelMessages(input: {
+  sessionId: string;
   workflowInstructions: string;
   mode: CreatorMode;
   transcript: CreatorTranscriptItem[];
   context: CreatorContextItem[];
-  workingFiles: SkillWorkingFile[];
+  snapshot: CreatorWorkspaceSnapshot;
   validation: SkillValidationResult | null;
   testCases: CreatorTestCase[];
   evaluationResults: CreatorEvaluationResult[];
@@ -81,9 +83,10 @@ export function buildCreatorModelMessages(input: {
 
   const userMessage = [
     `MODE\n${input.mode}`,
+    untrustedSection("SESSION_ID", input.sessionId),
     untrustedSection("TRANSCRIPT", transcript),
     untrustedSection("CONTEXT", context),
-    untrustedSection("WORKING_FILES", input.workingFiles.map(projectWorkingFile)),
+    untrustedSection("WORKING_FILES", input.snapshot.files.map(projectSnapshotFile)),
     untrustedSection("VALIDATION", safeUntrustedValue(input.validation)),
     untrustedSection("TEST_CASES", safeUntrustedValue(input.testCases)),
     untrustedSection("EVALUATION_RESULTS", evaluationResults),

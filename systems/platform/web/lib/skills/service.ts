@@ -7,6 +7,8 @@ import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
 import { skillStorageKey, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
 import type { SkillRepository } from "./repository";
 import type { SkillCommitResult, SkillEditorState, SkillPackageSource, SkillPublicationStatus, SkillSystemRole } from "./types";
+import type { SkillValidationResult } from "./types";
+import { SkillPackageError } from "./errors";
 import { validatePackageFilesWithBytes } from "./validator";
 
 type CommitInput = {
@@ -38,6 +40,20 @@ function sanitizeErrorCode(error: unknown): string {
   return "INTERNAL";
 }
 
+function packageValidationFailure(error: unknown): SkillCommitResult {
+  const issue = {
+    code: error instanceof SkillPackageError ? error.code : "SKILL_PACKAGE_INVALID",
+    message: error instanceof Error ? error.message : "Paket skill tidak valid.",
+    path: error instanceof SkillPackageError ? error.path : null,
+  };
+  const validation: SkillValidationResult = {
+    status: "invalid",
+    errors: [issue],
+    warnings: [],
+  };
+  return { status: "validation", message: issue.message, validation };
+}
+
 type CommitPreparedInput = {
   actorId: string;
   scope: ResourceScope;
@@ -58,10 +74,20 @@ export function createSkillRevisionService(repository: SkillRepository) {
       const agentId = input.agentId;
 
       const rawFiles = input.files.map((f) => ({ id: randomUUID(), path: f.path, bytes: f.bytes }));
-      const validated = validatePackageFilesWithBytes(rawFiles);
+      let validated: ReturnType<typeof validatePackageFilesWithBytes>;
+      try {
+        validated = validatePackageFilesWithBytes(rawFiles);
+      } catch (error) {
+        return packageValidationFailure(error);
+      }
 
       const skillFile = validated.package.files.find((f) => f.path === "SKILL.md")!;
-      const projection = projectSkillMarkdown(skillFile.text!);
+      let projection: ReturnType<typeof projectSkillMarkdown>;
+      try {
+        projection = projectSkillMarkdown(skillFile.text!);
+      } catch (error) {
+        return packageValidationFailure(error);
+      }
 
       const skillId = input.skillId ?? randomUUID();
       const revisionId = randomUUID();

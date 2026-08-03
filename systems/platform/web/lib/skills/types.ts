@@ -142,6 +142,7 @@ export type SkillSummary = {
 export type SkillFileOrigin =
   | { kind: "stored"; fileId: string; checksum: string }
   | { kind: "inline" }
+  | { kind: "workspace"; sessionId: string; checksum: string }
   | {
       kind: "import";
       importId: string;

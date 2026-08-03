@@ -31,6 +31,10 @@ export class CreatorAuthError extends Error {
   }
 }
 
+export function creatorAuthErrorStatus(code: CreatorAuthError["code"]): number {
+  return code === "CREATOR_AUTH_REQUIRED" ? 401 : 403;
+}
+
 export async function resolveCreatorActor(
   claim: CreatorScopeClaim,
 ): Promise<CreatorActorContext> {

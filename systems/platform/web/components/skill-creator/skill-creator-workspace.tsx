@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { UploadSurface } from "@/components/skill-studio/upload-surface";
 import type { McpReferenceProps, SkillSaveData, SkillStudioConflict, SkillStudioInspectAction } from "@/components/skill-studio/skill-editor-surface";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import type { CreatorMode, CreatorRequest } from "@/lib/skill-creator/contracts";
+import type { CreatorMode, CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import type { SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { createInitialSkillCreatorState, skillCreatorReducer } from "./reducer";
@@ -18,16 +18,31 @@ import { CreatorHeader } from "./creator-header";
 import { ActivityStream } from "./activity-stream";
 import { Composer } from "./composer";
 import { ArtifactDrawer } from "./artifact-drawer";
+import {
+  createCreatorSession,
+  diffCreatorFiles,
+  getCreatorSession,
+  patchCreatorSession,
+  stopCreatorSession,
+  verifyCreatorWorkspaceSnapshot,
+  workspaceSnapshotFromFiles,
+} from "./workspace-client";
 
 export type SkillCreatorWorkspaceProps = {
+  agentId: string;
   initialStudioState: SkillStudioState;
   creatorAvailability:
     | { status: "available"; workflowRevisionId: string }
     | { status: "unavailable"; code: string; message: string };
-  scope: CreatorRequest["scope"];
+  scope: CreatorRunRequest["scope"];
   baselineRevisionId: string | null;
   basePath: string;
   onSave(state: SkillStudioState): Promise<ManagementActionResult<SkillSaveData>>;
+  onSaveCreator(
+    sessionId: string,
+    expectedWorkspaceVersion: number,
+    expectedLockVersion: number,
+  ): Promise<ManagementActionResult<SkillSaveData & { workspaceVersion: number }>>;
   onPublish(
     skillId: string,
     lockVersion: number,
@@ -35,29 +50,35 @@ export type SkillCreatorWorkspaceProps = {
   onReload(): Promise<SkillStudioState>;
   onInspect: SkillStudioInspectAction;
   onValidate(files: SkillWorkingFile[]): Promise<ManagementActionResult<SkillValidationResult>>;
+  onValidateCreator(
+    sessionId: string,
+    expectedWorkspaceVersion: number,
+  ): Promise<ManagementActionResult<SkillValidationResult>>;
   mcpReference: McpReferenceProps;
 };
 
 export function SkillCreatorWorkspace({
   initialStudioState,
+  agentId,
   creatorAvailability,
   scope,
   baselineRevisionId,
   basePath,
   onSave,
+  onSaveCreator,
   onPublish,
   onReload,
   onInspect,
   onValidate,
+  onValidateCreator,
   mcpReference,
 }: SkillCreatorWorkspaceProps) {
-  const available = creatorAvailability.status === "available";
   const [state, dispatch] = useReducer(
     skillCreatorReducer,
     undefined,
     () => {
       const initial = createInitialSkillCreatorState({
-        sessionId: crypto.randomUUID(),
+        sessionId: null,
         workflowRevisionId:
           creatorAvailability.status === "available"
             ? creatorAvailability.workflowRevisionId
@@ -83,6 +104,9 @@ export function SkillCreatorWorkspace({
   const dispatchRef = useRef(dispatch);
   dispatchRef.current = dispatch;
   const controllerRef = useRef<CreatorStreamController | null>(null);
+  const sessionGenerationRef = useRef(0);
+  const patchInFlightRef = useRef(false);
+  const mountedRef = useRef(true);
   const summaryRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef(scope);
   scopeRef.current = scope;
@@ -91,6 +115,7 @@ export function SkillCreatorWorkspace({
     creatorAvailability.status === "available" ? creatorAvailability.workflowRevisionId : null;
 
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
+  const [patchWake, setPatchWake] = useState(0);
   const [conflict, setConflict] = useState<SkillStudioConflict | null>(null);
   const [savePending, startSaveTransition] = useTransition();
   const [publishPending, startPublishTransition] = useTransition();
@@ -103,8 +128,57 @@ export function SkillCreatorWorkspace({
 
   useUnsavedChanges(state.studio.dirty);
 
+  const startSession = useCallback(async (draft: SkillWorkingFile[], seedDraft = false, cancelled?: () => boolean) => {
+    const generation = ++sessionGenerationRef.current;
+    try {
+      const initialSnapshot = seedDraft || stateRef.current.targetSkillId === null
+        ? await workspaceSnapshotFromFiles(
+            draft,
+            1,
+            seedDraft ? stateRef.current.lastStableSnapshot : null,
+          )
+        : null;
+      const info = await createCreatorSession({
+        scope: scopeRef.current,
+        agentId,
+        skillId: stateRef.current.targetSkillId,
+        baselineRevisionId,
+        initialSnapshot,
+      });
+      if (cancelled?.() || generation !== sessionGenerationRef.current) return;
+      dispatchRef.current({ type: "SESSION_CREATED", info, draft: seedDraft ? draft : undefined });
+    } catch (error) {
+      if (cancelled?.() || generation !== sessionGenerationRef.current) return;
+      const code = error instanceof Error && "code" in error ? String((error as { code: unknown }).code) : "CREATOR_SESSION_START_FAILED";
+      dispatchRef.current({
+        type: "ERROR",
+        error: { code, message: "Sesi Creator tidak dapat dimulai. Draft manual tetap tersedia.", retryable: true },
+      });
+    }
+  }, [agentId, baselineRevisionId]);
+
+  useEffect(() => () => {
+    mountedRef.current = false;
+  }, []);
+
   useEffect(() => {
     if (creatorAvailability.status !== "available") return;
+    let cancelled = false;
+    void startSession(stateRef.current.studio.files, false, () => cancelled);
+    return () => {
+      cancelled = true;
+      sessionGenerationRef.current += 1;
+      controllerRef.current?.dispose();
+      controllerRef.current = null;
+    };
+    // Depend only on primitives: a fresh object identity for scope from the
+    // parent must not tear down the controller mid-flight (which would abort
+    // in-flight operations). A genuinely different scope (rare) changes the
+    // serialized key and restarts the session, which is acceptable.
+  }, [creatorAvailability.status, workflowRevisionId, scopeKey, startSession]);
+
+  useEffect(() => {
+    if (state.sessionId === null || state.sessionState !== "active" || controllerRef.current !== null) return;
     const controller = createCreatorStreamController({
       getState: () => stateRef.current,
       dispatch: (action) => dispatchRef.current(action),
@@ -112,15 +186,66 @@ export function SkillCreatorWorkspace({
     });
     controllerRef.current = controller;
     controller.start("");
-    return () => {
-      controller.dispose();
-      controllerRef.current = null;
-    };
-    // Depend only on primitives: a fresh object identity for scope from the
-    // parent must not tear down the controller mid-flight (which would abort
-    // in-flight operations). A genuinely different scope (rare) changes the
-    // serialized key and restarts the session, which is acceptable.
-  }, [creatorAvailability.status, workflowRevisionId, scopeKey]);
+    const handlePageHide = () => controller.stop("page_unload");
+    window.addEventListener("pagehide", handlePageHide);
+    return () => window.removeEventListener("pagehide", handlePageHide);
+  }, [state.sessionId, state.sessionState]);
+
+  useEffect(() => {
+    if (state.sessionId === null || state.sessionState !== "active" || patchInFlightRef.current) return;
+    let cancelled = false;
+    void (async () => {
+      const stableFiles = state.lastStableFiles;
+      const visibleFiles = state.studio.files;
+      const sessionId = state.sessionId;
+      if (sessionId === null) return;
+      const operations = await diffCreatorFiles(stableFiles, visibleFiles);
+      if (cancelled || operations.length === 0 || stateRef.current.sessionId === null) return;
+      patchInFlightRef.current = true;
+      dispatchRef.current({ type: "PATCH_STARTED", operations });
+      try {
+        const expectedWorkspaceVersion = stateRef.current.workspaceVersion;
+        const info = await patchCreatorSession({
+          sessionId,
+          scope: scopeRef.current,
+          expectedWorkspaceVersion,
+          operations,
+        });
+        if (stateRef.current.sessionId === sessionId) {
+          if (info.snapshot.workspaceVersion !== expectedWorkspaceVersion + 1 || !await verifyCreatorWorkspaceSnapshot(info.snapshot)) {
+            const latest = await getCreatorSession({ sessionId, scope: scopeRef.current });
+            dispatchRef.current({ type: "SESSION_CONFLICT", info: latest });
+          } else {
+            dispatchRef.current({ type: "PATCH_SUCCEEDED", info });
+          }
+        }
+      } catch (error) {
+        if (stateRef.current.sessionId === sessionId) {
+          const code = error instanceof Error && "code" in error ? String((error as { code: unknown }).code) : "CREATOR_PATCH_FAILED";
+          if (code === "CREATOR_WORKSPACE_CONFLICT") {
+            try {
+              const latest = await getCreatorSession({ sessionId, scope: scopeRef.current });
+              dispatchRef.current({ type: "SESSION_CONFLICT", info: latest });
+            } catch {
+              dispatchRef.current({ type: "PATCH_FAILED", error: { code, message: "Workspace server berubah. Muat ulang checkpoint Creator.", retryable: true } });
+            }
+          } else {
+            dispatchRef.current({
+              type: "PATCH_FAILED",
+              error: { code, message: code === "CREATOR_SESSION_GONE" ? "Sesi Creator sudah berakhir. Mulai sesi baru dari draft terakhir." : "Perubahan manual belum tersinkron ke workspace Creator.", retryable: code !== "CREATOR_SESSION_GONE" },
+            });
+          }
+        }
+      } finally {
+        patchInFlightRef.current = false;
+        const current = stateRef.current;
+        if (mountedRef.current && current.sessionId === sessionId && (current.studio.files !== visibleFiles || current.lastStableFiles !== stableFiles)) {
+          setPatchWake((wake) => wake + 1);
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, [patchWake, state.sessionId, state.sessionState, state.workspaceVersion, state.lastStableFiles, state.studio.files]);
 
   useEffect(() => {
     const previous = prevStatusRef.current;
@@ -179,9 +304,24 @@ export function SkillCreatorWorkspace({
   const save = useCallback(() => startSaveTransition(async () => {
     const current = stateRef.current.studio;
     setOutcome(null);
-    const result = await onSave(current);
-    setOutcome(result);
+    const currentState = stateRef.current;
+    const result = currentState.sessionId !== null && currentState.studio.lockVersion !== null
+      ? await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion)
+      : await onSave(current);
     if (result.status === "success") {
+      if (currentState.sessionId !== null) {
+        dispatch({ type: "SESSION_STOPPING" });
+        try {
+          await stopCreatorSession({ sessionId: currentState.sessionId, scope: scopeRef.current });
+        } catch {
+          setOutcome({ status: "unavailable", message: "Sesi Creator tidak dapat dihentikan dengan aman setelah Save." });
+          return;
+        }
+        controllerRef.current?.dispose(true);
+        controllerRef.current = null;
+        dispatch({ type: "SESSION_RETIRED" });
+      }
+      setOutcome(result);
       const skillId = result.data.skillId ?? current.skillId;
       if (skillId !== null) {
         dispatch({ type: "SAVE_SUCCEEDED", skillId, lockVersion: result.data.lockVersion });
@@ -196,9 +336,12 @@ export function SkillCreatorWorkspace({
       }
       setConflict(null);
     } else if (result.status === "conflict") {
+      setOutcome(result);
       setConflict({ local: current, latest: null });
+    } else {
+      setOutcome(result);
     }
-  }), [onSave]);
+  }), [onSave, onSaveCreator]);
 
   const publish = useCallback(() => startPublishTransition(async () => {
     const current = stateRef.current;
@@ -223,8 +366,10 @@ export function SkillCreatorWorkspace({
   }), [onReload]);
 
   const handleValidate = useCallback(() => startValidateTransition(async () => {
-    const files = stateRef.current.studio.files;
-    const result = await onValidate(files);
+    const current = stateRef.current;
+    const result = current.sessionId !== null
+      ? await onValidateCreator(current.sessionId, current.workspaceVersion)
+      : await onValidate(current.studio.files);
     dispatch({
       type: "STUDIO_ACTION",
       action: {
@@ -235,7 +380,7 @@ export function SkillCreatorWorkspace({
     if (result.status === "success") {
       dispatch({ type: "SELECT_ARTIFACT", artifact: { kind: "validation" } });
     }
-  }), [onValidate]);
+  }), [onValidate, onValidateCreator]);
 
   const handleUseServer = useCallback(() => {
     if (!conflict?.latest) return;
@@ -267,6 +412,18 @@ export function SkillCreatorWorkspace({
 
   const handleRetry = useCallback(() => {
     controllerRef.current?.retry();
+  }, []);
+
+  const handleRecoverSession = useCallback(() => {
+    controllerRef.current?.dispose();
+    controllerRef.current = null;
+    void startSession(stateRef.current.studio.files, true);
+  }, [startSession]);
+
+  const handleReloadSession = useCallback(() => {
+    const latest = stateRef.current.sessionConflict;
+    if (latest === null) return;
+    dispatch({ type: "SESSION_CREATED", info: latest });
   }, []);
 
   const handleRestartFromSaved = useCallback(() => {
@@ -336,6 +493,9 @@ export function SkillCreatorWorkspace({
       <CreatorHeader
         basePath={basePath}
         targetSkillId={state.targetSkillId}
+        sessionState={state.sessionState}
+        workspaceVersion={state.workspaceVersion}
+        canRecoverSession={state.canRecoverSession}
         publicationStatus={state.studio.publicationStatus}
         workflowRevisionId={state.workflowRevisionId}
         mode={state.mode}
@@ -345,10 +505,11 @@ export function SkillCreatorWorkspace({
         savePending={savePending}
         canPublish={canPublish}
         publishPending={publishPending}
-        conflict={Boolean(conflict)}
+        conflict={Boolean(conflict || state.sessionConflict)}
         aiDisabled={aiDisabled}
         onChangeMode={handleChangeMode}
         onStop={handleStop}
+        onRecoverSession={handleRecoverSession}
         onSave={save}
         onPublish={publish}
         onOpenEditor={handleOpenEditor}
@@ -361,6 +522,32 @@ export function SkillCreatorWorkspace({
           <AlertDescription>
             {creatorAvailability.message}
             <span className="mt-1 block font-mono text-xs">{creatorAvailability.code}</span>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {state.canRecoverSession ? (
+        <Alert variant="destructive" data-creator-error tabIndex={-1}>
+          <AlertCircleIcon />
+          <AlertTitle>Sesi Creator sudah berakhir</AlertTitle>
+          <AlertDescription>
+            Draft terakhir tetap tersedia di editor. Mulai sesi baru dari draft terakhir untuk melanjutkan.
+            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={handleRecoverSession}>
+              Mulai sesi baru dari draft terakhir
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {state.sessionConflict ? (
+        <Alert variant="destructive" data-creator-error tabIndex={-1}>
+          <AlertCircleIcon />
+          <AlertTitle>Konflik versi workspace</AlertTitle>
+          <AlertDescription>
+            Workspace server berubah saat operasi berjalan. Draft lokal tetap utuh sampai Anda memilih versi server.
+            <Button type="button" variant="outline" size="sm" className="mt-2" onClick={handleReloadSession}>
+              Muat ulang checkpoint server
+            </Button>
           </AlertDescription>
         </Alert>
       ) : null}
@@ -416,6 +603,10 @@ export function SkillCreatorWorkspace({
           : state.studio.dirty
             ? "Belum disimpan"
             : "Tersimpan"}
+      </p>
+      <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
+        Sesi workspace: {state.sessionState}; versi {state.workspaceVersion}
+        {state.pendingManualPatch.length > 0 ? " · Menyinkronkan perubahan manual…" : ""}
       </p>
 
       {attachOpen ? (
