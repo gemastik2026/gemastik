@@ -131,8 +131,6 @@ export function buildGovConversationAgent(input: {
       try {
         const result = await answerInfo({
           query: query as string,
-          institutionId: live.institutionId,
-          agentId: live.agentId,
           signal,
           onToken: (delta) => sink.emit({ version: 1, type: "token", delta }),
           onCitation: (citation) => sink.emit({ version: 1, type: "citation", citation } as never),

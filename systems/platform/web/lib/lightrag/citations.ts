@@ -1,17 +1,17 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 import type { Reference } from "./contracts";
 
 type CitationInput = {
-  institutionId: string;
-  agentId: string;
   references: Reference[];
 };
 
 type CitationMapping = {
   document_key: string;
-  institution_id: string;
+  knowledge_space_id: string;
   agent_id: string;
   state: string;
   source_id: string;
@@ -19,22 +19,26 @@ type CitationMapping = {
   content_checksum: string;
   source: {
     id: string;
+    knowledge_space_id: string;
     title: string;
     kind: "url" | "file" | "text" | "web";
     source_url: string | null;
     storage_path: string | null;
     serving_state: string;
   };
-  revision: { id: string; serving_state: string; title_snapshot: string | null };
+  revision: { id: string; knowledge_space_id: string; serving_state: string; title_snapshot: string | null };
 };
 
 function replicaIdentity(row: Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">) {
   return `${row.source_id}:${row.revision_id}:${row.content_checksum}`;
 }
 
-function isDirectlyCitable(row: CitationMapping, input: CitationInput) {
+function isDirectlyCitable(row: CitationMapping) {
   if (
-    row.agent_id !== input.agentId ||
+    row.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID ||
+    row.agent_id !== GLOBAL_AGENT_ID ||
+    row.source.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID ||
+    row.revision.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID ||
     !["serving", "pending_deactivation"].includes(row.source.serving_state)
   ) return false;
   if (row.state === "serving") return row.revision.serving_state === "serving";
@@ -49,11 +53,12 @@ export async function projectCitations(
   const { data, error } = await supabase
     .from("lightrag_document_mappings")
     .select(`
-      document_key,institution_id,agent_id,state,source_id,revision_id,content_checksum,
-      source:knowledge_sources!inner(id,title,kind,source_url,storage_path,serving_state),
-      revision:knowledge_source_revisions!inner(id,serving_state,title_snapshot)
+      document_key,knowledge_space_id,agent_id,state,source_id,revision_id,content_checksum,
+      source:knowledge_sources!inner(id,knowledge_space_id,title,kind,source_url,storage_path,serving_state),
+      revision:knowledge_source_revisions!inner(id,knowledge_space_id,serving_state,title_snapshot)
     `)
-    .eq("agent_id", input.agentId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .eq("agent_id", GLOBAL_AGENT_ID)
     .in("document_key", keys);
   if (error) throw error;
   const byKey = new Map((data ?? []).map((row) => [row.document_key, row as CitationMapping]));
@@ -63,7 +68,7 @@ export async function projectCitations(
     });
   }
 
-  const unresolved = [...byKey.values()].filter((row) => !isDirectlyCitable(row, input));
+  const unresolved = [...byKey.values()].filter((row) => !isDirectlyCitable(row));
   if (unresolved.length) {
     // Some earlier adapter builds can retain a processing document ID after a
     // replacement mapping for the identical revision has become serving. It is
@@ -77,7 +82,8 @@ export async function projectCitations(
     const { data: servingReplicas, error: replicaError } = await supabase
       .from("lightrag_document_mappings")
       .select("source_id,revision_id,content_checksum")
-      .eq("agent_id", input.agentId)
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+      .eq("agent_id", GLOBAL_AGENT_ID)
       .eq("state", "serving");
     if (replicaError) throw replicaError;
     const servingIdentities = new Set(

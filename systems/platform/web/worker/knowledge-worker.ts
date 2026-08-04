@@ -33,7 +33,7 @@ const POLL_MS = 1_000;
 
 type ClaimedJob = {
   id: string;
-  institution_id: string;
+  knowledge_space_id: "global";
   source_id: string;
   revision_id: string;
   draft_id: string | null;
@@ -44,7 +44,7 @@ type ClaimedJob = {
 
 export type ClaimedPublicationJob = {
   id: string;
-  institutionId: string;
+  spaceId: "global";
   sourceId: string;
   revisionId: string;
   action: "publish" | "unpublish";
@@ -66,10 +66,10 @@ export type KnowledgeWorkerDependencies = {
   processPublication?(publication: ClaimedPublicationJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void>;
   processIngestion?(job: ClaimedJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void>;
   workspaceSecret?: string;
-  clientFor?(institutionId: string): LightRagClient;
+  clientFor?(): LightRagClient;
 };
 
-type Source = { id: string; institution_id: string; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
+type Source = { id: string; knowledge_space_id: "global"; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
 
 function safeMessage(error: unknown) {
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
@@ -89,7 +89,8 @@ function logPublicationMetrics(
     input.action === "publish" ? "knowledge.published" : "knowledge.unpublished";
   try {
     const event = safeKnowledgePublicationEvent({
-      institutionId: publication.institutionId,
+      portal: "platform",
+      contextInstitutionId: null,
       resourceId: publication.sourceId,
       action: input.action,
       toState: input.toState,
@@ -119,7 +120,6 @@ export async function claimPublicationJob(
   if (error) throw error;
   const row = data?.[0] as {
     id: string;
-    institution_id: string;
     source_id: string;
     revision_id: string;
     action: "publish" | "unpublish";
@@ -136,7 +136,7 @@ export async function claimPublicationJob(
   if (!row) return null;
   return {
     id: row.id,
-    institutionId: row.institution_id,
+    spaceId: "global",
     sourceId: row.source_id,
     revisionId: row.revision_id,
     action: row.action,
@@ -252,19 +252,14 @@ async function downloadPublicationArtifact(db: SupabaseClient<Database>, publica
   return bytes;
 }
 
-function loadServingAgentIds(): string[] {
-  return [GLOBAL_AGENT_ID];
-}
-
 async function loadServingMappings(
   db: SupabaseClient<Database>,
-  institutionId: string,
   mappingIds: string[],
 ): Promise<ServingMapping[]> {
   if (mappingIds.length === 0) return [];
   const { data, error } = await db.from("lightrag_document_mappings")
     .select("id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", "global")
     .in("id", mappingIds);
   if (error) throw error;
   return (data ?? []).map((row) => ({
@@ -349,17 +344,17 @@ export class KnowledgeWorker {
     let renewal: ReturnType<typeof setInterval> | undefined;
     try {
       const { data: source, error: sourceError } = await supabase.from("knowledge_sources")
-        .select("id,institution_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active")
-        .eq("id", job.source_id).eq("institution_id", job.institution_id).maybeSingle();
+        .select("id,knowledge_space_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active")
+        .eq("id", job.source_id).eq("knowledge_space_id", "global").maybeSingle();
       const { data: revision, error: revisionError } = await supabase.from("knowledge_source_revisions")
-        .select("id,institution_id,source_id").eq("id", job.revision_id).eq("institution_id", job.institution_id).eq("source_id", job.source_id).maybeSingle();
-      if (sourceError || revisionError || !source || !revision || !source.is_active || source.institution_id !== job.institution_id || revision.institution_id !== job.institution_id || revision.source_id !== job.source_id) {
-        throw new InputFailure("JOB_TENANT_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada instansi yang sama.");
+        .select("id,knowledge_space_id,source_id").eq("id", job.revision_id).eq("knowledge_space_id", "global").eq("source_id", job.source_id).maybeSingle();
+      if (sourceError || revisionError || !source || !revision || !source.is_active || source.knowledge_space_id !== job.knowledge_space_id || revision.knowledge_space_id !== job.knowledge_space_id || revision.source_id !== job.source_id) {
+        throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada global Space.");
       }
       if (job.draft_id) {
         const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
-          .select("id,institution_id").eq("id", job.draft_id).eq("institution_id", job.institution_id).maybeSingle();
-        if (draftError || !draft) throw new InputFailure("JOB_TENANT_MISMATCH", "Draft tidak ditemukan atau tidak berada pada instansi yang sama.");
+          .select("id,knowledge_space_id").eq("id", job.draft_id).eq("knowledge_space_id", "global").maybeSingle();
+        if (draftError || !draft) throw new InputFailure("JOB_SPACE_MISMATCH", "Draft tidak ditemukan atau tidak berada pada global Space.");
       }
       renewal = setInterval(() => { void renew(); }, 30_000);
       const typedSource = source as Source;
@@ -392,7 +387,7 @@ export class KnowledgeWorker {
     const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
       .select("id,original_checksum")
       .eq("id", job.draft_id!)
-      .eq("institution_id", job.institution_id)
+      .eq("knowledge_space_id", "global")
       .single();
     if (draftError || !draft) throw new InputFailure("INVALID_FILE_CONTENT", "Draft tidak ditemukan.");
 
@@ -413,10 +408,9 @@ export class KnowledgeWorker {
       p_job_id: job.id, p_worker_id: this.workerId, p_progress: 15,
     });
 
-    const parseClient = parseClientFor(job.institution_id);
+    const parseClient = parseClientFor();
     const workspaceKey = deriveWorkspaceKey({
       secret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
-      institutionId: job.institution_id,
       agentId: GLOBAL_AGENT_ID,
     });
     const idempotencyKey = job.id;
@@ -479,9 +473,9 @@ export class KnowledgeWorker {
       derivativeBytes = await parseClient.downloadParseArtifact(workspaceKey, job.draft_id!, "derivative", signal);
     }
 
-    const parserMarkdownPath = `${job.institution_id}/${job.source_id}/${job.revision_id}/parser-markdown.md`;
+    const parserMarkdownPath = `global/${job.source_id}/${job.revision_id}/parser-markdown.md`;
     const derivativePath = derivativeBytes
-      ? `${job.institution_id}/${job.source_id}/${job.revision_id}/derivative`
+      ? `global/${job.source_id}/${job.revision_id}/derivative`
       : null;
 
     const { error: mdUploadError } = await supabase.storage.from(BUCKET).upload(parserMarkdownPath, markdownBytes, {
@@ -525,7 +519,7 @@ export class KnowledgeWorker {
       const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
         .select("final_markdown_path,final_markdown_checksum")
         .eq("id", job.draft_id)
-        .eq("institution_id", job.institution_id)
+        .eq("knowledge_space_id", "global")
         .single();
       if (draftError || !draft || !draft.final_markdown_path || !draft.final_markdown_checksum) {
         throw new InputFailure("INVALID_FILE_CONTENT", "Draft belum memiliki markdown final.");
@@ -556,9 +550,8 @@ export class KnowledgeWorker {
 
     await indexRevisionWithoutServing({
       db: supabase,
-      client: clientFor(job.institution_id),
+      client: this.clientForAgent(),
       workspaceSecret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
-      institutionId: job.institution_id,
       sourceId: job.source_id,
       revisionId: job.revision_id,
       ingestionId: job.id,
@@ -575,7 +568,7 @@ export class KnowledgeWorker {
 
     if (typedSource.kind === "file") {
       try {
-        await cleanupSupersededSourceFiles({ institutionId: job.institution_id, sourceId: job.source_id, activatedRevisionId: job.revision_id });
+        await cleanupSupersededSourceFiles({ sourceId: job.source_id, activatedRevisionId: job.revision_id });
       } catch (cleanupError) {
         const failure = classifyKnowledgeFailure(cleanupError);
         console.error("knowledge-worker post-index cleanup failed", JSON.stringify({ jobId: job.id, ...failure, message: safeMessage(cleanupError) }));
@@ -587,14 +580,14 @@ export class KnowledgeWorker {
     if (!job.mapping_id) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
     const { data: mapping, error } = await supabase
       .from("lightrag_document_mappings")
-      .select("id,institution_id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
+      .select("id,knowledge_space_id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
       .eq("id", job.mapping_id)
-      .eq("institution_id", job.institution_id)
+      .eq("knowledge_space_id", "global")
       .single();
     if (error || !mapping) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
     await deleteMappedDocument({
       db: supabase,
-      client: clientFor(job.institution_id),
+      client: this.clientForAgent(),
       jobId: job.id,
       workerId: this.workerId,
       mapping,
@@ -606,8 +599,8 @@ export class KnowledgeWorker {
     return this.deps.workspaceSecret ?? workerEnv().LIGHTRAG_WORKSPACE_SECRET;
   }
 
-  private clientForAgent(institutionId: string) {
-    return this.deps.clientFor ? this.deps.clientFor(institutionId) : clientFor(institutionId);
+  private clientForAgent() {
+    return this.deps.clientFor ? this.deps.clientFor() : clientFor();
   }
 
   /** Processes a claimed publication job (publish or unpublish) under its own
@@ -630,18 +623,15 @@ export class KnowledgeWorker {
       if (publication.action === "publish") {
         const artifact = await downloadPublicationArtifact(db, publication);
         await markKnowledgePublicationRemoteStarted(db, publication.id, publication.leaseOwner);
-        const agentIds = loadServingAgentIds();
         stagedMappings = await stageRevisionForServingScopes({
           db,
-          clientForAgent: (agentId) => this.clientForAgent(publication.institutionId),
+          client: this.clientForAgent(),
           workspaceSecret: this.workspaceSecret(),
-          institutionId: publication.institutionId,
           sourceId: publication.sourceId,
           revisionId: publication.revisionId,
           publicationJobId: publication.id,
           mediaType: publication.artifactMediaType,
           bytes: artifact,
-          agentIds,
           signal: controller.signal,
         });
         completionAttempted = true;
@@ -659,11 +649,11 @@ export class KnowledgeWorker {
         return;
       }
 
-      const mappings = await loadServingMappings(db, publication.institutionId, publication.expectedMappingIds);
+      const mappings = await loadServingMappings(db, publication.expectedMappingIds);
       await markKnowledgePublicationRemoteStarted(db, publication.id, publication.leaseOwner);
       await deleteRevisionFromServingScopes({
         db,
-        clientForAgent: (agentId) => this.clientForAgent(publication.institutionId),
+        client: this.clientForAgent(),
         mappings,
         publicationJobId: publication.id,
         signal: controller.signal,
@@ -688,7 +678,7 @@ export class KnowledgeWorker {
         try {
           await deleteRevisionFromServingScopes({
             db,
-            clientForAgent: (agentId) => this.clientForAgent(publication.institutionId),
+            client: this.clientForAgent(),
             mappings: stagedMappings,
             publicationJobId: publication.id,
             signal: controller.signal,
@@ -728,7 +718,7 @@ export class KnowledgeWorker {
   }
 }
 
-function parseClientFor(institutionId: string) {
+function parseClientFor() {
   return new LightRagParseClient({
     baseUrl: workerEnv().LIGHTRAG_ADAPTER_URL,
     token: workerEnv().LIGHTRAG_SERVICE_TOKEN,
@@ -737,7 +727,7 @@ function parseClientFor(institutionId: string) {
   });
 }
 
-function clientFor(institutionId: string) {
+function clientFor() {
   return new LightRagClient({
     baseUrl: workerEnv().LIGHTRAG_ADAPTER_URL,
     token: workerEnv().LIGHTRAG_SERVICE_TOKEN,

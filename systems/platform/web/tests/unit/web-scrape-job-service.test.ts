@@ -224,11 +224,13 @@ describe("createScrapeJob", () => {
     expect(rpcCalls).toHaveLength(1);
     const [name, args] = rpcCalls[0];
     expect(name).toBe("create_web_scrape_job");
-    expect(args.actor_id).toBe(actorId);
-    expect(args.target_institution_id).toBe(institutionId);
-    expect(args.payload).toMatchObject({ operation: "scrape", sourceUrl: "https://ppid.bojonegorokab.go.id/berita" });
-    expect(typeof args.request_checksum).toBe("string");
-    expect(args.request_checksum).toHaveLength(64);
+    expect(args.p_actor_id).toBe(actorId);
+    expect(args.p_portal).toBe("workspace");
+    expect(args.p_ctx_id).toBe(institutionId);
+    expect(args.p_ctx_slug).toBe("ppid");
+    expect(args.p_payload).toMatchObject({ operation: "scrape", sourceUrl: "https://ppid.bojonegorokab.go.id/berita" });
+    expect(typeof args.p_checksum).toBe("string");
+    expect(args.p_checksum).toHaveLength(64);
     expect(detail).toMatchObject({ id: jobId, operation: "scrape", state: "needs_review", allowedActions: ["review", "fail"] });
     const serialized = JSON.stringify(detail);
     expect(serialized).not.toContain(".berita > a");
@@ -347,7 +349,7 @@ describe("mutateScrapeJob", () => {
       idempotencyKey: "00000000-0000-4000-8000-000000000050",
     });
     expect(rpcCalls[0][0]).toBe("delete_web_scrape_job");
-    expect(rpcCalls[0][1].actor_id).toBe(actorId);
+    expect(rpcCalls[0][1].p_actor_id).toBe(actorId);
     expect(result).toBeNull();
   });
 
@@ -442,7 +444,7 @@ describe("reviewScrapeJob", () => {
       body: { decisions: [{ resultId: resultIdA, decision: "approve" }, { resultId: resultIdB, decision: "reject" }] },
     });
     expect(rpcCalls).toHaveLength(1);
-    expect(rpcCalls[0][1].decisions).toEqual([
+    expect(rpcCalls[0][1].p_decisions).toEqual([
       { result_id: resultIdA, next_state: "indexing" },
       { result_id: resultIdB, next_state: "rejected" },
     ]);
@@ -508,12 +510,14 @@ describe("createScrapeJobsFromMapSelections", () => {
     expect(rpcCalls).toHaveLength(1);
     const [name, args] = rpcCalls[0];
     expect(name).toBe("create_web_scrape_jobs_from_map_selections");
-    expect(args.actor_id).toBe(actorId);
-    expect(args.target_institution_id).toBe(institutionId);
-    expect(args.parent_job_id).toBe(parentJobId);
-    expect(args.targets).toEqual(["https://ppid.bojonegorokab.go.id/a", "https://ppid.bojonegorokab.go.id/b"]);
-    expect(typeof args.request_checksum).toBe("string");
-    expect(args.request_checksum).toHaveLength(64);
+    expect(args.p_actor_id).toBe(actorId);
+    expect(args.p_portal).toBe("workspace");
+    expect(args.p_ctx_id).toBe(institutionId);
+    expect(args.p_ctx_slug).toBe("ppid");
+    expect(args.p_parent_job_id).toBe(parentJobId);
+    expect(args.p_targets).toEqual(["https://ppid.bojonegorokab.go.id/a", "https://ppid.bojonegorokab.go.id/b"]);
+    expect(typeof args.p_checksum).toBe("string");
+    expect(args.p_checksum).toHaveLength(64);
     expect(result.jobs).toHaveLength(2);
     expect(result.jobs.map((job) => job.sourceUrl).sort()).toEqual([
       "https://ppid.bojonegorokab.go.id/a",

@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 const operationSchema = z.enum(["scrape", "crawl", "map"]);
-const jobStateSchema = z.enum([
+export const jobStateSchema = z.enum([
   "queued", "scraping", "needs_review", "failed", "cancelled",
   "retrying", "indexing", "purging", "completed",
 ]);
@@ -14,6 +14,7 @@ const publicationActionSchema = z.enum(["publish", "unpublish"]);
 const publicationStateSchema = z.enum(["published", "unpublished"]);
 const outcomeSchema = z.enum(["success", "failure"]);
 const failureCodeSchema = z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/);
+const portalSchema = z.enum(["platform", "workspace"]);
 
 export type ScrapeJobOperation = z.infer<typeof operationSchema>;
 export type ScrapeJobState = z.infer<typeof jobStateSchema>;
@@ -21,8 +22,13 @@ export type KnowledgePublicationAction = z.infer<typeof publicationActionSchema>
 export type KnowledgePublicationState = z.infer<typeof publicationStateSchema>;
 
 const eventBase = {
-  institutionId: z.string().uuid(),
   resourceId: z.string().uuid(),
+  portal: portalSchema.optional(),
+  contextInstitutionId: z.string().uuid().nullable().optional(),
+  contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
+  // Kept optional for Knowledge publication callers that are migrated in the
+  // LightRAG/global Knowledge task; it is never used as row ownership here.
+  institutionId: z.string().uuid().nullable().optional(),
   outcome: outcomeSchema,
   count: z.number().int().nonnegative().max(1_000_000).optional(),
   durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
@@ -88,6 +94,9 @@ const auditMetadataSchema = z.union([
     count: z.number().int().nonnegative().max(1_000_000).optional(),
     durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
     failureCode: failureCodeSchema.optional(),
+    portal: portalSchema.optional(),
+    contextInstitutionId: z.string().uuid().nullable().optional(),
+    contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
   }).strict(),
   z.object({
     action: publicationActionSchema,
@@ -97,13 +106,18 @@ const auditMetadataSchema = z.union([
     count: z.number().int().nonnegative().max(1_000_000).optional(),
     durationMs: z.number().int().nonnegative().max(86_400_000).optional(),
     failureCode: failureCodeSchema.optional(),
+    portal: portalSchema.optional(),
+    contextInstitutionId: z.string().uuid().nullable().optional(),
+    contextInstitutionSlug: z.string().trim().max(120).nullable().optional(),
   }).strict(),
 ]);
 
 /** Allowlisted audit metadata: identifiers are dropped and the remaining
  * fields are validated against a strict schema that rejects unknown keys. */
 export function scrapeAuditMetadata(event: ScrapeTelemetryEvent): Record<string, unknown> {
-  const { institutionId: _institutionId, resourceId: _resourceId, ...rest } = event;
+  const rest = Object.fromEntries(
+    Object.entries(event).filter(([key]) => key !== "institutionId" && key !== "resourceId"),
+  );
   const result = auditMetadataSchema.safeParse(rest);
   if (!result.success) throw new Error("UNSAFE_TELEMETRY_FIELD");
   return result.data as unknown as Record<string, unknown>;

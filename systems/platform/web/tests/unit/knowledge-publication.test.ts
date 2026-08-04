@@ -5,6 +5,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { requestKnowledgePublication } from "@/lib/knowledge/service";
 import { claimPublicationJob } from "@/worker/knowledge-worker";
+import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
 
 const institutionId = "00000000-0000-4000-8000-000000000010";
 const sourceId = "00000000-0000-4000-8000-000000000011";
@@ -12,6 +13,7 @@ const revisionId = "00000000-0000-4000-8000-000000000012";
 const actorId = "00000000-0000-4000-8000-000000000001";
 const otherActorId = "00000000-0000-4000-8000-0000000000ff";
 const jobId = "00000000-0000-4000-8000-000000000013";
+const context = createSystemKnowledgeContext({ actorId, institutionId, institutionSlug: "ppid" });
 
 const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
 
@@ -36,7 +38,12 @@ beforeEach(() => {
 });
 
 function rpcDb(rpc: (name: string, args: Record<string, unknown>) => Promise<{ data: unknown; error: unknown }>) {
-  return { rpc } as unknown as SupabaseClient<Database>;
+  const chain = {
+    select: () => chain,
+    eq: () => chain,
+    maybeSingle: async () => ({ data: { id: sourceId, knowledge_space_id: "global", is_active: true, kind: "text" }, error: null }),
+  };
+  return { rpc, from: () => chain } as unknown as SupabaseClient<Database>;
 }
 
 describe("requestKnowledgePublication", () => {
@@ -48,20 +55,21 @@ describe("requestKnowledgePublication", () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(rpc));
 
     const result = await requestKnowledgePublication({
-      slug: "ppid",
-      actorId,
+      context,
       sourceId,
       action: "publish",
       idempotencyKey: "50000000-0000-4000-8000-000000000001",
     });
 
     expect(rpc).toHaveBeenCalledWith("request_knowledge_publication", {
-      actor_id: actorId,
-      target_institution_id: institutionId,
+      p_actor_id: actorId,
+      p_portal: "workspace",
+      p_ctx_id: institutionId,
+      p_ctx_slug: "ppid",
       p_source_id: sourceId,
       p_action: "publish",
-      idempotency_key: "50000000-0000-4000-8000-000000000001",
-      request_checksum: expect.stringMatching(/^[a-f0-9]{64}$/),
+      p_key: "50000000-0000-4000-8000-000000000001",
+      p_checksum: expect.stringMatching(/^[a-f0-9]{64}$/),
     });
     expect(result).toEqual({
       sourceId,
@@ -78,8 +86,7 @@ describe("requestKnowledgePublication", () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(rpc));
 
     const result = await requestKnowledgePublication({
-      slug: "ppid",
-      actorId,
+      context,
       sourceId,
       action: "publish",
       idempotencyKey: "50000000-0000-4000-8000-000000000002",
@@ -95,14 +102,13 @@ describe("requestKnowledgePublication", () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(rpc));
 
     const result = await requestKnowledgePublication({
-      slug: "ppid",
-      actorId,
+      context,
       sourceId,
       action: "publish",
       idempotencyKey: "50000000-0000-4000-8000-000000000006",
     });
     expect(rpc).toHaveBeenCalledWith("request_knowledge_publication", expect.objectContaining({
-      idempotency_key: "50000000-0000-4000-8000-000000000006",
+      p_key: "50000000-0000-4000-8000-000000000006",
     }));
     expect(result).toEqual({ sourceId, publicationState: "unpublished", pendingAction: null });
   });
@@ -111,8 +117,7 @@ describe("requestKnowledgePublication", () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(vi.fn()));
     await expect(
       requestKnowledgePublication({
-        slug: "ppid",
-        actorId,
+      context,
         sourceId,
         action: "replace" as never,
         idempotencyKey: "50000000-0000-4000-8000-000000000003",
@@ -125,8 +130,7 @@ describe("requestKnowledgePublication", () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(vi.fn()));
     await expect(
       requestKnowledgePublication({
-        slug: "ppid",
-        actorId,
+        context,
         sourceId,
         action: "unpublish",
         idempotencyKey: "not-a-uuid",
@@ -134,22 +138,16 @@ describe("requestKnowledgePublication", () => {
     ).rejects.toThrow();
   });
 
-  it("rejects an actor that is not the resolved institution admin", async () => {
-    const { requireInstitutionAdmin } = await import("@/lib/auth/access");
-    vi.mocked(requireInstitutionAdmin).mockResolvedValueOnce({
-      actor: { id: otherActorId } as never,
-      membership: { institutionId } as never,
-    });
+  it("rejects an untrusted browser-supplied context", async () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(vi.fn()));
     await expect(
       requestKnowledgePublication({
-        slug: "ppid",
-        actorId,
+        context: { actorId, portal: "workspace", spaceId: "global", contextInstitutionId: institutionId, contextInstitutionSlug: "ppid" } as never,
         sourceId,
         action: "publish",
         idempotencyKey: "50000000-0000-4000-8000-000000000004",
       }),
-    ).rejects.toThrow("institution admin required");
+    ).rejects.toThrow("Knowledge authorization context invalid");
   });
 
   it("propagates a database RPC failure", async () => {
@@ -157,8 +155,7 @@ describe("requestKnowledgePublication", () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(rpc));
     await expect(
       requestKnowledgePublication({
-        slug: "ppid",
-        actorId,
+        context,
         sourceId,
         action: "publish",
         idempotencyKey: "50000000-0000-4000-8000-000000000005",
@@ -196,7 +193,7 @@ describe("claimPublicationJob", () => {
     const claimed = await claimPublicationJob(db, "worker-1");
     expect(claimed).toEqual({
       id: jobId,
-      institutionId,
+      spaceId: "global",
       sourceId,
       revisionId,
       action: "publish",
@@ -216,7 +213,7 @@ describe("claimPublicationJob", () => {
     const db = rpcDb(vi.fn(async () => ({
       data: [{
         id: jobId,
-        institution_id: institutionId,
+        knowledge_space_id: "global",
         source_id: sourceId,
         revision_id: revisionId,
         action: "unpublish",

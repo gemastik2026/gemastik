@@ -11,6 +11,11 @@ export type SkillMutationReceipt = {
   lockVersion: number;
 };
 
+export type SkillRevisionMutationReceipt = SkillMutationReceipt & {
+  packageId: string;
+  revisionId: string;
+};
+
 export type HardDeleteReceipt = {
   skillId: string;
   cleanupJobId: string;
@@ -119,7 +124,7 @@ export type SkillRepository = {
     rootChecksum: string; specFlavor: "openai" | "anthropic" | "generic";
     validation: SkillValidationResult; modelName: string | null;
     projection: { name: string; description: string; instructions: string };
-  }): Promise<SkillMutationReceipt>;
+  }): Promise<SkillRevisionMutationReceipt>;
 
   setSkillPublication(ctx: SkillMutationContext, input: {
     skillId: string; status: SkillPublicationStatus; expectedLockVersion: number;
@@ -200,6 +205,39 @@ export function decodeInlineSkillObject(key: string): Uint8Array {
 
 const BUCKET = "skill-packages";
 
+type LooseDbError = { code?: string; message: string };
+type LooseDbResult<T = unknown> = { data: T; error: LooseDbError | null };
+type ScopedQuery = {
+  eq(column: string, value: unknown): ScopedQuery;
+  is(column: string, value: null): ScopedQuery;
+};
+type LooseQuery = {
+  select(columns: string): LooseQuery;
+  eq(column: string, value: unknown): LooseQuery;
+  is(column: string, value: null): LooseQuery;
+  insert(values: Record<string, unknown>): LooseQuery;
+  update(values: Record<string, unknown>): LooseQuery;
+  maybeSingle(): Promise<LooseDbResult<Record<string, unknown> | null>>;
+  then<TResult1 = LooseDbResult<unknown>, TResult2 = never>(
+    onfulfilled?: ((value: LooseDbResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+type SkillRpcResult = { data: unknown; error: LooseDbError | null };
+
+function skillRpc(
+  client: ReturnType<typeof createAdminSupabase>,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<SkillRpcResult> {
+  const rpc = client.rpc.bind(client) as unknown as (
+    rpcName: string,
+    rpcArgs: Record<string, unknown>,
+  ) => Promise<SkillRpcResult>;
+  return rpc(name, args);
+}
+
 type StagedManifestFile = {
   id: string;
   path: string;
@@ -210,28 +248,30 @@ type StagedManifestFile = {
   isText: boolean;
 };
 
-function applySkillScope<T extends Record<string, unknown>>(
-  query: any,
+function applySkillScope<T>(
+  query: T,
   scope: ResourceScope,
-): any {
+): T {
+  const scoped = query as unknown as ScopedQuery;
   const { ownerScope, institutionId } = scopeColumns(scope);
-  query = query.eq("owner_scope", ownerScope);
+  let result = scoped.eq("owner_scope", ownerScope);
   if (institutionId) {
-    query = query.eq("institution_id", institutionId);
+    result = result.eq("institution_id", institutionId);
   } else {
-    query = query.is("institution_id", null);
+    result = result.is("institution_id", null);
   }
-  return query;
+  return result as unknown as T;
 }
 
-export function applyInstitutionScope<T extends Record<string, unknown>>(
-  query: any,
+export function applyInstitutionScope<T>(
+  query: T,
   scope: ResourceScope,
-): any {
+): T {
+  const scoped = query as unknown as ScopedQuery;
   const { institutionId } = scopeColumns(scope);
-  return institutionId
-    ? query.eq("institution_id", institutionId)
-    : query.is("institution_id", null);
+  return (institutionId
+    ? scoped.eq("institution_id", institutionId)
+    : scoped.is("institution_id", null)) as unknown as T;
 }
 
 function rpcScope(scope: ResourceScope) {
@@ -265,6 +305,33 @@ export function parseSkillMutationReceipt(data: unknown): SkillMutationReceipt {
   return {
     skillId: row.skill_id,
     activePackageRevisionId,
+    publicationStatus,
+    archivedAt: typeof row.archived_at === "string" ? row.archived_at : null,
+    lockVersion: row.lock_version,
+  };
+}
+
+export function parseSkillRevisionMutationReceipt(data: unknown): SkillRevisionMutationReceipt {
+  const row = rpcRecord(data);
+  const publicationStatus = row.publication_status ?? "unpublished";
+  const revisionId = row.package_revision_id
+    ?? row.active_package_revision_id
+    ?? row.revision_id;
+  if (
+    typeof row.skill_id !== "string"
+    || typeof row.package_id !== "string"
+    || typeof revisionId !== "string"
+    || (publicationStatus !== "published"
+      && publicationStatus !== "unpublished")
+    || typeof row.lock_version !== "number"
+  ) {
+    throw new Error("Respons commit Skill tidak lengkap.");
+  }
+  return {
+    skillId: row.skill_id,
+    packageId: row.package_id,
+    revisionId,
+    activePackageRevisionId: revisionId,
     publicationStatus,
     archivedAt: typeof row.archived_at === "string" ? row.archived_at : null,
     lockVersion: row.lock_version,
@@ -374,7 +441,7 @@ export function createSupabaseSkillRepository(
       if (error) throw error;
       if (!data) return null;
 
-      let packageId: string | null = null;
+      const packageId: string | null = null;
       if (input.skillId) {
         let query = client
           .from("skills")
@@ -489,7 +556,7 @@ export function createSupabaseSkillRepository(
     async createUpload(input) {
       const { ownerScope, institutionId } = scopeColumns(input.scope);
       try {
-        const { error } = await (client as any).from("skill_package_uploads").insert({
+        const { error } = await ((client.from as unknown as (table: string) => LooseQuery)("skill_package_uploads")).insert({
           id: input.id,
           owner_scope: ownerScope,
           institution_id: institutionId,
@@ -507,20 +574,25 @@ export function createSupabaseSkillRepository(
 
     async loadUploadReservation(input) {
       try {
-        let query = (client as any)
-          .from("skill_package_uploads")
+        const query = (client.from as unknown as (table: string) => LooseQuery)("skill_package_uploads")
           .select("id, skill_id, revision_id, expires_at")
           .eq("id", input.id)
           .eq("agent_id", input.agentId)
           .eq("actor_id", input.actorId);
-        query = applyInstitutionScope(query, input.scope);
-        const { data, error } = await query.maybeSingle();
+        const scopedQuery = applyInstitutionScope<LooseQuery>(query, input.scope);
+        const { data, error } = await scopedQuery.maybeSingle();
         if (error) throw error;
         if (!data) return null;
+        if (
+          typeof data.id !== "string"
+          || typeof data.skill_id !== "string"
+          || typeof data.revision_id !== "string"
+          || typeof data.expires_at !== "string"
+        ) return null;
         return {
           id: data.id,
-          skillId: data.skill_id as string,
-          revisionId: data.revision_id as string,
+          skillId: data.skill_id,
+          revisionId: data.revision_id,
           expiresAt: data.expires_at,
         };
       } catch {
@@ -538,15 +610,15 @@ export function createSupabaseSkillRepository(
 
     async loadStagedFile(input) {
       try {
-        let query = (client as any)
-          .from("skill_package_upload_files")
+        const query = (client.from as unknown as (table: string) => LooseQuery)("skill_package_upload_files")
           .select("storage_key, checksum")
           .eq("upload_id", input.uploadId)
           .eq("id", input.fileToken);
-        query = applyInstitutionScope(query, input.scope);
-        const { data, error } = await query.maybeSingle();
+        const scopedQuery = applyInstitutionScope<LooseQuery>(query, input.scope);
+        const { data, error } = await scopedQuery.maybeSingle();
         if (error) throw error;
         if (!data) return null;
+        if (typeof data.storage_key !== "string" || typeof data.checksum !== "string") return null;
         return { storageKey: data.storage_key, checksum: data.checksum };
       } catch {
         return null;
@@ -562,7 +634,7 @@ export function createSupabaseSkillRepository(
       const manifest = stagedManifests.get(input.uploadId);
       if (!manifest) throw new Error("Manifest Skill tidak ditemukan.");
 
-      const { data, error } = await (client.rpc as any)("commit_skill_revision", {
+      const { data, error } = await skillRpc(client, "commit_skill_revision", {
         p_actor_id: input.actorId,
         p_owner_scope: "institution",
         p_agent_id: input.agentId,
@@ -607,7 +679,7 @@ export function createSupabaseSkillRepository(
     },
 
     async duplicateSkill(input) {
-      const { data, error } = await (client.rpc as any)("duplicate_skill_with_package", {
+      const { data, error } = await skillRpc(client, "duplicate_skill_with_package", {
         actor_id: input.actorId,
         target_institution_id: input.institutionId,
         expected_lock_version: input.expectedLockVersion,
@@ -616,7 +688,7 @@ export function createSupabaseSkillRepository(
         new_skill_name: input.duplicateName,
       });
       if (error) throw error;
-      const row = data[0] as { skill_id: string; package_id: string; revision_id: string; lock_version: number };
+      const row = (data as unknown as Array<{ skill_id: string; package_id: string; revision_id: string; lock_version: number }>)[0];
       return {
         skillId: row.skill_id,
         revisionId: row.revision_id,
@@ -675,7 +747,7 @@ export function createSupabaseSkillRepository(
 
     async enqueueCleanup(input) {
       const { ownerScope, institutionId } = scopeColumns(input.scope);
-      const { error } = await (client.from("skill_package_cleanup_jobs") as any).insert({
+      const { error } = await (client.from("skill_package_cleanup_jobs") as unknown as LooseQuery).insert({
         owner_scope: ownerScope,
         institution_id: institutionId,
         actor_id: input.actorId,
@@ -687,7 +759,7 @@ export function createSupabaseSkillRepository(
 
     async claimCleanupJobs(limit) {
       const { data, error } = await client.rpc("claim_skill_package_cleanup_jobs", {
-        max_count: limit,
+        p_max_jobs: limit,
       });
       if (error) throw error;
       return ((data ?? []) as Array<{ id: string; object_keys: string[] }>).map((job) => ({
@@ -714,7 +786,7 @@ export function createSupabaseSkillRepository(
 
     async appendFailureAudit(input) {
       const { ownerScope, institutionId } = scopeColumns(input.scope);
-      const { error } = await (client.from("audit_events") as any).insert({
+      const { error } = await (client.from("audit_events") as unknown as LooseQuery).insert({
         institution_id: institutionId,
         actor_id: input.actorId,
         action: input.action,
@@ -756,20 +828,20 @@ export function createSupabaseSkillRepository(
         p_warnings: input.validation.warnings,
         p_model_name: input.modelName,
       };
-      let { data, error } = await (client.rpc as any)("commit_skill_revision", scopedArgs);
+      let { data, error } = await skillRpc(client, "commit_skill_revision", scopedArgs);
       if (isMissingScopedRpc(error)) {
         const legacyArgs = Object.fromEntries(
           Object.entries(scopedArgs).filter(([key]) => (
             key !== "p_owner_scope"
           )),
         );
-        ({ data, error } = await (client.rpc as any)("commit_skill_revision", {
+        ({ data, error } = await skillRpc(client, "commit_skill_revision", {
           ...legacyArgs,
         }));
       }
       if (error) throw error;
       stagedManifests.delete(input.uploadId);
-      return parseSkillMutationReceipt(data);
+      return parseSkillRevisionMutationReceipt(data);
     },
 
     async setSkillPublication(ctx, input) {
@@ -782,10 +854,10 @@ export function createSupabaseSkillRepository(
         p_expected_lock_version: input.expectedLockVersion,
       };
       let usedLegacyRpc = false;
-      let { data, error } = await (client.rpc as any)("set_skill_publication", scopedArgs);
+      let { data, error } = await skillRpc(client, "set_skill_publication", scopedArgs);
       if (isMissingScopedRpc(error)) {
         usedLegacyRpc = true;
-        ({ data, error } = await (client.rpc as any)("set_skill_publication", {
+        ({ data, error } = await skillRpc(client, "set_skill_publication", {
           p_actor_id: ctx.actorId,
           p_institution_id: scope.p_institution_id,
           p_skill_id: input.skillId,
@@ -811,14 +883,14 @@ export function createSupabaseSkillRepository(
 
     async archiveSkill(ctx, input) {
       const scope = rpcScope(ctx.scope);
-      const { data, error } = await (client.rpc as any)("archive_skill", {
+      const { data, error } = await skillRpc(client, "archive_skill", {
         actor_id: ctx.actorId,
         ...scope,
         target_skill_id: input.skillId,
         expected_lock_version: input.expectedLockVersion,
       });
       if (error) throw error;
-      const row = (data as any[])[0] as {
+      const row = (data as unknown as unknown[])[0] as {
         skill_id: string; active_package_revision_id: string;
         publication_status: string; archived_at: string | null; lock_version: number;
       };
@@ -833,14 +905,14 @@ export function createSupabaseSkillRepository(
 
     async restoreSkill(ctx, input) {
       const scope = rpcScope(ctx.scope);
-      const { data, error } = await (client.rpc as any)("restore_skill", {
+      const { data, error } = await skillRpc(client, "restore_skill", {
         actor_id: ctx.actorId,
         ...scope,
         target_skill_id: input.skillId,
         expected_lock_version: input.expectedLockVersion,
       });
       if (error) throw error;
-      const row = (data as any[])[0] as {
+      const row = (data as unknown as unknown[])[0] as {
         skill_id: string; active_package_revision_id: string;
         publication_status: string; archived_at: string | null; lock_version: number;
       };
@@ -855,14 +927,14 @@ export function createSupabaseSkillRepository(
 
     async hardDeleteSkill(ctx, input) {
       const scope = rpcScope(ctx.scope);
-      const { data, error } = await (client.rpc as any)("hard_delete_skill", {
+      const { data, error } = await skillRpc(client, "hard_delete_skill", {
         actor_id: ctx.actorId,
         ...scope,
         target_skill_id: input.skillId,
         expected_lock_version: input.expectedLockVersion,
       });
       if (error) throw error;
-      const row = (data as any[])[0] as {
+      const row = (data as unknown as unknown[])[0] as {
         skill_id: string; cleanup_job_id: string; object_keys: string[];
       };
       return {
@@ -874,7 +946,7 @@ export function createSupabaseSkillRepository(
 
     async saveLiveAgentConfig(ctx, input) {
       const scope = rpcScope(ctx.scope);
-      const { data, error } = await (client.rpc as any)("save_live_agent_config", {
+      const { data, error } = await skillRpc(client, "save_live_agent_config", {
         actor_id: ctx.actorId,
         ...scope,
         target_agent_id: ctx.agentId,
@@ -894,7 +966,7 @@ export function createAdminSkillCleanupRepository(
   return {
     async claimCleanupJobs(limit) {
       const { data, error } = await client.rpc("claim_skill_package_cleanup_jobs", {
-        max_count: limit,
+        p_max_jobs: limit,
       });
       if (error) throw error;
       return ((data ?? []) as Array<{ id: string; object_keys: string[] }>).map((job) => ({

@@ -76,7 +76,6 @@ const scrapingWorkerSchema = serverSchema.extend({
       && url.pathname === "/";
   }, "FIRECRAWL_BASE_URL must use the private AI-plane SSH tunnel"),
   SCRAPING_GLOBAL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
-  SCRAPING_INSTITUTION_CONCURRENCY: z.coerce.number().int().min(1).max(4).default(1),
 });
 
 export function scrapingWorkerEnv() {
@@ -84,7 +83,6 @@ export function scrapingWorkerEnv() {
     ...serverEnv(),
     FIRECRAWL_BASE_URL: process.env.FIRECRAWL_BASE_URL,
     SCRAPING_GLOBAL_CONCURRENCY: process.env.SCRAPING_GLOBAL_CONCURRENCY,
-    SCRAPING_INSTITUTION_CONCURRENCY: process.env.SCRAPING_INSTITUTION_CONCURRENCY,
     SKILL_CREATOR_ENABLED: process.env.SKILL_CREATOR_ENABLED,
   });
 }

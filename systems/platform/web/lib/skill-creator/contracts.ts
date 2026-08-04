@@ -152,7 +152,7 @@ export type CreatorEvaluationResult = z.infer<typeof creatorEvaluationResultSche
 export type CreatorScope = z.infer<typeof creatorScopeSchema>;
 
 export type CreatorKnowledgeResult = {
-  availability: "available" | "empty" | "no_platform_knowledge_model";
+  availability: "available" | "empty";
   text: string;
   citations: Array<{
     sourceId: string;

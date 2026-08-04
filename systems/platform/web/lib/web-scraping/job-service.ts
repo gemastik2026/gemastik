@@ -5,6 +5,7 @@ import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { appendAuditEvent } from "@/lib/audit/service";
 import { stableFailureCode } from "@/lib/audit/sanitize";
 import type { Json } from "@/lib/supabase/database.types";
+import { createWorkspaceKnowledgeContext, type KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 import {
   mapSelectionSchema,
   parseScrapeJobRequest,
@@ -33,10 +34,15 @@ function requestChecksum(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
-function resolveAdminActor(slug: string, suppliedActorId: string) {
-  return requireInstitutionAdmin(slug).then(({ actor, membership }) => {
-    if (actor.id !== suppliedActorId) throw new Error("institution admin required");
-    return { actorId: actor.id, institutionId: membership.institutionId };
+function resolveAdminContext(input: { slug?: string; actorId: string; context?: KnowledgeAuthorizationContext }) {
+  if (input.context) {
+    if (input.context.actorId !== input.actorId) return Promise.reject(new Error("institution admin required"));
+    return Promise.resolve(input.context);
+  }
+  if (!input.slug) return Promise.reject(new Error("institution admin required"));
+  return requireInstitutionAdmin(input.slug).then(({ actor, membership }) => {
+    if (actor.id !== input.actorId) throw new Error("institution admin required");
+    return createWorkspaceKnowledgeContext({ actor, membership }, input.slug!);
   });
 }
 
@@ -48,8 +54,7 @@ function logStableMetric(action: ScrapeAuditActionName, event: ScrapeTelemetryEv
  * lifecycle transition. Audit/metric failure never rolls back the already
  * committed transition; any logged failure is reduced to a stable code. */
 async function emitScrapeAudit(input: {
-  actorId: string;
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   objectType: "web_scrape_job";
   action: ScrapeAuditActionName;
   event: unknown;
@@ -69,8 +74,8 @@ async function emitScrapeAudit(input: {
   });
   try {
     await appendAuditEvent({
-      institutionId: input.institutionId,
-      actorId: input.actorId,
+      institutionId: null,
+      actorId: input.context.actorId,
       action: record.action,
       objectType: record.objectType,
       objectId: record.objectId,
@@ -85,38 +90,39 @@ async function emitScrapeAudit(input: {
 }
 
 export async function createScrapeJob(input: {
-  slug: string;
+  slug?: string;
   actorId: string;
+  context?: KnowledgeAuthorizationContext;
   idempotencyKey: string;
   body: unknown;
 }): Promise<ScrapeJobDetailView> {
   const parsed = parseScrapeJobRequest(input.body);
-  const { actorId, institutionId } = await resolveAdminActor(input.slug, input.actorId);
+  const context = await resolveAdminContext(input);
   const sourceUrl = (await validatePublicJobUrl(parsed.sourceUrl, { allowedHosts: [] })).toString();
   const canonical = { ...parsed, sourceUrl };
   const repository = createScrapeJobRepository();
   const jobId = await repository.createJob({
-    actorId,
-    institutionId,
+    context,
     payload: canonical,
     idempotencyKey: uuid.parse(input.idempotencyKey),
     requestChecksum: requestChecksum(canonical),
   });
   await emitScrapeAudit({
-    actorId,
-    institutionId,
+    context,
     objectType: "web_scrape_job",
     action: "web_scrape.job_created",
     event: {
-      institutionId,
       resourceId: jobId,
+      portal: context.portal,
+      contextInstitutionId: context.contextInstitutionId,
+      contextInstitutionSlug: context.contextInstitutionSlug,
       operation: parsed.operation,
       toState: "queued",
       outcome: "success",
     },
   });
   const detail = await getScrapeJobDetail({
-    institutionId,
+    context,
     jobId,
     query: { ...EMPTY_DETAIL_QUERY },
   });
@@ -125,26 +131,26 @@ export async function createScrapeJob(input: {
 }
 
 export async function mutateScrapeJob(input: {
-  slug: string;
+  slug?: string;
   actorId: string;
+  context?: KnowledgeAuthorizationContext;
   jobId: string;
   action: "retry" | "cancel" | "fail" | "delete";
   idempotencyKey: string;
 }): Promise<ScrapeJobDetailView | null> {
-  const { actorId, institutionId } = await resolveAdminActor(input.slug, input.actorId);
+  const context = await resolveAdminContext(input);
   const repository = createScrapeJobRepository();
   const idempotencyKey = uuid.parse(input.idempotencyKey);
   const jobId = uuid.parse(input.jobId);
   const checksum = requestChecksum({ action: input.action, jobId: input.jobId });
   const common = {
-    actorId,
-    institutionId,
+    context,
     jobId,
     idempotencyKey,
     requestChecksum: checksum,
   };
   const before = await getScrapeJobDetail({
-    institutionId,
+    context,
     jobId,
     query: { ...EMPTY_DETAIL_QUERY },
   });
@@ -163,7 +169,7 @@ export async function mutateScrapeJob(input: {
       break;
   }
   const detail = await getScrapeJobDetail({
-    institutionId,
+    context,
     jobId,
     query: { ...EMPTY_DETAIL_QUERY },
   });
@@ -182,13 +188,14 @@ export async function mutateScrapeJob(input: {
         : undefined;
   if (before?.operation) {
     await emitScrapeAudit({
-      actorId,
-      institutionId,
+      context,
       objectType: "web_scrape_job",
       action: actionToAuditAction[input.action],
       event: {
-        institutionId,
         resourceId: jobId,
+        portal: context.portal,
+        contextInstitutionId: context.contextInstitutionId,
+        contextInstitutionSlug: context.contextInstitutionSlug,
         operation: before.operation,
         ...(targetState ? { toState: targetState as "retrying" | "cancelled" | "failed" } : {}),
         outcome: "success",
@@ -199,25 +206,25 @@ export async function mutateScrapeJob(input: {
 }
 
 export async function reviewScrapeJob(input: {
-  slug: string;
+  slug?: string;
   actorId: string;
+  context?: KnowledgeAuthorizationContext;
   jobId: string;
   idempotencyKey: string;
   body: unknown;
 }): Promise<ScrapeJobDetailView> {
   const parsed = reviewScrapeResultsSchema.parse(input.body);
-  const { actorId, institutionId } = await resolveAdminActor(input.slug, input.actorId);
+  const context = await resolveAdminContext(input);
   const repository = createScrapeJobRepository();
   const jobId = await repository.requestReview({
-    actorId,
-    institutionId,
+    context,
     jobId: uuid.parse(input.jobId),
     decisions: parsed.decisions.map(({ resultId, decision }) => ({ resultId, decision })),
     idempotencyKey: uuid.parse(input.idempotencyKey),
     requestChecksum: requestChecksum(parsed),
   });
   const detail = await getScrapeJobDetail({
-    institutionId,
+    context,
     jobId,
     query: { ...EMPTY_DETAIL_QUERY },
   });
@@ -225,13 +232,14 @@ export async function reviewScrapeJob(input: {
   const approveCount = parsed.decisions.filter(({ decision }) => decision === "approve").length;
   const rejectCount = parsed.decisions.filter(({ decision }) => decision === "reject").length;
   const emitReview = (toState: "indexed" | "rejected", count: number) => emitScrapeAudit({
-    actorId,
-    institutionId,
+    context,
     objectType: "web_scrape_job",
     action: "web_scrape.result_reviewed",
     event: {
-      institutionId,
       resourceId: jobId,
+      portal: context.portal,
+      contextInstitutionId: context.contextInstitutionId,
+      contextInstitutionSlug: context.contextInstitutionSlug,
       operation: detail.operation,
       toState,
       outcome: "success",
@@ -244,17 +252,18 @@ export async function reviewScrapeJob(input: {
 }
 
 export async function createScrapeJobsFromMapSelections(input: {
-  slug: string;
+  slug?: string;
   actorId: string;
+  context?: KnowledgeAuthorizationContext;
   jobId: string;
   idempotencyKey: string;
   body: unknown;
 }): Promise<{ jobs: Array<{ id: string; sourceUrl: string; href: string }> }> {
   const parsed = mapSelectionSchema.parse(input.body);
-  const { actorId, institutionId } = await resolveAdminActor(input.slug, input.actorId);
+  const context = await resolveAdminContext(input);
   const repository = createScrapeJobRepository();
   const discoveries = await loadOwnedDiscoveries(
-    institutionId,
+    context,
     input.jobId,
     parsed.resultIds,
   );
@@ -262,8 +271,7 @@ export async function createScrapeJobsFromMapSelections(input: {
     (await validatePublicJobUrl(canonicalUrl, { allowedHosts: [] })).toString(),
   ));
   const result = await repository.createJobsFromMapSelections({
-    institutionId,
-    actorId,
+    context,
     parentJobId: input.jobId,
     targets: [...new Set(targets)],
     idempotencyKey: uuid.parse(input.idempotencyKey),
@@ -273,13 +281,14 @@ export async function createScrapeJobsFromMapSelections(input: {
   });
   for (const job of result.jobs) {
     await emitScrapeAudit({
-      actorId,
-      institutionId,
+      context,
       objectType: "web_scrape_job",
       action: "web_scrape.job_created",
       event: {
-        institutionId,
         resourceId: job.id,
+        portal: context.portal,
+        contextInstitutionId: context.contextInstitutionId,
+        contextInstitutionSlug: context.contextInstitutionSlug,
         operation: "scrape",
         toState: "queued",
         outcome: "success",

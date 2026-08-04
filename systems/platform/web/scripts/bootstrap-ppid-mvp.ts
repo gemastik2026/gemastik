@@ -4,6 +4,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import type { AgentLiveConfig, SkillDraft, TestScenarioDraft } from "@/lib/agents/types";
 import type { Json } from "@/lib/supabase/database.types";
 import { createTextSource } from "@/lib/knowledge/service";
+import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import {
   syncPpidAdapterConnection,
@@ -308,10 +309,12 @@ async function ensureKnowledgeSource(
   adminId: string,
   sourcePath: string,
 ): Promise<string> {
+  const { data: institution } = await _supabase.from("institutions").select("slug").eq("id", institutionId).maybeSingle();
+  if (!institution?.slug) throw new Error("Bootstrap institution slug is unavailable.");
   const { data: existing } = await _supabase
     .from("knowledge_sources")
     .select("id")
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", "global")
     .eq("title", "PPID Regulasi")
     .maybeSingle();
   if (existing) return existing.id;
@@ -324,8 +327,7 @@ async function ensureKnowledgeSource(
   }
 
   const result = await createTextSource({
-    actorId: adminId,
-    institutionId,
+    context: createSystemKnowledgeContext({ actorId: adminId, institutionId, institutionSlug: institution.slug }),
     title: "PPID Regulasi",
     text,
   });

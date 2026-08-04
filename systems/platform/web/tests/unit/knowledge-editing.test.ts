@@ -10,6 +10,10 @@ import {
   type KnowledgeEditingPorts,
   type SaveKnowledgeSourceInput,
 } from "@/lib/knowledge/editing";
+import {
+  createPlatformKnowledgeContext,
+  createWorkspaceKnowledgeContext,
+} from "@/lib/knowledge/context";
 
 const storageDownload = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/supabase/admin", () => ({
@@ -23,14 +27,48 @@ const institutionId = "11111111-1111-4111-8111-111111111111";
 const sourceId = "22222222-2222-4222-8222-222222222222";
 const revisionId = "33333333-3333-4333-8333-333333333333";
 const jobId = "44444444-4444-4444-8444-444444444444";
+const context = createWorkspaceKnowledgeContext({
+  actor: {
+    id: actorId,
+    email: "editor@example.go.id",
+    displayName: "Editor",
+    globalRole: null,
+    disabled: false,
+    memberships: [{
+      institutionId,
+      institutionSlug: "editor-workspace",
+      institutionName: "Editor Workspace",
+      institutionLogoUrl: "",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    }],
+  },
+  membership: {
+    institutionId,
+    institutionSlug: "editor-workspace",
+    institutionName: "Editor Workspace",
+    institutionLogoUrl: "",
+    institutionStatus: "active",
+    membershipStatus: "active",
+    role: "institution_admin",
+  },
+}, "editor-workspace");
+const platformContext = createPlatformKnowledgeContext({
+  id: actorId,
+  email: "platform@example.go.id",
+  displayName: "Platform Admin",
+  globalRole: "platform_admin",
+  disabled: false,
+  memberships: [],
+});
 
 const input: SaveKnowledgeSourceInput = {
-  actorId,
-  institutionId,
+  context,
   sourceId,
   expectedEditVersion: 7,
   title: "Judul baru",
-  markdown: "# Isi baru\n",
+    markdown: "# Isi baru\n",
 };
 
 function editingPorts(
@@ -59,7 +97,6 @@ afterEach(() => {
 describe("knowledge snapshots", () => {
   it("hashes canonical bytes and embeds every identity in the path", () => {
     const snapshot = createKnowledgeSnapshot({
-      institutionId,
       sourceId,
       revisionId,
       markdown: "Baris 1\r\nBaris 2",
@@ -69,14 +106,13 @@ describe("knowledge snapshots", () => {
     expect(snapshot.checksum).toBe(expected);
     expect(snapshot.bytes).toEqual(new TextEncoder().encode("Baris 1\nBaris 2"));
     expect(snapshot.path).toBe(
-      [institutionId, sourceId, "revisions", revisionId, expected + ".md"].join("/"),
+      ["global", sourceId, "revisions", revisionId, expected + ".md"].join("/"),
     );
   });
 
   it("rejects malformed identifiers and checksums before making a path", () => {
     expect(() => knowledgeRevisionSnapshotPath({
-      institutionId: "../tenant",
-      sourceId,
+      sourceId: "../tenant",
       revisionId,
       checksum: "a".repeat(64),
     })).toThrow();
@@ -89,22 +125,36 @@ describe("knowledge snapshots", () => {
 
     await expect(downloadVerifiedKnowledgeSnapshot({
       bucket: "knowledge-files",
-      path: [institutionId, sourceId, "revisions", revisionId, otherChecksum + ".md"].join("/"),
+      path: ["global", sourceId, "revisions", revisionId, otherChecksum + ".md"].join("/"),
       expectedChecksum: "0".repeat(64),
-      institutionId,
       sourceId,
     })).rejects.toThrow("SNAPSHOT_CHECKSUM_MISMATCH");
   });
 });
 
 describe("saveKnowledgeSourceRevision", () => {
+  it("allows the same global mutation from a platform context", async () => {
+    const assertAccess = vi.fn(async () => undefined);
+    const result = await saveKnowledgeSourceRevision(
+      { ...input, context: platformContext },
+      editingPorts({ assertAccess }),
+    );
+
+    expect(result).toMatchObject({ revisionId, editVersion: 8, jobId, status: "indexing" });
+    expect(assertAccess).toHaveBeenCalledWith({ context: platformContext, sourceId });
+  });
+
   it("uploads once before calling the save RPC", async () => {
     const calls: string[] = [];
+    let savedPath = "";
+    let savedContext = context;
     const result = await saveKnowledgeSourceRevision(input, editingPorts({
       assertAccess: async () => { calls.push("access"); },
       upload: async () => { calls.push("upload"); },
-      save: async () => {
+      save: async ({ context: currentContext, path }) => {
         calls.push("rpc");
+        savedContext = currentContext;
+        savedPath = path;
         return { revision_id: revisionId, edit_version: 8, job_id: jobId };
       },
       remove: async () => { calls.push("remove"); },
@@ -112,6 +162,8 @@ describe("saveKnowledgeSourceRevision", () => {
     }));
 
     expect(calls).toEqual(["access", "upload", "rpc"]);
+    expect(savedContext).toBe(context);
+    expect(savedPath).toMatch(new RegExp(`^global/${sourceId}/`));
     expect(result).toEqual({
       revisionId,
       editVersion: 8,
@@ -123,7 +175,6 @@ describe("saveKnowledgeSourceRevision", () => {
   it("removes only the just-uploaded object after an RPC conflict", async () => {
     const removed: Array<{ bucket: string; path: string }> = [];
     const expectedPath = createKnowledgeSnapshot({
-      institutionId,
       sourceId,
       revisionId,
       markdown: input.markdown,
@@ -185,7 +236,6 @@ describe("saveKnowledgeSourceRevision", () => {
   it("compensates the uploaded object and maps a generic RPC failure", async () => {
     const removed: Array<{ bucket: string; path: string }> = [];
     const expectedPath = createKnowledgeSnapshot({
-      institutionId,
       sourceId,
       revisionId,
       markdown: input.markdown,
@@ -212,7 +262,7 @@ describe("saveKnowledgeSourceRevision", () => {
     expect(result).toMatchObject({ error: { code: "STORAGE" } });
     expect(logCleanupFailure).toHaveBeenCalledWith({
       code: "ORPHAN_SNAPSHOT_CLEANUP_FAILED",
-      institutionId,
+      context,
       sourceId,
       revisionId,
     });

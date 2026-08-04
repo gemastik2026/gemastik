@@ -62,7 +62,7 @@ for (const action of ["publish", "unpublish"] as const) {
       mocks.requireApiInstitutionAdmin.mockReset();
       mocks.requireApiInstitutionAdmin.mockResolvedValue({
         actor: { id: ACTOR_ID },
-        membership: { institutionId: "20000000-0000-4000-8000-000000000011" },
+        membership: { institutionId: "20000000-0000-4000-8000-000000000011", institutionSlug: SLUG },
       });
       mocks.requestKnowledgePublication.mockReset();
       mocks.requestKnowledgePublication.mockResolvedValue(publicationOutput);
@@ -80,8 +80,12 @@ for (const action of ["publish", "unpublish"] as const) {
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(mocks.requestKnowledgePublication).toHaveBeenCalledWith({
-        slug: SLUG,
-        actorId: ACTOR_ID,
+        context: expect.objectContaining({
+          actorId: ACTOR_ID,
+          portal: "workspace",
+          spaceId: "global",
+          contextInstitutionSlug: SLUG,
+        }),
         sourceId: SOURCE_ID,
         action,
         idempotencyKey: IDEMPOTENCY_KEY,
@@ -155,8 +159,10 @@ for (const action of ["publish", "unpublish"] as const) {
       expect((await response.json()).error).toBe("REQUEST_BODY_TOO_LARGE");
     });
 
-    it("rejects unknown JSON fields with a stable 400", async () => {
-      const request = publishRequest(action, { body: { scope: "everything" } });
+    it("rejects browser-supplied Knowledge Space and institution claims with a stable 400", async () => {
+      const request = publishRequest(action, {
+        body: { knowledgeSpace: "another-space", institutionId: "browser-selected" },
+      });
       const response = await route.POST(request, {
         params: Promise.resolve({ institutionSlug: SLUG, sourceId: SOURCE_ID }),
       });

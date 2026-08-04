@@ -6,6 +6,7 @@ import { createSupabaseSkillRepository, type SkillRepository } from "@/lib/skill
 import { rootChecksum, sha256 } from "@/lib/skills/checksum";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 import { platformScope, type ResourceScope } from "@/lib/resources/scope";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 function repository(): SkillRepository {
   return {
@@ -32,7 +33,12 @@ function repository(): SkillRepository {
     completeCleanupJob: vi.fn(),
     failCleanupJob: vi.fn(),
     appendFailureAudit: vi.fn().mockResolvedValue(undefined),
-    commitSkillRevision: vi.fn(),
+    commitSkillRevision: vi.fn().mockResolvedValue({
+      skillId: "00000000-0000-4000-8000-000000000201",
+      packageId: "00000000-0000-4000-8000-000000000202",
+      revisionId: "00000000-0000-4000-8000-000000000203",
+      lockVersion: 2,
+    }),
     setSkillPublication: vi.fn(),
     archiveSkill: vi.fn(),
     restoreSkill: vi.fn(),
@@ -55,13 +61,59 @@ Gunakan sumber resmi.
 `;
 
 describe("Skill revision service", () => {
+  it("rejects non-global mutation targets before creating an upload", async () => {
+    const repo = repository();
+    const result = await createSkillRevisionService(repo).commit({
+      actorId: "00000000-0000-4000-8000-000000000001",
+      scope,
+      agentId: "00000000-0000-4000-8000-000000000003",
+      skillId: null,
+      packageId: null,
+      expectedLockVersion: 1,
+      source: "manual",
+      modelName: null,
+      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+    });
+
+    expect(result).toMatchObject({ status: "validation", message: "Skill target tidak valid." });
+    expect(repo.createUpload).not.toHaveBeenCalled();
+  });
+
+  it("commits through the canonical scoped repository adapter", async () => {
+    const repo = repository();
+    const service = createSkillRevisionService(repo);
+
+    const result = await service.commit({
+      actorId: "00000000-0000-4000-8000-000000000001",
+      scope,
+      agentId: GLOBAL_AGENT_ID,
+      skillId: null,
+      packageId: null,
+      expectedLockVersion: 1,
+      source: "manual",
+      modelName: null,
+      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+    });
+
+    expect(result.status).toBe("success");
+    expect(repo.commitSkillRevision).toHaveBeenCalledWith(
+      {
+        actorId: "00000000-0000-4000-8000-000000000001",
+        scope,
+        agentId: GLOBAL_AGENT_ID,
+      },
+      expect.objectContaining({ source: "manual", expectedLockVersion: 1 }),
+    );
+    expect(repo.commitRevision).not.toHaveBeenCalled();
+  });
+
   it("uploads immutable ID-based keys before committing metadata", async () => {
     const repo = repository();
     const service = createSkillRevisionService(repo);
     const result = await service.commit({
       actorId: "00000000-0000-4000-8000-000000000001",
       scope,
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
       expectedLockVersion: 1,
@@ -74,17 +126,17 @@ describe("Skill revision service", () => {
       key: expect.stringMatching(/^[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+\/[0-9a-f-]+$/),
     }));
     expect(vi.mocked(repo.uploadObject).mock.invocationCallOrder[0])
-      .toBeLessThan(vi.mocked(repo.commitRevision).mock.invocationCallOrder[0]);
+      .toBeLessThan(vi.mocked(repo.commitSkillRevision).mock.invocationCallOrder[0]);
   });
 
   it("removes pre-commit objects after a non-conflict failure and preserves conflict uploads for retry", async () => {
     const failedRepo = repository();
-    vi.mocked(failedRepo.commitRevision).mockRejectedValueOnce(new Error("DATABASE_DOWN"));
+    vi.mocked(failedRepo.commitSkillRevision).mockRejectedValueOnce(new Error("DATABASE_DOWN"));
     const service = createSkillRevisionService(failedRepo);
     await expect(service.commit({
       actorId: "00000000-0000-4000-8000-000000000001",
       scope,
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
       expectedLockVersion: 1,
@@ -111,7 +163,7 @@ describe("Skill revision service", () => {
     const service = createSkillRevisionService(repo);
     await expect(service.readFile({
       scope,
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: "00000000-0000-4000-8000-000000000004",
       fileId: "00000000-0000-4000-8000-000000000005",
     })).rejects.toThrow("Checksum file tersimpan tidak cocok.");
@@ -124,7 +176,7 @@ describe("Skill revision service", () => {
     await service.commit({
       actorId: "00000000-0000-4000-8000-000000000001",
       scope,
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
       expectedLockVersion: 1,
@@ -133,7 +185,8 @@ describe("Skill revision service", () => {
       files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
     });
 
-    expect(repo.commitRevision).toHaveBeenCalledWith(
+    expect(repo.commitSkillRevision).toHaveBeenCalledWith(
+      expect.objectContaining({ actorId: "00000000-0000-4000-8000-000000000001" }),
       expect.objectContaining({ source: "ai", modelName: GENERATION_MODEL }),
     );
   });
@@ -143,7 +196,7 @@ describe("Skill revision service", () => {
     const result = await createSkillRevisionService(repo).commit({
       actorId: "00000000-0000-4000-8000-000000000001",
       scope,
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
       expectedLockVersion: 1,
@@ -165,7 +218,7 @@ describe("Skill revision service", () => {
     const result = await createSkillRevisionService(repo).commit({
       actorId: "00000000-0000-4000-8000-000000000001",
       scope,
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
       expectedLockVersion: 1,
@@ -181,7 +234,7 @@ describe("Skill revision service", () => {
   it("opens a stored legacy skill as a canonical editable SKILL.md", async () => {
     const repo = repository();
     vi.mocked(repo.loadStudio).mockResolvedValue({
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: "00000000-0000-4000-8000-000000000004",
       packageId: null,
       revisionId: null,
@@ -202,7 +255,7 @@ describe("Skill revision service", () => {
 
     const state = await createSkillRevisionService(repo).load({
       scope,
-      agentId: "00000000-0000-4000-8000-000000000003",
+      agentId: GLOBAL_AGENT_ID,
       skillId: "00000000-0000-4000-8000-000000000004",
     });
 

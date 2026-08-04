@@ -28,7 +28,7 @@ describe("candidate ingestion", () => {
     };
     const result = await ingestCandidate({
       workspaceSecret: SECRET,
-      institutionId: ids.institutionId,
+      spaceId: "global",
       jobId: ids.jobId,
       resultId: ids.resultId,
       bytes: new TextEncoder().encode("# FAQ"),
@@ -39,12 +39,12 @@ describe("candidate ingestion", () => {
     });
     const expectedWorkspace = deriveScrapeIndexWorkspaceKey({
       secret: SECRET,
-      institutionId: ids.institutionId,
+      spaceKey: "global",
       jobId: ids.jobId,
     });
     const expectedDocument = deriveScrapeIndexDocumentKey({
       secret: SECRET,
-      institutionId: ids.institutionId,
+      spaceKey: "global",
       jobId: ids.jobId,
       resultId: ids.resultId,
     });
@@ -67,19 +67,18 @@ describe("candidate ingestion", () => {
   it("derives isolated index keys that never equal serving workspace keys", () => {
     const isolated = deriveScrapeIndexWorkspaceKey({
       secret: SECRET,
-      institutionId: ids.institutionId,
+      spaceKey: "global",
       jobId: ids.jobId,
     });
     const serving = deriveWorkspaceKey({
       secret: SECRET,
-      institutionId: ids.institutionId,
       agentId: ids.agentId,
     });
     expect(isolated).not.toBe(serving);
     expect(isolated).toMatch(/^[a-f0-9]{64}$/);
     const documentKey = deriveScrapeIndexDocumentKey({
       secret: SECRET,
-      institutionId: ids.institutionId,
+      spaceKey: "global",
       jobId: ids.jobId,
       resultId: ids.resultId,
     });

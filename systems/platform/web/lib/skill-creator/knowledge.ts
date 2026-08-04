@@ -53,10 +53,6 @@ function failedError(
   return Object.assign(new Error(message), { code, retryable });
 }
 
-export function platformKnowledgeResult(): CreatorKnowledgeResult {
-  return { availability: "no_platform_knowledge_model", text: "", citations: [] };
-}
-
 export function emptyKnowledgeResult(): CreatorKnowledgeResult {
   return { availability: "empty", text: "", citations: [] };
 }
@@ -70,18 +66,13 @@ export async function searchCreatorKnowledge(input: {
 }): Promise<CreatorKnowledgeResult> {
   input.signal.throwIfAborted();
 
-  if (input.scope.kind === "platform") {
-    return platformKnowledgeResult();
-  }
-
   const supabase = input.supabase ?? createAdminSupabase();
   const answer = input.answer ?? answerInformation;
-  const institutionId = input.scope.institutionId;
 
   const { data: sources, error } = await supabase
     .from("knowledge_sources")
     .select("id,title,active_revision_id")
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", "global")
     .eq("is_active", true)
     .eq("status", "ready")
     .eq("serving_state", "serving")
@@ -97,8 +88,6 @@ export async function searchCreatorKnowledge(input: {
 
   const result = await answer({
     query: input.query,
-    institutionId,
-    agentId: GLOBAL_AGENT_ID,
     signal: input.signal,
     responseInstructions: [
       "Jawab hanya berdasarkan evidence yang diberikan.",

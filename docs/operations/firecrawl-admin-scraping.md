@@ -584,58 +584,20 @@ Suggested alerts: jobs stuck in `queued`/`scraping`/`retrying` beyond SLA, jobs
 stuck in `indexing`, jobs stuck in `purging`, `knowledge_publication_total`
 failure rate, and `web_scrape_purge_retries_total` growth.
 
-## 15. Cutover
+## 15. Global Knowledge cutover
 
-The cutover is additive before legacy cleanup. Migration files live in
-`systems/platform/web/supabase/migrations/`:
+Web Scraping and Knowledge share one immutable `global` space. The cutover is
+maintenance-first, destructive, and has no backup, backfill, tenant fallback,
+or rollback phase. Follow [Global Knowledge Space Cutover](./global-knowledge-space-cutover.md)
+for the exact phase commands and activation gates.
 
-- `20260801090000_web_scrape_jobs_additive.sql` — job/attempt/result model,
-  publication boundary, and privileged RPCs.
-- `20260801100000_knowledge_item_publication.sql` — indexed-versus-serving
-  knowledge state and idempotent publication jobs/RPCs.
-- `20260801110000_web_scrape_jobs_cleanup.sql` — final ownership constraints and
-  removal of configuration/scheduler structures.
+The only supported command is `npm run knowledge:cutover`; it records the
+maintenance checkpoint, purges owned remote documents, Storage objects, and
+database rows, verifies the global schema, runs synthetic smoke, and activates
+only after every phase succeeds. An ambiguous remote deletion, active lease,
+non-empty bucket, failed audit guard, or code-scan match leaves management in
+maintenance.
 
-**Deployment order:**
-
-1. Deploy the additive migrations and the knowledge publication migration.
-2. Stop the old scheduler and old worker claims so no configuration-owned work
-   is created or claimed.
-3. Run `npm run firecrawl:cutover -- status` (read-only reconciliation).
-4. Run `npm run firecrawl:cutover -- prepare` **twice** (transactional
-   backfill/deduplication; the second run must be a no-op).
-5. Review counts and checksums: run
-   `psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 -f scripts/verify-web-scrape-job-cutover.sql`
-   and confirm no legacy ownership remains.
-6. Apply the cleanup migration.
-7. Deploy the React routes, same-origin handlers, and worker changes.
-8. Run `npm run firecrawl:cutover -- finalize` (read-only verification that the
-   cleanup completed).
-9. Resume the workers.
-
-The cutover does not add Docker services, ports, frontend runtimes, or public
-network paths. The untracked upstream `firecrawl-ui` checkout is a design
-reference only and is not shipped.
-
-### 15.1 Pre-cleanup rollback
-
-The rollback boundary is before the cleanup migration. Until the cleanup
-migration is applied, the legacy configuration/scheduler structures remain
-readable and the additive model coexists with them, so reverting the platform
-commit and the worker changes restores the previous behavior without a data
-repair. Do not apply the cleanup migration and do not run `finalize` if there
-is any possibility of rolling back.
-
-### 15.2 Post-cleanup forward repair
-
-After the cleanup migration drops legacy ownership, rollback is no longer
-supported: configuration columns, tables, enums, and RPCs are removed. Treat the
-migration as one-way and repair forward only. Reconciliation relies on the
-deterministic backfill ids and idempotent preparation in
-`scripts/firecrawl-cutover.ts`; re-running `prepare` converges rather than
-duplicates, and `finalize` re-verifies the reconciled model. Any anomaly found
-after cleanup must be fixed by re-running the idempotent cutover steps or
-correcting application data — never by re-adding legacy ownership.
 
 ## 16. Acceptance evidence
 

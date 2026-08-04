@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import type { KnowledgeItemListItem } from "@/lib/knowledge/types";
+import { createWorkspaceKnowledgeRouteContext, knowledgeSourceHref, type KnowledgeRouteContext } from "./knowledge-route-context";
 
 const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
 const pendingLabels = { publish: "Memublikasikan…", unpublish: "Menarik publikasi…" } as const;
@@ -13,11 +14,13 @@ const pendingLabels = { publish: "Memublikasikan…", unpublish: "Menarik publik
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 
-export function KnowledgeItemCollection({ institutionSlug, items }: {
-  institutionSlug: string;
+export function KnowledgeItemCollection({ institutionSlug, routeContext, items }: {
+  institutionSlug?: string;
+  routeContext?: KnowledgeRouteContext;
   items: KnowledgeItemListItem[];
 }) {
-  const href = (id: string) => `/workspace/${institutionSlug}/knowledge/${id}`;
+  const resolvedContext = routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
+  const href = (id: string) => knowledgeSourceHref(resolvedContext, id);
   const table = (
     <Table aria-label="Knowledge Items">
       <TableHeader>

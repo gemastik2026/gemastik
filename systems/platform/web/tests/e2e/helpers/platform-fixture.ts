@@ -61,6 +61,45 @@ type FixtureStorage = { from(bucket: string): {
   remove(paths: string[]): StorageResult<unknown[]>;
 } };
 
+type DynamicRpcResult = { data: unknown; error: unknown };
+type DynamicRpcBuilder = {
+  retry(retryable: boolean): Promise<DynamicRpcResult>;
+  then<TResult1 = DynamicRpcResult, TResult2 = never>(
+    onfulfilled?: ((value: DynamicRpcResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+export function rpcCall(
+  client: { rpc: unknown },
+  name: string,
+  args: Record<string, unknown>,
+): DynamicRpcBuilder {
+  return (client.rpc as unknown as (
+    rpcName: string,
+    rpcArgs: Record<string, unknown>,
+  ) => DynamicRpcBuilder)(name, args);
+}
+
+type DynamicQueryResult = { data: unknown; error: unknown };
+export type DynamicQuery = {
+  select(columns: string): DynamicQuery;
+  eq(column: string, value: unknown): DynamicQuery;
+  ilike(column: string, value: string): DynamicQuery;
+  order(column: string, options?: { ascending?: boolean }): DynamicQuery;
+  limit(count: number): DynamicQuery;
+  single<T = unknown>(): Promise<{ data: T; error: unknown }>;
+  maybeSingle<T = unknown>(): Promise<{ data: T | null; error: unknown }>;
+  then<TResult1 = DynamicQueryResult, TResult2 = never>(
+    onfulfilled?: ((value: DynamicQueryResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+export function queryTable(client: { from: unknown }, table: string): DynamicQuery {
+  return (client.from as unknown as (tableName: string) => DynamicQuery)(table);
+}
+
 function pngChunk(type: string, data: Uint8Array): Uint8Array {
   const typeBytes = new TextEncoder().encode(type);
   const combined = new Uint8Array(typeBytes.length + data.length);
@@ -372,7 +411,7 @@ export async function createPlatformFixture() {
     expectedLockVersion?: number,
     ownerScope: ResourceScope = "institution",
   ) {
-    const { error, data } = await (admin.rpc as any)("commit_skill_revision", {
+    const { error, data } = await rpcCall(admin, "commit_skill_revision", {
       p_actor_id: actorId,
       p_owner_scope: ownerScope,
       p_institution_id: institutionId ?? null,
@@ -390,7 +429,7 @@ export async function createPlatformFixture() {
   }
 
   async function setSkillPublication(skillId: string, institutionId: string | null, actorId: string, lockVersion: number, targetStatus: "published" | "unpublished", ownerScope: ResourceScope = "institution") {
-    const { error, data } = await (admin.rpc as any)("set_skill_publication", {
+    const { error, data } = await rpcCall(admin, "set_skill_publication", {
       p_actor_id: actorId,
       p_owner_scope: ownerScope,
       p_institution_id: institutionId ?? null,
@@ -451,7 +490,7 @@ export async function createPlatformFixture() {
     }) => {
       const fn = (async () => {
         const institutionId = input.scope === "institution" ? institutionIds[0] : null;
-        const connResult = await (admin.rpc as any)("create_mcp_connection", {
+        const connResult = await rpcCall(admin, "create_mcp_connection", {
           p_actor_id: userIds[0],
           p_owner_scope: input.scope,
           p_institution_id: institutionId ?? null,
@@ -476,7 +515,7 @@ export async function createPlatformFixture() {
             : {}),
         }));
         const healthPayload = { status: input.status, checked_at: new Date().toISOString() };
-        const discResult = await (admin.rpc as any)("replace_mcp_discovery", {
+        const discResult = await rpcCall(admin, "replace_mcp_discovery", {
           p_actor_id: userIds[0],
           p_owner_scope: input.scope,
           p_institution_id: institutionId ?? null,
@@ -485,7 +524,7 @@ export async function createPlatformFixture() {
           p_health: healthPayload,
         }).retry(false);
         if (discResult.error) throw discResult.error;
-        await (admin.rpc as any)("record_mcp_health", {
+        await rpcCall(admin, "record_mcp_health", {
           p_actor_id: userIds[0],
           p_owner_scope: input.scope,
           p_institution_id: institutionId ?? null,
@@ -501,7 +540,7 @@ export async function createPlatformFixture() {
             for (const t of toolsList) {
               toolIds.push(t.id);
               if (!tool.active) {
-                await (admin.rpc as any)("set_mcp_tool_active", {
+                await rpcCall(admin, "set_mcp_tool_active", {
                   p_actor_id: userIds[0],
                   p_owner_scope: input.scope,
                   p_institution_id: institutionId ?? null,

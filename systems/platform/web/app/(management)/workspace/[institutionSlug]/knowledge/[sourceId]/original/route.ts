@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
+import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 
 export async function GET(
   request: NextRequest,
@@ -9,7 +10,7 @@ export async function GET(
 ) {
   const { institutionSlug, sourceId } = await params;
 
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  await requireInstitutionAdmin(institutionSlug);
 
   const supabase = createAdminSupabase();
 
@@ -17,7 +18,7 @@ export async function GET(
     .from("knowledge_sources")
     .select("id, kind, mime_type, storage_path")
     .eq("id", sourceId)
-    .eq("institution_id", membership.institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("is_active", true)
     .single();
 

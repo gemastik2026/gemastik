@@ -6,6 +6,7 @@ import {
   getKnowledgeItemDetail,
   getKnowledgeIntakeQueue,
 } from "@/lib/knowledge/service";
+import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
 
 const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
@@ -91,12 +92,13 @@ describe("getKnowledgeSources collection boundary", () => {
       not: (col: string, op: string, value: unknown) => { filters.push({ col, op: `not.${op}`, value }); return chain; },
       order: () => chain,
       then: (resolve: (value: { data: Array<Record<string, string>>; error: null }) => unknown) =>
-        Promise.resolve({ data: [{ id: "1", title: "x", kind: "text", status: "ready", updated_at: "2026-08-02T00:00:00Z" }], error: null }).then(resolve),
+        Promise.resolve({ data: [{ id: "1", title: "x", kind: "text", status: "ready", updated_at: "2026-08-02T00:00:00Z", institution_id: "browser-supplied" }], error: null }).then(resolve),
     };
     createAdminSupabaseMock.mockReturnValue({ from: () => chain });
 
-    const items = await getKnowledgeSources(institutionId);
+    const items = await getKnowledgeSources();
     expect(items).toHaveLength(1);
+    expect(items[0]).not.toHaveProperty("institutionId");
     expect(filters).toContainEqual({ col: "indexed_revision_id", op: "not.is", value: null });
   });
 });
@@ -122,7 +124,7 @@ describe("getKnowledgeItemDetail", () => {
       knowledge_publication_jobs: null,
     });
 
-    const view = await getKnowledgeItemDetail(institutionId, "00000000-0000-4000-8000-000000000011");
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011");
     expect(view).toMatchObject({
       id: "00000000-0000-4000-8000-000000000011",
       title: "Laporan Tahunan",
@@ -160,7 +162,7 @@ describe("getKnowledgeItemDetail", () => {
       knowledge_publication_jobs: { failure_code: "PUBLISH_FAILED", failure_summary: "Publikasi dibatalkan." },
     });
 
-    const view = await getKnowledgeItemDetail(institutionId, "00000000-0000-4000-8000-000000000011");
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011");
     expect(view.publicationState).toBe("unpublished");
     expect(view.availableAction).toBe("publish");
     expect(view.publicationFailure).toEqual({ code: "PUBLISH_FAILED", summary: "Publikasi dibatalkan." });
@@ -179,7 +181,7 @@ describe("getKnowledgeItemDetail", () => {
       web_scrape_item_revisions: null,
       knowledge_publication_jobs: null,
     });
-    await expect(getKnowledgeItemDetail(institutionId, "00000000-0000-4000-8000-000000000011")).rejects.toThrow("Item pengetahuan tidak ditemukan.");
+    await expect(getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011")).rejects.toThrow("Item pengetahuan tidak ditemukan.");
   });
 });
 
@@ -195,7 +197,7 @@ describe("getKnowledgeIntakeQueue", () => {
       ],
     });
 
-    const queue = await getKnowledgeIntakeQueue(institutionId);
+    const queue = await getKnowledgeIntakeQueue(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }));
     expect(queue).toEqual([
       { id: "i1", title: "Draft A", kind: "file", processingState: "Menunggu review", reviewHref: "/workspace/acme/knowledge/i1/review", updatedAt: "2026-08-02T00:00:00Z" },
       { id: "i2", title: "Draft B", kind: "text", processingState: "Mengindeks", reviewHref: null, updatedAt: "2026-08-02T00:01:00Z" },

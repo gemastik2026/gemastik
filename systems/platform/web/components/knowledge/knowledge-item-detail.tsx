@@ -10,6 +10,7 @@ import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { readSafeApiError, type SafeApiError } from "@/components/web-scraping/playground-response";
 import type { KnowledgeItemDetailView, KnowledgePublicationAction } from "@/lib/knowledge/types";
+import { createWorkspaceKnowledgeRouteContext, type KnowledgeRouteContext } from "./knowledge-route-context";
 
 const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
 
@@ -27,8 +28,9 @@ function toSafeError(caught: unknown): SafeApiError {
   };
 }
 
-export function KnowledgeItemDetail({ institutionSlug, item }: {
-  institutionSlug: string;
+export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
+  institutionSlug?: string;
+  routeContext?: KnowledgeRouteContext;
   item: KnowledgeItemDetailView;
 }) {
   const router = useRouter();
@@ -36,10 +38,12 @@ export function KnowledgeItemDetail({ institutionSlug, item }: {
   const [error, setError] = useState<string | null>(null);
   const action = item.publicationState === "published" ? "unpublish" : "publish";
 
+  const resolvedContext = routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
+
   async function requestPublication(requested: KnowledgePublicationAction) {
     try {
       const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(institutionSlug)}/knowledge/${encodeURIComponent(item.id)}/${requested}`,
+        `${resolvedContext.apiBasePath}/${encodeURIComponent(item.id)}/${requested}`,
         {
           method: "POST",
           headers: {

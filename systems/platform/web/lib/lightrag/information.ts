@@ -1,6 +1,7 @@
 import "server-only";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { serverEnv } from "@/lib/env";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { deriveWorkspaceKey } from "./keys";
 import { LightRagClient } from "./client";
 import { projectCitations as defaultProjectCitations } from "./citations";
@@ -13,8 +14,6 @@ type Citation = {
 
 type InformationInput = {
   query: string;
-  institutionId: string;
-  agentId: string;
   responseInstructions?: string;
   signal: AbortSignal;
   onCitation(citation: Citation): void;
@@ -27,8 +26,7 @@ function informationClient(input: InformationInput) {
   const env = serverEnv();
   const workspaceKey = deriveWorkspaceKey({
     secret: env.LIGHTRAG_WORKSPACE_SECRET,
-    institutionId: input.institutionId,
-    agentId: input.agentId,
+    agentId: GLOBAL_AGENT_ID,
   });
   const client = input.client ?? new LightRagClient({
     baseUrl: env.LIGHTRAG_ADAPTER_URL,
@@ -48,8 +46,6 @@ async function projectReferences(input: InformationInput, references: Parameters
   const citations = references.length === 0
     ? []
     : await citationGate(createAdminSupabase(), {
-        institutionId: input.institutionId,
-        agentId: input.agentId,
         references,
       });
   if (citations.length !== references.length) {

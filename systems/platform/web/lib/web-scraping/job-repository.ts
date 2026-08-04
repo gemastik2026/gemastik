@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import type { KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 import type { ScrapeJobRequest } from "./job-schema";
 
 const uuid = z.uuid();
@@ -30,51 +31,44 @@ function rpcError(error: RpcError | undefined): never {
 
 export type ScrapeJobRepository = {
   createJob(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     payload: ScrapeJobRequest;
     idempotencyKey: string;
     requestChecksum: string;
   }): Promise<string>;
   requestReview(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     jobId: string;
     decisions: Array<{ resultId: string; decision: "approve" | "reject" }>;
     idempotencyKey: string;
     requestChecksum: string;
   }): Promise<string>;
   requestRetry(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     jobId: string;
     idempotencyKey: string;
     requestChecksum: string;
   }): Promise<string>;
   requestCancel(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     jobId: string;
     idempotencyKey: string;
     requestChecksum: string;
   }): Promise<string>;
   failJob(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     jobId: string;
     idempotencyKey: string;
     requestChecksum: string;
   }): Promise<string>;
   deleteJob(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     jobId: string;
     idempotencyKey: string;
     requestChecksum: string;
   }): Promise<string>;
   createJobsFromMapSelections(input: {
-    institutionId: string;
-    actorId: string;
+    context: KnowledgeAuthorizationContext;
     parentJobId: string;
     targets: string[];
     idempotencyKey: string;
@@ -99,82 +93,84 @@ export function createScrapeJobRepository(): ScrapeJobRepository {
     return result.data as Array<Record<string, unknown>>;
   }
 
+  function contextRpcArgs(context: KnowledgeAuthorizationContext) {
+    return {
+      p_actor_id: uuid.parse(context.actorId),
+      p_portal: context.portal,
+      p_ctx_id: context.contextInstitutionId,
+      p_ctx_slug: context.contextInstitutionSlug,
+    };
+  }
+
   return {
     async createJob(input) {
       return rpcId("create_web_scrape_job", {
-        actor_id: uuid.parse(input.actorId),
-        target_institution_id: uuid.parse(input.institutionId),
-        payload: input.payload,
-        idempotency_key: uuid.parse(input.idempotencyKey),
-        request_checksum: input.requestChecksum,
+        ...contextRpcArgs(input.context),
+        p_payload: input.payload,
+        p_key: uuid.parse(input.idempotencyKey),
+        p_checksum: input.requestChecksum,
       });
     },
     async requestReview(input) {
       return rpcId("request_web_scrape_review", {
-        actor_id: uuid.parse(input.actorId),
-        target_institution_id: uuid.parse(input.institutionId),
-        job_id: uuid.parse(input.jobId),
-        decisions: input.decisions.map(({ resultId, decision }) => ({
+        ...contextRpcArgs(input.context),
+        p_job_id: uuid.parse(input.jobId),
+        p_decisions: input.decisions.map(({ resultId, decision }) => ({
           result_id: uuid.parse(resultId),
           next_state: decision === "approve" ? "indexing" : "rejected",
         })),
-        idempotency_key: uuid.parse(input.idempotencyKey),
-        request_checksum: input.requestChecksum,
+        p_key: uuid.parse(input.idempotencyKey),
+        p_checksum: input.requestChecksum,
       });
     },
     async requestRetry(input) {
       return rpcId("request_web_scrape_retry", {
-        actor_id: uuid.parse(input.actorId),
-        target_institution_id: uuid.parse(input.institutionId),
-        job_id: uuid.parse(input.jobId),
-        idempotency_key: uuid.parse(input.idempotencyKey),
-        request_checksum: input.requestChecksum,
+        ...contextRpcArgs(input.context),
+        p_job_id: uuid.parse(input.jobId),
+        p_key: uuid.parse(input.idempotencyKey),
+        p_checksum: input.requestChecksum,
       });
     },
     async requestCancel(input) {
       return rpcId("request_web_scrape_cancel", {
-        actor_id: uuid.parse(input.actorId),
-        target_institution_id: uuid.parse(input.institutionId),
-        job_id: uuid.parse(input.jobId),
-        idempotency_key: uuid.parse(input.idempotencyKey),
-        request_checksum: input.requestChecksum,
+        ...contextRpcArgs(input.context),
+        p_job_id: uuid.parse(input.jobId),
+        p_key: uuid.parse(input.idempotencyKey),
+        p_checksum: input.requestChecksum,
       });
     },
     async failJob(input) {
       return rpcId("fail_web_scrape_job", {
-        actor_id: uuid.parse(input.actorId),
-        target_institution_id: uuid.parse(input.institutionId),
-        job_id: uuid.parse(input.jobId),
-        idempotency_key: uuid.parse(input.idempotencyKey),
-        request_checksum: input.requestChecksum,
+        ...contextRpcArgs(input.context),
+        p_job_id: uuid.parse(input.jobId),
+        p_key: uuid.parse(input.idempotencyKey),
+        p_checksum: input.requestChecksum,
       });
     },
     async deleteJob(input) {
       return rpcId("delete_web_scrape_job", {
-        actor_id: uuid.parse(input.actorId),
-        target_institution_id: uuid.parse(input.institutionId),
-        job_id: uuid.parse(input.jobId),
-        idempotency_key: uuid.parse(input.idempotencyKey),
-        request_checksum: input.requestChecksum,
+        ...contextRpcArgs(input.context),
+        p_job_id: uuid.parse(input.jobId),
+        p_key: uuid.parse(input.idempotencyKey),
+        p_checksum: input.requestChecksum,
       });
     },
     async createJobsFromMapSelections(input) {
-      const institutionId = uuid.parse(input.institutionId);
-      const { data: institution } = await db.from("institutions").select("slug").eq("id", institutionId).single();
-      const slug = institution?.slug ?? input.institutionId;
       const rows = await rpcRows("create_web_scrape_jobs_from_map_selections", {
-        actor_id: uuid.parse(input.actorId),
-        target_institution_id: institutionId,
-        parent_job_id: uuid.parse(input.parentJobId),
-        targets: [...new Set(input.targets)],
-        idempotency_key: uuid.parse(input.idempotencyKey),
-        request_checksum: input.requestChecksum,
+        ...contextRpcArgs(input.context),
+        p_parent_job_id: uuid.parse(input.parentJobId),
+        p_targets: [...new Set(input.targets)],
+        p_key: uuid.parse(input.idempotencyKey),
+        p_checksum: input.requestChecksum,
       });
+      const hrefBase = input.context.portal === "platform"
+        ? "/platform/knowledge"
+        : `/workspace/${input.context.contextInstitutionSlug}/knowledge`;
       return {
         jobs: rows.map((row) => ({
           id: row.job_id as string,
           sourceUrl: row.source_url as string,
-          href: `/workspace/${slug}/knowledge/web-scraping/jobs/${row.job_id}`,
+          href: `${hrefBase}/web-scraping/jobs/${row.job_id}`,
         })),
       };
     },

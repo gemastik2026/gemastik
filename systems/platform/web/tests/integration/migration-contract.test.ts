@@ -93,6 +93,32 @@ catalogSuite("confirmed hosted migration catalog", () => {
     `)).toEqual(["0"]);
   });
 
+  it("installs the singleton global Knowledge Space boundary", () => {
+    expect(query("select id from public.knowledge_spaces")).toEqual(["global"]);
+    expect(query(`
+      select table_name from information_schema.columns
+      where table_schema = 'public'
+        and table_name in ('knowledge_sources','knowledge_source_revisions','knowledge_jobs','web_scrape_jobs','web_scrape_runs','web_scrape_item_revisions')
+        and column_name = 'institution_id'
+    `)).toEqual([]);
+    expect(query(`
+      select table_name from information_schema.columns
+      where table_schema = 'public'
+        and table_name in ('knowledge_sources','knowledge_source_revisions','knowledge_jobs','web_scrape_jobs','web_scrape_runs','web_scrape_item_revisions')
+        and column_name = 'knowledge_space_id'
+      group by table_name order by table_name
+    `)).toEqual([
+      "knowledge_jobs", "knowledge_source_revisions", "knowledge_sources",
+      "web_scrape_item_revisions", "web_scrape_jobs", "web_scrape_runs",
+    ]);
+    expect(query(`
+      select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+        and p.proname in ('save_knowledge_source_revision','create_web_scrape_job','deactivate_knowledge_source')
+        and pg_get_function_arguments(p.oid) ilike '%target_institution_id%'
+    `)).toEqual(["0"]);
+  });
+
   it("enforces the workspace singleton agent catalog", () => {
     expect(query(`
       select conname

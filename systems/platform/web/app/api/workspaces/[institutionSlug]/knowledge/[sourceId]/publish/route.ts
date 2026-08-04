@@ -12,6 +12,7 @@ import {
 import { requireApiInstitutionAdmin } from "@/lib/api/auth";
 import { parseIdempotencyKey } from "@/lib/api/idempotency";
 import { requestKnowledgePublication } from "@/lib/knowledge/service";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,11 +25,11 @@ export async function POST(request: NextRequest, context: PublicationRouteContex
   try {
     const { institutionSlug, sourceId } = await context.params;
     assertSameOriginMutation(request);
-    const { actor } = await requireApiInstitutionAdmin(institutionSlug);
+    const authorized = await requireApiInstitutionAdmin(institutionSlug);
+    const knowledgeContext = createWorkspaceKnowledgeContext(authorized, institutionSlug);
     emptyMutationSchema.parse(await readBoundedJson(request, 64 * 1024));
     const result = await requestKnowledgePublication({
-      slug: institutionSlug,
-      actorId: actor.id,
+      context: knowledgeContext,
       sourceId: uuidSchema.parse(sourceId),
       action: "publish",
       idempotencyKey: parseIdempotencyKey(request.headers),

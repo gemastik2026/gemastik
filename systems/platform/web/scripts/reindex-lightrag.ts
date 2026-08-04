@@ -1,12 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { createHash } from "node:crypto";
-import { serverEnv } from "@/lib/env";
-import { LightRagClient } from "@/lib/lightrag/client";
-import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { reloadKnowledgeDocument, reloadWebCandidate, reloadAttachment } from "@/lib/lightrag/reindex-sources";
-import { normalizeKnowledgeMediaType } from "@/lib/knowledge/schema";
-import { InputFailure } from "@/lib/knowledge/retry";
+import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 
 if (!process.env.SUPABASE_SECRET_KEY) {
   console.error("SUPABASE_SECRET_KEY is required");
@@ -15,25 +8,6 @@ if (!process.env.SUPABASE_SECRET_KEY) {
 
 const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "http://127.0.0.1:54321";
 const supabase = createClient(supabaseUrl, process.env.SUPABASE_SECRET_KEY);
-
-const env = serverEnv();
-
-type ClaimedJob = {
-  id: string;
-  institution_id: string;
-  source_id: string;
-  revision_id: string;
-  operation: "parse_document" | "index_revision" | "delete_document";
-};
-
-function clientFor(institutionId: string) {
-  return new LightRagClient({
-    baseUrl: env.LIGHTRAG_ADAPTER_URL,
-    token: env.LIGHTRAG_SERVICE_TOKEN,
-    signingSecret: env.LIGHTRAG_SIGNING_SECRET,
-    timeoutMs: 120_000,
-  });
-}
 
 function safeMessage(error: unknown) {
   const message = error instanceof Error ? error.message : "Reindex processing failed.";
@@ -44,6 +18,7 @@ async function cmdInventory() {
   const { data: campaigns, error: campaignsError } = await supabase
     .from("lightrag_reindex_campaigns")
     .select("id,status,expected_knowledge_count,expected_candidate_count,expected_attachment_count,created_at")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .order("created_at", { ascending: false })
     .limit(10);
   if (campaignsError) { console.error("Failed to query campaigns", campaignsError); process.exit(1); }
@@ -54,6 +29,7 @@ async function cmdInventory() {
   const { data: activeItems, error: itemsError } = await supabase
     .from("lightrag_reindex_campaign_items")
     .select("count(id)", { count: "exact", head: true })
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .in("status", ["queued", "running"]);
   if (itemsError) { console.error("Failed to query items", itemsError); process.exit(1); }
   console.log(`Active (queued/running) items: ${activeItems?.length ?? 0}`);
@@ -74,8 +50,9 @@ async function cmdBegin(pipelineHash: string) {
 async function cmdRun(campaignId: string) {
   const { data: items, error: itemsError } = await supabase
     .from("lightrag_reindex_campaign_items")
-    .select("id,item_kind,institution_id,source_ref,old_pipeline_hash,scrape_revision_id,attachment_id")
+    .select("id,item_kind,source_ref,old_pipeline_hash,scrape_revision_id,attachment_id")
     .eq("campaign_id", campaignId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .in("status", ["queued", "running"]);
   if (itemsError) { console.error("Failed to load campaign items", itemsError); process.exit(1); }
   if (!items?.length) { console.log("No queued items to process"); return; }
@@ -103,18 +80,21 @@ async function cmdWait(campaignId: string) {
       .from("lightrag_reindex_campaigns")
       .select("status,expected_knowledge_count,expected_candidate_count,expected_attachment_count")
       .eq("id", campaignId)
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .single();
     if (error) { console.error("Failed to query campaign", error); process.exit(1); }
     const { count: pending, error: countError } = await supabase
       .from("lightrag_reindex_campaign_items")
       .select("id", { count: "exact", head: true })
       .eq("campaign_id", campaignId)
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .in("status", ["queued", "running"]);
     if (countError) { console.error("Failed to count pending items", countError); process.exit(1); }
     const { count: failed, error: failedError } = await supabase
       .from("lightrag_reindex_campaign_items")
       .select("id", { count: "exact", head: true })
       .eq("campaign_id", campaignId)
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("status", "failed");
     if (failedError) { console.error("Failed to count failed items", failedError); process.exit(1); }
     console.log(`Campaign ${campaignId}: status=${campaign?.status} pending=${pending} failed=${failed}`);
@@ -133,7 +113,7 @@ async function cmdWait(campaignId: string) {
 }
 
 async function cmdAccept(campaignId: string) {
-  const { data, error } = await supabase.rpc("accept_lightrag_reindex_campaign", {
+  const { error } = await supabase.rpc("accept_lightrag_reindex_campaign", {
     campaign_id: campaignId,
   });
   if (error) { console.error("Failed to accept campaign", error); process.exit(1); }
@@ -141,7 +121,7 @@ async function cmdAccept(campaignId: string) {
 }
 
 async function cmdRollback(campaignId: string) {
-  const { data, error } = await supabase.rpc("rollback_lightrag_reindex_campaign", {
+  const { error } = await supabase.rpc("rollback_lightrag_reindex_campaign", {
     campaign_id: campaignId,
   });
   if (error) { console.error("Failed to rollback campaign", error); process.exit(1); }

@@ -12,6 +12,7 @@ import { parseIdempotencyKey } from "@/lib/api/idempotency";
 import { scrapeJobDetailQuerySchema } from "@/lib/web-scraping/job-schema";
 import { mutateScrapeJob } from "@/lib/web-scraping/job-service";
 import { getScrapeJobDetail, loadResultArtifact } from "@/lib/web-scraping/queries";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -23,21 +24,22 @@ type JobRouteContext = {
 export async function GET(request: NextRequest, context: JobRouteContext) {
   try {
     const { institutionSlug, jobId } = await context.params;
-    const { membership } = await requireApiInstitutionAdmin(institutionSlug);
+    const authorized = await requireApiInstitutionAdmin(institutionSlug);
+    const knowledgeContext = createWorkspaceKnowledgeContext(authorized, institutionSlug);
     const query = scrapeJobDetailQuerySchema.parse(
       Object.fromEntries(new URL(request.url).searchParams),
     );
     const parsedJobId = uuidSchema.parse(jobId);
     if (query.resultId !== null && query.artifact !== null) {
       return loadResultArtifact({
-        institutionId: membership.institutionId,
+        context: knowledgeContext,
         jobId: parsedJobId,
         resultId: query.resultId,
         artifact: query.artifact,
       });
     }
     const detail = await getScrapeJobDetail({
-      institutionId: membership.institutionId,
+      context: knowledgeContext,
       jobId: parsedJobId,
       query,
     });

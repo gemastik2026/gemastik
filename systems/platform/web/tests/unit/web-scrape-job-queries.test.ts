@@ -5,6 +5,7 @@ import {
   getScrapeJobDetail,
   loadResultArtifact,
 } from "@/lib/web-scraping/queries";
+import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
 
 const forbiddenProjectionColumns = [
   "request_options", "config_snapshot", "firecrawl_job_id",
@@ -13,6 +14,7 @@ const forbiddenProjectionColumns = [
 ] as const;
 
 const institutionId = "00000000-0000-4000-8000-000000000010";
+const knowledgeContext = createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "ppid" });
 const jobId = "00000000-0000-4000-8000-000000000011";
 const resultId = "00000000-0000-4000-8000-000000000012";
 const otherJobId = "00000000-0000-4000-8000-000000000099";
@@ -182,7 +184,7 @@ function resultRow(overrides: Row = {}): Row {
 
 const artifactManifest = (overrides: Row = {}) => ({
   format: "html",
-  storage_key: `${institutionId}/${jobId}/${resultId}/html-${"b".repeat(64)}`,
+  storage_key: `global/${jobId}/${resultId}/html-${"b".repeat(64)}`,
   media_type: "text/html",
   checksum: "c".repeat(64),
   byte_size: 0,
@@ -223,11 +225,11 @@ describe("getScrapeJobCollection", () => {
   it("scopes to the institution, orders by (created_at, id), and never selects forbidden columns", async () => {
     const calls: CallState[] = [];
     createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
-    const page = await getScrapeJobCollection({ institutionId, query: { operation: null, state: null, search: null, cursor: null, limit: 25 } });
+    const page = await getScrapeJobCollection({ context: knowledgeContext, query: { operation: null, state: null, search: null, cursor: null, limit: 25 } });
     expect(page.items.length).toBeGreaterThan(0);
     const first = page.items.find((item) => item.id === jobId);
     expect(first).toMatchObject({ operation: "scrape", state: "needs_review", attemptCount: 1 });
-    expect(calls.some((c) => c.table === "web_scrape_jobs" && c.filters.some((f) => f.col === "institution_id" && f.value === institutionId))).toBe(true);
+    expect(calls.some((c) => c.table === "web_scrape_jobs" && c.filters.some((f) => f.col === "knowledge_space_id" && f.value === "global"))).toBe(true);
     const jobCalls = calls.filter((c) => c.table === "web_scrape_jobs");
     expect(jobCalls.at(-1)?.order).toContainEqual({ col: "created_at", ascending: false });
     expect(jobCalls.at(-1)?.order).toContainEqual({ col: "id", ascending: false });
@@ -241,7 +243,7 @@ describe("getScrapeJobCollection", () => {
   it("applies operation, state, and search filters", async () => {
     const calls: CallState[] = [];
     createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
-    await getScrapeJobCollection({ institutionId, query: { operation: "crawl", state: "failed", search: "berita", cursor: null, limit: 10 } });
+    await getScrapeJobCollection({ context: knowledgeContext, query: { operation: "crawl", state: "failed", search: "berita", cursor: null, limit: 10 } });
     const jobCall = calls.find((c) => c.table === "web_scrape_jobs");
     expect(jobCall?.filters).toContainEqual({ col: "operation", op: "eq", value: "crawl" });
     expect(jobCall?.filters).toContainEqual({ col: "state", op: "eq", value: "failed" });
@@ -252,7 +254,7 @@ describe("getScrapeJobCollection", () => {
   it("derives allowed actions and optionsPurgedAt, and encodes a next cursor", async () => {
     const calls: CallState[] = [];
     createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
-    const page = await getScrapeJobCollection({ institutionId, query: { operation: null, state: null, search: null, cursor: null, limit: 25 } });
+    const page = await getScrapeJobCollection({ context: knowledgeContext, query: { operation: null, state: null, search: null, cursor: null, limit: 25 } });
     const first = page.items.find((item) => item.id === jobId);
     expect(first?.allowedActions).toEqual(["review", "fail"]);
     const completed = page.items.find((item) => item.id === otherJobId);
@@ -269,13 +271,13 @@ describe("getScrapeJobDetail", () => {
     const handlers = detailHandlers();
     handlers.web_scrape_jobs = async () => ({ data: null, error: null });
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls));
-    await expect(getScrapeJobDetail({ institutionId, jobId: otherJobId, query: { cursor: null, resultId: null, artifact: null, download: false } })).resolves.toBeNull();
+    await expect(getScrapeJobDetail({ context: knowledgeContext, jobId: otherJobId, query: { cursor: null, resultId: null, artifact: null, download: false } })).resolves.toBeNull();
   });
 
   it("runs independent job/attempt/result/knowledge queries in parallel and never selects forbidden columns", async () => {
     const calls: CallState[] = [];
     createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
-    const detail = await getScrapeJobDetail({ institutionId, jobId, query: { cursor: null, resultId: null, artifact: null, download: false } });
+    const detail = await getScrapeJobDetail({ context: knowledgeContext, jobId, query: { cursor: null, resultId: null, artifact: null, download: false } });
     expect(detail).not.toBeNull();
     expect(detail?.allowedActions).toEqual(["review", "fail"]);
     expect(detail?.attempts).toHaveLength(2);
@@ -285,7 +287,7 @@ describe("getScrapeJobDetail", () => {
     expect(detail?.knowledgeLinks[0]).toMatchObject({ sourceId: "00000000-0000-4000-8000-000000000041", title: "Terkait", href: "/workspace/ppid/knowledge/00000000-0000-4000-8000-000000000041", publicationState: "unpublished" });
     expect(detail?.results.items[0].availableArtifacts).toContain("json");
     const tables = new Set(calls.map((c) => c.table));
-    expect(tables).toEqual(new Set(["web_scrape_jobs", "web_scrape_runs", "web_scrape_item_revisions", "knowledge_sources", "institutions"]));
+    expect(tables).toEqual(new Set(["web_scrape_jobs", "web_scrape_runs", "web_scrape_item_revisions", "knowledge_sources"]));
     for (const call of calls) {
       for (const column of forbiddenProjectionColumns) {
         expect(call.columns).not.toContain(column);
@@ -296,7 +298,7 @@ describe("getScrapeJobDetail", () => {
   it("JSON detail contains neither a submitted selector nor requestOptions", async () => {
     const calls: CallState[] = [];
     createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
-    const detail = await getScrapeJobDetail({ institutionId, jobId, query: { cursor: null, resultId: null, artifact: null, download: false } });
+    const detail = await getScrapeJobDetail({ context: knowledgeContext, jobId, query: { cursor: null, resultId: null, artifact: null, download: false } });
     const serialized = JSON.stringify(detail);
     expect(serialized).not.toContain(".berita > a");
     expect(serialized).not.toContain("requestOptions");
@@ -321,7 +323,7 @@ describe("loadResultArtifact", () => {
       error: null,
     });
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(bytes)));
-    const response = await loadResultArtifact({ institutionId, jobId, resultId, artifact: "html" });
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "html" });
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Security-Policy")).toBe("sandbox; default-src 'none'; img-src 'self' data:");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
@@ -345,7 +347,7 @@ describe("loadResultArtifact", () => {
       error: null,
     });
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(bytes)));
-    const response = await loadResultArtifact({ institutionId, jobId, resultId, artifact: "raw_html" });
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "raw_html" });
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Disposition")).toContain("attachment");
     expect(response.headers.get("X-Content-Type-Options")).toBe("nosniff");
@@ -357,7 +359,7 @@ describe("loadResultArtifact", () => {
     const handlers = detailHandlers();
     handlers.web_scrape_item_revisions = async () => ({ data: resultRow({ job_id: otherJobId }), error: null });
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(new Uint8Array(0))));
-    const response = await loadResultArtifact({ institutionId, jobId, resultId, artifact: "json" });
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "json" });
     expect(response.status).toBe(404);
   });
 
@@ -369,7 +371,7 @@ describe("loadResultArtifact", () => {
       error: null,
     });
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(new TextEncoder().encode("different-content"))));
-    const response = await loadResultArtifact({ institutionId, jobId, resultId, artifact: "html" });
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "html" });
     expect(response.status).toBe(500);
     expect((await response.json()).error).toBe("WEB_SCRAPE_ARTIFACT_CHECKSUM_MISMATCH");
   });
@@ -380,7 +382,7 @@ describe("loadResultArtifact", () => {
     handlers.web_scrape_item_revisions = async () => ({ data: resultRow(), error: null });
     handlers.web_scrape_result_artifacts = async () => ({ data: null, error: null });
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(new Uint8Array(0))));
-    const response = await loadResultArtifact({ institutionId, jobId, resultId, artifact: "json" });
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "json" });
     expect(response.status).toBe(200);
     expect(response.headers.get("Content-Type")).toContain("application/json");
     const detail = JSON.parse(await response.text());
@@ -394,10 +396,9 @@ describe("loadResultArtifact", () => {
     handlers.web_scrape_item_revisions = async () => ({ data: resultRow(), error: null });
     handlers.web_scrape_result_artifacts = async () => ({ data: null, error: null });
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(new Uint8Array(0))));
-    const response = await loadResultArtifact({ institutionId, jobId, resultId, artifact: "json" });
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "json" });
     expect(response.status).toBe(200);
     const resultCall = calls.find((c) => c.table === "web_scrape_item_revisions");
     expect(resultCall?.columns.split(",")).toContain("job_id");
   });
 });
-

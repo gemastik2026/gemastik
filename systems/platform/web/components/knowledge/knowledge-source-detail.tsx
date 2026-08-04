@@ -89,9 +89,11 @@ export function KnowledgeSourceDetail({
   const [pollNonce, setPollNonce] = useState(0);
 
   const stateRef = useRef(editorState);
-  stateRef.current = editorState;
   const statusRef = useRef({ latestJob, latestRevision, sourceStatus });
-  statusRef.current = { latestJob, latestRevision, sourceStatus };
+  useEffect(() => {
+    stateRef.current = editorState;
+    statusRef.current = { latestJob, latestRevision, sourceStatus };
+  }, [editorState, latestJob, latestRevision, sourceStatus]);
 
   const bumpPoll = useCallback(() => setPollNonce((nonce) => nonce + 1), []);
   const [, startTransition] = useTransition();

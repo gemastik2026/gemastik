@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { adminClient, authenticatedClient, integrationEnabled } from "./helpers/supabase";
+import { adminClient, authenticatedClient, integrationEnabled, rpcCall } from "./helpers/supabase";
 
 // NOTE: Requires the new RPCs applied: commit_skill_revision, save_live_agent_config,
 // set_skill_publication, archive_skill, restore_skill, hard_delete_skill
@@ -160,7 +160,7 @@ suite("skill package security boundaries", () => {
     const { error: directSelectError } = await tenantA.from("skill_packages").select("id").limit(1);
     expect(directSelectError).not.toBeNull();
 
-    const { error: rpcExecError } = await (tenantA.rpc as any)("commit_skill_revision", {
+    const { error: rpcExecError } = await rpcCall(tenantA, "commit_skill_revision", {
       p_actor_id: adminAId,
       p_institution_id: institutionAId,
       p_agent_id: agentAId,

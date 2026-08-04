@@ -188,7 +188,7 @@ describe("attachment purge safety", () => {
           remove: async () => ({ error: new Error("storage unavailable") }),
         })),
       },
-    } as any;
+    } as unknown as ReturnType<typeof adminClient>;
 
     await expect(purgeExpiredSessionAttachments({ db, now: new Date() }))
       .rejects.toThrow("storage unavailable");

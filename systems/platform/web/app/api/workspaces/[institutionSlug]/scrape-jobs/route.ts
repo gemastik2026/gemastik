@@ -12,6 +12,7 @@ import { parseIdempotencyKey } from "@/lib/api/idempotency";
 import { scrapeJobListQuerySchema } from "@/lib/web-scraping/job-schema";
 import { createScrapeJob } from "@/lib/web-scraping/job-service";
 import { getScrapeJobCollection } from "@/lib/web-scraping/queries";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,12 +44,13 @@ export async function POST(request: NextRequest, context: RouteContext) {
 export async function GET(request: NextRequest, context: RouteContext) {
   try {
     const { institutionSlug } = await context.params;
-    const { membership } = await requireApiInstitutionAdmin(institutionSlug);
+    const authorized = await requireApiInstitutionAdmin(institutionSlug);
+    const knowledgeContext = createWorkspaceKnowledgeContext(authorized, institutionSlug);
     const query = scrapeJobListQuerySchema.parse(
       Object.fromEntries(new URL(request.url).searchParams),
     );
     const collection = await getScrapeJobCollection({
-      institutionId: membership.institutionId,
+      context: knowledgeContext,
       query,
     });
     return NextResponse.json(collection, {

@@ -138,6 +138,24 @@ if (development && config.services?.["platform-web"]) {
   if (nextCacheVolume?.type !== "volume") {
     failures.push("platform-web: development must isolate the container .next cache from the host bind mount");
   }
+
+  if (!platformWeb.user) {
+    failures.push("platform-web: development must run as the host development user so bind-mounted source stays writable");
+  }
+
+  const platformCommand = Array.isArray(platformWeb.command)
+    ? platformWeb.command.join(" ")
+    : String(platformWeb.command ?? "");
+  if (!platformCommand.includes("npm run dev") || platformCommand.includes("npm ci") || platformCommand.includes("npm install")) {
+    failures.push("platform-web: development must run the prebuilt dependency tree without mutating image files");
+  }
+
+  const devInit = config.services?.["platform-web-dev-init"];
+  if (!devInit) {
+    failures.push("platform-web: development must define a dependency-volume ownership init service");
+  } else if (platformWeb.depends_on?.["platform-web-dev-init"]?.condition !== "service_completed_successfully") {
+    failures.push("platform-web: development must wait for dependency-volume ownership init");
+  }
 }
 
 if (development && aggregate && config.services?.["platform-scraping-worker"]) {
@@ -152,6 +170,16 @@ if (development && aggregate && config.services?.["platform-scraping-worker"]) {
       }`,
     );
   }
+  if (!("GOV_AGENT_ATTACHMENT_KEY" in workerEnv)) {
+    failures.push("platform-scraping-worker: development must receive GOV_AGENT_ATTACHMENT_KEY");
+  }
+  if (!config.services["platform-scraping-worker"].user) {
+    failures.push("platform-scraping-worker: development must run as the host development user");
+  }
+}
+
+if (development && config.services?.["platform-attachment-worker"] && !config.services["platform-attachment-worker"].user) {
+  failures.push("platform-attachment-worker: development must run as the host development user");
 }
 
 if (config.name === "platform" && config.services?.["platform-mcp-runtime"]) {

@@ -126,7 +126,7 @@ describe("scrape-jobs route", () => {
     mocks.requireApiInstitutionAdmin.mockReset();
     mocks.requireApiInstitutionAdmin.mockResolvedValue({
       actor: { id: ACTOR_ID },
-      membership: { institutionId: INSTITUTION_ID },
+      membership: { institutionId: INSTITUTION_ID, institutionSlug: SLUG },
     });
     mocks.createScrapeJob.mockReset();
     mocks.mutateScrapeJob.mockReset();
@@ -385,7 +385,13 @@ describe("scrape-jobs route", () => {
       expect(response.status).toBe(200);
       expect(response.headers.get("cache-control")).toBe("private, no-store");
       expect(mocks.getScrapeJobCollection).toHaveBeenCalledWith({
-        institutionId: INSTITUTION_ID,
+        context: expect.objectContaining({
+          actorId: ACTOR_ID,
+          portal: "workspace",
+          spaceId: "global",
+          contextInstitutionId: INSTITUTION_ID,
+          contextInstitutionSlug: SLUG,
+        }),
         query: expect.objectContaining({ limit: 10 }),
       });
       const body = await response.json();
@@ -478,7 +484,13 @@ describe("scrape-jobs route", () => {
       expect(response.status).toBe(200);
       expect(await response.text()).toBe("artifact-bytes");
       expect(mocks.loadResultArtifact).toHaveBeenCalledWith({
-        institutionId: INSTITUTION_ID,
+        context: expect.objectContaining({
+          actorId: ACTOR_ID,
+          portal: "workspace",
+          spaceId: "global",
+          contextInstitutionId: INSTITUTION_ID,
+          contextInstitutionSlug: SLUG,
+        }),
         jobId: JOB_ID,
         resultId: RESULT_ID,
         artifact: "html",

@@ -45,11 +45,13 @@ export function useVisibilityPolling<T>(input: {
   const refreshRef = useRef<() => void>(() => {});
 
   const fetcherRef = useRef(fetcher);
-  fetcherRef.current = fetcher;
   const fingerprintRef = useRef(fingerprint);
-  fingerprintRef.current = fingerprint;
   const delaysRef = useRef(delaysMs);
-  delaysRef.current = delaysMs;
+  useEffect(() => {
+    fetcherRef.current = fetcher;
+    fingerprintRef.current = fingerprint;
+    delaysRef.current = delaysMs;
+  }, [delaysMs, fetcher, fingerprint]);
 
   useEffect(() => {
     if (!enabled) return;

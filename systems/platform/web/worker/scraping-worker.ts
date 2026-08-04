@@ -1,5 +1,4 @@
-import { createAdminSupabase } from "@/lib/supabase/admin-node";
-import type { WebScrapeRepository } from "@/lib/web-scraping/repository";
+import { createWebScrapeRepository, type WebScrapeRepository } from "@/lib/web-scraping/repository";
 import type {
   ClaimedScrapeAttempt,
   ClaimedScrapeRun,
@@ -106,7 +105,8 @@ function emitJobTransitionMetric(attempt: ClaimedScrapeAttempt, startedAt: numbe
         : "needs_review";
   try {
     const event = safeWebScrapeEvent({
-      institutionId: attempt.institutionId,
+      portal: "platform",
+      contextInstitutionId: null,
       resourceId: attempt.jobId,
       operation: attemptOperation(attempt),
       fromState: "scraping",
@@ -219,7 +219,8 @@ export class ScrapingWorker {
       const job = await createIndexWorkerRepository().getSafeJob(purge.jobId);
       const operation = job?.operation === "crawl" || job?.operation === "map" ? job.operation : "scrape";
       logMetricLines("web_scrape.options_purged", safeWebScrapeEvent({
-        institutionId: purge.institutionId,
+        portal: "platform",
+        contextInstitutionId: null,
         resourceId: purge.jobId,
         operation,
         outcome: "success",
@@ -273,12 +274,12 @@ export class ScrapingWorker {
       deriveKeys: (input) => ({
         workspaceKey: deriveScrapeIndexWorkspaceKey({
           secret: env.LIGHTRAG_WORKSPACE_SECRET,
-          institutionId: input.institutionId,
+          spaceKey: "global",
           jobId: input.jobId,
         }),
         documentKey: deriveScrapeIndexDocumentKey({
           secret: env.LIGHTRAG_WORKSPACE_SECRET,
-          institutionId: input.institutionId,
+          spaceKey: "global",
           jobId: input.jobId,
           resultId: input.resultId,
         }),
@@ -375,7 +376,7 @@ export class ScrapingWorker {
           upsertPage: (page) => db.upsertJobPage({
             ref: {
               jobId: attempt.jobId,
-              institutionId: attempt.institutionId,
+              spaceId: "global",
               sourceUrl: attempt.sourceUrl,
             },
             canonicalUrl: page.canonicalUrl,
@@ -405,8 +406,7 @@ export class ScrapingWorker {
 }
 
 if (process.argv[1]?.includes("scraping-worker")) {
-  const { createWebScrapeRepository } = require("@/lib/web-scraping/repository");
-  const repo = createWebScrapeRepository(createAdminSupabase());
+  const repo = createWebScrapeRepository();
   const worker = new ScrapingWorker(repo);
   const shutdown = () => { worker.stop(); void worker.drain().finally(() => process.exit(0)); };
   process.once("SIGINT", shutdown);

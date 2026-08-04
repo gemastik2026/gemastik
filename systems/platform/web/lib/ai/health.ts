@@ -11,7 +11,6 @@ const PORT_PROBE_TIMEOUT_MS = 1_500;
 const TAGS_TIMEOUT_MS = 5_000;
 const LIGHTRAG_TIMEOUT_MS = 10_000;
 
-const RESERVED_INSTITUTION_ID = "00000000-0000-4000-8000-000000000000";
 const RESERVED_AGENT_ID = "00000000-0000-4000-8000-000000000000";
 
 type CreateAiHealthCheckerOptions = {
@@ -160,7 +159,6 @@ export function createAiHealthChecker({
   }),
   workspaceKey = deriveWorkspaceKey({
     secret: serverEnv().LIGHTRAG_WORKSPACE_SECRET,
-    institutionId: RESERVED_INSTITUTION_ID,
     agentId: RESERVED_AGENT_ID,
   }),
 }: CreateAiHealthCheckerOptions) {

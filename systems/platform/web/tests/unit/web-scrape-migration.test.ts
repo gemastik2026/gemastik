@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 function cleanupMigrationSql() {
   return readFileSync(
-    resolve(process.cwd(), "supabase/migrations/20260801110000_web_scrape_jobs_cleanup.sql"),
+    resolve(process.cwd(), "supabase/migrations/20260801110100_web_scrape_jobs_cleanup.sql"),
     "utf8",
   );
 }

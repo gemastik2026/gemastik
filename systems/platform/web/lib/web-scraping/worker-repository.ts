@@ -1,11 +1,7 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import {
-  deriveScrapeIndexDocumentKey,
-  deriveScrapeIndexWorkspaceKey,
-} from "@/lib/lightrag/keys";
+import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 import type { Json } from "@/lib/supabase/database.types";
 import { scrapeJobCreateSchema } from "./job-schema";
 import type { ScrapeJobRequestOptions, ScrapeOptions } from "./job-schema";
@@ -103,8 +99,12 @@ export async function claimNextAttempt(input: {
   if (!rows.length) return null;
   const row = rows[0];
   if (!row.job_id) return null;
+  if (row.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID) {
+    throw new Error("WEB_SCRAPE_GLOBAL_SPACE_INVALID");
+  }
   const { data: job, error: jobError } = await db.from("web_scrape_jobs")
     .select("source_url, request_options, cancel_requested_at")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", row.job_id as string)
     .single();
   if (jobError || !job) throw jobError ?? new Error("WEB_SCRAPE_JOB_NOT_FOUND");
@@ -116,7 +116,7 @@ export async function claimNextAttempt(input: {
     jobId: row.job_id as string,
     attemptId: row.id as string,
     attempt: (row.attempt as number) ?? 1,
-    institutionId: row.institution_id as string,
+    spaceId: GLOBAL_KNOWLEDGE_SPACE_ID,
     operation: mapAttemptOperation(row.operation as string),
     sourceUrl: job.source_url,
     requestOptions: options,
@@ -145,6 +145,7 @@ export async function renewAttemptLease(input: {
   if (result.data === null || result.data === undefined) {
     const { data, error } = await db.from("web_scrape_runs")
       .select("lease_owner, lease_expires_at")
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("id", input.attemptId)
       .maybeSingle();
     if (error) throw error;
@@ -164,7 +165,7 @@ function deterministicKey(...parts: string[]): string {
 
 type JobPageRef = {
   jobId: string;
-  institutionId: string;
+  spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
   sourceUrl: string;
 };
 
@@ -177,10 +178,10 @@ async function upsertJobPage(
 ): Promise<{ itemId: string }> {
   const { data, error } = await db.from("web_scrape_items")
     .upsert({
-      institution_id: ref.institutionId,
+      knowledge_space_id: ref.spaceId,
       canonical_url: input.canonicalUrl,
       last_seen_at: new Date().toISOString(),
-    } as never, { onConflict: "institution_id,canonical_url" })
+    } as never, { onConflict: "knowledge_space_id,canonical_url" })
     .select("id")
     .single();
   if (error || !data) throw error ?? new Error("WEB_SCRAPE_ITEM_UPSERT_FAILED");
@@ -212,6 +213,7 @@ async function createContentResult(
   const { attempt, itemId, canonicalUrl } = input;
   const existing = await db.from("web_scrape_item_revisions")
     .select("id")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", attempt.jobId)
     .eq("canonical_url", canonicalUrl)
     .eq("normalized_checksum", input.normalizedChecksum)
@@ -220,6 +222,7 @@ async function createContentResult(
   if (!existing.error && existing.data) {
     const superseded = await db.from("web_scrape_item_revisions")
       .select("id")
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("job_id", attempt.jobId)
       .eq("canonical_url", canonicalUrl)
       .eq("result_kind", "content")
@@ -228,8 +231,9 @@ async function createContentResult(
     if (!superseded.error && superseded.data) {
       await db.from("web_scrape_result_artifacts")
         .delete()
+        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
         .eq("result_id", superseded.data.id);
-      await db.from("web_scrape_item_revisions").delete().eq("id", superseded.data.id);
+      await db.from("web_scrape_item_revisions").delete().eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("id", superseded.data.id);
     }
     await incrementAttemptDeduplicatedCount(db, attempt.attemptId);
     return { resultId: existing.data.id, outcome: "deduplicated" };
@@ -237,6 +241,7 @@ async function createContentResult(
 
   const reopened = await db.from("web_scrape_item_revisions")
     .select("id")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", attempt.jobId)
     .eq("canonical_url", canonicalUrl)
     .eq("result_kind", "content")
@@ -245,6 +250,7 @@ async function createContentResult(
   if (!reopened.error && reopened.data) {
     await db.from("web_scrape_result_artifacts")
       .delete()
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("result_id", reopened.data.id);
     const markdownStorageKey = artifactStorageKey(attempt, reopened.data.id, "markdown", input.normalizedChecksum);
     const { error: reopenError } = await db.from("web_scrape_item_revisions")
@@ -259,8 +265,8 @@ async function createContentResult(
         normalized_checksum: input.normalizedChecksum,
         original_storage_key: markdownStorageKey,
         normalized_storage_key: markdownStorageKey,
-        candidate_workspace_key: deterministicKey("scrape-index", attempt.institutionId, attempt.jobId),
-        candidate_document_key: deterministicKey("scrape-result", attempt.institutionId, attempt.jobId, reopened.data.id),
+        candidate_workspace_key: deterministicKey("scrape-index", GLOBAL_KNOWLEDGE_SPACE_ID, attempt.jobId),
+        candidate_document_key: deterministicKey("scrape-result", GLOBAL_KNOWLEDGE_SPACE_ID, attempt.jobId, reopened.data.id),
         result_kind: "content",
         state: "processing",
         title: input.markdown.slice(0, 500) || null,
@@ -275,6 +281,7 @@ async function createContentResult(
         retryable: false,
         updated_at: new Date().toISOString(),
       } as never)
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("id", reopened.data.id);
     if (reopenError) throw reopenError;
     return { resultId: reopened.data.id, outcome: "created" };
@@ -284,7 +291,7 @@ async function createContentResult(
   const markdownStorageKey = artifactStorageKey(attempt, resultId, "markdown", input.normalizedChecksum);
   const resultRow = {
     id: resultId,
-    institution_id: attempt.institutionId,
+    knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
     job_id: attempt.jobId,
     attempt_id: attempt.attemptId,
     item_id: itemId,
@@ -297,8 +304,8 @@ async function createContentResult(
     normalized_checksum: input.normalizedChecksum,
     original_storage_key: markdownStorageKey,
     normalized_storage_key: markdownStorageKey,
-    candidate_workspace_key: deterministicKey("scrape-index", attempt.institutionId, attempt.jobId),
-    candidate_document_key: deterministicKey("scrape-result", attempt.institutionId, attempt.jobId, resultId),
+    candidate_workspace_key: deterministicKey("scrape-index", GLOBAL_KNOWLEDGE_SPACE_ID, attempt.jobId),
+    candidate_document_key: deterministicKey("scrape-result", GLOBAL_KNOWLEDGE_SPACE_ID, attempt.jobId, resultId),
     result_kind: "content",
     state: "processing",
     title: input.markdown.slice(0, 500) || null,
@@ -325,13 +332,14 @@ async function incrementAttemptDeduplicatedCount(
 ): Promise<void> {
   const { data, error } = await db.from("web_scrape_runs")
     .select("counts")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", attemptId)
     .maybeSingle();
   if (error) throw error;
   const counts = (data?.counts as Record<string, number> | null) ?? {};
   await db.from("web_scrape_runs").update({
     counts: { ...counts, unchanged: ((counts.unchanged as number) ?? 0) + 1 },
-  } as never).eq("id", attemptId);
+  } as never).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("id", attemptId);
 }
 
 function artifactStorageKey(
@@ -340,7 +348,7 @@ function artifactStorageKey(
   format: string,
   checksum: string,
 ): string {
-  return [attempt.institutionId, attempt.jobId, resultId, `${format}-${checksum}`].join("/");
+  return [GLOBAL_KNOWLEDGE_SPACE_ID, attempt.jobId, resultId, `${format}-${checksum}`].join("/");
 }
 
 async function storeArtifact(
@@ -362,7 +370,7 @@ async function storeArtifact(
   );
   if (uploadError) throw uploadError;
   const { error } = await db.from("web_scrape_result_artifacts").insert({
-    institution_id: input.attempt.institutionId,
+    knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
     result_id: input.resultId,
     format: input.format,
     storage_key: storageKey,
@@ -397,13 +405,14 @@ async function persistDiscovery(
 ): Promise<void> {
   const { itemId } = await upsertJobPage(db, {
     jobId: attempt.jobId,
-    institutionId: attempt.institutionId,
+    spaceId: GLOBAL_KNOWLEDGE_SPACE_ID,
     sourceUrl: attempt.sourceUrl,
   }, {
     canonicalUrl: discovery.url,
   });
   const { data: existing, error: existingError } = await db.from("web_scrape_item_revisions")
     .select("id")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", attempt.jobId)
     .eq("canonical_url", discovery.url)
     .eq("result_kind", "discovery")
@@ -411,7 +420,7 @@ async function persistDiscovery(
   if (existingError) throw existingError;
   if (existing) return;
   const { error } = await db.from("web_scrape_item_revisions").insert({
-    institution_id: attempt.institutionId,
+    knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
     job_id: attempt.jobId,
     attempt_id: attempt.attemptId,
     item_id: itemId,
@@ -435,12 +444,14 @@ async function persistSafeFailure(
   },
 ): Promise<void> {
   const { data: attempt, error: attemptError } = await db.from("web_scrape_runs")
-    .select("job_id, institution_id")
+    .select("job_id, knowledge_space_id")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", input.attemptId)
     .single();
   if (attemptError || !attempt) throw attemptError ?? new Error("WEB_SCRAPE_ATTEMPT_NOT_FOUND");
   const { data: existing, error: existingError } = await db.from("web_scrape_item_revisions")
     .select("id")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", attempt.job_id)
     .eq("canonical_url", input.canonicalUrl)
     .is("normalized_checksum", null)
@@ -453,19 +464,19 @@ async function persistSafeFailure(
       state: "failed",
       failure_code: input.code.slice(0, 100),
       retryable: input.retryable,
-    } as never).eq("id", existing.id);
+    } as never).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("id", existing.id);
     if (error) throw error;
     return;
   }
   const { itemId } = await upsertJobPage(db, {
     jobId: attempt.job_id as string,
-    institutionId: attempt.institution_id as string,
+    spaceId: GLOBAL_KNOWLEDGE_SPACE_ID,
     sourceUrl: input.canonicalUrl,
   }, {
     canonicalUrl: input.canonicalUrl,
   });
   const { error } = await db.from("web_scrape_item_revisions").insert({
-    institution_id: attempt.institution_id,
+    knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
     job_id: attempt.job_id,
     attempt_id: input.attemptId,
     item_id: itemId,
@@ -527,6 +538,7 @@ async function setAttemptFirecrawlJobId(
 ): Promise<void> {
   const { error } = await db.from("web_scrape_runs")
     .update({ firecrawl_job_id: firecrawlJobId } as never)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", attemptId);
   if (error) throw error;
 }
@@ -599,6 +611,7 @@ async function finishAcquisition(
 ): Promise<void> {
   const { data: job, error: jobError } = await db.from("web_scrape_jobs")
     .select("operation, state, cancel_requested_at, deleted_at")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", jobId)
     .single();
   if (jobError || !job) throw jobError ?? new Error("WEB_SCRAPE_JOB_NOT_FOUND");
@@ -606,6 +619,7 @@ async function finishAcquisition(
 
   const { data: results, error: resultsError } = await db.from("web_scrape_item_revisions")
     .select("result_kind, state")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", jobId);
   if (resultsError) throw resultsError;
   const rows = (results ?? []) as Array<{ result_kind: string | null; state: string | null }>;
@@ -633,11 +647,13 @@ async function finishAcquisition(
       last_error_summary: nextState === "failed" ? safeFailureSummary("ACQUISITION_FAILED") : null,
       updated_at: new Date().toISOString(),
     } as never)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", jobId);
   if (updateError) throw updateError;
 
   const { data: attempt, error: attemptError } = await db.from("web_scrape_runs")
     .select("id")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", jobId)
     .order("attempt", { ascending: false })
     .limit(1)
@@ -652,6 +668,7 @@ async function finishAcquisition(
         lease_expires_at: null,
         heartbeat_at: null,
       } as never)
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("id", attempt.id);
     if (runError) throw runError;
   }
@@ -661,7 +678,7 @@ async function finishAcquisition(
 export type ClaimedIndexResult = {
   jobId: string;
   resultId: string;
-  institutionId: string;
+  spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
   canonicalUrl: string;
   normalizedChecksum: string;
   artifactBucket: "web-scrape-files";
@@ -672,7 +689,7 @@ export type ClaimedIndexResult = {
 
 export type ClaimedOptionsPurge = {
   jobId: string;
-  institutionId: string;
+  spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
   leaseOwner: string;
 };
 
@@ -713,10 +730,13 @@ async function claimNextIndexResultImpl(
   });
   if (!rows.length) return null;
   const row = rows[0];
+  if (row.knowledge_space_id && row.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID) {
+    throw new Error("WEB_SCRAPE_GLOBAL_SPACE_INVALID");
+  }
   return {
     jobId: row.job_id as string,
     resultId: row.result_id as string,
-    institutionId: row.institution_id as string,
+    spaceId: GLOBAL_KNOWLEDGE_SPACE_ID,
     canonicalUrl: row.canonical_url as string,
     normalizedChecksum: row.normalized_checksum as string,
     artifactBucket: "web-scrape-files",
@@ -738,7 +758,7 @@ async function claimNextOptionsPurgeImpl(
   const row = rows[0];
   return {
     jobId: row.id as string,
-    institutionId: row.institution_id as string,
+    spaceId: GLOBAL_KNOWLEDGE_SPACE_ID,
     leaseOwner: (row.lease_owner as string) ?? workerId,
   };
 }
@@ -770,6 +790,7 @@ async function getSafeJob(
 ): Promise<SafeIndexJob | null> {
   const { data, error } = await db.from("web_scrape_jobs")
     .select("id, operation, state, counts")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", jobId)
     .maybeSingle();
   if (error) throw error;
@@ -785,14 +806,14 @@ async function getSafeJob(
 async function findExistingIndexedRevision(
   db: ReturnType<typeof createAdminSupabase>,
   input: {
-    institutionId: string;
+    spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
     canonicalUrl: string;
     normalizedChecksum: string;
   },
 ): Promise<ExistingIndexedRevision | null> {
   const { data: source, error: sourceError } = await db.from("knowledge_sources")
     .select("id, indexed_revision_id")
-    .eq("institution_id", input.institutionId)
+    .eq("knowledge_space_id", input.spaceId)
     .eq("kind", "web")
     .eq("source_url", input.canonicalUrl)
     .not("indexed_revision_id", "is", null)
@@ -801,12 +822,14 @@ async function findExistingIndexedRevision(
   if (!source || !source.indexed_revision_id) return null;
   const { data: revision, error: revisionError } = await db.from("knowledge_source_revisions")
     .select("content_checksum")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", source.indexed_revision_id as string)
     .single();
   if (revisionError) throw revisionError;
   if (!revision || revision.content_checksum !== input.normalizedChecksum) return null;
   const { data: doc, error: docError } = await db.from("knowledge_indexed_documents")
     .select("workspace_key, document_key, content_checksum, pipeline_hash")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("revision_id", source.indexed_revision_id as string)
     .maybeSingle();
   if (docError) throw docError;
@@ -842,12 +865,14 @@ async function recomputeIndexedJob(
 ): Promise<void> {
   const { data: job, error: jobError } = await db.from("web_scrape_jobs")
     .select("operation, state")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", jobId)
     .single();
   if (jobError) throw jobError;
   if (!job) return;
   const { data: rows, error: rowsError } = await db.from("web_scrape_item_revisions")
     .select("result_kind, state")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", jobId);
   if (rowsError) throw rowsError;
   const list = (rows ?? []) as Array<{ result_kind: string | null; state: string | null }>;
@@ -868,7 +893,7 @@ async function recomputeIndexedJob(
     state_changed_at: new Date().toISOString(),
     terminal_at: isTerminal ? new Date().toISOString() : null,
     updated_at: new Date().toISOString(),
-  } as never).eq("id", jobId);
+  } as never).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("id", jobId);
   if (error) throw error;
 }
 
@@ -878,6 +903,7 @@ async function markIndexResultFailed(
 ): Promise<void> {
   const { data: result, error: resultError } = await db.from("web_scrape_item_revisions")
     .select("job_id")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("id", input.resultId)
     .eq("index_lease_owner", input.workerId)
     .maybeSingle();
@@ -894,7 +920,7 @@ async function markIndexResultFailed(
     index_lease_owner: null,
     index_lease_expires_at: null,
     updated_at: new Date().toISOString(),
-  } as never).eq("id", input.resultId).eq("index_lease_owner", input.workerId);
+  } as never).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("id", input.resultId).eq("index_lease_owner", input.workerId);
   if (updateError) throw updateError;
   await recomputeIndexedJob(db, result.job_id as string);
 }
@@ -929,7 +955,7 @@ export type IndexWorkerRepository = {
   }): Promise<void>;
   getSafeJob(jobId: string): Promise<SafeIndexJob | null>;
   findExistingIndexedRevision(input: {
-    institutionId: string;
+    spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
     canonicalUrl: string;
     normalizedChecksum: string;
   }): Promise<ExistingIndexedRevision | null>;
@@ -975,7 +1001,7 @@ export type IndexResultPorts = {
   repository: Pick<IndexWorkerRepository, "completeResultIndex" | "markIndexResultFailed">;
   client: LightRagClient;
   deriveKeys(input: {
-    institutionId: string;
+    spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
     jobId: string;
     resultId: string;
   }): { workspaceKey: string; documentKey: string };
@@ -984,7 +1010,7 @@ export type IndexResultPorts = {
     checksum: string;
   }>;
   findExistingIndexedRevision(input: {
-    institutionId: string;
+    spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
     canonicalUrl: string;
     normalizedChecksum: string;
   }): Promise<ExistingIndexedRevision | null>;
@@ -1007,7 +1033,7 @@ export async function processIndexResultWork(
     });
   }
   const existing = await ports.findExistingIndexedRevision({
-    institutionId: claimed.institutionId,
+    spaceId: claimed.spaceId,
     canonicalUrl: claimed.canonicalUrl,
     normalizedChecksum: claimed.normalizedChecksum,
   });
@@ -1021,7 +1047,7 @@ export async function processIndexResultWork(
     };
   } else {
     const keys = ports.deriveKeys({
-      institutionId: claimed.institutionId,
+      spaceId: claimed.spaceId,
       jobId: claimed.jobId,
       resultId: claimed.resultId,
     });

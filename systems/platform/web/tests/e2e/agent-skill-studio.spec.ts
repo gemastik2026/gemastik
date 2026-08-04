@@ -6,7 +6,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
 import {
   login, platformE2EEnabled, withPlatformFixture,
-  createSkillArchive, type PlatformFixture,
+  createSkillArchive, rpcCall, type PlatformFixture,
 } from "./helpers/platform-fixture";
 
 test.describe.configure({ mode: "serial" });
@@ -230,7 +230,7 @@ test.describe("Agent Skill Studio E2E", () => {
 
       const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], result.lock_version, "published");
 
-      const { error: hardDeleteError, data: hardDeleteData } = await (fixture.admin.rpc as any)("hard_delete_skill", {
+      const { error: hardDeleteError, data: hardDeleteData } = await rpcCall(fixture.admin, "hard_delete_skill", {
         p_actor_id: fixture.userIds[1],
         p_institution_id: fixture.institutionIds[0],
         p_skill_id: result.skill_id,

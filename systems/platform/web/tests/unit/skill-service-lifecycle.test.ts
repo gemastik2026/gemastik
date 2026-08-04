@@ -54,6 +54,8 @@ describe("SkillLifecycleService", () => {
     const repo = createMockRepo();
     vi.mocked(repo.commitSkillRevision).mockResolvedValue({
       skillId: "00000000-0000-4000-8000-000000000004",
+      packageId: "00000000-0000-4000-8000-000000000009",
+      revisionId: "00000000-0000-4000-8000-000000000005",
       activePackageRevisionId: "00000000-0000-4000-8000-000000000005",
       publicationStatus: "unpublished",
       archivedAt: null,
@@ -78,6 +80,8 @@ describe("SkillLifecycleService", () => {
     const repo = createMockRepo();
     vi.mocked(repo.commitSkillRevision).mockResolvedValue({
       skillId: "00000000-0000-4000-8000-000000000004",
+      packageId: "00000000-0000-4000-8000-000000000009",
+      revisionId: "00000000-0000-4000-8000-000000000006",
       activePackageRevisionId: "00000000-0000-4000-8000-000000000006",
       publicationStatus: "published",
       archivedAt: null,
@@ -127,6 +131,8 @@ describe("SkillLifecycleService", () => {
     });
     vi.mocked(repo.commitSkillRevision).mockResolvedValue({
       skillId: "00000000-0000-4000-8000-000000000011",
+      packageId: "package-duplicate",
+      revisionId: "00000000-0000-4000-8000-000000000012",
       activePackageRevisionId: "00000000-0000-4000-8000-000000000012",
       publicationStatus: "unpublished",
       archivedAt: null,
@@ -254,6 +260,8 @@ describe("SkillLifecycleService", () => {
     const repo = createMockRepo();
     vi.mocked(repo.commitSkillRevision).mockResolvedValue({
       skillId: "00000000-0000-4000-8000-000000000004",
+      packageId: "00000000-0000-4000-8000-000000000009",
+      revisionId: "00000000-0000-4000-8000-000000000005",
       activePackageRevisionId: "00000000-0000-4000-8000-000000000005",
       publicationStatus: "unpublished",
       archivedAt: null,
@@ -280,6 +288,8 @@ describe("SkillLifecycleService", () => {
     const repo = createMockRepo();
     vi.mocked(repo.commitSkillRevision).mockResolvedValue({
       skillId: "00000000-0000-4000-8000-000000000004",
+      packageId: "00000000-0000-4000-8000-000000000009",
+      revisionId: "00000000-0000-4000-8000-000000000005",
       activePackageRevisionId: "00000000-0000-4000-8000-000000000005",
       publicationStatus: "unpublished",
       archivedAt: null,

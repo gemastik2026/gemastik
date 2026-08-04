@@ -33,6 +33,7 @@ import type {
   ScrapeJobSummary,
 } from "@/lib/web-scraping/job-types";
 import { readSafeApiError } from "./playground-response";
+import type { KnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
 
 export type ScrapeJobCollectionQuery = {
   operation: string | null;
@@ -88,15 +89,18 @@ function countSummary(counts: ScrapeJobCounts): string {
   return parts.join(" · ");
 }
 
-export function ScrapeJobCollection({ institutionSlug, page, counts, query }: {
-  institutionSlug: string;
+export function ScrapeJobCollection({ institutionSlug, routeContext, page, counts, query }: {
+  institutionSlug?: string;
+  routeContext?: KnowledgeRouteContext;
   page: CursorPage<ScrapeJobSummary>;
   counts: Record<ScrapeJobState, number>;
   query?: ScrapeJobCollectionQuery | null;
 }) {
   const pathname = usePathname();
   const queryRef = useRef(query ?? null);
-  queryRef.current = query ?? null;
+  useEffect(() => {
+    queryRef.current = query ?? null;
+  }, [query]);
 
   const [view, setView] = useState<CursorPage<ScrapeJobSummary> | null>(null);
   const display = view ?? page;
@@ -113,12 +117,12 @@ export function ScrapeJobCollection({ institutionSlug, page, counts, query }: {
       if (current?.cursor) params.set("cursor", current.cursor);
       const serialized = params.toString();
       const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs${serialized ? `?${serialized}` : ""}`,
+        `${routeContext?.apiBasePath.replace(/\/knowledge$/, "") ?? `/api/workspaces/${encodeURIComponent(institutionSlug ?? "")}`}/scrape-jobs${serialized ? `?${serialized}` : ""}`,
         { signal, cache: "no-store" },
       );
       if (!response.ok) throw await readSafeApiError(response);
       return await response.json() as CursorPage<ScrapeJobSummary>;
-    }, [institutionSlug]),
+    }, [institutionSlug, routeContext]),
     fingerprint: useCallback((next: CursorPage<ScrapeJobSummary>) =>
       JSON.stringify(next.items.map((item) => `${item.id}:${item.state}:${item.updatedAt}`).join("|")),
       []),
@@ -126,10 +130,17 @@ export function ScrapeJobCollection({ institutionSlug, page, counts, query }: {
   });
 
   useEffect(() => {
-    if (polling.data !== null) setView(polling.data);
+    if (polling.data !== null) {
+      // Polling data is an external subscription result; mirror it locally for
+      // the current page while preserving the server-rendered initial page.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setView(polling.data);
+    }
   }, [polling.data]);
 
   useEffect(() => {
+    // Reset the optimistic polling view when navigation supplies a new page.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setView(null);
   }, [page]);
 
@@ -139,7 +150,9 @@ export function ScrapeJobCollection({ institutionSlug, page, counts, query }: {
     search: query?.search ?? undefined,
   };
 
-  const detailHref = (id: string) => `/workspace/${institutionSlug}/knowledge/web-scraping/jobs/${id}`;
+  const detailHref = (id: string) => routeContext
+    ? `${routeContext.basePath}/web-scraping/jobs/${id}`
+    : `/workspace/${institutionSlug}/knowledge/web-scraping/jobs/${id}`;
 
   const table = (
     <Table aria-label="Scrape jobs">

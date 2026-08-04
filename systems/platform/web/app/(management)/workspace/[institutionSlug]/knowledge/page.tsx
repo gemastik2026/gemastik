@@ -11,6 +11,7 @@ import { hrefWithQuery } from "@/lib/management/query";
 import { getKnowledgeItemCounts, getKnowledgeItems, parseKnowledgeItemsQuery } from "@/lib/knowledge/queries";
 import { getKnowledgeIntakeQueue } from "@/lib/knowledge/service";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 
 const publicationOptions = [
   { value: "all", label: "Semua status" },
@@ -28,12 +29,13 @@ export default async function KnowledgePage({ params, searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const [{ institutionSlug }, raw] = await Promise.all([params, searchParams]);
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const context = createWorkspaceKnowledgeContext({ actor, membership }, institutionSlug);
   const query = parseKnowledgeItemsQuery(raw);
   const [intake, page, counts] = await Promise.all([
-    getKnowledgeIntakeQueue(membership.institutionId),
-    getKnowledgeItems({ institutionId: membership.institutionId, status: query.status, cursor: query.cursor }),
-    getKnowledgeItemCounts(membership.institutionId),
+    getKnowledgeIntakeQueue(context),
+    getKnowledgeItems({ spaceId: "global", status: query.status, cursor: query.cursor }),
+    getKnowledgeItemCounts("global"),
   ]);
   const pathname = `/workspace/${institutionSlug}/knowledge`;
   const current = { status: query.status ?? undefined, cursor: query.cursor ?? undefined };

@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from "vitest";
 import { bootstrapPlatformAdmin } from "@/lib/bootstrap/platform-admin";
 
 const workspace = path.resolve(__dirname, "../..");
-const tsx = path.resolve(workspace, "../../..", "node_modules/.bin/tsx");
+const tsx = path.resolve(workspace, "../../../../../", "node_modules/.bin/tsx");
 const script = path.join(workspace, "scripts/bootstrap-platform-admin.ts");
 
 describe("bootstrap platform admin CLI", () => {

@@ -25,11 +25,15 @@ export function useScrapeJobPolling(input: {
 }): VisibilityPollingResult<ScrapeJobDetailView> {
   const { institutionSlug, jobId, initial } = input;
   const jobIdRef = useRef(jobId);
-  jobIdRef.current = jobId;
+  useEffect(() => {
+    jobIdRef.current = jobId;
+  }, [jobId]);
 
   const [view, setView] = useState<ScrapeJobDetailView | null>(initial);
   const initialId = initial?.id ?? null;
   useEffect(() => {
+    // A route change replaces the server snapshot used as the polling base.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setView(initial);
   }, [initialId, jobId]);
 
@@ -47,12 +51,14 @@ export function useScrapeJobPolling(input: {
       if (!response.ok) throw await readSafeApiError(response);
       return await response.json() as ScrapeJobDetailView;
     }, [institutionSlug]),
-    fingerprint: useCallback(fingerprint, []),
+    fingerprint: useCallback((value) => fingerprint(value), []),
     delaysMs: POLL_DELAYS_MS,
   });
 
   useEffect(() => {
     if (polling.data !== null && polling.data.id === jobId) {
+      // This state mirrors the async polling subscription result.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
       setView(polling.data);
     }
   }, [polling.data, jobId]);

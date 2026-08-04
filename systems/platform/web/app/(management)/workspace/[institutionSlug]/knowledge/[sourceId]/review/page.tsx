@@ -1,4 +1,5 @@
 import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import { getKnowledgeReviewDetail } from "@/lib/knowledge/review";
 import { ReviewWorkspace } from "@/components/knowledge/review-workspace";
 import {
@@ -7,8 +8,8 @@ import {
 
 export default async function ReviewPage({ params }: { params: Promise<{ institutionSlug: string; sourceId: string }> }) {
   const { institutionSlug, sourceId } = await params;
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const detail = await getKnowledgeReviewDetail({ actorId: actor.id, institutionId: membership.institutionId, sourceId });
+  const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
+  const detail = await getKnowledgeReviewDetail({ context, sourceId });
   const contentChecksum = detail.sourceChecksum;
 
   return <ReviewWorkspace

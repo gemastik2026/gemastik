@@ -23,6 +23,7 @@ import type {
 import type { ScrapeJobListQuery, ScrapeJobDetailQuery } from "./job-schema";
 import { allowedActionsForJob } from "./job-state";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { GLOBAL_KNOWLEDGE_SPACE_ID, isTrustedKnowledgeAuthorizationContext, type KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 
 const validCandidateStates = ["discovered", "fetching", "processing", "ready_for_review", "kept", "discarded", "failed", "retrying", "expired"] as const;
 const validConfigStates = ["active", "paused", "disabled"] as const;
@@ -33,6 +34,12 @@ const validScrapeJobStates = [
   "queued", "scraping", "needs_review", "failed", "cancelled",
   "retrying", "indexing", "purging", "completed",
 ] as const;
+
+function assertTrustedContext(context: unknown): asserts context is KnowledgeAuthorizationContext {
+  if (!isTrustedKnowledgeAuthorizationContext(context)) {
+    throw new Error("Knowledge authorization context invalid.");
+  }
+}
 
 export type ConfigurationQuery = {
   state?: ScrapeConfigState;
@@ -120,7 +127,7 @@ export function parseScrapeJobCollectionQuery(input: Record<string, SearchParamV
 }
 
 const SAFE_JOB_COLUMNS = [
-  "id", "institution_id", "operation", "source_url", "state", "attempt_count",
+  "id", "knowledge_space_id", "operation", "source_url", "state", "attempt_count",
   "counts", "last_error_code", "last_error_summary", "options_purged_at",
   "reviewed_at", "terminal_at", "created_at", "updated_at",
 ].join(",");
@@ -263,36 +270,35 @@ function mapResultDetail(row: Record<string, unknown>): ScrapeResultDetail {
 
 async function loadKnowledgeLinksForIds(
   supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
+  context: KnowledgeAuthorizationContext,
   sourceIds: string[],
 ): Promise<KnowledgeItemLink[]> {
   if (sourceIds.length === 0) return [];
-  const [{ data: institution }, { data: sources, error }] = await Promise.all([
-    supabase.from("institutions").select("slug").eq("id", institutionId).single(),
-    supabase.from("knowledge_sources")
-      .select("id,title,serving_state")
-      .eq("institution_id", institutionId)
-      .in("id", sourceIds),
-  ]);
+  const { data: sources, error } = await supabase.from("knowledge_sources")
+    .select("id,title,serving_state")
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("id", sourceIds);
   if (error) throw new Error("Tautan pengetahuan tidak dapat dimuat.");
-  const slug = institution?.slug ?? institutionId;
+  const basePath = context.portal === "platform"
+    ? "/platform/knowledge"
+    : `/workspace/${context.contextInstitutionSlug}/knowledge`;
   return (sources ?? []).map((source) => ({
     sourceId: source.id as string,
     title: source.title as string,
-    href: `/workspace/${slug}/knowledge/${source.id}`,
+    href: `${basePath}/${source.id}`,
     publicationState: source.serving_state === "serving" ? "published" : "unpublished",
   }));
 }
 
 async function loadSafeJob(
   supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
+  _context: KnowledgeAuthorizationContext,
   jobId: string,
 ): Promise<Record<string, unknown> | null> {
   const { data, error } = await supabase.from("web_scrape_jobs")
     .select(SAFE_JOB_COLUMNS)
     .eq("id", jobId)
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .is("deleted_at", null)
     .maybeSingle();
   if (error) throw new Error("Pekerjaan tidak dapat dimuat.");
@@ -301,12 +307,12 @@ async function loadSafeJob(
 
 async function loadSafeAttempts(
   supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
+  _context: KnowledgeAuthorizationContext,
   jobId: string,
 ): Promise<ScrapeJobDetailView["attempts"]> {
   const { data, error } = await supabase.from("web_scrape_runs")
     .select(SAFE_RUN_COLUMNS)
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", jobId)
     .order("attempt", { ascending: true });
   if (error) throw new Error("Percobaan tidak dapat dimuat.");
@@ -326,7 +332,7 @@ async function loadSafeAttempts(
 
 async function loadSafeResults(
   supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
+  context: KnowledgeAuthorizationContext,
   jobId: string,
   cursor: string | null,
 ): Promise<CursorPage<ScrapeResultSummary>> {
@@ -334,7 +340,7 @@ async function loadSafeResults(
   const plusOne = limit + 1;
   let builder = supabase.from("web_scrape_item_revisions")
     .select(SAFE_RESULT_COLUMNS)
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", jobId);
   if (cursor) {
     const [createdAt, id] = decodeCursor(cursor);
@@ -350,7 +356,7 @@ async function loadSafeResults(
   const rows = ((data as unknown as Array<Record<string, unknown>> | null) ?? []).slice(0, limit);
   const hasMore = ((data as unknown as Array<Record<string, unknown>> | null)?.length ?? 0) > limit;
   const sourceIds = [...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
-  const links = await loadKnowledgeLinksForIds(supabase, institutionId, sourceIds);
+  const links = await loadKnowledgeLinksForIds(supabase, context, sourceIds);
   const items = rows.map((row) => mapResultSummary(row, links));
   return {
     items,
@@ -362,30 +368,30 @@ async function loadSafeResults(
 
 async function loadKnowledgeLinks(
   supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
+  context: KnowledgeAuthorizationContext,
   jobId: string,
 ): Promise<KnowledgeItemLink[]> {
   const { data, error } = await supabase.from("web_scrape_item_revisions")
     .select("knowledge_source_id")
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", jobId)
     .not("knowledge_source_id", "is", null);
   if (error) throw new Error("Tautan pengetahuan tidak dapat dimuat.");
   const sourceIds = [...new Set((data ?? []).map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
-  return loadKnowledgeLinksForIds(supabase, institutionId, sourceIds);
+  return loadKnowledgeLinksForIds(supabase, context, sourceIds);
 }
 
 export async function getScrapeJobCollection(input: {
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   query: ScrapeJobListQuery;
 }): Promise<CursorPage<ScrapeJobSummary>> {
+  assertTrustedContext(input.context);
   const supabase = createAdminSupabase();
-  const institutionId = z.uuid().parse(input.institutionId);
   const limit = Math.min(Math.max(input.query.limit, 1), 100);
   const plusOne = limit + 1;
   let builder = supabase.from("web_scrape_jobs")
     .select(SAFE_JOB_COLUMNS)
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .is("deleted_at", null);
   if (input.query.operation) builder = builder.eq("operation", input.query.operation);
   if (input.query.state) builder = builder.eq("state", input.query.state);
@@ -415,12 +421,13 @@ export async function getScrapeJobCollection(input: {
   };
 }
 
-export async function getScrapeJobStateCounts(institutionId: string): Promise<Record<ScrapeJobState, number>> {
+export async function getScrapeJobStateCounts(context: KnowledgeAuthorizationContext): Promise<Record<ScrapeJobState, number>> {
+  assertTrustedContext(context);
+  void context;
   const supabase = createAdminSupabase();
-  const parsedInstitutionId = z.uuid().parse(institutionId);
   const { data, error } = await supabase.from("web_scrape_jobs")
     .select("state")
-    .eq("institution_id", parsedInstitutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .is("deleted_at", null);
   if (error) throw new Error("Jumlah pekerjaan tidak dapat dimuat.");
   const counts: Record<ScrapeJobState, number> = {
@@ -442,18 +449,18 @@ export async function getScrapeJobStateCounts(institutionId: string): Promise<Re
 }
 
 export async function getScrapeJobDetail(input: {
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   jobId: string;
   query: ScrapeJobDetailQuery;
 }): Promise<ScrapeJobDetailView | null> {
+  assertTrustedContext(input.context);
   const supabase = createAdminSupabase();
-  const institutionId = z.uuid().parse(input.institutionId);
   const jobId = z.uuid().parse(input.jobId);
   const [job, attempts, results, knowledgeLinks] = await Promise.all([
-    loadSafeJob(supabase, institutionId, jobId),
-    loadSafeAttempts(supabase, institutionId, jobId),
-    loadSafeResults(supabase, institutionId, jobId, input.query.cursor),
-    loadKnowledgeLinks(supabase, institutionId, jobId),
+    loadSafeJob(supabase, input.context, jobId),
+    loadSafeAttempts(supabase, input.context, jobId),
+    loadSafeResults(supabase, input.context, jobId, input.query.cursor),
+    loadKnowledgeLinks(supabase, input.context, jobId),
   ]);
   if (!job) return null;
   return {
@@ -467,14 +474,15 @@ export async function getScrapeJobDetail(input: {
 }
 
 export async function loadOwnedDiscoveries(
-  institutionId: string,
+  _context: KnowledgeAuthorizationContext,
   jobId: string,
   resultIds: string[],
 ): Promise<Array<{ id: string; canonicalUrl: string }>> {
+  assertTrustedContext(_context);
   const supabase = createAdminSupabase();
   const { data, error } = await supabase.from("web_scrape_item_revisions")
     .select("id, canonical_url")
-    .eq("institution_id", z.uuid().parse(institutionId))
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", z.uuid().parse(jobId))
     .eq("result_kind", "discovery")
     .in("id", resultIds.map((id) => z.uuid().parse(id)));
@@ -502,20 +510,20 @@ function sanitizePreview(content: string): string {
 }
 
 export async function loadResultArtifact(input: {
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   jobId: string;
   resultId: string;
   artifact: ResultArtifactKind;
 }): Promise<Response> {
+  assertTrustedContext(input.context);
   const supabase = createAdminSupabase();
-  const institutionId = z.uuid().parse(input.institutionId);
   const jobId = z.uuid().parse(input.jobId);
   const resultId = z.uuid().parse(input.resultId);
 
   const { data: result, error: resultError } = await supabase.from("web_scrape_item_revisions")
     .select(SAFE_RESULT_DETAIL_COLUMNS)
     .eq("id", resultId)
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("job_id", jobId)
     .maybeSingle();
   const resultRow = result as unknown as Record<string, unknown>;
@@ -540,7 +548,7 @@ export async function loadResultArtifact(input: {
     const { data } = await supabase.from("web_scrape_result_artifacts")
       .select("format, storage_key, media_type, checksum, byte_size")
       .eq("result_id", resultId)
-      .eq("institution_id", institutionId)
+      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("format", format)
       .maybeSingle();
     if (data) {
@@ -550,7 +558,11 @@ export async function loadResultArtifact(input: {
   }
   if (!manifest) return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
 
-  const { data: blob, error: storageError } = await supabase.storage.from("web-scrape-files").download(manifest.storage_key as string);
+  const storageKey = manifest.storage_key as string;
+  if (!storageKey.startsWith(`global/${jobId}/`)) {
+    return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
+  }
+  const { data: blob, error: storageError } = await supabase.storage.from("web-scrape-files").download(storageKey);
   if (storageError || !blob) return artifactError(502, "WEB_SCRAPE_ARTIFACT_UNAVAILABLE");
 
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -585,4 +597,3 @@ export async function loadResultArtifact(input: {
     },
   });
 }
-

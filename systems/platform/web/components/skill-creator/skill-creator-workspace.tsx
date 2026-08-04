@@ -100,16 +100,18 @@ export function SkillCreatorWorkspace({
   );
 
   const stateRef = useRef(state);
-  stateRef.current = state;
   const dispatchRef = useRef(dispatch);
-  dispatchRef.current = dispatch;
   const controllerRef = useRef<CreatorStreamController | null>(null);
   const sessionGenerationRef = useRef(0);
   const patchInFlightRef = useRef(false);
   const mountedRef = useRef(true);
   const summaryRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef(scope);
-  scopeRef.current = scope;
+  useEffect(() => {
+    stateRef.current = state;
+    dispatchRef.current = dispatch;
+    scopeRef.current = scope;
+  }, [dispatch, scope, state]);
   const scopeKey = JSON.stringify(scope);
   const workflowRevisionId =
     creatorAvailability.status === "available" ? creatorAvailability.workflowRevisionId : null;

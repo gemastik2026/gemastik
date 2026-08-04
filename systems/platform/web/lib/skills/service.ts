@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { sha256, rootChecksum } from "./checksum";
 import type { GenerationModel } from "@/lib/ai/types";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { createSkillMarkdownFromProjection, normalizeSkillName } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
@@ -72,6 +73,13 @@ export function createSkillRevisionService(repository: SkillRepository) {
     async commit(input: CommitInput): Promise<SkillCommitResult> {
       const scope = input.scope;
       const agentId = input.agentId;
+
+      if (agentId !== GLOBAL_AGENT_ID) {
+        return {
+          status: "validation",
+          message: "Skill target tidak valid.",
+        };
+      }
 
       const rawFiles = input.files.map((f) => ({ id: randomUUID(), path: f.path, bytes: f.bytes }));
       let validated: ReturnType<typeof validatePackageFilesWithBytes>;
@@ -147,22 +155,26 @@ export function createSkillRevisionService(repository: SkillRepository) {
 
         await repository.replaceUploadFiles(uploadId, fileEntries);
 
-        const result = await repository.commitRevision({
-          actorId: input.actorId,
-          institutionId: scope.kind === "institution" ? scope.institutionId : "",
-          agentId,
-          skillId,
-          packageId: input.packageId ?? skillId,
-          revisionId,
-          uploadId,
-          expectedLockVersion: input.expectedLockVersion,
-          source: input.source,
-          rootChecksum: validated.package.rootChecksum,
-          specFlavor: validated.package.specFlavor,
-          validation: validated.package.validation,
-          modelName: input.modelName,
-          projection,
-        });
+        const result = await repository.commitSkillRevision(
+          {
+            actorId: input.actorId,
+            scope,
+            agentId,
+          },
+          {
+            skillId,
+            packageId: input.packageId ?? skillId,
+            revisionId,
+            uploadId,
+            expectedLockVersion: input.expectedLockVersion,
+            source: input.source,
+            rootChecksum: validated.package.rootChecksum,
+            specFlavor: validated.package.specFlavor,
+            validation: validated.package.validation,
+            modelName: input.modelName,
+            projection,
+          },
+        );
 
         return { status: "success", ...result, rootChecksum: validated.package.rootChecksum };
       } catch (error) {

@@ -332,6 +332,13 @@ export async function duplicateSkillAction(
   }
 }
 
+export async function duplicateSkillCollectionAction(
+  sourceSkillId: string,
+  expectedLockVersion: number,
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  return duplicateSkillAction(sourceSkillId, "", expectedLockVersion);
+}
+
 export async function loadNewSkillAction(): Promise<SkillEditorState> {
   await requirePlatformAdmin();
   return {

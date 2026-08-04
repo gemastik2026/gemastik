@@ -47,6 +47,11 @@ endpoint over HTTPS.
 
 ## Firecrawl scraping
 
+Knowledge and Web Scraping use one global Knowledge Space. Platform and
+workspace portals see the same jobs and published sources; portal context is
+authorization/provenance only. The irreversible maintenance-window procedure
+is documented in [Global Knowledge Space Cutover](../../docs/operations/global-knowledge-space-cutover.md).
+
 Platform does **not** host Firecrawl services. The five-service Firecrawl module
 (`firecrawl-api`, `firecrawl-playwright`, `firecrawl-redis`, `firecrawl-rabbitmq`,
 `firecrawl-postgres`) runs on the AI server and is owned by the AI-plane operator.

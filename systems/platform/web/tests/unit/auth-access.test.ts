@@ -18,7 +18,10 @@ import {
   authorizeWorkspace,
   requireInstitutionAdmin,
 } from "@/lib/auth/access";
-import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import {
+  requireApiInstitutionAdmin,
+  requireApiPlatformAdmin,
+} from "@/lib/api/auth";
 
 const admin: VerifiedActor = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -210,5 +213,38 @@ describe("requireApiInstitutionAdmin", () => {
     const authorized = await requireApiInstitutionAdmin("ppid-bojonegoro");
     expect(authorized.actor.id).toBe(admin.id);
     expect(authorized.membership.role).toBe("institution_admin");
+  });
+});
+
+describe("requireApiPlatformAdmin", () => {
+  beforeEach(() => {
+    createServerSupabase.mockReset();
+  });
+
+  it("returns a stable 401 API error when no verified actor exists", async () => {
+    createServerSupabase.mockResolvedValue(fakeSupabase(null));
+    const caught = await requireApiPlatformAdmin()
+      .then(() => null, (error: unknown) => error);
+    expect(caught).toBeInstanceOf(ApiRequestError);
+    expect((caught as ApiRequestError).status).toBe(401);
+    expect((caught as ApiRequestError).code).toBe("UNAUTHENTICATED");
+  });
+
+  it("rejects a verified actor without the platform role", async () => {
+    createServerSupabase.mockResolvedValue(fakeSupabase(admin));
+    const caught = await requireApiPlatformAdmin()
+      .then(() => null, (error: unknown) => error);
+    expect(caught).toBeInstanceOf(ApiRequestError);
+    expect((caught as ApiRequestError).status).toBe(403);
+    expect((caught as ApiRequestError).code).toBe("PLATFORM_ADMIN_REQUIRED");
+  });
+
+  it("returns the verified active platform admin", async () => {
+    const platform = { ...admin, globalRole: "platform_admin" as const, memberships: [] };
+    createServerSupabase.mockResolvedValue(fakeSupabase(platform));
+    await expect(requireApiPlatformAdmin()).resolves.toMatchObject({
+      id: platform.id,
+      globalRole: "platform_admin",
+    });
   });
 });

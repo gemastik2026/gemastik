@@ -10,7 +10,7 @@ import {
   archiveSkillAction,
   restoreSkillAction,
   hardDeleteSkillAction,
-  duplicateSkillAction,
+  duplicateSkillCollectionAction,
 } from "./actions";
 
 export default async function PlatformSkillsPage() {
@@ -33,7 +33,7 @@ export default async function PlatformSkillsPage() {
         onArchive={archiveSkillAction}
         onRestore={restoreSkillAction}
         onHardDelete={hardDeleteSkillAction}
-        onDuplicate={(skillId, lockVersion) => duplicateSkillAction(skillId, "", lockVersion)}
+        onDuplicate={duplicateSkillCollectionAction}
       />
     </div>
   );

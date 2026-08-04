@@ -6,6 +6,17 @@ import { serverEnv } from "@/lib/env";
 import type { Database } from "@/lib/supabase/database.types";
 import type { AttachmentState } from "./contracts";
 
+type RpcResult = { data: unknown; error: { message: string; code?: string } | null };
+
+function callAttachmentRpc(
+  client: SupabaseClient<Database>,
+  name: string,
+  args: Record<string, unknown>,
+): Promise<RpcResult> {
+  const rpc = client.rpc.bind(client) as unknown as (rpcName: string, rpcArgs: Record<string, unknown>) => Promise<RpcResult>;
+  return rpc(name, args);
+}
+
 export type AttachmentRecord = {
   conversationId: string;
   state: AttachmentState;
@@ -394,7 +405,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     operation: string;
     reviewVersion: number;
   }): Promise<void> {
-    const { error } = await (this.client.rpc as any)("lock_attachment_review", {
+    const { error } = await callAttachmentRpc(this.client, "lock_attachment_review", {
       p_conversation_id: input.conversationId,
       p_operation: input.operation,
       p_review_version: input.reviewVersion,
@@ -476,7 +487,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     expectedReviewVersion: number;
     assignments: Array<{ attachmentId: string; fieldKey: string }>;
   }): Promise<number> {
-    const { data, error } = await (this.client.rpc as any)("replace_attachment_review", {
+    const { data, error } = await callAttachmentRpc(this.client, "replace_attachment_review", {
       p_conversation_id: input.conversationId,
       p_operation: input.operation,
       p_expected_review_version: input.expectedReviewVersion,
@@ -492,7 +503,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     reviewVersion?: number;
     lockedOnly?: boolean;
   }): Promise<PreparedAttachment[]> {
-    let query: any = this.client
+    let query = this.client
       .from("agent_attachment_links")
       .select(
         "attachment_id, field_key, operation, review_version, locked_at, locked_checksum, invalidated_at, agent_attachments!inner(conversation_id, state, display_name, declared_mime, detected_mime, byte_size, checksum)",
@@ -511,14 +522,29 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     const { data, error } = await query;
     if (error) throw error;
 
-    return (data ?? [])
-      .filter((row: any) => {
+    type PreparedAttachmentLinkRow = {
+      attachment_id: string;
+      field_key: string;
+      operation: string;
+      review_version: number;
+      locked_at: string | null;
+      locked_checksum: string | null;
+      invalidated_at: string | null;
+      agent_attachments: {
+        state: string;
+        display_name: string;
+        declared_mime: string;
+        detected_mime: string | null;
+        byte_size: number;
+        checksum: string;
+      } | null;
+    };
+    const rows = (data ?? []) as unknown as PreparedAttachmentLinkRow[];
+    return rows.flatMap((row) => {
         const attachment = row.agent_attachments;
-        return attachment
-          && (attachment.state === "ready" || attachment.state === "attached_to_form");
-      })
-      .map((row: any) => {
-        const attachment = row.agent_attachments;
+        if (!attachment || (attachment.state !== "ready" && attachment.state !== "attached_to_form")) {
+          return [];
+        }
         return {
           attachmentId: row.attachment_id,
           fieldKey: row.field_key,
@@ -539,7 +565,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     conversationId: string;
     attachmentId: string;
   }): Promise<boolean> {
-    const { data, error } = await (this.client
+    const { data, error } = await this.client
       .from("agent_attachment_links")
       .select("id")
       .eq("conversation_id", input.conversationId)
@@ -548,7 +574,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
       .is("invalidated_at", null)
       .is("delivery_id", null)
       .limit(1)
-      .maybeSingle() as any);
+      .maybeSingle();
     if (error) throw error;
     return Boolean(data);
   }
@@ -560,14 +586,14 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     attachmentId: string;
     deliveryId: string;
   }): Promise<void> {
-    const { error } = await (this.client
+    const { error } = await this.client
       .from("agent_attachment_links")
       .update({ delivery_id: input.deliveryId })
       .eq("conversation_id", input.conversationId)
       .eq("operation", input.operation)
       .eq("review_version", input.reviewVersion)
       .eq("attachment_id", input.attachmentId)
-      .is("invalidated_at", null) as any);
+      .is("invalidated_at", null);
     if (error) throw error;
   }
 
@@ -576,13 +602,13 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     operation: string;
     reviewVersion: number;
   }): Promise<void> {
-    const { error } = await (this.client
+    const { error } = await this.client
       .from("agent_attachment_links")
       .update({ invalidated_at: new Date().toISOString() })
       .eq("conversation_id", input.conversationId)
       .eq("operation", input.operation)
       .eq("review_version", input.reviewVersion)
-      .is("invalidated_at", null) as any);
+      .is("invalidated_at", null);
     if (error) throw error;
   }
 
@@ -590,13 +616,13 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     attachmentId: string;
     expiresAt: string;
   }): Promise<void> {
-    const { error } = await (this.client
+    const { error } = await this.client
       .from("agent_attachment_artifacts")
       .upsert({
         attachment_id: input.attachmentId,
         processing_state: "pending",
         expires_at: input.expiresAt,
-      }, { onConflict: "attachment_id" }) as any);
+      }, { onConflict: "attachment_id" });
     if (error) throw error;
   }
 
@@ -609,7 +635,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     artifactAuthenticationTag: string;
     locationSummary: string;
   }): Promise<void> {
-    const { error } = await (this.client
+    const { error } = await this.client
       .from("agent_attachment_artifacts")
       .update({
         processing_state: "ready",
@@ -621,7 +647,7 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
         location_summary: input.locationSummary,
         safe_failure_code: null,
       })
-      .eq("attachment_id", input.attachmentId) as any);
+      .eq("attachment_id", input.attachmentId);
     if (error) throw error;
   }
 
@@ -629,13 +655,13 @@ export class AttachmentRepositoryImpl implements AttachmentRepository {
     attachmentId: string;
     safeFailureCode: string;
   }): Promise<void> {
-    const { error } = await (this.client
+    const { error } = await this.client
       .from("agent_attachment_artifacts")
       .update({
         processing_state: "failed",
         safe_failure_code: input.safeFailureCode,
       })
-      .eq("attachment_id", input.attachmentId) as any);
+      .eq("attachment_id", input.attachmentId);
     if (error) throw error;
   }
 

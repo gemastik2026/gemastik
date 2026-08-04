@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   login,
   platformE2EEnabled,
+  queryTable,
   withPlatformFixture,
   type PlatformFixture,
 } from "./helpers/platform-fixture";
@@ -119,7 +120,7 @@ async function waitForTerminalRun(
 ) {
   let runId = "";
   await expect.poll(async () => {
-    const result = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_runs")
+    const result = await queryTable(fixture.admin, "web_scrape_runs")
       .select("id,state")
       .eq("config_id" as never, configId as never).eq("trigger", trigger)
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -151,7 +152,7 @@ async function getLatestRun(
   configId: string,
   trigger: "manual" | "map_selection" = "manual",
 ) {
-  const result = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_runs")
+  const result = await queryTable(fixture.admin, "web_scrape_runs")
     .select("id,state,attempt,max_attempts,failure_code")
     .eq("config_id" as never, configId as never).eq("trigger", trigger)
     .order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -218,7 +219,7 @@ test.describe("Firecrawl failure and recovery", () => {
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
       await expect(page.getByText(continuityName, { exact: true })).toBeVisible();
-      const continuityConfig = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+      const continuityConfig = await queryTable(fixture.admin, "web_scrape_configs")
         .select("id").eq("name", continuityName).single();
       if (continuityConfig.error) throw continuityConfig.error;
       await page.getByRole("row", { name: new RegExp(continuityName) })
@@ -255,7 +256,7 @@ test.describe("Firecrawl failure and recovery", () => {
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
       await expect(page.getByText(apiOutageName, { exact: true })).toBeVisible();
-      const apiOutageConfig = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+      const apiOutageConfig = await queryTable(fixture.admin, "web_scrape_configs")
         .select("id").eq("name", apiOutageName).single();
       if (apiOutageConfig.error) throw apiOutageConfig.error;
 
@@ -316,7 +317,7 @@ test.describe("Firecrawl failure and recovery", () => {
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
       await expect(page.getByText(pwOutageName, { exact: true })).toBeVisible();
-      const pwOutageConfig = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+      const pwOutageConfig = await queryTable(fixture.admin, "web_scrape_configs")
         .select("id").eq("name", pwOutageName).single();
       if (pwOutageConfig.error) throw pwOutageConfig.error;
 
@@ -391,7 +392,7 @@ test.describe("Firecrawl failure and recovery", () => {
         url: `${fixtureOrigin}/e2e/${markerBase}/scrape`,
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
-      const config = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+      const config = await queryTable(fixture.admin, "web_scrape_configs")
         .select("id").eq("name", name).single();
       if (config.error) throw config.error;
       await page.getByRole("row", { name: new RegExp(name) })
@@ -491,7 +492,7 @@ test.describe("Firecrawl failure and recovery", () => {
         url: `${fixtureOrigin}/e2e/${markerBase}/scrape`,
       });
       await page.getByRole("button", { name: "Create configuration" }).click();
-      const config = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+      const config = await queryTable(fixture.admin, "web_scrape_configs")
         .select("id").eq("name", name).single();
       if (config.error) throw config.error;
       await page.getByRole("row", { name: new RegExp(name) })

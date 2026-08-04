@@ -1,9 +1,10 @@
 import "server-only";
+import type { KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 
 export type RetentionPorts = {
   claimExpired(now: string, limit: number): Promise<Array<{
     id: string;
-    institutionId: string;
+    spaceId: "global";
     itemId: string;
     candidateWorkspaceKey: string;
     candidateDocumentKey: string;
@@ -34,23 +35,20 @@ export type RetentionPorts = {
 
 export type RescrapePorts = {
   createRescrapeRun(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     sourceId: string;
   }): Promise<string>;
 };
 
 export async function rescrapeUrlSource(
   input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     sourceId: string;
   },
   ports: RescrapePorts,
 ): Promise<{ runId: string }> {
   const runId = await ports.createRescrapeRun({
-    actorId: input.actorId,
-    institutionId: input.institutionId,
+    context: input.context,
     sourceId: input.sourceId,
   });
   return { runId };

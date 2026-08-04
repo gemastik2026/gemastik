@@ -13,7 +13,7 @@ import type { ScrapeJobRequestOptions, ScrapeOptions } from "./job-schema";
 
 export type ClaimedScrapeRun = {
   id: string;
-  institutionId: string;
+  spaceId: "global";
   configId: string;
   targetAgentId: string;
   operation: ScrapeOperation;
@@ -40,7 +40,7 @@ export type ClaimedScrapeAttempt = {
   jobId: string;
   attemptId: string;
   attempt: number;
-  institutionId: string;
+  spaceId: "global";
   operation: "scrape" | "crawl" | "map";
   sourceUrl: string;
   requestOptions: ScrapeJobRequestOptions | LegacyBatchJobOptions;

@@ -1,0 +1,19 @@
+import { notFound } from "next/navigation";
+import { PageHeader } from "@/components/admin/page-header";
+import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
+import { requirePlatformAdmin } from "@/lib/auth/access";
+import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
+import { getKnowledgeItemDetail } from "@/lib/knowledge/service";
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export default async function PlatformKnowledgeDetailPage({ params }: { params: Promise<{ sourceId: string }> }) {
+  const { sourceId } = await params;
+  if (!UUID_PATTERN.test(sourceId)) notFound();
+  const context = createPlatformKnowledgeContext(await requirePlatformAdmin());
+  const item = await getKnowledgeItemDetail(context, sourceId);
+  return <div className="flex flex-col gap-6">
+    <PageHeader title={item.title} description="Global Knowledge publication state." />
+    <KnowledgeItemDetail routeContext={{ portal: "platform", basePath: "/platform/knowledge", apiBasePath: "/api/platform/knowledge" }} item={item} />
+  </div>;
+}

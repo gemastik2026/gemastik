@@ -244,7 +244,7 @@ describe("parseAttachment", () => {
     });
     expect(parsed.markdown).toEqual(markdown);
     expect(client.createParseJob).toHaveBeenCalledOnce();
-    expect((client as any).uploadDocument).toBeUndefined();
+    expect((client as unknown as { uploadDocument?: unknown }).uploadDocument).toBeUndefined();
   });
 
   it("surfaces parser quality-floor failures as safe codes", async () => {

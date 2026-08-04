@@ -29,7 +29,17 @@ type PlatformInstitutionCreationFailureAuditEvent = {
   metadata: Record<string, Json>;
 };
 
-export type AuditEventInput = TenantAuditEvent | PlatformInstitutionCreationFailureAuditEvent;
+type GlobalKnowledgeAuditEvent = {
+  institutionId: null;
+  actorId: string;
+  action: string;
+  objectType: "knowledge_source" | "web_scrape_job";
+  objectId: string;
+  result: "success" | "failure";
+  metadata: Record<string, Json>;
+};
+
+export type AuditEventInput = TenantAuditEvent | PlatformInstitutionCreationFailureAuditEvent | GlobalKnowledgeAuditEvent;
 
 export async function appendAuditEvent({ metadata, ...event }: AuditEventInput) {
   const { error } = await createAdminSupabase().from("audit_events").insert({

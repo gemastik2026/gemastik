@@ -1,17 +1,31 @@
 import { createHash } from "node:crypto";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
-import { adminClient, integrationEnabled, stubServerEnv } from "./helpers/supabase";
+import { adminClient, integrationEnabled, rpcCall, stubServerEnv } from "./helpers/supabase";
+import { authorizeInstitutionAdmin, type AuthorizedInstitutionAdmin } from "@/lib/auth/access";
 import { getKnowledgeSourceDetail, getKnowledgeProcessingSnapshot } from "@/lib/knowledge/detail";
 import { saveKnowledgeSourceRevision } from "@/lib/knowledge/editing";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import { KNOWLEDGE_SNAPSHOT_BUCKET } from "@/lib/knowledge/snapshots";
 const suite = integrationEnabled ? describe : describe.skip;
 
 beforeAll(() => stubServerEnv());
 
+function contextForActor(
+  actor: Parameters<typeof authorizeInstitutionAdmin>[0],
+  fixture: Pick<Fixture, "institutionSlug"> & { institutionId: string },
+) {
+  const membership = authorizeInstitutionAdmin(actor, fixture.institutionSlug);
+  return createWorkspaceKnowledgeContext({
+    actor,
+    membership,
+  } satisfies AuthorizedInstitutionAdmin, fixture.institutionSlug);
+}
+
 type Fixture = {
   db: ReturnType<typeof adminClient>;
   adminId: string;
   institutionId: string;
+  institutionSlug: string;
   sourceId: string;
   latestRevisionId: string;
   activeRevisionId: string;
@@ -19,6 +33,7 @@ type Fixture = {
   markdown: string;
   path: string;
   checksum: string;
+  context: ReturnType<typeof createWorkspaceKnowledgeContext>;
   cleanup: () => Promise<void>;
 };
 
@@ -41,6 +56,7 @@ async function createEditableFixture(): Promise<Fixture> {
     .single();
   if (institutionError) throw institutionError;
   const institutionId = institution.id;
+  const institutionSlug = `editable-${suffix}`;
   await db.from("institution_members").insert({
     institution_id: institutionId,
     user_id: adminId,
@@ -116,6 +132,7 @@ async function createEditableFixture(): Promise<Fixture> {
     db,
     adminId,
     institutionId,
+    institutionSlug,
     sourceId,
     latestRevisionId,
     activeRevisionId,
@@ -123,6 +140,33 @@ async function createEditableFixture(): Promise<Fixture> {
     markdown,
     path,
     checksum,
+    context: createWorkspaceKnowledgeContext({
+      actor: {
+        id: adminId,
+        email,
+        displayName: email,
+        globalRole: null,
+        disabled: false,
+        memberships: [{
+          institutionId,
+          institutionSlug,
+          institutionName: `Editable ${suffix}`,
+          institutionLogoUrl: "",
+          institutionStatus: "active",
+          membershipStatus: "active",
+          role: "institution_admin",
+        }],
+      },
+      membership: {
+        institutionId,
+        institutionSlug,
+        institutionName: `Editable ${suffix}`,
+        institutionLogoUrl: "",
+        institutionStatus: "active",
+        membershipStatus: "active",
+        role: "institution_admin",
+      },
+    }, institutionSlug),
     cleanup: async () => {
       await db.from("knowledge_sources").delete().eq("id", sourceId).eq("institution_id", institutionId);
       await db.from("institutions").delete().eq("id", institutionId);
@@ -140,8 +184,7 @@ suite("knowledge inline editing services", () => {
     cleanup = fixture.cleanup;
 
     const detail = await getKnowledgeSourceDetail({
-      actorId: fixture.adminId,
-      institutionId: fixture.institutionId,
+      context: fixture.context,
       sourceId: fixture.sourceId,
     });
 
@@ -162,8 +205,7 @@ suite("knowledge inline editing services", () => {
     cleanup = fixture.cleanup;
 
     const status = await getKnowledgeProcessingSnapshot({
-      actorId: fixture.adminId,
-      institutionId: fixture.institutionId,
+      context: fixture.context,
       sourceId: fixture.sourceId,
     });
 
@@ -179,8 +221,7 @@ suite("knowledge inline editing services", () => {
     const other = await createEditableFixture();
 
     await expect(getKnowledgeSourceDetail({
-      actorId: other.adminId,
-      institutionId: other.institutionId,
+      context: other.context,
       sourceId: fixture.sourceId,
     })).rejects.toThrow();
     await other.cleanup();
@@ -197,11 +238,14 @@ suite("knowledge inline editing services", () => {
     });
     if (error) throw error;
 
-    await expect(getKnowledgeSourceDetail({
-      actorId: outsider.user.id,
-      institutionId: fixture.institutionId,
-      sourceId: fixture.sourceId,
-    })).rejects.toThrow();
+    expect(() => contextForActor({
+      id: outsider.user.id,
+      email: outsider.user.email ?? "",
+      displayName: outsider.user.email ?? "Outsider",
+      globalRole: null,
+      disabled: false,
+      memberships: [],
+    }, fixture)).toThrow();
     await db.auth.admin.deleteUser(outsider.user.id);
   });
 
@@ -211,11 +255,22 @@ suite("knowledge inline editing services", () => {
     const db = adminClient();
     await db.from("profiles").update({ disabled_at: new Date().toISOString() }).eq("id", fixture.adminId);
 
-    await expect(getKnowledgeSourceDetail({
-      actorId: fixture.adminId,
-      institutionId: fixture.institutionId,
-      sourceId: fixture.sourceId,
-    })).rejects.toThrow("Akses instansi tidak valid.");
+    expect(() => contextForActor({
+      id: fixture.adminId,
+      email: "disabled@example.invalid",
+      displayName: "Disabled",
+      globalRole: null,
+      disabled: true,
+      memberships: [{
+        institutionId: fixture.institutionId,
+        institutionSlug: fixture.institutionSlug,
+        institutionName: "",
+        institutionLogoUrl: "",
+        institutionStatus: "active",
+        membershipStatus: "active",
+        role: "institution_admin",
+      }],
+    }, fixture)).toThrow();
   });
 
   it("reports content_unavailable when the snapshot object is missing", async () => {
@@ -225,8 +280,7 @@ suite("knowledge inline editing services", () => {
     await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).remove([fixture.path]);
 
     const detail = await getKnowledgeSourceDetail({
-      actorId: fixture.adminId,
-      institutionId,
+      context: fixture.context,
       sourceId,
     });
 
@@ -245,8 +299,7 @@ suite("knowledge inline editing services", () => {
     );
 
     const detail = await getKnowledgeSourceDetail({
-      actorId: fixture.adminId,
-      institutionId,
+      context: fixture.context,
       sourceId,
     });
 
@@ -270,8 +323,7 @@ suite("knowledge inline editing services", () => {
       .eq("institution_id", institutionId);
 
     const detail = await getKnowledgeSourceDetail({
-      actorId: fixture.adminId,
-      institutionId,
+      context: fixture.context,
       sourceId,
     });
 
@@ -285,8 +337,7 @@ suite("knowledge inline editing services", () => {
     cleanup = fixture.cleanup;
 
     const result = await saveKnowledgeSourceRevision({
-      actorId: fixture.adminId,
-      institutionId: fixture.institutionId,
+      context: fixture.context,
       sourceId: fixture.sourceId,
       expectedEditVersion: 3,
       title: "Judul suntingan",
@@ -304,8 +355,7 @@ suite("knowledge inline editing services", () => {
     }
 
     const conflict = await saveKnowledgeSourceRevision({
-      actorId: fixture.adminId,
-      institutionId: fixture.institutionId,
+      context: fixture.context,
       sourceId: fixture.sourceId,
       expectedEditVersion: 3,
       title: "Kedaluwarsa",
@@ -316,8 +366,7 @@ suite("knowledge inline editing services", () => {
     });
 
     const detail = await getKnowledgeSourceDetail({
-      actorId: fixture.adminId,
-      institutionId: fixture.institutionId,
+      context: fixture.context,
       sourceId: fixture.sourceId,
     });
     expect(detail.title).toBe("Judul suntingan");
@@ -338,7 +387,7 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
       { name: "retry_knowledge_index", args: { p_institution_id: crypto.randomUUID(), p_source_id: crypto.randomUUID() } },
     ];
     for (const call of calls) {
-      const { error } = await (db.rpc as any)(call.name, call.args);
+      const { error } = await rpcCall(db, call.name, call.args);
       expect(error?.code, `${call.name} must not resolve through PostgREST`).toBe("PGRST202");
     }
   });
@@ -422,7 +471,7 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     );
     expect(original.error).toBeNull();
 
-    const { data: draftData, error: draftError } = await (db.rpc as any)("create_knowledge_file_draft", {
+    const { data: draftData, error: draftError } = await rpcCall(db, "create_knowledge_file_draft", {
       p_institution_id: institutionId,
       p_batch_id: null,
       p_created_by: adminId,
@@ -437,7 +486,7 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     const draft = draftData?.[0] as { source_id: string; draft_id: string; job_id: string };
     if (!draft?.source_id || !draft.draft_id || !draft.job_id) throw new Error("file draft not created");
 
-    const parse = await (db.rpc as any)("complete_knowledge_parse", {
+    const parse = await rpcCall(db, "complete_knowledge_parse", {
       p_job_id: draft.job_id,
       p_draft_id: draft.draft_id,
       p_parser_version: "parser-1",
@@ -461,7 +510,7 @@ suite("knowledge snapshot ingestion enforcement contract", () => {
     );
     expect(uploaded.error).toBeNull();
 
-    const { data: approved, error: approveError } = await (db.rpc as any)("approve_knowledge_parse_draft", {
+    const { data: approved, error: approveError } = await rpcCall(db, "approve_knowledge_parse_draft", {
       actor_id: adminId,
       target_institution_id: institutionId,
       p_source_id: draft.source_id,

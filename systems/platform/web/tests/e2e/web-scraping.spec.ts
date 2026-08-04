@@ -3,6 +3,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   login,
   platformE2EEnabled,
+  queryTable,
   withPlatformFixture,
   type PlatformFixture,
 } from "./helpers/platform-fixture";
@@ -416,7 +417,7 @@ async function waitForTerminalRun(
 ) {
   let runId = "";
   await expect.poll(async () => {
-    const result = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_runs")
+    const result = await queryTable(fixture.admin, "web_scrape_runs")
       .select("id,state")
       .eq("config_id" as never, configId as never).eq("trigger", trigger)
       .order("created_at", { ascending: false }).limit(1).maybeSingle();
@@ -452,7 +453,7 @@ async function createAndRun(
   await fillConfiguration(page, base, input);
   await page.getByRole("button", { name: "Create configuration" }).click();
   await expect(page.getByText(input.name, { exact: true })).toBeVisible();
-  const config = await (fixture.admin as unknown as { from: (t: string) => any }).from("web_scrape_configs")
+  const config = await queryTable(fixture.admin, "web_scrape_configs")
     .select("id").eq("name", input.name).single();
   if (config.error) throw config.error;
   await page.getByRole("row", { name: new RegExp(input.name) })

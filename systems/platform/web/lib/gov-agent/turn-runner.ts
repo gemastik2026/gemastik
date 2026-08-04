@@ -470,7 +470,7 @@ export async function runGovAgentTurn(input: {
         terminal = true;
       }
 
-      let assistantText =
+      const assistantText =
         typeof lastFinalOutput === "string" ? lastFinalOutput : (control.knowledgeAnswer?.text ?? "");
 
       const citations: NewSafeMessage["citations"] = [];

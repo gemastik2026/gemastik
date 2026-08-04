@@ -19,6 +19,23 @@ export type McpReferenceConnection = {
 
 const uuid = z.string().uuid();
 
+type LooseQueryResult<T> = { data: T; error: { message: string } | null };
+type LooseQuery = {
+  select(columns: string): LooseQuery;
+  eq(column: string, value: unknown): LooseQuery;
+  is(column: string, value: null): LooseQuery;
+  in(column: string, values: string[]): LooseQuery;
+  order(column: string): LooseQuery;
+  then<TResult1 = LooseQueryResult<unknown>, TResult2 = never>(
+    onfulfilled?: ((value: LooseQueryResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+function looseFrom(supabase: ReturnType<typeof createAdminSupabase>, table: string): LooseQuery {
+  return supabase.from(table as never) as unknown as LooseQuery;
+}
+
 export async function queryMcpReference(
   scope: ResourceScope,
   actorId: string,
@@ -56,8 +73,7 @@ export async function queryMcpReference(
   const seenConnectionIds = new Set<string>();
 
   if (institutionId) {
-    const { data: institutionConnections, error: institutionError } = await (supabase
-      .from("mcp_connections") as any)
+    const { data: institutionConnections, error: institutionError } = await looseFrom(supabase, "mcp_connections")
       .select("id, name, status")
       .eq("institution_id", institutionId)
       .order("name");
@@ -73,8 +89,7 @@ export async function queryMcpReference(
     // Workspace admins may also use platform-owned references without ever
     // seeing connection credentials. Legacy schemas without the owner_scope
     // column simply contribute no platform references.
-    const { data: platformConnections, error: platformError } = await (supabase
-      .from("mcp_connections") as any)
+    const { data: platformConnections, error: platformError } = await looseFrom(supabase, "mcp_connections")
       .select("id, name, status")
       .eq("owner_scope", "platform")
       .is("institution_id", null)
@@ -94,8 +109,7 @@ export async function queryMcpReference(
       console.error("Platform MCP reference query failed", platformError);
     }
   } else {
-    const { data: platformConnections, error: connectionsError } = await (supabase
-      .from("mcp_connections") as any)
+    const { data: platformConnections, error: connectionsError } = await looseFrom(supabase, "mcp_connections")
       .select("id, name, status")
       .eq("owner_scope", "platform")
       .is("institution_id", null)
@@ -114,11 +128,10 @@ export async function queryMcpReference(
 
   const connectionIds = connectionRows.map((connection) => connection.id);
 
-  const toolsQuery = supabase
-    .from("mcp_tools")
+  const toolsQuery = looseFrom(supabase, "mcp_tools")
     .select("id, name, description, input_schema, connection_id")
     .eq("is_active", true)
-    .in("connection_id", connectionIds) as any;
+    .in("connection_id", connectionIds);
 
   const { data: tools, error: toolsError } = await toolsQuery.order("name");
 
@@ -127,7 +140,13 @@ export async function queryMcpReference(
   }
 
   const toolsByConnectionId = new Map<string, McpReferenceConnection["tools"]>();
-  for (const tool of tools ?? []) {
+  for (const tool of (tools as Array<{
+    id: string;
+    name: string;
+    description: string | null;
+    input_schema: unknown;
+    connection_id: string;
+  }> | null) ?? []) {
     const list = toolsByConnectionId.get(tool.connection_id);
     const entry = {
       id: tool.id,

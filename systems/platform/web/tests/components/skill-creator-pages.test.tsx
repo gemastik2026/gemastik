@@ -5,8 +5,8 @@ import { sha256 } from "@/lib/skills/checksum";
 import type { SkillStudioState, SkillWorkingFile } from "@/lib/skills/types";
 
 const mocks = vi.hoisted(() => ({
-  workspaceProps: [] as Array<Record<string, any>>,
-  studioProps: [] as Array<Record<string, any>>,
+  workspaceProps: [] as Array<Record<string, unknown>>,
+  studioProps: [] as Array<Record<string, unknown>>,
   requirePlatformAdmin: vi.fn(),
   requireInstitutionAdmin: vi.fn(),
   serverEnv: vi.fn(),
@@ -60,14 +60,14 @@ vi.mock("@/lib/skill-creator/workflow", () => ({
 }));
 
 vi.mock("@/components/skill-creator/skill-creator-workspace", () => ({
-  SkillCreatorWorkspace: (props: Record<string, any>) => {
+  SkillCreatorWorkspace: (props: Record<string, unknown>) => {
     mocks.workspaceProps.push(props);
     return null;
   },
 }));
 
 vi.mock("@/components/skill-studio/skill-studio", () => ({
-  SkillStudio: (props: Record<string, any>) => {
+  SkillStudio: (props: Record<string, unknown>) => {
     mocks.studioProps.push(props);
     return null;
   },
@@ -151,7 +151,7 @@ function createStudioState(overrides: Partial<SkillStudioState> = {}): SkillStud
   };
 }
 
-function loadedFixture(overrides: Record<string, any> = {}) {
+function loadedFixture(overrides: Record<string, unknown> = {}) {
   return {
     mode: "edit",
     source: "manual",
@@ -179,7 +179,7 @@ function last<T>(entries: T[]): T {
   return entries[entries.length - 1]!;
 }
 
-function mockLoadResolves(value: Record<string, any> = loadedFixture()) {
+function mockLoadResolves(value: Record<string, unknown> = loadedFixture()) {
   const load = vi.fn().mockResolvedValue(value);
   mocks.createSkillRevisionService.mockReturnValue({ load } as never);
   return load;
@@ -489,7 +489,7 @@ describe("Skill Creator create/edit page wiring", () => {
 
     expect(mocks.workspaceProps).toHaveLength(1);
     expect(mocks.loadCreatorAvailability).toHaveBeenCalledWith(undefined, expect.any(String));
-    const loadInput = load.mock.calls[0]![0] as Record<string, any>;
+    const loadInput = load.mock.calls[0]![0] as Record<string, unknown>;
     expect(loadInput.scope).toMatchObject({
       kind: "institution",
       institutionId: INSTITUTION_ID,

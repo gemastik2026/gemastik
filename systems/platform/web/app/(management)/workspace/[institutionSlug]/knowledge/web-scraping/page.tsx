@@ -2,6 +2,7 @@ import { PageHeader } from "@/components/admin/page-header";
 import { FirecrawlPlayground } from "@/components/web-scraping/firecrawl-playground";
 import { ScrapeJobCollection } from "@/components/web-scraping/scrape-job-collection";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import {
   getScrapeJobCollection,
   getScrapeJobStateCounts,
@@ -15,11 +16,11 @@ type PageProps = {
 
 export default async function ScrapeJobsPage({ params, searchParams }: PageProps) {
   const [{ institutionSlug }, rawQuery] = await Promise.all([params, searchParams]);
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
   const query = parseScrapeJobCollectionQuery(rawQuery);
   const [page, counts] = await Promise.all([
-    getScrapeJobCollection({ institutionId: membership.institutionId, query }),
-    getScrapeJobStateCounts(membership.institutionId),
+    getScrapeJobCollection({ context, query }),
+    getScrapeJobStateCounts(context),
   ]);
 
   return <div className="flex flex-col gap-6">

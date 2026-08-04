@@ -45,9 +45,9 @@
 
 ### Database and workers
 
-- Create `systems/platform/web/supabase/migrations/20260801090000_web_scrape_jobs_additive.sql` for job, result, artifact, selection, idempotency, state-transition, claim, review, purge, and deletion structures while legacy ownership remains readable.
+- Create `systems/platform/web/supabase/migrations/20260801090100_web_scrape_jobs_additive.sql` for job, result, artifact, selection, idempotency, state-transition, claim, review, purge, and deletion structures while legacy ownership remains readable.
 - Create `systems/platform/web/supabase/migrations/20260801100000_knowledge_item_publication.sql` for indexed-versus-serving knowledge state and idempotent publication jobs/RPCs.
-- Create `systems/platform/web/supabase/migrations/20260801110000_web_scrape_jobs_cleanup.sql` for the verified final ownership constraints and removal of configuration/scheduler structures.
+- Create `systems/platform/web/supabase/migrations/20260801110100_web_scrape_jobs_cleanup.sql` for the verified final ownership constraints and removal of configuration/scheduler structures.
 - Create `systems/platform/web/supabase/tests/web_scrape_jobs.test.sql` and `systems/platform/web/supabase/tests/knowledge_item_publication.test.sql` for database transition, RLS, idempotency, purge, and publication invariants.
 - Refactor `systems/platform/web/worker/scraping-worker.ts` to claim attempts and work items from jobs, including indexing and purge work.
 - Refactor `systems/platform/web/worker/knowledge-worker.ts` to separate isolated indexing from serving publication and unpublication.
@@ -548,7 +548,7 @@ git commit -m "feat(web-scraping): define scrape job contracts"
 
 **Files:**
 
-- Create: `systems/platform/web/supabase/migrations/20260801090000_web_scrape_jobs_additive.sql`
+- Create: `systems/platform/web/supabase/migrations/20260801090100_web_scrape_jobs_additive.sql`
 - Create: `systems/platform/web/supabase/tests/web_scrape_jobs.test.sql`
 - Modify: `systems/platform/web/lib/supabase/database.types.ts`
 - Create: `systems/platform/web/tests/unit/web-scrape-job-migration.test.ts`
@@ -911,7 +911,7 @@ Inspect the generated diff and confirm `request_options` appears only on `web_sc
 
 ```bash
 git add \
-  systems/platform/web/supabase/migrations/20260801090000_web_scrape_jobs_additive.sql \
+  systems/platform/web/supabase/migrations/20260801090100_web_scrape_jobs_additive.sql \
   systems/platform/web/supabase/tests/web_scrape_jobs.test.sql \
   systems/platform/web/lib/supabase/database.types.ts \
   systems/platform/web/tests/unit/web-scrape-job-migration.test.ts \
@@ -2861,7 +2861,7 @@ git commit -m "feat(knowledge): expose publication-only knowledge items"
 
 **Files:**
 
-- Create: `systems/platform/web/supabase/migrations/20260801110000_web_scrape_jobs_cleanup.sql`
+- Create: `systems/platform/web/supabase/migrations/20260801110100_web_scrape_jobs_cleanup.sql`
 - Modify: `systems/platform/web/lib/supabase/database.types.ts`
 - Modify: `systems/platform/web/lib/web-scraping/cutover.ts`
 - Modify: `systems/platform/web/scripts/firecrawl-cutover.ts`
@@ -3090,7 +3090,7 @@ Expected: no runtime/type references remain. Historical migration and cutover te
 
 ```bash
 git add \
-  systems/platform/web/supabase/migrations/20260801110000_web_scrape_jobs_cleanup.sql \
+  systems/platform/web/supabase/migrations/20260801110100_web_scrape_jobs_cleanup.sql \
   systems/platform/web/lib/supabase/database.types.ts \
   systems/platform/web/lib/web-scraping/cutover.ts \
   systems/platform/web/scripts/firecrawl-cutover.ts \

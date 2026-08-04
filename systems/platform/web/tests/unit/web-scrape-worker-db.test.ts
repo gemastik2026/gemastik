@@ -31,7 +31,7 @@ function attemptFixture(operation: "scrape" | "crawl" | "map" = "scrape"): Claim
     jobId: "job-1",
     attemptId: "attempt-1",
     attempt: 1,
-    institutionId: "inst-1",
+    spaceId: "global",
     operation,
     sourceUrl: "https://example.go.id/beranda",
     requestOptions: scrapeOptions(),
@@ -501,13 +501,13 @@ describe("createAttemptDatabase.storeArtifact", () => {
       checksum,
     });
 
-    const key = "inst-1/job-1/result-1/markdown-" + checksum;
+    const key = "global/job-1/result-1/markdown-" + checksum;
     expect(fake.upload).toHaveBeenCalledWith(key, bytes, {
       contentType: "text/markdown",
       upsert: true,
     });
     expect(artifacts.insert).toHaveBeenCalledWith({
-      institution_id: "inst-1",
+      knowledge_space_id: "global",
       result_id: "result-1",
       format: "markdown",
       storage_key: key,
@@ -535,8 +535,8 @@ describe("createAttemptDatabase.persistDiscovery", () => {
     await layer.persistDiscovery(attemptFixture("map"), discovery);
 
     expect(items.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ institution_id: "inst-1", canonical_url: discovery.url }),
-      { onConflict: "institution_id,canonical_url" },
+      expect.objectContaining({ knowledge_space_id: "global", canonical_url: discovery.url }),
+      { onConflict: "knowledge_space_id,canonical_url" },
     );
     expect(revisions.insert).toHaveBeenCalledWith(expect.objectContaining({
       result_kind: "discovery",
@@ -647,21 +647,21 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
 });
 
 describe("createAttemptDatabase.upsertJobPage", () => {
-  it("upserts the page row keyed by (institution_id, canonical_url)", async () => {
+  it("upserts the page row keyed by (knowledge_space_id, canonical_url)", async () => {
     const fake = makeFakeDb();
     const layer = dbLayer(fake);
     const items = fake.tables.get("web_scrape_items")!;
     items.single.mockResolvedValueOnce({ data: { id: "item-1" }, error: null });
 
     const result = await layer.upsertJobPage({
-      ref: { jobId: "job-1", institutionId: "inst-1", sourceUrl: "https://example.go.id/beranda" },
+      ref: { jobId: "job-1", spaceId: "global", sourceUrl: "https://example.go.id/beranda" },
       canonicalUrl: "https://example.go.id/beranda",
     });
 
     expect(result).toEqual({ itemId: "item-1" });
     expect(items.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ institution_id: "inst-1", canonical_url: "https://example.go.id/beranda" }),
-      { onConflict: "institution_id,canonical_url" },
+      expect.objectContaining({ knowledge_space_id: "global", canonical_url: "https://example.go.id/beranda" }),
+      { onConflict: "knowledge_space_id,canonical_url" },
     );
     expect(fake.tables.get("web_scrape_configs")!.insert).not.toHaveBeenCalled();
   });

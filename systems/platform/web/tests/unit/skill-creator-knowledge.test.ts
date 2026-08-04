@@ -83,25 +83,21 @@ describe("searchCreatorKnowledge", () => {
     fixtures.answer.mockReset();
   });
 
-  it("platform scope returns no_platform_knowledge_model without querying or calling LightRAG", async () => {
-    fixtures.from.mockReset();
+  it("platform scope returns the normal empty result without a published global source", async () => {
+    mockSourceQuery({ data: [], error: null }, () => undefined);
     const result = await searchCreatorKnowledge({
       scope: platformScope,
       query: "anything",
       signal: new AbortController().signal,
     });
 
-    expect(result).toEqual({
-      availability: "no_platform_knowledge_model",
-      text: "",
-      citations: [],
-    });
-    expect(fixtures.from).not.toHaveBeenCalled();
+    expect(result).toEqual({ availability: "empty", text: "", citations: [] });
+    expect(fixtures.from).toHaveBeenCalledWith("knowledge_sources");
     expect(fixtures.answer).not.toHaveBeenCalled();
   });
 
-  it("workspace scope queries only eligible sources for the resolved institution", async () => {
-    let calls: Array<{ column: string; value: unknown }> = [];
+  it("workspace scope queries only eligible sources from the global Knowledge Space", async () => {
+    const calls: Array<{ column: string; value: unknown }> = [];
     let notCall: { column: string; op: string; value: unknown } | null = null;
     mockSourceQuery({ data: [sourceRow()], error: null }, (_table, b) => {
       b.eq.mockImplementation((column: string, value: unknown) => {
@@ -126,7 +122,7 @@ describe("searchCreatorKnowledge", () => {
 
     expect(calls).toEqual(
       expect.arrayContaining([
-        { column: "institution_id", value: institutionId },
+        { column: "knowledge_space_id", value: "global" },
         { column: "is_active", value: true },
         { column: "status", value: "ready" },
         { column: "serving_state", value: "serving" },
@@ -138,6 +134,31 @@ describe("searchCreatorKnowledge", () => {
       text: "Answer text",
       citations: [{ sourceId: sourceA, title: "Policy A", location: { type: "file" } }],
     });
+  });
+
+  it("platform and workspace scopes use the same global source set and singleton agent", async () => {
+    mockSourceQuery({ data: [sourceRow()], error: null }, () => undefined);
+    fixtures.answer.mockResolvedValue({
+      text: "Answer text",
+      citations: [{ sourceId: sourceA, title: "Policy A", location: { type: "file" } }],
+    });
+
+    await searchCreatorKnowledge({
+      scope: platformScope,
+      query: "anything",
+      signal: new AbortController().signal,
+    });
+    await searchCreatorKnowledge({
+      scope: workspaceScope,
+      query: "anything",
+      signal: new AbortController().signal,
+    });
+
+    expect(fixtures.answer).toHaveBeenNthCalledWith(1, expect.objectContaining({ query: "anything" }));
+    expect(fixtures.answer).toHaveBeenNthCalledWith(2, expect.objectContaining({ query: "anything" }));
+    expect(fixtures.answer.mock.calls[0][0]).not.toHaveProperty("institutionId");
+    expect(fixtures.answer.mock.calls[1][0]).not.toHaveProperty("institutionId");
+    expect(fixtures.answer.mock.calls[0][0]).not.toHaveProperty("agentId");
   });
 
   it("zero eligible sources returns empty without a provider call", async () => {
@@ -282,8 +303,6 @@ describe("searchCreatorKnowledge", () => {
 
     expect(captured).toMatchObject({
       query: "anything",
-      institutionId,
-      agentId: GLOBAL_AGENT_ID,
     });
     expect(captured).not.toHaveProperty("idempotencyKey");
   });

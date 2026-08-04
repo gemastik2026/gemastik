@@ -4,7 +4,7 @@ import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
 import { runSandbox } from "@/lib/sandbox/orchestrator";
-import { adminClient, authenticatedClient, integrationEnabled, stubServerEnv } from "./helpers/supabase";
+import { adminClient, authenticatedClient, integrationEnabled, rpcCall, stubServerEnv } from "./helpers/supabase";
 
 const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
 
@@ -18,7 +18,7 @@ suite("hosted security boundaries", () => {
   const admin = integrationEnabled ? adminClient() : null;
   const userIds: string[] = [];
   const institutionIds: string[] = [];
-  let agentId = GLOBAL_AGENT_ID;
+  const agentId = GLOBAL_AGENT_ID;
   let versionId = "";
   let connectionId = "";
   let storagePath = "";
@@ -60,7 +60,7 @@ suite("hosted security boundaries", () => {
     const connection = await admin!.from("mcp_connections").insert({ institution_id: institutionIds[0], name: `Task16 MCP ${tag}`, endpoint: "http://127.0.0.1:3100/mcp", reference_adapter: true, auth_type: "none", created_by: userIds[0], owner_scope: "institution" }).select("id").single();
     if (connection.error) throw connection.error;
     connectionId = connection.data.id;
-    storagePath = `${institutionIds[0]}/${tag}/boundary.txt`;
+    storagePath = `global/${tag}/boundary.txt`;
     const upload = await admin!.storage.from("knowledge-files").upload(storagePath, new Blob([tag], { type: "text/plain" }));
     if (upload.error) throw upload.error;
   });
@@ -130,16 +130,18 @@ suite("hosted security boundaries", () => {
     const tenant = await authenticatedClient(emails[0], password);
     for (const client of [anon, tenant]) {
       expect((await client.rpc("claim_knowledge_job", { worker_id: "task16", lease_seconds: 30 })).error).not.toBeNull();
-      expect((await (client.rpc as any)("save_live_agent_config", { target_agent_id: agentId, target_institution_id: institutionIds[0], expected_lock_version: 1, actor_id: userIds[0], snapshot: { tag } })).error).not.toBeNull();
+      expect((await rpcCall(client, "save_live_agent_config", { target_agent_id: agentId, target_institution_id: institutionIds[0], expected_lock_version: 1, actor_id: userIds[0], snapshot: { tag } })).error).not.toBeNull();
     }
   });
 
   it("rejects knowledge mutation RPCs for cross-tenant admins and outsiders", async () => {
     const admin = adminClient();
     const crossTenant = await admin.rpc("deactivate_knowledge_source", {
-      actor_id: userIds[0],
-      target_institution_id: institutionIds[1],
-      source_id: crypto.randomUUID(),
+      p_actor_id: userIds[0],
+      p_portal: "workspace",
+      p_ctx_id: institutionIds[1],
+      p_ctx_slug: `task16-b-${tag}`,
+      p_source_id: crypto.randomUUID(),
     });
     expect(crossTenant.error?.code).toBe("42501");
 
@@ -151,31 +153,27 @@ suite("hosted security boundaries", () => {
     if (outsiderError) throw outsiderError;
     const save = await admin.rpc("save_knowledge_source_revision", {
       p_actor_id: outsider.user.id,
-      p_target_institution_id: institutionIds[0],
+      p_portal: "workspace",
+      p_ctx_id: institutionIds[0],
+      p_ctx_slug: `task16-a-${tag}`,
       p_source_id: crypto.randomUUID(),
       p_revision_id: crypto.randomUUID(),
       p_expected_edit_version: 1,
       p_title_snapshot: "Judul luar",
       p_content_storage_bucket: "knowledge-files",
-      p_content_storage_path: `${institutionIds[0]}/not-a-source/revisions/${crypto.randomUUID()}/${"a".repeat(64)}.md`,
+      p_content_storage_path: `tenant/${crypto.randomUUID()}/not-a-source/revisions/${crypto.randomUUID()}/${"a".repeat(64)}.md`,
       p_content_checksum: "a".repeat(64),
     });
     expect(save.error?.code).toBe("42501");
     await admin.auth.admin.deleteUser(outsider.user.id);
   });
 
-  it("keeps signed Storage access private, short-lived, and tenant scoped", async () => {
+  it("keeps global signed Storage access unavailable to browser roles", async () => {
     const tenantA = await authenticatedClient(emails[0], password);
     const tenantB = await authenticatedClient(emails[1], password);
     const own = await tenantA.storage.from("knowledge-files").createSignedUrl(storagePath, 60);
     const cross = await tenantB.storage.from("knowledge-files").createSignedUrl(storagePath, 60);
-    expect(own.data?.signedUrl).toMatch(/token=/);
-    const token = new URL(own.data!.signedUrl).searchParams.get("token")!;
-    const payload = JSON.parse(Buffer.from(token.split(".")[1]!, "base64url").toString("utf8")) as { exp: number; iat?: number };
-    const issuedAt = payload.iat ?? Math.floor(Date.now() / 1000);
-    expect(payload.exp - issuedAt).toBeGreaterThanOrEqual(55);
-    expect(payload.exp - issuedAt).toBeLessThanOrEqual(65);
-    expect(payload.exp).toBeLessThanOrEqual(Math.floor(Date.now() / 1000) + 65);
+    expect(own.error).not.toBeNull();
     expect(cross.error).not.toBeNull();
   });
 
@@ -186,19 +184,19 @@ suite("hosted security boundaries", () => {
   it("denies access to deactivated knowledge sources via preview route", async () => {
     const admin = adminClient();
     const sourceId = crypto.randomUUID();
-    const storagePath = `${institutionIds[0]}/${sourceId}/test.md`;
+    const storagePath = `global/${sourceId}/test.md`;
     const upload = await admin.storage.from("knowledge-files").upload(storagePath, new Blob(["# Test"], { type: "text/markdown" }));
     if (upload.error) throw upload.error;
     const insert = await admin.from("knowledge_sources").insert({
-      id: sourceId, institution_id: institutionIds[0], kind: "file", title: "Preview Test",
+      id: sourceId, knowledge_space_id: "global", kind: "file", title: "Preview Test",
       storage_path: storagePath, mime_type: "text/markdown", is_active: true, created_by: userIds[0],
     });
     if (insert.error) throw insert.error;
     const supabase = createAdminSupabase();
-    const { data: active } = await supabase.from("knowledge_sources").select("storage_path").eq("id", sourceId).eq("institution_id", institutionIds[0]).eq("is_active", true).single();
+    const { data: active } = await supabase.from("knowledge_sources").select("storage_path").eq("id", sourceId).eq("knowledge_space_id", "global").eq("is_active", true).single();
     expect(active?.storage_path).toBe(storagePath);
     await admin.from("knowledge_sources").update({ is_active: false }).eq("id", sourceId);
-    const { data: deactivated } = await supabase.from("knowledge_sources").select("storage_path").eq("id", sourceId).eq("institution_id", institutionIds[0]).eq("is_active", true).maybeSingle();
+    const { data: deactivated } = await supabase.from("knowledge_sources").select("storage_path").eq("id", sourceId).eq("knowledge_space_id", "global").eq("is_active", true).maybeSingle();
     expect(deactivated).toBeNull();
     await admin.from("knowledge_sources").delete().eq("id", sourceId);
     await admin.storage.from("knowledge-files").remove([storagePath]);

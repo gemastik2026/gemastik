@@ -10,7 +10,6 @@ import {
 } from "@/lib/lightrag/reindex-sources";
 
 const IDS = {
-  institution: "00000000-0000-4000-8000-000000000001",
   source: "00000000-0000-4000-8000-000000000002",
   revision: "00000000-0000-4000-8000-000000000003",
   attachment: "00000000-0000-4000-8000-000000000004",
@@ -69,9 +68,9 @@ describe("reloadKnowledgeDocument", () => {
     };
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "file",
-      storage_path: "path/to/file.pdf",
+      storage_path: `global/${IDS.source}/original/file.pdf`,
       content_text: null,
       source_url: null,
       mime_type: "application/pdf",
@@ -85,7 +84,7 @@ describe("reloadKnowledgeDocument", () => {
     const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "text",
       storage_path: null,
       content_text: content,
@@ -101,7 +100,7 @@ describe("reloadKnowledgeDocument", () => {
     const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "text",
       storage_path: null,
       content_text: null,
@@ -115,9 +114,9 @@ describe("reloadKnowledgeDocument", () => {
     const db = mockDbWithStorage(contentBytes) as SupabaseClient<Database>;
     const source: SourceRow = {
       id: IDS.source,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       kind: "file",
-      storage_path: "path/to/file.pdf",
+      storage_path: `global/${IDS.source}/original/file.pdf`,
       content_text: null,
       source_url: null,
       mime_type: "application/pdf",
@@ -137,8 +136,10 @@ describe("reloadWebCandidate", () => {
         select: () => ({
           eq: () => ({
             eq: () => ({
-              single: vi.fn(async () => ({
+              eq: () => ({
+                single: vi.fn(async () => ({
                 data: {
+                  knowledge_space_id: "global",
                   result_id: IDS.revision,
                   format: "markdown",
                   storage_key: "job/result/normalized.md",
@@ -146,7 +147,8 @@ describe("reloadWebCandidate", () => {
                   checksum: contentHash,
                 },
                 error: null,
-              })),
+                })),
+              }),
             }),
           }),
         }),
@@ -164,10 +166,12 @@ describe("reloadWebCandidate", () => {
         select: () => ({
           eq: () => ({
             eq: () => ({
-              single: vi.fn(async () => ({
+              eq: () => ({
+                single: vi.fn(async () => ({
                 data: null,
                 error: new Error("WEB_SCRAPE_MARKDOWN_ARTIFACT_MISSING"),
-              })),
+                })),
+              }),
             }),
           }),
         }),
@@ -184,8 +188,10 @@ describe("reloadWebCandidate", () => {
         select: () => ({
           eq: () => ({
             eq: () => ({
-              single: vi.fn(async () => ({
+              eq: () => ({
+                single: vi.fn(async () => ({
                 data: {
+                  knowledge_space_id: "global",
                   result_id: IDS.revision,
                   format: "markdown",
                   storage_key: "job/result/normalized.md",
@@ -193,7 +199,8 @@ describe("reloadWebCandidate", () => {
                   checksum: "a".repeat(64),
                 },
                 error: null,
-              })),
+                })),
+              }),
             }),
           }),
         }),

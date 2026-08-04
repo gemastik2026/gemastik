@@ -119,6 +119,9 @@ export function ScrapeJobDetail({ institutionSlug, job }: {
 }) {
   const [current, setCurrent] = useState(job);
   useEffect(() => {
+    // The parent refresh replaces the server snapshot; reset the local action
+    // view to that snapshot before the next user action.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent(job);
   }, [job]);
 

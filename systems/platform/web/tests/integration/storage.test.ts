@@ -11,8 +11,6 @@ const sourceId = crypto.randomUUID();
 suite("private knowledge file storage", () => {
   const admin = integrationEnabled ? adminClient() : null;
   const userIds: string[] = [];
-  let institutionA = "";
-  let institutionB = "";
   let pathA = "";
 
   beforeAll(async () => {
@@ -23,59 +21,41 @@ suite("private knowledge file storage", () => {
     }
     const { error: profileError } = await admin!.from("profiles").upsert([{ id: userIds[0], email: emailA }, { id: userIds[1], email: emailB }]);
     if (profileError) throw profileError;
-    const { data: institutions, error: institutionError } = await admin!.from("institutions").insert([
-      { name: `Storage Tenant A ${suffix}`, slug: `storage-a-${suffix}`, created_by: userIds[0] },
-      { name: `Storage Tenant B ${suffix}`, slug: `storage-b-${suffix}`, created_by: userIds[1] },
-    ]).select("id");
-    if (institutionError || !institutions) throw institutionError ?? new Error("Instansi pengujian tidak dibuat.");
-    [institutionA, institutionB] = institutions.map((institution) => institution.id);
-    const { error: membershipError } = await admin!.from("institution_members").insert([
-      { institution_id: institutionA, user_id: userIds[0] }, { institution_id: institutionB, user_id: userIds[1] },
-    ]);
-    if (membershipError) throw membershipError;
-    pathA = `${institutionA}/${sourceId}/file.txt`;
+    pathA = `global/${sourceId}/file.txt`;
   });
 
   afterAll(async () => {
     if (!admin) return;
     if (pathA) await admin.storage.from("knowledge-files").remove([pathA]);
-    if (institutionA) await admin.from("institutions").delete().eq("id", institutionA);
-    if (institutionB) await admin.from("institutions").delete().eq("id", institutionB);
     for (const userId of userIds) await admin.auth.admin.deleteUser(userId);
   });
 
-  it("allows only the owning tenant to download, update, or delete its private object", async () => {
+  it("allows only the service role to manage global knowledge objects", async () => {
     const tenantA = await authenticatedClient(emailA, password);
     const tenantB = await authenticatedClient(emailB, password);
-    const { error: uploadError } = await tenantA.storage.from("knowledge-files").upload(pathA, new Blob(["milik tenant A"], { type: "text/plain" }));
+    const { error: uploadError } = await admin!.storage.from("knowledge-files").upload(pathA, new Blob(["global knowledge"], { type: "text/plain" }));
     expect(uploadError).toBeNull();
-    const { data: downloaded, error: downloadError } = await tenantA.storage.from("knowledge-files").download(pathA);
+    const { data: downloaded, error: downloadError } = await admin!.storage.from("knowledge-files").download(pathA);
     expect(downloadError).toBeNull();
-    expect(await downloaded!.text()).toBe("milik tenant A");
+    expect(await downloaded!.text()).toBe("global knowledge");
 
-    const { error: readError } = await tenantB.storage.from("knowledge-files").download(pathA);
+    const { error: readError } = await tenantA.storage.from("knowledge-files").download(pathA);
     expect(readError).not.toBeNull();
     const { error: updateError } = await tenantB.storage.from("knowledge-files").update(pathA, new Blob(["tidak boleh"], { type: "text/plain" }));
     expect(updateError).not.toBeNull();
-    await tenantB.storage.from("knowledge-files").remove([pathA]);
-    const { data: afterDeleteAttempt, error: afterDeleteError } = await tenantA.storage.from("knowledge-files").download(pathA);
-    expect(afterDeleteError).toBeNull();
-    expect(await afterDeleteAttempt!.text()).toBe("milik tenant A");
   });
 
-  it("denies cross-tenant signed URL creation so no artifact URL ever exists", async () => {
+  it("denies browser signed URL creation for global knowledge objects", async () => {
     const tenantA = await authenticatedClient(emailA, password);
-    const tenantB = await authenticatedClient(emailB, password);
     const { error: ownError } = await tenantA.storage.from("knowledge-files").createSignedUrl(pathA, 60);
-    expect(ownError).toBeNull();
-    const { data: foreign, error: foreignError } = await tenantB.storage.from("knowledge-files").createSignedUrl(pathA, 60);
+    expect(ownError).not.toBeNull();
+    const { data: foreign, error: foreignError } = await anonymousClient().storage.from("knowledge-files").createSignedUrl(pathA, 60);
     expect(foreignError).not.toBeNull();
     expect(foreign).toBeNull();
   });
 
   it("issues the owner a signed URL that expires after the requested 60 seconds", async () => {
-    const tenantA = await authenticatedClient(emailA, password);
-    const { data, error } = await tenantA.storage.from("knowledge-files").createSignedUrl(pathA, 60);
+    const { data, error } = await admin!.storage.from("knowledge-files").createSignedUrl(pathA, 60);
     expect(error).toBeNull();
     expect(data?.signedUrl).toContain("token=");
     const token = data!.signedUrl.match(/[?&]token=([^&]+)/)?.[1];

@@ -1,5 +1,9 @@
 import "server-only";
 import { assertKnowledgeAdminAccess } from "./access";
+import {
+  GLOBAL_KNOWLEDGE_SPACE_ID,
+  type KnowledgeAuthorizationContext,
+} from "./context";
 import { sourceIdSchema } from "./schema";
 import { downloadVerifiedKnowledgeSnapshot, KNOWLEDGE_SNAPSHOT_BUCKET } from "./snapshots";
 import type {
@@ -82,15 +86,12 @@ const revisionSelect =
   "id,revision_number,status,created_at,superseded_at,content_storage_bucket,content_storage_path,content_checksum";
 
 async function loadStatus(input: {
-  actorId: string;
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   sourceId: string;
 }): Promise<{ loaded: LoadedStatus; latestRevisionRow: RevisionRow | null }> {
-  const institutionId = sourceIdSchema.parse(input.institutionId);
   const sourceId = sourceIdSchema.parse(input.sourceId);
   const { supabase } = await assertKnowledgeAdminAccess({
-    actorId: input.actorId,
-    institutionId,
+    context: input.context,
     sourceId,
   });
 
@@ -100,7 +101,7 @@ async function loadStatus(input: {
       "id,title,kind,status,updated_at,mime_type,byte_size,source_url,is_active,last_error,edit_version,latest_revision_id,active_revision_id",
     )
     .eq("id", sourceId)
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .maybeSingle();
   if (sourceError || !sourceRow) {
     throw new Error("Sumber tidak ditemukan di instansi ini.");
@@ -110,7 +111,7 @@ async function loadStatus(input: {
     ? supabase
         .from("knowledge_source_revisions")
         .select(revisionSelect)
-        .eq("institution_id", institutionId)
+        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
         .eq("source_id", sourceId)
         .eq("id", sourceRow.latest_revision_id)
         .maybeSingle()
@@ -119,7 +120,7 @@ async function loadStatus(input: {
     ? supabase
         .from("knowledge_source_revisions")
         .select(revisionSelect)
-        .eq("institution_id", institutionId)
+        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
         .eq("source_id", sourceId)
         .eq("id", sourceRow.active_revision_id)
         .maybeSingle()
@@ -128,7 +129,7 @@ async function loadStatus(input: {
     ? supabase
         .from("knowledge_jobs")
         .select("id,status,progress,error,created_at")
-        .eq("institution_id", institutionId)
+        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
         .eq("source_id", sourceId)
         .eq("revision_id", sourceRow.latest_revision_id)
         .eq("operation", "index_revision")
@@ -139,7 +140,7 @@ async function loadStatus(input: {
   const reviewPromise = supabase
     .from("knowledge_parse_drafts")
     .select("id,review_status")
-    .eq("institution_id", institutionId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("source_id", sourceId)
     .in("review_status", ["parsing", "awaiting_review", "rejected", "approved", "parse_failed"])
     .order("created_at", { ascending: false })
@@ -193,11 +194,9 @@ async function loadStatus(input: {
 }
 
 export async function getKnowledgeSourceDetail(input: {
-  actorId: string;
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   sourceId: string;
 }): Promise<KnowledgeSourceDetail> {
-  const institutionId = sourceIdSchema.parse(input.institutionId);
   const sourceId = sourceIdSchema.parse(input.sourceId);
   const { loaded, latestRevisionRow } = await loadStatus(input);
 
@@ -213,7 +212,6 @@ export async function getKnowledgeSourceDetail(input: {
         bucket: latestRevisionRow.content_storage_bucket ?? KNOWLEDGE_SNAPSHOT_BUCKET,
         path: latestRevisionRow.content_storage_path,
         expectedChecksum: latestRevisionRow.content_checksum,
-        institutionId,
         sourceId,
       });
       contentState = "available";
@@ -230,8 +228,7 @@ export async function getKnowledgeSourceDetail(input: {
 }
 
 export async function getKnowledgeProcessingSnapshot(input: {
-  actorId: string;
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   sourceId: string;
 }): Promise<KnowledgeProcessingSnapshot> {
   const { loaded } = await loadStatus(input);

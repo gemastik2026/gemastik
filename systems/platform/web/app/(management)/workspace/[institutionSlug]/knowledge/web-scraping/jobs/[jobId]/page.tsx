@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { ScrapeJobDetail } from "@/components/web-scraping/scrape-job-detail";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import { readSearchParam } from "@/lib/management/query";
 import { getScrapeJobDetail } from "@/lib/web-scraping/queries";
 import type { ScrapeJobDetailQuery } from "@/lib/web-scraping/job-schema";
@@ -15,7 +16,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export default async function ScrapeJobDetailPage({ params, searchParams }: PageProps) {
   const [{ institutionSlug, jobId }, rawQuery] = await Promise.all([params, searchParams]);
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
   if (!UUID_PATTERN.test(jobId)) notFound();
   const query: ScrapeJobDetailQuery = {
     cursor: readSearchParam(rawQuery.cursor) ?? null,
@@ -23,7 +24,7 @@ export default async function ScrapeJobDetailPage({ params, searchParams }: Page
     artifact: null,
     download: false,
   };
-  const job = await getScrapeJobDetail({ institutionId: membership.institutionId, jobId, query });
+  const job = await getScrapeJobDetail({ context, jobId, query });
   if (!job) notFound();
 
   return <div className="flex flex-col gap-6">

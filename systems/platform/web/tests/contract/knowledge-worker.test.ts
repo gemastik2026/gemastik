@@ -36,12 +36,12 @@ const contentChecksum = createHash("sha256").update(content).digest("hex");
 function claimedJob(overrides: Partial<ClaimedPublicationJob> = {}): ClaimedPublicationJob {
   return {
     id: IDS.job,
-    institutionId: IDS.institution,
+    spaceId: "global",
     sourceId: IDS.source,
     revisionId: IDS.revision,
     action: "publish",
     artifactBucket: "web-scrape-files",
-    artifactStorageKey: "job/result/normalized.md",
+    artifactStorageKey: "global/job/result/normalized.md",
     artifactMediaType: "text/markdown",
     artifactChecksum: contentChecksum,
     expectedMappingIds: [],
@@ -96,7 +96,7 @@ describe("Knowledge worker publication scheduling", () => {
   it("claims a knowledge ingestion job through the ingestion RPC", async () => {
     const db = {
       rpc: vi.fn(async () => ({
-        data: [{ id: IDS.job, institution_id: IDS.institution, operation: "index_revision" }],
+        data: [{ id: IDS.job, knowledge_space_id: "global", operation: "index_revision" }],
         error: null,
       })),
     } as unknown as SupabaseClient<Database>;
@@ -129,7 +129,7 @@ describe("Knowledge worker publication scheduling", () => {
     const claimPublicationJob = vi.fn(async () => null);
     const claimKnowledgeJob = vi.fn(async () => ({
       id: IDS.job,
-      institution_id: IDS.institution,
+      knowledge_space_id: "global",
       source_id: IDS.source,
       revision_id: IDS.revision,
       draft_id: null,
@@ -174,12 +174,10 @@ describe("Knowledge worker publication processing", () => {
     await worker.processPublication(claimedJob(), db, AbortSignal.timeout(5_000));
 
     expect(stageRevisionForServingScopes).toHaveBeenCalledWith(expect.objectContaining({
-      institutionId: IDS.institution,
       sourceId: IDS.source,
       revisionId: IDS.revision,
       publicationJobId: IDS.job,
       mediaType: "text/markdown",
-      agentIds: [IDS.agent],
     }));
     expect(rpcCalls).toEqual([
       "mark_knowledge_publication_remote_started",

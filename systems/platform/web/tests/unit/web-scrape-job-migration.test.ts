@@ -12,7 +12,7 @@ function jobMigrationSql() {
 
 function cleanupMigrationSql() {
   return fs.readFileSync(
-    path.join(process.cwd(), "supabase/migrations/20260801110000_web_scrape_jobs_cleanup.sql"),
+    path.join(process.cwd(), "supabase/migrations/20260801110100_web_scrape_jobs_cleanup.sql"),
     "utf8",
   );
 }

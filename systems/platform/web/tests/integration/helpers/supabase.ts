@@ -11,6 +11,46 @@ export const integrationEnabled = Boolean(
   process.env.SUPABASE_TEST_TARGET_CONFIRMED === "true",
 );
 
+type DynamicRpcResult = { data: unknown; error: { message?: string; code?: string } | null };
+type DynamicRpcBuilder = {
+  retry(retryable: boolean): Promise<DynamicRpcResult>;
+  then<TResult1 = DynamicRpcResult, TResult2 = never>(
+    onfulfilled?: ((value: DynamicRpcResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+export function rpcCall(
+  client: { rpc: unknown },
+  name: string,
+  args: Record<string, unknown>,
+): DynamicRpcBuilder {
+  return (client.rpc as unknown as (
+    rpcName: string,
+    rpcArgs: Record<string, unknown>,
+  ) => DynamicRpcBuilder)(name, args);
+}
+
+type DynamicQueryResult = { data: unknown; error: unknown };
+type DynamicQuery = {
+  select(columns: string): DynamicQuery;
+  eq(column: string, value: unknown): DynamicQuery;
+  is(column: string, value: null): DynamicQuery;
+  in(column: string, values: string[]): DynamicQuery;
+  order(column: string, options?: { ascending?: boolean }): DynamicQuery;
+  limit(count: number): DynamicQuery;
+  single<T = unknown>(): Promise<{ data: T; error: unknown }>;
+  maybeSingle<T = unknown>(): Promise<{ data: T | null; error: unknown }>;
+  then<TResult1 = DynamicQueryResult, TResult2 = never>(
+    onfulfilled?: ((value: DynamicQueryResult) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+export function queryTable(client: { from: unknown }, table: string): DynamicQuery {
+  return (client.from as unknown as (tableName: string) => DynamicQuery)(table);
+}
+
 // Server services that build an admin client through lib/supabase/admin rely on
 // serverEnv(), whose schema demands the full AI-plane configuration. Local
 // integration runs only provide the three Supabase variables, so stub the rest

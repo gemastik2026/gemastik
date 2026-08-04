@@ -56,6 +56,21 @@ type ToolCallRow = ToolListRow & {
   };
 };
 
+type LooseQueryResult<T> = { data: T; error: { message: string } | null };
+type LooseQuery = {
+  select(columns: string): LooseQuery;
+  eq(column: string, value: unknown): LooseQuery;
+  maybeSingle<T = unknown>(): Promise<LooseQueryResult<T | null>>;
+  then<TResult1 = LooseQueryResult<unknown>, TResult2 = never>(
+    onfulfilled?: ((value: LooseQueryResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+function looseMcpToolsQuery(supabase: ReturnType<typeof createAdminSupabase>): LooseQuery {
+  return supabase.from("mcp_tools") as unknown as LooseQuery;
+}
+
 const urlPattern = /https?:\/\/[^\s"'<>]+/gi;
 
 function error(code: string): Error {
@@ -146,7 +161,7 @@ export async function listCreatorMcpTools(input: {
   const supabase = createAdminSupabase();
   await assertCreatorMcpActorAuthorized(supabase, input.scope, input.actorId);
 
-  const { data, error: queryError } = await (supabase.from("mcp_tools") as any)
+  const { data, error: queryError } = await looseMcpToolsQuery(supabase)
     .select(`
       id,connection_id,name,qualified_name,description,input_schema,capability_metadata,is_active,
       mcp_connections!inner(id,owner_scope,institution_id,status)
@@ -157,7 +172,7 @@ export async function listCreatorMcpTools(input: {
   if (queryError) throw error(CREATOR_MCP_TOOL_UNAVAILABLE);
 
   const tools: CreatorMcpTool[] = [];
-  for (const row of (data ?? []) as ToolListRow[]) {
+  for (const row of (data as ToolListRow[] | null) ?? []) {
     const tool = projectReadOnlyTool(input.scope, row);
     if (tool) tools.push(tool);
   }
@@ -210,7 +225,7 @@ export async function callCreatorReadOnlyMcp(input: {
   const supabase = createAdminSupabase();
   await assertCreatorMcpActorAuthorized(supabase, input.scope, input.actorId);
 
-  const { data: row, error: queryError } = await (supabase.from("mcp_tools") as any)
+  const { data: row, error: queryError } = await looseMcpToolsQuery(supabase)
     .select(`
       id,connection_id,name,qualified_name,description,input_schema,capability_metadata,is_active,
       mcp_connections!inner(id,owner_scope,institution_id,status,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag)
@@ -218,11 +233,11 @@ export async function callCreatorReadOnlyMcp(input: {
     .eq("qualified_name", input.qualifiedName)
     .eq("is_active", true)
     .eq("mcp_connections.status", "healthy")
-    .maybeSingle();
+    .maybeSingle<ToolCallRow>();
 
   if (queryError || !row) throw error(CREATOR_MCP_TOOL_UNAVAILABLE);
 
-  const tool = row as ToolCallRow;
+  const tool = row;
   const connection = tool.mcp_connections;
   if (!connection) throw error(CREATOR_MCP_TOOL_UNAVAILABLE);
   if (!connectionAllowed(input.scope, connection)) throw error(CREATOR_MCP_SCOPE_MISMATCH);

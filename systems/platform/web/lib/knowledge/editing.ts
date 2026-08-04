@@ -1,13 +1,13 @@
 import "server-only";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { assertKnowledgeAdminAccess } from "./access";
+import { GLOBAL_KNOWLEDGE_SPACE_ID, type KnowledgeAuthorizationContext } from "./context";
 import { knowledgeEditSchema, sourceIdSchema } from "./schema";
 import { createKnowledgeSnapshot, type KnowledgeSnapshot } from "./snapshots";
 import type { KnowledgeSaveResult } from "./types";
 
 export type SaveKnowledgeSourceInput = {
-  actorId: string;
-  institutionId: string;
+  context: KnowledgeAuthorizationContext;
   sourceId: string;
   expectedEditVersion: number;
   title: string;
@@ -15,7 +15,7 @@ export type SaveKnowledgeSourceInput = {
 };
 
 export type KnowledgeEditingPorts = {
-  assertAccess(input: { actorId: string; institutionId: string; sourceId: string }): Promise<void>;
+  assertAccess(input: { context: KnowledgeAuthorizationContext; sourceId: string }): Promise<void>;
   upload(input: {
     bucket: string;
     path: string;
@@ -24,8 +24,7 @@ export type KnowledgeEditingPorts = {
     upsert: false;
   }): Promise<void>;
   save(input: {
-    actorId: string;
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     sourceId: string;
     revisionId: string;
     expectedEditVersion: number;
@@ -37,7 +36,7 @@ export type KnowledgeEditingPorts = {
   remove(input: { bucket: string; path: string }): Promise<void>;
   logCleanupFailure(input: {
     code: "ORPHAN_SNAPSHOT_CLEANUP_FAILED";
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     sourceId: string;
     revisionId: string;
   }): Promise<void>;
@@ -45,7 +44,7 @@ export type KnowledgeEditingPorts = {
 
 export async function uploadThenTransactKnowledgeSnapshot<T>(
   input: {
-    institutionId: string;
+    context: KnowledgeAuthorizationContext;
     sourceId: string;
     snapshot: KnowledgeSnapshot;
     transact(snapshot: KnowledgeSnapshot): Promise<T>;
@@ -70,7 +69,7 @@ export async function uploadThenTransactKnowledgeSnapshot<T>(
     } catch {
       await ports.logCleanupFailure({
         code: "ORPHAN_SNAPSHOT_CLEANUP_FAILED",
-        institutionId: input.institutionId,
+        context: input.context,
         sourceId: input.sourceId,
         revisionId: input.snapshot.revisionId,
       }).catch(() => undefined);
@@ -80,12 +79,14 @@ export async function uploadThenTransactKnowledgeSnapshot<T>(
 }
 
 type SaveRevisionRow = { revision_id: string; edit_version: number; job_id: string };
+type KnowledgeRpcArgs = Record<string, string | number | null>;
 
 function productionEditingPorts(): KnowledgeEditingPorts {
   return {
     async assertAccess(input) {
       await assertKnowledgeAdminAccess({
-        ...input,
+        context: input.context,
+        sourceId: input.sourceId,
         requireActiveSource: true,
       });
     },
@@ -109,7 +110,7 @@ function productionEditingPorts(): KnowledgeEditingPorts {
         .from("knowledge_sources")
         .select("edit_version")
         .eq("id", input.sourceId)
-        .eq("institution_id", input.institutionId)
+        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
         .maybeSingle();
       if (sourceError || !sourceRow) throw new Error("SNAPSHOT_SOURCE_NOT_FOUND");
       if (sourceRow.edit_version !== input.expectedEditVersion) {
@@ -117,11 +118,13 @@ function productionEditingPorts(): KnowledgeEditingPorts {
       }
       const rpc = supabase.rpc.bind(supabase) as unknown as (
         name: string,
-        args: Record<string, string | number>,
+        args: KnowledgeRpcArgs,
       ) => Promise<{ data: SaveRevisionRow[] | null; error: { code?: string; message: string } | null }>;
       const { data, error } = await rpc("save_knowledge_source_revision", {
-        p_actor_id: input.actorId,
-        p_target_institution_id: input.institutionId,
+        p_actor_id: input.context.actorId,
+        p_portal: input.context.portal,
+        p_ctx_id: input.context.contextInstitutionId,
+        p_ctx_slug: input.context.contextInstitutionSlug,
         p_source_id: input.sourceId,
         p_revision_id: input.revisionId,
         p_expected_edit_version: input.expectedEditVersion,
@@ -144,7 +147,7 @@ function productionEditingPorts(): KnowledgeEditingPorts {
       console.error(
         "[knowledge-snapshot]",
         input.code,
-        input.institutionId,
+        input.context.portal,
         input.sourceId,
         input.revisionId,
       );
@@ -158,8 +161,6 @@ export async function saveKnowledgeSourceRevision(
 ): Promise<KnowledgeSaveResult> {
   let parsed: { title: string; markdown: string };
   try {
-    sourceIdSchema.parse(input.actorId);
-    sourceIdSchema.parse(input.institutionId);
     sourceIdSchema.parse(input.sourceId);
     if (!Number.isSafeInteger(input.expectedEditVersion) || input.expectedEditVersion < 0) {
       throw new Error("VALIDATION");
@@ -171,8 +172,7 @@ export async function saveKnowledgeSourceRevision(
 
   try {
     await ports.assertAccess({
-      actorId: input.actorId,
-      institutionId: input.institutionId,
+      context: input.context,
       sourceId: input.sourceId,
     });
   } catch {
@@ -181,7 +181,6 @@ export async function saveKnowledgeSourceRevision(
 
   const revisionId = crypto.randomUUID();
   const snapshot = createKnowledgeSnapshot({
-    institutionId: input.institutionId,
     sourceId: input.sourceId,
     revisionId,
     markdown: parsed.markdown,
@@ -189,13 +188,12 @@ export async function saveKnowledgeSourceRevision(
 
   try {
     return await uploadThenTransactKnowledgeSnapshot({
-      institutionId: input.institutionId,
+      context: input.context,
       sourceId: input.sourceId,
       snapshot,
       async transact(current) {
         const saved = await ports.save({
-          actorId: input.actorId,
-          institutionId: input.institutionId,
+          context: input.context,
           sourceId: input.sourceId,
           revisionId: current.revisionId,
           expectedEditVersion: input.expectedEditVersion,

@@ -95,7 +95,11 @@ export async function saveLiveAgentConfig(input: {
   const { ownerScope, institutionId } = scopeColumns(
     institutionScope({ institutionId: parsed.institutionId, institutionSlug: "" }),
   );
-  const { data, error } = await (supabase.rpc as any)("save_live_agent_config", {
+  const rpc = supabase.rpc.bind(supabase) as unknown as (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Promise<{ data: unknown; error: unknown }>;
+  const { data, error } = await rpc("save_live_agent_config", {
     p_actor_id: parsed.actorId,
     p_owner_scope: ownerScope,
     p_institution_id: institutionId,
@@ -186,7 +190,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
   const sourcesPromise = supabase
     .from("knowledge_sources")
     .select("id,title,status")
-    .eq("institution_id", targetInstitutionId)
+    .eq("knowledge_space_id", "global")
     .eq("status", "ready")
     .eq("is_active", true)
     .order("title");
@@ -264,7 +268,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       id: scenario.id,
       name: scenario.name,
       input: scenario.input,
-      required: scenario.required,
+      required: scenario.is_required,
       assertions: scenario.assertions,
       sortOrder: index + 1,
     })),

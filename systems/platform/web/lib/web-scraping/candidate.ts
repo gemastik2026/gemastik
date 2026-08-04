@@ -6,6 +6,7 @@ import {
   deriveScrapeIndexWorkspaceKey,
 } from "@/lib/lightrag/keys";
 import { mutationIdempotencyKey } from "@/lib/lightrag/lifecycle";
+import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 
 const wait = (milliseconds: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -19,7 +20,7 @@ const wait = (milliseconds: number, signal: AbortSignal) =>
 
 export async function ingestCandidate(input: {
   workspaceSecret: string;
-  institutionId: string;
+  spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
   jobId: string;
   resultId: string;
   mediaType:
@@ -35,12 +36,12 @@ export async function ingestCandidate(input: {
 }) {
   const workspaceKey = deriveScrapeIndexWorkspaceKey({
     secret: input.workspaceSecret,
-    institutionId: input.institutionId,
+    spaceKey: input.spaceId,
     jobId: input.jobId,
   });
   const documentKey = deriveScrapeIndexDocumentKey({
     secret: input.workspaceSecret,
-    institutionId: input.institutionId,
+    spaceKey: input.spaceId,
     jobId: input.jobId,
     resultId: input.resultId,
   });

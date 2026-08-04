@@ -173,7 +173,7 @@ create table public.knowledge_chunks (
   content text not null,
   location jsonb not null default '{}'::jsonb check (jsonb_typeof(location) = 'object'),
   checksum text not null,
-  embedding vector(768) not null,
+  embedding extensions.vector(768) not null,
   created_at timestamptz not null default now(),
   unique (revision_id, checksum),
   foreign key (source_id, institution_id)
@@ -371,7 +371,7 @@ create index knowledge_revisions_source_idx on public.knowledge_source_revisions
 create index knowledge_chunks_revision_idx on public.knowledge_chunks (revision_id, chunk_index);
 create index knowledge_chunks_source_idx on public.knowledge_chunks (source_id);
 create index knowledge_chunks_embedding_hnsw_idx
-  on public.knowledge_chunks using hnsw (embedding vector_cosine_ops);
+  on public.knowledge_chunks using hnsw (embedding extensions.vector_cosine_ops);
 create index knowledge_jobs_claim_idx
   on public.knowledge_jobs (available_at, created_at)
   where status in ('pending', 'processing');

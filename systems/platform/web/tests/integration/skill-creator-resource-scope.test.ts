@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { adminClient, integrationEnabled } from "./helpers/supabase";
+import { adminClient, integrationEnabled, rpcCall } from "./helpers/supabase";
 import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 import { institutionScope, platformScope } from "@/lib/resources/scope";
 import { searchCreatorKnowledge } from "@/lib/skill-creator/knowledge";
@@ -168,22 +168,22 @@ suite("skill creator resource scope boundaries", () => {
       files: [],
     });
 
-    async function seedKnowledge(institutionId: string, title: string) {
+    async function seedKnowledge(title: string) {
       const sourceId = crypto.randomUUID();
       const revisionId = crypto.randomUUID();
       const { error: revisionError } = await admin!.from("knowledge_source_revisions").insert({
         id: revisionId,
-        institution_id: institutionId,
         source_id: sourceId,
         revision_number: 1,
         status: "ready",
         serving_state: "serving",
+        title_snapshot: title,
         activated_at: new Date().toISOString(),
+        knowledge_space_id: "global",
       });
       if (revisionError) throw revisionError;
       const { error: sourceError } = await admin!.from("knowledge_sources").insert({
         id: sourceId,
-        institution_id: institutionId,
         kind: "text",
         title,
         content_text: `${title} content`,
@@ -192,13 +192,16 @@ suite("skill creator resource scope boundaries", () => {
         is_active: true,
         serving_state: "serving",
         active_revision_id: revisionId,
+        latest_revision_id: revisionId,
+        indexed_revision_id: revisionId,
+        knowledge_space_id: "global",
       });
       if (sourceError) throw sourceError;
       cleanupIds.sources.push(sourceId);
       return sourceId;
     }
-    sourceA = await seedKnowledge(a.institutionId, `Creator Policy A ${tag}`);
-    sourceB = await seedKnowledge(b.institutionId, `Creator Policy B ${tag}`);
+    sourceA = await seedKnowledge(`Creator Policy A ${tag}`);
+    sourceB = await seedKnowledge(`Creator Policy B ${tag}`);
 
     async function seedConnection(input: {
       ownerScope: "platform" | "institution";
@@ -207,7 +210,7 @@ suite("skill creator resource scope boundaries", () => {
       tools: Array<{ name: string; description: string; capabilityMetadata?: Record<string, unknown> }>;
       credential?: string;
     }) {
-      const { data: connectionId, error: createError } = await (admin!.rpc as any)("create_mcp_connection", {
+      const { data: connectionId, error: createError } = await rpcCall(admin!, "create_mcp_connection", {
         p_actor_id: platformId,
         p_owner_scope: input.ownerScope,
         p_institution_id: input.institutionId,
@@ -221,7 +224,7 @@ suite("skill creator resource scope boundaries", () => {
       }).retry(false);
       if (createError) throw createError;
       cleanupIds.mcpConnections.push(connectionId as string);
-      const discovery = await (admin!.rpc as any)("replace_mcp_discovery", {
+      const discovery = await rpcCall(admin!, "replace_mcp_discovery", {
         p_actor_id: platformId,
         p_owner_scope: input.ownerScope,
         p_institution_id: input.institutionId,
@@ -235,7 +238,7 @@ suite("skill creator resource scope boundaries", () => {
         p_health: { status: "healthy", checked_at: new Date().toISOString() },
       }).retry(false);
       if (discovery.error) throw discovery.error;
-      const health = await (admin!.rpc as any)("record_mcp_health", {
+      const health = await rpcCall(admin!, "record_mcp_health", {
         p_actor_id: platformId,
         p_owner_scope: input.ownerScope,
         p_institution_id: input.institutionId,
@@ -284,8 +287,8 @@ suite("skill creator resource scope boundaries", () => {
         await admin.from("mcp_connections").delete().in("id", cleanupIds.mcpConnections);
       }
       for (const sourceId of cleanupIds.sources) {
-        await admin.from("knowledge_source_revisions").delete().eq("source_id", sourceId);
-        await admin.from("knowledge_sources").delete().eq("id", sourceId);
+        await admin.from("knowledge_source_revisions").delete().eq("source_id", sourceId).eq("knowledge_space_id", "global");
+        await admin.from("knowledge_sources").delete().eq("id", sourceId).eq("knowledge_space_id", "global");
       }
     } catch { /* best-effort */ }
     for (const seeded of seededSkills) {
@@ -298,8 +301,11 @@ suite("skill creator resource scope boundaries", () => {
     for (const id of userIds) await admin.auth.admin.deleteUser(id);
   });
 
-  it("platform admin receives no_platform_knowledge_model without querying an institution", async () => {
-    const answer = vi.fn();
+  it("platform admin reads the global source set with the singleton global Agent", async () => {
+    const answer = vi.fn(async () => ({
+      text: "policy text",
+      citations: [{ sourceId: sourceA, title: "Creator Policy A", location: { type: "file" } }],
+    }));
     const result = await searchCreatorKnowledge({
       scope: platformScope(),
       query: "anything",
@@ -308,14 +314,15 @@ suite("skill creator resource scope boundaries", () => {
       answer: answer as never,
     });
 
-    expect(result).toEqual({ availability: "no_platform_knowledge_model", text: "", citations: [] });
-    expect(answer).not.toHaveBeenCalled();
+    expect(result.availability).toBe("available");
+    expect(result.citations.map((citation) => citation.sourceId)).toEqual([sourceA]);
+    expect(answer).toHaveBeenCalledWith(expect.objectContaining({ agentId: GLOBAL_AGENT_ID }));
   });
 
-  it("workspace admin A sees only its own knowledge sources", async () => {
+  it("workspace admin A sees the same global knowledge sources as the platform admin", async () => {
     const answer = vi.fn(async () => ({
       text: "policy text",
-      citations: [{ sourceId: sourceA, title: "Creator Policy A", location: { type: "file" } }],
+      citations: [{ sourceId: sourceB, title: "Creator Policy B", location: { type: "file" } }],
     }));
     const result = await searchCreatorKnowledge({
       scope: institutionScope({ institutionId: institutionIds[0], institutionSlug: `creator-a-${tag}` }),
@@ -326,13 +333,13 @@ suite("skill creator resource scope boundaries", () => {
     });
 
     expect(result.availability).toBe("available");
-    expect(result.citations.map((citation) => citation.sourceId)).toEqual([sourceA]);
+    expect(result.citations.map((citation) => citation.sourceId)).toEqual([sourceB]);
   });
 
-  it("workspace admin A is rejected when a citation belongs to institution B", async () => {
+  it("workspace admin A is rejected when a citation is outside the global source set", async () => {
     const answer = vi.fn(async () => ({
       text: "leaked text",
-      citations: [{ sourceId: sourceB, title: "Creator Policy B", location: { type: "file" } }],
+      citations: [{ sourceId: crypto.randomUUID(), title: "Unknown", location: { type: "file" } }],
     }));
 
     await expect(searchCreatorKnowledge({

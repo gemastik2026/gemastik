@@ -66,8 +66,7 @@ describe("ScrapingWorker", () => {
       }),
       getBulkItems: vi.fn(),
     } as unknown as WebScrapeRepository;
-    let worker!: ScrapingWorker;
-    worker = new ScrapingWorker(repository, {
+    const worker = new ScrapingWorker(repository, {
       checkFirecrawl: vi.fn().mockResolvedValue({ status: "healthy" }),
       sleep: vi.fn(async () => worker.stop()),
       claimAttempt: vi.fn().mockResolvedValue(null),
@@ -81,8 +80,7 @@ describe("ScrapingWorker", () => {
   it("does not claim an attempt while Firecrawl is unhealthy", async () => {
     const repository = repositoryFixture();
     const claimAttempt = vi.fn();
-    let worker!: ScrapingWorker;
-    worker = new ScrapingWorker(repository, {
+    const worker = new ScrapingWorker(repository, {
       checkFirecrawl: vi.fn().mockResolvedValue({ status: "unhealthy" }),
       sleep: vi.fn(async () => worker.stop()),
       claimAttempt,
@@ -98,8 +96,7 @@ describe("ScrapingWorker", () => {
     const claimAttempt = vi.fn()
       .mockResolvedValueOnce(claimed)
       .mockResolvedValueOnce(null);
-    let worker!: ScrapingWorker;
-    worker = new ScrapingWorker(repository, {
+    const worker = new ScrapingWorker(repository, {
       checkFirecrawl: vi.fn().mockResolvedValue({ status: "healthy" }),
       sleep: vi.fn(async () => worker.stop()),
       claimAttempt,
@@ -123,8 +120,7 @@ describe("ScrapingWorker", () => {
   it("continues polling when no attempt is available", async () => {
     const repository = repositoryFixture();
     const claimAttempt = vi.fn().mockResolvedValue(null);
-    let worker!: ScrapingWorker;
-    worker = new ScrapingWorker(repository, {
+    const worker = new ScrapingWorker(repository, {
       checkFirecrawl: vi.fn().mockResolvedValue({ status: "healthy" }),
       sleep: vi.fn(async () => worker.stop()),
       claimAttempt,

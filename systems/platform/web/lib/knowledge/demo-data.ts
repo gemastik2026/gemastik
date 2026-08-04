@@ -164,21 +164,32 @@ const seeds: DemoSourceSeed[] = [
   { id: "portal-agenda-masyarakat", title: "Agenda Masyarakat", url: "https://bojonegorokab.go.id/agenda-masyarakat", configName: "Portal Kabupaten Bojonegoro", byteSize: 6_128 },
 ];
 
-export const demoKnowledgeSources: KnowledgeSourceDetail[] = seeds.map((seed, index) => ({
-  id: seed.id,
-  title: seed.title,
-  kind: "web",
-  status: "ready",
-  updatedAt: new Date(Date.UTC(2026, 6, 29, 2, 15 - index)).toISOString(),
-  mimeType: "text/markdown",
-  byteSize: seed.byteSize,
-  sourceUrl: seed.url,
-  errorCode: null,
-  errorMessage: null,
-  isActive: true,
-  markdown: seed.markdown ?? null,
-  scrapingConfigName: seed.configName,
-}));
+export const demoKnowledgeSources: KnowledgeSourceDetail[] = seeds.map((seed, index) => {
+  const common = {
+    id: seed.id,
+    title: seed.title,
+    kind: "web" as const,
+    status: "ready" as const,
+    updatedAt: new Date(Date.UTC(2026, 6, 29, 2, 15 - index)).toISOString(),
+    mimeType: "text/markdown",
+    byteSize: seed.byteSize,
+    sourceUrl: seed.url,
+    errorCode: null,
+    errorMessage: null,
+    isActive: true,
+    editVersion: 1,
+    latestRevisionId: null,
+    activeRevisionId: null,
+    latestRevision: null,
+    activeRevision: null,
+    latestJob: null,
+    reviewAvailable: false,
+    scrapingConfigName: seed.configName,
+  };
+  return seed.markdown === undefined
+    ? { ...common, contentState: "content_unavailable" as const, markdown: null }
+    : { ...common, contentState: "available" as const, markdown: seed.markdown };
+});
 
 export const demoScrapeConfigurations: DemoScrapeConfiguration[] = [
   {
@@ -218,6 +229,7 @@ const emptyStatusCounts: Record<KnowledgeProcessingStatus, number> = {
   pending: 0,
   processing: 0,
   failed: 0,
+  superseded: 0,
 };
 
 export function getDemoKnowledgeCollection(query: KnowledgeCollectionQuery): KnowledgeCollectionPage {

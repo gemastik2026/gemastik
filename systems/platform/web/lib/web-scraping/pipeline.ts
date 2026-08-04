@@ -2,7 +2,6 @@ import { createHash } from "node:crypto";
 import { classifyKnowledgeFailure } from "@/lib/knowledge/retry";
 import type {
   FirecrawlCrawlInput,
-  FirecrawlDiscovery,
   FirecrawlDocument,
   FirecrawlMapInput,
   FirecrawlScrapeInput,

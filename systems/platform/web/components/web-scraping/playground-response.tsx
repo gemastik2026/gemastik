@@ -143,6 +143,8 @@ function useArtifactText(href: string) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    // Clear the previous artifact while the new async resource is loading.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setContent(null);
     setFailed(false);
     fetch(href)
@@ -169,6 +171,8 @@ function useJsonDetail(href: string | null) {
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     let cancelled = false;
+    // Clear the previous detail while the new async resource is loading.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setDetail(null);
     setFailed(false);
     if (href === null) return;
@@ -276,6 +280,8 @@ function ResultTabs({
   const tabs = availableTabs(result);
   const [activeTab, setActiveTab] = useState<ResponseTab>(tabs[0] ?? "preview");
   useEffect(() => {
+    // Result changes can change the available tab set.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveTab(tabs[0] ?? "preview");
   }, [result.id]);
 
@@ -366,6 +372,8 @@ function JobView({
     selectedResultId ?? results[0]?.id ?? null,
   );
   useEffect(() => {
+    // Keep selection valid when the server returns a different result set.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedId(selectedResultId ?? results[0]?.id ?? null);
   }, [selectedResultId, job.id]);
   const selected = results.find((result) => result.id === selectedId) ?? results[0] ?? null;

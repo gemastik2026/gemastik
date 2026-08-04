@@ -10,7 +10,7 @@ function supabaseStub(overrides: {
   const calls: Array<{ fn: string; args: Record<string, unknown> }> = [];
   const tableCalls: Array<{ table: string; method: string; args: unknown[] }> = [];
   const query = () => {
-    const chain: Record<string, any> = {
+    const chain: Record<string, unknown> = {
       select: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "select", args }); return chain; },
       update: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "update", args }); return chain; },
       insert: (...args: unknown[]) => { tableCalls.push({ table: "unknown", method: "insert", args }); return chain; },
@@ -97,7 +97,7 @@ function attachmentClientStub(input: {
     },
     from: (table: string) => {
       const state: Record<string, unknown> = {};
-      const chain: Record<string, any> = {};
+      const chain: Record<string, unknown> = {};
       const record = (method: string, ...args: unknown[]) => {
         calls.push({ table, method, args });
         return chain;
@@ -163,8 +163,8 @@ describe("attachment repository capability and review reads", () => {
       },
     ];
     const { client } = attachmentClientStub({ links });
-    (client as any).from = (table: string) => {
-      const chain: Record<string, any> = {};
+    (client as unknown as { from: unknown }).from = (table: string) => {
+      const chain: Record<string, unknown> = {};
       for (const method of ["select", "eq", "is", "not", "order", "limit"]) {
         chain[method] = (..._args: unknown[]) => chain;
       }
@@ -211,8 +211,8 @@ describe("attachment repository capability and review reads", () => {
 
   it("scopes current review version by conversation and operation", async () => {
     const { client, calls } = attachmentClientStub({});
-    (client as any).from = () => {
-      const chain: Record<string, any> = {};
+    (client as unknown as { from: unknown }).from = () => {
+      const chain: Record<string, unknown> = {};
       for (const method of ["select", "eq", "order", "limit"]) chain[method] = (..._args: unknown[]) => chain;
       chain.maybeSingle = async () => ({ data: { review_version: 7 }, error: null });
       return chain;

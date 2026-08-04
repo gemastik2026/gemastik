@@ -74,12 +74,12 @@ export function GovAgentProvider({
   const lastPendingTurnRef = useRef<PendingTurn | null>(null);
   const conversationRequestRef = useRef(0);
   const dispatchRef = useRef(dispatch);
-  dispatchRef.current = dispatch;
 
   useEffect(() => {
+    dispatchRef.current = dispatch;
     conversationIdRef.current = state.conversation?.conversationId ?? null;
     versionRef.current = state.conversation?.version ?? 0;
-  }, [state.conversation?.conversationId, state.conversation?.version]);
+  }, [dispatch, state.conversation?.conversationId, state.conversation?.version]);
 
   const doReloadConversation = useCallback(async () => {
     const convId = conversationIdRef.current;
@@ -257,7 +257,8 @@ export function GovAgentProvider({
         const attachment: ClientAttachment = {
           clientId,
           file,
-          status: "pending",
+          uploadStatus: "pending",
+          contextStatus: "pending",
           progress: 0,
           attachmentId: null,
           uploadUrl: null,

@@ -129,6 +129,7 @@ export function buildSubmitTools(
             operation,
             arguments: typedArgs,
             confirmationId: deps.gate.current.confirmationId ?? crypto.randomUUID(),
+            reviewVersion: deps.gate.current.reviewVersion,
           });
           return result.message;
         },

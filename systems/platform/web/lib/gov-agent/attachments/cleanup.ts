@@ -121,8 +121,7 @@ export async function purgeExpiredSessionAttachments(input: {
     report.attachmentsCleaned += attachmentRows.length;
 
     try {
-      const { error: delSensitiveError } = await db
-        .from("agent_sensitive_values")
+      const { error: delSensitiveError } = await (db.from as unknown as (table: string) => { delete(): { eq(column: string, value: string): Promise<{ error: { message: string } | null }> } })("agent_sensitive_values")
         .delete()
         .eq("conversation_id", conversationId);
       if (delSensitiveError) report.errors.push(`delete sensitive values for ${conversationId}: ${delSensitiveError.message}`);

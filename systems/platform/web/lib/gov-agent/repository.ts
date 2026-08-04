@@ -134,6 +134,28 @@ function adminClient(): SupabaseClient<Database> {
   });
 }
 
+type LooseDatabaseError = { message: string; code?: string };
+type LooseDatabaseResult<T> = { data: T; error: LooseDatabaseError | null };
+type LooseQuery = {
+  select(columns: string): LooseQuery;
+  insert(values: Record<string, unknown>): LooseQuery;
+  update(values: Record<string, unknown>): LooseQuery;
+  upsert(values: Record<string, unknown>, options?: { onConflict?: string }): LooseQuery;
+  eq(column: string, value: unknown): LooseQuery;
+  order(column: string, options: { ascending: boolean }): LooseQuery;
+  limit(count: number): LooseQuery;
+  maybeSingle<T = unknown>(): Promise<LooseDatabaseResult<T | null>>;
+  single<T = unknown>(): Promise<LooseDatabaseResult<T>>;
+  then<TResult1 = LooseDatabaseResult<unknown>, TResult2 = never>(
+    onfulfilled?: ((value: LooseDatabaseResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
+    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
+  ): PromiseLike<TResult1 | TResult2>;
+};
+
+function looseFrom(client: SupabaseClient<Database>, table: string): LooseQuery {
+  return client.from(table as never) as unknown as LooseQuery;
+}
+
 function toConversationRecord(row: {
   id: string;
   institution_id: string | null;
@@ -191,8 +213,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     agentId: string;
     expiresAt: string;
   }): Promise<{ id: string; version: 0 }> {
-    const { data, error } = await (this.client
-      .from("agent_conversations") as any)
+    const { data, error } = await looseFrom(this.client, "agent_conversations")
       .insert({
         binding_hash: input.bindingHash,
         institution_id: input.institutionId,
@@ -201,7 +222,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         expires_at: input.expiresAt,
       })
       .select("id, version")
-      .single();
+      .single<{ id: string; version: number }>();
 
     if (error) throw error;
     return { id: data.id, version: data.version as 0 };
@@ -215,9 +236,9 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
   }): Promise<{ id: string; version: number; sessionStatus: string; createdAt: string }> {
     const { data, error } = await this.client.rpc("resume_or_create_agent_conversation", {
       binding_hash: input.bindingHash,
-      institution_id: null as any,
+      institution_id: null as unknown as string,
       agent_id: input.agentId,
-      agent_version_id: null as any,
+      agent_version_id: null as unknown as string,
       expires_at: input.expiresAt,
     });
 
@@ -295,11 +316,10 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       .eq("conversation_id", input.conversationId)
       .order("ordinal", { ascending: true });
 
-    const { data: snapshot } = await (this.client
-      .from("agent_workflow_snapshots") as any)
+    const { data: snapshot } = await looseFrom(this.client, "agent_workflow_snapshots")
       .select("gate_state")
       .eq("conversation_id", input.conversationId)
-      .maybeSingle();
+      .maybeSingle<{ gate_state: unknown }>();
 
     let gateState: GateState | null = null;
     if (snapshot) {
@@ -384,11 +404,10 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
   }
 
   async loadSnapshot(conversationId: string): Promise<StoredSnapshot | null> {
-    const { data, error } = await (this.client
-      .from("agent_workflow_snapshots") as any)
+    const { data, error } = await looseFrom(this.client, "agent_workflow_snapshots")
       .select("gate_state, run_state, conversation_version")
       .eq("conversation_id", conversationId)
-      .maybeSingle();
+      .maybeSingle<{ gate_state: unknown; run_state: unknown; conversation_version: number }>();
 
     if (error || !data) return null;
 
@@ -417,13 +436,12 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     const { conversationId, turnId, expectedVersion, state, gateState, runState, event } = input;
 
     // Verify turn exists and is running.
-    const { data: turnRows, error: turnCheckError } = await (this.client as any)
-      .from("agent_turns")
+    const { data: turnRows, error: turnCheckError } = await looseFrom(this.client, "agent_turns")
       .select("id")
       .eq("id", turnId)
       .eq("conversation_id", conversationId)
       .eq("status", "running")
-      .single();
+      .single<{ id: string }>();
 
     if (turnCheckError || !turnRows) {
       throw Object.assign(
@@ -437,23 +455,21 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     // 'routing'/'answering'/'collecting_fields' with 'active').
     const newVersion = expectedVersion + 1;
     const now = new Date().toISOString();
-    let { data: updatedRows, error: updateError } = await (this.client as any)
-      .from("agent_conversations")
+    let { data: updatedRows, error: updateError } = await looseFrom(this.client, "agent_conversations")
       .update({ version: newVersion, public_state: state, updated_at: now })
       .eq("id", conversationId)
       .eq("version", expectedVersion)
       .select("version")
-      .single();
+      .single<{ version: number }>();
 
     if (updateError && updateError.code === "23514" && state === "active") {
       // Pre-cutover constraint — fall back to 'routing'.
-      ({ data: updatedRows, error: updateError } = await (this.client as any)
-        .from("agent_conversations")
+      ({ data: updatedRows, error: updateError } = await looseFrom(this.client, "agent_conversations")
         .update({ version: newVersion, public_state: "routing", updated_at: now })
         .eq("id", conversationId)
         .eq("version", expectedVersion)
         .select("version")
-        .single());
+        .single<{ version: number }>());
     }
 
     if (updateError || !updatedRows) {
@@ -466,20 +482,18 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     // Insert messages.
     const messageIds: string[] = [];
     if (input.messages.length > 0) {
-      const { data: lastMsg, error: lastMsgError } = await (this.client as any)
-        .from("agent_messages")
+      const { data: lastMsg, error: lastMsgError } = await looseFrom(this.client, "agent_messages")
         .select("ordinal")
         .eq("conversation_id", conversationId)
         .order("ordinal", { ascending: false })
         .limit(1)
-        .single();
+        .single<{ ordinal: number | null }>();
 
       let ordinal = 0;
       if (!lastMsgError && lastMsg) ordinal = (lastMsg.ordinal ?? 0) + 1;
 
       for (const message of input.messages) {
-        const { data: inserted, error: insertError } = await (this.client as any)
-          .from("agent_messages")
+        const { data: inserted, error: insertError } = await looseFrom(this.client, "agent_messages")
           .insert({
             id: message.id,
             conversation_id: conversationId,
@@ -490,7 +504,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
             citations: message.citations,
           })
           .select("id")
-          .single();
+          .single<{ id: string }>();
 
         if (insertError) throw insertError;
         messageIds.push(inserted.id);
@@ -500,8 +514,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     // Upsert workflow snapshot — try new column names first, fall back to old.
     const parsedGate = gateStateSchema.parse(gateState);
-    const { error: snapshotError } = await (this.client as any)
-      .from("agent_workflow_snapshots")
+    const { error: snapshotError } = await looseFrom(this.client, "agent_workflow_snapshots")
       .upsert({
         conversation_id: conversationId,
         gate_state: parsedGate,
@@ -512,9 +525,8 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       }, { onConflict: "conversation_id" });
 
     if (snapshotError) {
-      if (snapshotError.code === "PGRST202" || snapshotError.code === "PGRST204" || snapshotError.code === "42703" || snapshotError.code === 42703) {
-        const { error: oldSnapshotError } = await (this.client as any)
-          .from("agent_workflow_snapshots")
+      if (snapshotError.code === "PGRST202" || snapshotError.code === "PGRST204" || snapshotError.code === "42703") {
+        const { error: oldSnapshotError } = await looseFrom(this.client, "agent_workflow_snapshots")
           .upsert({
             conversation_id: conversationId,
             workflow_snapshot: parsedGate,
@@ -533,8 +545,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     // Insert audit event (best-effort; pre-cutover constraints may reject).
     try {
-      const { error: eventInsertError } = await (this.client as any)
-        .from("agent_events")
+      const { error: eventInsertError } = await looseFrom(this.client, "agent_events")
         .insert({
           conversation_id: conversationId,
           correlation_id: input.event.correlationId || crypto.randomUUID(),
@@ -558,8 +569,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     conversationId: string;
     limit: number;
   }): Promise<Array<{ id: string; role: "user" | "assistant"; content: string }>> {
-    const { data, error } = await (this.client
-      .from("agent_messages") as any)
+    const { data, error } = await looseFrom(this.client, "agent_messages")
       .select("id, role, content")
       .eq("conversation_id", input.conversationId)
       .eq("status", "committed")

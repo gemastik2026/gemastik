@@ -11,8 +11,9 @@ const kindLabels = { file: "File", text: "Teks", url: "URL" } as const;
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
 const dateFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeZone: "Asia/Jakarta" });
 
-export function KnowledgeIntakeQueue({ institutionSlug, items }: {
-  institutionSlug: string;
+export function KnowledgeIntakeQueue({ institutionSlug: _institutionSlug, routeContext: _routeContext, items }: {
+  institutionSlug?: string;
+  routeContext?: { portal: "platform" | "workspace"; basePath: string; apiBasePath: string };
   items: KnowledgeIntakeListItem[];
 }) {
   if (items.length === 0) return null;

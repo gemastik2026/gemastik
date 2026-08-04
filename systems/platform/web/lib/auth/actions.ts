@@ -56,10 +56,15 @@ export async function login(formData: FormData) {
 export async function requestPasswordReset(formData: FormData) {
   const input = emailSchema.safeParse(Object.fromEntries(formData));
   if (input.success) {
-    const supabase = await createServerSupabase();
-    await supabase.auth.resetPasswordForEmail(input.data.email, {
-      redirectTo: `${serverEnv().APP_URL}/auth/confirm?next=/update-password`,
-    });
+    try {
+      const supabase = await createServerSupabase();
+      const { error } = await supabase.auth.resetPasswordForEmail(input.data.email, {
+        redirectTo: `${serverEnv().APP_URL}/auth/confirm?next=/update-password`,
+      });
+      if (error) return { error: "Email pemulihan tidak dapat dikirim. Coba lagi nanti." };
+    } catch {
+      return { error: "Email pemulihan tidak dapat dikirim. Coba lagi nanti." };
+    }
   }
   return { success: "Jika akun terdaftar, email pemulihan telah dikirim." };
 }

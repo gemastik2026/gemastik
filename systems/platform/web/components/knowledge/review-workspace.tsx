@@ -33,10 +33,9 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
   const [isPending, startTransition] = useTransition();
   const versionRef = useRef(version);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const detailRef = useRef(detail);
-  detailRef.current = detail;
-
-  versionRef.current = version;
+  useEffect(() => {
+    versionRef.current = version;
+  }, [version]);
 
   const doSave = useCallback(async (text: string, ver: number) => {
     setSaveStatus("saving");
