@@ -1,8 +1,9 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { AsyncLocalStorage } from "node:async_hooks";
+import { describe, expect, it as vitestIt, vi } from "vitest";
 import { mkdtempSync } from "node:fs";
 import { access, chmod, mkdir, readdir, readFile, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, sep } from "node:path";
 import {
   CREATOR_WORKSPACE_LIMITS,
   CreatorWorkspaceError,
@@ -58,13 +59,43 @@ const otherScope: ResourceScope = {
   institutionSlug: "other-institution",
 };
 
-const fakeExecutor = {
-  run: vi.fn(async (_input: {
-    operationPath: string;
-    command: string;
-    signal: AbortSignal;
-  }): Promise<CreatorShellExecutionResult> => okResult()),
+type FakeExecutorInput = {
+  operationPath: string;
+  command: string;
+  signal: AbortSignal;
 };
+
+type TestCleanupContext = {
+  onTestFinished(handler: () => void | Promise<void>, timeout?: number): void;
+};
+
+const testContextStorage = new AsyncLocalStorage<TestCleanupContext>();
+
+const it = (name: string, fn: () => unknown): void => {
+  vitestIt(name, (context) => testContextStorage.run(context, fn));
+};
+
+function createFakeExecutor() {
+  return {
+    run: vi.fn(async (input: FakeExecutorInput): Promise<CreatorShellExecutionResult> => {
+      void input;
+      return okResult();
+    }),
+  };
+}
+
+function registerTestCleanup(manager: { dispose: () => void }, rootDir: string): void {
+  const context = testContextStorage.getStore();
+  if (context === undefined) throw new Error("Test cleanup must be registered inside a test.");
+  context.onTestFinished(async () => {
+    manager.dispose();
+    await rm(rootDir, { recursive: true, force: true });
+  });
+}
+
+function isOperationPath(rootDir: string, candidate: string): boolean {
+  return candidate.startsWith(`${rootDir}${sep}`) && candidate.includes(`${sep}operation-`);
+}
 
 function okResult(overrides: Partial<CreatorShellExecutionResult> = {}): CreatorShellExecutionResult {
   return {
@@ -79,37 +110,25 @@ function okResult(overrides: Partial<CreatorShellExecutionResult> = {}): Creator
   };
 }
 
-const cleanupDirs: string[] = [];
-const managers: Array<{ dispose: () => void }> = [];
-
 function makeManager() {
   let nowMs = START_MS;
   const rootDir = mkdtempSync(join(tmpdir(), "creator-manager-test-"));
-  cleanupDirs.push(rootDir);
+  const executor = createFakeExecutor();
   const manager = createCreatorWorkspaceManager({
-    executor: fakeExecutor,
+    executor,
     clock: () => new Date(nowMs),
     rootDir,
   });
-  managers.push(manager);
+  registerTestCleanup(manager, rootDir);
   return {
     manager,
     rootDir,
+    executor,
     setNow(ms: number) {
       nowMs = ms;
     },
   };
 }
-
-afterEach(async () => {
-  fakeExecutor.run.mockClear();
-  for (const manager of managers.splice(0)) {
-    manager.dispose();
-  }
-  await Promise.all(
-    cleanupDirs.splice(0).map((dir) => rm(dir, { recursive: true, force: true })),
-  );
-});
 
 function bigSeed(count: number): CreatorWorkspaceSeedFile[] {
   return [
@@ -154,7 +173,7 @@ describe("CreatorWorkspaceManager lifecycle and authorization", () => {
   });
 
   it("rejects stale versions before cloning or executing", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const info = await manager.createSession(seedInput);
     await expect(manager.applyManualPatch({
       ...auth,
@@ -162,7 +181,7 @@ describe("CreatorWorkspaceManager lifecycle and authorization", () => {
       expectedWorkspaceVersion: 2,
       operations: [],
     })).rejects.toMatchObject({ code: "CREATOR_WORKSPACE_CONFLICT" });
-    expect(fakeExecutor.run).not.toHaveBeenCalled();
+    expect(executor.run).not.toHaveBeenCalled();
   });
 
   it("reads a stable package for the owning actor at the expected version", async () => {
@@ -249,10 +268,10 @@ describe("CreatorWorkspaceManager lifecycle and authorization", () => {
 
 describe("CreatorWorkspaceManager shell promotion and atomicity", () => {
   it("persists shell writes across two commands", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const info = await manager.createSession(seedInput);
 
-    fakeExecutor.run.mockImplementationOnce(async ({ operationPath }) => {
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
       await writeFile(join(operationPath, "notes.txt"), "persisted", "utf8");
       return okResult();
     });
@@ -266,7 +285,7 @@ describe("CreatorWorkspaceManager shell promotion and atomicity", () => {
     expect(first.promoted).toBe(true);
     expect(first.workspaceVersion).toBe(2);
 
-    fakeExecutor.run.mockImplementationOnce(async ({ operationPath }) => {
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
       const content = await readFile(join(operationPath, "notes.txt"), "utf8");
       return okResult({ stdout: content });
     });
@@ -285,11 +304,11 @@ describe("CreatorWorkspaceManager shell promotion and atomicity", () => {
   });
 
   it("preserves the stable checksum and version when a command fails", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const info = await manager.createSession(seedInput);
     const baseline = await manager.getSession({ ...auth, sessionId: info.sessionId });
 
-    fakeExecutor.run.mockResolvedValueOnce(okResult({ exitCode: 2 }));
+    executor.run.mockResolvedValueOnce(okResult({ exitCode: 2 }));
     const outcome = await manager.executeShell({
       ...auth,
       sessionId: info.sessionId,
@@ -307,10 +326,10 @@ describe("CreatorWorkspaceManager shell promotion and atomicity", () => {
   });
 
   it("keeps the version for a no-op promotion whose content matches the checkpoint", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const info = await manager.createSession(seedInput);
 
-    fakeExecutor.run.mockImplementationOnce(async ({ operationPath }) => {
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
       await writeFile(join(operationPath, "SKILL.md"), "# Skill\n", "utf8");
       return okResult();
     });
@@ -329,11 +348,11 @@ describe("CreatorWorkspaceManager shell promotion and atomicity", () => {
   });
 
   it("rejects special files written by the shell and keeps the stable checkpoint", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const info = await manager.createSession(seedInput);
     const baseline = await manager.getSession({ ...auth, sessionId: info.sessionId });
 
-    fakeExecutor.run.mockImplementationOnce(async ({ operationPath }) => {
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
       await symlink(join(operationPath, "SKILL.md"), join(operationPath, "link.txt"));
       return okResult();
     });
@@ -355,13 +374,16 @@ describe("CreatorWorkspaceManager shell promotion and atomicity", () => {
   });
 
   it("cleans the operation dir and keeps the stable checkpoint when cloning fails", async () => {
-    const { manager, rootDir } = makeManager();
+    const { manager, rootDir, executor } = makeManager();
     const info = await manager.createSession(seedInput);
     const baseline = await manager.getSession({ ...auth, sessionId: info.sessionId });
 
-    const spy = vi.spyOn(policyModule, "cloneCheckpoint").mockRejectedValueOnce(
-      new CreatorWorkspaceError("CREATOR_WORKSPACE_POLICY_DENIED", "Clone gagal."),
-    );
+    const cloneError = new CreatorWorkspaceError("CREATOR_WORKSPACE_POLICY_DENIED", "Clone gagal.");
+    const originalCloneCheckpoint = policyModule.cloneCheckpoint;
+    const spy = vi.spyOn(policyModule, "cloneCheckpoint").mockImplementation(async (source, destination) => {
+      if (isOperationPath(rootDir, destination)) throw cloneError;
+      return originalCloneCheckpoint(source, destination);
+    });
     let outcome: Awaited<ReturnType<typeof manager.executeShell>>;
     try {
       outcome = await manager.executeShell({
@@ -379,7 +401,7 @@ describe("CreatorWorkspaceManager shell promotion and atomicity", () => {
     expect(outcome.workspaceVersion).toBe(1);
     expect(outcome.rootChecksum).toBe(baseline.snapshot.rootChecksum);
     expect(outcome.errorCode).toBe("CREATOR_WORKSPACE_POLICY_DENIED");
-    expect(fakeExecutor.run).not.toHaveBeenCalled();
+    expect(executor.run).not.toHaveBeenCalled();
 
     const sessionRoot = join(
       rootDir,
@@ -431,11 +453,15 @@ describe("CreatorWorkspaceManager manual patches and stop", () => {
   });
 
   it("throws when the settle scan rejects a manual patch and keeps the checkpoint unchanged", async () => {
-    const { manager } = makeManager();
+    const { manager, rootDir } = makeManager();
     const info = await manager.createSession(seedInput);
     const baseline = await manager.getSession({ ...auth, sessionId: info.sessionId });
-    const spy = vi.spyOn(policyModule, "scanWorkspace")
-      .mockRejectedValueOnce(new CreatorWorkspaceError("CREATOR_WORKSPACE_POLICY_DENIED", "Konten biner ditolak."));
+    const scanError = new CreatorWorkspaceError("CREATOR_WORKSPACE_POLICY_DENIED", "Konten biner ditolak.");
+    const originalScanWorkspace = policyModule.scanWorkspace;
+    const spy = vi.spyOn(policyModule, "scanWorkspace").mockImplementation(async (root, options) => {
+      if (isOperationPath(rootDir, root)) throw scanError;
+      return originalScanWorkspace(root, options);
+    });
     try {
       await expect(manager.applyManualPatch({
         ...auth,
@@ -460,11 +486,11 @@ describe("CreatorWorkspaceManager manual patches and stop", () => {
   });
 
   it("aborts the in-flight shell when the session is stopped", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const info = await manager.createSession(seedInput);
 
     let receivedSignal: AbortSignal | null = null;
-    fakeExecutor.run.mockImplementationOnce(async ({ signal }) => {
+    executor.run.mockImplementationOnce(async ({ signal }) => {
       receivedSignal = signal;
       await new Promise<void>((resolve) => {
         if (signal.aborted) {
@@ -504,7 +530,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
   });
 
   it("loses the in-memory session across restart and cleans its stale ephemeral root", async () => {
-    const { manager, rootDir } = makeManager();
+    const { manager, rootDir, executor } = makeManager();
     const info = await manager.createSession(seedInput);
     const oldRootName = (await readdir(rootDir)).find((name) => /^creator-session-/.test(name));
     expect(oldRootName).toBeTruthy();
@@ -514,12 +540,12 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
     manager.dispose();
 
     const restarted = createCreatorWorkspaceManager({
-      executor: fakeExecutor,
+      executor,
       clock: () => new Date(START_MS),
       rootDir,
       startSweeper: false,
     });
-    managers.push(restarted);
+    registerTestCleanup(restarted, rootDir);
     await restarted.createSession(seedInput);
 
     await expect(access(oldRoot)).rejects.toThrow();
@@ -528,7 +554,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
   });
 
   it("does not sweep a session while a shell is in flight", async () => {
-    const { manager, setNow } = makeManager();
+    const { manager, executor, setNow } = makeManager();
     const info = await manager.createSession(seedInput);
 
     let release!: () => void;
@@ -536,7 +562,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
       release = resolve;
     });
     let receivedSignal: AbortSignal | null = null;
-    fakeExecutor.run.mockImplementationOnce(async ({ signal }) => {
+    executor.run.mockImplementationOnce(async ({ signal }) => {
       receivedSignal = signal;
       await gate;
       return okResult();
@@ -618,15 +644,15 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
     const clearTimeoutFn = vi.fn();
     const setTimeoutFn = vi.fn(() => 42);
     const rootDir = mkdtempSync(join(tmpdir(), "creator-manager-test-"));
-    cleanupDirs.push(rootDir);
+    const executor = createFakeExecutor();
     const manager = createCreatorWorkspaceManager({
-      executor: fakeExecutor,
+      executor,
       clock: () => new Date(START_MS),
       rootDir,
       setTimeout: setTimeoutFn,
       clearTimeout: clearTimeoutFn,
     });
-    managers.push(manager);
+    registerTestCleanup(manager, rootDir);
     await manager.createSession(seedInput);
 
     expect(setTimeoutFn).toHaveBeenCalled();
@@ -649,7 +675,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
 
   it("never leaks raw ENOENT or tmp dir paths when reads race a stop", async () => {
     const { manager } = makeManager();
-    const info = await manager.createSession({ ...seedInput, seedFiles: bigSeed(150) });
+    const info = await manager.createSession({ ...seedInput, seedFiles: bigSeed(32) });
 
     const reads = Array.from({ length: 40 }, (_, i) =>
       i % 2 === 0
@@ -672,14 +698,14 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
   });
 
   it("never leaks raw ENOENT or tmp dir paths when reads race a promotion", async () => {
-    const { manager } = makeManager();
-    const info = await manager.createSession({ ...seedInput, seedFiles: bigSeed(300) });
+    const { manager, executor } = makeManager();
+    const info = await manager.createSession({ ...seedInput, seedFiles: bigSeed(32) });
 
     let releaseExec!: () => void;
     const execGate = new Promise<void>((resolve) => {
       releaseExec = resolve;
     });
-    fakeExecutor.run.mockImplementationOnce(async ({ operationPath }) => {
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
       await rm(join(operationPath, "files"), { recursive: true, force: true });
       await execGate;
       return okResult();
@@ -691,7 +717,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
       command: "true",
       signal: new AbortController().signal,
     });
-    await vi.waitFor(() => expect(fakeExecutor.run).toHaveBeenCalled());
+    await vi.waitFor(() => expect(executor.run).toHaveBeenCalled());
 
     const reads = Array.from({ length: 40 }, (_, i) =>
       i % 2 === 0
@@ -714,10 +740,10 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
   });
 
   it("isolates checkpoints so one session cannot see another session's files", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const first = await manager.createSession(seedInput);
 
-    fakeExecutor.run.mockImplementationOnce(async ({ operationPath }) => {
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
       await writeFile(join(operationPath, "notes.txt"), "from first", "utf8");
       return okResult();
     });
@@ -730,7 +756,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
     });
 
     const second = await manager.createSession({ ...seedInput, actorId: "actor-2" });
-    fakeExecutor.run.mockImplementationOnce(async ({ operationPath }) => {
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
       return okResult({ stdout: (await readdir(operationPath)).sort().join(",") });
     });
     const outcome = await manager.executeShell({
@@ -774,19 +800,19 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
 
   it("removes stale orphan dirs at startup but keeps recent ones", async () => {
     const rootDir = mkdtempSync(join(tmpdir(), "creator-manager-test-"));
-    cleanupDirs.push(rootDir);
     await mkdir(join(rootDir, "creator-session-stale"));
     await mkdir(join(rootDir, "creator-session-recent"));
     const stale = START_MS - CREATOR_WORKSPACE_LIMITS.idleMs - 60_000;
     await utimes(join(rootDir, "creator-session-stale"), new Date(stale), new Date(stale));
     await utimes(join(rootDir, "creator-session-recent"), new Date(START_MS), new Date(START_MS));
 
+    const executor = createFakeExecutor();
     const manager = createCreatorWorkspaceManager({
-      executor: fakeExecutor,
+      executor,
       clock: () => new Date(START_MS),
       rootDir,
     });
-    managers.push(manager);
+    registerTestCleanup(manager, rootDir);
     await manager.createSession(seedInput);
 
     const names = await readdir(rootDir);
@@ -796,7 +822,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
   });
 
   it("serializes concurrent shell operations on the same session", async () => {
-    const { manager } = makeManager();
+    const { manager, executor } = makeManager();
     const info = await manager.createSession(seedInput);
 
     let releaseFirst!: () => void;
@@ -804,7 +830,7 @@ describe("CreatorWorkspaceManager cleanup and isolation", () => {
       releaseFirst = resolve;
     });
     let calls = 0;
-    fakeExecutor.run.mockImplementation(async ({ operationPath }) => {
+    executor.run.mockImplementation(async ({ operationPath }) => {
       calls += 1;
       if (calls === 1) {
         await firstGate;

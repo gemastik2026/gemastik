@@ -4,6 +4,7 @@ import {
   handleMutationInterruption,
   transitionGate,
   validateFieldValues,
+  skillForOperation,
   type GateDecision,
 } from "@/lib/gov-agent/gatekeeper";
 import type { GateState } from "@/lib/gov-agent/contracts";
@@ -70,7 +71,14 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
       {
         id: "t1", ownerScope: "institution", connectionId: "conn-1",
         name: "Submit PPID", runtimeName: "ppid_submit_request", description: "",
-        inputSchema: {}, mutation: true, requiresConfirmation: true,
+        inputSchema: {
+          type: "object",
+          properties: {
+            nik: { type: "string" },
+            nama: { type: "string" },
+            catatan: { type: "string" },
+          },
+        }, mutation: true, requiresConfirmation: true,
         accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
       },
     ],
@@ -104,6 +112,119 @@ describe("validateFieldValues", () => {
 });
 
 describe("handleMutationInterruption", () => {
+  it("returns no skill for a mutation with zero schema overlap", () => {
+    const base = live();
+    const unmatchedTool = {
+      ...base.tools[0]!,
+      runtimeName: "ppid_unmatched",
+      inputSchema: { type: "object", properties: { unrelated: { type: "string" } } },
+    };
+
+    expect(skillForOperation(live({ tools: [unmatchedTool] }), unmatchedTool.runtimeName)).toBeNull();
+  });
+
+  it("rejects a mutation when no skill matches its schema", () => {
+    const base = live();
+    const unmatchedTool = {
+      ...base.tools[0]!,
+      runtimeName: "ppid_unmatched",
+      inputSchema: { type: "object", properties: { unrelated: { type: "string" } } },
+    };
+    const result = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: live({ tools: [unmatchedTool] }),
+      operation: unmatchedTool.runtimeName,
+      args: { unrelated: "value" },
+      linkedDocumentFieldKeys: [],
+    });
+
+    expect(result.decision).toEqual({
+      kind: "reject",
+      message: "Pengajuan tidak dapat diproses karena layanan yang sesuai tidak tersedia.",
+    });
+    expect(result.gate.pendingArguments).toBeNull();
+  });
+
+  it("chooses the mutation skill with the strongest schema overlap", () => {
+    const base = live();
+    const informationSkill = {
+      ...base.skills[0],
+      name: "Permohonan Informasi Publik",
+      fields: [
+        {
+          ...base.skills[0].fields[1],
+          fieldKey: "nama_lengkap",
+          label: "Nama Lengkap",
+          validation: { minLength: 2, maxLength: 255 },
+        },
+        {
+          ...base.skills[0].fields[0],
+          fieldKey: "nik",
+          label: "NIK",
+          required: true,
+          validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
+        },
+      ],
+    };
+    const objectionSkill = {
+      ...base.skills[0],
+      id: "objection-skill",
+      name: "Pengajuan Keberatan",
+      fields: [
+        {
+          ...base.skills[0].fields[0],
+          id: "objection-number",
+          fieldKey: "nomor_permohonan",
+          label: "Nomor Permohonan",
+          validation: { minLength: 1, maxLength: 50 },
+        },
+        {
+          ...base.skills[0].fields[1],
+          id: "objection-name",
+          fieldKey: "nama_lengkap",
+          label: "Nama Lengkap",
+          validation: { minLength: 2, maxLength: 255 },
+        },
+        {
+          ...base.skills[0].fields[2],
+          id: "objection-address",
+          fieldKey: "alamat",
+          label: "Alamat",
+          required: true,
+          validation: { minLength: 5, maxLength: 5000 },
+        },
+      ],
+    };
+    const objectionTool = {
+      ...base.tools[0],
+      id: "objection-tool",
+      name: "ppid.create_objection",
+      runtimeName: "pemkab-bojonegoro/ppid.create_objection",
+      inputSchema: {
+        type: "object",
+        properties: {
+          nomor_permohonan: { type: "string" },
+          nama_lengkap: { type: "string" },
+          alamat: { type: "string" },
+        },
+      },
+    };
+    const result = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: live({ skills: [informationSkill, objectionSkill], tools: [objectionTool] }),
+      operation: objectionTool.runtimeName,
+      args: {
+        nomor_permohonan: "PPID-FORWARD-DO-NOT-SUBMIT",
+        nama_lengkap: "Warga Uji",
+        alamat: "Jalan Uji Nomor 1",
+      },
+      linkedDocumentFieldKeys: [],
+    });
+
+    expect(result.decision.kind).toBe("prompt");
+    expect((result.decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("consent");
+  });
+
   it("rejects with the missing field list when fields are incomplete", () => {
     const { gate, decision } = handleMutationInterruption({
       gate: interruptionGate(),
@@ -147,13 +268,13 @@ describe("handleMutationInterruption", () => {
     expect(gate.pendingPrompt).toEqual(prompt);
   });
 
-  it("emits a review prompt with raw values once consent is recorded", () => {
+  it("shows NIK in the review prompt while retaining the raw arguments", () => {
     const prior = interruptionGate({
       checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
       consentId: crypto.randomUUID(),
       reviewVersion: 2,
     });
-    const { decision } = handleMutationInterruption({
+    const { gate, decision } = handleMutationInterruption({
       gate: prior,
       live: live(),
       operation: "ppid_submit_request",
@@ -168,7 +289,9 @@ describe("handleMutationInterruption", () => {
         { fieldKey: "nik", label: "NIK", value: "3201234567890001" },
         { fieldKey: "nama", label: "Nama Lengkap", value: "Budi" },
       ]);
+      expect(JSON.stringify(prompt)).toContain("3201234567890001");
     }
+    expect(gate.pendingArguments).toEqual({ nik: "3201234567890001", nama: "Budi" });
   });
 
   it("emits a confirmation prompt once review is acknowledged", () => {

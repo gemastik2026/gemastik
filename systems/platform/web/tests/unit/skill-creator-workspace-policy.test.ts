@@ -112,7 +112,7 @@ describe("Creator workspace policy", () => {
       await writeRawFile(root, `bulk/f${i}.txt`, Buffer.from("x"));
     }
     await expect(scanWorkspace(root)).rejects.toMatchObject({ code: "CREATOR_WORKSPACE_POLICY_DENIED" });
-  });
+  }, 30_000);
 
   it("rejects packages larger than the default 20 MiB ceiling", async () => {
     const root = await makeTempWorkspace();

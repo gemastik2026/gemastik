@@ -88,9 +88,12 @@ export async function runGlobalKnowledgeCutover(
   await ports.setState("maintenance", "maintenance");
   completed.push("maintenance");
 
-  const startIndex = previous && previous !== "synthetic-smoke"
-    ? Math.max(1, phaseIndex(previous) + (initial.checkpoint.startsWith("failed:") ? 0 : 1))
-    : 1;
+  const failed = initial.checkpoint.startsWith("failed:");
+  const startIndex = previous === "synthetic-smoke"
+    ? (failed ? phaseIndex("synthetic-smoke") : 1)
+    : previous
+      ? Math.max(1, phaseIndex(previous) + (failed ? 0 : 1))
+      : 1;
 
   for (let index = startIndex; index < GLOBAL_CUTOVER_PHASES.length; index += 1) {
     const phase = GLOBAL_CUTOVER_PHASES[index];
@@ -98,6 +101,12 @@ export async function runGlobalKnowledgeCutover(
     const handlerName = phaseHandlers[phase];
     if (!handlerName) continue;
     try {
+      if (phase === "synthetic-smoke") {
+        // Synthetic smoke exercises the live mutation path, which is guarded
+        // by the global management-mode check. Open only this checkpoint;
+        // any failure below immediately returns the system to maintenance.
+        await ports.setState("active", "clean-verify");
+      }
       const handler = ports[handlerName] as () => Promise<void>;
       await handler();
       await ports.setState("maintenance", phase);

@@ -4,8 +4,8 @@ import { serverEnv } from "@/lib/env";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
-import { createTextSource, deleteSource, requestKnowledgePublication } from "@/lib/knowledge/service";
+import { createSystemKnowledgeContext, GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
+import { cleanupSourceStorageObjects, createTextSource, deleteSource, requestKnowledgePublication } from "@/lib/knowledge/service";
 import { retrieveInformation } from "@/lib/lightrag/information";
 import {
   assertConfirmedRemoteDeletion,
@@ -30,6 +30,16 @@ const resources = [
 ] as const;
 const buckets = ["knowledge-files", "web-scrape-files"] as const;
 
+function isMissingTableError(error: unknown): boolean {
+  return typeof error === "object"
+    && error !== null
+    && (error as { code?: unknown }).code === "PGRST205";
+}
+
+function resourceIdentityColumn(table: string): string {
+  return table === "web_scrape_workers" ? "worker_id" : "id";
+}
+
 function adapter() {
   return new LightRagClient({
     baseUrl: env.LIGHTRAG_ADAPTER_URL,
@@ -46,6 +56,52 @@ function workspaceKey(): string {
   });
 }
 
+async function deleteRemoteDocument(client: LightRagClient, workspace: string, document: string): Promise<void> {
+  try {
+    await client.deleteDocument(workspace, document, randomUUID());
+  } catch (error) {
+    if ((error as { code?: string }).code !== "NOT_FOUND") throw error;
+    return;
+  }
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    try {
+      const status = await client.getDocument(workspace, document);
+      if (status.status === "deleted") return;
+    } catch (error) {
+      if ((error as { code?: string }).code === "NOT_FOUND") return;
+      throw error;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  throw new Error("REMOTE_DELETE_NOT_CONFIRMED");
+}
+
+async function purgeSyntheticSource(sourceId: string): Promise<void> {
+  const [indexed, mappings] = await Promise.all([
+    db.from("knowledge_indexed_documents").select("workspace_key,document_key").eq("source_id", sourceId).eq("knowledge_space_id", "global"),
+    db.from("lightrag_document_mappings").select("workspace_key,document_key").eq("source_id", sourceId).eq("knowledge_space_id", "global"),
+  ]);
+  if (indexed.error) throw indexed.error;
+  if (mappings.error) throw mappings.error;
+  const documents = new Map<string, { workspace_key: string; document_key: string }>();
+  for (const row of [...(indexed.data ?? []), ...(mappings.data ?? [])]) {
+    documents.set(`${row.workspace_key}:${row.document_key}`, row);
+  }
+  const client = adapter();
+  for (const document of documents.values()) {
+    await deleteRemoteDocument(client, document.workspace_key, document.document_key);
+  }
+  await cleanupSourceStorageObjects({
+    prefix: `${GLOBAL_KNOWLEDGE_SPACE_ID}/${sourceId}`,
+    storage: db.storage.from("knowledge-files") as never,
+  });
+  const { error } = await db.from("knowledge_sources").delete()
+    .eq("id", sourceId)
+    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+  if (error) throw error;
+}
+
 async function listBucket(bucket: string, prefix = ""): Promise<string[]> {
   const { data, error } = await db.storage.from(bucket).list(prefix, { limit: 1000 });
   if (error) throw error;
@@ -59,7 +115,9 @@ async function listBucket(bucket: string, prefix = ""): Promise<string[]> {
 }
 
 async function assertNoRows(table: string): Promise<void> {
-  const { count, error } = await db.from(table).select("id", { count: "exact", head: true });
+  const column = resourceIdentityColumn(table);
+  const { count, error } = await db.from(table).select(column, { count: "exact", head: true });
+  if (isMissingTableError(error)) return;
   if (error) throw error;
   if ((count ?? 0) !== 0) throw new Error(`CUTOVER_TABLE_NOT_EMPTY:${table}`);
 }
@@ -69,7 +127,7 @@ function ports(): GlobalCutoverPorts {
     const deadline = Date.now() + 120_000;
     while (Date.now() < deadline) {
       const { data, error } = await db.from("knowledge_sources")
-        .select("id,status,serving_state,active_revision_id")
+        .select("id,status,serving_state,active_revision_id,indexed_revision_id")
         .eq("id", sourceId).eq("knowledge_space_id", "global").maybeSingle();
       if (error) throw error;
       if (data && predicate(data as Record<string, unknown>)) return;
@@ -135,7 +193,12 @@ function ports(): GlobalCutoverPorts {
     },
     async purgeDatabase() {
       for (const table of resources) {
-        const { error } = await db.from(table).delete().neq("id", "00000000-0000-0000-0000-000000000000");
+        const column = resourceIdentityColumn(table);
+        const request = table === "web_scrape_workers"
+          ? db.from(table).delete().not(column, "is", null)
+          : db.from(table).delete().neq(column, "00000000-0000-0000-0000-000000000000");
+        const { error } = await request;
+        if (isMissingTableError(error)) continue;
         if (error) throw error;
       }
       const { error } = await db.from("audit_events").delete()
@@ -166,7 +229,7 @@ function ports(): GlobalCutoverPorts {
       const title = `Global cutover smoke ${new Date().toISOString()}`;
       const smoke = await createTextSource({ context, title, text: "Global Knowledge cutover smoke document. The singleton Agent must cite this sentence." });
       try {
-        await waitForSource(smoke.sourceId, (row) => row.status === "ready" && Boolean(row.active_revision_id));
+        await waitForSource(smoke.sourceId, (row) => row.status === "ready" && Boolean(row.indexed_revision_id));
         await requestKnowledgePublication({
           context,
           sourceId: smoke.sourceId,
@@ -182,7 +245,11 @@ function ports(): GlobalCutoverPorts {
         });
         if (!result.some((citation) => citation.sourceId === smoke.sourceId)) throw new Error("SYNTHETIC_SMOKE_CITATION_MISSING");
       } finally {
-        await deleteSource({ context, sourceId: smoke.sourceId });
+        try {
+          await deleteSource({ context, sourceId: smoke.sourceId });
+        } finally {
+          await purgeSyntheticSource(smoke.sourceId);
+        }
       }
     },
   };

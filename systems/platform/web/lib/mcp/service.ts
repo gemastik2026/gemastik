@@ -14,7 +14,7 @@ import {
 } from "./gateway";
 import { authorizeToolCall, validateToolArguments } from "./policy";
 import { sanitizeTrace } from "./sanitize";
-import type { McpAdminContext, McpCallResult, McpConnectionSecret, McpHealth } from "./types";
+import type { McpAdminContext, McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth } from "./types";
 
 const uuid = z.uuid();
 const bearerCredential = z.string().trim().min(32);
@@ -324,10 +324,18 @@ export async function checkConnection(ctx: McpAdminContext & { connectionId: str
   return health;
 }
 
-export async function discoverConnectionTools(ctx: McpAdminContext & { connectionId: string }): Promise<{ revision: number; toolCount: number }> {
+export type DiscoverConnectionToolsOptions = {
+  validateTools?: (tools: ReadonlyArray<McpDiscoveredTool>) => void;
+};
+
+export async function discoverConnectionTools(
+  ctx: McpAdminContext & { connectionId: string },
+  options: DiscoverConnectionToolsOptions = {},
+): Promise<{ revision: number; toolCount: number }> {
   const { row, connection } = await loadConnection(ctx.scope, ctx.connectionId);
   if (row.status !== "healthy") throw new Error("Discovery requires a healthy connection.");
   const tools = await discoverTools(connection);
+  options.validateTools?.(tools);
   const supabase = createAdminSupabase();
   const scopeParams = rpcScope(ctx.scope);
   const { data, error } = await callRpc<number>(supabase, "replace_mcp_discovery", {
@@ -500,7 +508,10 @@ export type PpidAdapterSyncPorts = {
   findExisting(institutionId: string): Promise<{ id: string } | null>;
   saveConnection(input: Parameters<typeof saveConnection>[0]): Promise<{ id: string }>;
   checkConnection(input: Parameters<typeof checkConnection>[0]): Promise<McpHealth>;
-  discoverConnectionTools(input: Parameters<typeof discoverConnectionTools>[0]): Promise<{ revision: number; toolCount: number }>;
+  discoverConnectionTools(
+    input: Parameters<typeof discoverConnectionTools>[0],
+    options?: DiscoverConnectionToolsOptions,
+  ): Promise<{ revision: number; toolCount: number }>;
   loadActiveTools(institutionId: string, connectionId: string): Promise<Array<{ id: string; name: string }>>;
 };
 
@@ -523,8 +534,8 @@ export function createProductionPpidAdapterSyncPorts(
     async checkConnection(input) {
       return checkConnection(input);
     },
-    async discoverConnectionTools(input) {
-      return discoverConnectionTools(input);
+    async discoverConnectionTools(input, options) {
+      return discoverConnectionTools(input, options);
     },
     async loadActiveTools(institutionId, connectionId) {
       const { data } = await looseFrom(supabase, "mcp_tools")
@@ -536,17 +547,53 @@ export function createProductionPpidAdapterSyncPorts(
   };
 }
 
+export const PPID_ADAPTER_TOOL_NAMES = [
+  "ppid.validate_information_request",
+  "ppid.create_information_request",
+  "ppid.create_objection",
+  "ppid.lookup_status",
+  "ppid.search_public_information",
+  "ppid.get_service_statistics",
+  "ppid.reconcile_information_request",
+] as const;
+
+export type PpidAdapterToolName = (typeof PPID_ADAPTER_TOOL_NAMES)[number];
+export type PpidAdapterToolCatalog = Record<PpidAdapterToolName, string>;
+
+export function assertPpidAdapterToolNames(
+  tools: ReadonlyArray<Pick<McpDiscoveredTool, "name">>,
+): void {
+  const names = tools.map((tool) => tool.name).sort();
+  const expected = [...PPID_ADAPTER_TOOL_NAMES].sort();
+  if (names.length !== expected.length || names.some((name, index) => name !== expected[index])) {
+    throw new Error("PPID Adapter discovery catalog is not the expected seven-tool catalog.");
+  }
+}
+
+export function assertPpidAdapterToolCatalog(
+  tools: ReadonlyArray<{ id: string; name: string }>,
+): PpidAdapterToolCatalog {
+  assertPpidAdapterToolNames(tools);
+
+  const toolsByName = Object.fromEntries(tools.map((tool) => [tool.name, tool.id]));
+  return toolsByName as PpidAdapterToolCatalog;
+}
+
 export async function syncPpidAdapterConnection(
   input: {
     actorId: string;
     institutionId: string;
+    institutionSlug: string;
     endpoint: string;
     bearerToken: string;
   },
   ports: PpidAdapterSyncPorts,
-): Promise<{ connectionId: string; revision: number; toolsByName: Record<string, string> }> {
+): Promise<{ connectionId: string; revision: number; toolsByName: PpidAdapterToolCatalog }> {
   bearerCredential.parse(input.bearerToken);
-  const scope = institutionScope({ institutionId: input.institutionId, institutionSlug: "ppid" });
+  const scope = institutionScope({
+    institutionId: input.institutionId,
+    institutionSlug: input.institutionSlug,
+  });
 
   const existing = await ports.findExisting(input.institutionId);
 
@@ -563,22 +610,39 @@ export async function syncPpidAdapterConnection(
 
   const { id: connectionId } = await ports.saveConnection(saveInput);
 
-  const health = await ports.checkConnection({ actorId: input.actorId, scope, connectionId });
-  if (health.status !== "healthy") throw new Error("PPID Adapter health check failed");
+  let health: McpHealth;
+  try {
+    health = await ports.checkConnection({ actorId: input.actorId, scope, connectionId });
+  } catch {
+    throw new Error("PPID Adapter health check failed.");
+  }
+  if (health.status !== "healthy") throw new Error("PPID Adapter health check failed.");
 
-  const discovery = await ports.discoverConnectionTools({ actorId: input.actorId, scope, connectionId });
-  if (discovery.toolCount !== 7) throw new Error(`PPID Adapter discovery returned ${discovery.toolCount} tools, expected 7`);
-
-  const activeTools = await ports.loadActiveTools(input.institutionId, connectionId);
-  const seen = new Set<string>();
-  const toolsByName: Record<string, string> = {};
-  for (const tool of activeTools) {
-    if (seen.has(tool.name)) throw new Error(`Duplicate tool name: ${tool.name}`);
-    seen.add(tool.name);
-    toolsByName[tool.name] = tool.id;
+  let discovery: { revision: number; toolCount: number };
+  try {
+    discovery = await ports.discoverConnectionTools(
+      { actorId: input.actorId, scope, connectionId },
+      { validateTools: assertPpidAdapterToolNames },
+    );
+  } catch {
+    throw new Error("PPID Adapter discovery failed.");
+  }
+  if (discovery.toolCount !== 7) {
+    throw new Error(`PPID Adapter discovery returned ${discovery.toolCount} tools, expected 7`);
   }
 
-  return { connectionId, revision: discovery.revision, toolsByName };
+  let activeTools: Array<{ id: string; name: string }>;
+  try {
+    activeTools = await ports.loadActiveTools(input.institutionId, connectionId);
+  } catch {
+    throw new Error("PPID Adapter active-tool loading failed.");
+  }
+
+  return {
+    connectionId,
+    revision: discovery.revision,
+    toolsByName: assertPpidAdapterToolCatalog(activeTools),
+  };
 }
 
 export async function claimEvaluationMutationIdempotency(

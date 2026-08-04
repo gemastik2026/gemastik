@@ -43,6 +43,7 @@ describe("runGlobalKnowledgeCutover", () => {
     expect(fake.calls).toEqual([
       "maintenance:maintenance", "database", "maintenance:database-purge",
       "schema", "maintenance:schema-applied", "clean", "maintenance:clean-verify",
+      "active:clean-verify",
       "smoke", "maintenance:synthetic-smoke", "active:synthetic-smoke",
     ]);
   });
@@ -54,6 +55,19 @@ describe("runGlobalKnowledgeCutover", () => {
     });
     expect(fake.state).toEqual({ mode: "maintenance", checkpoint: "failed:storage-purge" });
   });
+
+  it("retries only synthetic smoke after a failed smoke checkpoint", async () => {
+    const fake = ports();
+    fake.base.readState = async () => ({ mode: "maintenance", checkpoint: "failed:synthetic-smoke" });
+    await runGlobalKnowledgeCutover(fake.base);
+    expect(fake.calls).toEqual([
+      "maintenance:maintenance",
+      "active:clean-verify",
+      "smoke",
+      "maintenance:synthetic-smoke",
+      "active:synthetic-smoke",
+    ]);
+  });
 });
 
 describe("remote deletion", () => {
@@ -63,4 +77,3 @@ describe("remote deletion", () => {
     expect(() => assertConfirmedRemoteDeletion("timeout" as never)).toThrow("REMOTE_DELETE_NOT_CONFIRMED");
   });
 });
-

@@ -69,6 +69,30 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("Pastikan NIK valid.");
   });
 
+  it("assigns an overlapping mutation tool to the skill with the strongest schema overlap", () => {
+    const base = live();
+    const baseSkill = base.skills[0]!;
+    const narrowSkill = {
+      ...baseSkill,
+      id: "narrow-skill",
+      name: "Layanan Satu Field",
+      fields: [baseSkill.fields[0]!],
+    };
+    const broadSkill = {
+      ...baseSkill,
+      id: "broad-skill",
+      name: "Layanan Dua Field",
+    };
+    const prompt = compileGovAgentInstructions(live({ skills: [narrowSkill, broadSkill] }));
+    const narrowStart = prompt.indexOf("### Layanan Satu Field");
+    const broadStart = prompt.indexOf("### Layanan Dua Field");
+    const narrowSection = prompt.slice(narrowStart, broadStart);
+    const broadSection = prompt.slice(broadStart);
+
+    expect(narrowSection).not.toContain("submit_ppid_submit_request");
+    expect(broadSection).toContain("submit_ppid_submit_request");
+  });
+
   it("instructs conversational field collection before calling the submit tool", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toMatch(/kumpulkan nilai field/i);

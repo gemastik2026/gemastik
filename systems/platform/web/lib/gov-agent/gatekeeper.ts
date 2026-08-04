@@ -3,6 +3,7 @@ import "server-only";
 import type { GateState, PromptDescriptor, TurnInput } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 import type { PreparedAttachment } from "./attachments/repository";
+import { resolveSkillForOperation } from "./operation-skill-resolver";
 
 /** Deterministic free-chat answers, moved verbatim from the old workflow.ts. */
 const AFFIRMATIVE_RE = /^(?:ya|iya|y|setuju|oke|ok|lanjut|benar|sudah benar|data sudah benar|konfirmasi|kirim|kirimkan)(?:\s.*)?$/i;
@@ -37,22 +38,7 @@ export function initialGateState(): GateState {
 type Skill = LiveGovAgent["skills"][number];
 type SkillField = Skill["fields"][number];
 
-/** Finds the skill whose fieldKeys intersect the mutation tool's input schema. */
-export function skillForOperation(live: LiveGovAgent, operation: string): Skill | null {
-  const tool = live.tools.find(
-    (candidate) =>
-      candidate.available && candidate.mutation && candidate.runtimeName === operation,
-  );
-  if (!tool) return null;
-  const properties = Object.keys(
-    (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {},
-  );
-  return (
-    live.skills.find((skill) =>
-      skill.fields.some((field) => properties.includes(field.fieldKey)),
-    ) ?? live.skills[0] ?? null
-  );
-}
+export const skillForOperation = resolveSkillForOperation;
 
 /** Validates collected values against the skill's field definitions. */
 export function validateFieldValues(fields: SkillField[], args: Record<string, unknown>): string[] {
@@ -119,7 +105,7 @@ function consentPrompt(gate: GateState, operation: string, fields: string[]): Ga
 }
 
 function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, args: Record<string, unknown>, preparedAttachments?: PreparedAttachment[]): GateDecision {
-  const skill = skillForOperation(live, operation);
+  const skill = resolveSkillForOperation(live, operation);
   const order = new Map((skill?.fields ?? []).map((field, index) => [field.fieldKey, index]));
   const labelOf = (key: string) =>
     skill?.fields.find((field) => field.fieldKey === key)?.label ?? key;
@@ -186,8 +172,19 @@ export function handleMutationInterruption(input: {
   }
   gate.operation = operation;
 
-  const skill = skillForOperation(live, operation);
-  const fieldIssues = skill ? validateFieldValues(skill.fields, args) : [];
+  const skill = resolveSkillForOperation(live, operation);
+  if (!skill) {
+    gate.checklist.fieldsComplete = false;
+    gate.pendingArguments = null;
+    return {
+      gate,
+      decision: {
+        kind: "reject",
+        message: "Pengajuan tidak dapat diproses karena layanan yang sesuai tidak tersedia.",
+      },
+    };
+  }
+  const fieldIssues = validateFieldValues(skill.fields, args);
   const missingDocs = missingDocuments(live, operation, linkedDocumentFieldKeys);
   if (fieldIssues.length > 0 || missingDocs.length > 0) {
     const parts: string[] = [];

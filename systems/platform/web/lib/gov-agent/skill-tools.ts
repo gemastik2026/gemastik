@@ -5,6 +5,7 @@ import { assertExecutionAuthorized } from "./gatekeeper";
 import type { GateState } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 import type { DispatchMutationFn } from "./mutation-dispatch";
+import { resolveSkillForOperation } from "./operation-skill-resolver";
 
 /** Sanitizes an operation runtime name into the SDK tool charset [a-zA-Z0-9_-]. */
 export function submitToolName(operation: string): string {
@@ -55,14 +56,14 @@ export function compileSubmitParameters(
   mutationTool: LiveGovAgent["tools"][number],
 ): z.ZodObject<Record<string, z.ZodTypeAny>> {
   const inputSchema = mutationTool.inputSchema as JsonSchema;
+  const skill = resolveSkillForOperation(live, mutationTool.runtimeName);
+  if (!skill) throw new Error("MUTATION_SKILL_NOT_FOUND");
   const properties = inputSchema.properties ?? {};
   const required = new Set(inputSchema.required ?? []);
   const shape: Record<string, z.ZodTypeAny> = {};
 
   for (const [key, property] of Object.entries(properties)) {
-    const skillField = live.skills
-      .flatMap((skill) => skill.fields)
-      .find((field) => field.fieldKey === key);
+    const skillField = skill.fields.find((field) => field.fieldKey === key);
     let schema: z.ZodTypeAny;
     switch (property.type) {
       case "integer":
@@ -110,10 +111,11 @@ export function buildSubmitTools(
 ): SubmitTool[] {
   return live.tools
     .filter((candidate) => candidate.available && candidate.mutation)
-    .map((mutationTool) => {
+    .flatMap((mutationTool) => {
+      if (!resolveSkillForOperation(live, mutationTool.runtimeName)) return [];
       const parameters = compileSubmitParameters(live, mutationTool);
       const operation = mutationTool.runtimeName;
-      return {
+      return [{
         name: submitToolName(operation),
         description:
           mutationTool.description ||
@@ -133,6 +135,6 @@ export function buildSubmitTools(
           });
           return result.message;
         },
-      };
+      }];
     });
 }

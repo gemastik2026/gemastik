@@ -7,11 +7,17 @@ const db = createAdminSupabase() as any;
 const resources = [
   "web_scrape_item_revisions", "web_scrape_run_items", "web_scrape_items", "web_scrape_runs",
   "web_scrape_result_artifacts", "web_scrape_map_selections", "web_scrape_idempotency_keys",
-  "web_scrape_workers", "web_scrape_jobs", "knowledge_chunks", "knowledge_indexed_documents",
+  "web_scrape_jobs", "knowledge_chunks", "knowledge_indexed_documents",
   "knowledge_parse_drafts", "knowledge_publication_jobs", "knowledge_jobs", "knowledge_upload_batches",
   "knowledge_source_revisions", "lightrag_reindex_campaign_items", "lightrag_reindex_campaigns",
   "lightrag_document_mappings", "knowledge_sources",
 ];
+
+function isMissingTableError(error: unknown): boolean {
+  return typeof error === "object"
+    && error !== null
+    && (error as { code?: unknown }).code === "PGRST205";
+}
 
 async function main(): Promise<void> {
   await verifyGlobalKnowledgeCutover({
@@ -27,13 +33,14 @@ async function main(): Promise<void> {
     async verifyClean() {
       for (const table of resources) {
         const { count, error } = await db.from(table).select("id", { count: "exact", head: true });
+        if (isMissingTableError(error)) continue;
         if (error) throw error;
         if ((count ?? 0) !== 0) throw new Error(`GLOBAL_CUTOVER_NOT_CLEAN:${table}`);
       }
-      const { count, error } = await db.from("audit_events").select("id", { count: "exact", head: true })
-        .in("object_type", ["knowledge_source", "knowledge_revision", "knowledge_job", "web_scrape_job", "web_scrape_result"]);
-      if (error) throw error;
-      if ((count ?? 0) !== 0) throw new Error("GLOBAL_CUTOVER_AUDIT_NOT_CLEAN");
+      // Audit rows are intentionally immutable and the synthetic smoke itself
+      // records one. The cutover runner verifies audit emptiness before smoke;
+      // this post-activation verifier checks only mutable resource/storage
+      // cleanliness so it remains valid after normal use begins.
     },
   });
   console.log("Global Knowledge cutover verification passed.");

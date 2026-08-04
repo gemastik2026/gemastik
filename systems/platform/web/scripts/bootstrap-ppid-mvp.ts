@@ -6,20 +6,27 @@ import type { Json } from "@/lib/supabase/database.types";
 import { createTextSource } from "@/lib/knowledge/service";
 import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
+import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 import {
+  PPID_ADAPTER_TOOL_NAMES,
   syncPpidAdapterConnection,
   createProductionPpidAdapterSyncPorts,
 } from "@/lib/mcp/service";
+import type { PpidAdapterToolCatalog, PpidAdapterToolName } from "@/lib/mcp/service";
 import { createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
 import { createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { institutionScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
-type BootstrapIds = {
+export type PpidBootstrapInput = {
   institutionId: string;
   adminId: string;
-  ppidAdapterConnectionId: string;
+  connectionId: string;
+  sourceId: string;
+  discoveryRevision: number;
+  toolsByName: PpidAdapterToolCatalog;
+  lockVersion: number;
 };
 
 export type PpidBootstrapResult = {
@@ -31,32 +38,141 @@ export type PpidBootstrapResult = {
   }>;
   scenarios: TestScenarioDraft[];
   knowledgeSources: Array<{ sourceId: string; title: string }>;
-  mcpConnection: { connectionId: string; revision: number; toolsByName: Record<string, string> };
+  mcpConnection: { connectionId: string; revision: number; toolsByName: PpidAdapterToolCatalog };
 };
 
-export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
-  const lookupToolId = randomUUID();
-  const validateToolId = randomUUID();
-  const createToolId = randomUUID();
-  const reconcileToolId = randomUUID();
-  const createObjectionToolId = randomUUID();
-  const scenarioId = randomUUID();
-  const sourceId = randomUUID();
+export const PPID_ADAPTER_COMPOSE_ENDPOINT = "http://ppid-mcp-server:8001/mcp";
+
+const PPID_CANONICAL_SKILL_NAMES = [
+  "Permohonan Informasi Publik",
+  "Pelacakan Status Permohonan",
+  "Pengajuan Keberatan",
+] as const;
+
+export function readPpidBootstrapConfig(env: NodeJS.ProcessEnv) {
+  const endpoint = env.PPID_ADAPTER_ENDPOINT?.trim() || PPID_ADAPTER_COMPOSE_ENDPOINT;
+  const bearerToken = env.PPID_ADAPTER_BEARER_TOKEN?.trim();
+  if (!bearerToken || bearerToken.length < 32) {
+    throw new Error("PPID_ADAPTER_BEARER_TOKEN with at least 32 characters is required.");
+  }
+  return { endpoint, bearerToken };
+}
+
+export function assertPpidLivePostcondition(input: {
+  live: Pick<LiveGovAgent, "skills" | "tools">;
+  connectionId: string;
+  toolsByName: PpidAdapterToolCatalog;
+}): void {
+  const canonicalSkills = PPID_CANONICAL_SKILL_NAMES.map((name) =>
+    input.live.skills.find((skill) => skill.name === name),
+  );
+  const actualSkillNames = input.live.skills.map((skill) => skill.name).sort();
+  const expectedSkillNames = [...PPID_CANONICAL_SKILL_NAMES].sort();
+  if (
+    actualSkillNames.length !== expectedSkillNames.length
+    || actualSkillNames.some((name, index) => name !== expectedSkillNames[index])
+    || canonicalSkills.some((skill) => !skill || !skill.packageRevisionId)
+  ) {
+    throw new Error("PPID live Skill postcondition failed.");
+  }
+
+  const adapterTools = input.live.tools.filter(
+    (tool) => tool.connectionId === input.connectionId,
+  );
+  const actualNames = adapterTools.map((tool) => tool.name).sort();
+  const expectedNames = [...PPID_ADAPTER_TOOL_NAMES].sort();
+  if (
+    actualNames.length !== expectedNames.length
+    || actualNames.some((name, index) => name !== expectedNames[index])
+    || adapterTools.some((tool) => !tool.available)
+    || adapterTools.some((tool) => input.toolsByName[tool.name as PpidAdapterToolName] !== tool.id)
+  ) {
+    throw new Error("PPID live MCP tool postcondition failed.");
+  }
+}
+
+export function formatPpidBootstrapReport(input: {
+  connectionId: string;
+  discoveryRevision: number;
+  skills: string[];
+  verification: "passed" | "failed";
+}): string {
+  return `${JSON.stringify({
+    connectionId: input.connectionId,
+    discoveryRevision: input.discoveryRevision,
+    skills: input.skills,
+    verification: input.verification,
+  }, null, 2)}\n`;
+}
+
+const PPID_SKILL_INSTRUCTIONS = [
+  "## Cara menggunakan referensi",
+  "",
+  "- Baca alur layanan (references/alur-layanan.md) saat menentukan tahap percakapan.",
+  "- Baca data dan tool (references/data-dan-tool.md) sebelum memakai operasi PPID.",
+  "- Gunakan ppid.get_service_statistics hanya untuk pertanyaan agregat dan sebagai operasi baca.",
+  "",
+  "## Batas keselamatan",
+  "",
+  "- Jawab pertanyaan informasi hanya dari hasil resmi ppid.search_public_information atau sumber resmi yang tersedia.",
+  "- Jangan mengarang nomor tiket, status, hasil pencarian, atau keberhasilan pengajuan.",
+  "- Operasi ppid.create_information_request dan ppid.create_objection hanya boleh dijalankan setelah data lengkap, ringkasan ditinjau, persetujuan diberikan, dan konfirmasi eksplisit diterima melalui gate Gov Agent.",
+  "- Jangan mengulang NIK dalam jawaban.",
+  "- Jika MCP tidak sehat, gagal autentikasi, terkena rate limit, atau kontraknya gagal, hentikan alur dan tawarkan pesan layanan sementara serta handoff ke PPID.",
+].join("\n");
+
+const skillToolNames: Record<string, readonly PpidAdapterToolName[]> = {
+  "Permohonan Informasi Publik": [
+    "ppid.search_public_information",
+    "ppid.validate_information_request",
+    "ppid.create_information_request",
+  ],
+  "Pelacakan Status Permohonan": [
+    "ppid.lookup_status",
+    "ppid.reconcile_information_request",
+  ],
+  "Pengajuan Keberatan": [
+    "ppid.lookup_status",
+    "ppid.create_objection",
+  ],
+};
+
+function toolDraft(
+  toolsByName: PpidAdapterToolCatalog,
+  name: PpidAdapterToolName,
+  mutation: boolean,
+  required: boolean,
+) {
+  const toolId = toolsByName[name];
+  if (!toolId) throw new Error(`Discovered PPID tool is missing: ${name}`);
+  return {
+    toolId,
+    required,
+    mutation,
+    requiresConfirmation: mutation,
+  };
+}
+
+function toolsForSkill(toolsByName: PpidAdapterToolCatalog, name: string) {
+  const names = skillToolNames[name];
+  if (!names) throw new Error(`Unknown PPID skill: ${name}`);
+  return names.map((toolName) => toolDraft(
+    toolsByName,
+    toolName,
+    toolName === "ppid.create_information_request" || toolName === "ppid.create_objection",
+    toolName !== "ppid.reconcile_information_request",
+  ));
+}
+
+export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapResult {
+  const sourceId = input.sourceId;
 
   const skills: SkillDraft[] = [
     {
       id: randomUUID(),
       name: "Permohonan Informasi Publik",
       description: "Memandu pemohon hingga permohonan informasi berhasil diregistrasi.",
-      instructions: [
-        "Gunakan untuk pengajuan permohonan informasi publik baru.",
-        "Kumpulkan seluruh field wajib, lalu gunakan ppid.validate_information_request untuk memeriksa draft.",
-        "Tampilkan ringkasan, minta persetujuan dan konfirmasi eksplisit; biarkan gate Gov Agent mengeksekusi ppid.create_information_request hanya sesudahnya.",
-        "Jangan mengarang nomor tiket atau menampilkan data pribadi yang tidak diperlukan.",
-        "Jika warga meminta isi lampiran dijelaskan, gunakan read_turn_attachments.",
-        "Jika warga meminta lampiran dipakai dalam permohonan, cocokkan dengan policy MCP lalu gunakan prepare_mcp_attachments sebelum submit.",
-        "Jika maksud atau field dokumen belum jelas, tanyakan kepada warga.",
-      ].join("\n"),
+      instructions: PPID_SKILL_INSTRUCTIONS,
       active: true,
       sortOrder: 1,
       fields: [
@@ -72,15 +188,11 @@ export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
         { id: randomUUID(), fieldKey: "cara_mendapatkan_salinan", label: "Cara Mendapatkan Salinan", fieldType: "select", required: true, sortOrder: 10, validation: { options: ["ambil_langsung", "email", "pos", "kurir"] } },
       ],
       knowledge: [{ sourceId, required: true }],
-      tools: [
-        { toolId: validateToolId, required: true, mutation: false, requiresConfirmation: false },
-        { toolId: createToolId, required: true, mutation: true, requiresConfirmation: true },
-      ],
+      tools: toolsForSkill(input.toolsByName, "Permohonan Informasi Publik"),
       intentExamples: [
         "Saya ingin mengajukan permohonan informasi publik",
         "Bantu saya meminta data PPID",
       ],
-      outputSchema: {},
       humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
       packageRevisionId: randomUUID(),
     },
@@ -88,26 +200,18 @@ export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
       id: randomUUID(),
       name: "Pelacakan Status Permohonan",
       description: "Memeriksa status dan tahapan permohonan berdasarkan nomor registrasi.",
-      instructions: [
-        "Gunakan saat warga ingin melacak permohonan yang sudah diajukan.",
-        "Gunakan ppid.lookup_status dengan nomor tiket dan jelaskan hasil nyata tanpa mengarang status.",
-        "Jika diperlukan untuk menindaklanjuti permohonan yang sudah dikonfirmasi, gunakan ppid.reconcile_information_request; tidak ada operasi tulis dalam alur ini.",
-      ].join("\n"),
+      instructions: PPID_SKILL_INSTRUCTIONS,
       active: true,
       sortOrder: 2,
       fields: [
         { id: randomUUID(), fieldKey: "ticket_number", label: "Nomor Tiket", fieldType: "text", required: true, sortOrder: 1, validation: { minLength: 1, maxLength: 50 } },
       ],
       knowledge: [{ sourceId, required: true }],
-      tools: [
-        { toolId: lookupToolId, required: true, mutation: false, requiresConfirmation: false },
-        { toolId: reconcileToolId, required: false, mutation: false, requiresConfirmation: false },
-      ],
+      tools: toolsForSkill(input.toolsByName, "Pelacakan Status Permohonan"),
       intentExamples: [
         "Saya ingin mengecek status permohonan",
         "Cek tiket PPID saya",
       ],
-      outputSchema: {},
       humanHandoff: { enabled: true, reason: "Permohonan tidak ditemukan" },
       packageRevisionId: randomUUID(),
     },
@@ -115,11 +219,7 @@ export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
       id: randomUUID(),
       name: "Pengajuan Keberatan",
       description: "Membantu warga menyiapkan pengajuan keberatan kepada Atasan PPID.",
-      instructions: [
-        "Gunakan untuk mengajukan keberatan atas permohonan informasi yang sudah ada.",
-        "Verifikasi nomor permohonan dengan ppid.lookup_status sebelum mengumpulkan data keberatan.",
-        "Tampilkan ringkasan, minta persetujuan dan konfirmasi eksplisit; biarkan gate Gov Agent menjalankan ppid.create_objection hanya setelahnya.",
-      ].join("\n"),
+      instructions: PPID_SKILL_INSTRUCTIONS,
       active: true,
       sortOrder: 3,
       fields: [
@@ -133,41 +233,23 @@ export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
         { id: randomUUID(), fieldKey: "kasus_posisi", label: "Kasus Posisi", fieldType: "textarea", required: true, sortOrder: 8, validation: { minLength: 10, maxLength: 20000 } },
       ],
       knowledge: [{ sourceId, required: true }],
-      tools: [
-        { toolId: lookupToolId, required: true, mutation: false, requiresConfirmation: false },
-        { toolId: createObjectionToolId, required: true, mutation: true, requiresConfirmation: true },
-      ],
+      tools: toolsForSkill(input.toolsByName, "Pengajuan Keberatan"),
       intentExamples: ["Saya ingin mengajukan keberatan", "Ajukan keberatan atas permohonan saya"],
-      outputSchema: {},
       humanHandoff: { enabled: true, reason: "Keberatan gagal diproses" },
       packageRevisionId: randomUUID(),
     },
   ];
 
-  const scenarios: TestScenarioDraft[] = [
-    {
-      id: scenarioId,
-      name: "Cek status permohonan",
-      input: "Saya ingin mengecek status permohonan PPID saya",
-      required: true,
-      sortOrder: 1,
-      assertions: {
-        citationRequired: false,
-        allowedToolIds: [lookupToolId],
-        deniedToolIds: [],
-        expectedStatus: "passed",
-      },
-    },
-  ];
+  const scenarios: TestScenarioDraft[] = [];
 
   const agent: AgentLiveConfig = {
     id: GLOBAL_AGENT_ID,
-    institutionId: ids.institutionId,
+    institutionId: input.institutionId,
     name: "PPID Agent",
     description: "Asisten pelayanan informasi publik PPID Kabupaten Bojonegoro.",
     instructions: "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
     fallbackMessage: "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
-    lockVersion: 1,
+    lockVersion: input.lockVersion,
     scenarios,
   };
 
@@ -184,110 +266,77 @@ export function buildPpidMvpBootstrap(ids: BootstrapIds): PpidBootstrapResult {
     })),
     scenarios,
     knowledgeSources: [{ sourceId, title: "PPID Regulasi" }],
-    mcpConnection: { connectionId: ids.ppidAdapterConnectionId, revision: 0, toolsByName: {} },
-  };
-}
-
-export function buildResolvedPpidBootstrap(input: {
-  institutionId: string;
-  adminId: string;
-  connectionId: string;
-  sourceId: string;
-  toolsByName: Readonly<Record<string, string>>;
-  lockVersion: number;
-}): PpidBootstrapResult {
-  const ids: BootstrapIds = {
-    institutionId: input.institutionId,
-    adminId: input.adminId,
-    ppidAdapterConnectionId: input.connectionId,
-  };
-  const result = buildPpidMvpBootstrap(ids);
-
-  const resolvedSkills = result.skills.map((skill) => ({
-    ...skill,
-    tools: skill.tools.map((t, toolIndex) => ({
-      ...t,
-      toolId: input.toolsByName[skillToolNames(skill.name)[toolIndex]] ?? t.toolId,
-    })),
-    knowledge: skill.knowledge.map((k) => ({ ...k, sourceId: input.sourceId })),
-  }));
-
-  const resolvedScenarios = result.scenarios.map((s) => ({
-    ...s,
-    assertions: {
-      ...s.assertions,
-      allowedToolIds: s.assertions.allowedToolIds.map((tid, index) => {
-        if (index === 0) return input.toolsByName["ppid.lookup_status"] ?? tid;
-        return input.toolsByName["ppid.reconcile_information_request"] ?? tid;
-      }),
+    mcpConnection: {
+      connectionId: input.connectionId,
+      revision: input.discoveryRevision,
+      toolsByName: { ...input.toolsByName },
     },
-  }));
-
-  return {
-    agent: {
-      ...result.agent,
-      id: GLOBAL_AGENT_ID,
-      lockVersion: input.lockVersion,
-      scenarios: resolvedScenarios,
-    },
-    skills: resolvedSkills,
-    packages: result.packages,
-    scenarios: resolvedScenarios,
-    knowledgeSources: [{ sourceId: input.sourceId, title: "PPID Regulasi" }],
-    mcpConnection: { connectionId: input.connectionId, revision: 0, toolsByName: { ...input.toolsByName } },
   };
 }
 
-const PPID_ADAPTER_TOOL_NAMES = [
-  "ppid.validate_information_request",
-  "ppid.create_information_request",
-  "ppid.create_objection",
-  "ppid.lookup_status",
-  "ppid.search_public_information",
-  "ppid.get_service_statistics",
-  "ppid.reconcile_information_request",
-] as const;
+const flowReferences: Record<string, string> = {
+  "Permohonan Informasi Publik": [
+    "# Alur layanan",
+    "",
+    "1. Jika informasi sudah terbuka, cari dengan ppid.search_public_information dan jawab hanya dari hasil PPID.",
+    "2. Jika warga memerlukan pengajuan baru, kumpulkan field satu per satu dan validasi draft dengan ppid.validate_information_request.",
+    "3. Untuk pengajuan, KTP pada field ktp wajib mengikuti policy MCP; lampiran tor hanya dipakai jika policy MCP mengizinkannya.",
+    "4. Tampilkan ringkasan, minta persetujuan, lalu minta konfirmasi eksplisit sebelum submit.",
+    "5. Jika hasil submit tidak pasti, jangan mengulang submit; rekonsiliasi dengan idempotency key atau handoff.",
+  ].join("\n"),
+  "Pelacakan Status Permohonan": [
+    "# Alur layanan",
+    "",
+    "1. Utamakan nomor tiket dan panggil ppid.lookup_status.",
+    "2. Jelaskan hanya status yang dikembalikan PPID.",
+    "3. Gunakan ppid.reconcile_information_request hanya sebagai operasi baca untuk mengonfirmasi pengajuan idempoten sebelumnya.",
+    "4. Jika MCP tidak tersedia, jangan menyimpulkan bahwa permohonan tidak ada.",
+  ].join("\n"),
+  "Pengajuan Keberatan": [
+    "# Alur layanan",
+    "",
+    "1. Verifikasi nomor permohonan dengan ppid.lookup_status.",
+    "2. Kumpulkan identitas dan dasar keberatan yang wajib.",
+    "3. Tampilkan ringkasan, minta persetujuan, lalu minta konfirmasi eksplisit sebelum ppid.create_objection.",
+    "4. Jika hasil pengiriman tidak pasti, jangan retry otomatis; handoff atau rekonsiliasi sesuai instruksi petugas.",
+  ].join("\n"),
+};
 
-function assertPpidAdapterToolCatalog(toolsByName: Readonly<Record<string, string>>) {
-  const discovered = Object.keys(toolsByName).sort();
-  const expected = [...PPID_ADAPTER_TOOL_NAMES].sort();
-  if (discovered.length !== expected.length || discovered.some((name, index) => name !== expected[index])) {
-    throw new Error(`PPID Adapter tool verification failed: expected ${expected.join(", ")}, got ${discovered.join(", ")}`);
-  }
-}
-
-function skillToolNames(name: string) {
-  switch (name) {
-    case "Permohonan Informasi Publik":
-      return ["ppid.validate_information_request", "ppid.create_information_request"] as const;
-    case "Pelacakan Status Permohonan":
-      return ["ppid.lookup_status", "ppid.reconcile_information_request"] as const;
-    case "Pengajuan Keberatan":
-      return ["ppid.lookup_status", "ppid.create_objection"] as const;
-    default:
-      throw new Error(`Unknown PPID skill: ${name}`);
-  }
-}
+const operationGuidance: Record<PpidAdapterToolName, string> = {
+  "ppid.validate_information_request": "baca untuk memvalidasi draft permohonan",
+  "ppid.create_information_request": "tulis untuk mengirim permohonan informasi setelah gate Gov Agent",
+  "ppid.create_objection": "tulis untuk mengirim keberatan setelah gate Gov Agent",
+  "ppid.lookup_status": "baca untuk mengambil status permohonan",
+  "ppid.search_public_information": "baca untuk mencari informasi resmi PPID",
+  "ppid.get_service_statistics": "baca hanya untuk pertanyaan agregat; bukan operasi pengajuan",
+  "ppid.reconcile_information_request": "baca untuk mengonfirmasi pengajuan idempoten sebelumnya",
+};
 
 function flowReference(name: string) {
-  const flows: Record<string, string> = {
-    "Permohonan Informasi Publik": "# Alur layanan\n\nKumpulkan data, validasi draft, tampilkan ringkasan, lalu minta persetujuan dan konfirmasi eksplisit sebelum registrasi.",
-    "Pelacakan Status Permohonan": "# Alur layanan\n\nMinta nomor tiket, ambil status terbaru, dan jelaskan tindak lanjut hanya dari hasil PPID Adapter.",
-    "Pengajuan Keberatan": "# Alur layanan\n\nVerifikasi permohonan awal, kumpulkan dasar keberatan, tampilkan ringkasan, lalu minta persetujuan dan konfirmasi eksplisit sebelum registrasi.",
-  };
-  return flows[name]!;
+  const reference = flowReferences[name];
+  if (!reference) throw new Error(`Unknown PPID skill: ${name}`);
+  return reference;
 }
 
 function dataAndToolReference(name: string) {
-  const operations = skillToolNames(name);
-  const writeOperation = operations.find((operation) => operation.startsWith("ppid.create_"));
+  const operations = skillToolNames[name];
+  if (!operations) throw new Error(`Unknown PPID skill: ${name}`);
   return [
     "# Data dan tool PPID",
     "",
-    `Gunakan operasi MCP yang ditemukan dari PPID Adapter: ${operations.map((operation) => `\`${operation}\``).join(", ")}.`,
-    writeOperation
-      ? `\`${writeOperation}\` adalah operasi tulis. Jangan memanggilnya sebelum review, persetujuan, dan konfirmasi eksplisit; gunakan gate Gov Agent.`
-      : "Alur ini hanya memakai operasi baca dan tidak melakukan pendaftaran baru.",
+    `Operasi utama paket ini: ${operations.map((operation) => `\`${operation}\``).join(", ")}.`,
+    "",
+    "Operasi yang tersedia dari koneksi PPID Adapter yang sehat:",
+    ...PPID_ADAPTER_TOOL_NAMES.map((operation) => `- \`${operation}\`: ${operationGuidance[operation]}.`),
+    "",
+    "Operasi tulis tidak boleh dijalankan sebelum data lengkap, ringkasan ditinjau, persetujuan diberikan, dan konfirmasi eksplisit diterima melalui gate Gov Agent.",
+    "`idempotency_key` dibuat oleh platform setelah konfirmasi eksplisit; jangan mengumpulkannya dari warga.",
+    "",
+    "## Lampiran",
+    "",
+    "- Gunakan `read_turn_attachments` untuk memahami lampiran yang ditawarkan warga.",
+    "- Cocokkan setiap lampiran dengan policy MCP; gunakan `prepare_mcp_attachments` hanya jika policy MCP mengizinkan pengiriman.",
+    "- KTP pada field `ktp` wajib mengikuti policy MCP; lampiran `tor` hanya dipakai jika policy MCP mengizinkannya.",
   ].join("\n");
 }
 
@@ -303,28 +352,38 @@ async function loadGlobalAgentLockVersion(
   return data.lock_version;
 }
 
+export function resolveKnowledgeSourceLookup(input: {
+  data: { id: string } | null;
+  error: unknown | null;
+}): string | null {
+  if (input.error) throw new Error("PPID knowledge source lookup failed.");
+  return input.data?.id ?? null;
+}
+
 async function ensureKnowledgeSource(
-  _supabase: ReturnType<typeof createAdminSupabase>,
+  supabase: ReturnType<typeof createAdminSupabase>,
   institutionId: string,
   adminId: string,
   sourcePath: string,
 ): Promise<string> {
-  const { data: institution } = await _supabase.from("institutions").select("slug").eq("id", institutionId).maybeSingle();
+  let text: string;
+  try {
+    text = readFileSync(sourcePath, "utf8");
+  } catch {
+    throw new Error("PPID source file could not be read.");
+  }
+  if (!text.trim()) throw new Error("PPID source file is empty.");
+
+  const { data: institution } = await supabase.from("institutions").select("slug").eq("id", institutionId).maybeSingle();
   if (!institution?.slug) throw new Error("Bootstrap institution slug is unavailable.");
-  const { data: existing } = await _supabase
+  const lookup = await supabase
     .from("knowledge_sources")
     .select("id")
     .eq("knowledge_space_id", "global")
     .eq("title", "PPID Regulasi")
     .maybeSingle();
-  if (existing) return existing.id;
-
-  let text: string;
-  try {
-    text = readFileSync(sourcePath, "utf8");
-  } catch {
-    text = "Peraturan PPID Kabupaten Bojonegoro tentang pelayanan informasi publik.";
-  }
+  const existingId = resolveKnowledgeSourceLookup(lookup);
+  if (existingId !== null) return existingId;
 
   const result = await createTextSource({
     context: createSystemKnowledgeContext({ actorId: adminId, institutionId, institutionSlug: institution.slug }),
@@ -353,7 +412,7 @@ async function ensurePublishedSkills(input: {
   };
   const publishedSkillIds: string[] = [];
 
-  for (const [sortOrder, skill] of input.skills.entries()) {
+  for (const skill of input.skills) {
     const legacyName = skill.name === "Permohonan Informasi Publik"
       ? "Permohonan Informasi"
       : skill.name === "Pelacakan Status Permohonan"
@@ -459,82 +518,7 @@ async function ensurePublishedSkills(input: {
   return publishedSkillIds;
 }
 
-async function replaceRequiredScenarios(input: {
-  supabase: ReturnType<typeof createAdminSupabase>;
-  institutionId: string;
-  agentId: string;
-  scenarios: TestScenarioDraft[];
-}) {
-  const { error: deleteError } = await input.supabase
-    .from("agent_test_scenarios")
-    .delete()
-    .eq("institution_id", input.institutionId)
-    .eq("agent_id", input.agentId);
-  if (deleteError) {
-    throw new Error(`Scenario cleanup failed: ${deleteError.message}`);
-  }
-
-  if (input.scenarios.length === 0) return;
-  const { error: insertError } = await input.supabase
-    .from("agent_test_scenarios")
-    .insert(input.scenarios.map((scenario) => ({
-      id: scenario.id,
-      institution_id: input.institutionId,
-      agent_id: input.agentId,
-      name: scenario.name,
-      input: scenario.input,
-      is_required: scenario.required,
-      sort_order: scenario.sortOrder,
-      assertions: scenario.assertions as Json,
-    })));
-  if (insertError) {
-    throw new Error(`Scenario insert failed: ${insertError.message}`);
-  }
-}
-
-async function loadHealthyPpidAdapter(
-  supabase: ReturnType<typeof createAdminSupabase>,
-  institutionId: string,
-): Promise<{
-  connectionId: string;
-  revision: number;
-  toolsByName: Record<string, string>;
-} | null> {
-  const { data: connection, error: connectionError } = await supabase
-    .from("mcp_connections")
-    .select("id,discovery_revision")
-    .eq("institution_id", institutionId)
-    .eq("name", "PPID Adapter")
-    .eq("status", "healthy")
-    .maybeSingle();
-  if (connectionError) {
-    throw new Error(`PPID Adapter lookup failed: ${connectionError.message}`);
-  }
-  if (!connection) return null;
-
-  const { data: tools, error: toolsError } = await supabase
-    .from("mcp_tools")
-    .select("id,name")
-    .eq("connection_id", connection.id)
-    .eq("is_active", true);
-  if (toolsError) {
-    throw new Error(`PPID tool lookup failed: ${toolsError.message}`);
-  }
-  if (!tools || tools.length !== 7) return null;
-
-  return {
-    connectionId: connection.id,
-    revision: connection.discovery_revision,
-    toolsByName: Object.fromEntries(tools.map((tool) => [tool.name, tool.id])),
-  };
-}
-
-async function main() {
-  const endpoint = process.env.PPID_ADAPTER_ENDPOINT;
-  const bearerToken =
-    process.env.PPID_ADAPTER_BEARER_TOKEN ??
-    process.env.PPID_MCP_ACCESS_TOKEN;
-
+export async function main() {
   const slug = process.argv[2];
   const sourcePath = process.argv[3];
   if (!slug || !sourcePath) {
@@ -568,45 +552,28 @@ async function main() {
   }
   const adminId = membership.user_id;
 
-  let synced;
-  if (endpoint && bearerToken && bearerToken.length >= 32) {
-    synced = await syncPpidAdapterConnection({
-      actorId: adminId,
-      institutionId,
-      endpoint,
-      bearerToken,
-    }, createProductionPpidAdapterSyncPorts(supabase));
-  } else {
-    synced = await loadHealthyPpidAdapter(supabase, institutionId);
-    if (!synced) {
-      throw new Error(
-        "A healthy PPID Adapter or PPID_ADAPTER_ENDPOINT with a 32-character MCP token is required",
-      );
-    }
-  }
-  assertPpidAdapterToolCatalog(synced.toolsByName);
-
-  const lockVersion = await loadGlobalAgentLockVersion(supabase);
+  const { endpoint, bearerToken } = readPpidBootstrapConfig(process.env);
+  const synced = await syncPpidAdapterConnection({
+    actorId: adminId,
+    institutionId,
+    institutionSlug: slug,
+    endpoint,
+    bearerToken,
+  }, createProductionPpidAdapterSyncPorts(supabase));
 
   const sourceId = await ensureKnowledgeSource(supabase, institutionId, adminId, sourcePath);
 
-  const bootstrap = buildResolvedPpidBootstrap({
+  const bootstrap = buildPpidMvpBootstrap({
     institutionId,
     adminId,
     connectionId: synced.connectionId,
     sourceId,
+    discoveryRevision: synced.revision,
     toolsByName: synced.toolsByName,
-    lockVersion,
+    lockVersion: await loadGlobalAgentLockVersion(supabase),
   });
 
-  await replaceRequiredScenarios({
-    supabase,
-    institutionId,
-    agentId: GLOBAL_AGENT_ID,
-    scenarios: bootstrap.agent.scenarios,
-  });
-
-  const skillIds = await ensurePublishedSkills({
+  await ensurePublishedSkills({
     supabase,
     institutionId,
     institutionSlug: slug,
@@ -616,31 +583,23 @@ async function main() {
   });
 
   const live = await loadLiveGovAgent(GLOBAL_AGENT_ID, GLOBAL_AGENT_ID);
-  const publishedNames = new Set(live.skills.map((skill) => skill.name));
-  if (bootstrap.skills.some((skill) => !publishedNames.has(skill.name))) {
-    throw new Error("Published Skill verification failed");
-  }
-  const liveAdapterTools = Object.fromEntries(live.tools
-    .filter((tool) => tool.available && tool.connectionId === synced.connectionId)
-    .map((tool) => [tool.name, tool.id]));
-  assertPpidAdapterToolCatalog(liveAdapterTools);
+  assertPpidLivePostcondition({
+    live,
+    connectionId: synced.connectionId,
+    toolsByName: synced.toolsByName,
+  });
 
-  process.stdout.write(`${[
-    `Agent: ${GLOBAL_AGENT_ID}`,
-    `LockVersion: ${lockVersion}`,
-    `Connection: ${synced.connectionId}`,
-    `Revision: ${synced.revision}`,
-    `Source: ${sourceId}`,
-    `Skills: ${skillIds.join(",")}`,
-  ].join("\n")}\n`);
+  process.stdout.write(formatPpidBootstrapReport({
+    connectionId: synced.connectionId,
+    discoveryRevision: synced.revision,
+    skills: [...PPID_CANONICAL_SKILL_NAMES],
+    verification: "passed",
+  }));
 }
 
 if (process.argv[1]?.endsWith("bootstrap-ppid-mvp.ts")) {
-  void main().catch((error) => {
-    const detail = error instanceof Error
-      ? error.message
-      : JSON.stringify(error) ?? String(error);
-    process.stderr.write(`Bootstrap failed: ${detail}\n`);
+  void main().catch(() => {
+    process.stderr.write("Bootstrap failed.\n");
     process.exit(1);
   });
 }

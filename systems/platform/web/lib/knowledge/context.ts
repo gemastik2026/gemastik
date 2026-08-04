@@ -2,8 +2,8 @@ import "server-only";
 
 import {
   authorizePlatform,
-  type AuthorizedInstitutionAdmin,
-} from "@/lib/auth/access";
+} from "@/lib/auth/authorization";
+import type { AuthorizedInstitutionAdmin } from "@/lib/auth/authorization";
 import type { VerifiedActor } from "@/lib/auth/types";
 import type { KnowledgeRouteDescriptor } from "./types";
 import { sourceIdSchema } from "./schema";

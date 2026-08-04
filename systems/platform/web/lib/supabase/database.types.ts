@@ -7,6 +7,11 @@ export type Json =
   | Json[]
 
 export type Database = {
+  // Allows to automatically instantiate createClient with right options
+  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
+  __InternalSupabase: {
+    PostgrestVersion: "14.5"
+  }
   public: {
     Tables: {
       agent_attachment_actions: {
@@ -4231,6 +4236,10 @@ export type Database = {
             }
             Returns: Json
           }
+      set_knowledge_cutover_state: {
+        Args: { p_checkpoint: string; p_mode: string }
+        Returns: undefined
+      }
       set_mcp_tool_active: {
         Args: {
           p_actor_id: string

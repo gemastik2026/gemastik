@@ -9,9 +9,9 @@ export function KnowledgePortalFrame({ context, active = "sources", children }: 
 }) {
   return (
     <>
-      <div className="mb-2">
-        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">Knowledge Global</p>
-        <p className="text-sm text-muted-foreground">Perubahan published berlaku untuk semua Agent dan instansi.</p>
+      <div className="mb-4 space-y-1">
+        <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted-foreground">KNOWLEDGE GLOBAL</p>
+        <p className="text-base leading-6 text-foreground">Basis pengetahuan global untuk semua Agent dan instansi.</p>
       </div>
       <KnowledgeNavigation routeContext={context} active={active} />
       {children}
