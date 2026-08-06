@@ -21,6 +21,7 @@ import {
   createInstitutionManagementContext,
   type InstitutionManagementActorContext,
 } from "@/lib/resources/management-context";
+import { assertPpidInstitutionSlug } from "@/lib/mcp/ppid-owner";
 import type { VerifiedActor } from "@/lib/auth/types";
 
 export type PpidBootstrapInput = {
@@ -522,6 +523,7 @@ export async function main() {
     process.stderr.write("Usage: tsx scripts/bootstrap-ppid-mvp.ts <institution-slug> <source-path>\n");
     process.exit(1);
   }
+  assertPpidInstitutionSlug(slug);
 
   const supabase = createAdminSupabase();
 

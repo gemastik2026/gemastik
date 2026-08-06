@@ -9,6 +9,7 @@ import {
   type ManagementActorContext,
   type ResourceOwnerSummary,
 } from "@/lib/resources/management-context";
+import { assertPpidMcpOwner } from "@/lib/mcp/ppid-owner";
 import { credentialKeyFromEnv, encryptCredential, fromPostgresBytea, toPostgresBytea } from "./crypto";
 import { mcpEndpointOptions, validateMcpEndpoint } from "./endpoint-policy";
 import {
@@ -709,6 +710,7 @@ export async function syncPpidAdapterConnection(
   },
   ports: PpidAdapterSyncPorts,
 ): Promise<{ connectionId: string; revision: number; toolsByName: PpidAdapterToolCatalog }> {
+  assertPpidMcpOwner(input.management, input.institutionId);
   bearerCredential.parse(input.bearerToken);
 
   const existing = await ports.findExisting(input.institutionId);

@@ -37,7 +37,7 @@ function queryResult<T>(data: T) {
 }
 
 describe("bootstrap PPID MCP sync invocation", () => {
-  const slug = "pemkab-bojonegoro";
+  const slug = "ppid";
   const institutionId = "00000000-0000-4000-8000-000000000702";
   const adminId = "00000000-0000-4000-8000-000000000701";
   const endpoint = "http://ppid-mcp-server:8001/mcp";
@@ -46,7 +46,7 @@ describe("bootstrap PPID MCP sync invocation", () => {
 
   beforeEach(() => {
     mocks.from.mockReset().mockImplementation((table: string) => {
-      if (table === "institutions") return queryResult({ id: institutionId, slug, name: "Pemkab Bojonegoro", status: "active" });
+      if (table === "institutions") return queryResult({ id: institutionId, slug, name: "PPID", status: "active" });
       if (table === "institution_members") return queryResult({ user_id: adminId });
       if (table === "profiles") return queryResult({ email: "admin@example.test", display_name: "Admin", global_role: "institution_admin", disabled_at: null });
       throw new Error(`Unexpected table ${table}`);
