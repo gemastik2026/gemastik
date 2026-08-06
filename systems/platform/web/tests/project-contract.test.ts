@@ -18,6 +18,26 @@ function getRuleDeclarations(stylesheet: string, selector: string) {
 }
 
 describe("Next.js project contract", () => {
+  it("keeps active platform model configuration on Gemma vision", () => {
+    const repositoryRoot = path.resolve(process.cwd(), "../../..");
+    const activeModelFiles = [
+      ".env.example",
+      "systems/platform/.env.example",
+      "systems/platform/compose.yml",
+      "systems/platform/compose.dev.yml",
+      "scripts/verify-compose-paths.mjs",
+      "systems/platform/web/playwright.config.ts",
+      "systems/platform/web/tests/contract/ollama.test.ts",
+      "systems/platform/web/tests/e2e/helpers/creator-model-server.ts",
+    ];
+
+    for (const relativePath of activeModelFiles) {
+      const file = path.join(repositoryRoot, relativePath);
+      expect(fs.existsSync(file), relativePath).toBe(true);
+      expect(fs.readFileSync(file, "utf8"), relativePath).not.toContain("qwen3:14b");
+    }
+  });
+
   it("provides the public identity assets", () => {
     const root = process.cwd();
 

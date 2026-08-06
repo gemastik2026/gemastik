@@ -2,7 +2,7 @@ import http from "node:http";
 import { randomUUID } from "node:crypto";
 
 const PORT = 11435;
-const MODEL = "qwen3:14b";
+const MODEL = "gemma4:e2b-it-bf16";
 
 const CREATOR_TOOL_NAMES = [
   "ask_admin",

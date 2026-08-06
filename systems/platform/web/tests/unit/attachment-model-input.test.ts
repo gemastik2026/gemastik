@@ -9,7 +9,7 @@ const largeImageFixture = new Uint8Array(11 * 1024 * 1024);
 const pdfFixture = new Uint8Array([37, 80, 68, 70]);
 const convId = "00000000-0000-4000-8000-000000000010";
 
-type ModelContent = { type: string; image_url?: string; text?: string };
+type ModelContent = { type: string; image?: string; text?: string };
 
 function modelContent(input: unknown): ModelContent[] {
   if (!input || typeof input !== "object" || !("content" in input)) return [];
@@ -129,10 +129,25 @@ describe("buildTurnModelInput", () => {
         role: "user",
         content: [
           { type: "input_text", text: expect.stringContaining("<trusted_attachment_manifest>") },
-          { type: "input_image", image_url: expect.stringMatching(/^data:image\/png;base64,/), detail: "auto" },
+          { type: "input_image", image: expect.stringMatching(/^data:image\/png;base64,/), detail: "auto" },
         ],
       },
     ]);
+    result.cleanup();
+  });
+
+  it("turns a generic image capability question into an explicit visual task", async () => {
+    const result = await buildTurnModelInput({
+      text: "bisakah anda baca gambar ini?",
+      conversationId: convId,
+      attachments: [makeImage(enc1.id)],
+    });
+
+    const textContent = modelContent(result.input[0]).find(
+      (content: ModelContent) => content.type === "input_text",
+    );
+    expect(textContent.text).toContain("Lakukan pembacaan gambar terlampir sekarang");
+    expect(textContent.text).toContain("Jangan menjawab tentang kemampuan");
     result.cleanup();
   });
 
@@ -200,7 +215,7 @@ describe("buildTurnModelInput", () => {
     const imageContent = modelContent(result.input[0]).find(
       (c: ModelContent) => c.type === "input_image",
     );
-    expect(imageContent.image_url).toMatch(/^data:image\/png;base64,/);
+    expect(imageContent.image).toMatch(/^data:image\/png;base64,/);
     result.cleanup();
   });
 
@@ -245,7 +260,7 @@ describe("buildTurnModelInput", () => {
     const imageContent = modelContent(result.input[0]).find(
       (c: ModelContent) => c.type === "input_image",
     );
-    expect(imageContent.image_url).toBeUndefined();
+    expect(imageContent.image).toBeUndefined();
   });
 
   it("manifest contains only safe metadata fields", async () => {

@@ -46,6 +46,8 @@ const MAX_ARTIFACT_CHARS_TOTAL = 80_000;
 const HEX_IV = /^[a-f0-9]{24}$/;
 const HEX_TAG = /^[a-f0-9]{32}$/;
 const HEX_CHECKSUM = /^[a-f0-9]{64}$/;
+const GENERIC_VISUAL_CAPABILITY_QUESTION =
+  /\b(?:bisakah|bisa(?:kah)?|dapatkah|mampukah|can you|are you able to)\b[\s\S]{0,140}\b(?:baca|membaca|lihat|melihat|analisis|menganalisis|read|analy[sz]e)\b[\s\S]{0,140}\b(?:gambar|foto|image|picture)\b/i;
 
 function attachmentError(code: string): Error & { code: string } {
   return Object.assign(new Error(code), { code });
@@ -120,6 +122,15 @@ ${text}
 </citizen_message>`;
 }
 
+function visualTaskText(text: string, hasNativeImage: boolean): string {
+  if (!hasNativeImage || !GENERIC_VISUAL_CAPABILITY_QUESTION.test(text)) return text;
+  return `${text}
+
+<visual_task>
+Lakukan pembacaan gambar terlampir sekarang. Jangan menjawab tentang kemampuan atau ketersediaan alat. Jelaskan apa yang benar-benar terlihat pada gambar; jika kurang jelas, sebutkan bagian yang tidak terbaca.
+</visual_task>`;
+}
+
 function throwIfIntegrityMismatch(
   bytes: Uint8Array,
   row: OriginalAttachmentRow,
@@ -167,7 +178,7 @@ export async function resolveTurnAttachments(input: {
   const { data, error } = await supabase
     .from("agent_attachments")
     .select(
-      "id,state,display_name,detected_mime,byte_size,checksum,object_ref,object_iv,object_authentication_tag,safe_failure_code",
+      "id,conversation_id,state,display_name,detected_mime,byte_size,checksum,object_ref,object_iv,object_authentication_tag,safe_failure_code",
     )
     .eq("conversation_id", input.conversationId)
     .in("id", uniqueIds);
@@ -467,7 +478,7 @@ export async function buildTurnModelInput(input: {
         imageBuffers.push(bytes);
         imageContent.push({
           type: "input_image",
-          image_url: safeDataUrl(attachment.detectedMime, bytes),
+          image: safeDataUrl(attachment.detectedMime, bytes),
           detail: "auto",
         });
         bytes = null;
@@ -484,7 +495,13 @@ export async function buildTurnModelInput(input: {
   key.fill(0);
 
   const content = [
-    { type: "input_text", text: trustedPrompt(input.text, input.attachments) },
+    {
+      type: "input_text",
+      text: trustedPrompt(
+        visualTaskText(input.text, imageAttachments.length > 0),
+        input.attachments,
+      ),
+    },
     ...imageContent,
   ] as unknown;
   const prepared: AgentInputItem[] = [{
@@ -500,7 +517,7 @@ export async function buildTurnModelInput(input: {
       cleaned = true;
       for (const bytes of imageBuffers) bytes.fill(0);
       imageBuffers.length = 0;
-      for (const item of imageContent) delete item.image_url;
+      for (const item of imageContent) delete item.image;
       imageContent.length = 0;
     },
   };

@@ -47,7 +47,7 @@ const toolTurnFixture = {
 };
 
 describe("AI gateway locked generation model", () => {
-  it("sends qwen3:14b to Ollama /api/generate", async () => {
+  it("sends Gemma vision to Ollama /api/generate", async () => {
     const fetchImpl = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       response: "Jawaban resmi.",
       total_duration: 1_000,
@@ -68,10 +68,11 @@ describe("AI gateway locked generation model", () => {
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:11434/api/generate");
     expect(JSON.parse(String(init.body))).toMatchObject({
-      model: GENERATION_MODEL,
+      model: "gemma4:e2b-it-bf16",
       prompt: "Jawab berdasarkan sumber resmi.",
       stream: false,
     });
+    expect(JSON.parse(String(init.body)).model).toBe(GENERATION_MODEL);
   });
 
   it("allows the internal AI-plane service name used by Compose", () => {
