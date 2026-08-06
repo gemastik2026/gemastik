@@ -44,19 +44,19 @@ if (config.services?.["platform-web"]) {
       failures.push(`platform-web: missing required environment variable: ${variable}`);
     }
   }
-  if (platformEnvironment.OLLAMA_MODEL !== "qwen3:14b") {
+  if (platformEnvironment.OLLAMA_MODEL !== "gemma4:e2b-it-bf16") {
     failures.push(
-      `platform-web: OLLAMA_MODEL must be qwen3:14b, found: ${platformEnvironment.OLLAMA_MODEL ?? "<missing>"}`,
+      `platform-web: OLLAMA_MODEL must be gemma4:e2b-it-bf16, found: ${platformEnvironment.OLLAMA_MODEL ?? "<missing>"}`,
     );
   }
 }
 
 if (
   config.services?.["platform-knowledge-worker"]
-  && config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL !== "qwen3:14b"
+  && config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL !== "gemma4:e2b-it-bf16"
 ) {
   failures.push(
-    `platform-knowledge-worker: OLLAMA_MODEL must be qwen3:14b, found: ${
+    `platform-knowledge-worker: OLLAMA_MODEL must be gemma4:e2b-it-bf16, found: ${
       config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL ?? "<missing>"
     }`,
   );

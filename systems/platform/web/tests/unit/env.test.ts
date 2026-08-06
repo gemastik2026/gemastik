@@ -34,17 +34,18 @@ describe("serverEnv locked generation model", () => {
     Object.assign(process.env, originalEnv);
   });
 
-  it("defaults OLLAMA_MODEL to qwen3:14b", () => {
+  it("defaults OLLAMA_MODEL to Gemma vision", () => {
+    expect(serverEnv().OLLAMA_MODEL).toBe("gemma4:e2b-it-bf16");
     expect(serverEnv().OLLAMA_MODEL).toBe(GENERATION_MODEL);
   });
 
-  it("accepts the exact Qwen tag", () => {
-    process.env.OLLAMA_MODEL = GENERATION_MODEL;
-    expect(serverEnv().OLLAMA_MODEL).toBe(GENERATION_MODEL);
+  it("accepts the exact Gemma vision tag", () => {
+    process.env.OLLAMA_MODEL = "gemma4:e2b-it-bf16";
+    expect(serverEnv().OLLAMA_MODEL).toBe("gemma4:e2b-it-bf16");
   });
 
-  it("rejects the former Gemma tag", () => {
-    process.env.OLLAMA_MODEL = "gemma4:31b";
+  it("rejects the former Qwen tag", () => {
+    process.env.OLLAMA_MODEL = "qwen3:14b";
     expect(() => serverEnv()).toThrow();
   });
 });
