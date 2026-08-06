@@ -75,7 +75,7 @@ describe("platform schema", () => {
 
   it("clean-cuts the management Sandbox schema and scenario RPC arguments", () => {
     const sql = removeManagementSandboxSql();
-    expect(sql).toContain("alter table public.agent_test_scenarios drop constraint if exists agent_test_scenarios_last_run_fk");
+    expect(sql).toMatch(/alter table public\.agent_test_scenarios\s+drop constraint if exists agent_test_scenarios_last_run_fk/);
     expect(sql).toContain("drop table if exists public.sandbox_runs");
     expect(sql).toContain("drop table if exists public.agent_test_scenarios");
     expect(sql).toContain("drop type if exists public.run_status");

@@ -521,63 +521,6 @@ export type Database = {
         }
         Relationships: []
       }
-      agent_test_scenarios: {
-        Row: {
-          agent_id: string
-          assertions: Json
-          created_at: string
-          id: string
-          input: string
-          institution_id: string
-          is_required: boolean
-          last_run_id: string | null
-          name: string
-          sort_order: number
-          updated_at: string
-        }
-        Insert: {
-          agent_id: string
-          assertions: Json
-          created_at?: string
-          id?: string
-          input: string
-          institution_id: string
-          is_required?: boolean
-          last_run_id?: string | null
-          name: string
-          sort_order?: number
-          updated_at?: string
-        }
-        Update: {
-          agent_id?: string
-          assertions?: Json
-          created_at?: string
-          id?: string
-          input?: string
-          institution_id?: string
-          is_required?: boolean
-          last_run_id?: string | null
-          name?: string
-          sort_order?: number
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "agent_test_scenarios_global_agent_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "agent_test_scenarios_last_run_fk"
-            columns: ["last_run_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "sandbox_runs"
-            referencedColumns: ["id", "institution_id"]
-          },
-        ]
-      }
       agent_turns: {
         Row: {
           conversation_id: string
@@ -2171,107 +2114,6 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
-      }
-      sandbox_runs: {
-        Row: {
-          agent_id: string
-          assertions: Json
-          citations: Json
-          created_at: string
-          created_by: string
-          error: Json | null
-          id: string
-          input: string
-          institution_id: string
-          latency_ms: number | null
-          pending_input_ciphertext: string | null
-          pending_input_iv: string | null
-          pending_input_tag: string | null
-          pending_mutation: Json | null
-          response: string | null
-          retrieval_trace: Json
-          scenario_id: string | null
-          status: Database["public"]["Enums"]["run_status"]
-          target: Database["public"]["Enums"]["run_target"]
-          tool_trace: Json
-          version_id: string | null
-        }
-        Insert: {
-          agent_id: string
-          assertions?: Json
-          citations?: Json
-          created_at?: string
-          created_by: string
-          error?: Json | null
-          id?: string
-          input: string
-          institution_id: string
-          latency_ms?: number | null
-          pending_input_ciphertext?: string | null
-          pending_input_iv?: string | null
-          pending_input_tag?: string | null
-          pending_mutation?: Json | null
-          response?: string | null
-          retrieval_trace?: Json
-          scenario_id?: string | null
-          status: Database["public"]["Enums"]["run_status"]
-          target: Database["public"]["Enums"]["run_target"]
-          tool_trace?: Json
-          version_id?: string | null
-        }
-        Update: {
-          agent_id?: string
-          assertions?: Json
-          citations?: Json
-          created_at?: string
-          created_by?: string
-          error?: Json | null
-          id?: string
-          input?: string
-          institution_id?: string
-          latency_ms?: number | null
-          pending_input_ciphertext?: string | null
-          pending_input_iv?: string | null
-          pending_input_tag?: string | null
-          pending_mutation?: Json | null
-          response?: string | null
-          retrieval_trace?: Json
-          scenario_id?: string | null
-          status?: Database["public"]["Enums"]["run_status"]
-          target?: Database["public"]["Enums"]["run_target"]
-          tool_trace?: Json
-          version_id?: string | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "sandbox_runs_created_by_fkey"
-            columns: ["created_by"]
-            isOneToOne: false
-            referencedRelation: "profiles"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "sandbox_runs_global_agent_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "sandbox_runs_scenario_id_institution_id_fkey"
-            columns: ["scenario_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "agent_test_scenarios"
-            referencedColumns: ["id", "institution_id"]
-          },
-          {
-            foreignKeyName: "sandbox_runs_version_id_institution_id_fkey"
-            columns: ["version_id", "institution_id"]
-            isOneToOne: false
-            referencedRelation: "agent_versions"
-            referencedColumns: ["id", "institution_id"]
-          },
-        ]
       }
       skill_fields: {
         Row: {
@@ -4129,7 +3971,6 @@ export type Database = {
           p_fallback_message: string
           p_instructions: string
           p_name: string
-          p_scenarios?: Json
         }
         Returns: Json
       }
@@ -4320,8 +4161,6 @@ export type Database = {
         | "ready"
         | "failed"
         | "superseded"
-      run_status: "passed" | "failed" | "unknown" | "confirmation_required"
-      run_target: "draft" | "active_version"
       skill_owner_scope: "platform" | "institution"
       skill_publication_status: "published" | "unpublished"
       source_kind: "file" | "text" | "url" | "web"
@@ -4595,8 +4434,6 @@ export const Constants = {
         "failed",
         "superseded",
       ],
-      run_status: ["passed", "failed", "unknown", "confirmation_required"],
-      run_target: ["draft", "active_version"],
       skill_owner_scope: ["platform", "institution"],
       skill_publication_status: ["published", "unpublished"],
       source_kind: ["file", "text", "url", "web"],
@@ -4660,4 +4497,3 @@ export const Constants = {
     },
   },
 } as const
-
