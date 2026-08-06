@@ -22,7 +22,6 @@ const routeLabels: Record<string, string> = {
   jobs: "Jobs",
   "web-scraping": "Scrape Jobs",
   mcp: "Integrasi MCP",
-  sandbox: "Sandbox",
   audit: "Audit",
 };
 

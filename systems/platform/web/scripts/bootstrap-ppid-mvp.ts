@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
-import type { AgentLiveConfig, SkillDraft, TestScenarioDraft } from "@/lib/agents/types";
+import type { AgentLiveConfig, SkillDraft } from "@/lib/agents/types";
 import type { Json } from "@/lib/supabase/database.types";
 import { createTextSource } from "@/lib/knowledge/service";
 import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
@@ -40,7 +40,6 @@ export type PpidBootstrapResult = {
     name: string;
     files: Array<{ path: "SKILL.md" | "references/alur-layanan.md" | "references/data-dan-tool.md"; text: string }>;
   }>;
-  scenarios: TestScenarioDraft[];
   knowledgeSources: Array<{ sourceId: string; title: string }>;
   mcpConnection: { connectionId: string; revision: number; toolsByName: PpidAdapterToolCatalog };
 };
@@ -244,8 +243,6 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
     },
   ];
 
-  const scenarios: TestScenarioDraft[] = [];
-
   const agent: AgentLiveConfig = {
     id: GLOBAL_AGENT_ID,
     institutionId: input.institutionId,
@@ -254,7 +251,6 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
     instructions: "Bantu pemohon mengecek status permohonan dan mengajukan permohonan informasi publik. Gunakan data resmi PPID.",
     fallbackMessage: "Informasi belum tersedia. Silakan hubungi PPID secara langsung.",
     lockVersion: input.lockVersion,
-    scenarios,
   };
 
   return {
@@ -268,7 +264,6 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
         { path: "references/data-dan-tool.md", text: dataAndToolReference(skill.name) },
       ],
     })),
-    scenarios,
     knowledgeSources: [{ sourceId, title: "PPID Regulasi" }],
     mcpConnection: {
       connectionId: input.connectionId,

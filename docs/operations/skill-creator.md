@@ -21,7 +21,8 @@ page-bound session workspace and promotes a checkpoint only after a successful
   mandatory. Startup and command failures fail closed with
   `CREATOR_SHELL_UNAVAILABLE` or the applicable safe limit code.
 - The old AI-plane Creator sandbox, service, image, tunnel, and fixtures are
-  removed. The unrelated general management sandbox remains available.
+  removed. Creator shell isolation is maintained by the Bubblewrap/seccomp
+  boundary described above.
 
 ## Prerequisites
 
