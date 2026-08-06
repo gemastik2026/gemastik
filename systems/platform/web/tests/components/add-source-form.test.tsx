@@ -1,7 +1,12 @@
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AddSourceForm } from "@/components/knowledge/add-source-form";
+
+function setFileInput(input: HTMLElement, files: File[]) {
+  Object.defineProperty(input, "files", { value: files, writable: false });
+  fireEvent.change(input);
+}
 
 describe("AddSourceForm", () => {
   it("accepts all 11 approved file extensions", () => {
@@ -82,7 +87,7 @@ describe("AddSourceForm", () => {
     const onSubmit = vi.fn();
     render(<AddSourceForm onSubmit={onSubmit} />);
 
-    await user.upload(screen.getByLabelText("File sumber"), [
+    setFileInput(screen.getByLabelText("File sumber"), [
       new File(["x"], "good.pdf", { type: "application/pdf" }),
       new File(["x"], "bad.exe", { type: "application/x-msdownload" }),
     ]);

@@ -11,38 +11,61 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
-import { sanitizePastedText, textSourceSchema, validateKnowledgeFile } from "@/lib/knowledge/schema";
-import { UploadBatch } from "@/components/knowledge/upload-batch";
+import {
+  KNOWLEDGE_UPLOAD_ACCEPT,
+  sanitizePastedText,
+  textSourceSchema,
+  validateKnowledgeBatch,
+} from "@/lib/knowledge/schema";
 import type { KnowledgeBatchResult } from "@/lib/knowledge/types";
 
 export type AddSourceInput =
-  | { kind: "file"; title: string; file: File }
+  | { kind: "file"; title: string; files: File[] }
   | { kind: "text"; title: string; text: string };
 
-export function AddSourceForm({ onSubmit, onBatchSubmit, status, allowDelete = false, onDelete }: {
-  onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
-  onBatchSubmit?: (files: File[]) => Promise<KnowledgeBatchResult>;
+export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete }: {
+  onSubmit: (input: AddSourceInput) => Promise<KnowledgeBatchResult | void> | KnowledgeBatchResult | void;
   status?: VisibleStatus;
   allowDelete?: boolean;
   onDelete?: () => Promise<unknown> | unknown;
 }) {
-  const [kind, setKind] = useState<AddSourceInput["kind"] | "batch">("file");
+  const [kind, setKind] = useState<AddSourceInput["kind"]>("file");
   const [error, setError] = useState("");
+  const [perFileErrors, setPerFileErrors] = useState<Array<{ name: string; error: string }>>([]);
+  const [result, setResult] = useState<KnowledgeBatchResult | null>(null);
   const [pending, startTransition] = useTransition();
   const title = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
 
+  function handleFileChange() {
+    const files = Array.from(file.current?.files ?? []);
+    if (files.length === 0) {
+      setError("");
+      setPerFileErrors([]);
+      return;
+    }
+    const validation = validateKnowledgeBatch(files);
+    if (!validation.ok) {
+      setError(validation.error);
+      setPerFileErrors(validation.errors ?? []);
+    } else {
+      setError("");
+      setPerFileErrors([]);
+    }
+  }
+
   function submit() {
     const currentTitle = title.current?.value ?? "";
     let payload: AddSourceInput | null = null;
     if (kind === "file") {
-      const selected = file.current?.files?.[0];
-      if (!selected) setError("Pilih file sumber terlebih dahulu.");
-      else {
-        const validation = validateKnowledgeFile(selected);
-        if (!validation.ok) setError(validation.error);
-        else payload = { kind, title: currentTitle, file: selected };
+      const selectedFiles = Array.from(file.current?.files ?? []);
+      const validation = validateKnowledgeBatch(selectedFiles);
+      if (!validation.ok) {
+        setError(validation.error);
+        setPerFileErrors(validation.errors ?? []);
+      } else {
+        payload = { kind, title: currentTitle, files: selectedFiles };
       }
     } else if (kind === "text") {
       const parsed = textSourceSchema.safeParse({ title: currentTitle, text: text.current?.value ?? "" });
@@ -52,28 +75,50 @@ export function AddSourceForm({ onSubmit, onBatchSubmit, status, allowDelete = f
     if (!payload) return;
     setError("");
     startTransition(async () => {
-      try { await onSubmit(payload!); } catch { setError("Sumber tidak dapat ditambahkan."); }
+      try {
+        const submitted = await onSubmit(payload);
+        if (submitted && typeof submitted === "object" && Array.isArray(submitted.files)) {
+          setResult(submitted);
+        }
+        if (file.current) file.current.value = "";
+      } catch { setError("Sumber tidak dapat ditambahkan."); }
     });
+  }
+
+  if (result) {
+    const successCount = result.files.filter((item) => item.sourceId).length;
+    const errorCount = result.files.filter((item) => item.error).length;
+    return <div className="flex flex-col gap-4">
+      {status && <p className="text-sm">Status: <StatusBadge status={status} /></p>}
+      <p className="text-sm text-muted-foreground">
+        {successCount} file berhasil diunggah. {errorCount > 0 && errorCount + " file gagal."}
+      </p>
+      {result.batchId && (
+        <p className="text-sm">ID batch: <code className="rounded bg-muted px-1 py-0.5">{result.batchId}</code></p>
+      )}
+      {result.files.filter((item) => item.error).map((item) => (
+        <p key={item.name} className="text-sm text-destructive">{item.name}: {item.error}</p>
+      ))}
+      <Button variant="outline" onClick={() => setResult(null)}>Unggah lagi</Button>
+    </div>;
   }
 
   return <div className="flex flex-col gap-4">
     {status && <p className="text-sm">Status: <StatusBadge status={status} /></p>}
     <Tabs value={kind} onValueChange={(next) => { setKind(next as typeof kind); setError(""); }}>
-      <TabsList><TabsTrigger value="file">File</TabsTrigger><TabsTrigger value="batch">Batch</TabsTrigger><TabsTrigger value="text">Teks</TabsTrigger></TabsList>
+      <TabsList><TabsTrigger value="file">File</TabsTrigger><TabsTrigger value="text">Teks</TabsTrigger></TabsList>
       <div className="space-y-3">
         <div className="space-y-2"><Label htmlFor="knowledge-title">Judul sumber</Label><Input id="knowledge-title" ref={title} /></div>
-        <TabsContent value="file" className="space-y-2"><Label htmlFor="knowledge-file">File sumber</Label><Input id="knowledge-file" ref={file} type="file" accept=".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx" onChange={() => { const selected = file.current?.files?.[0]; const validation = selected && validateKnowledgeFile(selected); setError(validation && !validation.ok ? validation.error : ""); }} /><p className="text-sm text-muted-foreground">Maksimal 20 MB. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.</p></TabsContent>
-        <TabsContent value="batch" className="space-y-2">
-          {onBatchSubmit && <UploadBatch onSubmit={onBatchSubmit} />}
-        </TabsContent>
+        <TabsContent value="file" className="space-y-2"><Label htmlFor="knowledge-file">File sumber</Label><Input id="knowledge-file" ref={file} type="file" multiple accept={KNOWLEDGE_UPLOAD_ACCEPT} onChange={handleFileChange} disabled={pending} /><p className="text-sm text-muted-foreground">Maksimal 20 file, masing-masing maksimal 20 MB, total maksimal 100 MB. Untuk beberapa file, judul otomatis mengikuti nama file. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.</p></TabsContent>
         <TabsContent value="text" className="space-y-2"><Label htmlFor="knowledge-text">Isi sumber</Label><Textarea id="knowledge-text" ref={text} rows={8} /></TabsContent>
       </div>
     </Tabs>
-    {kind !== "batch" && <>
-      {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
-      <div className="flex flex-wrap gap-2"><Button disabled={pending} onClick={submit}>{pending ? "Menambahkan…" : "Tambahkan sumber"}</Button>
-        {allowDelete && <AlertDialog><AlertDialogTrigger render={<Button variant="destructive" disabled={pending} />}>Hapus sumber</AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus sumber?</AlertDialogTitle><AlertDialogDescription>Sumber langsung tidak lagi dipakai untuk pencarian dan pekerjaan yang belum selesai akan dihentikan.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => onDelete?.()}>Hapus sumber</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
-      </div>
-    </>}
+    {(perFileErrors.length > 0 || error) && <div role="alert" className="space-y-1 text-sm text-destructive">
+      {perFileErrors.map((item) => <p key={item.name}>{item.name}: {item.error}</p>)}
+      {error && <p>{error}</p>}
+    </div>}
+    <div className="flex flex-wrap gap-2"><Button disabled={pending} onClick={submit}>{pending ? "Menambahkan…" : "Tambahkan sumber"}</Button>
+      {allowDelete && <AlertDialog><AlertDialogTrigger render={<Button variant="destructive" disabled={pending} />}>Hapus sumber</AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus sumber?</AlertDialogTitle><AlertDialogDescription>Sumber langsung tidak lagi dipakai untuk pencarian dan pekerjaan yang belum selesai akan dihentikan.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => onDelete?.()}>Hapus sumber</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
+    </div>
   </div>;
 }
