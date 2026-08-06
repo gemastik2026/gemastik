@@ -23,6 +23,11 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Message } from "./message";
 import { AttachmentList } from "./attachment-list";
+import { MessageAttachment } from "./message-attachment";
+import {
+  isAttachmentBlockingSend,
+  readyAttachmentIds as getReadyAttachmentIds,
+} from "./attachment-readiness";
 import { ServiceIcon } from "@/components/icons";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
@@ -88,12 +93,12 @@ export function GovAgentDialog({
     Boolean(conversation?.prompt) ||
     isStreaming;
   const latestToolStatus = Object.entries(state.toolStatuses).at(-1);
-  const readyAttachmentIds = attachments
-    .filter((a) => a.uploadStatus === "ready" && a.attachmentId)
-    .map((a) => a.attachmentId!);
+  const readyAttachmentIds = getReadyAttachmentIds(attachments);
+  const hasBlockingAttachment = attachments.some(isAttachmentBlockingSend);
   const canSend =
     (draft.trim().length > 0 || readyAttachmentIds.length > 0) &&
-    state.status !== "streaming";
+    state.status !== "streaming" &&
+    !hasBlockingAttachment;
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -304,6 +309,12 @@ export function GovAgentDialog({
                   <div key={msg.id}>
                     {msg.role === "user" ? (
                       <div className="message message--user" data-testid="user-message">
+                        {msg.attachments.map((attachment) => (
+                          <MessageAttachment
+                            key={attachment.id}
+                            attachment={attachment}
+                          />
+                        ))}
                         <p>{msg.content}</p>
                       </div>
                     ) : (
@@ -370,13 +381,6 @@ export function GovAgentDialog({
             </section>
           ) : null}
 
-          <AttachmentList
-            attachments={attachments}
-            onCancel={onCancelAttachment ?? (() => {})}
-            onDelete={onDeleteAttachment ?? (() => {})}
-            onRetry={onRetryAttachment ?? (() => {})}
-          />
-
           <form
             className="gov-agent-composer"
             onSubmit={(event) => {
@@ -395,6 +399,12 @@ export function GovAgentDialog({
               tabIndex={-1}
             />
             <div className="gov-agent-composer__field">
+              <AttachmentList
+                attachments={attachments}
+                onCancel={onCancelAttachment ?? (() => {})}
+                onDelete={onDeleteAttachment ?? (() => {})}
+                onRetry={onRetryAttachment ?? (() => {})}
+              />
               <textarea
                 ref={inputRef}
                 value={draft}

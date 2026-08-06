@@ -11,7 +11,10 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
-import type { TurnInput } from "@/lib/gov-agent/contracts";
+import type {
+  ConversationAttachmentSummary,
+  TurnInput,
+} from "@/lib/gov-agent/contracts";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAttachment } from "./types";
 import { govAgentReducer, INITIAL_STATE, type GovAgentClientState } from "./reducer";
@@ -30,6 +33,7 @@ import {
   retryAttachmentProcessing,
   waitUntilContextSettled,
 } from "./attachment-client";
+import { toConversationAttachmentSummary } from "./attachment-readiness";
 
 type GovAgentContextValue = {
   state: GovAgentClientState;
@@ -90,7 +94,11 @@ export function GovAgentProvider({
   }, []);
 
   const doSend = useCallback(
-    async (input: TurnInput, optimisticType?: string) => {
+    async (
+      input: TurnInput,
+      optimisticType?: string,
+      optimisticAttachments: ConversationAttachmentSummary[] = [],
+    ) => {
       const convId = conversationIdRef.current;
       const ver = versionRef.current;
       if (!convId) return;
@@ -117,7 +125,11 @@ export function GovAgentProvider({
       }
 
       if (input.type === "message") {
-        dispatch({ type: "message_sent", text: input.text });
+        dispatch({
+          type: "message_sent",
+          text: input.text,
+          attachments: optimisticAttachments,
+        });
       } else if (input.type === "consent") {
         dispatch({ type: "consent_sent", accepted: input.accepted });
       } else if (input.type === "review") {
@@ -222,9 +234,26 @@ export function GovAgentProvider({
     (text: string, attachmentIds?: string[]) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      doSend({ type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] });
+
+      const optimisticAttachments = (attachmentIds ?? [])
+        .map((attachmentId) =>
+          state.attachments.find((attachment) => attachment.attachmentId === attachmentId),
+        )
+        .map((attachment) =>
+          attachment ? toConversationAttachmentSummary(attachment) : null,
+        )
+        .filter(
+          (attachment): attachment is ConversationAttachmentSummary =>
+            attachment !== null,
+        );
+
+      doSend(
+        { type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] },
+        undefined,
+        optimisticAttachments,
+      );
     },
-    [doSend],
+    [doSend, state.attachments],
   );
 
   const newConversation = useCallback(() => {
