@@ -64,8 +64,16 @@ function nullStorage(): StorageOps {
 
 describe("attachment upload security", () => {
   describe("MIME inspection edge cases", () => {
-    it("rejects file larger than max size", () => {
-      expect(() => inspectAttachment(new Uint8Array(21 * 1024 * 1024 + 1), "application/octet-stream"))
+    it("accepts a 49.2 MiB PDF", () => {
+      const bytes = new Uint8Array(Math.floor(49.2 * 1024 * 1024));
+      bytes.set(new TextEncoder().encode("%PDF-1.7"), 0);
+      bytes.set(new TextEncoder().encode("%%EOF"), bytes.length - 5);
+
+      expect(() => inspectAttachment(bytes, "application/pdf")).not.toThrow();
+    });
+
+    it("rejects a file larger than 50 MiB", () => {
+      expect(() => inspectAttachment(new Uint8Array(50 * 1024 * 1024 + 1), "application/octet-stream"))
         .toThrowError(expect.objectContaining({ code: "FILE_TOO_LARGE" }));
     });
 

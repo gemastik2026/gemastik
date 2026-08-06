@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { inspectAttachment } from "@/lib/gov-agent/attachments/inspection";
 import {
@@ -20,6 +22,10 @@ import {
 
 type Fixtures = Awaited<ReturnType<typeof initializeFixtures>>;
 let f: Fixtures;
+const realDocxFixture = new Uint8Array(readFileSync(resolve(
+  process.cwd(),
+  "../../ai-plane/tests/fixtures/multimodal-policy.docx",
+)));
 
 beforeAll(async () => {
   f = await initializeFixtures();
@@ -56,10 +62,15 @@ describe("attachment inspection", () => {
 describe("attachment inspection - office formats", () => {
   it.each<[string, () => Uint8Array, string]>([
     ["docx", () => f.docxFixture, DOCX_MIME],
+    ["docx with data descriptors", () => f.descriptorDocx, DOCX_MIME],
     ["xlsx", () => f.xlsxFixture, XLSX_MIME],
     ["pptx", () => f.pptxFixture, PPTX_MIME],
   ])("detects valid %s from content", (_label, getBytes, mime) => {
     expect(inspectAttachment(getBytes(), "application/octet-stream").detectedMime).toBe(mime);
+  });
+
+  it("detects and validates a real DOCX fixture", () => {
+    expect(inspectAttachment(realDocxFixture, DOCX_MIME).detectedMime).toBe(DOCX_MIME);
   });
 
   it.each<[string, () => Uint8Array, string]>([

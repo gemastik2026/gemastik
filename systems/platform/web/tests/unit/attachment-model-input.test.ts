@@ -101,7 +101,7 @@ function makeImage(id: string, overrides: Partial<TurnAttachment> = {}): TurnAtt
   };
 }
 
-function makeDoc(id: string): TurnAttachment {
+function makeDoc(id: string, overrides: Partial<TurnAttachment> = {}): TurnAttachment {
   return {
     id,
     displayName: `dokumen-${id.slice(0, 4)}.pdf`,
@@ -112,6 +112,7 @@ function makeDoc(id: string): TurnAttachment {
     contextKind: "document",
     contextState: "ready",
     contextFailureCode: null,
+    ...overrides,
   };
 }
 
@@ -202,6 +203,42 @@ describe("buildTurnModelInput", () => {
       (c: ModelContent) => c.type === "input_text",
     );
     expect(textContent.text).toContain("application/pdf");
+    result.cleanup();
+  });
+
+  it("adds safe readability and MCP routing policy for terminal unreadable attachments", async () => {
+    const failed = makeDoc("00000000-0000-4000-8000-000000000020", {
+      contextState: "failed",
+      contextFailureCode: "MINERU_FAILED",
+    });
+    const unavailable = makeDoc("00000000-0000-4000-8000-000000000021", {
+      displayName: "arsip.zip",
+      detectedMime: "application/zip",
+      contextKind: "unavailable",
+      contextState: "unavailable",
+      contextFailureCode: "UNSUPPORTED_MIME",
+    });
+    const result = await buildTurnModelInput({
+      text: "Tolong baca kedua file ini.",
+      conversationId: convId,
+      attachments: [failed, unavailable],
+    });
+    const textContent = modelContent(result.input[0]).find(
+      (content: ModelContent) => content.type === "input_text",
+    );
+
+    expect(textContent.text).toContain("<attachment_readability_policy>");
+    expect(textContent.text).toContain("Maaf, saya tidak bisa membaca file format tersebut.");
+    expect(textContent.text).toContain("prepare_mcp_attachments");
+    expect(textContent.text).toContain(failed.displayName);
+    expect(textContent.text).toContain(unavailable.displayName);
+    expect(textContent.text).toContain("failed");
+    expect(textContent.text).toContain("unavailable");
+    expect(textContent.text).not.toContain("MINERU_FAILED");
+    expect(textContent.text).not.toContain("UNSUPPORTED_MIME");
+    expect(textContent.text).not.toContain("encrypted/");
+    expect(textContent.text).not.toContain("object_ref");
+    expect(textContent.text).not.toContain("checksum");
     result.cleanup();
   });
 

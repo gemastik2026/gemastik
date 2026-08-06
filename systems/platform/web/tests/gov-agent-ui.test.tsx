@@ -16,6 +16,13 @@ const testVars = vi.hoisted(() => ({
 }));
 
 vi.mock("@/components/gov-agent/client", () => ({
+  buildRetryPendingTurn: (
+    pending: PendingTurn,
+    errorCode: string | undefined,
+    currentVersion: number,
+  ) => errorCode === "OLLAMA_UNAVAILABLE"
+    ? { ...pending, expectedVersion: currentVersion, idempotencyKey: crypto.randomUUID() }
+    : pending,
   createConversation: vi.fn(
     (dispatch: (action: ClientAction) => void) => {
       const conversation: ConversationView = {
@@ -72,6 +79,7 @@ vi.mock("@/components/gov-agent/client", () => ({
 
 import { GovAgent } from "@/components/gov-agent";
 import { Hero } from "@/components/hero";
+import { Message } from "@/components/gov-agent/message";
 
 let observerCallback: IntersectionObserverCallback | undefined;
 
@@ -125,6 +133,54 @@ afterEach(() => {
 });
 
 describe("Gov-Agent UI", () => {
+  it("renders verified source, document, and image citation links", () => {
+    render(
+      <Message
+        message={{
+          id: crypto.randomUUID(),
+          role: "assistant",
+          content: "Jawaban berdasarkan sumber resmi.",
+          status: "committed",
+          citations: [{
+            sourceId: crypto.randomUUID(),
+            title: "Permohonan Informasi",
+            location: {
+              type: "url",
+              url: "https://ppid.bojonegorokab.go.id/permohonan",
+            },
+            links: [
+              "https://ppid.bojonegorokab.go.id/formulir.pdf",
+              "https://ppid.bojonegorokab.go.id/panduan.pdf",
+            ],
+            images: [
+              "https://ppid.bojonegorokab.go.id/images/alur.png",
+              "https://ppid.bojonegorokab.go.id/images/diagram.png",
+            ],
+          }],
+          attachments: [],
+        }}
+        error={null}
+      />,
+    );
+
+    const pageLink = screen.getByRole("link", { name: "Permohonan Informasi" });
+    const documentLink = screen.getByRole("link", { name: "https://ppid.bojonegorokab.go.id/formulir.pdf" });
+    const imageLink = screen.getByRole("link", { name: "https://ppid.bojonegorokab.go.id/images/alur.png" });
+    const documentUrls = screen.getByTestId("citation-links");
+    const imageUrls = screen.getByTestId("citation-images");
+
+    expect(screen.getByText("Sumber")).toBeInTheDocument();
+    expect(pageLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/permohonan");
+    expect(documentLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/formulir.pdf");
+    expect(imageLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/images/alur.png");
+    expect(documentUrls.querySelectorAll(":scope > a")).toHaveLength(2);
+    expect(imageUrls.querySelectorAll(":scope > a")).toHaveLength(2);
+    for (const link of [pageLink, documentLink, imageLink]) {
+      expect(link).toHaveAttribute("target", "_blank");
+      expect(link).toHaveAttribute("rel", "noreferrer");
+    }
+  });
+
   it("uses distinct landing chat control treatments", () => {
     render(
       <Hero

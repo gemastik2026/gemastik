@@ -83,9 +83,10 @@ export async function parseAttachment(input: ParseAttachmentInput): Promise<Pars
       filename: filename ?? attachmentId,
       mediaType: mime as never,
       inputChecksum,
+      parseProfile: "chat-fast",
     },
     bytes,
-    `parse-${attachmentId}`,
+    attachmentId,
     signal,
   );
 

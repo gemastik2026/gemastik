@@ -21,11 +21,8 @@ export type EphemeralGovAgentCaseResult = {
 };
 
 /**
- * Surfaces when the per-citizen-turn SDK maxTurns (or a model refusal) caused
- * the turn runner to substitute the fallback message instead of a real answer.
- * The turn runner emits no distinct event or marker for these guards, so the
- * only observable is an un-streamed fallback message; see
- * {@link runEphemeralGovAgentCase}.
+ * Surfaces when the per-citizen-turn SDK maxTurns or model-refusal guard
+ * prevents the evaluation from producing a response.
  */
 export const EVALUATION_MAX_TURNS_EXCEEDED = "CREATOR_EVALUATOR_MAX_TURNS_EXCEEDED" as const;
 
@@ -116,20 +113,11 @@ export async function runEphemeralGovAgentCase(input: {
 
   const assistantMessages = boundary.messages.filter((message) => message.role === "assistant");
   const response = assistantMessages[assistantMessages.length - 1]?.content ?? "";
-  // The `live.fallbackMessage.length > 0` guard is deliberate: an empty
-  // fallback message cannot act as a marker, so this detection skips to avoid
-  // false positives on genuine empty answers. Do not "fix" it into a match on
-  // "" — that would misclassify real empty answers as technical errors.
-  if (
-    live.fallbackMessage.length > 0
-    && response === live.fallbackMessage
-    && !boundary.events.some((event) => event.type === "token")
-  ) {
-    // The per-citizen-turn SDK maxTurns guard (and the model-refusal guard)
-    // are operational limits, not behavior. The turn runner turns both into a
-    // programmatic fallback message with no token stream, so a non-streamed
-    // fallback response is indistinguishable from a real answer only by this
-    // marker. Surface it as a technical case error, never as a ready result.
+  if (boundary.events.some(
+    (event) => event.type === "error" && event.code === "INTERNAL_ERROR",
+  )) {
+    // Operational guards are technical limits, not behavior. Surface them as
+    // an evaluation error instead of treating an empty response as ready.
     throw new EvaluationMaxTurnsExceededError(EVALUATION_MAX_TURNS_EXCEEDED);
   }
   return { response, toolCalls: toolCallsFromEvents(boundary.events) };

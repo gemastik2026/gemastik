@@ -82,6 +82,15 @@ function isLegacyBatchShape(value: unknown): value is { legacyBatch: true; urls:
     && (value as { legacyBatch: unknown }).legacyBatch === true;
 }
 
+function isRetainedRequestShape(value: unknown): value is { options: unknown } {
+  return value !== null
+    && typeof value === "object"
+    && !Array.isArray(value)
+    && "operation" in value
+    && "sourceUrl" in value
+    && "options" in value;
+}
+
 export function validateRetainedJobOptions(input: {
   operation: "scrape" | "crawl" | "map";
   options: unknown;
@@ -98,10 +107,13 @@ export function validateRetainedJobOptions(input: {
       scrape: request.options as ScrapeOptions,
     };
   }
+  const retainedOptions = isRetainedRequestShape(input.options)
+    ? input.options.options
+    : input.options;
   const request = scrapeJobCreateSchema.parse({
     operation: input.operation,
     sourceUrl: RETAINED_PLACEHOLDER_SOURCE_URL,
-    options: input.options,
+    options: retainedOptions,
   });
   return request.options;
 }
@@ -238,6 +250,14 @@ type CreateContentResultInput = {
   availableArtifacts: string[];
 };
 
+function contentResultTitle(metadata: unknown, markdown: string): string | null {
+  if (metadata !== null && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const title = (metadata as Record<string, unknown>).title;
+    if (typeof title === "string" && title.trim()) return title.trim().slice(0, 500);
+  }
+  return markdown.slice(0, 500) || null;
+}
+
 async function createContentResult(
   db: ReturnType<typeof createAdminSupabase>,
   input: CreateContentResultInput,
@@ -301,7 +321,7 @@ async function createContentResult(
         candidate_document_key: deterministicKey("scrape-result", attempt.spaceId, attempt.jobId, reopened.data.id),
         result_kind: "content",
         state: "processing",
-        title: input.markdown.slice(0, 500) || null,
+        title: contentResultTitle(input.metadata, input.markdown),
         description: null,
         links: input.links,
         images: input.images,
@@ -340,7 +360,7 @@ async function createContentResult(
     candidate_document_key: deterministicKey("scrape-result", attempt.spaceId, attempt.jobId, resultId),
     result_kind: "content",
     state: "processing",
-    title: input.markdown.slice(0, 500) || null,
+    title: contentResultTitle(input.metadata, input.markdown),
     description: null,
     links: input.links,
     images: input.images,

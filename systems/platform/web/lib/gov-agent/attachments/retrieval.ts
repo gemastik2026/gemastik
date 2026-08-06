@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Citation } from "@/lib/gov-agent/contracts";
 import { deriveSessionWorkspaceKey, deriveSessionDocumentKey } from "@/lib/lightrag/keys";
 import type { LightRagClient } from "@/lib/lightrag/client";
 import type { Reference } from "@/lib/lightrag/contracts";
@@ -22,7 +23,7 @@ export type AnswerFromAttachmentsInput = {
   conversationId: string;
   client: LightRagClient;
   signal?: AbortSignal;
-  onCitation(citation: { sourceId: string; title: string; location: Record<string, unknown> }): void;
+  onCitation(citation: Citation): void;
   onToken(delta: string): void;
 };
 

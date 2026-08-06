@@ -5,6 +5,20 @@ import {
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAction } from "./reducer";
 
+export function buildRetryPendingTurn(
+  pending: PendingTurn,
+  errorCode: string | undefined,
+  currentVersion: number,
+): PendingTurn {
+  if (errorCode !== "OLLAMA_UNAVAILABLE") return pending;
+
+  return {
+    ...pending,
+    expectedVersion: currentVersion,
+    idempotencyKey: crypto.randomUUID(),
+  };
+}
+
 export async function createConversation(
   dispatch: (action: ClientAction) => void,
 ): Promise<void> {

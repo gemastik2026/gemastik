@@ -68,6 +68,27 @@ async def test_empty_or_malformed_references_emit_no_answer_and_no_tokens() -> N
 
 
 @pytest.mark.asyncio
+async def test_lightrag_no_results_failure_is_public_no_evidence() -> None:
+    rag = AsyncMock()
+    rag.aquery_llm.return_value = {
+        "status": "failure",
+        "message": "Query returned no results",
+        "data": {},
+        "metadata": {"failure_reason": "no_results"},
+    }
+
+    lines = [
+        json.loads(line)
+        async for line in QueryService(20).stream(rag, QueryRequest(query="Apa?"))
+    ]
+
+    assert lines == [
+        {"version": 1, "type": "references", "references": []},
+        {"version": 1, "type": "done", "finishReason": "no_evidence"},
+    ]
+
+
+@pytest.mark.asyncio
 async def test_typed_dependency_failure_preserves_public_code_after_empty_references() -> None:
     rag = AsyncMock()
     rag.aquery_llm.side_effect = DependencyFailure("RERANKER_UNAVAILABLE")

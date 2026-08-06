@@ -16,6 +16,8 @@ networks:
     internal: true
   inference:
     internal: true
+  ollama-egress:
+    internal: false
 
 services:
   lightrag-postgres:
@@ -62,6 +64,7 @@ services:
       HOME: /tmp
       LOGNAME: ai-plane
       USER: ai-plane
+      PYTHONPATH: /opt/mineru-runtime
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
       CUDA_VISIBLE_DEVICES: "0"
@@ -105,6 +108,7 @@ services:
       HOME: /tmp
       LOGNAME: ai-plane
       USER: ai-plane
+      PYTHONPATH: /opt/mineru-packages
       MINERU_MODEL_SOURCE: local
       MINERU_TOOLS_CONFIG_JSON: /etc/mineru/mineru-api.json
       MINERU_API_OUTPUT_ROOT: /var/lib/mineru/output
@@ -114,9 +118,11 @@ services:
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
     volumes:
-      - "${AI_PLANE_HOME}/data/models/mineru-pipeline:/models/mineru-pipeline:ro"
+      - "${AI_PLANE_HOME}/data/models/mineru-pipeline/snapshots/ed6b654c018d742e65a17671e379c5e6ecc87ec9:/models/mineru-pipeline:ro"
       - "${AI_PLANE_HOME}/data/mineru-api:/var/lib/mineru"
-    tmpfs: ["/tmp:size=2g,mode=1777,exec"]
+    tmpfs:
+      - "/tmp:size=2g,mode=1777,exec"
+      - "/var/lib/mineru/output:size=2g,mode=1770,uid=${AI_PLANE_UID},gid=${AI_PLANE_GID},exec"
     read_only: true
     pids_limit: 1024
     mem_limit: 8g
@@ -172,6 +178,7 @@ services:
       - storage
       - documents
       - inference
+      - ollama-egress
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9621/health', timeout=2)"]
       interval: 10s
