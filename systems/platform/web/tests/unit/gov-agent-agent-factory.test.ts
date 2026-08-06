@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildGovConversationAgent, type RunControl } from "@/lib/gov-agent/agent-factory";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import type { StreamEvent } from "@/lib/gov-agent/contracts";
@@ -120,6 +120,98 @@ describe("buildGovConversationAgent", () => {
 });
 
 describe("buildGovConversationAgent with attachments", () => {
+  it("exposes attachment tools from the full conversation catalog", () => {
+    const priorAttachment = {
+      id: "00000000-0000-4000-8000-000000000010",
+      displayName: "proposal-lama.pdf",
+      detectedMime: "application/pdf",
+      byteSize: 1000,
+      checksum: "a".repeat(64),
+      transportReady: true as const,
+      contextKind: "document" as const,
+      contextState: "ready" as const,
+      contextFailureCode: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      availableAttachments: [priorAttachment],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({ text: "Isi dokumen lama.", citations: [] }),
+        prepareAttachments: async () => "OK",
+      },
+    });
+
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(toolNames).toContain("read_turn_attachments");
+    expect(toolNames).toContain("prepare_mcp_attachments");
+  });
+
+  it("forwards historic image reads as Agents SDK image tool output", async () => {
+    const readAttachments = vi.fn().mockResolvedValue({
+      text: "Gambar berisi identitas.",
+      citations: [],
+      images: [{
+        attachmentId: "att-image",
+        dataUrl: "data:image/png;base64,AAAA",
+        mimeType: "image/png",
+      }],
+    });
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      availableAttachments: [{
+        id: "att-image",
+        displayName: "foto-lama.png",
+        detectedMime: "image/png",
+        byteSize: 1000,
+        checksum: "a".repeat(64),
+        transportReady: true,
+        contextKind: "native_image",
+        contextState: "ready",
+        contextFailureCode: null,
+      }],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments,
+      },
+    });
+
+    const tool = ((built.agent.tools as unknown) as Array<{
+      name: string;
+      execute: (args: Record<string, unknown>) => Promise<unknown>;
+    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+    const result = await tool.execute({ query: "Apa yang terlihat?", attachmentIds: ["att-image"] });
+    expect(readAttachments).toHaveBeenCalledWith({
+      query: "Apa yang terlihat?",
+      attachmentIds: ["att-image"],
+    });
+    expect(result).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "image", image: "data:image/png;base64,AAAA" }),
+    ]));
+  });
+
   it("exposes read_turn_attachments and prepare_mcp_attachments with attachments present", () => {
     const events: StreamEvent[] = [];
     const control: RunControl = {

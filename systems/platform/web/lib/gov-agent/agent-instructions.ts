@@ -95,6 +95,8 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Jangan gunakan knowledge_search sebagai pengganti analisis visual; gunakan knowledge_search hanya untuk fakta layanan resmi yang tidak terlihat di gambar.",
       "- Jangan menyatakan informasi tidak dapat diverifikasi hanya karena tidak ada di skill atau knowledge ketika jawabannya dapat dibaca dari gambar.",
       "- Use read_turn_attachments only when attachment contents are needed to answer the citizen or extract requested facts.",
+      "- The attachment manifest may include files from earlier messages in this conversation. Citizens may refer to them by filename or context; select the matching opaque ID from the manifest and use read_turn_attachments when content is needed.",
+      "- Do not assume earlier files are automatically included in the current visual input. Reading an earlier document or image is an explicit tool choice.",
       "- Use prepare_mcp_attachments only when the citizen asks to use an attachment in a service operation and the live document policy contains an exact field.",
       "- Reading does not consume a file; the same attachment may later be prepared.",
       "- Preparing creates review metadata only. It does not send bytes.",

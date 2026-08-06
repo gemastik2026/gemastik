@@ -11,6 +11,13 @@ import {
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { deleteConversationAttachmentObjects } from "@/lib/gov-agent/attachments/cleanup";
+import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
+
+const { resolveTurnAttachments, resolveConversationAttachments, assertTurnAttachmentsSendable } = vi.hoisted(() => ({
+  resolveTurnAttachments: vi.fn(),
+  resolveConversationAttachments: vi.fn(),
+  assertTurnAttachmentsSendable: vi.fn(),
+}));
 
 vi.mock("@/lib/gov-agent/live-agent", () => ({
   loadLiveGovAgent: vi.fn(),
@@ -23,6 +30,15 @@ vi.mock("@/lib/gov-agent/turn-runner", () => ({
 
 vi.mock("@/lib/gov-agent/attachments/cleanup", () => ({
   deleteConversationAttachmentObjects: vi.fn(),
+}));
+
+vi.mock("@/lib/gov-agent/attachments/runtime", () => ({
+  resolveTurnAttachments,
+  resolveConversationAttachments,
+  assertTurnAttachmentsSendable,
+  buildTurnModelInput: vi.fn(),
+  readTurnAttachmentArtifacts: vi.fn(),
+  loadAttachmentDocuments: vi.fn(),
 }));
 
 vi.mock("@/lib/gov-agent/attachments/repository", () => {
@@ -103,6 +119,9 @@ describe("GovAgentServiceImpl", () => {
     vi.clearAllMocks();
     vi.mocked(loadLiveGovAgent).mockResolvedValue(mockLiveAgent());
     vi.mocked(resolveConfiguredLiveGovAgent).mockResolvedValue(mockLiveAgent());
+    resolveTurnAttachments.mockResolvedValue([]);
+    resolveConversationAttachments.mockResolvedValue([]);
+    assertTurnAttachmentsSendable.mockImplementation(() => undefined);
   });
 
   describe("createConversation", () => {
@@ -329,7 +348,55 @@ describe("GovAgentServiceImpl", () => {
         state: "completed",
         messages: [expect.objectContaining({ attachmentIds: [] })],
       }));
+      expect(runGovAgentTurn).toHaveBeenCalledWith(expect.objectContaining({
+        attachments: [],
+        availableAttachments: [],
+      }));
       expect(repo.finishTurn).toHaveBeenCalledTimes(1);
+    });
+
+    it("rejects a pending parseable attachment before starting the model", async () => {
+      const repo = makeRepo();
+      repo.beginTurn = vi.fn().mockResolvedValue({
+        kind: "started",
+        turnId: uuid(2),
+        conversation: {
+          id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
+          publicState: "active", version: 0, expiresAt: "",
+        },
+      });
+      repo.loadSnapshot = vi.fn().mockResolvedValue(null);
+      const pending: TurnAttachment = {
+        id: uuid(30), displayName: "proposal.pdf", detectedMime: "application/pdf",
+        byteSize: 100, checksum: "a".repeat(64), transportReady: true,
+        contextKind: "document", contextState: "pending", contextFailureCode: null,
+      };
+      resolveTurnAttachments.mockResolvedValue([pending]);
+      resolveConversationAttachments.mockResolvedValue([pending]);
+      assertTurnAttachmentsSendable.mockImplementation(() => {
+        throw Object.assign(new Error("ATTACHMENT_CONTEXT_NOT_READY"), {
+          code: "ATTACHMENT_CONTEXT_NOT_READY",
+        });
+      });
+
+      const service = new GovAgentServiceImpl(repo);
+      const stream = await service.runTurn({
+        conversationId: uuid(1), bindingHash: "hash-1",
+        request: makeRequest({
+          input: { type: "message", text: "Baca proposal", attachmentIds: [uuid(30)] },
+        }),
+        correlationId: uuid(20), signal: new AbortController().signal,
+      });
+      const events = await collectStream(stream);
+
+      expect(events).toContainEqual(expect.objectContaining({
+        type: "error", code: "ATTACHMENT_CONTEXT_NOT_READY", retryable: false,
+      }));
+      expect(events).toContainEqual(expect.objectContaining({ type: "done", finalState: "failed" }));
+      expect(runGovAgentTurn).not.toHaveBeenCalled();
+      expect(repo.finishTurn).toHaveBeenCalledWith(expect.objectContaining({
+        status: "failed", safeErrorCode: "ATTACHMENT_CONTEXT_NOT_READY",
+      }));
     });
 
     it("handles signal abort during workflow", async () => {

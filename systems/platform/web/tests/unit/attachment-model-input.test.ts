@@ -293,6 +293,26 @@ describe("buildTurnModelInput", () => {
     result.cleanup();
   });
 
+  it("includes prior conversation attachments in the trusted manifest without loading them", async () => {
+    const prior = makeDoc("00000000-0000-4000-8000-000000000099");
+    const result = await buildTurnModelInput({
+      text: "Tolong lanjutkan pembahasan file sebelumnya.",
+      conversationId: convId,
+      attachments: [],
+      availableAttachments: [prior],
+    });
+
+    const textContent = modelContent(result.input[0]).find(
+      (content: ModelContent) => content.type === "input_text",
+    );
+    expect(textContent.text).toContain(prior.displayName);
+    expect(textContent.text).toContain(prior.contextState);
+    expect(textContent.text).not.toContain(prior.checksum);
+    expect(textContent.text).not.toContain("encrypted/");
+    expect(textContent.text).not.toContain("artifact");
+    result.cleanup();
+  });
+
   it("text-only with no attachments still produces valid trusted prompt", async () => {
     const result = await buildTurnModelInput({
       text: "Halo.",

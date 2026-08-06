@@ -13,7 +13,11 @@ import type {
 import { runGovAgentTurn, type TurnBoundary } from "./turn-runner";
 import { encodeStreamEvent } from "./stream";
 import { sanitizeTrace } from "@/lib/mcp/sanitize";
-import { resolveTurnAttachments } from "./attachments/runtime";
+import {
+  assertTurnAttachmentsSendable,
+  resolveConversationAttachments,
+  resolveTurnAttachments,
+} from "./attachments/runtime";
 import { readTurnAttachments, prepareMcpAttachments } from "./attachments/orchestration";
 import { createDispatchMutationFn } from "./mutation-dispatch";
 import { initialGateState } from "./gatekeeper";
@@ -22,6 +26,25 @@ import { AttachmentRepositoryImpl } from "./attachments/repository";
 
 function hexFromBuffer(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+type SafeStreamErrorCode = Extract<StreamEvent, { type: "error" }>["code"];
+
+function mapAttachmentOrInternalError(error: unknown): {
+  code: SafeStreamErrorCode;
+  retryable: boolean;
+} {
+  const rawCode =
+    error && typeof error === "object" && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+  if (rawCode === "ATTACHMENT_CONTEXT_NOT_READY") {
+    return { code: "ATTACHMENT_CONTEXT_NOT_READY", retryable: false };
+  }
+  if (rawCode === "ATTACHMENT_SCOPE_VIOLATION" || rawCode === "ATTACHMENT_NOT_READY") {
+    return { code: "SCOPE_VIOLATION", retryable: false };
+  }
+  return { code: "INTERNAL_ERROR", retryable: true };
 }
 
 async function sha256(input: string): Promise<string> {
@@ -258,6 +281,13 @@ export class GovAgentServiceImpl implements GovAgentService {
                 attachmentIds: request.input.attachmentIds,
               })
             : [];
+          if (request.input.type === "message") {
+            assertTurnAttachmentsSendable(turnAttachments);
+          }
+          const availableAttachments = await resolveConversationAttachments({
+            conversationId,
+            bindingHash,
+          });
 
           boundary = await runGovAgentTurn({
             gateState: storedSnapshot?.gateState ?? null,
@@ -268,6 +298,7 @@ export class GovAgentServiceImpl implements GovAgentService {
             correlationId,
             signal,
             attachments: turnAttachments,
+            availableAttachments,
             deps: {
               dispatch: createDispatchMutationFn(this.attachments),
               listLinkedFormAttachments: (input) => this.attachments.listLinkedFormAttachments(input),
@@ -277,14 +308,14 @@ export class GovAgentServiceImpl implements GovAgentService {
               readAttachments: (input) => readTurnAttachments({
                 conversationId,
                 attachmentIds: input.attachmentIds,
-                attachments: turnAttachments,
+                attachments: availableAttachments,
               }),
               prepareAttachments: (input) => prepareMcpAttachments({
                 conversationId,
                 operation: input.operation,
                 assignments: input.assignments,
                 expectedReviewVersion: storedSnapshot?.gateState?.reviewVersion ?? 0,
-                attachments: turnAttachments,
+                attachments: availableAttachments,
                 live,
                 repository: this.attachments,
               }).then((result) => {
@@ -379,6 +410,8 @@ export class GovAgentServiceImpl implements GovAgentService {
                 : undefined,
           }));
 
+          const mappedError = mapAttachmentOrInternalError(err);
+
           if (boundary) {
             await this.cleanupAbortedTurn(
               conversationId,
@@ -394,7 +427,7 @@ export class GovAgentServiceImpl implements GovAgentService {
                 finalState: "failed",
                 finalVersion: conversation.version,
                 messageId: null,
-                safeErrorCode: "INTERNAL_ERROR",
+                safeErrorCode: mappedError.code,
               });
             } catch {
               /* best effort */
@@ -410,8 +443,8 @@ export class GovAgentServiceImpl implements GovAgentService {
               enqueue({
                 version: 1,
                 type: "error",
-                code: "INTERNAL_ERROR",
-                retryable: true,
+                code: mappedError.code,
+                retryable: mappedError.retryable,
               });
               enqueue({
                 version: 1,
