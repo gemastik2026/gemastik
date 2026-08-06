@@ -18,15 +18,13 @@ import { agentDraftSchema } from "@/lib/agents/schema";
 import type { AgentDraft, AgentLiveConfig } from "@/lib/agents/types";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { IdentitySection } from "./identity-section";
-import { ScenariosSection } from "./scenarios-section";
 import { SkillCollection, type SkillCollectionItem } from "./skill-collection";
 
-type SectionId = "identity" | "skills" | "scenarios";
+type SectionId = "identity" | "skills";
 
 const sections: Array<{ id: SectionId; label: string }> = [
   { id: "identity", label: "Identitas" },
   { id: "skills", label: "Skill" },
-  { id: "scenarios", label: "Skenario" },
 ];
 
 function firstError(errors: FieldErrors<AgentDraft>) {
@@ -34,7 +32,6 @@ function firstError(errors: FieldErrors<AgentDraft>) {
   if (errors.description) return { path: "description" as const, label: "Deskripsi" };
   if (errors.instructions) return { path: "instructions" as const, label: "Instruksi agent" };
   if (errors.fallbackMessage) return { path: "fallbackMessage" as const, label: "Pesan fallback" };
-  if (errors.scenarios) return { path: "scenarios.0.name" as const, label: "Skenario" };
   return null;
 }
 
@@ -135,7 +132,6 @@ export function AgentEditor({ initialDraft, agent, skills, onSave, onReload, onR
       onDuplicate={onDuplicate}
       onReloadCollection={onReloadCollection}
     />,
-    scenarios: <ScenariosSection />,
   };
 
   const error = firstError(form.formState.errors);

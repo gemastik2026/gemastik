@@ -13,11 +13,10 @@ describe("optimistic agent lock", () => {
       description: "Agent description",
       instructions: "Agent instructions",
       fallbackMessage: "Fallback message",
-      scenarios: [],
     })).rejects.toThrow();
   });
 
-  it("validates the scenario schema strictly", async () => {
+  it("rejects an empty fallback message", async () => {
     await expect(saveLiveAgentConfig({
       actorId: ids.institution,
       institutionId: ids.institution,
@@ -26,20 +25,7 @@ describe("optimistic agent lock", () => {
       name: "Test Agent",
       description: "Desc",
       instructions: "Instr",
-      fallbackMessage: "Fallback",
-      scenarios: [{
-        id: ids.scenario,
-        name: "Test",
-        input: "Test input",
-        required: true,
-        sortOrder: -1,
-        assertions: {
-          citationRequired: false,
-          allowedToolIds: [],
-          deniedToolIds: [],
-          expectedStatus: "passed" as const,
-        },
-      }],
+      fallbackMessage: "",
     })).rejects.toThrow();
   });
 

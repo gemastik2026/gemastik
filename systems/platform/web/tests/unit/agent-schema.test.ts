@@ -10,7 +10,6 @@ export const ids = {
   field: "00000000-0000-4000-8000-000000000013",
   source: "00000000-0000-4000-8000-000000000014",
   tool: "00000000-0000-4000-8000-000000000015",
-  scenario: "00000000-0000-4000-8000-000000000016",
 };
 
 export const validDraft: AgentDraft = {
@@ -42,20 +41,6 @@ export const validDraft: AgentDraft = {
     packageRevisionId: "00000000-0000-4000-8000-000000000101",
   }],
   agentKnowledge: [],
-  scenarios: [{
-    id: ids.scenario,
-    name: "Permintaan informasi",
-    input: "Bagaimana cara mengajukan permintaan informasi?",
-    required: true,
-    sortOrder: 1,
-    assertions: {
-      citationRequired: true,
-      expectedSkillId: ids.skill,
-      allowedToolIds: [ids.tool],
-      deniedToolIds: [],
-      expectedStatus: "passed",
-    },
-  }],
 };
 
 describe("non-PPID schema flexibility", () => {

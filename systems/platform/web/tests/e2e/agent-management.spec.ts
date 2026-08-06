@@ -62,12 +62,6 @@ async function configureAgentLive(page: Page, fixture: PlatformFixture, base: st
   await page.getByRole("button", { name: "Skill" }).click();
   await expect(page.getByRole("button", { name: "Tambah Skill" })).toBeVisible();
 
-  await page.getByRole("button", { name: "Skenario" }).click();
-  await page.getByRole("button", { name: "Tambah skenario" }).click();
-  await page.getByLabel("Nama skenario").fill("Jawaban grounded PPID");
-  await page.getByLabel("Input skenario").fill("Jelaskan persyaratan layanan PPID dari sumber resmi dan sertakan sitasi.");
-  await page.getByRole("checkbox", { name: "Skenario wajib lulus" }).click();
-
   await page.getByRole("button", { name: "Simpan draft" }).click();
 
   const tenant = await fixture.browserClient(fixture.emails.tenantA);
@@ -123,12 +117,12 @@ async function verifyAutomaticKnowledgeAndTools(page: Page, base: string, fixtur
 }
 
 test.describe("deterministic agent-management acceptance", () => {
-  test("desktop executes the full live Agent, Knowledge, MCP, and sandbox journey", async ({ page }, testInfo) => {
+  test("desktop executes the full live Agent, Knowledge, and MCP journey", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
       await expectAccessible(page);
-      const institutionA = await createInstitutionAndInvite(page, fixture, {
+      await createInstitutionAndInvite(page, fixture, {
         name: `Task14 Tenant A ${fixture.tag}`, slug: fixture.slugs.tenantA, email: fixture.emails.tenantA,
       });
       await page.context().clearCookies();
@@ -139,22 +133,14 @@ test.describe("deterministic agent-management acceptance", () => {
 
       await page.getByRole("button", { name: "Identitas" }).click();
       const sections = page.locator("nav[aria-label='Bagian editor'] button");
-      await expect(sections).toHaveCount(3);
+      await expect(sections).toHaveCount(2);
       await expect(sections.nth(0)).toHaveText("Identitas");
       await expect(sections.nth(1)).toHaveText("Skill");
-      await expect(sections.nth(2)).toHaveText("Skenario");
 
       await configureKnowledge(page, fixture, base);
       await configureMcp(page, fixture, base);
       await verifyMcpReference(page, base, fixture);
       await verifyAutomaticKnowledgeAndTools(page, base, fixture);
-
-      await page.goto(`${base}/sandbox`);
-      await page.getByRole("combobox", { name: "Skenario tersimpan" }).click();
-      await page.getByRole("option", { name: "Jawaban grounded PPID", exact: true }).click();
-      await page.getByRole("button", { name: "Jalankan sandbox" }).click();
-      await expect(page.getByRole("heading", { name: "Jawaban agent" })).toBeVisible({ timeout: 90_000 });
-      await expectAccessible(page);
 
       await page.goto(`${base}/audit`);
       await page.getByLabel("Aksi").fill("agent.saved");
@@ -170,16 +156,11 @@ test.describe("deterministic agent-management acceptance", () => {
       await expectAccessible(page);
 
       await page.goto("/platform");
-      const sandboxRunsBefore = await fixture.admin.from("sandbox_runs").select("id", { count: "exact", head: true }).eq("institution_id", institutionA);
       await page.getByRole("button", { name: `Nonaktifkan Task14 Tenant A ${fixture.tag}` }).click();
       await page.getByRole("button", { name: "Nonaktifkan", exact: true }).click();
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       await expect(page.getByText("Workspace belum aktif.")).toBeVisible();
-      await page.goto(`${base}/sandbox`);
-      await expect(page).toHaveURL(/\/login\?error=workspace-blocked/);
-      const sandboxRunsAfter = await fixture.admin.from("sandbox_runs").select("id", { count: "exact", head: true }).eq("institution_id", institutionA);
-      expect(sandboxRunsAfter.count).toBe(sandboxRunsBefore.count);
 
       await page.context().clearCookies();
       await login(page, fixture.emails.platform);
@@ -221,7 +202,7 @@ test.describe("deterministic agent-management acceptance", () => {
       await page.getByRole("button", { name: "Referensi MCP" }).click();
       await expect(page.getByRole("dialog", { name: "Referensi MCP" })).toBeVisible();
 
-      for (const route of ["", "/knowledge", "/sandbox", "/audit"]) {
+      for (const route of ["", "/knowledge", "/audit"]) {
         await page.goto(`${base}${route}`);
         await expectAccessible(page);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

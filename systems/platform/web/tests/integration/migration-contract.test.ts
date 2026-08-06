@@ -298,7 +298,7 @@ catalogSuite("unified skill lifecycle schema", () => {
     expect(rpcs).toContain("commit_skill_revision(uuid,uuid,uuid,uuid,integer,text,text,text,text,jsonb)");
     expect(rpcs).toContain("hard_delete_skill(uuid,uuid,uuid,integer)");
     expect(rpcs).toContain("restore_skill(uuid,uuid,uuid,integer)");
-    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,uuid,integer,text,text,text,text)");
     expect(rpcs).toContain("set_skill_publication(uuid,uuid,uuid,integer,public.skill_publication_status)");
   });
 });
@@ -543,7 +543,7 @@ catalogSuite("platform central skills and MCP scope schema", () => {
     expect(rpcs).toContain("commit_skill_revision(uuid,text,uuid,text,uuid,uuid,integer,text,text,text,text,text,jsonb,text,text,jsonb,text)");
     expect(rpcs).toContain("hard_delete_skill(uuid,uuid,integer)");
     expect(rpcs).toContain("restore_skill(uuid,uuid,integer)");
-    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,integer,text,text,text,text)");
     expect(rpcs).toContain("set_skill_publication(uuid,uuid,integer,public.skill_publication_status)");
   });
 
@@ -593,6 +593,39 @@ catalogSuite("platform central skills and MCP scope schema", () => {
     `);
     expect(checks.length).toBe(1);
     expect(checks[0]).toMatch(/slug.*platform/);
+  });
+});
+
+catalogSuite("management Sandbox clean cut", () => {
+  it("removes Sandbox tables, enum types, and the legacy publication RPC", () => {
+    expect(query(`
+      select table_name from information_schema.tables
+      where table_schema = 'public'
+        and table_name in ('agent_test_scenarios', 'sandbox_runs')
+      order by table_name
+    `)).toEqual([]);
+    expect(query(`
+      select typname from pg_type t
+      join pg_namespace n on n.oid = t.typnamespace
+      where n.nspname = 'public' and t.typname in ('run_status', 'run_target')
+      order by typname
+    `)).toEqual([]);
+    expect(query(`
+      select count(*) from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public' and p.proname = 'publish_agent_revision'
+    `)).toEqual(["0"]);
+  });
+
+  it("keeps all active Agent-save overloads free of scenario arguments", () => {
+    expect(query(`
+      select proname || '(' || pg_get_function_identity_arguments(p.oid) || ')'
+      from pg_proc p
+      join pg_namespace n on n.oid = p.pronamespace
+      where n.nspname = 'public'
+        and p.proname = 'save_live_agent_config'
+        and pg_get_function_identity_arguments(p.oid) ilike '%jsonb%'
+    `)).toEqual([]);
   });
 });
 

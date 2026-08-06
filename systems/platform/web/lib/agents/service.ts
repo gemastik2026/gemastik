@@ -3,13 +3,12 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import type { Json } from "@/lib/supabase/database.types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { scopeColumns, institutionScope, type ResourceScope } from "@/lib/resources/scope";
+import { scopeColumns, institutionScope } from "@/lib/resources/scope";
 import type { InstitutionManagementActorContext } from "@/lib/resources/management-context";
 import { getSkillCollection } from "@/lib/skills/queries";
 import { agentDraftSchema } from "./schema";
-import type { AgentDraft, AgentLiveConfig, TestScenarioDraft } from "./types";
+import type { AgentDraft, AgentLiveConfig } from "./types";
 
 type EditorData = {
   agents: Array<{ id: string; name: string; status: string; updatedAt: string }>;
@@ -36,7 +35,6 @@ export function createInitialAgentDraft(identity: AgentIdentity): AgentDraft {
       tools: [],
     }],
     agentKnowledge: [],
-    scenarios: [],
   };
 }
 
@@ -54,20 +52,6 @@ const saveInputSchema = z.object({
   description: z.string().trim().max(1_000),
   instructions: z.string().trim().max(8_000),
   fallbackMessage: z.string().trim().min(1).max(2_000),
-  scenarios: z.array(z.object({
-    id: z.uuid(),
-    name: z.string().trim().min(1).max(200),
-    input: z.string().trim().min(1).max(8_000),
-    required: z.boolean(),
-    sortOrder: z.number().int().min(0).max(10_000),
-    assertions: z.object({
-      citationRequired: z.boolean(),
-      expectedSkillId: z.uuid().optional(),
-      allowedToolIds: z.array(z.uuid()).max(100),
-      deniedToolIds: z.array(z.uuid()).max(100),
-      expectedStatus: z.enum(["passed", "failed"]),
-    }),
-  })).max(100),
 });
 
 function isEditConflict(error: unknown) {
@@ -89,7 +73,6 @@ export async function saveLiveAgentConfig(input: {
   description: string;
   instructions: string;
   fallbackMessage: string;
-  scenarios: TestScenarioDraft[];
 }): Promise<{ lockVersion: number }> {
   const parsed = saveInputSchema.parse(input);
   const supabase = createAdminSupabase();
@@ -110,7 +93,6 @@ export async function saveLiveAgentConfig(input: {
     p_description: parsed.description,
     p_instructions: parsed.instructions,
     p_fallback_message: parsed.fallbackMessage,
-    p_scenarios: parsed.scenarios as unknown as Json,
   });
   if (error) {
     if (isEditConflict(error)) throw conflict();
@@ -166,7 +148,6 @@ export async function getAgentSkillCollection(
     instructions: agentResult.data.instructions,
     fallbackMessage: agentResult.data.fallback_message,
     lockVersion: agentResult.data.lock_version,
-    scenarios: [],
   };
 
   const skills = skillsResult.skills.map((skill) => ({
@@ -217,14 +198,11 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
   const fieldsPromise = agentId
     ? supabase.from("skill_fields").select("id,skill_id,field_key,label,field_type,is_required,sort_order,validation").eq("institution_id", targetInstitutionId).order("sort_order")
     : Promise.resolve({ data: [], error: null });
-  const scenariosPromise = agentId
-    ? supabase.from("agent_test_scenarios").select("id,name,input,is_required,assertions").eq("agent_id", agentId).eq("institution_id", targetInstitutionId)
-    : Promise.resolve({ data: [], error: null });
 
-  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult, scenariosResult] = await Promise.all([
-    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise, scenariosPromise,
+  const [agentsResult, sourcesResult, toolsResult, agentResult, skillsResult, fieldsResult] = await Promise.all([
+    agentsPromise, sourcesPromise, toolsPromise, agentPromise, skillsPromise, fieldsPromise,
   ]);
-  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error || scenariosResult.error) {
+  if (agentsResult.error || sourcesResult.error || toolsResult.error || agentResult.error || skillsResult.error || fieldsResult.error) {
     throw new Error("Data editor agent tidak dapat dimuat.");
   }
   if (!agentId) {
@@ -265,17 +243,6 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     ...identity,
     skills: savedSkills,
     agentKnowledge: [],
-    // Legacy installations may not yet have persisted `sort_order` for test
-    // scenarios.  The editor contract still requires an order, so retain the
-    // returned order and normalize it to a stable one-based sequence.
-    scenarios: scenariosResult.data.map((scenario, index) => ({
-      id: scenario.id,
-      name: scenario.name,
-      input: scenario.input,
-      required: scenario.is_required,
-      assertions: scenario.assertions,
-      sortOrder: index + 1,
-    })),
   } : createInitialAgentDraft(identity));
 
   return {

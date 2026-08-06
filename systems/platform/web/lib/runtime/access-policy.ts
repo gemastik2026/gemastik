@@ -22,7 +22,7 @@ export type OperationAccessPolicy = {
 };
 
 export type RuntimeResourceDeclaration = {
-  kind: "knowledge" | "tool" | "scenario";
+  kind: "knowledge" | "tool";
   objectId: string;
   required: boolean;
 };
@@ -79,7 +79,7 @@ export const operationAccessPolicySchema = z.object({
   }
 });
 
-const resourceKindSchema = z.enum(["knowledge", "tool", "scenario"]);
+const resourceKindSchema = z.enum(["knowledge", "tool"]);
 
 export const runtimeResourceDeclarationSchema = z.object({
   kind: resourceKindSchema,

@@ -23,7 +23,6 @@ const agent: AgentLiveConfig = {
   instructions: draft().instructions,
   fallbackMessage: draft().fallbackMessage,
   lockVersion: draft().lockVersion,
-  scenarios: [],
 };
 const skills: SkillCollectionItem[] = [{
   id: "00000000-0000-4000-8000-000000000012",
@@ -131,15 +130,15 @@ describe("AgentEditor staged builder", () => {
     expect(screen.getByRole("button", { name: "Tambah Skill" })).toHaveAttribute("href", `${agentBase}/skills/new`);
   });
 
-  it("renders exactly three sections: Identitas, Skill, Skenario", () => {
+  it("renders exactly two sections without Skenario", () => {
     render(<AgentEditor {...defaultProps} />);
     expect(screen.getByRole("button", { name: "Identitas" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Skill" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Skenario" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Skenario" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sumber pengetahuan" })).not.toBeInTheDocument();
   });
 
-  it("saves live config by calling onSave with identity and scenarios", async () => {
+  it("saves live config by calling onSave with the scenario-free identity", async () => {
     const user = userEvent.setup();
     const onSave = vi.fn<SaveHandler>().mockResolvedValue({ status: "success", message: "Tersimpan.", data: { lockVersion: 4 } });
     render(<AgentEditor {...defaultProps} onSave={onSave} />);
@@ -153,7 +152,7 @@ describe("AgentEditor staged builder", () => {
     expect(savedDraft.description).toBe(draft().description);
     expect(savedDraft.instructions).toBe(draft().instructions);
     expect(savedDraft.fallbackMessage).toBe(draft().fallbackMessage);
-    expect(savedDraft.scenarios).toEqual(draft().scenarios);
+    expect(savedDraft).not.toHaveProperty("scenarios");
     expect(onSave.mock.calls[0][1]).toBe(draft().lockVersion);
   });
 });

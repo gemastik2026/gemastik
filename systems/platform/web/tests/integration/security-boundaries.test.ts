@@ -3,7 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Database } from "@/lib/supabase/database.types";
-import { runSandbox } from "@/lib/sandbox/orchestrator";
 import { adminClient, authenticatedClient, integrationEnabled, rpcCall, stubServerEnv } from "./helpers/supabase";
 
 const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
@@ -127,7 +126,7 @@ suite("hosted security boundaries", () => {
       platform.from("institutions").select("id"),
       platform.from("institution_members").select("id"),
       platform.from("invitations").select("id,email,status").eq("institution_id", institutionIds[0]),
-      Promise.all(["agents", "knowledge_sources", "knowledge_chunks", "mcp_connections", "mcp_tools", "sandbox_runs", "agent_versions", "audit_events"].map((table) => platform.from(table as "agents").select("id"))),
+      Promise.all(["agents", "knowledge_sources", "knowledge_chunks", "mcp_connections", "mcp_tools", "agent_versions", "audit_events"].map((table) => platform.from(table as "agents").select("id"))),
     ]);
     expect(institutions.error).toBeNull();
     expect(members.error).toBeNull();
@@ -146,12 +145,6 @@ suite("hosted security boundaries", () => {
     const tenant = await authenticatedClient(emails[0], password);
     expect((await tenant.from("agents").select("id").eq("id", agentId)).data).toEqual([]);
     expect((await admin!.from("agents").select("id").eq("id", agentId).single()).data?.id).toBe(agentId);
-    vi.stubEnv("APP_URL", "http://127.0.0.1:3000");
-    vi.stubEnv("SANDBOX_MUTATION_KEY_BASE64", Buffer.alloc(32, 16).toString("base64"));
-    await expect(runSandbox({
-      actorId: userIds[0], institutionId: institutionIds[0], agentId,
-      target: "live", input: "Execution must be denied before reaching Ollama.",
-    })).rejects.toThrow("SANDBOX_ACTOR_SCOPE_MISMATCH");
     await admin!.from("institutions").update({ status: "active", deactivated_at: null }).eq("id", institutionIds[0]);
   });
 
@@ -162,7 +155,7 @@ suite("hosted security boundaries", () => {
     const tenant = await authenticatedClient(emails[0], password);
     for (const client of [anon, tenant]) {
       expect((await client.rpc("claim_knowledge_job", { worker_id: "task16", lease_seconds: 30 })).error).not.toBeNull();
-      expect((await rpcCall(client, "save_live_agent_config", { p_actor_id: userIds[0], p_agent_id: agentId, p_expected_lock_version: 1, p_name: "Spoof", p_description: "", p_instructions: "", p_fallback_message: "", p_scenarios: { tag } })).error).not.toBeNull();
+      expect((await rpcCall(client, "save_live_agent_config", { p_actor_id: userIds[0], p_agent_id: agentId, p_expected_lock_version: 1, p_name: "Spoof", p_description: "", p_instructions: "", p_fallback_message: "" })).error).not.toBeNull();
     }
   });
 

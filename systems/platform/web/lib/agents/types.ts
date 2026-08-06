@@ -27,21 +27,6 @@ export type SkillDraft = {
   packageRevisionId: string;
 };
 
-export type TestScenarioDraft = {
-  id: string;
-  name: string;
-  input: string;
-  required: boolean;
-  sortOrder: number;
-  assertions: {
-    citationRequired: boolean;
-    expectedSkillId?: string;
-    allowedToolIds: string[];
-    deniedToolIds: string[];
-    expectedStatus: "passed" | "failed";
-  };
-};
-
 export type AgentDraft = {
   id: string;
   institutionId: string;
@@ -52,7 +37,6 @@ export type AgentDraft = {
   lockVersion: number;
   skills: SkillDraft[];
   agentKnowledge: Array<{ sourceId: string; required: boolean }>;
-  scenarios: TestScenarioDraft[];
   runtime?: {
     accessPolicies: OperationAccessPolicy[];
     resources: RuntimeResourceDeclaration[];
@@ -76,14 +60,11 @@ export type NormalizedAgentDraft = Omit<AgentDraft, "skills" | "runtime"> & {
   runtime: NonNullable<AgentDraft["runtime"]>;
 };
 
-export type LegacyTestScenarioSnapshot = Omit<TestScenarioDraft, "sortOrder">;
-
-export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "scenarios" | "skills"> & {
+export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "skills"> & {
   schemaVersion: 1;
   model: GenerationModel;
   embeddingModel: "bge-m3";
   skills: Array<Omit<SkillDraft, "packageRevisionId">>;
-  scenarios: LegacyTestScenarioSnapshot[];
 };
 
 export type AgentVersionSnapshotV2 = Omit<AgentVersionSnapshotV1, "schemaVersion" | "skills"> & {
@@ -101,9 +82,8 @@ export type AgentVersionSnapshotV2 = Omit<AgentVersionSnapshotV1, "schemaVersion
   };
 };
 
-export type AgentVersionSnapshotV3 = Omit<AgentVersionSnapshotV2, "schemaVersion" | "scenarios"> & {
+export type AgentVersionSnapshotV3 = Omit<AgentVersionSnapshotV2, "schemaVersion"> & {
   schemaVersion: 3;
-  scenarios: TestScenarioDraft[];
 };
 
 export type DocumentRequirement = {
@@ -146,5 +126,4 @@ export type AgentLiveConfig = {
   instructions: string;
   fallbackMessage: string;
   lockVersion: number;
-  scenarios: TestScenarioDraft[];
 };
