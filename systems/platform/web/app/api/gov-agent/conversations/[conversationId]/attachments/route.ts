@@ -2,6 +2,7 @@ import "server-only";
 
 import { NextRequest, NextResponse } from "next/server";
 import type { AttachmentService } from "@/lib/gov-agent/attachments/service";
+import { AttachmentInspectionError } from "@/lib/gov-agent/attachments/inspection";
 import { createUploadIntentSchema } from "@/lib/gov-agent/attachments/contracts";
 import {
   getBindingCookie,
@@ -63,11 +64,27 @@ export async function POST(
   }
 
   const { conversationId } = await params;
-  const result = await svc.createUploadIntent({
-    ...parsed.data,
-    conversationId,
-    bindingHash,
-  });
+  let result;
+  try {
+    result = await svc.createUploadIntent({
+      ...parsed.data,
+      conversationId,
+      bindingHash,
+    });
+  } catch (error) {
+    if (error instanceof AttachmentInspectionError) {
+      return NextResponse.json(
+        { error: error.code },
+        { status: error.code === "FILE_TOO_LARGE" ? 413 : 400 },
+      );
+    }
+
+    console.error("gov-agent attachment upload intent failed", {
+      conversationId,
+      error,
+    });
+    return NextResponse.json({ error: "UPLOAD_INTENT_FAILED" }, { status: 500 });
+  }
 
   const response = NextResponse.json(result, { status: 201 });
   refreshBindingCookie(response, request);

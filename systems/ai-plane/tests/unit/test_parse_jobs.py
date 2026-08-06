@@ -15,12 +15,19 @@ CHECKSUM = hashlib.sha256(BODY).hexdigest()
 PIPELINE = "d" * 64
 
 
-def parse_metadata(checksum: str = CHECKSUM) -> ParseJobMetadata:
+def parse_metadata(
+    checksum: str = CHECKSUM,
+    *,
+    filename: str = "policy.txt",
+    media_type: str = "text/plain",
+    parse_profile: str = "knowledge",
+) -> ParseJobMetadata:
     return ParseJobMetadata(
         parseJobKey=KEY,
-        filename="policy.txt",
-        mediaType="text/plain",
+        filename=filename,
+        mediaType=media_type,
         inputChecksum=checksum,
+        parseProfile=parse_profile,
     )
 
 
@@ -101,6 +108,53 @@ async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
     assert manifest.statistics.headingCount >= 1
     assert manifest.statistics.tableCount >= 1
     assert manifest.statistics.textLength > 0
+
+
+@pytest.mark.asyncio
+async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(tmp_path, monkeypatch):
+    pdf_body = valid_pdf()
+    pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
+    calls: list[str] = []
+
+    def full_mineru():
+        calls.append("knowledge")
+        return fake_mineru(
+            "# Full parser\n\nThis is the knowledge pipeline output with enough text."
+        )
+
+    def fast_mineru():
+        calls.append("chat-fast")
+        return fake_mineru(
+            "# Fast parser\n\nThis is the chat pipeline output with enough text."
+        )
+
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        mineru_factory=full_mineru,
+        fast_mineru_factory=fast_mineru,
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        pdf_checksum,
+        filename="chat.pdf",
+        media_type="application/pdf",
+        parse_profile="chat-fast",
+    )
+
+    result = await service.create(KEY, metadata, pdf_body)
+    await service.wait_for_test_tasks()
+
+    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert calls == ["chat-fast"]
+    assert (await service.artifact(KEY, result.parseJobKey, "markdown"))[0].read_text() == (
+        "# Fast parser\n\nThis is the chat pipeline output with enough text.\n"
+    )
 
 
 @pytest.mark.asyncio

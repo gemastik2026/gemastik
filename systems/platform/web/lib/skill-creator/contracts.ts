@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Citation } from "@/lib/gov-agent/contracts";
 import {
   normalizedSkillPathSchema,
   skillValidationResultSchema,
@@ -154,11 +155,7 @@ export type CreatorScope = z.infer<typeof creatorScopeSchema>;
 export type CreatorKnowledgeResult = {
   availability: "available" | "empty";
   text: string;
-  citations: Array<{
-    sourceId: string;
-    title: string;
-    location: Record<string, unknown>;
-  }>;
+  citations: Citation[];
 };
 
 export type CreatorMcpResult = {

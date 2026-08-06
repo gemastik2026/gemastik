@@ -64,7 +64,23 @@ describe("AttachmentService", () => {
       expect(storage.createSignedUploadUrl).toHaveBeenCalledOnce();
     });
 
-    it("rejects files over 20 MiB", async () => {
+    it("creates an upload intent for a 49.2 MiB document", async () => {
+      const repo = mockRepo();
+      repo.createAttachment = vi.fn().mockResolvedValue({ id: crypto.randomUUID() });
+      const storage = mockStorage();
+      const svc = new AttachmentServiceImpl(repo, storage, testKey);
+
+      await expect(svc.createUploadIntent({
+        conversationId: crypto.randomUUID(),
+        bindingHash: "hash",
+        displayName: "sosialisasi.pdf",
+        declaredMime: "application/pdf",
+        declaredBytes: Math.floor(49.2 * 1024 * 1024),
+        idempotencyKey: crypto.randomUUID(),
+      })).resolves.toMatchObject({ uploadUrl: expect.any(String) });
+    });
+
+    it("rejects files over 50 MiB", async () => {
       const repo = mockRepo();
       const svc = new AttachmentServiceImpl(repo, mockStorage(), testKey);
       await expect(svc.createUploadIntent({
@@ -72,7 +88,7 @@ describe("AttachmentService", () => {
         bindingHash: "hash",
         displayName: "large.bin",
         declaredMime: "application/octet-stream",
-        declaredBytes: 21 * 1024 * 1024,
+        declaredBytes: 50 * 1024 * 1024 + 1,
         idempotencyKey: crypto.randomUUID(),
       })).rejects.toThrowError(expect.objectContaining({ code: "FILE_TOO_LARGE" }));
       expect(repo.createAttachment).not.toHaveBeenCalled();

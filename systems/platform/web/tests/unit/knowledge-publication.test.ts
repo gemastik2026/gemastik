@@ -275,6 +275,29 @@ describe("claimPublicationJob", () => {
     });
   });
 
+  it("resolves the owner Space when the legacy claim RPC omits it", async () => {
+    const db = rpcDb(vi.fn(async () => ({
+      data: [{
+        id: jobId,
+        source_id: sourceId,
+        revision_id: revisionId,
+        action: "publish",
+        artifact_bucket: "web-scrape-files",
+        artifact_storage_key: "scrape/indexed.md",
+        artifact_media_type: "text/markdown",
+        artifact_checksum: "a".repeat(64),
+        expected_mapping_ids: [],
+        attempt: 1,
+        max_attempts: 3,
+        lease_owner: "worker-1",
+        remote_mutation_started_at: null,
+      }],
+      error: null,
+    })), tables());
+    const claimed = await claimPublicationJob(db, "worker-1");
+    expect(claimed?.spaceId).toBe(spaceId);
+  });
+
   it("preserves serving mapping ids for an unpublish job", async () => {
     const db = rpcDb(vi.fn(async () => ({
       data: [{

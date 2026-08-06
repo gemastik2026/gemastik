@@ -185,6 +185,17 @@ def test_rejects_checksum_mismatch_and_pdf_page_limit(tmp_path: Path) -> None:
         inspect_document(pdf_bytes, pdf_meta, 20_971_520, 1, 500, 25_000_000)
 
 
+def test_office_zip_magic_is_validated_by_package_inspection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    metadata_value, body = valid_fixture(
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+    )
+    monkeypatch.setattr("app.documents.magic.from_buffer", lambda *_args, **_kwargs: "application/zip")
+
+    inspect_document(body, metadata_value, 20_971_520, 500, 500, 25_000_000)
+
+
 def test_filename_is_opaque_and_preserves_only_the_validated_extension() -> None:
     assert opaque_filename(KEY, "application/pdf") == f"{KEY}.pdf"
     assert opaque_filename(KEY, "text/plain") == f"{KEY}.txt"

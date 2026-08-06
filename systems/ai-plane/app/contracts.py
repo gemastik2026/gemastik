@@ -180,6 +180,7 @@ class ParseJobMetadata(StrictModel):
         "application/vnd.openxmlformats-officedocument.presentationml.presentation",
     ]
     inputChecksum: OpaqueKey
+    parseProfile: Literal["knowledge", "chat-fast"] = "knowledge"
 
 
 ParseJobStatus = Literal["queued", "parsing", "completed", "failed", "deleted"]

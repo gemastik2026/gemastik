@@ -2,10 +2,12 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import type { Citation } from "@/lib/gov-agent/contracts";
 import type { Reference } from "./contracts";
 
 type CitationInput = {
   references: Reference[];
+  query?: string;
 };
 
 type CitationMapping = {
@@ -31,6 +33,15 @@ type CitationMapping = {
     serving_state: string;
   };
   revision: { id: string; knowledge_space_id: string; serving_state: string; title_snapshot: string | null };
+};
+
+type ScrapeCitationMetadata = {
+  knowledge_space_id: string;
+  knowledge_source_id: string;
+  promoted_revision_id: string | null;
+  state: string;
+  links: unknown;
+  images: unknown;
 };
 
 const spaceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -65,6 +76,111 @@ function isEligibleOwner(row: CitationMapping) {
   if (space.owner_scope === "platform") return space.institution_id === null;
   return space.institution_id !== null
     && space.institutions?.status === "active";
+}
+
+const MAX_RELATED_CITATION_URLS = 50;
+const MAX_FALLBACK_CITATIONS = 3;
+const IMAGE_HOSTS_TO_EXCLUDE = new Set(["fonts.gstatic.com"]);
+const RELEVANCE_STOP_WORDS = new Set([
+  "ada",
+  "adalah",
+  "apa",
+  "apakah",
+  "atau",
+  "bagaimana",
+  "cara",
+  "dalam",
+  "dan",
+  "dari",
+  "dengan",
+  "di",
+  "ini",
+  "itu",
+  "jelaskan",
+  "ke",
+  "mengenai",
+  "oleh",
+  "pada",
+  "ppid",
+  "saya",
+  "seputar",
+  "tentang",
+  "untuk",
+  "yang",
+]);
+
+function verifiedHttpUrl(value: unknown): string | null {
+  if (typeof value !== "string" || value.length === 0 || value.length > 2_048) return null;
+  try {
+    const parsed = new URL(value);
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function verifiedUrlList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const urls: string[] = [];
+  for (const candidate of value) {
+    const url = verifiedHttpUrl(candidate);
+    if (!url || urls.includes(url)) continue;
+    urls.push(url);
+    if (urls.length >= MAX_RELATED_CITATION_URLS) break;
+  }
+  return urls;
+}
+
+function verifiedImageUrl(value: unknown): string | null {
+  const url = verifiedHttpUrl(value);
+  if (!url) return null;
+  try {
+    return IMAGE_HOSTS_TO_EXCLUDE.has(new URL(url).hostname.toLowerCase())
+      ? null
+      : url;
+  } catch {
+    return null;
+  }
+}
+
+function verifiedImageList(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  const urls: string[] = [];
+  for (const candidate of value) {
+    const url = verifiedImageUrl(candidate);
+    if (!url || urls.includes(url)) continue;
+    urls.push(url);
+    if (urls.length >= MAX_RELATED_CITATION_URLS) break;
+  }
+  return urls;
+}
+
+function relevanceTerms(value: string | undefined): Set<string> {
+  if (!value) return new Set();
+  return new Set(
+    value
+      .toLocaleLowerCase("id-ID")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .split(/[^a-z0-9]+/g)
+      .filter((term) => (term.length >= 3 || /^\d+$/.test(term)) && !RELEVANCE_STOP_WORDS.has(term)),
+  );
+}
+
+function citationRelevance(row: CitationMapping, query: string | undefined) {
+  const queryTerms = relevanceTerms(query);
+  if (queryTerms.size === 0) return 0;
+  const sourceTerms = relevanceTerms([
+    row.source.title,
+    row.revision.title_snapshot,
+    row.source.source_url,
+  ].filter(Boolean).join(" "));
+  return [...queryTerms].filter((term) => sourceTerms.has(term)).length;
+}
+
+function citationMappingKey(sourceId: string, revisionId: string) {
+  return `${sourceId}:${revisionId}`;
 }
 
 export async function projectCitations(
@@ -125,14 +241,59 @@ export async function projectCitations(
     }
   }
 
-  return input.references.map((reference) => {
+  const webRows = [...byKey.values()].filter(
+    (row) => row.source.kind === "url" || row.source.kind === "web",
+  );
+  const scrapeByMapping = new Map<string, ScrapeCitationMetadata>();
+  if (webRows.length > 0) {
+    const sourceIds = [...new Set(webRows.map((row) => row.source.id))];
+    const revisionIds = [...new Set(webRows.map((row) => row.revision.id))];
+    const { data: scrapeRows, error: scrapeError } = await supabase
+      .from("web_scrape_item_revisions")
+      .select("knowledge_space_id,knowledge_source_id,promoted_revision_id,state,links,images")
+      .eq("knowledge_space_id", webRows[0]!.knowledge_space_id)
+      .in("knowledge_source_id", sourceIds)
+      .in("promoted_revision_id", revisionIds);
+    if (!scrapeError) {
+      for (const row of (scrapeRows ?? []) as unknown as ScrapeCitationMetadata[]) {
+        if (row.state !== "indexed" || !row.promoted_revision_id) continue;
+        if (row.knowledge_space_id !== webRows[0]!.knowledge_space_id) continue;
+        scrapeByMapping.set(
+          citationMappingKey(row.knowledge_source_id, row.promoted_revision_id),
+          row,
+        );
+      }
+    }
+  }
+
+  const projected = input.references.map((reference) => {
     const row = byKey.get(reference.documentKey)!;
-    return {
+    const pageUrl = (row.source.kind === "url" || row.source.kind === "web")
+      ? verifiedHttpUrl(row.source.source_url)
+      : null;
+    const scrapeMetadata = scrapeByMapping.get(
+      citationMappingKey(row.source.id, row.revision.id),
+    );
+    const links = verifiedUrlList(scrapeMetadata?.links);
+    const images = verifiedImageList(scrapeMetadata?.images);
+    const citation: Citation = {
       sourceId: row.source.id,
       title: row.revision.title_snapshot ?? row.source.title,
-      location: row.source.kind === "url"
-        ? { type: "url", url: row.source.source_url }
+      location: pageUrl
+        ? { type: "url", url: pageUrl }
         : { type: "file" },
+      ...(links.length > 0 ? { links } : {}),
+      ...(images.length > 0 ? { images } : {}),
     };
+    return { citation, relevance: citationRelevance(row, input.query) };
   });
+
+  const maximumRelevance = Math.max(...projected.map((item) => item.relevance), 0);
+  const relevant = projected.filter(
+    (item) => maximumRelevance > 0 && item.relevance === maximumRelevance,
+  );
+  const selected = relevant.length > 0
+    ? relevant
+    : projected.slice(0, MAX_FALLBACK_CITATIONS);
+  return selected.map((item) => item.citation);
 }

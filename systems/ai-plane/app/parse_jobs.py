@@ -122,6 +122,7 @@ class ParseJobService:
         root: Path,
         admission: AdmissionController,
         mineru_factory: Callable | None = None,
+        fast_mineru_factory: Callable | None = None,
         pipeline_version: str = "",
         ttl_seconds: int = 86400,
         parse_timeout_seconds: float = 600,
@@ -137,6 +138,7 @@ class ParseJobService:
         self.deleted: set[tuple[str, str]] = set()
         self.admission = admission
         self.mineru_factory = mineru_factory
+        self.fast_mineru_factory = fast_mineru_factory
         self.pipeline_version = pipeline_version
         self.ttl_seconds = ttl_seconds
         self.parse_timeout_seconds = parse_timeout_seconds
@@ -378,6 +380,7 @@ class ParseJobService:
 
         media_type = metadata.mediaType
         parsed_text = ""
+        parser_version = "mineru-local"
 
         if media_type in ("text/plain",) or media_type in ("text/markdown", "text/x-markdown"):
             parsed_text = body.decode("utf-8")
@@ -388,9 +391,15 @@ class ParseJobService:
             or media_type.startswith("image/")
             or media_type in OFFICE_TYPES
         ):
-            if self.mineru_factory is None:
+            mineru_factory = (
+                self.fast_mineru_factory
+                if metadata.parseProfile == "chat-fast"
+                else self.mineru_factory
+            )
+            if mineru_factory is None:
                 raise ParseJobError("PARSER_UNAVAILABLE", True)
-            mineru = self.mineru_factory()
+            mineru = mineru_factory()
+            parser_version = getattr(mineru, "parser_version", parser_version)
             raw_dir = job_dir / "raw"
             await asyncio.to_thread(raw_dir.mkdir, exist_ok=True)
             source_path = raw_dir / f"input{MEDIA_EXTENSIONS[media_type]}"
@@ -423,7 +432,7 @@ class ParseJobService:
 
         manifest = ParseManifest(
             parseJobKey=metadata.parseJobKey,
-            parserVersion="mineru-local",
+            parserVersion=parser_version,
             pipelineVersion=self.pipeline_version,
             inputChecksum=metadata.inputChecksum,
             markdownChecksum=hashlib.sha256(markdown).hexdigest(),

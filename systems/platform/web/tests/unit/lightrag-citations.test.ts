@@ -6,10 +6,10 @@ const globalAgentId = "00000000-0000-4000-8000-000000000001";
 
 function fakeCitationDb(...resultSets: unknown[][]) {
   let query = 0;
-  let selectStatement = "";
+  const selectStatements: string[] = [];
   const chain = {
     select: (columns: string) => {
-      selectStatement = columns;
+      selectStatements.push(columns);
       return chain;
     },
     eq: () => chain,
@@ -19,7 +19,7 @@ function fakeCitationDb(...resultSets: unknown[][]) {
   };
   return {
     query: () => chain,
-    selectStatement: () => selectStatement,
+    selectStatement: () => selectStatements.join("\n"),
   };
 }
 
@@ -63,11 +63,12 @@ const citationRows = (states: string[], owner: Record<string, unknown> = {}) =>
     },
   }));
 
-const citationInput = () => ({
+const citationInput = (query?: string) => ({
   references: [
     { referenceId: "1", documentKey: "a".repeat(64) },
     { referenceId: "2", documentKey: "b".repeat(64) },
   ],
+  ...(query ? { query } : {}),
 });
 
 describe("projectCitations", () => {
@@ -165,14 +166,58 @@ describe("projectCitations", () => {
     expect(after[0].title).toBe("New serving title");
   });
 
-  it("serving web mappings keep the file retrieval scope", async () => {
+  it("serving web mappings expose the canonical page URL", async () => {
     const row = citationRows(["serving"])[0]!;
     const webRow = { ...row, source: { ...row.source, kind: "web" as const } };
     const db = fakeCitationDb([webRow]);
     const citations = await projectCitations(dbClient(db), {
       references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
     });
-    expect(citations[0]).toMatchObject({ location: { type: "file" }, title: "Policy 1" });
+    expect(citations[0]).toMatchObject({
+      location: { type: "url", url: "https://example.invalid/policy-1" },
+      title: "Policy 1",
+    });
+  });
+
+  it("projects document and image URLs from the exact promoted scrape revision", async () => {
+    const row = citationRows(["serving"])[0]!;
+    const webRow = { ...row, source: { ...row.source, kind: "web" as const } };
+    const db = fakeCitationDb(
+      [webRow],
+      [{
+        knowledge_space_id: spaceId,
+        knowledge_source_id: "source-1",
+        promoted_revision_id: "revision-1",
+        state: "indexed",
+        links: ["https://example.invalid/formulir.pdf", "javascript:alert(1)"],
+        images: [
+          "https://fonts.gstatic.com/s/i/productlogos/translate/v14/24px.svg",
+          "https://example.invalid/alur.png",
+          "https://example.invalid/alur.png",
+        ],
+      }],
+    );
+    const citations = await projectCitations(dbClient(db), {
+      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+    });
+
+    expect(citations[0]).toMatchObject({
+      sourceId: "source-1",
+      location: { type: "url", url: "https://example.invalid/policy-1" },
+      links: ["https://example.invalid/formulir.pdf"],
+      images: ["https://example.invalid/alur.png"],
+    });
+  });
+
+  it("projects only source citations relevant to the user query", async () => {
+    const db = fakeCitationDb(citationRows(["serving", "serving"]));
+    const citations = await projectCitations(dbClient(db), citationInput("policy 2"));
+
+    expect(citations).toHaveLength(1);
+    expect(citations[0]).toMatchObject({
+      sourceId: "source-2",
+      title: "Policy 2",
+    });
   });
 
   it("accepts serving citations owned by an active institution", async () => {

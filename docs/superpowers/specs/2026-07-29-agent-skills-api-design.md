@@ -78,7 +78,7 @@ injected natively into the multimodal Gov-Agent model (`gemma4:e2b-it-bf16`).
   drive the entire citizen flow including mutation approvals.
 - Attachments: intent (`POST .../attachments`) → signed upload URL →
   `.../finalize` → async job → `ready`; reviews via
-  `.../attachment-reviews`; max 20 MiB/file, 10 attachments/turn.
+  `.../attachment-reviews`; max 50 MiB/file, 10 attachments/turn.
 
 ### In-platform evaluation (to be removed)
 

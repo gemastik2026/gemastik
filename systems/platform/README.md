@@ -186,6 +186,11 @@ The `platform-attachment-worker` processes `parse_document` jobs:
 7. Completes the `agent_attachment_artifacts` row
 8. Zeroes plaintext buffers in `finally`
 
+Chat attachment parse jobs send `parseProfile=chat-fast`. The AI-plane routes
+that profile to MinerU's `pipeline` backend with formula/table/image analysis
+disabled, so the chat context path does not call the MinerU VLM. Knowledge-base
+ingestion keeps its existing hybrid parser profile.
+
 ### Safe Retry Behavior
 
 - Parse failures record a safe `safeFailureCode` (e.g., `QUALITY_FLOOR_NOT_MET`) and leave the original `ready`

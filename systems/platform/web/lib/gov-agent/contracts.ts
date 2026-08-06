@@ -37,11 +37,22 @@ export const turnRequestSchema = z.object({
 }).strict();
 export type TurnRequest = z.infer<typeof turnRequestSchema>;
 
+const citationUrlSchema = z.string()
+  .url()
+  .max(2_048)
+  .refine((value) => {
+    const protocol = new URL(value).protocol;
+    return protocol === "http:" || protocol === "https:";
+  }, "Citation URL must use HTTP(S)");
+
 const citationSchema = z.object({
   sourceId: z.uuid(),
   title: z.string().min(1).max(200),
   location: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
+  links: z.array(citationUrlSchema).max(50).optional(),
+  images: z.array(citationUrlSchema).max(50).optional(),
 }).strict();
+export type Citation = z.infer<typeof citationSchema>;
 
 export const promptDescriptorSchema = z.discriminatedUnion("kind", [
   z.object({
