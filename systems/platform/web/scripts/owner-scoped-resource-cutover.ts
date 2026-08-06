@@ -7,6 +7,7 @@ import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
 import {
   assertConfirmedRemoteDeletion,
+  buildOwnerScopedIndexedDocumentRow,
   OWNER_SCOPED_CUTOVER_PHASES,
   runCutover,
   type CutoverState,
@@ -417,20 +418,19 @@ async function processOwnerSource(
   if (mappingError) throw mappingError;
   input.resources?.mappingIds.push(mappingId);
 
-  const { error: indexedDocumentError } = await (looseDb(db).from("knowledge_indexed_documents") as unknown as LooseQuery).insert({
-    id: randomUUID(),
-    knowledge_space_id: input.spaceId,
-    source_id: input.sourceId,
-    revision_id: input.revisionId,
-    workspace_key: workspaceKey,
-    document_key: documentKey,
-    content_checksum: contentChecksum,
-    pipeline_hash: readiness.pipelineHash,
-    artifact_bucket: null,
-    artifact_storage_key: null,
-    artifact_media_type: null,
-    artifact_checksum: null,
-  });
+  const { error: indexedDocumentError } = await (looseDb(db).from("knowledge_indexed_documents") as unknown as LooseQuery).insert(
+    buildOwnerScopedIndexedDocumentRow({
+      id: randomUUID(),
+      spaceId: input.spaceId,
+      sourceId: input.sourceId,
+      revisionId: input.revisionId,
+      workspaceKey,
+      documentKey,
+      contentChecksum,
+      pipelineHash: readiness.pipelineHash,
+      storagePath: input.storagePath,
+    }),
+  );
   if (indexedDocumentError) throw indexedDocumentError;
 
   const now = new Date().toISOString();

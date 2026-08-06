@@ -1,5 +1,5 @@
 begin;
-select plan(64);
+select plan(66);
 
 select has_table('public', 'knowledge_spaces', 'owner-scoped Knowledge Spaces exist');
 select col_type_is('public', 'knowledge_spaces', 'id', 'uuid', 'Knowledge Space ids are UUIDs');
@@ -117,6 +117,16 @@ select has_trigger('skill_packages', 'skill_packages_owner_derived');
 select has_trigger('skill_package_revisions', 'skill_package_revisions_owner_derived');
 select has_trigger('skill_package_files', 'skill_package_files_owner_derived');
 select has_trigger('skill_package_cleanup_jobs', 'skill_package_cleanup_jobs_owner_derived');
+select ok(
+  not exists (
+    select 1
+    from pg_trigger
+    where tgrelid = 'public.audit_events'::regclass
+      and not tgisinternal
+      and tgname = 'audit_events_reject_mutation'
+  ),
+  'legacy audit immutability trigger is removed for the controlled cutover purge'
+);
 
 select has_function('private', 'resolve_management_owner', array['uuid', 'text', 'uuid', 'text']);
 select has_function('private', 'append_resource_audit', array['uuid', 'text', 'text', 'public.skill_owner_scope', 'uuid', 'text', 'boolean', 'text', 'text', 'text', 'jsonb']);
@@ -148,6 +158,12 @@ select ok(
   (select pg_get_functiondef('private.assert_management_target(uuid,public.skill_owner_scope,uuid)'::regprocedure)
    ilike '%p.global_role = ''platform_admin''%'),
   'Platform admins may target an active institution for cross-owner mutations'
+);
+select ok(
+  (select pg_get_functiondef(
+    'public.create_mcp_connection(uuid,text,uuid,text,text,text,boolean,public.mcp_auth_type,bytea,bytea,bytea)'::regprocedure
+  ) ilike '%::public.skill_owner_scope%'),
+  'MCP connection creation casts derived owner scope to its enum type'
 );
 
 select is(

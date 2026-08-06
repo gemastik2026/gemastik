@@ -36,13 +36,52 @@ export type CutoverResult = {
   state: CutoverState;
 };
 
+export function buildOwnerScopedIndexedDocumentRow(input: {
+  id: string;
+  spaceId: string;
+  sourceId: string;
+  revisionId: string;
+  workspaceKey: string;
+  documentKey: string;
+  contentChecksum: string;
+  pipelineHash: string;
+  storagePath: string;
+}) {
+  return {
+    id: input.id,
+    knowledge_space_id: input.spaceId,
+    source_id: input.sourceId,
+    revision_id: input.revisionId,
+    workspace_key: input.workspaceKey,
+    document_key: input.documentKey,
+    content_checksum: input.contentChecksum,
+    pipeline_hash: input.pipelineHash,
+    artifact_bucket: "knowledge-files" as const,
+    artifact_storage_key: input.storagePath,
+    artifact_media_type: "text/plain" as const,
+    artifact_checksum: input.contentChecksum,
+  };
+}
+
+function phaseFailureDetail(cause: unknown): string {
+  if (cause instanceof Error) return cause.message;
+  if (typeof cause === "string") return cause;
+  if (typeof cause !== "object" || cause === null) return "";
+
+  const structured = cause as { code?: unknown; message?: unknown };
+  const code = typeof structured.code === "string" ? structured.code : "";
+  const message = typeof structured.message === "string" ? structured.message : "";
+  return [code, message].filter(Boolean).join(":");
+}
+
 export class OwnerScopedCutoverError extends Error {
   constructor(
     public readonly code: string,
     public readonly phase: OwnerScopedCutoverPhase,
     cause?: unknown,
   ) {
-    const detail = cause instanceof Error ? `:${cause.message}` : "";
+    const failureDetail = phaseFailureDetail(cause);
+    const detail = failureDetail ? `:${failureDetail}` : "";
     super(`${code}:${phase}${detail}`, { cause });
     this.name = "OwnerScopedCutoverError";
   }

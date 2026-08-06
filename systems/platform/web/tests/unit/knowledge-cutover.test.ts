@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   OWNER_SCOPED_CUTOVER_PHASES,
   assertConfirmedRemoteDeletion,
+  buildOwnerScopedIndexedDocumentRow,
   runCutover,
   verifyOwnerScopedResources,
   type CutoverState,
@@ -33,6 +34,33 @@ function ports(
 }
 
 describe("owner-scoped cutover", () => {
+  it("builds indexed smoke rows with a complete immutable artifact reference", () => {
+    expect(buildOwnerScopedIndexedDocumentRow({
+      id: "70000000-0000-4000-8000-000000000001",
+      spaceId: "70000000-0000-4000-8000-000000000002",
+      sourceId: "70000000-0000-4000-8000-000000000003",
+      revisionId: "70000000-0000-4000-8000-000000000004",
+      workspaceKey: "1".repeat(64),
+      documentKey: "2".repeat(64),
+      contentChecksum: "3".repeat(64),
+      pipelineHash: "4".repeat(64),
+      storagePath: "platform/70000000-0000-4000-8000-000000000003/revisions/70000000-0000-4000-8000-000000000004.txt",
+    })).toEqual({
+      id: "70000000-0000-4000-8000-000000000001",
+      knowledge_space_id: "70000000-0000-4000-8000-000000000002",
+      source_id: "70000000-0000-4000-8000-000000000003",
+      revision_id: "70000000-0000-4000-8000-000000000004",
+      workspace_key: "1".repeat(64),
+      document_key: "2".repeat(64),
+      content_checksum: "3".repeat(64),
+      pipeline_hash: "4".repeat(64),
+      artifact_bucket: "knowledge-files",
+      artifact_storage_key: "platform/70000000-0000-4000-8000-000000000003/revisions/70000000-0000-4000-8000-000000000004.txt",
+      artifact_media_type: "text/plain",
+      artifact_checksum: "3".repeat(64),
+    });
+  });
+
   it("keeps the destructive phases ordered and activates only after smoke", async () => {
     const fake = ports();
 
@@ -73,6 +101,20 @@ describe("owner-scoped cutover", () => {
       mode: "maintenance",
       checkpoint: "remote-purge",
     });
+  });
+
+  it("preserves structured service errors in phase failures", async () => {
+    const fake = ports(
+      { mode: "maintenance", checkpoint: "clean-verify" },
+      {
+        syntheticSmoke: async () => {
+          throw { code: "PGRST202", message: "function signature mismatch" };
+        },
+      },
+    );
+
+    await expect(runCutover({ phase: "synthetic-smoke", ports: fake.base }))
+      .rejects.toThrow("CUTOVER_PHASE_FAILED:synthetic-smoke:PGRST202:function signature mismatch");
   });
 
   it("resumes after a completed checkpoint without rerunning older purges", async () => {
