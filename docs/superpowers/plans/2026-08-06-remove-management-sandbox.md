@@ -60,4 +60,3 @@
 - [ ] Run platform-web lint, typecheck, and build; run the relevant Playwright/e2e checks if their local prerequisites are available.
 - [ ] Re-run focused searches for route, import, table, enum, RPC argument, env-key, and management-document references.
 - [ ] Confirm the original checkout is unchanged, report branch/worktree path and commits, and summarize any non-fatal environment warnings separately from test results.
-
