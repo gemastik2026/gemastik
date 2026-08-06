@@ -1,5 +1,14 @@
-import { describe, expect, it } from "vitest";
-import { buildWorkspaceOverview } from "@/lib/workspace/overview";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const { createAdminSupabaseMock } = vi.hoisted(() => ({
+  createAdminSupabaseMock: vi.fn(),
+}));
+
+vi.mock("@/lib/supabase/admin", () => ({
+  createAdminSupabase: createAdminSupabaseMock,
+}));
+
+import { buildWorkspaceOverview, getWorkspaceOverview } from "@/lib/workspace/overview";
 
 const base = {
   institutionName: "PPID Bojonegoro",
@@ -67,5 +76,79 @@ describe("adaptive workspace overview", () => {
     expect(view.nextAction).toEqual({ label: "Periksa Agent & Skill", href: "/workspace/ppid-bojonegoro/agent" });
     expect(view.blockers[0]?.label).toBe("Invariant agent workspace bermasalah");
     expect(JSON.stringify(view)).not.toContain("percent");
+  });
+});
+
+type OverviewQueryCall = { table: string; column: string; value: unknown };
+type OverviewQueryResult = {
+  data: unknown;
+  error: { code?: string; message: string } | null;
+};
+type OverviewQueryBuilder = {
+  select: (columns: string) => OverviewQueryBuilder;
+  eq: (column: string, value: unknown) => OverviewQueryBuilder;
+  is: (column: string, value: unknown) => OverviewQueryBuilder;
+  order: (...args: unknown[]) => OverviewQueryBuilder;
+  limit: (count: number) => OverviewQueryBuilder;
+  maybeSingle: () => Promise<OverviewQueryResult>;
+  then: PromiseLike<OverviewQueryResult>["then"];
+};
+
+function overviewQueryBuilder(table: string, calls: OverviewQueryCall[]) {
+  const filters: Array<{ column: string; value: unknown }> = [];
+  const builder = {} as OverviewQueryBuilder;
+  builder.select = vi.fn(() => builder);
+  builder.eq = vi.fn((column: string, value: unknown) => {
+    filters.push({ column, value });
+    calls.push({ table, column, value });
+    return builder;
+  });
+  builder.is = vi.fn((column: string, value: unknown) => {
+    filters.push({ column, value });
+    calls.push({ table, column, value });
+    return builder;
+  });
+  builder.order = vi.fn(() => builder);
+  builder.limit = vi.fn(() => builder);
+  builder.maybeSingle = vi.fn(async () => ({
+    data: table === "knowledge_spaces" ? { id: "space-ppid" } : null,
+    error: null,
+  }));
+  builder.then = ((resolve: (value: OverviewQueryResult) => unknown, reject?: (reason: unknown) => unknown) => {
+    const legacyGlobalFilter = filters.some(
+      ({ column, value }) => column === "knowledge_space_id" && value === "global",
+    );
+    const result = table === "knowledge_sources"
+      ? legacyGlobalFilter
+        ? { data: null, error: { code: "22P02", message: "invalid input syntax for type uuid: 'global'" } }
+        : { data: [{ status: "ready" }], error: null }
+      : { data: [], error: null };
+    return Promise.resolve(result).then(resolve, reject);
+  }) as OverviewQueryBuilder["then"];
+  return builder;
+}
+
+describe("workspace overview data loading", () => {
+  beforeEach(() => {
+    createAdminSupabaseMock.mockReset();
+  });
+
+  it("loads knowledge from the institution-owned Space instead of the legacy global sentinel", async () => {
+    const calls: OverviewQueryCall[] = [];
+    createAdminSupabaseMock.mockReturnValue({
+      from: (table: string) => overviewQueryBuilder(table, calls),
+    });
+
+    const view = await getWorkspaceOverview({
+      institutionId: "institution-ppid",
+      institutionName: "PPID",
+      institutionSlug: "ppid",
+    });
+
+    expect(view.knowledgeCounts).toEqual({ ready: 1, processing: 0, failed: 0 });
+    expect(calls).toContainEqual({ table: "knowledge_spaces", column: "owner_scope", value: "institution" });
+    expect(calls).toContainEqual({ table: "knowledge_spaces", column: "institution_id", value: "institution-ppid" });
+    expect(calls).toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "space-ppid" });
+    expect(calls).not.toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "global" });
   });
 });
