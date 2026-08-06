@@ -45,6 +45,7 @@ BLOCKED_OFFICE_SUFFIXES = frozenset({
     ".exe", ".dll", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
     ".class", ".swf", ".wsf", ".sh", ".bash", ".py", ".rb", ".hta", ".msi", ".msp",
 })
+OFFICE_CONTAINER_MAGIC_TYPES = frozenset({"application/zip", "application/x-zip-compressed"})
 
 MEDIA_EXTENSIONS = {
     "application/pdf": ".pdf",
@@ -216,12 +217,15 @@ def inspect_document(
         "image/webp": {"image/webp"},
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            *OFFICE_CONTAINER_MAGIC_TYPES,
         },
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            *OFFICE_CONTAINER_MAGIC_TYPES,
         },
         "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            *OFFICE_CONTAINER_MAGIC_TYPES,
         },
     }
     if detected not in allowed_magic.get(metadata.mediaType, set()):
