@@ -114,7 +114,7 @@ export const streamEventSchema = z.discriminatedUnion("type", [
       "INVALID_REQUEST", "UNAUTHORIZED", "ORIGIN_REJECTED", "RATE_LIMITED",
       "VERSION_CONFLICT", "OLLAMA_UNAVAILABLE", "RETRIEVAL_EMPTY",
       "MCP_UNAVAILABLE", "MUTATION_UNKNOWN", "SCOPE_VIOLATION",
-      "SNAPSHOT_INVALID", "INTERNAL_ERROR",
+      "SNAPSHOT_INVALID", "ATTACHMENT_CONTEXT_NOT_READY", "INTERNAL_ERROR",
     ]),
     retryable: z.boolean(),
   }).strict(),
@@ -126,6 +126,18 @@ export const streamEventSchema = z.discriminatedUnion("type", [
 ]);
 export type StreamEvent = z.infer<typeof streamEventSchema>;
 
+export const conversationAttachmentSummarySchema = z.object({
+  id: z.uuid(),
+  displayName: z.string().min(1).max(260),
+  detectedMime: z.string().min(1).max(127),
+  byteSize: z.number().int().nonnegative(),
+  contextKind: z.enum(["native_image", "document", "unavailable"]),
+  contextState: z.enum(["pending", "ready", "failed", "unavailable"]),
+}).strict();
+export type ConversationAttachmentSummary = z.infer<
+  typeof conversationAttachmentSummarySchema
+>;
+
 export const conversationViewSchema = z.object({
   conversationId: z.uuid(),
   version: z.number().int().nonnegative(),
@@ -136,6 +148,7 @@ export const conversationViewSchema = z.object({
     content: z.string(),
     status: z.enum(["committed", "failed"]),
     citations: z.array(citationSchema),
+    attachments: z.array(conversationAttachmentSummarySchema).default([]),
   }).strict()),
   prompt: promptDescriptorSchema.nullable(),
 }).strict();

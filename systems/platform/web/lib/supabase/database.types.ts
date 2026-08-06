@@ -464,6 +464,7 @@ export type Database = {
       }
       agent_messages: {
         Row: {
+          attachment_ids: string[]
           citations: Json
           content: string
           conversation_id: string
@@ -474,6 +475,7 @@ export type Database = {
           status: Database["public"]["Enums"]["agent_message_status"]
         }
         Insert: {
+          attachment_ids?: string[]
           citations?: Json
           content: string
           conversation_id: string
@@ -484,6 +486,7 @@ export type Database = {
           status: Database["public"]["Enums"]["agent_message_status"]
         }
         Update: {
+          attachment_ids?: string[]
           citations?: Json
           content?: string
           conversation_id?: string

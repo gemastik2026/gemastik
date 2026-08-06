@@ -11,6 +11,10 @@ import {
   type PublicWorkflowState,
 } from "./contracts";
 import { type NewSafeMessage, type SafeAuditEvent } from "./turn-runner";
+import {
+  NATIVE_IMAGE_MIMES,
+  PARSEABLE_DOCUMENT_MIMES,
+} from "./attachments/service";
 
 export interface ConversationRecord {
   id: string;
@@ -200,6 +204,79 @@ function toPersistedTurn(row: {
   };
 }
 
+type MessageAttachmentRow = {
+  id: string;
+  conversation_id: string;
+  display_name: string;
+  declared_mime: string;
+  detected_mime: string | null;
+  byte_size: number;
+  state: string;
+  expires_at: string;
+};
+
+type MessageAttachmentArtifactRow = {
+  attachment_id: string;
+  processing_state: string;
+  encrypted_artifact_ref: string | null;
+  artifact_iv: string | null;
+  artifact_authentication_tag: string | null;
+};
+
+function safeDisplayName(value: unknown): string {
+  return String(value ?? "lampiran")
+    .normalize("NFKC")
+    .replace(/[<>]/g, "")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .trim()
+    .slice(0, 260) || "lampiran";
+}
+
+function safeMime(row: MessageAttachmentRow): string {
+  return (row.detected_mime || row.declared_mime || "application/octet-stream")
+    .trim()
+    .slice(0, 127) || "application/octet-stream";
+}
+
+function messageAttachmentSummary(
+  row: MessageAttachmentRow,
+  artifact: MessageAttachmentArtifactRow | undefined,
+): ConversationView["messages"][number]["attachments"][number] | null {
+  if (["expired", "deleted"].includes(row.state)) return null;
+
+  const detectedMime = safeMime(row);
+  let contextKind: "native_image" | "document" | "unavailable" = "unavailable";
+  let contextState: "pending" | "ready" | "failed" | "unavailable" = "unavailable";
+
+  if (NATIVE_IMAGE_MIMES.has(detectedMime)) {
+    contextKind = "native_image";
+    contextState = "ready";
+  } else if (PARSEABLE_DOCUMENT_MIMES.has(detectedMime)) {
+    contextKind = "document";
+    if (!artifact || artifact.processing_state === "pending" || artifact.processing_state === "processing") {
+      contextState = "pending";
+    } else if (
+      artifact.processing_state === "ready"
+      && typeof artifact.encrypted_artifact_ref === "string"
+      && typeof artifact.artifact_iv === "string"
+      && typeof artifact.artifact_authentication_tag === "string"
+    ) {
+      contextState = "ready";
+    } else {
+      contextState = "failed";
+    }
+  }
+
+  return {
+    id: row.id,
+    displayName: safeDisplayName(row.display_name),
+    detectedMime,
+    byteSize: Number.isSafeInteger(row.byte_size) && row.byte_size >= 0 ? row.byte_size : 0,
+    contextKind,
+    contextState,
+  };
+}
+
 export class GovAgentRepositoryImpl implements GovAgentRepository {
   private client: SupabaseClient<Database>;
 
@@ -316,6 +393,51 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       .eq("conversation_id", input.conversationId)
       .order("ordinal", { ascending: true });
 
+    const messageRows = messages ?? [];
+    const referencedAttachmentIds = [
+      ...new Set(
+        messageRows.flatMap((message) =>
+          Array.isArray(message.attachment_ids) ? message.attachment_ids : [],
+        ),
+      ),
+    ];
+    const attachmentSummaries = new Map<
+      string,
+      ConversationView["messages"][number]["attachments"][number]
+    >();
+
+    if (referencedAttachmentIds.length > 0) {
+      const { data: attachmentRows, error: attachmentError } = await this.client
+        .from("agent_attachments")
+        .select(
+          "id,conversation_id,display_name,declared_mime,detected_mime,byte_size,state,expires_at",
+        )
+        .eq("conversation_id", input.conversationId)
+        .in("id", referencedAttachmentIds);
+
+      if (!attachmentError && attachmentRows) {
+        const { data: artifactRows, error: artifactError } = await this.client
+          .from("agent_attachment_artifacts")
+          .select(
+            "attachment_id,processing_state,encrypted_artifact_ref,artifact_iv,artifact_authentication_tag",
+          )
+          .in("attachment_id", referencedAttachmentIds);
+        const artifactById = new Map(
+          (artifactError ? [] : artifactRows ?? []).map((artifact) => [
+            artifact.attachment_id,
+            artifact,
+          ]),
+        );
+
+        for (const row of attachmentRows as MessageAttachmentRow[]) {
+          const expiresAt = Date.parse(row.expires_at);
+          if (Number.isFinite(expiresAt) && expiresAt <= Date.now()) continue;
+          const summary = messageAttachmentSummary(row, artifactById.get(row.id));
+          if (summary) attachmentSummaries.set(row.id, summary);
+        }
+      }
+    }
+
     const { data: snapshot } = await looseFrom(this.client, "agent_workflow_snapshots")
       .select("gate_state")
       .eq("conversation_id", input.conversationId)
@@ -331,12 +453,18 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       conversationId: conversation.id,
       version: conversation.version,
       state: conversation.publicState as PublicWorkflowState,
-      messages: (messages ?? []).map((m) => ({
+      messages: messageRows.map((m) => ({
         id: m.id,
         role: m.role as "user" | "assistant",
         content: m.content,
         status: m.status as "committed" | "failed",
         citations: m.citations as ConversationView["messages"][0]["citations"],
+        attachments: (Array.isArray(m.attachment_ids) ? m.attachment_ids : [])
+          .map((id) => attachmentSummaries.get(id))
+          .filter(
+            (attachment): attachment is ConversationView["messages"][number]["attachments"][number] =>
+              attachment !== undefined,
+          ),
       })),
       prompt: gateState?.pendingPrompt ?? null,
     };
@@ -450,6 +578,22 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       );
     }
 
+    const attachmentIds = [
+      ...new Set(input.messages.flatMap((message) => message.attachmentIds)),
+    ];
+    if (attachmentIds.length > 0) {
+      const { data: ownedAttachments, error: attachmentError } = await this.client
+        .from("agent_attachments")
+        .select("id")
+        .eq("conversation_id", conversationId)
+        .in("id", attachmentIds);
+      if (attachmentError || !ownedAttachments || ownedAttachments.length !== attachmentIds.length) {
+        throw Object.assign(new Error("ATTACHMENT_SCOPE_VIOLATION"), {
+          code: "ATTACHMENT_SCOPE_VIOLATION",
+        });
+      }
+    }
+
     // Atomically bump version. The remote may still have a pre-cutover
     // check constraint that rejects 'active' (the cutover replaces
     // 'routing'/'answering'/'collecting_fields' with 'active').
@@ -502,6 +646,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
             content: message.content,
             status: "committed",
             citations: message.citations,
+            attachment_ids: message.attachmentIds,
           })
           .select("id")
           .single<{ id: string }>();
