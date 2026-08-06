@@ -10,6 +10,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/auth/actions", () => ({ logout: vi.fn() }));
 
 import { AdminShell } from "@/components/admin/admin-shell";
+import { KnowledgePortalFrame } from "@/components/knowledge/knowledge-portal-frame";
 
 describe("AdminShell", () => {
   it("marks only the current route and keeps platform navigation tenant-free", () => {
@@ -61,6 +62,26 @@ describe("AdminShell", () => {
     ><h1>Web Scraping</h1></AdminShell>);
     const knowledgeLinks = screen.getAllByRole("link", { name: "Knowledge" });
     expect(knowledgeLinks[0]).toHaveAttribute("aria-current", "page");
+  });
+
+  it("renders Knowledge tabs only once when the shell contains the portal frame", () => {
+    navigation.pathname = "/workspace/ppid/knowledge";
+    render(<AdminShell
+      scope="workspace"
+      actor={{ name: "Admin", email: "admin@example.go.id" }}
+      institution={{ slug: "ppid", name: "PPID" }}
+    >
+      <KnowledgePortalFrame context={{
+        portal: "workspace",
+        basePath: "/workspace/ppid/knowledge",
+        apiBasePath: "/api/workspaces/ppid/knowledge",
+        institutionSlug: "ppid",
+      }}>
+        <h1>Knowledge</h1>
+      </KnowledgePortalFrame>
+    </AdminShell>);
+
+    expect(screen.getAllByRole("navigation", { name: "Navigasi Knowledge" })).toHaveLength(1);
   });
 
   it("shows a workspace switcher only for multiple active memberships", () => {

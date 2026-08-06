@@ -10,7 +10,6 @@ import {
 import { AccountMenu } from "@/components/admin/account-menu";
 import { ManagementBreadcrumbs } from "@/components/admin/breadcrumbs";
 import { WorkspaceSwitcher, type WorkspaceOption } from "@/components/admin/workspace-switcher";
-import { KnowledgeNavigation } from "@/components/knowledge/knowledge-navigation";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
@@ -98,10 +97,6 @@ export function AdminShell({ scope, actor, institution, workspaces = [], childre
           </Dialog>
           <AccountMenu actor={actor} />
         </header>
-        {scope === "workspace" && pathname.startsWith(`/workspace/${institution!.slug}/knowledge`) ? <KnowledgeNavigation
-          institutionSlug={institution!.slug}
-          active={pathname.startsWith(`/workspace/${institution!.slug}/knowledge/web-scraping`) ? "web-scraping" : "sources"}
-        /> : null}
         <div className="management-canvas">{children}</div>
       </SidebarInset>
     </SidebarProvider>

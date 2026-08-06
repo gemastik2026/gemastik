@@ -62,6 +62,7 @@
 
 **Files:**
 - Modify: `systems/platform/web/components/admin/admin-shell.tsx`
+- Modify: `systems/platform/web/components/knowledge/knowledge-portal-frame.tsx`
 - Modify: `systems/platform/web/components/knowledge/knowledge-navigation.tsx`
 
 **Interfaces:**
@@ -72,7 +73,9 @@
 
   Delete the `KnowledgeNavigation` import in `admin-shell.tsx` and remove the conditional block after the management header that renders it for workspace Knowledge paths. Keep `usePathname` because the shell still uses it to calculate sidebar active state.
 
-- [ ] **Step 2: Derive the default active tab in `KnowledgeNavigation`**
+- [ ] **Step 2: Keep the frame neutral and derive the default active tab in `KnowledgeNavigation`**
+
+  Remove the `active = "sources"` default from `KnowledgePortalFrame` and pass the optional `active` value through unchanged. This allows the navigation component to inspect the current route when the layouts do not provide an override.
 
   Import `usePathname` from `next/navigation`, make the `active` prop optional, and compute:
 
