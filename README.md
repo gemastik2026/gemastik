@@ -146,7 +146,7 @@ docker compose -f compose.yml -f compose.dev.yml --env-file .env exec \
   -e PPID_ADAPTER_BEARER_TOKEN \
   platform-web \
   npm run bootstrap:ppid-mvp --workspace @gemastik/platform-web -- \
-  pemkab-bojonegoro /usr/src/app/systems/platform/web/README.md
+  ppid /usr/src/app/systems/platform/web/README.md
 ```
 
 The command updates an existing `PPID Adapter`, invalidates stale discovery/mappings,
@@ -157,7 +157,7 @@ required scenarios, and republishes.
 
 ```bash
 npm run bootstrap:ppid-mvp --workspace @gemastik/platform-web -- \
-  pemkab-bojonegoro https://<host-milik-ppid>/mcp
+  ppid https://<host-milik-ppid>/mcp
 ```
 
 ## Failure Behavior

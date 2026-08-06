@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import {
   assertPpidLivePostcondition,
   buildPpidMvpBootstrap,
@@ -167,6 +169,23 @@ it("requires the bootstrap bearer token and defaults to the Compose PPID endpoin
 it("accepts only the canonical PPID institution slug", () => {
   expect(() => assertPpidInstitutionSlug("ppid")).not.toThrow();
   expect(() => assertPpidInstitutionSlug("pemkab-bojonegoro")).toThrow("PPID_MCP_OWNER_INVALID");
+});
+
+it("keeps active PPID bootstrap configuration owned by the PPID institution", () => {
+  const rootReadme = readFileSync(path.resolve("../../../README.md"), "utf8");
+  const rootEnv = readFileSync(path.resolve("../../../.env.example"), "utf8");
+  const platformEnv = readFileSync(path.resolve("../../../systems/platform/.env.example"), "utf8");
+  const compose = readFileSync(path.resolve("../../../systems/platform/compose.yml"), "utf8");
+  const composeDev = readFileSync(path.resolve("../../../systems/platform/compose.dev.yml"), "utf8");
+
+  expect(compose).toContain("GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}");
+  expect(composeDev).toContain("GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}");
+  expect(rootEnv).toContain("GOV_AGENT_INSTITUTION_SLUG=ppid");
+  expect(platformEnv).toContain("GOV_AGENT_INSTITUTION_SLUG=ppid");
+  expect(rootReadme).toContain("ppid /usr/src/app/systems/platform/web/README.md");
+  expect(rootReadme).toContain("ppid https://<host-milik-ppid>/mcp");
+  expect(rootReadme).not.toContain("pemkab-bojonegoro /usr/src/app/systems/platform/web/README.md");
+  expect(rootReadme).not.toContain("pemkab-bojonegoro https://<host-milik-ppid>/mcp");
 });
 
 it("fails closed on a knowledge-source lookup error without exposing provider details", () => {
