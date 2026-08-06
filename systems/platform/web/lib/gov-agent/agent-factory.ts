@@ -4,6 +4,7 @@ import {
   Agent,
   MCPServerStreamableHttp,
   createMCPToolStaticFilter,
+  tool as sdkTool,
   type MCPServer,
   type Model,
 } from "@openai/agents";
@@ -91,25 +92,18 @@ function buildTool<TParams extends z.ZodTypeAny>(opts: {
   name: string;
   description: string;
   parameters: TParams;
+  needsApproval?: boolean;
   execute: (args: Record<string, unknown>) => Promise<
     string | Array<string | Record<string, unknown>>
   >;
 }) {
-  const exec = opts.execute;
-  return {
-    type: "function" as const,
+  return Object.assign(sdkTool({
     name: opts.name,
     description: opts.description,
     parameters: opts.parameters,
-    strict: false,
-    needsApproval: (() => false) as never,
-    isEnabled: () => true,
-    execute: exec,
-    invoke: async (_runContext: never, input: string) => {
-      const parsed = JSON.parse(input);
-      return exec(parsed as Record<string, unknown>);
-    },
-  } as never;
+    needsApproval: opts.needsApproval ?? false,
+    execute: opts.execute,
+  } as never), { execute: opts.execute }) as never;
 }
 
 /**
@@ -259,6 +253,7 @@ export function buildGovConversationAgent(input: {
       name: st.name,
       description: st.description,
       parameters: st.parameters as never,
+      needsApproval: st.needsApproval,
       execute: st.execute as never,
     }),
   );

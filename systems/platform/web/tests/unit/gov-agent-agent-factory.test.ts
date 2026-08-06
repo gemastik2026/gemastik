@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { run } from "@openai/agents";
 import { buildGovConversationAgent, type RunControl } from "@/lib/gov-agent/agent-factory";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
+import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { StreamEvent } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
@@ -346,5 +348,54 @@ describe("buildGovConversationAgent with attachments", () => {
     expect(result).toBe("Isi dokumen warga.");
     expect(control.attachmentAnswer).not.toBeNull();
     expect(control.attachmentAnswer!.citations).toHaveLength(1);
+  });
+
+  it("executes read-only attachment tools without an approval interruption", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000011";
+    const built = buildGovConversationAgent({
+      live: { ...live(), mcpEndpoints: [] },
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      availableAttachments: [{
+        id: attachmentId,
+        displayName: "dokumen.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 5000,
+        checksum: "b".repeat(64),
+        transportReady: true,
+        contextKind: "document",
+        contextState: "ready",
+        contextFailureCode: null,
+      }],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({ text: "Batas layanan 30 hari.", citations: [] }),
+        model: new ScriptedModel([
+          {
+            kind: "tool_call",
+            tool: "read_turn_attachments",
+            arguments: { query: "Batas layanan?", attachmentIds: [attachmentId] },
+          },
+          { kind: "text", text: "Batas layanan adalah 30 hari." },
+        ]),
+      },
+    });
+
+    const result = await run(
+      built.agent,
+      "Baca dokumen.",
+    );
+
+    expect(result.interruptions).toHaveLength(0);
+    expect(result.finalOutput).toBe("Batas layanan adalah 30 hari.");
   });
 });
