@@ -135,24 +135,6 @@ export const agentDraftSchema = z.object({
   skills: z.array(skillDraftSchema).min(1).max(50),
   agentKnowledge: z.array(scopedSource).max(100),
   runtime: runtimeSchema.optional(),
-  scenarios: z.array(z.object({
-    id,
-    name: z.string().trim().min(1).max(200),
-    input: z.string().trim().min(1).max(8_000),
-    required: z.boolean(),
-    sortOrder: z.number().int().min(0).max(10_000),
-    assertions: z.object({
-      citationRequired: z.boolean(),
-      expectedSkillId: id.optional(),
-      allowedToolIds: z.array(id).max(100),
-      deniedToolIds: z.array(id).max(100),
-      expectedStatus: z.enum(["passed", "failed"]),
-    }).superRefine((assertions, context) => {
-      const allowed = new Set(assertions.allowedToolIds);
-      if (assertions.allowedToolIds.length !== allowed.size) context.addIssue({ code: "custom", path: ["allowedToolIds"], message: "Tool yang diizinkan harus unik." });
-      if (assertions.deniedToolIds.some((toolId) => allowed.has(toolId))) context.addIssue({ code: "custom", path: ["deniedToolIds"], message: "Tool tidak boleh sekaligus diizinkan dan ditolak." });
-    }),
-  })).max(100),
 }).superRefine((draft, context) => {
   const sourceIds = new Set<string>();
   draft.agentKnowledge.forEach((item, index) => {
@@ -169,22 +151,4 @@ export const agentLiveConfigSchema = z.object({
   instructions: z.string().trim().max(8_000),
   fallbackMessage: z.string().trim().min(1).max(2_000),
   lockVersion: z.number().int().positive(),
-  scenarios: z.array(z.object({
-    id,
-    name: z.string().trim().min(1).max(200),
-    input: z.string().trim().min(1).max(8_000),
-    required: z.boolean(),
-    sortOrder: z.number().int().min(0).max(10_000),
-    assertions: z.object({
-      citationRequired: z.boolean(),
-      expectedSkillId: id.optional(),
-      allowedToolIds: z.array(id).max(100),
-      deniedToolIds: z.array(id).max(100),
-      expectedStatus: z.enum(["passed", "failed"]),
-    }).superRefine((assertions, context) => {
-      const allowed = new Set(assertions.allowedToolIds);
-      if (assertions.allowedToolIds.length !== allowed.size) context.addIssue({ code: "custom", path: ["allowedToolIds"], message: "Tool yang diizinkan harus unik." });
-      if (assertions.deniedToolIds.some((toolId) => allowed.has(toolId))) context.addIssue({ code: "custom", path: ["deniedToolIds"], message: "Tool tidak boleh sekaligus diizinkan dan ditolak." });
-    }),
-  })).max(100),
 });

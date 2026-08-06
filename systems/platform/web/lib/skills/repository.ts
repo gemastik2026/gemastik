@@ -797,7 +797,6 @@ export function createSupabaseSkillRepository(
         p_description: String(config.description ?? ""),
         p_instructions: String(config.instructions ?? ""),
         p_fallback_message: String(config.fallbackMessage ?? ""),
-        p_scenarios: config.scenarios ?? [],
       });
       if (error) throw error;
       const row = rpcRecord(data);

@@ -47,7 +47,7 @@ export async function saveAgentAction(
       fieldErrors: parsed.error.flatten().fieldErrors,
     });
   }
-  const { id: agentId, name, description, instructions, fallbackMessage, scenarios } = parsed.data;
+  const { id: agentId, name, description, instructions, fallbackMessage } = parsed.data;
   try {
     const result = await saveLiveAgentConfig({
       actorId: actor.id,
@@ -58,7 +58,6 @@ export async function saveAgentAction(
       description,
       instructions,
       fallbackMessage,
-      scenarios,
     });
     revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
     revalidatePath(`/workspace/${institutionSlug}/agent`);
