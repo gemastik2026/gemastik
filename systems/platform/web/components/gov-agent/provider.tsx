@@ -28,6 +28,7 @@ import {
   finalizeUpload,
   deleteAttachment,
   retryAttachmentProcessing,
+  waitUntilContextSettled,
 } from "./attachment-client";
 
 type GovAgentContextValue = {
@@ -290,9 +291,24 @@ export function GovAgentProvider({
 
           dispatch({ type: "attachment_upload_progress", clientId, progress: 100 });
 
-          await finalizeUpload(convId, attachmentId, idempotencyKey);
+          const status = await finalizeUpload(convId, attachmentId, idempotencyKey);
 
           dispatch({ type: "attachment_finalized", clientId });
+          dispatch({ type: "attachment_context_updated", clientId, contextStatus: status.contextState });
+
+          if (status.contextState === "pending") {
+            void waitUntilContextSettled(convId, attachmentId)
+              .then((settled) => {
+                dispatch({
+                  type: "attachment_context_updated",
+                  clientId,
+                  contextStatus: settled.contextState,
+                });
+              })
+              .catch(() => {
+                dispatch({ type: "attachment_context_updated", clientId, contextStatus: "failed" });
+              });
+          }
         } catch (err) {
           if (err instanceof DOMException && err.name === "AbortError") {
             dispatch({ type: "attachment_removed", clientId });
@@ -340,10 +356,26 @@ export function GovAgentProvider({
       if (!att || !convId || !att.attachmentId) return;
 
       dispatch({ type: "attachment_retrying", clientId });
+      dispatch({ type: "attachment_context_updated", clientId, contextStatus: "pending" });
 
       try {
-        await retryAttachmentProcessing(convId, att.attachmentId);
+        const status = await retryAttachmentProcessing(convId, att.attachmentId);
         dispatch({ type: "attachment_finalized", clientId });
+        dispatch({ type: "attachment_context_updated", clientId, contextStatus: status.contextState });
+
+        if (status.contextState === "pending") {
+          void waitUntilContextSettled(convId, att.attachmentId)
+            .then((settled) => {
+              dispatch({
+                type: "attachment_context_updated",
+                clientId,
+                contextStatus: settled.contextState,
+              });
+            })
+            .catch(() => {
+              dispatch({ type: "attachment_context_updated", clientId, contextStatus: "failed" });
+            });
+        }
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "RETRY_FAILED";
