@@ -1,9 +1,13 @@
-import { access, readFile, stat } from "node:fs/promises";
+import { access, chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { execFile } from "node:child_process";
 import path from "node:path";
+import { tmpdir } from "node:os";
+import { promisify } from "node:util";
 import { describe, expect, it } from "vitest";
 
 const root = process.cwd();
 const readSource = (file: string) => readFile(path.join(root, file), "utf8");
+const execFileAsync = promisify(execFile);
 
 describe("full-stack runtime scripts", () => {
   it("provides an executable Bash controller for the entire stack", async () => {
@@ -37,5 +41,42 @@ describe("full-stack runtime scripts", () => {
     expect(source).toContain('[[ "${2:-}" == "ollama" ]]')
     expect(source).toContain("start_ollama")
     expect(source).toContain('nohup setsid "$@"')
+  });
+
+  it("clears stale Next dev artifacts before starting the web server", async () => {
+    const script = path.join(root, "scripts/dev-with-cache-recovery.sh");
+    const packageJson = JSON.parse(await readSource("package.json")) as {
+      scripts?: { dev?: string };
+    };
+    const sandbox = await mkdtemp(path.join(tmpdir(), "gemastik-next-dev-"));
+    const fakeBin = path.join(sandbox, "bin");
+    const devDir = path.join(sandbox, ".next", "dev");
+    const fakeNext = path.join(fakeBin, "next");
+
+    try {
+      expect(packageJson.scripts?.dev).toBe("sh scripts/dev-with-cache-recovery.sh");
+      await mkdir(fakeBin, { recursive: true });
+      await mkdir(devDir, { recursive: true });
+      await writeFile(path.join(devDir, "stale-cache.sst"), "stale");
+      await writeFile(
+        fakeNext,
+        '#!/bin/sh\nprintf "fake-next:%s\\n" "$*"\n',
+      );
+      await chmod(fakeNext, 0o755);
+
+      const result = await execFileAsync(script, ["--hostname", "0.0.0.0"], {
+        cwd: sandbox,
+        env: {
+          ...process.env,
+          NEXT_DEV_DIR: devDir,
+          PATH: `${fakeBin}:${process.env.PATH ?? ""}`,
+        },
+      });
+
+      await expect(access(path.join(devDir, "stale-cache.sst"))).rejects.toThrow();
+      expect(result.stdout).toContain("fake-next:dev --hostname 0.0.0.0");
+    } finally {
+      await rm(sandbox, { recursive: true, force: true });
+    }
   });
 });
