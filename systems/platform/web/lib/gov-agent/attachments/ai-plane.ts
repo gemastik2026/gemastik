@@ -85,7 +85,7 @@ export async function parseAttachment(input: ParseAttachmentInput): Promise<Pars
       inputChecksum,
     },
     bytes,
-    `parse-${attachmentId}`,
+    attachmentId,
     signal,
   );
 

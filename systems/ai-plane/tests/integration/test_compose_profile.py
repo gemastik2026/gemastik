@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import yaml
@@ -63,6 +64,26 @@ def test_mineru_api_does_not_mount_vlm_or_reranker() -> None:
     vol_str = "\n".join(vols)
     assert "mineru-vlm" not in vol_str
     assert "bge-reranker" not in vol_str
+
+
+def test_mineru_api_output_is_writable_for_service_uid() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    tmpfs = compose["services"]["mineru-api"].get("tmpfs", [])
+    output_mounts = [mount for mount in tmpfs if mount.startswith("/var/lib/mineru/output:")]
+
+    assert len(output_mounts) == 1
+    assert "uid=${AI_PLANE_UID}" in output_mounts[0]
+    assert "gid=${AI_PLANE_GID}" in output_mounts[0]
+
+
+def test_mineru_api_mounts_locked_pipeline_snapshot() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    lock = json.loads((ROOT / "models.lock.json").read_text())
+    volumes = compose["services"]["mineru-api"].get("volumes", [])
+    pipeline_volume = next(volume for volume in volumes if ":/models/mineru-pipeline:ro" in volume)
+    revision = lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"]
+
+    assert f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline:ro" in pipeline_volume
 
 
 def test_every_runtime_has_security_and_resource_bounds() -> None:

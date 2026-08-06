@@ -114,9 +114,11 @@ services:
       HF_HUB_OFFLINE: "1"
       TRANSFORMERS_OFFLINE: "1"
     volumes:
-      - "${AI_PLANE_HOME}/data/models/mineru-pipeline:/models/mineru-pipeline:ro"
+      - "${AI_PLANE_HOME}/data/models/mineru-pipeline/snapshots/ed6b654c018d742e65a17671e379c5e6ecc87ec9:/models/mineru-pipeline:ro"
       - "${AI_PLANE_HOME}/data/mineru-api:/var/lib/mineru"
-    tmpfs: ["/tmp:size=2g,mode=1777,exec"]
+    tmpfs:
+      - "/tmp:size=2g,mode=1777,exec"
+      - "/var/lib/mineru/output:size=2g,mode=1770,uid=${AI_PLANE_UID},gid=${AI_PLANE_GID},exec"
     read_only: true
     pids_limit: 1024
     mem_limit: 8g

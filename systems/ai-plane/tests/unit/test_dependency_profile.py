@@ -34,3 +34,11 @@ def test_lightrag_patch_sets_supported_high_effort_and_internal_server() -> None
     assert "MINERU_LOCAL_SERVER_URL" in patch
     assert '"effort": "medium"' not in patch
     assert "_" + "gemastik_fast_effort" not in patch
+
+
+def test_mineru_runtime_keeps_pinned_model_dependencies() -> None:
+    dockerfile = (ROOT / "mineru/Dockerfile").read_text()
+
+    assert "rm -rf /opt/mineru-packages/transformers*" not in dockerfile
+    assert "rm -rf /opt/mineru-packages/huggingface_hub*" not in dockerfile
+    assert "rm -rf /opt/mineru-packages/tokenizers*" not in dockerfile
