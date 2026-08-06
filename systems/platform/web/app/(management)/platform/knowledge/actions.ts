@@ -51,16 +51,18 @@ async function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string
 
 export async function addSourceAction(input: AddSourceInput) {
   const trusted = await context();
-  if (input.kind === "file") await createFileSource({ context: trusted, title: input.title, file: input.file });
-  else await createTextSource({ context: trusted, title: input.title, text: input.text });
+  if (input.kind === "file") {
+    if (input.files.length === 1) {
+      await createFileSource({ context: trusted, title: input.title, file: input.files[0]! });
+    } else {
+      const batch = await createFileBatch({ context: trusted, files: input.files });
+      await refresh(trusted);
+      return batch;
+    }
+  } else {
+    await createTextSource({ context: trusted, title: input.title, text: input.text });
+  }
   await refresh(trusted);
-}
-
-export async function createFileBatchAction(files: File[]) {
-  const trusted = await context();
-  const batch = await createFileBatch({ context: trusted, files });
-  await refresh(trusted);
-  return batch;
 }
 
 export async function saveDraftAction(input: { sourceId: string; draftId: string; markdown: string; expectedVersion: number }) {
