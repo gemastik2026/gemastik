@@ -309,7 +309,7 @@ export function GovAgentDialog({
                   <div key={msg.id}>
                     {msg.role === "user" ? (
                       <div className="message message--user" data-testid="user-message">
-                        {msg.attachments.map((attachment) => (
+                        {(msg.attachments ?? []).map((attachment) => (
                           <MessageAttachment
                             key={attachment.id}
                             attachment={attachment}
