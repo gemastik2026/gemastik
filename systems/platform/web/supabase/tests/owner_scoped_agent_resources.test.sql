@@ -1,5 +1,5 @@
 begin;
-select plan(66);
+select plan(68);
 
 select has_table('public', 'knowledge_spaces', 'owner-scoped Knowledge Spaces exist');
 select col_type_is('public', 'knowledge_spaces', 'id', 'uuid', 'Knowledge Space ids are UUIDs');
@@ -197,6 +197,16 @@ select ok(not has_function_privilege('authenticated', 'private.resolve_managemen
 select ok(has_function_privilege('service_role', 'private.resolve_management_owner(uuid,text,uuid,text)', 'EXECUTE'), 'service_role can resolve owners');
 select ok(not has_table_privilege('anon', 'public.knowledge_sources', 'SELECT'), 'anon cannot read Knowledge resources');
 select ok(not has_table_privilege('authenticated', 'public.web_scrape_jobs', 'SELECT'), 'authenticated cannot read Scraping resources');
+select ok(has_table_privilege('authenticated', 'public.audit_events', 'SELECT'), 'authenticated can read workspace audit events');
+select ok(exists (
+  select 1
+  from pg_policies
+  where schemaname = 'public'
+    and tablename = 'audit_events'
+    and policyname = 'audit_events_tenant_select'
+    and 'authenticated' = any(roles)
+    and qual ilike '%private.is_active_institution_member%'
+), 'workspace audit reads remain tenant-scoped');
 
 select ok(not exists (
   select 1 from pg_policies
