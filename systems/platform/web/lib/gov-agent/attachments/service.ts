@@ -8,8 +8,8 @@ import type { AttachmentRepository } from "./repository";
 import { inspectAttachment, AttachmentInspectionError } from "./inspection";
 import { encryptAttachmentObject } from "./crypto";
 import type { AttachmentAad } from "./crypto";
+import { MAX_ATTACHMENT_FILE_BYTES } from "./limits";
 
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const STAGING_BUCKET = "attachments-staging";
 const FINAL_BUCKET = "attachments";
 
@@ -134,8 +134,8 @@ export class AttachmentServiceImpl implements AttachmentService {
   }
 
   async createUploadIntent(input: CreateUploadIntentInput): Promise<UploadIntentResult> {
-    if (input.declaredBytes > MAX_FILE_BYTES) {
-      throw new AttachmentInspectionError("FILE_TOO_LARGE", "File exceeds 20 MiB limit");
+    if (input.declaredBytes > MAX_ATTACHMENT_FILE_BYTES) {
+      throw new AttachmentInspectionError("FILE_TOO_LARGE", "File exceeds 50 MiB limit");
     }
 
     const id = crypto.randomUUID();

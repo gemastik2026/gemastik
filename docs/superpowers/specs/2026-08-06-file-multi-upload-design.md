@@ -30,7 +30,7 @@ Tidak termasuk:
 
 - penghapusan tabel `knowledge_upload_batches`, RPC batch, halaman detail
   batch, atau pipeline parsing;
-- perubahan batas 20 file, 20 MiB per file, atau 100 MiB per upload;
+- perubahan batas 20 file, 50 MiB per file, atau 100 MiB per upload;
 - perubahan format file yang diterima;
 - perubahan pada alur sumber Teks atau Web Scraping.
 

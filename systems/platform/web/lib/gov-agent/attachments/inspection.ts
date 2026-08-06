@@ -1,11 +1,11 @@
 import "server-only";
 import { Buffer } from "node:buffer";
+import { MAX_ATTACHMENT_FILE_BYTES } from "./limits";
 
 export const MAX_IMAGE_DIMENSION = 10_000;
 const MAX_ZIP_ENTRIES = 2_000;
 const MAX_SINGLE_ENTRY_BYTES = 20 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 100 * 1024 * 1024;
-const MAX_FILE_BYTES = 20 * 1024 * 1024;
 const MAX_COMPRESSION_RATIO = 100;
 
 export type InspectionResult = {
@@ -34,7 +34,7 @@ export function inspectAttachment(
   bytes: Uint8Array,
   declaredMime: string,
 ): InspectionResult {
-  if (bytes.byteLength > MAX_FILE_BYTES) {
+  if (bytes.byteLength > MAX_ATTACHMENT_FILE_BYTES) {
     throw new AttachmentInspectionError("FILE_TOO_LARGE", "File exceeds maximum size");
   }
 
