@@ -25,11 +25,21 @@ def test_office_rejects_parent_paths():
 def test_office_rejects_external_relationships():
     body = office_zip({
         "word/document.xml": b"x",
-        "word/_rels/document.xml.rels": b'<Relationship Target="https://evil.invalid/x" TargetMode="External"/>',
+        "word/_rels/document.xml.rels": b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="https://evil.invalid/x" TargetMode="External"/></Relationships>',
         "[Content_Types].xml": b"x",
     })
     with pytest.raises(DocumentError, match="UNSAFE_OFFICE_DOCUMENT"):
         inspect_office(body, DOCX, 10_000, 209_715_200)
+
+
+def test_office_allows_external_hyperlinks():
+    body = office_zip({
+        "word/document.xml": b"x",
+        "word/_rels/document.xml.rels": b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" Target="https://example.invalid/reference" TargetMode="External"/></Relationships>',
+        "[Content_Types].xml": b"x",
+    })
+
+    inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
 def test_office_rejects_macros():

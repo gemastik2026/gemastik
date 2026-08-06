@@ -106,6 +106,9 @@ REQUIRED_OFFICE_MEMBERS = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xl/workbook.xml",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "ppt/presentation.xml",
 }
+HYPERLINK_RELATIONSHIP_TYPE = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+)
 
 
 def inspect_office(
@@ -168,8 +171,12 @@ def inspect_office(
             elif raw_tag == "Relationship":
                 candidates = [root]
             for rel in candidates:
-                target_mode = rel.get("TargetMode", "")
-                if target_mode == "External":
+                target_mode = rel.get("TargetMode", "").casefold()
+                relationship_type = rel.get("Type", "").casefold()
+                if (
+                    target_mode == "external"
+                    and relationship_type != HYPERLINK_RELATIONSHIP_TYPE.casefold()
+                ):
                     raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
         except ET.ParseError:
             continue
