@@ -33,7 +33,6 @@ function draftFor(agentId: string, institutionId: string, name: string): AgentDr
       packageRevisionId: crypto.randomUUID(),
     }],
     agentKnowledge: [],
-    scenarios: [],
   };
 }
 

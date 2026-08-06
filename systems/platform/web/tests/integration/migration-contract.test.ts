@@ -298,7 +298,7 @@ catalogSuite("unified skill lifecycle schema", () => {
     expect(rpcs).toContain("commit_skill_revision(uuid,uuid,uuid,uuid,integer,text,text,text,text,jsonb)");
     expect(rpcs).toContain("hard_delete_skill(uuid,uuid,uuid,integer)");
     expect(rpcs).toContain("restore_skill(uuid,uuid,uuid,integer)");
-    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,uuid,integer,text,text,text,text)");
     expect(rpcs).toContain("set_skill_publication(uuid,uuid,uuid,integer,public.skill_publication_status)");
   });
 });
@@ -543,7 +543,7 @@ catalogSuite("platform central skills and MCP scope schema", () => {
     expect(rpcs).toContain("commit_skill_revision(uuid,text,uuid,text,uuid,uuid,integer,text,text,text,text,text,jsonb,text,text,jsonb,text)");
     expect(rpcs).toContain("hard_delete_skill(uuid,uuid,integer)");
     expect(rpcs).toContain("restore_skill(uuid,uuid,integer)");
-    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,integer,text,text,text,text)");
     expect(rpcs).toContain("set_skill_publication(uuid,uuid,integer,public.skill_publication_status)");
   });
 
