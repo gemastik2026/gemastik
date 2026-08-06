@@ -50,6 +50,7 @@ describe("AdminShell", () => {
       institution={{ slug: "ppid", name: "PPID", logoUrl: "https://cdn.example.go.id/ppid.png" }}
     ><h1>Agent</h1></AdminShell>);
     expect(screen.queryByRole("link", { name: "Versi" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Sandbox" })).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Logo PPID" })).toHaveAttribute("src", "https://cdn.example.go.id/ppid.png");
   });
 

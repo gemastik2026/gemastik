@@ -38,7 +38,6 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
     id: GLOBAL_AGENT_ID,
     name: "PPID Agent",
     lockVersion: 9,
-    scenarios: [],
   });
   expect(result.mcpConnection).toEqual({
     connectionId: input.connectionId,
@@ -88,7 +87,6 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
   ]);
   expect(result.skills.flatMap((skill) => skill.tools).every((tool) =>
     Object.values(input.toolsByName).includes(tool.toolId))).toBe(true);
-  expect(result.scenarios).toEqual([]);
   expect(result.knowledgeSources).toHaveLength(1);
   expect(result.packages.map((pkg) => pkg.files.map((file) => file.path))).toEqual([
     ["SKILL.md", "references/alur-layanan.md", "references/data-dan-tool.md"],
