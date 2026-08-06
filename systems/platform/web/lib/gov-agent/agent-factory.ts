@@ -102,6 +102,7 @@ function buildTool<TParams extends z.ZodTypeAny>(opts: {
     description: opts.description,
     parameters: opts.parameters,
     needsApproval: opts.needsApproval ?? false,
+    errorFunction: null,
     execute: opts.execute,
   } as never), { execute: opts.execute }) as never;
 }

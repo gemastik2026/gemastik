@@ -398,4 +398,53 @@ describe("buildGovConversationAgent with attachments", () => {
     expect(result.interruptions).toHaveLength(0);
     expect(result.finalOutput).toBe("Batas layanan adalah 30 hari.");
   });
+
+  it("propagates attachment read failures to the service error boundary", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000012";
+    const built = buildGovConversationAgent({
+      live: { ...live(), mcpEndpoints: [] },
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      availableAttachments: [{
+        id: attachmentId,
+        displayName: "dokumen.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 5000,
+        checksum: "b".repeat(64),
+        transportReady: true,
+        contextKind: "document",
+        contextState: "ready",
+        contextFailureCode: null,
+      }],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => {
+          throw Object.assign(new Error("ATTACHMENT_SCOPE_VIOLATION"), {
+            code: "ATTACHMENT_SCOPE_VIOLATION",
+          });
+        },
+      },
+    });
+
+    const readTool = (built.agent.tools as Array<{
+      name: string;
+      invoke: (runContext: never, input: string) => Promise<unknown>;
+    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+
+    await expect(
+      readTool.invoke(
+        undefined as never,
+        JSON.stringify({ query: "Baca dokumen", attachmentIds: [attachmentId] }),
+      ),
+    ).rejects.toThrow("ATTACHMENT_SCOPE_VIOLATION");
+  });
 });
