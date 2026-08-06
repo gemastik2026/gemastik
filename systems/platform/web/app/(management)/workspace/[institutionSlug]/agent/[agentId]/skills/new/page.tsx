@@ -1,8 +1,7 @@
 import { notFound } from "next/navigation";
-import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { institutionScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { serverEnv } from "@/lib/env";
 import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
@@ -28,16 +27,16 @@ export default async function NewSkillPage({
   params: Promise<{ institutionSlug: string; agentId: string }>;
 }) {
   const { institutionSlug, agentId } = await params;
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
+  if (agentId !== GLOBAL_AGENT_ID) notFound();
 
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
   const creatorScope: CreatorRunRequest["scope"] = { kind: "workspace", institutionSlug };
 
   const repository = createSupabaseSkillRepository();
   const agentContext = await repository.loadAgentContext({
-    scope,
-    agentId,
+    scope: management.scope,
+    agentId: GLOBAL_AGENT_ID,
     skillId: null,
   });
   if (!agentContext) notFound();
@@ -47,7 +46,7 @@ export default async function NewSkillPage({
       agentId,
       lockVersion: agentContext.lockVersion,
     })),
-    queryMcpReference(scope, actor.id).then(
+    queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
       (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
     ),

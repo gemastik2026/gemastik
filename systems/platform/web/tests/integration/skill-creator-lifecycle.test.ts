@@ -251,7 +251,7 @@ suite("skill creator lifecycle integration", () => {
     expect(publish.status).toBe("success");
 
     const { loadLiveGovAgent } = await import("@/lib/gov-agent/live-agent");
-    const live = await loadLiveGovAgent(null, GLOBAL_AGENT_ID);
+    const live = await loadLiveGovAgent();
     const liveSkill = live.skills.find((entry) => entry.id === commit.skillId);
     expect(liveSkill).toBeDefined();
     expect(liveSkill!.packageRevisionId).toBe(commit.revisionId);
@@ -282,7 +282,7 @@ suite("skill creator lifecycle integration", () => {
     expect(skill?.package_revision_id).toBe(next.revisionId);
 
     const { loadLiveGovAgent } = await import("@/lib/gov-agent/live-agent");
-    const live = await loadLiveGovAgent(null, GLOBAL_AGENT_ID);
+    const live = await loadLiveGovAgent();
     expect(live.skills.find((entry) => entry.id === commit.skillId)?.packageRevisionId)
       .toBe(next.revisionId);
   });

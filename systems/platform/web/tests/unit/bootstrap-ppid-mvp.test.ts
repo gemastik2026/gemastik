@@ -302,10 +302,19 @@ describe("syncPpidAdapterConnection", () => {
   const endpoint = "http://ppid-mcp-server:8001/mcp";
   const bearerToken = "n".repeat(32);
 
-  const syncInput = (token = bearerToken) => ({
+  const management = {
+    kind: "institution_admin" as const,
     actorId,
+    scope: {
+      kind: "institution" as const,
+      institutionId,
+      institutionSlug: "pemkab-bojonegoro",
+    },
+  };
+
+  const syncInput = (token = bearerToken) => ({
+    management,
     institutionId,
-    institutionSlug: "pemkab-bojonegoro",
     endpoint,
     bearerToken: token,
   });
@@ -365,11 +374,7 @@ describe("syncPpidAdapterConnection", () => {
 
     expect(ports.saveConnection).toHaveBeenCalledWith(expect.objectContaining({
       id: existingConnectionId,
-      scope: {
-        kind: "institution",
-        institutionId,
-        institutionSlug: "pemkab-bojonegoro",
-      },
+      management,
       name: "PPID Adapter",
       endpoint,
       authType: "bearer_token",

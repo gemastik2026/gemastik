@@ -93,8 +93,8 @@ catalogSuite("confirmed hosted migration catalog", () => {
     `)).toEqual(["0"]);
   });
 
-  it("installs the singleton global Knowledge Space boundary", () => {
-    expect(query("select id from public.knowledge_spaces")).toEqual(["global"]);
+  it("installs the UUID owner-scoped Knowledge Space boundary", () => {
+    expect(query("select owner_scope || '|' || (institution_id is null)::text from public.knowledge_spaces")).toEqual(["platform|true"]);
     expect(query(`
       select table_name from information_schema.columns
       where table_schema = 'public'
@@ -539,12 +539,12 @@ catalogSuite("platform central skills and MCP scope schema", () => {
       )
       order by 1
     `);
-    expect(rpcs).toContain("archive_skill(uuid,public.skill_owner_scope,uuid,uuid,integer)");
-    expect(rpcs).toContain("commit_skill_revision(uuid,public.skill_owner_scope,uuid,uuid,uuid,integer,text,text,text,text,text,jsonb,text,text,jsonb,text)");
-    expect(rpcs).toContain("hard_delete_skill(uuid,public.skill_owner_scope,uuid,uuid,integer)");
-    expect(rpcs).toContain("restore_skill(uuid,public.skill_owner_scope,uuid,uuid,integer)");
-    expect(rpcs).toContain("save_live_agent_config(uuid,public.skill_owner_scope,uuid,uuid,integer,text,text,text,text,jsonb)");
-    expect(rpcs).toContain("set_skill_publication(uuid,public.skill_owner_scope,uuid,uuid,integer,public.skill_publication_status)");
+    expect(rpcs).toContain("archive_skill(uuid,uuid,integer)");
+    expect(rpcs).toContain("commit_skill_revision(uuid,text,uuid,text,uuid,uuid,integer,text,text,text,text,text,jsonb,text,text,jsonb,text)");
+    expect(rpcs).toContain("hard_delete_skill(uuid,uuid,integer)");
+    expect(rpcs).toContain("restore_skill(uuid,uuid,integer)");
+    expect(rpcs).toContain("save_live_agent_config(uuid,uuid,integer,text,text,text,text,jsonb)");
+    expect(rpcs).toContain("set_skill_publication(uuid,uuid,integer,public.skill_publication_status)");
   });
 
   it("has MCP lifecycle RPCs with scope authorization", () => {
@@ -558,12 +558,12 @@ catalogSuite("platform central skills and MCP scope schema", () => {
       )
       order by 1
     `);
-    expect(rpcs).toContain("create_mcp_connection(uuid,public.skill_owner_scope,uuid,text,text,boolean,public.mcp_auth_type,bytea,bytea,bytea)");
-    expect(rpcs).toContain("delete_mcp_connection(uuid,public.skill_owner_scope,uuid,uuid)");
-    expect(rpcs).toContain("record_mcp_health(uuid,public.skill_owner_scope,uuid,uuid,public.connection_status,jsonb)");
-    expect(rpcs).toContain("replace_mcp_discovery(uuid,public.skill_owner_scope,uuid,uuid,jsonb,jsonb)");
-    expect(rpcs).toContain("set_mcp_tool_active(uuid,public.skill_owner_scope,uuid,uuid,uuid,boolean)");
-    expect(rpcs).toContain("update_mcp_connection(uuid,public.skill_owner_scope,uuid,uuid,text,text,boolean,public.mcp_auth_type,boolean,bytea,bytea,bytea)");
+    expect(rpcs).toContain("create_mcp_connection(uuid,text,uuid,text,text,text,boolean,public.mcp_auth_type,bytea,bytea,bytea)");
+    expect(rpcs).toContain("delete_mcp_connection(uuid,uuid)");
+    expect(rpcs).toContain("record_mcp_health(uuid,uuid,public.connection_status,jsonb)");
+    expect(rpcs).toContain("replace_mcp_discovery(uuid,uuid,jsonb,jsonb)");
+    expect(rpcs).toContain("set_mcp_tool_active(uuid,uuid,uuid,boolean)");
+    expect(rpcs).toContain("update_mcp_connection(uuid,uuid,text,text,boolean,public.mcp_auth_type,boolean,bytea,bytea,bytea)");
   });
 
   it("has RLS policies on mcp_connections and mcp_tools", () => {

@@ -4,8 +4,7 @@ import { ConnectionForm } from "@/components/mcp/connection-form";
 import { McpCollection } from "@/components/mcp/mcp-collection";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { institutionScope } from "@/lib/resources/scope";
+import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getMcpConnectionPage, parseMcpCollectionQuery } from "@/lib/mcp/queries";
 import { saveConnectionAction } from "./actions";
 
@@ -15,10 +14,13 @@ export default async function McpConnectionsPage({ params, searchParams }: {
 }) {
   const { institutionSlug } = await params;
   const raw = await searchParams;
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const query = parseMcpCollectionQuery(raw);
-  const page = await getMcpConnectionPage(scope, query);
+  const page = await getMcpConnectionPage({
+    management,
+    ownerFilter: { kind: "institution", institutionId: management.scope.institutionId },
+    query,
+  });
   const addAction = <Dialog>
     <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
     <DialogContent>

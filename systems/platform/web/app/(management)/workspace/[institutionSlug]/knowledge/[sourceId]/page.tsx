@@ -12,9 +12,14 @@ export default async function KnowledgeDetailPage({ params }: { params: Promise<
   if (!UUID_PATTERN.test(sourceId)) notFound();
   const authorized = await requireInstitutionAdmin(institutionSlug);
   const context = createWorkspaceKnowledgeContext(authorized, institutionSlug);
-  const item = await getKnowledgeItemDetail(context, sourceId);
+  let item;
+  try {
+    item = await getKnowledgeItemDetail(context, sourceId);
+  } catch {
+    notFound();
+  }
   return <div className="flex flex-col gap-6">
-    <PageHeader title={item.title} description="Indexed content and publication state." />
+    <PageHeader title={item.title} description="Status publikasi Knowledge dan riwayat indeksnya." />
     <KnowledgeItemDetail institutionSlug={institutionSlug} item={item} />
   </div>;
 }

@@ -3,8 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requirePlatformAdmin } from "@/lib/auth/access";
-import { platformScope } from "@/lib/resources/scope";
+import { requirePlatformManagementContext } from "@/lib/auth/access";
 import {
   saveConnection,
   checkConnection,
@@ -36,28 +35,25 @@ function refresh(connectionId?: string) {
 }
 
 export async function saveConnectionAction(input: ConnectionFormInput) {
-  const actor = await requirePlatformAdmin();
+  const management = await requirePlatformManagementContext();
   const parsed = connectionSchema.parse(input);
-  const scope = platformScope();
-  const result = await saveConnection({ actorId: actor.id, scope }, parsed);
+  const result = await saveConnection({ management }, parsed);
   refresh(result.id);
   return result;
 }
 
 export async function healthCheckAction(connectionId: string) {
-  const actor = await requirePlatformAdmin();
+  const management = await requirePlatformManagementContext();
   const targetConnectionId = uuid.parse(connectionId);
-  const scope = platformScope();
-  const health = await checkConnection({ actorId: actor.id, scope }, targetConnectionId);
+  const health = await checkConnection({ management }, targetConnectionId);
   refresh(targetConnectionId);
   return health;
 }
 
 export async function discoverToolsAction(connectionId: string) {
-  const actor = await requirePlatformAdmin();
+  const management = await requirePlatformManagementContext();
   const targetConnectionId = uuid.parse(connectionId);
-  const scope = platformScope();
-  const ctx = { actorId: actor.id, scope };
+  const ctx = { management };
   const health = await checkConnection(ctx, targetConnectionId);
   if (health.status !== "healthy") {
     refresh(targetConnectionId);
@@ -69,26 +65,23 @@ export async function discoverToolsAction(connectionId: string) {
 }
 
 export async function setToolActiveAction(connectionId: string, toolId: string, active: boolean) {
-  const actor = await requirePlatformAdmin();
-  const scope = platformScope();
-  await setToolActive({ actorId: actor.id, scope }, { connectionId, toolId, active });
+  const management = await requirePlatformManagementContext();
+  await setToolActive({ management }, { connectionId, toolId, active });
   refresh(connectionId);
 }
 
 export async function deleteConnectionAction(connectionId: string) {
-  const actor = await requirePlatformAdmin();
-  const scope = platformScope();
-  await deleteConnection({ actorId: actor.id, scope }, { connectionId });
+  const management = await requirePlatformManagementContext();
+  await deleteConnection({ management }, { connectionId });
   refresh();
 }
 
 export async function testToolAction(input: TestToolInput) {
-  const actor = await requirePlatformAdmin();
+  const management = await requirePlatformManagementContext();
   const parsed = testInputSchema.parse(input);
-  const scope = platformScope();
   const explicitKey = parsed.input.idempotencyKey;
   const idempotencyKey = typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
     ? explicitKey
     : randomUUID();
-  return testTool({ actorId: actor.id, scope }, { toolId: parsed.toolId, input: parsed.input, idempotencyKey });
+  return testTool({ management }, { toolId: parsed.toolId, input: parsed.input, idempotencyKey });
 }

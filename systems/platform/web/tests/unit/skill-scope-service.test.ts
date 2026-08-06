@@ -1,85 +1,171 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getSkillCollection } from "@/lib/skills/queries";
+import { describe, expect, it, vi } from "vitest";
+import type { VerifiedActor } from "@/lib/auth/types";
+import { authorizeInstitutionAdmin } from "@/lib/auth/access";
+import {
+  createInstitutionManagementContext,
+  createPlatformManagementContext,
+} from "@/lib/resources/management-context";
+import {
+  getSkillCollection,
+  getSkillTarget,
+  type SkillQueryPort,
+} from "@/lib/skills/queries";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import type { ResourceScope } from "@/lib/resources/scope";
 
-const mockData = {
-  skills: [
-    {
-      id: "00000000-0000-4000-8000-000000000001",
-      name: "test-skill",
-      description: "A test skill",
-      publication_status: "published",
-      archived_at: null,
-      package_revision_id: "00000000-0000-4000-8000-000000000010",
-      lock_version: 1,
-      updated_at: "2026-07-27T00:00:00.000Z",
-    },
-  ],
+const ACTOR_ID = "10000000-0000-4000-8000-000000000001";
+const ALPHA_ID = "10000000-0000-4000-8000-000000000002";
+const BETA_ID = "10000000-0000-4000-8000-000000000003";
+const PLATFORM_SKILL_ID = "10000000-0000-4000-8000-000000000010";
+const ALPHA_SKILL_ID = "10000000-0000-4000-8000-000000000011";
+const BETA_SKILL_ID = "10000000-0000-4000-8000-000000000012";
+
+const institutionActor: VerifiedActor = {
+  id: ACTOR_ID,
+  email: "alpha@example.go.id",
+  displayName: "Admin Alpha",
+  globalRole: null,
+  disabled: false,
+  memberships: [{
+    institutionId: ALPHA_ID,
+    institutionSlug: "alpha",
+    institutionName: "Dinas Alpha",
+    institutionLogoUrl: "",
+    institutionStatus: "active",
+    membershipStatus: "active",
+    role: "institution_admin",
+  }],
 };
 
-const mockSupabase = vi.hoisted(() => ({
-  skills: [] as Array<Record<string, unknown>>,
-}));
+const platformManagement = createPlatformManagementContext({
+  ...institutionActor,
+  globalRole: "platform_admin",
+  memberships: [],
+});
+const alphaManagement = createInstitutionManagementContext({
+  actor: institutionActor,
+  membership: authorizeInstitutionAdmin(institutionActor, "alpha"),
+}, "alpha");
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabase: () => {
-    const query = {
-      eq: () => query,
-      is: () => query,
-      order: () => Promise.resolve({ data: mockSupabase.skills, error: null }),
-    };
-    return { from: () => ({ select: () => query }) };
-  },
-}));
+const platformOwner = {
+  ownerScope: "platform" as const,
+  institutionId: null,
+  institutionSlug: null,
+  institutionName: null,
+  institutionStatus: null,
+};
+const alphaOwner = {
+  ownerScope: "institution" as const,
+  institutionId: ALPHA_ID,
+  institutionSlug: "alpha",
+  institutionName: "Dinas Alpha",
+  institutionStatus: "active" as const,
+};
+const betaOwner = {
+  ownerScope: "institution" as const,
+  institutionId: BETA_ID,
+  institutionSlug: "beta",
+  institutionName: "Dinas Beta",
+  institutionStatus: "inactive" as const,
+};
 
-describe("getSkillCollection", () => {
-  beforeEach(() => {
-    mockSupabase.skills = mockData.skills;
+function skill(id: string, name: string, owner: typeof platformOwner | typeof alphaOwner | typeof betaOwner) {
+  return {
+    id,
+    agentId: GLOBAL_AGENT_ID,
+    name,
+    description: `${name} description`,
+    publicationStatus: "published" as const,
+    archivedAt: null,
+    activePackageRevisionId: "10000000-0000-4000-8000-000000000099",
+    lockVersion: 1,
+    updatedAt: "2026-08-05T00:00:00.000Z",
+    systemRole: null,
+    owner,
+  };
+}
+
+function port(): SkillQueryPort {
+  const rows = [
+    skill(PLATFORM_SKILL_ID, "Platform Skill", platformOwner),
+    skill(ALPHA_SKILL_ID, "Alpha Skill", alphaOwner),
+    skill(BETA_SKILL_ID, "Beta Skill", betaOwner),
+  ];
+  return {
+    list: vi.fn(async ({ ownerFilter }) => rows.filter((row) => (
+      ownerFilter.kind === "all"
+      || (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform")
+      || (ownerFilter.kind === "institution" && row.owner.institutionId === ownerFilter.institutionId)
+    ))),
+    findTarget: vi.fn(async (skillId) => rows.find((row) => row.id === skillId) ?? null),
+  };
+}
+
+describe("owner-aware Skill queries", () => {
+  it("returns Platform All with active and inactive owner summaries", async () => {
+    const queryPort = port();
+
+    const result = await getSkillCollection({
+      management: platformManagement,
+      ownerFilter: { kind: "all" },
+      cursor: null,
+    }, queryPort);
+
+    expect(result.skills.map((row) => row.owner)).toEqual([
+      platformOwner,
+      alphaOwner,
+      betaOwner,
+    ]);
+    expect(queryPort.list).toHaveBeenCalledWith(expect.objectContaining({
+      ownerFilter: { kind: "all" },
+    }));
   });
 
-  it("returns skills for platform scope", async () => {
-    const scope: ResourceScope = { kind: "platform" };
-    const result = await getSkillCollection(scope);
-    expect(result.skills).toHaveLength(1);
-    expect(result.skills[0].name).toBe("test-skill");
-    expect(result.skills[0].agentId).toBe(GLOBAL_AGENT_ID);
-    expect(result.skills[0].publicationStatus).toBe("published");
+  it.each([
+    [{ kind: "platform" } as const, [PLATFORM_SKILL_ID]],
+    [{ kind: "institution", institutionId: BETA_ID } as const, [BETA_SKILL_ID]],
+  ])("applies Platform owner filter before returning rows", async (ownerFilter, expectedIds) => {
+    const result = await getSkillCollection({
+      management: platformManagement,
+      ownerFilter,
+      cursor: null,
+    }, port());
+
+    expect(result.skills.map((row) => row.id)).toEqual(expectedIds);
   });
 
-  it("returns skills for institution scope", async () => {
-    const scope: ResourceScope = {
-      kind: "institution",
-      institutionId: "00000000-0000-4000-8000-000000000002",
-      institutionSlug: "test-inst",
-    };
-    const result = await getSkillCollection(scope);
-    expect(result.skills).toHaveLength(1);
-    expect(result.skills[0].agentId).toBe(GLOBAL_AGENT_ID);
+  it("forces workspace collection to its verified institution", async () => {
+    const queryPort = port();
+
+    const result = await getSkillCollection({
+      management: alphaManagement,
+      ownerFilter: { kind: "all" },
+      cursor: null,
+    }, queryPort);
+
+    expect(result.skills.map((row) => row.id)).toEqual([ALPHA_SKILL_ID]);
+    expect(queryPort.list).toHaveBeenCalledWith(expect.objectContaining({
+      ownerFilter: { kind: "institution", institutionId: ALPHA_ID },
+    }));
   });
 
-  it("maps fields correctly", async () => {
-    const scope: ResourceScope = { kind: "platform" };
-    const result = await getSkillCollection(scope);
-    const skill = result.skills[0];
-    expect(skill.id).toBe(mockData.skills[0].id);
-    expect(skill.name).toBe(mockData.skills[0].name);
-    expect(skill.description).toBe(mockData.skills[0].description);
-    expect(skill.publicationStatus).toBe("published");
-    expect(skill.archivedAt).toBeNull();
-    expect(skill.activePackageRevisionId).toBe(mockData.skills[0].package_revision_id);
-    expect(skill.lockVersion).toBe(mockData.skills[0].lock_version);
-    expect(skill.updatedAt).toBe(mockData.skills[0].updated_at);
+  it("resolves the actual target owner for Platform mutation", async () => {
+    await expect(getSkillTarget({
+      management: platformManagement,
+      skillId: BETA_SKILL_ID,
+    }, port())).resolves.toMatchObject({
+      targetScope: {
+        kind: "institution",
+        institutionId: BETA_ID,
+        institutionSlug: "beta",
+      },
+      skill: { owner: betaOwner },
+    });
   });
 
-  it("defaults null publication_status to unpublished", async () => {
-    mockSupabase.skills = [{
-      ...mockData.skills[0],
-      publication_status: null,
-    }];
-
-    const scope: ResourceScope = { kind: "platform" };
-    const result = await getSkillCollection(scope);
-    expect(result.skills[0].publicationStatus).toBe("unpublished");
+  it("returns the same not-found error for a foreign workspace target", async () => {
+    await expect(getSkillTarget({
+      management: alphaManagement,
+      skillId: BETA_SKILL_ID,
+    }, port())).rejects.toThrow("RESOURCE_NOT_FOUND");
   });
 });

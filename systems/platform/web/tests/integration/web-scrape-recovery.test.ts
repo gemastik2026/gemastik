@@ -11,13 +11,19 @@ import type { FirecrawlDocument } from "@/lib/firecrawl/contracts";
 
 const TEN_MINUTES_MS = 10 * 60 * 1000;
 
+const SPACE = "00000000-0000-4000-8000-0000000000aa";
+const INSTITUTION = "00000000-0000-4000-8000-000000000010";
+
 describe("web scrape attempt lease recovery", () => {
   function attemptFixture(overrides: Partial<ClaimedScrapeAttempt> = {}): ClaimedScrapeAttempt {
     return {
       jobId: "job-1",
       attemptId: "attempt-1",
       attempt: 1,
-      institutionId: "inst-1",
+      spaceId: SPACE,
+      ownerScope: "institution",
+      institutionId: INSTITUTION,
+      ownerPrefix: INSTITUTION,
       operation: "crawl",
       sourceUrl: "https://example.go.id/beranda",
       requestOptions: {
@@ -174,11 +180,13 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
     cleanup = fixture.cleanup;
     const db = adminClient() as Untyped;
     const created = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      payload: { operation: "scrape", sourceUrl: "https://example.go.id/a", options: { onlyMainContent: true } },
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "a".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/a", options: { onlyMainContent: true } },
+      p_key: crypto.randomUUID(),
+      p_checksum: "a".repeat(64),
     } as never);
     expect(created.error).toBeNull();
 
@@ -211,11 +219,13 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
     cleanup = fixture.cleanup;
     const db = adminClient() as Untyped;
     const created = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      payload: { operation: "scrape", sourceUrl: "https://example.go.id/b", options: { onlyMainContent: true } },
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "b".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/b", options: { onlyMainContent: true } },
+      p_key: crypto.randomUUID(),
+      p_checksum: "b".repeat(64),
     } as never);
     expect(created.error).toBeNull();
 
@@ -241,16 +251,17 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
     cleanup = fixture.cleanup;
     const db = adminClient() as Untyped;
     const created = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      payload: { operation: "scrape", sourceUrl: "https://example.go.id/purge", options: { onlyMainContent: true } },
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "p".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/purge", options: { onlyMainContent: true } },
+      p_key: crypto.randomUUID(),
+      p_checksum: "p".repeat(64),
     } as never);
     expect(created.error).toBeNull();
     await db.from("web_scrape_jobs").update({ state: "purging" } as never)
-      .eq("id", created.data!)
-      .eq("institution_id", fixture.institutionId);
+      .eq("id", created.data!);
 
     const failed = await db.rpc("purge_web_scrape_job_options", {
       job_id: created.data!,
@@ -271,11 +282,13 @@ recoverySuite("web scrape job attempt lease recovery (database)", () => {
     cleanup = fixture.cleanup;
     const db = adminClient() as Untyped;
     const created = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      payload: { operation: "scrape", sourceUrl: "https://example.go.id/forged", options: { onlyMainContent: true } },
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "f".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/forged", options: { onlyMainContent: true } },
+      p_key: crypto.randomUUID(),
+      p_checksum: "f".repeat(64),
     } as never);
     expect(created.error).toBeNull();
 

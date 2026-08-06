@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { ResourceScope } from "@/lib/resources/scope";
+import type { VerifiedActor } from "@/lib/auth/types";
+import { createInstitutionManagementContext } from "@/lib/resources/management-context";
 
 const fixtures = vi.hoisted(() => ({
   callMcpTool: vi.fn(),
@@ -15,11 +16,24 @@ const connectionId = "00000000-0000-4000-8000-000000000503";
 const skillId = "00000000-0000-4000-8000-000000000504";
 const toolId = "00000000-0000-4000-8000-000000000505";
 
-const scope: ResourceScope = {
-  kind: "institution",
+const membership = {
   institutionId,
   institutionSlug: "test-institution",
+  institutionName: "Dinas Uji",
+  institutionLogoUrl: "",
+  institutionStatus: "active" as const,
+  membershipStatus: "active" as const,
+  role: "institution_admin" as const,
 };
+const actor: VerifiedActor = {
+  id: actorId,
+  email: "admin@example.test",
+  displayName: "Admin Uji",
+  globalRole: null,
+  disabled: false,
+  memberships: [membership],
+};
+const management = createInstitutionManagementContext({ actor, membership }, "test-institution");
 
 let staleMappingExists = true;
 
@@ -88,8 +102,7 @@ describe("MCP connection edit invalidation", () => {
 
   it("blocks a stale mapped tool after an endpoint-affecting edit", async () => {
     await saveConnection({
-      actorId,
-      scope,
+      management,
       id: connectionId,
       name: "Endpoint B",
       endpoint: "https://endpoint-b.example.test/mcp",
@@ -97,7 +110,7 @@ describe("MCP connection edit invalidation", () => {
       referenceAdapter: false,
     });
 
-    await expect(testTool({ actorId, scope, toolId, input: {} }))
+    await expect(testTool({ management, toolId, input: {} }))
       .rejects.toThrow("TOOL_INACTIVE");
     expect(fixtures.callMcpTool).not.toHaveBeenCalled();
   });

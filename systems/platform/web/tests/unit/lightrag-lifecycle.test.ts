@@ -23,6 +23,8 @@ const IDS = {
   revision: "00000000-0000-4000-8000-000000000004",
   job: "00000000-0000-4000-8000-000000000010",
   mapping: "00000000-0000-4000-8000-000000000011",
+  institution: "10000000-0000-4000-8000-000000000001",
+  space: "20000000-0000-4000-8000-000000000001",
 };
 const SECRET = Buffer.alloc(32, 7).toString("base64");
 const bytes = new TextEncoder().encode("approved policy");
@@ -48,15 +50,20 @@ function lifecycleDb(opts: {
   insert?: (table: string, row: unknown) => void;
   update?: (table: string, set: Record<string, unknown>) => void;
   mappingRow?: Record<string, unknown> | null;
+  ownerRow?: Record<string, unknown> | null;
 } = {}) {
   const mappingRow = opts.mappingRow ?? {
     id: IDS.mapping,
-    knowledge_space_id: "global",
+    knowledge_space_id: IDS.space,
     agent_id: GLOBAL_AGENT_ID,
     workspace_key: "a".repeat(64),
     document_key: "b".repeat(64),
     content_checksum: contentChecksum,
     pipeline_hash: "d".repeat(64),
+  };
+  const ownerRow = opts.ownerRow ?? {
+    owner_scope: "institution",
+    institution_id: IDS.institution,
   };
   const db = {
     from: (table: string) => {
@@ -68,7 +75,10 @@ function lifecycleDb(opts: {
         select: () => {
           const selection = {
             eq: () => selection,
-            single: async () => ({ data: mappingRow, error: null }),
+            single: async () => {
+              if (table === "knowledge_spaces") return { data: ownerRow, error: null };
+              return { data: mappingRow, error: null };
+            },
           };
           return selection;
         },
@@ -92,15 +102,15 @@ function lifecycleDb(opts: {
   return db as unknown as SupabaseClient<Database>;
 }
 
-describe("global LightRAG keys", () => {
-  it("uses global Knowledge for non-serving and singleton Agent workspaces", () => {
-    const indexWorkspace = deriveKnowledgeIndexWorkspaceKey({ secret: SECRET, spaceKey: "global" });
+describe("owner-scoped LightRAG keys", () => {
+  it("uses the Space id for isolated workspaces and the singleton Agent for serving", () => {
+    const indexWorkspace = deriveKnowledgeIndexWorkspaceKey({ secret: SECRET, spaceKey: IDS.space });
     const indexDocument = deriveKnowledgeIndexDocumentKey({
-      secret: SECRET, spaceKey: "global", sourceId: IDS.source, revisionId: IDS.revision,
+      secret: SECRET, spaceKey: IDS.space, sourceId: IDS.source, revisionId: IDS.revision,
     });
     const servingWorkspace = deriveWorkspaceKey({ secret: SECRET, agentId: GLOBAL_AGENT_ID });
     const servingDocument = deriveDocumentKey({
-      secret: SECRET, sourceId: IDS.source, revisionId: IDS.revision,
+      secret: SECRET, spaceKey: IDS.institution, sourceId: IDS.source, revisionId: IDS.revision,
       pipelineHash: "d".repeat(64), ingestionId: IDS.job,
     });
     expect(indexWorkspace).toMatch(/^[a-f0-9]{64}$/);
@@ -108,17 +118,23 @@ describe("global LightRAG keys", () => {
     expect(servingWorkspace).toMatch(/^[a-f0-9]{64}$/);
     expect(servingDocument).not.toBe(servingWorkspace);
     expect(indexDocument).not.toBe(servingDocument);
+    expect(indexDocument).not.toBe(
+      deriveKnowledgeIndexDocumentKey({
+        secret: SECRET, spaceKey: IDS.institution, sourceId: IDS.source, revisionId: IDS.revision,
+      }),
+    );
   });
 });
 
 describe("indexRevisionWithoutServing", () => {
-  it("writes the global artifact and mapping metadata without serving", async () => {
+  it("writes the Space-derived artifact and mapping metadata without serving", async () => {
     const inserts: Array<{ table: string; row: Record<string, unknown> }> = [];
     const db = lifecycleDb({ insert: (table, row) => inserts.push({ table, row: row as Record<string, unknown> }) });
     const result = await indexRevisionWithoutServing({
       db,
       client: processedClient(),
       workspaceSecret: SECRET,
+      spaceId: IDS.space,
       sourceId: IDS.source,
       revisionId: IDS.revision,
       ingestionId: IDS.job,
@@ -130,15 +146,15 @@ describe("indexRevisionWithoutServing", () => {
     expect(inserts).toEqual([{
       table: "knowledge_indexed_documents",
       row: expect.objectContaining({
-        knowledge_space_id: "global",
-        artifact_storage_key: `global/${IDS.source}/indexed/${IDS.revision}/${contentChecksum}`,
+        knowledge_space_id: IDS.space,
+        artifact_storage_key: `${IDS.institution}/${IDS.source}/indexed/${IDS.revision}/${contentChecksum}`,
       }),
     }]);
   });
 });
 
 describe("stageRevisionForServingScopes", () => {
-  it("stages exactly one mapping for the singleton global Agent", async () => {
+  it("stages exactly one mapping in the source Space for the singleton global Agent", async () => {
     const inserts: Array<Record<string, unknown>> = [];
     const db = lifecycleDb({ insert: (_table, row) => inserts.push(row as Record<string, unknown>) });
     const client = processedClient(["pending", "processed"]);
@@ -146,6 +162,7 @@ describe("stageRevisionForServingScopes", () => {
       db,
       client,
       workspaceSecret: SECRET,
+      spaceId: IDS.space,
       sourceId: IDS.source,
       revisionId: IDS.revision,
       publicationJobId: IDS.job,
@@ -156,19 +173,20 @@ describe("stageRevisionForServingScopes", () => {
     expect(mappings).toHaveLength(1);
     expect(mappings[0]).toMatchObject({ agentId: GLOBAL_AGENT_ID, state: "processed" });
     expect(inserts).toEqual([expect.objectContaining({
-      knowledge_space_id: "global",
+      knowledge_space_id: IDS.space,
       agent_id: GLOBAL_AGENT_ID,
     })]);
   });
 });
 
 describe("deleteRevisionFromServingScopes", () => {
-  it("confirms remote deletion before marking the global mapping deleted", async () => {
+  it("confirms remote deletion before marking the Space mapping deleted", async () => {
     const updates: Array<Record<string, unknown>> = [];
     const db = lifecycleDb({ update: (_table, set) => updates.push(set) });
     const mappings = await deleteRevisionFromServingScopes({
       db,
       client: processedClient(["deleting", "deleted"]),
+      spaceId: IDS.space,
       mappings: [{
         id: IDS.mapping,
         agentId: GLOBAL_AGENT_ID,
@@ -176,7 +194,7 @@ describe("deleteRevisionFromServingScopes", () => {
         documentKey: "b".repeat(64),
         contentChecksum,
         pipelineHash: "d".repeat(64),
-        state: "processed",
+        state: "processed" as const,
       }],
       publicationJobId: IDS.job,
       signal: AbortSignal.timeout(5_000),
@@ -187,7 +205,7 @@ describe("deleteRevisionFromServingScopes", () => {
 });
 
 describe("deleteMappedDocument", () => {
-  it("uses the current global delete RPC after remote deletion", async () => {
+  it("uses the delete RPC after remote deletion", async () => {
     const db = lifecycleDb();
     const client = processedClient(["deleting", "deleted"]);
     await deleteMappedDocument({

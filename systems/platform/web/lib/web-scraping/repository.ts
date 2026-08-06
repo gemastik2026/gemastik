@@ -46,8 +46,8 @@ export interface WebScrapeRepository {
   claimRun(workerId: string, leaseSeconds: number): Promise<ClaimedScrapeRun | null>;
   claimDueConfigs(workerId: string, leaseSeconds: number): Promise<Array<Record<string, unknown>>>;
   renewLease(runId: string, workerId: string, leaseSeconds: number): Promise<boolean>;
-  claimBulkOperation(workerId: string, leaseSeconds: number): Promise<{ id: string; action: string; spaceId: "global" } | null>;
-  getBulkItems(operationId: string): Promise<Array<{ id: string; revisionId: string; spaceId: "global" }>>;
+  claimBulkOperation(workerId: string, leaseSeconds: number): Promise<{ id: string; action: string; spaceId: string } | null>;
+  getBulkItems(operationId: string): Promise<Array<{ id: string; revisionId: string; spaceId: string }>>;
   transitionRevision(input: { revisionId: string; workerId: string; expectedState: string; nextState: string }): Promise<void>;
   updateBulkItemState(input: { operationId: string; itemId: string; state: "succeeded" | "failed" }): Promise<void>;
   updateBulkProgress(operationId: string): Promise<void>;
@@ -69,6 +69,17 @@ export interface WebScrapeRepository {
 
 export function createWebScrapeRepository(): WebScrapeRepository {
   const db = createAdminSupabase();
+
+  async function platformSpaceId(): Promise<string> {
+    const { data, error } = await db.from("knowledge_spaces")
+      .select("id")
+      .eq("owner_scope", "platform")
+      .is("institution_id", null)
+      .maybeSingle();
+    if (error || !data) throw error ?? new Error("PLATFORM_KNOWLEDGE_SPACE_NOT_FOUND");
+    return data.id;
+  }
+
   return {
     async createConfig(input) {
       void input;
@@ -91,12 +102,13 @@ export function createWebScrapeRepository(): WebScrapeRepository {
       throw new Error("WEB_SCRAPE_BULK_REMOVED");
     },
     async recordHeartbeat(workerId: string) {
+      const spaceId = await platformSpaceId();
       const workers = db.from("web_scrape_workers" as never) as unknown as {
-        upsert: (row: { worker_id: string; knowledge_space_id: "global"; last_heartbeat_at: string }, options: { onConflict: string }) => Promise<{ error: unknown }>;
+        upsert: (row: { worker_id: string; knowledge_space_id: string; last_heartbeat_at: string }, options: { onConflict: string }) => Promise<{ error: unknown }>;
       };
       const result = await workers.upsert(
-        { worker_id: workerId, knowledge_space_id: "global", last_heartbeat_at: new Date().toISOString() },
-        { onConflict: "worker_id" },
+        { worker_id: workerId, knowledge_space_id: spaceId, last_heartbeat_at: new Date().toISOString() },
+        { onConflict: "worker_id,knowledge_space_id" },
       );
       if (result.error) throw result.error;
     },
@@ -120,12 +132,12 @@ export function createWebScrapeRepository(): WebScrapeRepository {
       if (result.error) throw result.error;
       return result.data !== null && result.data !== undefined;
     },
-    async claimBulkOperation(workerId: string, leaseSeconds: number): Promise<{ id: string; action: string; spaceId: "global" } | null> {
+    async claimBulkOperation(workerId: string, leaseSeconds: number): Promise<{ id: string; action: string; spaceId: string } | null> {
       void workerId;
       void leaseSeconds;
       throw new Error("WEB_SCRAPE_BULK_REMOVED");
     },
-    async getBulkItems(operationId: string): Promise<Array<{ id: string; revisionId: string; spaceId: "global" }>> {
+    async getBulkItems(operationId: string): Promise<Array<{ id: string; revisionId: string; spaceId: string }>> {
       void operationId;
       throw new Error("WEB_SCRAPE_BULK_REMOVED");
     },
@@ -166,7 +178,6 @@ export function createWebScrapeRepository(): WebScrapeRepository {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const result = await (db.from("web_scrape_runs") as any)
         .update(fields)
-        .eq("knowledge_space_id", "global")
         .eq("id", input.runId)
         .eq("lease_owner", input.workerId)
         .select("id")
@@ -185,7 +196,6 @@ export function createWebScrapeRepository(): WebScrapeRepository {
           lease_expires_at: null,
           heartbeat_at: null,
         })
-        .eq("knowledge_space_id", "global")
         .eq("id", input.runId)
         .eq("lease_owner", input.workerId)
         .select("id")

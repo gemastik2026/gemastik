@@ -1,8 +1,8 @@
 import "server-only";
 
-import { revalidatePath } from "next/cache";
 import { createSupabaseSkillRepository } from "./repository";
 import { createSkillLifecycleService } from "./service";
+import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import type { SkillMutationContext } from "@/lib/resources/scope";
 import { scopeBasePath } from "@/lib/resources/scope";
 
@@ -11,11 +11,16 @@ export type AuthorizedSkillActions = {
   basePath: string;
 };
 
-function paths(basePath: string): string[] {
-  return [
-    `${basePath}/agent`,
-    `${basePath}`,
-  ];
+/** Revalidation paths for a Skill mutation: the Platform collection (and
+ * detail) plus, for an institution-owned skill, the actual owner's workspace
+ * and the agent page that lists its skills. */
+function paths(auth: AuthorizedSkillActions, skillId: string): string[] {
+  const portalPaths = resourceRevalidationPaths({
+    domain: "skills",
+    scope: auth.context.targetScope,
+    resourceId: skillId,
+  });
+  return [...new Set([...portalPaths, `${auth.basePath}/agent`, auth.basePath])];
 }
 
 export async function publishSkill(
@@ -30,7 +35,7 @@ export async function publishSkill(
     return { status: result.status, pathsToRevalidate: [] };
   }
 
-  return { status: "success", pathsToRevalidate: paths(auth.basePath) };
+  return { status: "success", pathsToRevalidate: paths(auth, input.skillId) };
 }
 
 export async function unpublishSkill(
@@ -45,7 +50,7 @@ export async function unpublishSkill(
     return { status: result.status, pathsToRevalidate: [] };
   }
 
-  return { status: "success", pathsToRevalidate: paths(auth.basePath) };
+  return { status: "success", pathsToRevalidate: paths(auth, input.skillId) };
 }
 
 export async function archiveSkill(
@@ -60,7 +65,7 @@ export async function archiveSkill(
     return { status: result.status, pathsToRevalidate: [] };
   }
 
-  return { status: "success", pathsToRevalidate: paths(auth.basePath) };
+  return { status: "success", pathsToRevalidate: paths(auth, input.skillId) };
 }
 
 export async function restoreSkill(
@@ -75,7 +80,7 @@ export async function restoreSkill(
     return { status: result.status, pathsToRevalidate: [] };
   }
 
-  return { status: "success", pathsToRevalidate: paths(auth.basePath) };
+  return { status: "success", pathsToRevalidate: paths(auth, input.skillId) };
 }
 
 export async function duplicateSkill(
@@ -90,7 +95,7 @@ export async function duplicateSkill(
     return { status: result.status, pathsToRevalidate: [] };
   }
 
-  return { status: "success", pathsToRevalidate: paths(auth.basePath) };
+  return { status: "success", pathsToRevalidate: paths(auth, input.skillId) };
 }
 
 export async function hardDeleteSkill(
@@ -105,5 +110,5 @@ export async function hardDeleteSkill(
     return { status: result.status, pathsToRevalidate: [] };
   }
 
-  return { status: "success", pathsToRevalidate: paths(auth.basePath) };
+  return { status: "success", pathsToRevalidate: paths(auth, input.skillId) };
 }

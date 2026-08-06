@@ -10,6 +10,7 @@ function jobPayload(operation: "scrape" | "crawl" | "map", sourceUrl: string, op
 type WebScrapeFixture = {
   adminId: string;
   institutionId: string;
+  institutionSlug: string;
   cleanup: () => Promise<void>;
 };
 
@@ -45,7 +46,7 @@ async function seedWebScrapeFixture(): Promise<WebScrapeFixture> {
     await db.from("institutions").delete().eq("id", institutionId);
     await db.auth.admin.deleteUser(adminId);
   };
-  return { adminId, institutionId, cleanup };
+  return { adminId, institutionId, institutionSlug: `scrape-${suffix}`, cleanup };
 }
 
 suite("web scrape control plane", () => {
@@ -61,20 +62,24 @@ suite("web scrape control plane", () => {
     const payload = jobPayload("scrape", "https://example.go.id/berita", { onlyMainContent: true });
 
     const first = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
       payload,
-      idempotency_key: key,
-      request_checksum: checksum,
+      p_key: key,
+      p_checksum: checksum,
     } as never);
     expect(first.error).toBeNull();
     expect(first.data).toBeTruthy();
     const replay = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
       payload,
-      idempotency_key: key,
-      request_checksum: checksum,
+      p_key: key,
+      p_checksum: checksum,
     } as never);
     expect(replay.error).toBeNull();
     expect(replay.data).toBe(first.data);
@@ -93,11 +98,13 @@ suite("web scrape control plane", () => {
     cleanup = fixture.cleanup;
     const db = adminClient();
     const created = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      payload: jobPayload("map", "https://example.go.id", { limit: 100 }),
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "b".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_payload: jobPayload("map", "https://example.go.id", { limit: 100 }),
+      p_key: crypto.randomUUID(),
+      p_checksum: "b".repeat(64),
     } as never);
     expect(created.error).toBeNull();
 
@@ -105,11 +112,13 @@ suite("web scrape control plane", () => {
     const deniedSelect = await browser.from("web_scrape_jobs").select("request_options").limit(1);
     expect(deniedSelect.error?.code).toBe("42501");
     const deniedCreate = await browser.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      payload: jobPayload("scrape", "https://example.go.id/x", { onlyMainContent: true }),
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "c".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_payload: jobPayload("scrape", "https://example.go.id/x", { onlyMainContent: true }),
+      p_key: crypto.randomUUID(),
+      p_checksum: "c".repeat(64),
     } as never);
     expect(deniedCreate.error?.code).toBe("42501");
   });
@@ -119,17 +128,18 @@ suite("web scrape control plane", () => {
     cleanup = fixture.cleanup;
     const db = adminClient();
     const created = await db.rpc("create_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      payload: jobPayload("map", "https://example.go.id", { limit: 100 }),
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "d".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_payload: jobPayload("map", "https://example.go.id", { limit: 100 }),
+      p_key: crypto.randomUUID(),
+      p_checksum: "d".repeat(64),
     } as never);
     expect(created.error).toBeNull();
     await db.from("web_scrape_jobs")
       .update({ state: "purging" } as never)
-      .eq("id", created.data!)
-      .eq("institution_id", fixture.institutionId);
+      .eq("id", created.data!);
 
     const purge = await db.rpc("purge_web_scrape_job_options", {
       job_id: created.data!,
@@ -156,11 +166,13 @@ suite("web scrape control plane", () => {
     });
 
     const failed = await db.rpc("fail_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      job_id: jobId,
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "f".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_job_id: jobId,
+      p_key: crypto.randomUUID(),
+      p_checksum: "f".repeat(64),
     } as never);
     expect(failed.error).toBeNull();
 
@@ -195,12 +207,14 @@ suite("web scrape control plane", () => {
     const { jobId, resultId } = await seedReviewableJob(db, fixture, { results: ["needs_review"] });
 
     const review = await db.rpc("request_web_scrape_review", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      job_id: jobId,
-      decisions: [{ result_id: resultId, next_state: "rejected" }],
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "9".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_job_id: jobId,
+      p_decisions: [{ result_id: resultId, next_state: "rejected" }],
+      p_key: crypto.randomUUID(),
+      p_checksum: "9".repeat(64),
     } as never);
     expect(review.error).toBeNull();
 
@@ -228,11 +242,13 @@ suite("web scrape control plane", () => {
     });
 
     const deleted = await db.rpc("delete_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      job_id: jobId,
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "8".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_job_id: jobId,
+      p_key: crypto.randomUUID(),
+      p_checksum: "8".repeat(64),
     } as never);
     expect(deleted.error).toBeNull();
 
@@ -273,11 +289,13 @@ suite("web scrape control plane", () => {
     expect(deniedTransition.error?.code).toBe("42501");
 
     const deniedDelete = await browser.rpc("delete_web_scrape_job", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      job_id: jobId,
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "d".repeat(64),
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_job_id: jobId,
+      p_key: crypto.randomUUID(),
+      p_checksum: "d".repeat(64),
     } as never);
     expect(deniedDelete.error?.code).toBe("42501");
   });
@@ -299,14 +317,22 @@ async function seedReviewableJob(
   } = {},
 ): Promise<SeededReviewableJob> {
   const created = await db.rpc("create_web_scrape_job", {
-    actor_id: fixture.adminId,
-    target_institution_id: fixture.institutionId,
-    payload: jobPayload("scrape", "https://example.go.id/a", { onlyMainContent: true }),
-    idempotency_key: crypto.randomUUID(),
-    request_checksum: "e".repeat(64),
+    p_actor_id: fixture.adminId,
+    p_portal: "workspace",
+    p_context_institution_id: fixture.institutionId,
+    p_context_institution_slug: fixture.institutionSlug,
+    p_payload: jobPayload("scrape", "https://example.go.id/a", { onlyMainContent: true }),
+    p_key: crypto.randomUUID(),
+    p_checksum: "e".repeat(64),
   } as never);
   if (created.error) throw created.error;
   const jobId = created.data!;
+  const { data: jobSpace } = await db.from("web_scrape_jobs")
+    .select("knowledge_space_id")
+    .eq("id", jobId)
+    .single();
+  const spaceId = jobSpace?.knowledge_space_id;
+  if (!spaceId) throw new Error("created job has no Space");
   const { data: run } = await db.from("web_scrape_runs")
     .select("id")
     .eq("job_id", jobId)
@@ -317,13 +343,13 @@ async function seedReviewableJob(
     const itemId = crypto.randomUUID();
     await db.from("web_scrape_items").insert({
       id: itemId,
-      institution_id: fixture.institutionId,
+      knowledge_space_id: spaceId,
       canonical_url: `https://example.go.id/${resultState}`,
     } as never);
     const resultId = crypto.randomUUID();
     await db.from("web_scrape_item_revisions").insert({
       id: resultId,
-      institution_id: fixture.institutionId,
+      knowledge_space_id: spaceId,
       item_id: itemId,
       run_id: run!.id,
       attempt_id: run!.id,
@@ -336,7 +362,7 @@ async function seedReviewableJob(
       byte_size: 12,
       raw_checksum: "a".repeat(64),
       normalized_checksum: "b".repeat(64),
-      original_storage_key: `inst/job/${resultId}/md`,
+      original_storage_key: `${spaceId}/job/${resultId}/md`,
       candidate_workspace_key: "c".repeat(64),
       candidate_document_key: "d".repeat(64),
     } as never);
@@ -344,6 +370,6 @@ async function seedReviewableJob(
   }
   await db.from("web_scrape_jobs").update({ state: options.jobState ?? "needs_review" } as never)
     .eq("id", jobId)
-    .eq("institution_id", fixture.institutionId);
+    .eq("knowledge_space_id", spaceId);
   return { jobId, resultId: firstResultId };
 }

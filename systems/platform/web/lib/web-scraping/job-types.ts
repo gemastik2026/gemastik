@@ -1,3 +1,5 @@
+import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
+
 export type ScrapeJobOperation = "scrape" | "crawl" | "map";
 export type ScrapeJobState =
   | "queued" | "scraping" | "needs_review" | "failed" | "cancelled"
@@ -78,6 +80,7 @@ export type ScrapeJobSummary = {
   allowedActions: ScrapeJobAction[];
   failure: SafeFailure | null;
   optionsPurgedAt: string | null;
+  owner: ResourceOwnerSummary;
   createdAt: string;
   updatedAt: string;
 };

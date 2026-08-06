@@ -434,6 +434,22 @@ The approved route list is:
 
 No additional ports (e.g. unauthenticated metrics endpoints) are opened. Infrastructure collects container logs, Docker health checks, and the `/ready` route for monitoring.
 
+## Owner-scoped LightRAG keys and serving
+
+LightRAG workspaces and document keys are owner-scoped:
+
+- **Serving workspace**: derived from the singleton global Agent identity
+  (`GLOBAL_AGENT_ID`); every eligible Space's serving documents share it.
+- **Document key**: domain-separated by the owner prefix (`platform` or the
+  owning institution UUID) plus source, revision, pipeline, and ingestion ids.
+  There is no `global` owner key.
+- **Non-serving index workspace/key**: derived from the Knowledge Space id, so
+  Space-isolated indexing never collides across owners.
+- Serving mappings carry `agent_id = GLOBAL_AGENT_ID` and the source Space;
+  the runtime aggregates Platform plus active-institution serving mappings and
+  drops inactive-institution rows. Legacy `global` singleton spaces are never
+  citable or retrievable.
+
 ## Knowledge Parse Review
 
 The parse-review pipeline separates document parsing from LightRAG indexing

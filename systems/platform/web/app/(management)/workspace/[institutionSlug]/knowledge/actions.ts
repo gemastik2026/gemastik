@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
+import { createWorkspaceKnowledgeContext, type KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 import { createFileSource, createTextSource } from "@/lib/knowledge/service";
 import { createFileBatch } from "@/lib/knowledge/batches";
 import {
@@ -14,11 +14,24 @@ import {
   reparseKnowledgeSource,
   retryKnowledgeParse,
 } from "@/lib/knowledge/review";
+import { resourceRevalidationPaths } from "@/lib/resources/cache";
+import type { ResourceScope } from "@/lib/resources/scope";
 import type { AddSourceInput } from "@/components/knowledge/add-source-form";
 
-function refresh(slug: string, sourceId?: string) {
-  revalidatePath(`/workspace/${slug}/knowledge`);
-  if (sourceId) revalidatePath(`/workspace/${slug}/knowledge/${sourceId}`);
+/** Revalidates the workspace collection/detail AND the Platform collection/detail
+ * after a workspace mutation, so both portals reflect the same filtered owner. */
+function workspaceScope(context: KnowledgeAuthorizationContext): ResourceScope {
+  return {
+    kind: "institution",
+    institutionId: context.contextInstitutionId!,
+    institutionSlug: context.contextInstitutionSlug!,
+  };
+}
+
+function refresh(slug: string, scope: ResourceScope, sourceId?: string) {
+  for (const path of resourceRevalidationPaths({ domain: "knowledge", scope, resourceId: sourceId })) {
+    revalidatePath(path);
+  }
 }
 
 export async function addSourceAction(institutionSlug: string, input: AddSourceInput) {
@@ -26,7 +39,7 @@ export async function addSourceAction(institutionSlug: string, input: AddSourceI
   const context = createWorkspaceKnowledgeContext({ actor, membership }, institutionSlug);
   if (input.kind === "file") await createFileSource({ context, title: input.title, file: input.file });
   else await createTextSource({ context, title: input.title, text: input.text });
-  refresh(institutionSlug);
+  refresh(institutionSlug, workspaceScope(context));
 }
 
 export async function createFileBatchAction(institutionSlug: string, files: File[]) {
@@ -36,7 +49,7 @@ export async function createFileBatchAction(institutionSlug: string, files: File
     context,
     files,
   });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge`);
+  refresh(institutionSlug, workspaceScope(context));
   return batch;
 }
 
@@ -59,20 +72,20 @@ export async function saveDraftAction(
     ...input,
     context,
   });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
+  refresh(institutionSlug, workspaceScope(context), input.sourceId);
   return result;
 }
 
 export async function resetDraftAction(institutionSlug: string, input: { sourceId: string; draftId: string }) {
   const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
   await resetKnowledgeDraft({ ...input, context });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
+  refresh(institutionSlug, workspaceScope(context), input.sourceId);
 }
 
 export async function rejectDraftAction(institutionSlug: string, input: { sourceId: string; draftId: string }) {
   const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
   await rejectKnowledgeDraft({ ...input, context });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
+  refresh(institutionSlug, workspaceScope(context), input.sourceId);
 }
 
 export async function approveDraftAction(
@@ -84,7 +97,7 @@ export async function approveDraftAction(
     ...input,
     context,
   });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
+  refresh(institutionSlug, workspaceScope(context), input.sourceId);
   return result;
 }
 
@@ -94,13 +107,13 @@ export async function reparseSourceAction(institutionSlug: string, input: { sour
     ...input,
     context,
   });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
+  refresh(institutionSlug, workspaceScope(context), input.sourceId);
   return result;
 }
 
 export async function retryParseAction(institutionSlug: string, input: { sourceId: string }) {
   const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
   const result = await retryKnowledgeParse({ ...input, context });
-  revalidatePath(`/workspace/${institutionSlug}/knowledge/${input.sourceId}`);
+  refresh(institutionSlug, workspaceScope(context), input.sourceId);
   return result;
 }

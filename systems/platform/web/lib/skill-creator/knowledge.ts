@@ -57,6 +57,38 @@ export function emptyKnowledgeResult(): CreatorKnowledgeResult {
   return { availability: "empty", text: "", citations: [] };
 }
 
+/** Resolves the Knowledge Space id for a server-created scope. Reads may be
+ * empty before the first create. */
+async function resolveSpaceIdForScope(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  scope: ResourceScope,
+): Promise<string | null> {
+  if (scope.kind === "platform") {
+    const { data, error } = await supabase
+      .from("knowledge_spaces")
+      .select("id")
+      .eq("owner_scope", "platform")
+      .is("institution_id", null)
+      .maybeSingle();
+    if (error) throw Object.assign(
+      new Error(KNOWLEDGE_SOURCE_QUERY_FAILED),
+      { code: KNOWLEDGE_SOURCE_QUERY_FAILED },
+    );
+    return data?.id ?? null;
+  }
+  const { data, error } = await supabase
+    .from("knowledge_spaces")
+    .select("id")
+    .eq("owner_scope", "institution")
+    .eq("institution_id", scope.institutionId)
+    .maybeSingle();
+  if (error) throw Object.assign(
+    new Error(KNOWLEDGE_SOURCE_QUERY_FAILED),
+    { code: KNOWLEDGE_SOURCE_QUERY_FAILED },
+  );
+  return data?.id ?? null;
+}
+
 export async function searchCreatorKnowledge(input: {
   scope: ResourceScope;
   query: string;
@@ -69,10 +101,13 @@ export async function searchCreatorKnowledge(input: {
   const supabase = input.supabase ?? createAdminSupabase();
   const answer = input.answer ?? answerInformation;
 
+  const spaceId = await resolveSpaceIdForScope(supabase, input.scope);
+  if (!spaceId) return emptyKnowledgeResult();
+
   const { data: sources, error } = await supabase
     .from("knowledge_sources")
     .select("id,title,active_revision_id")
-    .eq("knowledge_space_id", "global")
+    .eq("knowledge_space_id", spaceId)
     .eq("is_active", true)
     .eq("status", "ready")
     .eq("serving_state", "serving")

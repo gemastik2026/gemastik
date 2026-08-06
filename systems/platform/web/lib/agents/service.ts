@@ -6,6 +6,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { scopeColumns, institutionScope, type ResourceScope } from "@/lib/resources/scope";
+import type { InstitutionManagementActorContext } from "@/lib/resources/management-context";
 import { getSkillCollection } from "@/lib/skills/queries";
 import { agentDraftSchema } from "./schema";
 import type { AgentDraft, AgentLiveConfig, TestScenarioDraft } from "./types";
@@ -119,8 +120,7 @@ export async function saveLiveAgentConfig(input: {
 }
 
 export async function getAgentSkillCollection(
-  institutionId: string,
-  institutionSlug: string,
+  management: InstitutionManagementActorContext,
   agentId: string,
 ): Promise<{
   agent: AgentLiveConfig;
@@ -135,18 +135,22 @@ export async function getAgentSkillCollection(
     updatedAt: string;
   }>;
 }> {
-  const targetInstitutionId = z.uuid().parse(institutionId);
-  const targetAgentId = z.string().uuid().parse(agentId);
+  const targetInstitutionId = management.scope.institutionId;
+  const targetAgentId = z.literal(GLOBAL_AGENT_ID).parse(agentId);
   const supabase = createAdminSupabase();
 
   const agentPromise = supabase
     .from("agents")
     .select("id,institution_id,name,description,instructions,fallback_message,lock_version")
     .eq("id", targetAgentId)
+    .is("institution_id", null)
     .maybeSingle();
 
-  const scope = institutionScope({ institutionId: targetInstitutionId, institutionSlug });
-  const skillsPromise = getSkillCollection(scope);
+  const skillsPromise = getSkillCollection({
+    management,
+    ownerFilter: { kind: "institution", institutionId: targetInstitutionId },
+    cursor: null,
+  });
 
   const [agentResult, skillsResult] = await Promise.all([agentPromise, skillsPromise]);
   if (agentResult.error) {

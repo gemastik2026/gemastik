@@ -1,14 +1,19 @@
 import "server-only";
 
-import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import type { ResourceScope } from "@/lib/resources/scope";
-import { scopeColumns } from "@/lib/resources/scope";
+import {
+  isTrustedManagementActorContext,
+  resolveResourceOwnerFilter,
+  type ManagementActorContext,
+  type ResourceOwnerFilter,
+  type ResourceOwnerSummary,
+} from "@/lib/resources/management-context";
 
 export type McpReferenceConnection = {
   id: string;
   name: string;
   health: "healthy" | "unhealthy" | "unknown";
+  owner: ResourceOwnerSummary;
   tools: Array<{
     id: string;
     name: string;
@@ -17,7 +22,39 @@ export type McpReferenceConnection = {
   }>;
 };
 
-const uuid = z.string().uuid();
+export type McpReferenceConnectionRecord = Omit<McpReferenceConnection, "tools">;
+
+export type McpReferenceToolRecord = McpReferenceConnection["tools"][number] & {
+  connectionId: string;
+};
+
+export type McpReferenceQueryPort = {
+  listConnections(ownerFilter: ResourceOwnerFilter): Promise<McpReferenceConnectionRecord[]>;
+  listTools(connectionIds: string[]): Promise<McpReferenceToolRecord[]>;
+};
+
+type ConnectionRow = {
+  id: string;
+  name: string;
+  status: string | null;
+  owner_scope: "platform" | "institution";
+  institution_id: string | null;
+};
+
+type ToolRow = {
+  id: string;
+  name: string;
+  description: string | null;
+  input_schema: unknown;
+  connection_id: string;
+};
+
+type InstitutionRow = {
+  id: string;
+  slug: string;
+  name: string;
+  status: "active" | "inactive";
+};
 
 type LooseQueryResult<T> = { data: T; error: { message: string } | null };
 type LooseQuery = {
@@ -32,139 +69,136 @@ type LooseQuery = {
   ): PromiseLike<TResult1 | TResult2>;
 };
 
-function looseFrom(supabase: ReturnType<typeof createAdminSupabase>, table: string): LooseQuery {
+function looseFrom(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  table: string,
+): LooseQuery {
   return supabase.from(table as never) as unknown as LooseQuery;
 }
 
-export async function queryMcpReference(
-  scope: ResourceScope,
-  actorId: string,
-): Promise<McpReferenceConnection[]> {
-  uuid.parse(actorId);
-
-  const supabase = createAdminSupabase();
-  const { institutionId } = scopeColumns(scope);
-
-  if (scope.kind === "platform") {
-    const { data: profile } = await supabase
-      .from("profiles")
-      .select("global_role, disabled_at")
-      .eq("id", actorId)
-      .single();
-
-    if (!profile || profile.disabled_at !== null || profile.global_role !== "platform_admin") {
-      throw new Error("Akses platform tidak valid");
-    }
-  } else {
-    const membershipResult = await supabase
-      .from("institution_members")
-      .select("user_id, status, role")
-      .eq("user_id", actorId)
-      .eq("institution_id", institutionId!)
-      .eq("status", "active")
-      .maybeSingle();
-
-    if (membershipResult.error || !membershipResult.data) {
-      throw new Error("Akses instansi tidak valid");
-    }
+function ownerMatches(
+  owner: ResourceOwnerSummary,
+  ownerFilter: ResourceOwnerFilter,
+): boolean {
+  if (ownerFilter.kind === "all") return true;
+  if (ownerFilter.kind === "platform") {
+    return owner.ownerScope === "platform" && owner.institutionId === null;
   }
+  return owner.ownerScope === "institution"
+    && owner.institutionId === ownerFilter.institutionId;
+}
 
-  const connectionRows: Array<{ id: string; name: string; status: string | null }> = [];
-  const seenConnectionIds = new Set<string>();
+function normalizeHealth(status: string | null): McpReferenceConnection["health"] {
+  return status === "healthy" || status === "unhealthy" ? status : "unknown";
+}
 
-  if (institutionId) {
-    const { data: institutionConnections, error: institutionError } = await looseFrom(supabase, "mcp_connections")
-      .select("id, name, status")
-      .eq("institution_id", institutionId)
-      .order("name");
-
-    if (institutionError) {
-      throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-    }
-    for (const connection of (institutionConnections ?? []) as Array<{ id: string; name: string; status: string | null }>) {
-      seenConnectionIds.add(connection.id);
-      connectionRows.push(connection);
-    }
-
-    // Workspace admins may also use platform-owned references without ever
-    // seeing connection credentials. Legacy schemas without the owner_scope
-    // column simply contribute no platform references.
-    const { data: platformConnections, error: platformError } = await looseFrom(supabase, "mcp_connections")
-      .select("id, name, status")
-      .eq("owner_scope", "platform")
-      .is("institution_id", null)
-      .order("name");
-
-    if (!platformError) {
-      for (const connection of (platformConnections ?? []) as Array<{ id: string; name: string; status: string | null }>) {
-        if (seenConnectionIds.has(connection.id)) continue;
-        seenConnectionIds.add(connection.id);
-        connectionRows.push(connection);
-      }
-    } else {
-      // Unlike a legacy schema that lacks the owner_scope column (which
-      // surfaces as an error here too), a genuine transient failure should be
-      // distinguishable in logs. Behavior is unchanged: both degrade to no
-      // platform references.
-      console.error("Platform MCP reference query failed", platformError);
-    }
-  } else {
-    const { data: platformConnections, error: connectionsError } = await looseFrom(supabase, "mcp_connections")
-      .select("id, name, status")
-      .eq("owner_scope", "platform")
-      .is("institution_id", null)
-      .order("name");
-
-    if (connectionsError) {
-      throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-    }
-    for (const connection of (platformConnections ?? []) as Array<{ id: string; name: string; status: string | null }>) {
-      seenConnectionIds.add(connection.id);
-      connectionRows.push(connection);
-    }
-  }
-
-  if (connectionRows.length === 0) return [];
-
-  const connectionIds = connectionRows.map((connection) => connection.id);
-
-  const toolsQuery = looseFrom(supabase, "mcp_tools")
-    .select("id, name, description, input_schema, connection_id")
-    .eq("is_active", true)
-    .in("connection_id", connectionIds);
-
-  const { data: tools, error: toolsError } = await toolsQuery.order("name");
-
-  if (toolsError) {
-    throw new Error("Daftar alat MCP tidak dapat dimuat.");
-  }
-
-  const toolsByConnectionId = new Map<string, McpReferenceConnection["tools"]>();
-  for (const tool of (tools as Array<{
-    id: string;
-    name: string;
-    description: string | null;
-    input_schema: unknown;
-    connection_id: string;
-  }> | null) ?? []) {
-    const list = toolsByConnectionId.get(tool.connection_id);
-    const entry = {
-      id: tool.id,
-      name: tool.name,
-      description: tool.description ?? "",
-      inputSchema: (tool.input_schema ?? {}) as Record<string, unknown>,
+function ownerSummary(
+  row: ConnectionRow,
+  institutions: Map<string, InstitutionRow>,
+): ResourceOwnerSummary {
+  if (row.owner_scope === "platform" && row.institution_id === null) {
+    return {
+      ownerScope: "platform",
+      institutionId: null,
+      institutionSlug: null,
+      institutionName: null,
+      institutionStatus: null,
     };
-    if (list) {
-      list.push(entry);
-    } else {
-      toolsByConnectionId.set(tool.connection_id, [entry]);
-    }
   }
+  const institution = row.institution_id
+    ? institutions.get(row.institution_id)
+    : undefined;
+  if (row.owner_scope !== "institution" || !row.institution_id || !institution) {
+    throw new Error("RESOURCE_OWNER_INVALID");
+  }
+  return {
+    ownerScope: "institution",
+    institutionId: row.institution_id,
+    institutionSlug: institution.slug,
+    institutionName: institution.name,
+    institutionStatus: institution.status,
+  };
+}
 
-  return connectionRows.map((conn) => ({
-    id: conn.id,
-    name: conn.name,
-    health: (conn.status ?? "unknown") as "healthy" | "unhealthy" | "unknown",
-    tools: toolsByConnectionId.get(conn.id) ?? [],
+function createSupabaseMcpReferenceQueryPort(): McpReferenceQueryPort {
+  const supabase = createAdminSupabase();
+
+  return {
+    async listConnections(ownerFilter) {
+      let query = looseFrom(supabase, "mcp_connections")
+        .select("id,name,status,owner_scope,institution_id");
+      if (ownerFilter.kind === "platform") {
+        query = query.eq("owner_scope", "platform").is("institution_id", null);
+      } else if (ownerFilter.kind === "institution") {
+        query = query
+          .eq("owner_scope", "institution")
+          .eq("institution_id", ownerFilter.institutionId);
+      }
+      const { data, error } = await query.order("name");
+      if (error) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
+      const rows = (data ?? []) as ConnectionRow[];
+      const institutionIds = [...new Set(rows.flatMap((row) =>
+        row.institution_id ? [row.institution_id] : []))];
+      let institutions = new Map<string, InstitutionRow>();
+      if (institutionIds.length > 0) {
+        const result = await looseFrom(supabase, "institutions")
+          .select("id,slug,name,status")
+          .in("id", institutionIds)
+          .order("name");
+        if (result.error) throw new Error("Label pemilik MCP tidak dapat dimuat.");
+        institutions = new Map(((result.data ?? []) as InstitutionRow[]).map((row) => [row.id, row]));
+      }
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        health: normalizeHealth(row.status),
+        owner: ownerSummary(row, institutions),
+      }));
+    },
+
+    async listTools(connectionIds) {
+      if (connectionIds.length === 0) return [];
+      const { data, error } = await looseFrom(supabase, "mcp_tools")
+        .select("id,name,description,input_schema,connection_id")
+        .eq("is_active", true)
+        .in("connection_id", connectionIds)
+        .order("name");
+      if (error) throw new Error("Daftar alat MCP tidak dapat dimuat.");
+      return ((data ?? []) as ToolRow[]).map((tool) => ({
+        id: tool.id,
+        connectionId: tool.connection_id,
+        name: tool.name,
+        description: tool.description ?? "",
+        inputSchema: tool.input_schema && typeof tool.input_schema === "object"
+          ? tool.input_schema as Record<string, unknown>
+          : {},
+      }));
+    },
+  };
+}
+
+export async function queryMcpReference(
+  management: ManagementActorContext,
+  port: McpReferenceQueryPort = createSupabaseMcpReferenceQueryPort(),
+): Promise<McpReferenceConnection[]> {
+  if (!isTrustedManagementActorContext(management)) {
+    throw new Error("MANAGEMENT_CONTEXT_INVALID");
+  }
+  const ownerFilter = resolveResourceOwnerFilter(management);
+  const connections = (await port.listConnections(ownerFilter))
+    .filter((connection) => ownerMatches(connection.owner, ownerFilter));
+  const connectionIds = connections.map((connection) => connection.id);
+  const tools = await port.listTools(connectionIds);
+  const allowedConnectionIds = new Set(connectionIds);
+  const toolsByConnection = new Map<string, McpReferenceConnection["tools"]>();
+  for (const { connectionId, ...tool } of tools) {
+    if (!allowedConnectionIds.has(connectionId)) continue;
+    const connectionTools = toolsByConnection.get(connectionId) ?? [];
+    connectionTools.push(tool);
+    toolsByConnection.set(connectionId, connectionTools);
+  }
+  return connections.map((connection) => ({
+    ...connection,
+    tools: toolsByConnection.get(connection.id) ?? [],
   }));
 }

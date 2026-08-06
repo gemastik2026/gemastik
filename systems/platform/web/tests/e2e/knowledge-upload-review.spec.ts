@@ -15,6 +15,23 @@ test.describe("knowledge upload and review", () => {
     "Requires explicit confirmed development Supabase and RUN_PLATFORM_E2E=true",
   );
 
+  test("workspace knowledge portals expose no owner filter or selector", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+
+      await page.goto(`${base}/knowledge`);
+      await expect(page.getByRole("heading", { name: "Knowledge Items" })).toBeVisible();
+      await expect(page.getByLabel("Pemilik")).toHaveCount(0);
+
+      await page.goto(`${base}/knowledge/web-scraping`);
+      await expect(page.getByRole("heading", { name: "Scrape Jobs" })).toBeVisible();
+      await expect(page.getByLabel("Pemilik")).toHaveCount(0);
+    });
+  });
+
   test("uploads a text fixture, approves the review, then edits from the detail once", async ({
     page,
   }, testInfo) => {

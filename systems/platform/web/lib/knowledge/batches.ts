@@ -3,7 +3,13 @@ import { createHash } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { validateKnowledgeBatch, validateKnowledgeFile } from "./schema";
 import { assertKnowledgeAdminAccess } from "./access";
-import { GLOBAL_KNOWLEDGE_SPACE_ID, type KnowledgeAuthorizationContext } from "./context";
+import {
+  canManageKnowledgeSpace,
+  ensureKnowledgeSpaceForCreate,
+  knowledgeStoragePath,
+  loadKnowledgeSpaceById,
+  type KnowledgeAuthorizationContext,
+} from "./context";
 import type { KnowledgeBatchResult, KnowledgeBatchDetail } from "./types";
 
 export type CreateFileDraftInput = {
@@ -49,8 +55,8 @@ function productionFileDraftPorts(): FileDraftPorts {
       const { data, error } = await rpc("create_knowledge_file_draft", {
         p_actor_id: input.context.actorId,
         p_portal: input.context.portal,
-        p_ctx_id: input.context.contextInstitutionId,
-        p_ctx_slug: input.context.contextInstitutionSlug,
+        p_context_institution_id: input.context.contextInstitutionId,
+        p_context_institution_slug: input.context.contextInstitutionSlug,
         p_batch_id: input.batchId,
         p_created_by: input.createdBy,
         p_title: input.title,
@@ -58,7 +64,7 @@ function productionFileDraftPorts(): FileDraftPorts {
         p_size: input.byteSize,
         p_checksum: input.contentChecksum,
         p_path: input.storagePath,
-        p_source_kind: input.sourceKind,
+        p_kind: input.sourceKind,
       });
       if (error || !data?.[0]) throw new Error(error?.message ?? "Gagal membuat draft.");
       const row = data[0] as unknown as DraftRow;
@@ -175,18 +181,19 @@ export async function createFileBatch(input: {
   const { data: batchData, error: batchError } = await rpc("create_knowledge_upload_batch", {
     p_actor_id: input.context.actorId,
     p_portal: input.context.portal,
-    p_ctx_id: input.context.contextInstitutionId,
-    p_ctx_slug: input.context.contextInstitutionSlug,
+    p_context_institution_id: input.context.contextInstitutionId,
+    p_context_institution_slug: input.context.contextInstitutionSlug,
     p_file_count: validFiles.length,
     p_total_bytes: totalBytes,
   });
 
   if (batchError || !batchData?.[0]) throw new Error(batchError?.message ?? "Batch tidak dapat dibuat.");
   const batchId = batchData[0] as unknown as string;
+  const space = await ensureKnowledgeSpaceForCreate(input.context);
 
   for (const { file, result } of validFiles) {
     const sourceId = crypto.randomUUID();
-    const storagePath = `${GLOBAL_KNOWLEDGE_SPACE_ID}/${sourceId}/original/${crypto.randomUUID()}-${result.safeName}`;
+    const storagePath = knowledgeStoragePath(space, sourceId, `original/${crypto.randomUUID()}-${result.safeName}`);
 
     const { error: uploadError } = await supabase.storage
       .from("knowledge-files")
@@ -230,10 +237,14 @@ export async function getKnowledgeBatchDetail(input: {
     .from("knowledge_upload_batches")
     .select("*")
     .eq("id", input.batchId)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
-    .single();
+    .maybeSingle();
 
   if (batchError || !batch) throw new Error("Batch tidak ditemukan.");
+  const space = await loadKnowledgeSpaceById(supabase, batch.knowledge_space_id);
+  if (!space || !canManageKnowledgeSpace(input.context, space)) {
+    throw new Error("Batch tidak ditemukan.");
+  }
+  if (batch.knowledge_space_id !== space.id) throw new Error("Batch tidak ditemukan.");
 
   const { data: drafts, error: draftsError } = await supabase
     .from("knowledge_parse_drafts")

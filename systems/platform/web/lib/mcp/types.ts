@@ -1,19 +1,55 @@
 import type { ResourceOwnerScope, ResourceScope } from "@/lib/resources/scope";
+import type {
+  ManagementActorContext,
+  ResourceOwnerFilter,
+  ResourceOwnerSummary,
+} from "@/lib/resources/management-context";
 
 export type { ResourceScope, ResourceOwnerScope };
+export type { ManagementActorContext, ResourceOwnerFilter, ResourceOwnerSummary };
 
 export type EncryptedCredential = { ciphertext: Buffer; iv: Buffer; tag: Buffer };
 export type McpHealth = { status: "healthy" | "unhealthy"; checkedAt: string; metadata: Record<string, unknown> };
 export type McpDiscoveredTool = { name: string; description: string; inputSchema: object; capabilityMetadata: Record<string, unknown> };
 export type McpCallResult = { status: "success" | "error" | "unknown"; result?: unknown; error?: string; retryable: boolean; verificationHint?: string };
 export type McpConnectionSecret = {
-  id: string; ownerScope: string; institutionId: string | null; endpoint: string; referenceAdapter: boolean; authType: "none" | "bearer_token";
+  id: string; ownerScope: ResourceOwnerScope; institutionId: string | null; endpoint: string; referenceAdapter: boolean; authType: "none" | "bearer_token";
   encryptedCredential: Buffer | null; credentialIv: Buffer | null; credentialTag: Buffer | null;
 };
 
 export type McpAdminContext = {
-  actorId: string;
-  scope: ResourceScope;
+  management: ManagementActorContext;
+};
+
+export type McpConnectionListItem = {
+  id: string;
+  name: string;
+  endpoint: string;
+  authType: "none" | "bearer_token";
+  status: "unknown" | "healthy" | "unhealthy";
+  discoveryRevision: number;
+  lastCheckedAt: string | null;
+  owner: ResourceOwnerSummary;
+};
+
+export type McpConnectionTool = {
+  id: string;
+  name: string;
+  qualifiedName: string;
+  description: string;
+  inputSchema: unknown;
+  capabilityMetadata: unknown;
+  discoveryRevision: number;
+  active: boolean;
+};
+
+export type McpConnectionDetail = {
+  connection: McpConnectionListItem & {
+    referenceAdapter: boolean;
+    credentialStored: boolean;
+    healthMetadata: unknown;
+  };
+  tools: McpConnectionTool[];
 };
 
 export type TransferMode = "direct" | "upload_intent" | "opaque_reference";

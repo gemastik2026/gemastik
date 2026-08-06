@@ -113,8 +113,9 @@ function KnowledgeItemLinks({ links }: { links: KnowledgeItemLink[] }) {
   );
 }
 
-export function ScrapeJobDetail({ institutionSlug, job }: {
-  institutionSlug: string;
+export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job }: {
+  portal?: "workspace" | "platform";
+  institutionSlug?: string;
   job: ScrapeJobDetailView;
 }) {
   const [current, setCurrent] = useState(job);
@@ -141,9 +142,9 @@ export function ScrapeJobDetail({ institutionSlug, job }: {
       </Card>
       <JobProgress state={current.state} counts={current.counts} />
       {current.failure ? <SafeFailureAlert failure={current.failure} /> : null}
-      <ScrapeJobActions institutionSlug={institutionSlug} job={current} onChanged={setCurrent} />
+      <ScrapeJobActions portal={portal} institutionSlug={institutionSlug} job={current} onChanged={setCurrent} />
       <AttemptHistory attempts={current.attempts} />
-      <JobResultReview institutionSlug={institutionSlug} jobId={current.id} results={current.results.items} onChanged={setCurrent} />
+      <JobResultReview portal={portal} institutionSlug={institutionSlug} jobId={current.id} results={current.results.items} onChanged={setCurrent} />
       <KnowledgeItemLinks links={current.knowledgeLinks} />
     </div>
   );

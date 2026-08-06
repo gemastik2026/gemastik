@@ -130,7 +130,7 @@ function createServer() {
 
   return new Promise<HttpServer>((resolve, reject) => {
     const server = app.listen(PORT, "127.0.0.1", () => {
-      process.stdout.write(`Evaluation MCP mock listening on http://127.0.0.1:${PORT}\n`);
+      process.stdout.write("EVALUATION_MCP_READY\n");
       resolve(server);
     });
     server.once("error", reject);

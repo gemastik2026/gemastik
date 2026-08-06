@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   cleanupSourceStorageObjects,
+  cleanupSupersededSourceFiles,
   sanitizeKnowledgeHtml,
   getKnowledgeSources,
   getKnowledgeItemDetail,
@@ -35,6 +36,37 @@ function mockSupabase(tables: Record<string, Row | Row[] | null>) {
     },
   });
   return { filters, limits };
+}
+
+const institutionId = "00000000-0000-4000-8000-000000000010";
+const spaceId = "20000000-0000-4000-8000-000000000010";
+const sourceId = "00000000-0000-4000-8000-000000000011";
+const revisionId = "00000000-0000-4000-8000-000000000014";
+
+const spaceRow = {
+  id: spaceId,
+  owner_scope: "institution",
+  institution_id: institutionId,
+};
+const institutionRow = {
+  id: institutionId,
+  slug: "acme",
+  name: "Acme",
+  status: "active",
+};
+
+function baseSourceRow(overrides: Row = {}): Row {
+  return {
+    id: sourceId,
+    title: "Dokumen",
+    kind: "text",
+    status: "ready",
+    updated_at: "2026-08-02T00:00:00Z",
+    knowledge_space_id: spaceId,
+    is_active: true,
+    edit_version: 1,
+    ...overrides,
+  };
 }
 
 describe("cleanupSourceStorageObjects", () => {
@@ -81,10 +113,66 @@ describe("cleanupSourceStorageObjects", () => {
   });
 });
 
-describe("getKnowledgeSources collection boundary", () => {
+describe("cleanupSupersededSourceFiles", () => {
+  const sourceId = "00000000-0000-4000-8000-0000000000aa";
+  const spaceId = "20000000-0000-4000-8000-0000000000aa";
   const institutionId = "00000000-0000-4000-8000-000000000010";
+  const activatedRevisionId = "00000000-0000-4000-8000-0000000000bb";
 
-  it("filters the collection to items that have completed isolated indexing", async () => {
+  it("cleans obsolete objects under the Space owner prefix and preserves current and indexed paths", async () => {
+    const list = vi.fn(async (prefix: string, options: { offset: number }) => {
+      if (prefix === `${institutionId}/${sourceId}` && options.offset === 0) {
+        return { data: [{ name: "old.pdf", id: "old" }, { name: "original", id: null }, { name: "indexed", id: null }], error: null };
+      }
+      if (prefix === `${institutionId}/${sourceId}` && options.offset === 3) return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 0) return { data: [{ name: "current.pdf", id: "current" }], error: null };
+      if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 1) return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 0) return { data: [{ name: "artifact.md", id: "artifact" }], error: null };
+      if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 1) return { data: [], error: null };
+      throw new Error(`unexpected list ${prefix}/${options.offset}`);
+    });
+    const remove = vi.fn().mockResolvedValue({ error: null });
+
+    createAdminSupabaseMock.mockReturnValue({
+      from: (table: string) => {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          not: () => chain,
+          maybeSingle: async () => {
+            if (table === "knowledge_sources") {
+              return { data: { storage_path: `${institutionId}/${sourceId}/original/current.pdf`, kind: "file", knowledge_space_id: spaceId }, error: null };
+            }
+            if (table === "knowledge_spaces") {
+              return { data: { id: spaceId, owner_scope: "institution", institution_id: institutionId }, error: null };
+            }
+            if (table === "institutions") {
+              return { data: { id: institutionId, slug: "acme", name: "Acme", status: "active" }, error: null };
+            }
+            return { data: null, error: null };
+          },
+          then: (resolve: (value: { data: Array<Record<string, unknown>>; error: null }) => unknown) =>
+            Promise.resolve({
+              data: [{ artifact_storage_key: `${institutionId}/${sourceId}/indexed/artifact.md` }],
+              error: null,
+            }).then(resolve),
+        };
+        return chain;
+      },
+      storage: {
+        from: () => ({ list, remove }),
+      },
+    });
+
+    await cleanupSupersededSourceFiles({ sourceId, activatedRevisionId });
+
+    expect(list).toHaveBeenCalledWith(`${institutionId}/${sourceId}`, { limit: 1000, offset: 0 });
+    expect(list).toHaveBeenCalledWith(`${institutionId}/${sourceId}/indexed`, { limit: 1000, offset: 0 });
+    expect(remove).toHaveBeenCalledWith([`${institutionId}/${sourceId}/old.pdf`]);
+  });
+});
+
+describe("getKnowledgeSources collection boundary", () => {  it("filters the Space collection to items that have completed isolated indexing", async () => {
     const filters: Array<{ col: string; op: string; value: unknown }> = [];
     const chain: Record<string, unknown> = {
       select: () => chain,
@@ -92,29 +180,31 @@ describe("getKnowledgeSources collection boundary", () => {
       not: (col: string, op: string, value: unknown) => { filters.push({ col, op: `not.${op}`, value }); return chain; },
       order: () => chain,
       then: (resolve: (value: { data: Array<Record<string, string>>; error: null }) => unknown) =>
-        Promise.resolve({ data: [{ id: "1", title: "x", kind: "text", status: "ready", updated_at: "2026-08-02T00:00:00Z", institution_id: "browser-supplied" }], error: null }).then(resolve),
+        Promise.resolve({ data: [{ id: "1", title: "x", kind: "text", status: "ready", updated_at: "2026-08-02T00:00:00Z", knowledge_space_id: "browser-supplied" }], error: null }).then(resolve),
     };
     createAdminSupabaseMock.mockReturnValue({ from: () => chain });
 
-    const items = await getKnowledgeSources();
+    const items = await getKnowledgeSources(spaceId);
     expect(items).toHaveLength(1);
     expect(items[0]).not.toHaveProperty("institutionId");
+    expect(filters).toContainEqual({ col: "knowledge_space_id", op: "eq", value: spaceId });
     expect(filters).toContainEqual({ col: "indexed_revision_id", op: "not.is", value: null });
   });
 });
 
 describe("getKnowledgeItemDetail", () => {
-  const institutionId = "00000000-0000-4000-8000-000000000010";
-
   it("exposes a scraped item with job/result provenance, URLs, checksum, timestamps, and a bounded sanitized preview", async () => {
     const longExcerpt = "x".repeat(2_000);
     mockSupabase({
-      knowledge_sources: {
-        id: "00000000-0000-4000-8000-000000000011", title: "Laporan Tahunan", kind: "web", indexed_revision_id: "00000000-0000-4000-8000-000000000014",
-        active_revision_id: "00000000-0000-4000-8000-000000000014", publication_action: null, publication_failure_code: null,
-        updated_at: "2026-08-02T00:00:00Z",
-      },
-      institutions: { slug: "acme" },
+      knowledge_sources: baseSourceRow({
+        kind: "web",
+        indexed_revision_id: revisionId,
+        active_revision_id: revisionId,
+        publication_action: null,
+        publication_failure_code: null,
+      }),
+      knowledge_spaces: spaceRow,
+      institutions: institutionRow,
       knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
       knowledge_indexed_documents: { artifact_media_type: "text/markdown", artifact_checksum: "cafe1234" },
       web_scrape_item_revisions: {
@@ -124,16 +214,16 @@ describe("getKnowledgeItemDetail", () => {
       knowledge_publication_jobs: null,
     });
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011");
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
     expect(view).toMatchObject({
-      id: "00000000-0000-4000-8000-000000000011",
-      title: "Laporan Tahunan",
+      id: sourceId,
+      title: "Dokumen",
       kind: "web",
       publicationState: "published",
       availableAction: "unpublish",
       pendingAction: null,
-      indexedRevisionId: "00000000-0000-4000-8000-000000000014",
-      activeRevisionId: "00000000-0000-4000-8000-000000000014",
+      indexedRevisionId: revisionId,
+      activeRevisionId: revisionId,
       checksum: "cafe1234",
       indexedAt: "2026-08-01T00:00:00Z",
       updatedAt: "2026-08-02T00:00:00Z",
@@ -150,19 +240,22 @@ describe("getKnowledgeItemDetail", () => {
 
   it("reports a stable failed publication with its stored summary", async () => {
     mockSupabase({
-      knowledge_sources: {
-        id: "00000000-0000-4000-8000-000000000011", title: "Dokumen", kind: "text", indexed_revision_id: "00000000-0000-4000-8000-000000000014",
-        active_revision_id: null, publication_action: null, publication_failure_code: "PUBLISH_FAILED",
-        updated_at: "2026-08-02T00:00:00Z", content_text: "Isi dokumen.",
-      },
-      institutions: { slug: "acme" },
+      knowledge_sources: baseSourceRow({
+        kind: "text",
+        active_revision_id: null,
+        publication_action: null,
+        publication_failure_code: "PUBLISH_FAILED",
+        content_text: "Isi dokumen.",
+      }),
+      knowledge_spaces: spaceRow,
+      institutions: institutionRow,
       knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
       knowledge_indexed_documents: { artifact_media_type: "text/plain", artifact_checksum: "cafe1234" },
       web_scrape_item_revisions: null,
       knowledge_publication_jobs: { failure_code: "PUBLISH_FAILED", failure_summary: "Publikasi dibatalkan." },
     });
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011");
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
     expect(view.publicationState).toBe("unpublished");
     expect(view.availableAction).toBe("publish");
     expect(view.publicationFailure).toEqual({ code: "PUBLISH_FAILED", summary: "Publikasi dibatalkan." });
@@ -175,22 +268,35 @@ describe("getKnowledgeItemDetail", () => {
   it("rejects detail for sources that are not part of the item collection", async () => {
     mockSupabase({
       knowledge_sources: null,
+      knowledge_spaces: null,
       institutions: null,
       knowledge_source_revisions: null,
       knowledge_indexed_documents: null,
       web_scrape_item_revisions: null,
       knowledge_publication_jobs: null,
     });
-    await expect(getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), "00000000-0000-4000-8000-000000000011")).rejects.toThrow("Item pengetahuan tidak ditemukan.");
+    await expect(getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId)).rejects.toThrow("Sumber tidak ditemukan.");
+  });
+
+  it("rejects detail for a source in a foreign Space", async () => {
+    mockSupabase({
+      knowledge_sources: baseSourceRow({ knowledge_space_id: "20000000-0000-4000-8000-0000000000ff" }),
+      knowledge_spaces: { id: "20000000-0000-4000-8000-0000000000ff", owner_scope: "platform", institution_id: null },
+      institutions: null,
+      knowledge_source_revisions: null,
+      knowledge_indexed_documents: null,
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: null,
+    });
+    await expect(getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId)).rejects.toThrow("Sumber tidak ditemukan.");
   });
 });
 
 describe("getKnowledgeIntakeQueue", () => {
-  const institutionId = "00000000-0000-4000-8000-000000000010";
-
   it("returns a bounded pre-index queue with review links only when review is available", async () => {
     const { filters, limits } = mockSupabase({
-      institutions: { slug: "acme" },
+      knowledge_spaces: spaceRow,
+      institutions: institutionRow,
       knowledge_sources: [
         { id: "i1", title: "Draft A", kind: "file", status: "awaiting_review", updated_at: "2026-08-02T00:00:00Z" },
         { id: "i2", title: "Draft B", kind: "text", status: "indexing", updated_at: "2026-08-02T00:01:00Z" },
@@ -202,6 +308,7 @@ describe("getKnowledgeIntakeQueue", () => {
       { id: "i1", title: "Draft A", kind: "file", processingState: "Menunggu review", reviewHref: "/workspace/acme/knowledge/i1/review", updatedAt: "2026-08-02T00:00:00Z" },
       { id: "i2", title: "Draft B", kind: "text", processingState: "Mengindeks", reviewHref: null, updatedAt: "2026-08-02T00:01:00Z" },
     ]);
+    expect(filters).toContainEqual({ table: "knowledge_sources", col: "knowledge_space_id", op: "eq", value: spaceId });
     expect(filters).toContainEqual({ table: "knowledge_sources", col: "is_active", op: "eq", value: true });
     expect(filters).toContainEqual({ table: "knowledge_sources", col: "indexed_revision_id", op: "is", value: null });
     expect(filters).toContainEqual({ table: "knowledge_sources", col: "kind", op: "in", value: ["file", "text", "url"] });

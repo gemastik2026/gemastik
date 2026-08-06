@@ -231,10 +231,7 @@ export class GovAgentServiceImpl implements GovAgentService {
     signal: AbortSignal,
   ): Promise<ReadableStream<Uint8Array>> {
     const storedSnapshot = await this.repo.loadSnapshot(conversationId);
-    const live = await loadLiveGovAgent(
-      conversation.institutionId,
-      conversation.agentId,
-    );
+    const live = await loadLiveGovAgent();
 
     let boundary: TurnBoundary | null = null;
 

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
 import { CursorPagination } from "@/components/admin/cursor-pagination";
+import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
+import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,16 +16,22 @@ export function McpCollection({
   basePath,
   search,
   health,
+  ownerFilter,
+  ownerOptions,
 }: {
   page: McpCollectionPage;
   basePath: string;
   search?: string;
   health?: string;
+  ownerFilter?: string;
+  ownerOptions?: Array<{ value: string; label: string }>;
 }) {
+  const paginationParams = `${search ? `&search=${search}` : ""}${health ? `&health=${health}` : ""}${ownerFilter ? `&owner=${ownerFilter}` : ""}`;
   const table = <Table>
-    <TableHeader><TableRow><TableHead>Nama</TableHead><TableHead>Endpoint</TableHead><TableHead>Status</TableHead><TableHead>Terakhir diperiksa</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
+    <TableHeader><TableRow><TableHead>Nama</TableHead><TableHead>Pemilik</TableHead><TableHead>Endpoint</TableHead><TableHead>Status</TableHead><TableHead>Terakhir diperiksa</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
     <TableBody>{page.items.map((connection) => <TableRow key={connection.id}>
       <TableCell className="font-medium">{connection.name}</TableCell>
+      <TableCell><ResourceOwnerLabel owner={connection.owner} /></TableCell>
       <TableCell className="max-w-80 truncate">{connection.endpoint}</TableCell>
       <TableCell><StatusBadge status={connection.status} /></TableCell>
       <TableCell>{connection.lastCheckedAt ? dateFormatter.format(new Date(connection.lastCheckedAt)) : "Belum pernah"}</TableCell>
@@ -37,6 +45,7 @@ export function McpCollection({
       <StatusBadge status={connection.status} />
     </div>
     <p className="mb-1 truncate text-sm text-muted-foreground">{connection.endpoint}</p>
+    <p className="mb-1 text-xs text-muted-foreground"><ResourceOwnerLabel owner={connection.owner} /></p>
     <p className="mb-3 text-xs text-muted-foreground">{connection.lastCheckedAt ? dateFormatter.format(new Date(connection.lastCheckedAt)) : "Belum pernah diperiksa"}</p>
     <Link className={buttonVariants({ size: "sm", variant: "outline" })} href={`${basePath}/${connection.id}`}>Kelola</Link>
   </div>)}</div>;
@@ -46,17 +55,21 @@ export function McpCollection({
       search={search}
       searchLabel="Cari koneksi"
       hidden={health ? { health } : undefined}
-      filters={<label className="flex flex-col gap-1.5 text-sm font-medium">
-        Status
-        <select name="health" defaultValue={health ?? ""} className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors">
-          <option value="">Semua</option>
-          <option value="healthy">Sehat</option>
-          <option value="unhealthy">Bermasalah</option>
-          <option value="unknown">Tidak pasti</option>
-        </select>
-      </label>}
+      filters={<>
+        {ownerOptions?.length ? <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} /> : null}
+        <label className="flex flex-col gap-1.5 text-sm font-medium">
+          Status
+          <select name="health" defaultValue={health ?? ""} className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors">
+            <option value="">Semua</option>
+            <option value="healthy">Sehat</option>
+            <option value="unhealthy">Bermasalah</option>
+            <option value="unknown">Tidak pasti</option>
+          </select>
+        </label>
+      </>}
     />
+    <p className="text-sm text-muted-foreground">Menampilkan {page.items.length} dari {page.totalCount} koneksi.</p>
     <ResponsiveCollection label="Koneksi MCP" table={table} cards={cards} />
-    <CursorPagination previousHref={page.previousCursor ? `?cursor=${page.previousCursor}${search ? `&search=${search}` : ""}${health ? `&health=${health}` : ""}` : null} nextHref={page.nextCursor ? `?cursor=${page.nextCursor}${search ? `&search=${search}` : ""}${health ? `&health=${health}` : ""}` : null} />
+    <CursorPagination previousHref={page.previousCursor ? `?cursor=${page.previousCursor}${paginationParams}` : null} nextHref={page.nextCursor ? `?cursor=${page.nextCursor}${paginationParams}` : null} />
   </div>;
 }
