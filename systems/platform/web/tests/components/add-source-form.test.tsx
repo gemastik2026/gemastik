@@ -6,8 +6,10 @@ import { AddSourceForm } from "@/components/knowledge/add-source-form";
 describe("AddSourceForm", () => {
   it("accepts all 11 approved file extensions", () => {
     render(<AddSourceForm onSubmit={vi.fn()} />);
-    expect(screen.getByLabelText("File sumber")).toHaveAttribute("accept", ".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx");
-    expect(screen.getByText("Maksimal 20 MB. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.")).toBeInTheDocument();
+    const input = screen.getByLabelText("File sumber");
+    expect(input).toHaveAttribute("accept", ".pdf,.txt,.md,.markdown,.html,.htm,.png,.jpg,.jpeg,.webp,.docx,.xlsx,.pptx");
+    expect(input).toHaveAttribute("multiple");
+    expect(screen.getByText(/Maksimal 20 file/)).toBeInTheDocument();
   });
 
   it("rejects a file larger than 20 MB", async () => {
@@ -24,9 +26,70 @@ describe("AddSourceForm", () => {
     expect(screen.queryByLabelText("URL sumber")).not.toBeInTheDocument();
   });
 
-  it("offers a batch upload tab", () => {
+  it("offers File and Teks tabs but no Batch tab", () => {
     render(<AddSourceForm onSubmit={vi.fn()} />);
-    expect(screen.getByRole("tab", { name: "Batch" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "File" })).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Teks" })).toBeInTheDocument();
+    expect(screen.queryByRole("tab", { name: "Batch" })).not.toBeInTheDocument();
+  });
+
+  it("submits one selected file in the files payload and keeps its custom title", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<AddSourceForm onSubmit={onSubmit} />);
+    const file = new File(["x"], "sop.pdf", { type: "application/pdf" });
+
+    await user.type(screen.getByLabelText("Judul sumber"), "SOP Pelayanan");
+    await user.upload(screen.getByLabelText("File sumber"), file);
+    await user.click(screen.getByRole("button", { name: "Tambahkan sumber" }));
+
+    expect(onSubmit).toHaveBeenCalledWith({
+      kind: "file",
+      title: "SOP Pelayanan",
+      files: [file],
+    });
+  });
+
+  it("submits multiple File-tab selections together and renders the result", async () => {
+    const user = userEvent.setup();
+    const files = [
+      new File(["a"], "pertama.pdf", { type: "application/pdf" }),
+      new File(["b"], "kedua.txt", { type: "text/plain" }),
+    ];
+    const onSubmit = vi.fn().mockResolvedValue({
+      batchId: "batch-1",
+      files: [
+        { name: "pertama.pdf", sourceId: "source-1" },
+        { name: "kedua.txt", error: "Gagal parse." },
+      ],
+    });
+    render(<AddSourceForm onSubmit={onSubmit} />);
+
+    await user.upload(screen.getByLabelText("File sumber"), files);
+    await user.click(screen.getByRole("button", { name: "Tambahkan sumber" }));
+
+    expect(onSubmit).toHaveBeenCalledWith(expect.objectContaining({
+      kind: "file",
+      files,
+    }));
+    expect(await screen.findByText(/1 file berhasil diunggah/)).toBeInTheDocument();
+    expect(screen.getByText(/1 file gagal/)).toBeInTheDocument();
+    expect(screen.getByText("kedua.txt: Gagal parse.")).toBeInTheDocument();
+  });
+
+  it("rejects a mixed selection with an unsupported file before submitting", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<AddSourceForm onSubmit={onSubmit} />);
+
+    await user.upload(screen.getByLabelText("File sumber"), [
+      new File(["x"], "good.pdf", { type: "application/pdf" }),
+      new File(["x"], "bad.exe", { type: "application/x-msdownload" }),
+    ]);
+    await user.click(screen.getByRole("button", { name: "Tambahkan sumber" }));
+
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByText(/bad\.exe: Format \.exe tidak didukung/)).toBeInTheDocument();
   });
 
   it("sanitizes pasted text before submission", async () => {
