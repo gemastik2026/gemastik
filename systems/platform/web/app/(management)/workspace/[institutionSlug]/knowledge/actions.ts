@@ -37,20 +37,18 @@ function refresh(slug: string, scope: ResourceScope, sourceId?: string) {
 export async function addSourceAction(institutionSlug: string, input: AddSourceInput) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const context = createWorkspaceKnowledgeContext({ actor, membership }, institutionSlug);
-  if (input.kind === "file") await createFileSource({ context, title: input.title, file: input.file });
-  else await createTextSource({ context, title: input.title, text: input.text });
+  if (input.kind === "file") {
+    if (input.files.length === 1) {
+      await createFileSource({ context, title: input.title, file: input.files[0]! });
+    } else {
+      const batch = await createFileBatch({ context, files: input.files });
+      refresh(institutionSlug, workspaceScope(context));
+      return batch;
+    }
+  } else {
+    await createTextSource({ context, title: input.title, text: input.text });
+  }
   refresh(institutionSlug, workspaceScope(context));
-}
-
-export async function createFileBatchAction(institutionSlug: string, files: File[]) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const context = createWorkspaceKnowledgeContext({ actor, membership }, institutionSlug);
-  const batch = await createFileBatch({
-    context,
-    files,
-  });
-  refresh(institutionSlug, workspaceScope(context));
-  return batch;
 }
 
 export async function getReviewDetailAction(institutionSlug: string, sourceId: string) {

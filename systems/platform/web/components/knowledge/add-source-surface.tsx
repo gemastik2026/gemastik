@@ -6,11 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AddSourceForm, type AddSourceInput } from "@/components/knowledge/add-source-form";
-import type { KnowledgeBatchResult } from "@/lib/knowledge/types";
 
-export function AddSourceSurface({ onSubmit, onBatchSubmit }: {
+export function AddSourceSurface({ onSubmit }: {
   onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
-  onBatchSubmit?: (files: File[]) => Promise<KnowledgeBatchResult>;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
   if (desktop) {
@@ -18,7 +16,7 @@ export function AddSourceSurface({ onSubmit, onBatchSubmit }: {
       <DialogTrigger render={<Button><Plus aria-hidden="true" />Tambah sumber</Button>} />
       <DialogContent>
         <DialogHeader><DialogTitle>Tambahkan sumber</DialogTitle></DialogHeader>
-        <AddSourceForm onSubmit={onSubmit} onBatchSubmit={onBatchSubmit} />
+        <AddSourceForm onSubmit={onSubmit} />
       </DialogContent>
     </Dialog>;
   }
@@ -26,7 +24,7 @@ export function AddSourceSurface({ onSubmit, onBatchSubmit }: {
     <SheetTrigger render={<Button><Plus aria-hidden="true" />Tambah sumber</Button>} />
     <SheetContent side="bottom">
       <SheetHeader><SheetTitle>Tambahkan sumber</SheetTitle></SheetHeader>
-      <AddSourceForm onSubmit={onSubmit} onBatchSubmit={onBatchSubmit} />
+      <AddSourceForm onSubmit={onSubmit} />
     </SheetContent>
   </Sheet>;
 }

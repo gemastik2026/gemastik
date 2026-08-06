@@ -24,7 +24,7 @@ export type AddSourceInput =
   | { kind: "text"; title: string; text: string };
 
 export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete }: {
-  onSubmit: (input: AddSourceInput) => Promise<KnowledgeBatchResult | void> | KnowledgeBatchResult | void;
+  onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
   status?: VisibleStatus;
   allowDelete?: boolean;
   onDelete?: () => Promise<unknown> | unknown;
@@ -77,8 +77,8 @@ export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete 
     startTransition(async () => {
       try {
         const submitted = await onSubmit(payload);
-        if (submitted && typeof submitted === "object" && Array.isArray(submitted.files)) {
-          setResult(submitted);
+        if (submitted && typeof submitted === "object" && "files" in submitted && Array.isArray(submitted.files)) {
+          setResult(submitted as KnowledgeBatchResult);
         }
         if (file.current) file.current.value = "";
       } catch { setError("Sumber tidak dapat ditambahkan."); }
