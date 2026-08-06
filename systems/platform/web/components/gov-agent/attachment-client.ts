@@ -68,7 +68,7 @@ export async function finalizeUpload(
   conversationId: string,
   attachmentId: string,
   idempotencyKey: string,
-): Promise<void> {
+): Promise<AttachmentStatusResponse> {
   const res = await fetch(
     `/api/gov-agent/conversations/${conversationId}/attachments/${attachmentId}/finalize`,
     {
@@ -83,7 +83,7 @@ export async function finalizeUpload(
     throw new Error(body?.error ?? "FINALIZE_UPLOAD_FAILED");
   }
 
-  await waitUntilTransportReady(conversationId, attachmentId);
+  return waitUntilTransportReady(conversationId, attachmentId);
 }
 
 export type AttachmentStatusResponse = {
@@ -107,14 +107,30 @@ export async function getAttachmentStatus(
 async function waitUntilTransportReady(
   conversationId: string,
   attachmentId: string,
-): Promise<void> {
+): Promise<AttachmentStatusResponse> {
   const deadline = Date.now() + 120_000;
   while (Date.now() < deadline) {
     const status = await getAttachmentStatus(conversationId, attachmentId);
-    if (status.transportState === "ready") return;
+    if (status.transportState === "ready") return status;
     if (status.transportState === "failed") {
       throw new Error(status.failureCode ?? "ATTACHMENT_PROCESSING_FAILED");
     }
+    await new Promise((resolve) => setTimeout(resolve, 1_000));
+  }
+  throw new Error("ATTACHMENT_PROCESSING_TIMEOUT");
+}
+
+export async function waitUntilContextSettled(
+  conversationId: string,
+  attachmentId: string,
+): Promise<AttachmentStatusResponse> {
+  const deadline = Date.now() + 120_000;
+  while (Date.now() < deadline) {
+    const status = await getAttachmentStatus(conversationId, attachmentId);
+    if (status.transportState === "failed") {
+      throw new Error(status.failureCode ?? "ATTACHMENT_PROCESSING_FAILED");
+    }
+    if (status.contextState !== "pending") return status;
     await new Promise((resolve) => setTimeout(resolve, 1_000));
   }
   throw new Error("ATTACHMENT_PROCESSING_TIMEOUT");
@@ -136,7 +152,7 @@ export async function deleteAttachment(
 export async function retryAttachmentProcessing(
   conversationId: string,
   attachmentId: string,
-): Promise<void> {
+): Promise<AttachmentStatusResponse> {
   const res = await fetch(
     `/api/gov-agent/conversations/${conversationId}/attachments/${attachmentId}/retry`,
     { method: "POST", credentials: "same-origin" },
@@ -144,5 +160,5 @@ export async function retryAttachmentProcessing(
   if (!res.ok) {
     throw new Error("RETRY_ATTACHMENT_FAILED");
   }
-  await waitUntilTransportReady(conversationId, attachmentId);
+  return waitUntilTransportReady(conversationId, attachmentId);
 }

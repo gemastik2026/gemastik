@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
 import {
+  conversationViewSchema,
   publicWorkflowStateSchema,
   promptDescriptorSchema,
   streamEventSchema,
@@ -57,5 +60,73 @@ describe("prompt descriptors", () => {
       fields: [{ fieldKey: "nik", label: "NIK", value: "3201234567890001" }],
     });
     expect(parsed.kind).toBe("review");
+  });
+});
+
+describe("conversation attachment contracts", () => {
+  it("fills an empty attachment list for legacy messages", () => {
+    const view = conversationViewSchema.parse({
+      conversationId: crypto.randomUUID(),
+      version: 0,
+      state: "active",
+      messages: [{
+        id: crypto.randomUUID(),
+        role: "user",
+        content: "Tolong cek dokumen ini.",
+        status: "committed",
+        citations: [],
+      }],
+      prompt: null,
+    });
+
+    expect(view.messages[0].attachments).toEqual([]);
+  });
+
+  it("accepts safe attachment summaries and the readiness stream error", () => {
+    const attachmentId = crypto.randomUUID();
+    const messageId = crypto.randomUUID();
+    const conversationId = crypto.randomUUID();
+    const view = conversationViewSchema.parse({
+      conversationId,
+      version: 1,
+      state: "active",
+      messages: [{
+        id: messageId,
+        role: "user",
+        content: "Baca file ini.",
+        status: "committed",
+        citations: [],
+        attachments: [{
+          id: attachmentId,
+          displayName: "Proposal.docx",
+          detectedMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+          byteSize: 1024,
+          contextKind: "document",
+          contextState: "ready",
+        }],
+      }],
+      prompt: null,
+    });
+    expect(view.messages[0].attachments[0]).toMatchObject({
+      id: attachmentId,
+      displayName: "Proposal.docx",
+      contextState: "ready",
+    });
+
+    expect(streamEventSchema.parse({
+      version: 1,
+      type: "error",
+      code: "ATTACHMENT_CONTEXT_NOT_READY",
+      retryable: false,
+    })).toMatchObject({ code: "ATTACHMENT_CONTEXT_NOT_READY" });
+  });
+
+  it("declares the message attachment ID column in the migration", () => {
+    const migration = fs.readFileSync(
+      path.join(process.cwd(), "supabase/migrations/20260806190000_chat_message_attachment_references.sql"),
+      "utf8",
+    );
+    expect(migration).toContain("attachment_ids uuid[]");
+    expect(migration).toContain("agent_messages_attachment_ids_array_check");
   });
 });

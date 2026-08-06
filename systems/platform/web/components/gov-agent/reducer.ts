@@ -1,4 +1,8 @@
-import type { ConversationView, PromptDescriptor } from "@/lib/gov-agent/contracts";
+import type {
+  ConversationAttachmentSummary,
+  ConversationView,
+  PromptDescriptor,
+} from "@/lib/gov-agent/contracts";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAttachment } from "./types";
 
@@ -36,7 +40,11 @@ export type ClientAction =
   | { type: "tool_status"; tool: string; status: string }
   | { type: "error"; code: string; retryable: boolean }
   | { type: "done"; messageId: string | null; snapshotVersion: number }
-  | { type: "message_sent"; text: string }
+  | {
+      type: "message_sent";
+      text: string;
+      attachments: ConversationAttachmentSummary[];
+    }
   | { type: "consent_sent"; accepted: boolean }
   | { type: "review_sent"; accepted: boolean }
   | { type: "confirm_sent"; accepted: boolean }
@@ -150,6 +158,7 @@ export function govAgentReducer(
                     status: "committed" as const,
                     citations: state.draftAssistant
                       .citations as ConversationView["messages"][number]["citations"],
+                    attachments: [],
                   },
                 ],
                 prompt: null,
@@ -168,6 +177,13 @@ export function govAgentReducer(
         ? {
             ...state,
             status: "streaming",
+            attachments: state.attachments.filter(
+              (attachment) =>
+                !attachment.attachmentId ||
+                !action.attachments.some(
+                  (sentAttachment) => sentAttachment.id === attachment.attachmentId,
+                ),
+            ),
             conversation: {
               ...state.conversation,
               messages: [
@@ -178,6 +194,7 @@ export function govAgentReducer(
                   content: action.text,
                   status: "committed" as const,
                   citations: [],
+                  attachments: action.attachments,
                 },
               ],
             },

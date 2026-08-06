@@ -2,7 +2,7 @@ import "server-only";
 
 import type { AttachmentRepository } from "./repository";
 import type { LiveGovAgent } from "../live-agent";
-import type { TurnAttachment } from "./runtime";
+import type { AttachmentImageResult, TurnAttachment } from "./runtime";
 import { validateAttachmentAssignments, type AttachmentAssignment, type ValidatedAttachmentAssignment } from "./policy";
 import { readTurnAttachmentArtifacts } from "./runtime";
 
@@ -59,29 +59,10 @@ export async function readTurnAttachments(input: {
     title: string;
     location: Record<string, unknown>;
   }>;
+  images?: AttachmentImageResult[];
 }> {
   const requested = [...new Set(input.attachmentIds)];
   if (requested.length === 0) return { text: "", citations: [] };
-
-  const allowed = new Map(input.attachments.map((a) => [a.id, a]));
-  const imageOnly = requested.every((id) => {
-    const att = allowed.get(id);
-    return att?.contextKind === "native_image" && att?.contextState === "ready";
-  });
-
-  if (imageOnly) {
-    return {
-      text: "[Gambar lampiran sudah menjadi bagian dari percakapan ini. Tidak ada teks tambahan yang perlu dibaca.]",
-      citations: requested.map((id) => {
-        const att = allowed.get(id)!;
-        return {
-          sourceId: id,
-          title: att.displayName,
-          location: {},
-        };
-      }),
-    };
-  }
 
   return readTurnAttachmentArtifacts({
     conversationId: input.conversationId,
