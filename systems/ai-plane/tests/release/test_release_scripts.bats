@@ -303,14 +303,15 @@ skip_unless_git() {
   [ "$status" -ne 0 ]
 }
 
-@test "runbook lists all four services and both models" {
+@test "runbook lists all four services and active models" {
   runbook="$BATS_TEST_DIRNAME/../../../../docs/operations/lightrag-ai-plane.md"
   [ -f "$runbook" ]
   for service in lightrag-adapter lightrag-postgres mineru-api ai-inference; do
     grep -q "$service" "$runbook" || { echo "missing service: $service"; return 1; }
   done
   grep -q "bge-m3" "$runbook" || { echo "missing model: bge-m3"; return 1; }
-  grep -q "qwen3:14b" "$runbook" || { echo "missing model: qwen3:14b"; return 1; }
+  grep -q "gemma4:e2b-it-bf16" "$runbook" || { echo "missing model: gemma4:e2b-it-bf16"; return 1; }
+  grep -q "gemma4:e4b-it-qat" "$runbook" || { echo "missing model: gemma4:e4b-it-qat"; return 1; }
 }
 
 @test "runbook no forbidden operations in run blocks" {

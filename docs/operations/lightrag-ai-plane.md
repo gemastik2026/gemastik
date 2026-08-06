@@ -36,7 +36,7 @@
 │  Host services:                              │
 │  ┌──────────────┐                            │
 │  │ Ollama       │  port 11434 (0.0.0.0)      │
-│  │ (qwen3:14b, │                            │
+│  │ (Gemma 4,    │                            │
 │  │  bge-m3)     │                            │
 │  └──────────────┘                            │
 └──────────────────────────────────────────────┘
@@ -226,7 +226,7 @@ docker compose start lightrag-adapter
 ```bash
 # Full rebuild from scratch:
 # 1. Ensure Ollama has the required models
-ollama list  # should show qwen3:14b, bge-m3
+ollama list  # should show gemma4:e2b-it-bf16, gemma4:e4b-it-qat, bge-m3
 
 # 2. Deploy fresh stack
 docker compose -f compose.yml --env-file "${AI_PLANE_ENV_FILE}" up -d
@@ -245,10 +245,10 @@ import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:9621/ready
 The pipeline configuration is frozen at the release SHA:
 
 - **Embedding model**: `bge-m3` (fixed, 1024 dimensions, no prefix)
-- **Query model**: `qwen3:14b` (thinking enabled, 32768 ctx)
-- **Extract model**: `qwen3:14b` (no thinking, 32768 ctx)
-- **Keyword model**: `qwen3:14b` (no thinking, 32768 ctx)
-- **VLM model**: `qwen3:14b` (no thinking, 32768 ctx)
+- **Query model**: `gemma4:e2b-it-bf16` (thinking enabled, 32768 ctx)
+- **Extract model**: `gemma4:e4b-it-qat` (no thinking, 8192 ctx)
+- **Keyword model**: `gemma4:e2b-it-bf16` (no thinking, 8192 ctx)
+- **VLM model**: `gemma4:e4b-it-qat` (no thinking, 8192 ctx)
 - **Reranker**: `BAAI/bge-reranker-v2-m3` (chunking enabled, 480 tokens/doc)
 - **Parser**: `pdf:mineru-iteP,*:legacy-R`
 - **LightRAG commit**: `950161873b5b6f133cc9c2913a0fd0e61120c207`
@@ -404,7 +404,8 @@ curl http://vllm-reranker:8000/health
 # Restart individual service
 docker compose restart mineru
 # Pull correct model if digest mismatch
-ollama pull qwen3:14b
+ollama pull gemma4:e2b-it-bf16
+ollama pull gemma4:e4b-it-qat
 ```
 
 ### Pipeline/embedding fingerprint mismatch
