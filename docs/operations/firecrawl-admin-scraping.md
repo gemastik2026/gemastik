@@ -584,19 +584,34 @@ Suggested alerts: jobs stuck in `queued`/`scraping`/`retrying` beyond SLA, jobs
 stuck in `indexing`, jobs stuck in `purging`, `knowledge_publication_total`
 failure rate, and `web_scrape_purge_retries_total` growth.
 
-## 15. Global Knowledge cutover
+## 15. Owner-scoped Knowledge cutover
 
-Web Scraping and Knowledge share one immutable `global` space. The cutover is
+Web Scraping and Knowledge are owned by a Knowledge Space: one Platform Space
+and one Space per institution that first manages a resource. The cutover is
 maintenance-first, destructive, and has no backup, backfill, tenant fallback,
 or rollback phase. Follow [Global Knowledge Space Cutover](./global-knowledge-space-cutover.md)
 for the exact phase commands and activation gates.
 
-The only supported command is `npm run knowledge:cutover`; it records the
+The supported command is `npm run resources:cutover`; it records the
 maintenance checkpoint, purges owned remote documents, Storage objects, and
-database rows, verifies the global schema, runs synthetic smoke, and activates
-only after every phase succeeds. An ambiguous remote deletion, active lease,
-non-empty bucket, failed audit guard, or code-scan match leaves management in
-maintenance.
+database rows, verifies the owner-scoped schema, runs synthetic smoke, and
+activates only after every phase succeeds. An ambiguous remote deletion,
+active lease, non-empty bucket, failed audit guard, or active-code scan match
+leaves management in maintenance. The reindex-lightrag script was removed with
+the cutover: reindex campaigns were global-era and their begin RPC was dropped.
+
+### Owner-scoped scraping behavior
+
+- Every scrape job, run, item, result artifact, map selection, and idempotency
+  key belongs to one Knowledge Space (`knowledge_space_id`) and inherits it
+  from the creating context. Promotion keeps the candidate/job Space.
+- Storage prefixes are owner-preserving: `web-scrape-files/platform/...` or
+  `web-scrape-files/{institutionId}/...`. Legacy `global/` prefixes are only
+  deleted by the cutover.
+- Workspace scrapes resolve the institution's Space and never cross into a
+  Platform-owned or another institution's job. Platform can manage every Space.
+- Disabling an institution removes its jobs, attempts, artifacts, and workers
+  from the runtime; reactivating an active institution restores eligibility.
 
 
 ## 16. Acceptance evidence

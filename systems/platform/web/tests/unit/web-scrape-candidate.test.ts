@@ -8,6 +8,7 @@ import {
 
 const ids = {
   institutionId: "00000000-0000-4000-8000-000000000001",
+  spaceId: "00000000-0000-4000-8000-0000000000aa",
   jobId: "00000000-0000-4000-8000-000000000002",
   resultId: "00000000-0000-4000-8000-000000000003",
   agentId: "00000000-0000-4000-8000-000000000004",
@@ -28,7 +29,7 @@ describe("candidate ingestion", () => {
     };
     const result = await ingestCandidate({
       workspaceSecret: SECRET,
-      spaceId: "global",
+      spaceId: ids.spaceId,
       jobId: ids.jobId,
       resultId: ids.resultId,
       bytes: new TextEncoder().encode("# FAQ"),
@@ -39,12 +40,12 @@ describe("candidate ingestion", () => {
     });
     const expectedWorkspace = deriveScrapeIndexWorkspaceKey({
       secret: SECRET,
-      spaceKey: "global",
+      spaceKey: ids.spaceId,
       jobId: ids.jobId,
     });
     const expectedDocument = deriveScrapeIndexDocumentKey({
       secret: SECRET,
-      spaceKey: "global",
+      spaceKey: ids.spaceId,
       jobId: ids.jobId,
       resultId: ids.resultId,
     });
@@ -67,7 +68,7 @@ describe("candidate ingestion", () => {
   it("derives isolated index keys that never equal serving workspace keys", () => {
     const isolated = deriveScrapeIndexWorkspaceKey({
       secret: SECRET,
-      spaceKey: "global",
+      spaceKey: ids.spaceId,
       jobId: ids.jobId,
     });
     const serving = deriveWorkspaceKey({
@@ -78,7 +79,7 @@ describe("candidate ingestion", () => {
     expect(isolated).toMatch(/^[a-f0-9]{64}$/);
     const documentKey = deriveScrapeIndexDocumentKey({
       secret: SECRET,
-      spaceKey: "global",
+      spaceKey: ids.spaceId,
       jobId: ids.jobId,
       resultId: ids.resultId,
     });

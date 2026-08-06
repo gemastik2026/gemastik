@@ -5,7 +5,7 @@ import type { Database } from "@/lib/supabase/database.types";
 import { decryptAttachmentObject, type AttachmentAad } from "@/lib/gov-agent/attachments/crypto";
 import { InputFailure } from "@/lib/knowledge/retry";
 import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
-import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
+import { knowledgeOwnerPrefix, loadKnowledgeSpaceById } from "@/lib/knowledge/context";
 
 const BUCKET = "knowledge-files";
 
@@ -17,7 +17,7 @@ export type ReloadResult = {
 
 export type SourceRow = {
   id: string;
-  knowledge_space_id: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  knowledge_space_id: string;
   kind: "file" | "text" | "url";
   storage_path: string | null;
   content_text: string | null;
@@ -30,11 +30,13 @@ export async function reloadKnowledgeDocument(
   source: SourceRow,
   expectedChecksum: string,
 ): Promise<ReloadResult> {
-  if (source.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID) {
-    throw new InputFailure("SOURCE_SCOPE_MISMATCH", "Sumber pengetahuan bukan bagian dari ruang global.");
+  const space = await loadKnowledgeSpaceById(supabase, source.knowledge_space_id);
+  if (!space) {
+    throw new InputFailure("SOURCE_SCOPE_MISMATCH", "Sumber pengetahuan bukan bagian dari ruang pemilik.");
   }
+  const ownerPrefix = knowledgeOwnerPrefix(space);
   if (source.kind === "file") {
-    if (!source.storage_path || !source.storage_path.startsWith(`${GLOBAL_KNOWLEDGE_SPACE_ID}/${source.id}/`) || !source.mime_type) {
+    if (!source.storage_path || !source.storage_path.startsWith(`${ownerPrefix}/${source.id}/`) || !source.mime_type) {
       throw new InputFailure("INVALID_FILE_CONTENT", "Metadata file sumber tidak lengkap.");
     }
     const { data: blob, error } = await supabase.storage.from(BUCKET).download(source.storage_path);
@@ -72,12 +74,13 @@ export async function reloadKnowledgeDocument(
 export async function reloadWebCandidate(
   supabase: SupabaseClient<Database>,
   scrapeRevisionId: string,
+  spaceId: string,
 ): Promise<ReloadResult> {
   const { data: artifact, error } = await supabase
     .from("web_scrape_result_artifacts")
     .select("knowledge_space_id,storage_key,media_type,checksum")
     .eq("result_id", scrapeRevisionId)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .eq("knowledge_space_id", spaceId)
     .eq("format", "markdown")
     .single();
   if (error || !artifact || !artifact.storage_key) {

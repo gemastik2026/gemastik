@@ -239,7 +239,16 @@ export function getDemoKnowledgeCollection(query: KnowledgeCollectionQuery): Kno
     if (query.status && source.status !== query.status) return false;
     if (!normalizedSearch) return true;
     return `${source.title} ${source.sourceUrl}`.toLocaleLowerCase("id-ID").includes(normalizedSearch);
-  });
+  }).map((source) => ({
+    ...source,
+    owner: {
+      ownerScope: "platform" as const,
+      institutionId: null,
+      institutionSlug: null,
+      institutionName: null,
+      institutionStatus: null,
+    },
+  }));
 
   return {
     items,
@@ -248,6 +257,7 @@ export function getDemoKnowledgeCollection(query: KnowledgeCollectionQuery): Kno
     hasActiveJobs: false,
     filtered: Boolean(query.search || query.type || query.status),
     statusCounts: emptyStatusCounts,
+    totalCount: items.length,
   };
 }
 

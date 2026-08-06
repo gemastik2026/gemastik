@@ -199,10 +199,10 @@ test.describe("Agent Skill Studio E2E", () => {
       expect(result.skill_id).toBeTruthy();
       expect(result.publication_status).toBe("unpublished");
 
-      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], result.lock_version, "published");
+      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.userIds[1], result.lock_version, "published");
       expect(pubResult.publication_status).toBe("published");
 
-      const unpubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], pubResult.lock_version, "unpublished");
+      const unpubResult = await fixture.setSkillPublication(result.skill_id, fixture.userIds[1], pubResult.lock_version, "unpublished");
       expect(unpubResult.publication_status).toBe("unpublished");
     });
   });
@@ -228,11 +228,10 @@ test.describe("Agent Skill Studio E2E", () => {
         { name: `harddel-skill-${fixture.tag}`, description: "Hard delete test." },
       );
 
-      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.institutionIds[0], fixture.userIds[1], result.lock_version, "published");
+      const pubResult = await fixture.setSkillPublication(result.skill_id, fixture.userIds[1], result.lock_version, "published");
 
       const { error: hardDeleteError, data: hardDeleteData } = await rpcCall(fixture.admin, "hard_delete_skill", {
         p_actor_id: fixture.userIds[1],
-        p_institution_id: fixture.institutionIds[0],
         p_skill_id: result.skill_id,
         p_expected_lock_version: pubResult.lock_version,
       }).retry(false);

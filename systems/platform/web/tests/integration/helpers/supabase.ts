@@ -118,10 +118,16 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
     role: "institution_admin",
     status: "active",
   });
+  const { data: space, error: spaceError } = await db.from("knowledge_spaces").insert({
+    owner_scope: "institution",
+    institution_id: institutionId,
+  }).select("id").single();
+  if (spaceError) throw spaceError;
+  const spaceId = space.id;
   const sourceId = crypto.randomUUID();
   await db.from("knowledge_sources").insert({
     id: sourceId,
-    institution_id: institutionId,
+    knowledge_space_id: spaceId,
     kind: "text",
     title: `Policy ${suffix}`,
     content_text: "Serving policy",
@@ -133,7 +139,7 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
   const { data: active, error: activeError } = await db
     .from("knowledge_source_revisions")
     .insert({
-      institution_id: institutionId,
+      knowledge_space_id: spaceId,
       source_id: sourceId,
       revision_number: 1,
       status: "ready",
@@ -146,7 +152,7 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
   const { data: pending, error: pendingError } = await db
     .from("knowledge_source_revisions")
     .insert({
-      institution_id: institutionId,
+      knowledge_space_id: spaceId,
       source_id: sourceId,
       revision_number: 2,
       status: "pending",
@@ -163,9 +169,9 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
     active_revision_id: active.id,
     latest_revision_id: pending.id,
   })
-    .eq("id", sourceId).eq("institution_id", institutionId);
+    .eq("id", sourceId).eq("knowledge_space_id", spaceId);
   await db.from("knowledge_jobs").insert({
-    institution_id: institutionId,
+    knowledge_space_id: spaceId,
     source_id: sourceId,
     revision_id: pending.id,
     operation: "index_revision",
@@ -174,15 +180,13 @@ export async function seedKnowledgeFixture(_options: { withPublishedAgent: true 
   return {
     adminId,
     institutionId,
+    institutionSlug: `lightrag-${suffix}`,
+    spaceId,
     agentId,
     sourceId,
     activeRevisionId: active.id,
     pendingRevisionId: pending.id,
     cleanup: async () => {
-      // Deleting the source cascades to its revisions, jobs, and mappings so
-      // globally-unique mapping keys never accumulate between runs. The
-      // institution itself cannot be removed once an immutable audit row
-      // references it (ON DELETE RESTRICT), so that delete is best-effort.
       await db.from("knowledge_sources").delete().eq("id", sourceId);
       await db.from("institutions").delete().eq("id", institutionId);
       await db.auth.admin.deleteUser(adminId);

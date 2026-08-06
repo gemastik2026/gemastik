@@ -120,3 +120,66 @@ describe("MVP acceptance traceability matrix", () => {
     }
   });
 });
+
+describe("owner-scoped agent resource acceptance traceability", () => {
+  const doc = fs.readFileSync(
+    resolveRepositoryPath("docs/quality/owner-scoped-agent-resources-acceptance.md"),
+    "utf8",
+  );
+
+  const SCENARIOS = [
+    "SC-1",
+    "SC-2",
+    "SC-3",
+    "SC-4",
+    "SC-5",
+    "SC-6",
+    "SC-7",
+  ];
+
+  const REQUIRED_COMMANDS = [
+    "npx supabase db reset --local",
+    "npx supabase test db --local",
+    "npm run lint",
+    "npm run typecheck",
+    "npm test",
+    "npm run test:integration",
+    "npm run test:acceptance",
+    "npm run test:e2e",
+    "npm run verify:owner-scoped-resources",
+    "npm run resources:cutover -- --phase=clean-verify",
+  ];
+
+  it("documents all seven acceptance scenarios", () => {
+    for (const scenario of SCENARIOS) {
+      expect(doc, `${scenario} is missing from the acceptance doc`).toContain(scenario);
+    }
+  });
+
+  it("traces each scenario to automated evidence", () => {
+    for (const scenario of SCENARIOS) {
+      const line = doc.split("\n").find((l) => l.startsWith(`| ${scenario} `));
+      expect(line, `${scenario} has no evidence row`).toBeDefined();
+      expect(line!.split("|")[3]?.trim(), `${scenario} has no automated evidence`).not.toBe("");
+    }
+  });
+
+  it("documents every required verification command", () => {
+    for (const command of REQUIRED_COMMANDS) {
+      expect(doc, `missing verification command ${command}`).toContain(command);
+    }
+  });
+
+  it("documents the active-code scan with its expected clean result", () => {
+    expect(doc).toContain("GLOBAL_KNOWLEDGE_SPACE_ID");
+    expect(doc).toContain("target_institution_id");
+    expect(doc).toContain("no output and exit status 1");
+  });
+
+  it("documents the destructive activation gate without an application backup", () => {
+    expect(doc).toContain("destructive");
+    expect(doc).toContain("no application backup");
+    expect(doc).toContain("maintenance");
+    expect(doc).toContain("Failed-phase behavior");
+  });
+});

@@ -9,6 +9,7 @@ import {
 } from "@openai/agents";
 import { z } from "zod";
 import { answerInformation } from "@/lib/lightrag/information";
+import { registerGovAgentMcpServer } from "./runtime-cache";
 import type { TurnAttachment } from "./attachments/runtime";
 import { compileGovAgentInstructions } from "./agent-instructions";
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
@@ -70,9 +71,11 @@ export type BuiltGovConversationAgent = {
 };
 
 function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: string[]): MCPServer {
+  const name = `institution-mcp-${endpoint.connectionId}`;
+  registerGovAgentMcpServer(name);
   return new MCPServerStreamableHttp({
     url: endpoint.url,
-    name: `institution-mcp-${endpoint.connectionId}`,
+    name,
     cacheToolsList: true,
     toolFilter: createMCPToolStaticFilter({ allowed: allowedTools }),
     requestInit: { headers: endpoint.headers },

@@ -10,6 +10,7 @@ import {
   uuidSchema,
 } from "@/lib/api/request";
 import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import { revalidateResourcePortals } from "@/lib/api/resource-revalidation";
 import { parseIdempotencyKey } from "@/lib/api/idempotency";
 import { mutateScrapeJob } from "@/lib/web-scraping/job-service";
 
@@ -24,7 +25,7 @@ export async function POST(request: NextRequest, context: JobRouteContext) {
   try {
     const { institutionSlug, jobId } = await context.params;
     assertSameOriginMutation(request);
-    const { actor } = await requireApiInstitutionAdmin(institutionSlug);
+    const { actor, membership } = await requireApiInstitutionAdmin(institutionSlug);
     emptyMutationSchema.parse(await readBoundedJson(request, 64 * 1024));
     const job = await mutateScrapeJob({
       slug: institutionSlug,
@@ -33,6 +34,7 @@ export async function POST(request: NextRequest, context: JobRouteContext) {
       action: "retry",
       idempotencyKey: parseIdempotencyKey(request.headers),
     });
+    revalidateResourcePortals({ domain: "scraping", scope: { kind: "institution", institutionId: membership.institutionId, institutionSlug }, resourceId: uuidSchema.parse(jobId) });
     return NextResponse.json(job, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (error) {
     return apiErrorResponse(error);

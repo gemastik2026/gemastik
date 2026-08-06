@@ -1,44 +1,66 @@
 import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
-import { KnowledgeItemCollection } from "@/components/knowledge/knowledge-item-collection";
-import type { KnowledgeItemListItem } from "@/lib/knowledge/types";
+import { KnowledgeItemCollection, type KnowledgeCollectionItemView } from "@/components/knowledge/knowledge-item-collection";
 
-function item(overrides: Partial<KnowledgeItemListItem> = {}): KnowledgeItemListItem {
+const platformOwner = {
+  ownerScope: "platform" as const,
+  institutionId: null,
+  institutionSlug: null,
+  institutionName: null,
+  institutionStatus: null,
+};
+
+function item(overrides: Partial<KnowledgeCollectionItemView> = {}): KnowledgeCollectionItemView {
   return {
     id: "source-1",
     title: "Panduan layanan",
     kind: "web",
-    publicationState: "unpublished",
-    pendingAction: null,
-    indexedRevisionId: "rev-1",
-    activeRevisionId: null,
+    status: "ready",
     updatedAt: "2026-08-02T00:00:00Z",
     ...overrides,
   };
 }
 
 describe("KnowledgeItemCollection", () => {
-  it("renders titles, types, and Published/Unpublished badges with updated times", () => {
+  it("renders titles, types, and status badges with updated times and workspace links", () => {
     render(<KnowledgeItemCollection institutionSlug="acme" items={[
-      item({ id: "a", title: "Laporan", kind: "file", publicationState: "published", activeRevisionId: "rev-1", updatedAt: "2026-08-01T10:00:00Z" }),
-      item({ id: "b", title: "Halaman web", kind: "web", publicationState: "unpublished", updatedAt: "2026-08-02T10:00:00Z" }),
+      item({ id: "a", title: "Laporan", kind: "file", status: "ready", updatedAt: "2026-08-01T10:00:00Z" }),
+      item({ id: "b", title: "Halaman web", kind: "web", status: "awaiting_review", updatedAt: "2026-08-02T10:00:00Z" }),
     ]} />);
 
     expect(screen.getAllByRole("link", { name: "Laporan" })[0]).toHaveAttribute("href", "/workspace/acme/knowledge/a");
     expect(screen.getAllByRole("link", { name: "Halaman web" })[0]).toHaveAttribute("href", "/workspace/acme/knowledge/b");
-    expect(screen.getAllByText("Published").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Unpublished").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Siap").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Menunggu Review").length).toBeGreaterThan(0);
     expect(screen.getAllByText("File").length).toBeGreaterThan(0);
     expect(screen.getAllByText("Web").length).toBeGreaterThan(0);
   });
 
-  it("shows a pending Publish/Unpublish action while the stable state remains visible", () => {
-    render(<KnowledgeItemCollection institutionSlug="acme" items={[
-      item({ id: "a", publicationState: "published", activeRevisionId: "rev-1", pendingAction: "unpublish" }),
-      item({ id: "b", publicationState: "unpublished", pendingAction: "publish" }),
+  it("renders Platform and institution owner labels on a platform collection", () => {
+    render(<KnowledgeItemCollection routeContext={{ portal: "platform", basePath: "/platform/knowledge", apiBasePath: "/api/platform/knowledge" }} items={[
+      item({ id: "a", title: "Sumber Platform", status: "ready", owner: platformOwner }),
+      item({
+        id: "b",
+        title: "Sumber Instansi",
+        status: "ready",
+        owner: {
+          ownerScope: "institution",
+          institutionId: "00000000-0000-4000-8000-000000000001",
+          institutionSlug: "kota",
+          institutionName: "PPID Kota",
+          institutionStatus: "inactive",
+        },
+      }),
     ]} />);
-    expect(screen.getAllByText("Menarik publikasi…").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Memublikasikan…").length).toBeGreaterThan(0);
+
+    expect(screen.getAllByRole("link", { name: "Sumber Platform" })[0]).toHaveAttribute("href", "/platform/knowledge/a");
+    expect(screen.getAllByText("Platform").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("PPID Kota · Tidak aktif").length).toBeGreaterThan(0);
+  });
+
+  it("omits the owner column when no item carries an owner", () => {
+    render(<KnowledgeItemCollection institutionSlug="acme" items={[item()]} />);
+    expect(screen.queryByRole("columnheader", { name: "Pemilik" })).not.toBeInTheDocument();
   });
 
   it("never renders lifecycle or intake controls on an item row", () => {

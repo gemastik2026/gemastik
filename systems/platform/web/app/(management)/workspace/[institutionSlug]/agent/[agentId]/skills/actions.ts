@@ -2,7 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
-import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { requireInstitutionAdmin, requireInstitutionManagementContext } from "@/lib/auth/access";
 import { createSkillRevisionService, createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { skillCommitInputSchema } from "@/lib/skills/schema";
@@ -10,11 +10,12 @@ import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { institutionScope } from "@/lib/resources/scope";
+import { institutionScope, type SkillMutationContext } from "@/lib/resources/scope";
+import { getSkillTarget } from "@/lib/skills/queries";
+import type { ManagementActorContext } from "@/lib/resources/management-context";
 import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
 import { GENERATION_MODEL } from "@/lib/ai/types";
-import { createAdminSupabase } from "@/lib/supabase/admin";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import { getCreatorWorkspaceManager } from "@/lib/skill-creator/workspace-manager";
@@ -29,6 +30,18 @@ type CreatorSessionSaveData = {
   rootChecksum: string;
   workspaceVersion: number;
 };
+
+async function workspaceSkillMutationContext(
+  management: ManagementActorContext,
+  skillId: string,
+): Promise<SkillMutationContext> {
+  const target = await getSkillTarget({ management, skillId });
+  return {
+    management,
+    targetScope: target.targetScope,
+    agentId: GLOBAL_AGENT_ID,
+  };
+}
 
 function creatorWorkspaceFailure(error: unknown): ManagementActionResult<never> {
   if (error instanceof CreatorWorkspaceError && error.code === "CREATOR_WORKSPACE_CONFLICT") {
@@ -61,17 +74,17 @@ export async function saveCreatorSessionAction(
   expectedWorkspaceVersion: number,
   expectedLockVersion: number,
 ): Promise<ManagementActionResult<CreatorSessionSaveData>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1 ||
       !Number.isInteger(expectedLockVersion) || expectedLockVersion < 1) {
     return managementFailure("validation", "Versi workspace atau lock tidak valid.");
   }
 
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const scope = management.scope;
   const manager = getCreatorWorkspaceManager();
   try {
     return await manager.withStablePackage({
-      actorId: actor.id,
+      actorId: management.actorId,
       scope,
       sessionId,
       expectedWorkspaceVersion,
@@ -82,9 +95,15 @@ export async function saveCreatorSessionAction(
 
       const repository = createSupabaseSkillRepository();
       const service = createSkillRevisionService(repository);
+      const targetScope = checkpoint.info.target.skillId
+        ? (await getSkillTarget({
+            management,
+            skillId: checkpoint.info.target.skillId,
+          })).targetScope
+        : management.scope;
       const result = await service.commit({
-        actorId: actor.id,
-        scope,
+        management,
+        targetScope,
         agentId: checkpoint.info.target.agentId,
         skillId: checkpoint.info.target.skillId,
         packageId: checkpoint.info.target.packageId,
@@ -126,16 +145,15 @@ export async function validateCreatorSessionAction(
   sessionId: string,
   expectedWorkspaceVersion: number,
 ): Promise<ManagementActionResult<SkillValidationResult>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1) {
     return managementFailure("validation", "Versi workspace tidak valid.");
   }
 
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   try {
     const checkpoint = await getCreatorWorkspaceManager().readStablePackage({
-      actorId: actor.id,
-      scope,
+      actorId: management.actorId,
+      scope: management.scope,
       sessionId,
       expectedWorkspaceVersion,
     });
@@ -152,7 +170,7 @@ export async function saveSkillAction(
   institutionSlug: string,
   state: SkillEditorState,
 ): Promise<ManagementActionResult<{ skillId: string; packageId: string; revisionId: string; lockVersion: number; rootChecksum: string }>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
 
   const parsed = skillCommitInputSchema.safeParse({
     agentId: state.agentId,
@@ -180,10 +198,12 @@ export async function saveSkillAction(
     files.push({ path: file.path, bytes });
   }
 
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const targetScope = parsed.data.skillId
+    ? (await getSkillTarget({ management, skillId: parsed.data.skillId })).targetScope
+    : management.scope;
   const result = await service.commit({
-    actorId: actor.id,
-    scope,
+    management,
+    targetScope,
     agentId: parsed.data.agentId,
     skillId: parsed.data.skillId,
     packageId: state.packageId,
@@ -297,13 +317,13 @@ export async function loadLatestSkillAction(
   agentId: string,
   skillId: string,
 ): Promise<SkillEditorState> {
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const target = await getSkillTarget({ management, skillId });
   return service.load({
-    scope,
-    agentId: z.string().uuid().parse(agentId),
+    scope: target.targetScope,
+    agentId: z.literal(GLOBAL_AGENT_ID).parse(agentId),
     skillId: z.string().uuid().parse(skillId),
   });
 }
@@ -315,20 +335,25 @@ export async function duplicateSkillAction(
   duplicateName: string,
   expectedLockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
-  const service = createSkillRevisionService(repository);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const service = createSkillLifecycleService(repository);
 
   try {
-    const result = await service.duplicate({
-      actorId: actor.id,
-      scope,
-      agentId,
-      sourceSkillId,
-      expectedLockVersion,
-      duplicateName,
+    z.literal(GLOBAL_AGENT_ID).parse(agentId);
+    const context = await workspaceSkillMutationContext(management, sourceSkillId);
+    const source = await getSkillTarget({ management, skillId: sourceSkillId });
+    if (source.skill.lockVersion !== expectedLockVersion) {
+      return managementFailure("conflict", "Gagal menduplikasi karena perubahan bersamaan.");
+    }
+    const result = await service.duplicate(context, sourceSkillId, {
+      name: duplicateName.trim() || `${source.skill.name} salinan`,
     });
+    if (result.status !== "success") {
+      return result.status === "conflict"
+        ? managementFailure("conflict", result.message)
+        : managementFailure("unavailable", "Skill tidak dapat diduplikasi.");
+    }
 
     revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}`);
     revalidatePath(`/workspace/${institutionSlug}/agent/${agentId}/skills`);
@@ -348,12 +373,11 @@ export async function loadNewSkillAction(
   institutionSlug: string,
   agentId: string,
 ): Promise<SkillEditorState> {
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const context = await repository.loadAgentContext({
-    scope,
-    agentId: z.string().uuid().parse(agentId),
+    scope: management.scope,
+    agentId: z.literal(GLOBAL_AGENT_ID).parse(agentId),
     skillId: null,
   });
   if (!context) throw new Error("Agent tidak ditemukan.");
@@ -377,12 +401,11 @@ export async function loadNewSkillStudioAction(
   institutionSlug: string,
   agentId: string,
 ): Promise<SkillStudioState> {
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const context = await repository.loadAgentContext({
-    scope,
-    agentId: z.string().uuid().parse(agentId),
+    scope: management.scope,
+    agentId: z.literal(GLOBAL_AGENT_ID).parse(agentId),
     skillId: null,
   });
   if (!context) throw new Error("Agent tidak ditemukan.");
@@ -402,16 +425,15 @@ export async function deleteSkillAction(
   institutionSlug: string,
   skillId: string,
 ): Promise<ManagementActionResult<undefined>> {
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
-  const supabase = createAdminSupabase();
-
-  const { error } = await supabase
-    .from("skills")
-    .delete()
-    .eq("id", skillId)
-    .eq("institution_id", membership.institutionId);
-
-  if (error) {
+  const management = await requireInstitutionManagementContext(institutionSlug);
+  const target = await getSkillTarget({ management, skillId });
+  const service = createSkillLifecycleService(createSupabaseSkillRepository());
+  const result = await service.hardDelete({
+    management,
+    targetScope: target.targetScope,
+    agentId: GLOBAL_AGENT_ID,
+  }, skillId, target.skill.lockVersion);
+  if (result.status !== "success") {
     return managementFailure("unavailable", "Skill tidak dapat dihapus.");
   }
 
@@ -425,13 +447,14 @@ export async function publishSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  z.literal(GLOBAL_AGENT_ID).parse(agentId);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const context = await workspaceSkillMutationContext(management, skillId);
 
   const result = await service.publish(
-    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
+    context,
     skillId,
     lockVersion,
   );
@@ -456,13 +479,14 @@ export async function unpublishSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  z.literal(GLOBAL_AGENT_ID).parse(agentId);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const context = await workspaceSkillMutationContext(management, skillId);
 
   const result = await service.unpublish(
-    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
+    context,
     skillId,
     lockVersion,
   );
@@ -487,13 +511,14 @@ export async function archiveSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  z.literal(GLOBAL_AGENT_ID).parse(agentId);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const context = await workspaceSkillMutationContext(management, skillId);
 
   const result = await service.archive(
-    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
+    context,
     skillId,
     lockVersion,
   );
@@ -518,13 +543,14 @@ export async function restoreSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  z.literal(GLOBAL_AGENT_ID).parse(agentId);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const context = await workspaceSkillMutationContext(management, skillId);
 
   const result = await service.restore(
-    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
+    context,
     skillId,
     lockVersion,
   );
@@ -549,13 +575,14 @@ export async function hardDeleteSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<undefined>> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  z.literal(GLOBAL_AGENT_ID).parse(agentId);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const repository = createSupabaseSkillRepository();
   const service = createSkillLifecycleService(repository);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+  const context = await workspaceSkillMutationContext(management, skillId);
 
   const result = await service.hardDelete(
-    { actorId: actor.id, scope, agentId: GLOBAL_AGENT_ID },
+    context,
     skillId,
     lockVersion,
   );
@@ -635,7 +662,6 @@ export async function loadLatestSkillStudioAction(
 export async function loadMcpReferenceAction(
   institutionSlug: string,
 ): Promise<McpReferenceConnection[]> {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
-  return queryMcpReference(scope, actor.id);
+  const management = await requireInstitutionManagementContext(institutionSlug);
+  return queryMcpReference(management);
 }

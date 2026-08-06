@@ -6,6 +6,7 @@ const fixtures = vi.hoisted(() => ({
 }));
 
 const institutionId = "00000000-0000-4000-8000-000000000001";
+const spaceId = "20000000-0000-4000-8000-000000000001";
 const sourceA = "00000000-0000-4000-8000-00000000000a";
 const sourceB = "00000000-0000-4000-8000-00000000000b";
 const revisionA = "00000000-0000-4000-8000-00000000000c";
@@ -41,6 +42,7 @@ function sourceRow(overrides?: Record<string, unknown>) {
 type KnowledgeBuilder = {
   select: ReturnType<typeof vi.fn>;
   eq: ReturnType<typeof vi.fn>;
+  is: ReturnType<typeof vi.fn>;
   not: ReturnType<typeof vi.fn>;
   maybeSingle: ReturnType<typeof vi.fn>;
   single: ReturnType<typeof vi.fn>;
@@ -48,17 +50,19 @@ type KnowledgeBuilder = {
   then?: unknown;
 };
 
-function knowledgeBuilder(result: unknown): KnowledgeBuilder {
+function knowledgeBuilder(result: unknown, onEq?: (column: string, value: unknown) => void): KnowledgeBuilder {
   const b: KnowledgeBuilder = {
     select: vi.fn(),
     eq: vi.fn(),
+    is: vi.fn(),
     not: vi.fn(),
     maybeSingle: vi.fn(),
     single: vi.fn(),
     order: vi.fn(),
   };
   b.select.mockReturnValue(b);
-  b.eq.mockReturnValue(b);
+  b.eq.mockImplementation((column: string, value: unknown) => { onEq?.(column, value); return b; });
+  b.is.mockReturnValue(b);
   b.not.mockReturnValue(b);
   b.maybeSingle.mockResolvedValue(result);
   b.single.mockResolvedValue(result);
@@ -68,8 +72,17 @@ function knowledgeBuilder(result: unknown): KnowledgeBuilder {
   return b;
 }
 
-function mockSourceQuery(result: unknown, capture: (table: string, b: KnowledgeBuilder) => void) {
+function mockSourceQuery(
+  result: unknown,
+  capture: (table: string, b: KnowledgeBuilder) => void,
+  opts: { spaceRow?: Record<string, unknown> | null; spaceOnEq?: (column: string, value: unknown) => void } = {},
+) {
+  const spaceRow = opts.spaceRow ?? { id: spaceId };
   fixtures.from.mockReset().mockImplementation((table: string) => {
+    if (table === "knowledge_spaces") {
+      const b = knowledgeBuilder({ data: spaceRow, error: null }, opts.spaceOnEq);
+      return b;
+    }
     if (table !== "knowledge_sources") throw new Error(`Unexpected table ${table}`);
     const b = knowledgeBuilder(result);
     capture(table, b);
@@ -96,9 +109,10 @@ describe("searchCreatorKnowledge", () => {
     expect(fixtures.answer).not.toHaveBeenCalled();
   });
 
-  it("workspace scope queries only eligible sources from the global Knowledge Space", async () => {
+  it("workspace scope queries only eligible sources from its exact Space", async () => {
     const calls: Array<{ column: string; value: unknown }> = [];
     let notCall: { column: string; op: string; value: unknown } | null = null;
+    const spaceCalls: Array<{ column: string; value: unknown }> = [];
     mockSourceQuery({ data: [sourceRow()], error: null }, (_table, b) => {
       b.eq.mockImplementation((column: string, value: unknown) => {
         calls.push({ column, value });
@@ -108,7 +122,7 @@ describe("searchCreatorKnowledge", () => {
         notCall = { column, op, value };
         return b;
       });
-    });
+    }, { spaceOnEq: (column, value) => { spaceCalls.push({ column, value }); } });
     fixtures.answer.mockResolvedValue({
       text: "Answer text",
       citations: [{ sourceId: sourceA, title: "Policy A", location: { type: "file" } }],
@@ -120,9 +134,13 @@ describe("searchCreatorKnowledge", () => {
       signal: new AbortController().signal,
     });
 
+    expect(spaceCalls).toEqual(expect.arrayContaining([
+      { column: "owner_scope", value: "institution" },
+      { column: "institution_id", value: institutionId },
+    ]));
     expect(calls).toEqual(
       expect.arrayContaining([
-        { column: "knowledge_space_id", value: "global" },
+        { column: "knowledge_space_id", value: spaceId },
         { column: "is_active", value: true },
         { column: "status", value: "ready" },
         { column: "serving_state", value: "serving" },
@@ -163,6 +181,19 @@ describe("searchCreatorKnowledge", () => {
 
   it("zero eligible sources returns empty without a provider call", async () => {
     mockSourceQuery({ data: [], error: null }, () => undefined);
+
+    const result = await searchCreatorKnowledge({
+      scope: workspaceScope,
+      query: "anything",
+      signal: new AbortController().signal,
+    });
+
+    expect(result).toEqual({ availability: "empty", text: "", citations: [] });
+    expect(fixtures.answer).not.toHaveBeenCalled();
+  });
+
+  it("returns empty before the scope has a Space", async () => {
+    mockSourceQuery({ data: [], error: null }, () => undefined, { spaceRow: null });
 
     const result = await searchCreatorKnowledge({
       scope: workspaceScope,

@@ -1,6 +1,6 @@
 import "server-only";
 
-export const GLOBAL_CUTOVER_PHASES = [
+export const OWNER_SCOPED_CUTOVER_PHASES = [
   "maintenance",
   "preflight",
   "remote-purge",
@@ -11,7 +11,7 @@ export const GLOBAL_CUTOVER_PHASES = [
   "synthetic-smoke",
 ] as const;
 
-export type GlobalCutoverPhase = (typeof GLOBAL_CUTOVER_PHASES)[number];
+export type OwnerScopedCutoverPhase = (typeof OWNER_SCOPED_CUTOVER_PHASES)[number];
 export type CutoverMode = "active" | "maintenance";
 
 export type CutoverState = {
@@ -19,7 +19,7 @@ export type CutoverState = {
   checkpoint: string;
 };
 
-export type GlobalCutoverPorts = {
+export type OwnerScopedCutoverPorts = {
   readState(): Promise<CutoverState>;
   setState(mode: CutoverMode, checkpoint: string): Promise<void>;
   preflight(): Promise<void>;
@@ -31,23 +31,30 @@ export type GlobalCutoverPorts = {
   syntheticSmoke(): Promise<void>;
 };
 
-export type GlobalCutoverResult = {
-  completed: GlobalCutoverPhase[];
+export type CutoverResult = {
+  completed: OwnerScopedCutoverPhase[];
   state: CutoverState;
 };
 
-export class GlobalCutoverError extends Error {
+export class OwnerScopedCutoverError extends Error {
   constructor(
     public readonly code: string,
-    public readonly phase: GlobalCutoverPhase,
+    public readonly phase: OwnerScopedCutoverPhase,
     cause?: unknown,
   ) {
-    super(`${code}:${phase}`, { cause });
-    this.name = "GlobalCutoverError";
+    const detail = cause instanceof Error ? `:${cause.message}` : "";
+    super(`${code}:${phase}${detail}`, { cause });
+    this.name = "OwnerScopedCutoverError";
   }
 }
 
-const phaseHandlers: Record<GlobalCutoverPhase, keyof GlobalCutoverPorts | null> = {
+type CutoverInput = {
+  ports: OwnerScopedCutoverPorts;
+  /** Run through this phase, or resume through synthetic smoke when omitted. */
+  phase?: OwnerScopedCutoverPhase;
+};
+
+const phaseHandlers: Record<OwnerScopedCutoverPhase, keyof OwnerScopedCutoverPorts | null> = {
   maintenance: null,
   preflight: "preflight",
   "remote-purge": "purgeRemote",
@@ -58,69 +65,95 @@ const phaseHandlers: Record<GlobalCutoverPhase, keyof GlobalCutoverPorts | null>
   "synthetic-smoke": "syntheticSmoke",
 };
 
-function checkpointPhase(checkpoint: string): GlobalCutoverPhase | null {
-  const value = checkpoint.replace(/^failed:/, "");
-  return (GLOBAL_CUTOVER_PHASES as readonly string[]).includes(value)
-    ? value as GlobalCutoverPhase
+function checkpointPhase(checkpoint: string): OwnerScopedCutoverPhase | null {
+  if (checkpoint === "owner-scoped-resource-cutover-complete") return "schema-applied";
+  return (OWNER_SCOPED_CUTOVER_PHASES as readonly string[]).includes(checkpoint)
+    ? checkpoint as OwnerScopedCutoverPhase
     : null;
 }
 
-function phaseIndex(phase: GlobalCutoverPhase): number {
-  return GLOBAL_CUTOVER_PHASES.indexOf(phase);
+function phaseIndex(phase: OwnerScopedCutoverPhase): number {
+  return OWNER_SCOPED_CUTOVER_PHASES.indexOf(phase);
+}
+
+function wrapPhaseFailure(error: unknown, phase: OwnerScopedCutoverPhase): OwnerScopedCutoverError {
+  if (error instanceof OwnerScopedCutoverError) return error;
+  return new OwnerScopedCutoverError("CUTOVER_PHASE_FAILED", phase, error);
 }
 
 /**
- * Runs the irreversible cutover as a resumable state machine. Every failure
- * leaves the database in maintenance mode and records the failed phase; a
- * retry reruns that phase and continues only after it succeeds.
+ * Runs the destructive release checkpoints in order. The state row records
+ * the phase being executed, so a failure is resumable by explicitly naming
+ * that phase and cannot accidentally activate the application.
  */
-export async function runGlobalKnowledgeCutover(
-  ports: GlobalCutoverPorts,
-): Promise<GlobalCutoverResult> {
-  const initial = await ports.readState();
-  const previous = checkpointPhase(initial.checkpoint);
-  const completed: GlobalCutoverPhase[] = [];
+export async function runCutover(input: CutoverInput): Promise<CutoverResult> {
+  const initial = await input.ports.readState();
+  const requestedPhase = input.phase;
 
-  if (initial.mode === "active" && previous === "synthetic-smoke") {
-    return { completed, state: initial };
+  if (!requestedPhase && initial.mode === "active" && initial.checkpoint === "synthetic-smoke") {
+    return { completed: [], state: initial };
   }
 
-  await ports.setState("maintenance", "maintenance");
+  if (requestedPhase === "maintenance") {
+    await input.ports.setState("maintenance", "maintenance");
+    return {
+      completed: ["maintenance"],
+      state: { mode: "maintenance", checkpoint: "maintenance" },
+    };
+  }
+
+  const target = requestedPhase ?? "synthetic-smoke";
+  const targetIndex = phaseIndex(target);
+  const previous = checkpointPhase(initial.checkpoint);
+  const previousIndex = previous === null ? 0 : phaseIndex(previous);
+
+  let startIndex: number;
+  if (previous === "synthetic-smoke" && initial.mode === "active") {
+    throw new Error("OWNER_SCOPED_CUTOVER_ALREADY_ACTIVE");
+  } else if (requestedPhase && previous === requestedPhase) {
+    // The phase is persisted before its handler runs. An explicitly named
+    // retry therefore repeats the failed phase instead of skipping it.
+    startIndex = targetIndex;
+  } else {
+    startIndex = Math.max(1, previousIndex + (previous === null ? 0 : 1));
+  }
+
+  if (startIndex > targetIndex) {
+    throw new OwnerScopedCutoverError("CUTOVER_PHASE_OUT_OF_ORDER", target);
+  }
+
+  const completed: OwnerScopedCutoverPhase[] = [];
+  await input.ports.setState("maintenance", "maintenance");
   completed.push("maintenance");
 
-  const failed = initial.checkpoint.startsWith("failed:");
-  const startIndex = previous === "synthetic-smoke"
-    ? (failed ? phaseIndex("synthetic-smoke") : 1)
-    : previous
-      ? Math.max(1, phaseIndex(previous) + (failed ? 0 : 1))
-      : 1;
-
-  for (let index = startIndex; index < GLOBAL_CUTOVER_PHASES.length; index += 1) {
-    const phase = GLOBAL_CUTOVER_PHASES[index];
+  for (let index = startIndex; index <= targetIndex; index += 1) {
+    const phase = OWNER_SCOPED_CUTOVER_PHASES[index];
     if (phase === "maintenance") continue;
-    const handlerName = phaseHandlers[phase];
-    if (!handlerName) continue;
+
+    // Persist the boundary before executing a destructive operation. A
+    // database response lost after remote deletion is consequently still
+    // recoverable without leaving the system active.
+    await input.ports.setState("maintenance", phase);
     try {
-      if (phase === "synthetic-smoke") {
-        // Synthetic smoke exercises the live mutation path, which is guarded
-        // by the global management-mode check. Open only this checkpoint;
-        // any failure below immediately returns the system to maintenance.
-        await ports.setState("active", "clean-verify");
-      }
-      const handler = ports[handlerName] as () => Promise<void>;
+      const handlerName = phaseHandlers[phase];
+      if (!handlerName) continue;
+      const handler = input.ports[handlerName] as () => Promise<void>;
       await handler();
-      await ports.setState("maintenance", phase);
       completed.push(phase);
     } catch (error) {
-      await ports.setState("maintenance", `failed:${phase}`).catch(() => undefined);
-      throw error instanceof GlobalCutoverError
-        ? error
-        : new GlobalCutoverError("CUTOVER_PHASE_FAILED", phase, error);
+      await input.ports.setState("maintenance", phase).catch(() => undefined);
+      throw wrapPhaseFailure(error, phase);
+    }
+
+    if (phase === "synthetic-smoke") {
+      await input.ports.setState("active", phase);
     }
   }
 
-  await ports.setState("active", "synthetic-smoke");
-  return { completed, state: { mode: "active", checkpoint: "synthetic-smoke" } };
+  const state = target === "synthetic-smoke"
+    ? { mode: "active" as const, checkpoint: "synthetic-smoke" }
+    : { mode: "maintenance" as const, checkpoint: target };
+  return { completed, state };
 }
 
 export function assertConfirmedRemoteDeletion(result: "deleted" | "not_found"): void {
@@ -129,13 +162,18 @@ export function assertConfirmedRemoteDeletion(result: "deleted" | "not_found"): 
   }
 }
 
-export async function verifyGlobalKnowledgeCutover(
-  ports: Pick<GlobalCutoverPorts, "readState" | "verifySchema" | "verifyClean">,
+export async function verifyOwnerScopedResources(
+  ports: Pick<OwnerScopedCutoverPorts, "readState" | "setState" | "verifySchema" | "verifyClean">,
 ): Promise<void> {
-  const state = await ports.readState();
-  if (state.mode !== "active" || state.checkpoint !== "synthetic-smoke") {
-    throw new Error("GLOBAL_CUTOVER_NOT_ACTIVE");
+  try {
+    const state = await ports.readState();
+    if (state.mode !== "active" || state.checkpoint !== "synthetic-smoke") {
+      throw new Error("OWNER_SCOPED_CUTOVER_NOT_ACTIVE");
+    }
+    await ports.verifySchema();
+    await ports.verifyClean();
+  } catch (error) {
+    await ports.setState("maintenance", "clean-verify").catch(() => undefined);
+    throw error;
   }
-  await ports.verifySchema();
-  await ports.verifyClean();
 }

@@ -61,7 +61,22 @@ for (const action of ["publish", "unpublish"] as const) {
       vi.stubEnv("APP_URL", APP_URL);
       mocks.requireApiInstitutionAdmin.mockReset();
       mocks.requireApiInstitutionAdmin.mockResolvedValue({
-        actor: { id: ACTOR_ID },
+        actor: {
+          id: ACTOR_ID,
+          email: "editor@example.go.id",
+          displayName: "Editor",
+          globalRole: null,
+          disabled: false,
+          memberships: [{
+            institutionId: "20000000-0000-4000-8000-000000000011",
+            institutionSlug: SLUG,
+            institutionName: "Acme",
+            institutionLogoUrl: "",
+            institutionStatus: "active",
+            membershipStatus: "active",
+            role: "institution_admin",
+          }],
+        },
         membership: { institutionId: "20000000-0000-4000-8000-000000000011", institutionSlug: SLUG },
       });
       mocks.requestKnowledgePublication.mockReset();
@@ -83,7 +98,6 @@ for (const action of ["publish", "unpublish"] as const) {
         context: expect.objectContaining({
           actorId: ACTOR_ID,
           portal: "workspace",
-          spaceId: "global",
           contextInstitutionSlug: SLUG,
         }),
         sourceId: SOURCE_ID,

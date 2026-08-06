@@ -368,13 +368,13 @@ describe("GovAgentServiceImpl", () => {
       expect(repo.finishTurn).toHaveBeenCalled();
     });
 
-    it("loads live agent from workspace snapshot", async () => {
+    it("loads the global live agent with no arguments for every turn", async () => {
       const repo = makeRepo();
       repo.beginTurn = vi.fn().mockResolvedValue({
         kind: "started",
         turnId: uuid(2),
         conversation: {
-          id: uuid(1), institutionId: uuid(2), agentId: uuid(3),
+          id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
           publicState: "routing", version: 0, expiresAt: "",
         },
       });
@@ -398,7 +398,7 @@ describe("GovAgentServiceImpl", () => {
       });
       await collectStream(stream);
 
-      expect(loadLiveGovAgent).toHaveBeenCalledWith(uuid(2), uuid(3));
+      expect(loadLiveGovAgent).toHaveBeenCalledWith();
     });
 
     it("handles non-abort workflow failure", async () => {

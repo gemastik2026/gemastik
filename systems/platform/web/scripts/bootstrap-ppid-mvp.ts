@@ -16,8 +16,12 @@ import type { PpidAdapterToolCatalog, PpidAdapterToolName } from "@/lib/mcp/serv
 import { createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
 import { createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { institutionScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import {
+  createInstitutionManagementContext,
+  type InstitutionManagementActorContext,
+} from "@/lib/resources/management-context";
+import type { VerifiedActor } from "@/lib/auth/types";
 
 export type PpidBootstrapInput = {
   institutionId: string;
@@ -395,21 +399,19 @@ async function ensureKnowledgeSource(
 
 async function ensurePublishedSkills(input: {
   supabase: ReturnType<typeof createAdminSupabase>;
-  institutionId: string;
-  institutionSlug: string;
-  adminId: string;
+  management: InstitutionManagementActorContext;
   skills: SkillDraft[];
   packages: PpidBootstrapResult["packages"];
 }) {
   const lifecycle = createSkillLifecycleService(
     createSupabaseSkillRepository(),
   );
-  const scope = institutionScope({ institutionId: input.institutionId, institutionSlug: input.institutionSlug });
   const context = {
-    actorId: input.adminId,
-    scope,
+    management: input.management,
+    targetScope: input.management.scope,
     agentId: GLOBAL_AGENT_ID,
   };
+  const institutionId = input.management.scope.institutionId;
   const publishedSkillIds: string[] = [];
 
   for (const skill of input.skills) {
@@ -421,7 +423,7 @@ async function ensurePublishedSkills(input: {
     const { data: existingSkills, error: existingError } = await input.supabase
       .from("skills")
       .select("id,name,lock_version,publication_status")
-      .eq("institution_id", input.institutionId)
+      .eq("institution_id", institutionId)
       .eq("agent_id", GLOBAL_AGENT_ID)
       .in("name", legacyName ? [skill.name, legacyName] : [skill.name]);
     if (existingError) {
@@ -483,7 +485,7 @@ async function ensurePublishedSkills(input: {
     const { error: deleteFieldsError } = await input.supabase
       .from("skill_fields")
       .delete()
-      .eq("institution_id", input.institutionId)
+      .eq("institution_id", institutionId)
       .eq("skill_id", skillId);
     if (deleteFieldsError) {
       throw new Error(`Skill fields cleanup failed: ${deleteFieldsError.message}`);
@@ -494,7 +496,7 @@ async function ensurePublishedSkills(input: {
         .from("skill_fields")
         .insert(skill.fields.map((field) => ({
           id: randomUUID(),
-          institution_id: input.institutionId,
+          institution_id: institutionId,
           skill_id: skillId,
           field_key: field.fieldKey,
           label: field.label,
@@ -530,7 +532,7 @@ export async function main() {
 
   const { data: institution, error: instError } = await supabase
     .from("institutions")
-    .select("id")
+    .select("id,slug,name,status")
     .eq("slug", slug)
     .single();
   if (instError || !institution) {
@@ -551,12 +553,41 @@ export async function main() {
     process.exit(1);
   }
   const adminId = membership.user_id;
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("email,display_name,global_role,disabled_at")
+    .eq("id", adminId)
+    .single();
+  if (profileError || !profile) {
+    process.stderr.write("Institution admin profile not found.\n");
+    process.exit(1);
+  }
+  const verifiedMembership = {
+    institutionId,
+    institutionSlug: institution.slug,
+    institutionName: institution.name,
+    institutionLogoUrl: "",
+    institutionStatus: institution.status,
+    membershipStatus: "active" as const,
+    role: "institution_admin" as const,
+  };
+  const actor: VerifiedActor = {
+    id: adminId,
+    email: profile.email,
+    displayName: profile.display_name,
+    globalRole: profile.global_role,
+    disabled: profile.disabled_at !== null,
+    memberships: [verifiedMembership],
+  };
+  const management = createInstitutionManagementContext({
+    actor,
+    membership: verifiedMembership,
+  }, slug);
 
   const { endpoint, bearerToken } = readPpidBootstrapConfig(process.env);
   const synced = await syncPpidAdapterConnection({
-    actorId: adminId,
+    management,
     institutionId,
-    institutionSlug: slug,
     endpoint,
     bearerToken,
   }, createProductionPpidAdapterSyncPorts(supabase));
@@ -575,14 +606,12 @@ export async function main() {
 
   await ensurePublishedSkills({
     supabase,
-    institutionId,
-    institutionSlug: slug,
-    adminId,
+    management,
     skills: bootstrap.skills,
     packages: bootstrap.packages,
   });
 
-  const live = await loadLiveGovAgent(GLOBAL_AGENT_ID, GLOBAL_AGENT_ID);
+  const live = await loadLiveGovAgent();
   assertPpidLivePostcondition({
     live,
     connectionId: synced.connectionId,

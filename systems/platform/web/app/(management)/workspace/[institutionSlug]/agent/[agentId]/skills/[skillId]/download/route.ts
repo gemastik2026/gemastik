@@ -1,23 +1,25 @@
-import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { createSkillRevisionService } from "@/lib/skills/service";
-import { institutionScope } from "@/lib/resources/scope";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { getSkillTarget } from "@/lib/skills/queries";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ institutionSlug: string; agentId: string; skillId: string }> },
 ) {
   const { institutionSlug, agentId, skillId } = await params;
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
 
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
 
   try {
-    const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
+    if (agentId !== GLOBAL_AGENT_ID) throw new Error("RESOURCE_NOT_FOUND");
+    const target = await getSkillTarget({ management, skillId });
     const result = await service.downloadArchive({
-      scope,
-      agentId,
+      scope: target.targetScope,
+      agentId: GLOBAL_AGENT_ID,
       skillId,
     });
 

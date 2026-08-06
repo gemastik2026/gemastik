@@ -1,10 +1,16 @@
 import { z } from "zod";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import type { ManagementActorContext } from "@/lib/resources/management-context";
+import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 
 export type ResourceOwnerScope = "platform" | "institution";
-export type ResourceScope =
-  | { kind: "platform" }
-  | { kind: "institution"; institutionId: string; institutionSlug: string };
+export type PlatformResourceScope = { kind: "platform" };
+export type InstitutionResourceScope = {
+  kind: "institution";
+  institutionId: string;
+  institutionSlug: string;
+};
+export type ResourceScope = PlatformResourceScope | InstitutionResourceScope;
 
 export type ScopeColumns = {
   ownerScope: ResourceOwnerScope;
@@ -14,14 +20,14 @@ export type ScopeColumns = {
 const uuid = z.uuid();
 const slug = z.string().trim().min(1).max(120);
 
-export function platformScope(): ResourceScope {
+export function platformScope(): PlatformResourceScope {
   return { kind: "platform" };
 }
 
 export function institutionScope(input: {
   institutionId: string;
   institutionSlug: string;
-}): ResourceScope {
+}): InstitutionResourceScope {
   return {
     kind: "institution",
     institutionId: uuid.parse(input.institutionId),
@@ -55,7 +61,20 @@ export function qualifiedMcpToolName(scope: ResourceScope, toolName: string) {
 }
 
 export type SkillMutationContext = {
-  actorId: string;
-  scope: ResourceScope;
+  management: ManagementActorContext;
+  targetScope: ResourceScope;
   agentId: typeof GLOBAL_AGENT_ID;
 };
+
+/** Converts a resolved resource owner into its storage scope. Returns null
+ * when the owner is incomplete (missing institution identifiers), in which
+ * case callers should fall back to Platform-only revalidation. */
+export function resourceScopeFromOwner(owner: ResourceOwnerSummary): ResourceScope | null {
+  if (owner.ownerScope === "platform") return { kind: "platform" };
+  if (!owner.institutionId || !owner.institutionSlug) return null;
+  return {
+    kind: "institution",
+    institutionId: owner.institutionId,
+    institutionSlug: owner.institutionSlug,
+  };
+}

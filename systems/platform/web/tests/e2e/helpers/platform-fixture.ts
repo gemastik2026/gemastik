@@ -85,6 +85,7 @@ type DynamicQueryResult = { data: unknown; error: unknown };
 export type DynamicQuery = {
   select(columns: string): DynamicQuery;
   eq(column: string, value: unknown): DynamicQuery;
+  is(column: string, value: unknown): DynamicQuery;
   ilike(column: string, value: string): DynamicQuery;
   order(column: string, options?: { ascending?: boolean }): DynamicQuery;
   limit(count: number): DynamicQuery;
@@ -411,10 +412,19 @@ export async function createPlatformFixture() {
     expectedLockVersion?: number,
     ownerScope: ResourceScope = "institution",
   ) {
+    const context = ownerScope === "platform"
+      ? { portal: "platform" as const, contextInstitutionId: null, contextInstitutionSlug: null }
+      : { portal: "workspace" as const, contextInstitutionId: institutionId ?? null, contextInstitutionSlug: null };
+    let contextInstitutionSlug: string | null = null;
+    if (context.portal === "workspace" && context.contextInstitutionId) {
+      const { data: institution } = await admin.from("institutions").select("slug").eq("id", context.contextInstitutionId).single();
+      contextInstitutionSlug = institution?.slug ?? null;
+    }
     const { error, data } = await rpcCall(admin, "commit_skill_revision", {
       p_actor_id: actorId,
-      p_owner_scope: ownerScope,
-      p_institution_id: institutionId ?? null,
+      p_portal: context.portal,
+      p_context_institution_id: context.contextInstitutionId,
+      p_context_institution_slug: contextInstitutionSlug,
       p_agent_id: agentId,
       p_skill_id: skillId ?? null,
       p_expected_lock_version: expectedLockVersion ?? 0,
@@ -428,11 +438,9 @@ export async function createPlatformFixture() {
     return data as { skill_id: string; revision_id: string; package_id: string; publication_status: string; lock_version: number };
   }
 
-  async function setSkillPublication(skillId: string, institutionId: string | null, actorId: string, lockVersion: number, targetStatus: "published" | "unpublished", ownerScope: ResourceScope = "institution") {
+  async function setSkillPublication(skillId: string, actorId: string, lockVersion: number, targetStatus: "published" | "unpublished") {
     const { error, data } = await rpcCall(admin, "set_skill_publication", {
       p_actor_id: actorId,
-      p_owner_scope: ownerScope,
-      p_institution_id: institutionId ?? null,
       p_skill_id: skillId,
       p_expected_lock_version: lockVersion,
       p_target_status: targetStatus,
@@ -475,7 +483,7 @@ export async function createPlatformFixture() {
         const storagePrefix = `platform/skills/${result.skill_id}`;
         storagePrefixes.push(storagePrefix);
         if (input.published) {
-          const pub = await setSkillPublication(result.skill_id, institutionIds[0] || "", userIds[0], result.lock_version, "published");
+          const pub = await setSkillPublication(result.skill_id, userIds[0], result.lock_version, "published");
         }
         return { skillId: result.skill_id, revisionId: result.revision_id, storagePrefix };
       })();
@@ -490,10 +498,17 @@ export async function createPlatformFixture() {
     }) => {
       const fn = (async () => {
         const institutionId = input.scope === "institution" ? institutionIds[0] : null;
+        const portal = input.scope === "platform" ? "platform" : "workspace";
+        let contextInstitutionSlug: string | null = null;
+        if (institutionId) {
+          const { data: institution } = await admin.from("institutions").select("slug").eq("id", institutionId).single();
+          contextInstitutionSlug = institution?.slug ?? null;
+        }
         const connResult = await rpcCall(admin, "create_mcp_connection", {
           p_actor_id: userIds[0],
-          p_owner_scope: input.scope,
-          p_institution_id: institutionId ?? null,
+          p_portal: portal,
+          p_context_institution_id: institutionId ?? null,
+          p_context_institution_slug: contextInstitutionSlug,
           p_name: input.name,
           p_endpoint: input.endpoint ?? "http://127.0.0.1:3100/mcp",
           p_reference_adapter: true,
@@ -517,8 +532,6 @@ export async function createPlatformFixture() {
         const healthPayload = { status: input.status, checked_at: new Date().toISOString() };
         const discResult = await rpcCall(admin, "replace_mcp_discovery", {
           p_actor_id: userIds[0],
-          p_owner_scope: input.scope,
-          p_institution_id: institutionId ?? null,
           p_connection_id: connectionId,
           p_tools: toolsPayload,
           p_health: healthPayload,
@@ -526,8 +539,6 @@ export async function createPlatformFixture() {
         if (discResult.error) throw discResult.error;
         await rpcCall(admin, "record_mcp_health", {
           p_actor_id: userIds[0],
-          p_owner_scope: input.scope,
-          p_institution_id: institutionId ?? null,
           p_connection_id: connectionId,
           p_status: input.status,
           p_health_metadata: healthPayload,
@@ -542,8 +553,6 @@ export async function createPlatformFixture() {
               if (!tool.active) {
                 await rpcCall(admin, "set_mcp_tool_active", {
                   p_actor_id: userIds[0],
-                  p_owner_scope: input.scope,
-                  p_institution_id: institutionId ?? null,
                   p_connection_id: connectionId,
                   p_tool_id: t.id,
                   p_is_active: false,
@@ -820,67 +829,63 @@ export function createKnowledgeLifecycleControl(fixture: PlatformFixture): Knowl
 
   async function seedWeb(title: string, markdown: string, current: TenantInfo) {
     const canonicalUrl = `https://kedit-${crypto.randomUUID()}.example.go.id/doc`;
-    const { data: configId, error: configError } = await admin.rpc("create_web_scrape_config", {
-      actor_id: current.userId,
-      target_institution_id: current.institutionId,
-      payload: {
-        name: "Kedit",
-        targetAgentId: GLOBAL_AGENT_ID,
+    const { data: jobId, error: jobError } = await admin.rpc("create_web_scrape_job", {
+      p_actor_id: current.userId,
+      p_portal: "workspace",
+      p_context_institution_id: current.institutionId,
+      p_context_institution_slug: current.slug,
+      p_payload: {
         operation: "scrape",
-        seedUrls: [canonicalUrl],
-        allowedDomains: ["example.go.id"],
-        includePaths: [],
-        excludePaths: [],
-        maxPages: null,
-        maxDepth: null,
-        maxItems: null,
-        maxDocumentBytes: 20_971_520,
-        oldestContentDate: null,
-        assetTypes: [],
-        noiseSelectors: [],
-        candidateRetentionDays: 30,
-        scheduleCron: null,
-        timezone: "Asia/Jakarta",
-        authenticationMode: "public",
+        sourceUrl: canonicalUrl,
+        options: { onlyMainContent: true },
       },
+      p_key: crypto.randomUUID(),
+      p_checksum: hex64(),
     });
-    if (configError) throw configError;
-    const { data: runId, error: runError } = await admin.rpc("enqueue_web_scrape_run", {
-      actor_id: current.userId,
-      target_institution_id: current.institutionId,
-      config_id: configId,
-      run_trigger: "manual",
-      selected_urls: null,
-    });
-    if (runError) throw runError;
+    if (jobError) throw jobError;
+    const { data: run } = await admin.from("web_scrape_runs")
+      .select("id")
+      .eq("job_id", jobId as string)
+      .single();
+    if (!run) throw new Error("Web promotion created no run");
+    const { data: jobSpace } = await admin.from("web_scrape_jobs")
+      .select("knowledge_space_id")
+      .eq("id", jobId as string)
+      .single();
+    const spaceId = jobSpace?.knowledge_space_id;
+    if (!spaceId) throw new Error("Web promotion job has no Space");
     const { data: item, error: itemError } = await admin.from("web_scrape_items").insert({
-      institution_id: current.institutionId,
-      config_id: configId,
+      knowledge_space_id: spaceId,
       canonical_url: canonicalUrl,
     }).select("id").single();
     if (itemError) throw itemError;
     const { data: candidate, error: candidateError } = await admin.from("web_scrape_item_revisions").insert({
-      institution_id: current.institutionId,
+      knowledge_space_id: spaceId,
       item_id: item.id,
-      run_id: runId,
+      run_id: run.id,
+      attempt_id: run.id,
+      job_id: jobId as string,
       canonical_url: canonicalUrl,
       final_url: canonicalUrl,
       media_type: "text/markdown",
       byte_size: markdown.length,
       raw_checksum: hex64(),
       normalized_checksum: hex64(),
-      original_storage_key: `${current.institutionId}/candidates/${crypto.randomUUID()}/original.md`,
-      normalized_storage_key: `${current.institutionId}/candidates/${crypto.randomUUID()}/normalized.md`,
+      original_storage_key: `${spaceId}/candidates/${crypto.randomUUID()}/original.md`,
+      normalized_storage_key: `${spaceId}/candidates/${crypto.randomUUID()}/normalized.md`,
       candidate_workspace_key: hex64(),
       candidate_document_key: hex64(),
-      state: "ready_for_review",
+      result_kind: "content",
+      state: "needs_review",
     }).select("id").single();
     if (candidateError) throw candidateError;
 
     const { data: sourceId, error: resolveError } = await admin.rpc("find_or_create_web_scrape_source", {
-      actor_id: current.userId,
-      target_institution_id: current.institutionId,
-      candidate_revision_id: candidate.id,
+      p_actor_id: current.userId,
+      p_portal: "workspace",
+      p_context_institution_id: current.institutionId,
+      p_context_institution_slug: current.slug,
+      p_candidate_revision_id: candidate.id,
     });
     if (resolveError) throw resolveError;
 
@@ -895,32 +900,46 @@ export function createKnowledgeLifecycleControl(fixture: PlatformFixture): Knowl
     if (uploaded.error) throw uploaded.error;
 
     const { data: prepared, error: prepareError } = await admin.rpc("prepare_web_scrape_promotion", {
-      actor_id: current.userId,
-      target_institution_id: current.institutionId,
-      candidate_revision_id: candidate.id,
-      worker_id: workerId,
+      p_actor_id: current.userId,
+      p_portal: "workspace",
+      p_context_institution_id: current.institutionId,
+      p_context_institution_slug: current.slug,
+      p_candidate_revision_id: candidate.id,
+      p_worker_id: workerId,
       p_revision_id: revisionId,
-      title_snapshot: title,
-      content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
-      content_storage_path: revisionPath,
-      content_checksum: checksum,
-      lease_seconds: 90,
+      p_title_snapshot: title,
+      p_content_storage_bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
+      p_content_storage_path: revisionPath,
+      p_content_checksum: checksum,
+      p_lease_seconds: 90,
     });
     if (prepareError) throw prepareError;
     const promotion = prepared?.[0] as { source_id: string; revision_id: string; job_id: string };
-    const jobId = promotion.job_id;
-    if (!jobId) throw new Error("Web promotion produced no index job");
-    await completeIndex(jobId);
-    // The real Keep action finalizes the candidate through complete_web_scrape_keep
-    // after the revision is activated (see web-scraping/actions.ts
-    // keepScrapeCandidatesAction). Mirror that finalize step so the candidate is
-    // marked kept, exactly like the production promotion path.
-    const { error: keepError } = await admin.rpc("complete_web_scrape_keep", {
-      candidate_revision_id: candidate.id,
-      actor_id: current.userId,
-      target_promoted_revision_id: revisionId,
+    const jobIdFromPromotion = promotion.job_id;
+    if (!jobIdFromPromotion) throw new Error("Web promotion produced no index job");
+    await completeIndex(jobIdFromPromotion);
+    // The worker indexes the promoted candidate: claim the indexing result for
+    // the promoted job and complete it, mirroring the production index path so
+    // the candidate is marked indexed exactly like the real promotion flow.
+    const claimed = await admin.rpc("claim_web_scrape_index_result", {
+      worker_id: workerId,
+      lease_seconds: 90,
     });
-    if (keepError) throw keepError;
+    if (claimed.error) throw claimed.error;
+    const claimedResult = Array.isArray(claimed.data)
+      ? (claimed.data as unknown as Array<{ result_id: string; job_id: string }>)
+          .find((row) => row.job_id === (jobId as string))
+      : undefined;
+    if (!claimedResult) throw new Error("Web promotion claimed no index result");
+    const { error: indexError } = await admin.rpc("complete_web_scrape_result_index", {
+      result_id: claimedResult.result_id,
+      worker_id: workerId,
+      p_workspace_key: hex64(),
+      p_document_key: hex64(),
+      p_content_checksum: checksum,
+      p_pipeline_hash: hex64(),
+    });
+    if (indexError) throw indexError;
     return promotion.source_id;
   }
 

@@ -24,8 +24,8 @@ describe("opaque LightRAG keys", () => {
   });
 
   it("domain-separates stable revision document keys", () => {
-    const first = deriveDocumentKey({ secret, sourceId, revisionId, pipelineHash, ingestionId });
-    const second = deriveDocumentKey({ secret, sourceId, revisionId, pipelineHash, ingestionId });
+    const first = deriveDocumentKey({ secret, spaceKey: "platform", sourceId, revisionId, pipelineHash, ingestionId });
+    const second = deriveDocumentKey({ secret, spaceKey: "platform", sourceId, revisionId, pipelineHash, ingestionId });
     expect(first).toBe(second);
     expect(first).toMatch(/^[a-f0-9]{64}$/);
     expect(first).not.toBe(deriveWorkspaceKey({ secret, agentId }));
@@ -46,6 +46,6 @@ it("domain-separates candidate documents by run and revision", () => {
   });
   expect(key).toMatch(/^[a-f0-9]{64}$/);
   expect(key).not.toBe(deriveDocumentKey({
-    secret, sourceId, revisionId, pipelineHash, ingestionId,
+    secret, spaceKey: "platform", sourceId, revisionId, pipelineHash, ingestionId,
   }));
 });

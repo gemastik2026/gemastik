@@ -7,17 +7,15 @@ import { ConnectionDetailSections, ConnectionEditSection } from "@/components/mc
 import { ToolTable } from "@/components/mcp/tool-table";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
-import { requirePlatformAdmin } from "@/lib/auth/access";
-import { platformScope } from "@/lib/resources/scope";
+import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { getDetail } from "@/lib/mcp/action-service";
 import { discoverToolsAction, healthCheckAction, saveConnectionAction, setToolActiveAction, deleteConnectionAction, testToolAction } from "../actions";
 
 export default async function PlatformMcpConnectionPage({ params }: { params: Promise<{ connectionId: string }> }) {
   const { connectionId } = await params;
-  await requirePlatformAdmin();
-  const scope = platformScope();
+  const management = await requirePlatformManagementContext();
   if (!z.uuid().safeParse(connectionId).success) notFound();
-  const detail = await getDetail(scope, connectionId);
+  const detail = await getDetail(management, connectionId);
   if (!detail) notFound();
   const { connection, tools } = detail;
   return <div className="management-frame management-frame--start flex flex-col gap-4">

@@ -1,9 +1,6 @@
 import "server-only";
 import { assertKnowledgeAdminAccess } from "./access";
-import {
-  GLOBAL_KNOWLEDGE_SPACE_ID,
-  type KnowledgeAuthorizationContext,
-} from "./context";
+import type { KnowledgeAuthorizationContext } from "./context";
 import { sourceIdSchema } from "./schema";
 import { downloadVerifiedKnowledgeSnapshot, KNOWLEDGE_SNAPSHOT_BUCKET } from "./snapshots";
 import type {
@@ -90,10 +87,11 @@ async function loadStatus(input: {
   sourceId: string;
 }): Promise<{ loaded: LoadedStatus; latestRevisionRow: RevisionRow | null }> {
   const sourceId = sourceIdSchema.parse(input.sourceId);
-  const { supabase } = await assertKnowledgeAdminAccess({
+  const { supabase, space } = await assertKnowledgeAdminAccess({
     context: input.context,
     sourceId,
   });
+  if (!space) throw new Error("Sumber tidak ditemukan di instansi ini.");
 
   const { data: sourceRow, error: sourceError } = await supabase
     .from("knowledge_sources")
@@ -101,7 +99,7 @@ async function loadStatus(input: {
       "id,title,kind,status,updated_at,mime_type,byte_size,source_url,is_active,last_error,edit_version,latest_revision_id,active_revision_id",
     )
     .eq("id", sourceId)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .eq("knowledge_space_id", space.id)
     .maybeSingle();
   if (sourceError || !sourceRow) {
     throw new Error("Sumber tidak ditemukan di instansi ini.");
@@ -111,7 +109,7 @@ async function loadStatus(input: {
     ? supabase
         .from("knowledge_source_revisions")
         .select(revisionSelect)
-        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+        .eq("knowledge_space_id", space.id)
         .eq("source_id", sourceId)
         .eq("id", sourceRow.latest_revision_id)
         .maybeSingle()
@@ -120,7 +118,7 @@ async function loadStatus(input: {
     ? supabase
         .from("knowledge_source_revisions")
         .select(revisionSelect)
-        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+        .eq("knowledge_space_id", space.id)
         .eq("source_id", sourceId)
         .eq("id", sourceRow.active_revision_id)
         .maybeSingle()
@@ -129,7 +127,7 @@ async function loadStatus(input: {
     ? supabase
         .from("knowledge_jobs")
         .select("id,status,progress,error,created_at")
-        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+        .eq("knowledge_space_id", space.id)
         .eq("source_id", sourceId)
         .eq("revision_id", sourceRow.latest_revision_id)
         .eq("operation", "index_revision")
@@ -140,7 +138,7 @@ async function loadStatus(input: {
   const reviewPromise = supabase
     .from("knowledge_parse_drafts")
     .select("id,review_status")
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .eq("knowledge_space_id", space.id)
     .eq("source_id", sourceId)
     .in("review_status", ["parsing", "awaiting_review", "rejected", "approved", "parse_failed"])
     .order("created_at", { ascending: false })

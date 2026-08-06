@@ -53,6 +53,15 @@
 
 ## Reindex Campaign
 
+The global-era LightRAG reindex campaign was retired with the owner-scoped
+cutover. The `begin_lightrag_reindex_campaign` RPC was recreated with a new
+signature in `20260804110000_global_knowledge_space.sql` (`p_pipeline_hash`,
+owner-scoped campaign rows), and the legacy `reindex-lightrag` script was
+deleted because its `begin` command called the old `expected_pipeline_hash`
+argument, which no longer matched that signature. Re-indexing now flows through
+the owner-scoped Knowledge pipeline (per-Space sources, revisions, and serving
+mappings). Any remaining campaign rows are legacy and are purged by the cutover.
+
 | Metric | Value |
 |---|---|
 | Campaign ID | |
@@ -62,6 +71,15 @@
 | Candidate index growth | |
 | Pipeline hash | |
 | Release SHA | |
+
+## Owner-scoped serving acceptance
+
+| Check | Result |
+|---|---|
+| Serving document keys include the owner prefix (`platform` or institution UUID), never `global` | |
+| The singleton global Agent aggregates Platform plus active-institution serving mappings | |
+| Inactive-institution mappings are absent from the runtime | |
+| Cross-Space retrieval fails closed without exposing raw adapter errors | |
 
 ## Model and Store Sizes
 

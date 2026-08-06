@@ -12,6 +12,7 @@ suite("private knowledge file storage", () => {
   const admin = integrationEnabled ? adminClient() : null;
   const userIds: string[] = [];
   let pathA = "";
+  let platformSpaceId = "";
 
   beforeAll(async () => {
     for (const email of [emailA, emailB]) {
@@ -21,23 +22,38 @@ suite("private knowledge file storage", () => {
     }
     const { error: profileError } = await admin!.from("profiles").upsert([{ id: userIds[0], email: emailA }, { id: userIds[1], email: emailB }]);
     if (profileError) throw profileError;
-    pathA = `global/${sourceId}/file.txt`;
+    const { error: roleError } = await admin!.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[0]);
+    if (roleError) throw roleError;
+    pathA = `platform/${sourceId}/file.txt`;
+    const { data: space, error: spaceError } = await admin!.from("knowledge_spaces").select("id").eq("owner_scope", "platform").is("institution_id", null).single();
+    if (spaceError) throw spaceError;
+    platformSpaceId = space.id;
+    const { error: sourceError } = await admin!.from("knowledge_sources").insert({
+      id: sourceId,
+      knowledge_space_id: platformSpaceId,
+      kind: "file",
+      title: "Platform storage fixture",
+      storage_path: pathA,
+      created_by: userIds[0],
+    });
+    if (sourceError) throw sourceError;
   });
 
   afterAll(async () => {
     if (!admin) return;
     if (pathA) await admin.storage.from("knowledge-files").remove([pathA]);
+    await admin.from("knowledge_sources").delete().eq("id", sourceId);
     for (const userId of userIds) await admin.auth.admin.deleteUser(userId);
   });
 
-  it("allows only the service role to manage global knowledge objects", async () => {
+  it("allows only the service role to manage Platform knowledge objects", async () => {
     const tenantA = await authenticatedClient(emailA, password);
     const tenantB = await authenticatedClient(emailB, password);
-    const { error: uploadError } = await admin!.storage.from("knowledge-files").upload(pathA, new Blob(["global knowledge"], { type: "text/plain" }));
+    const { error: uploadError } = await admin!.storage.from("knowledge-files").upload(pathA, new Blob(["platform knowledge"], { type: "text/plain" }));
     expect(uploadError).toBeNull();
     const { data: downloaded, error: downloadError } = await admin!.storage.from("knowledge-files").download(pathA);
     expect(downloadError).toBeNull();
-    expect(await downloaded!.text()).toBe("global knowledge");
+    expect(await downloaded!.text()).toBe("platform knowledge");
 
     const { error: readError } = await tenantA.storage.from("knowledge-files").download(pathA);
     expect(readError).not.toBeNull();
@@ -45,7 +61,7 @@ suite("private knowledge file storage", () => {
     expect(updateError).not.toBeNull();
   });
 
-  it("denies browser signed URL creation for global knowledge objects", async () => {
+  it("denies browser signed URL creation for Platform knowledge objects", async () => {
     const tenantA = await authenticatedClient(emailA, password);
     const { error: ownError } = await tenantA.storage.from("knowledge-files").createSignedUrl(pathA, 60);
     expect(ownError).not.toBeNull();
@@ -69,6 +85,28 @@ suite("private knowledge file storage", () => {
     const { data: raw, error: rawError } = await anon.storage.from("knowledge-files").download(pathA);
     expect(rawError).not.toBeNull();
     expect(raw).toBeNull();
+  });
+
+  it("rejects a global-prefixed path through the app-layer storage enforcement", async () => {
+    // service_role bypasses the row-derived Storage policies, so the real
+    // control is app-side: mutation RPCs call private.assert_owner_storage_path
+    // and reject any path outside the resolved owner prefix. A global/ path
+    // must be refused even though the role could write it directly.
+    const { error } = await admin!.rpc("save_knowledge_source_revision", {
+      p_actor_id: userIds[0],
+      p_portal: "platform",
+      p_context_institution_id: null as never,
+      p_context_institution_slug: null as never,
+      p_source_id: sourceId,
+      p_revision_id: crypto.randomUUID(),
+      p_expected_edit_version: 0,
+      p_title_snapshot: "Global attempt",
+      p_content_storage_bucket: "knowledge-files",
+      p_content_storage_path: `global/${sourceId}/revisions/r/malicious.md`,
+      p_content_checksum: "a".repeat(64),
+    } as never);
+    expect(error).not.toBeNull();
+    expect(error?.message ?? "").toMatch(/OWNER_STORAGE_PATH_INVALID/);
   });
 });
 

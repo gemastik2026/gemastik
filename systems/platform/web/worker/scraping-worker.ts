@@ -247,6 +247,7 @@ export class ScrapingWorker {
       await ports.repository.markIndexResultFailed({
         resultId: claimed.resultId,
         workerId: claimed.leaseOwner,
+        spaceId: claimed.spaceId,
         code: typeof err.code === "string" && err.code.length > 0
           ? err.code.slice(0, 100)
           : "WEB_SCRAPE_INDEX_FAILED",
@@ -274,12 +275,12 @@ export class ScrapingWorker {
       deriveKeys: (input) => ({
         workspaceKey: deriveScrapeIndexWorkspaceKey({
           secret: env.LIGHTRAG_WORKSPACE_SECRET,
-          spaceKey: "global",
+          spaceKey: claimed.spaceId,
           jobId: input.jobId,
         }),
         documentKey: deriveScrapeIndexDocumentKey({
           secret: env.LIGHTRAG_WORKSPACE_SECRET,
-          spaceKey: "global",
+          spaceKey: claimed.spaceId,
           jobId: input.jobId,
           resultId: input.resultId,
         }),
@@ -376,7 +377,7 @@ export class ScrapingWorker {
           upsertPage: (page) => db.upsertJobPage({
             ref: {
               jobId: attempt.jobId,
-              spaceId: "global",
+              spaceId: attempt.spaceId,
               sourceUrl: attempt.sourceUrl,
             },
             canonicalUrl: page.canonicalUrl,

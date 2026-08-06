@@ -76,7 +76,7 @@ suite("hosted RLS isolation", () => {
     expect(data).toEqual([]);
   });
 
-  it("does not expose the global Knowledge Space to browser roles", async () => {
+  it("does not expose owner-scoped Knowledge resources to browser roles", async () => {
     const tenantA = await authenticatedClient(emailA, password);
     const { data, error } = await tenantA.from("knowledge_sources").select("id,knowledge_space_id").limit(1);
     expect(error).not.toBeNull();
@@ -111,6 +111,28 @@ suite("hosted RLS isolation", () => {
       result: "failure",
     });
     expect(platformCreationFailureError).toBeNull();
+  });
+
+  it("accepts owner-scoped audit rows for cross-owner scrape operations", async () => {
+    // A Platform admin operating on an institution-owned job records the actual
+    // target owner (scoped row) with safe owner metadata and no forbidden keys.
+    const { error } = await admin!.from("audit_events").insert({
+      institution_id: institutionIds[0],
+      actor_id: userIds[2],
+      action: "web_scrape.job_failed",
+      object_type: "web_scrape_job",
+      object_id: `scrape-${suffix}`,
+      result: "failure",
+      metadata: {
+        target_owner_scope: "institution",
+        owner_scope: "institution",
+        portal: "workspace",
+        cache_tags: ["scraping:platform", `scraping:institution:${institutionIds[0]}`],
+        failure_code: "WEB_SCRAPE_FETCH_FAILED",
+      },
+    });
+    expect(error).toBeNull();
+    await admin!.from("audit_events").delete().eq("object_id", `scrape-${suffix}`);
   });
 
   it("expires an unavailable invitation and atomically reissues only a delivered replacement", async () => {

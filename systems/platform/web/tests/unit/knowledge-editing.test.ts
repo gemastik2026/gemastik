@@ -13,6 +13,7 @@ import {
 import {
   createPlatformKnowledgeContext,
   createWorkspaceKnowledgeContext,
+  type KnowledgeSpace,
 } from "@/lib/knowledge/context";
 
 const storageDownload = vi.hoisted(() => vi.fn());
@@ -63,6 +64,24 @@ const platformContext = createPlatformKnowledgeContext({
   memberships: [],
 });
 
+const institutionSpace: KnowledgeSpace = {
+  id: "50000000-0000-4000-8000-000000000001",
+  ownerScope: "institution",
+  institutionId,
+  institutionSlug: "editor-workspace",
+  institutionName: "Editor Workspace",
+  institutionStatus: "active",
+};
+
+const platformSpace: KnowledgeSpace = {
+  id: "50000000-0000-4000-8000-000000000002",
+  ownerScope: "platform",
+  institutionId: null,
+  institutionSlug: null,
+  institutionName: null,
+  institutionStatus: null,
+};
+
 const input: SaveKnowledgeSourceInput = {
   context,
   sourceId,
@@ -75,7 +94,7 @@ function editingPorts(
   overrides: Partial<KnowledgeEditingPorts> = {},
 ): KnowledgeEditingPorts {
   return {
-    assertAccess: async () => undefined,
+    assertAccess: async () => institutionSpace,
     upload: async () => undefined,
     save: async () => ({ revision_id: revisionId, edit_version: 8, job_id: jobId }),
     remove: async () => undefined,
@@ -97,6 +116,7 @@ afterEach(() => {
 describe("knowledge snapshots", () => {
   it("hashes canonical bytes and embeds every identity in the path", () => {
     const snapshot = createKnowledgeSnapshot({
+      space: institutionSpace,
       sourceId,
       revisionId,
       markdown: "Baris 1\r\nBaris 2",
@@ -106,12 +126,13 @@ describe("knowledge snapshots", () => {
     expect(snapshot.checksum).toBe(expected);
     expect(snapshot.bytes).toEqual(new TextEncoder().encode("Baris 1\nBaris 2"));
     expect(snapshot.path).toBe(
-      ["global", sourceId, "revisions", revisionId, expected + ".md"].join("/"),
+      [institutionId, sourceId, "revisions", revisionId, expected + ".md"].join("/"),
     );
   });
 
   it("rejects malformed identifiers and checksums before making a path", () => {
     expect(() => knowledgeRevisionSnapshotPath({
+      space: institutionSpace,
       sourceId: "../tenant",
       revisionId,
       checksum: "a".repeat(64),
@@ -125,7 +146,7 @@ describe("knowledge snapshots", () => {
 
     await expect(downloadVerifiedKnowledgeSnapshot({
       bucket: "knowledge-files",
-      path: ["global", sourceId, "revisions", revisionId, otherChecksum + ".md"].join("/"),
+      path: [institutionId, sourceId, "revisions", revisionId, otherChecksum + ".md"].join("/"),
       expectedChecksum: "0".repeat(64),
       sourceId,
     })).rejects.toThrow("SNAPSHOT_CHECKSUM_MISMATCH");
@@ -133,8 +154,8 @@ describe("knowledge snapshots", () => {
 });
 
 describe("saveKnowledgeSourceRevision", () => {
-  it("allows the same global mutation from a platform context", async () => {
-    const assertAccess = vi.fn(async () => undefined);
+  it("allows the same owner-scoped mutation from a platform context", async () => {
+    const assertAccess = vi.fn(async () => institutionSpace);
     const result = await saveKnowledgeSourceRevision(
       { ...input, context: platformContext },
       editingPorts({ assertAccess }),
@@ -149,7 +170,7 @@ describe("saveKnowledgeSourceRevision", () => {
     let savedPath = "";
     let savedContext = context;
     const result = await saveKnowledgeSourceRevision(input, editingPorts({
-      assertAccess: async () => { calls.push("access"); },
+      assertAccess: async () => { calls.push("access"); return institutionSpace; },
       upload: async () => { calls.push("upload"); },
       save: async ({ context: currentContext, path }) => {
         calls.push("rpc");
@@ -163,7 +184,7 @@ describe("saveKnowledgeSourceRevision", () => {
 
     expect(calls).toEqual(["access", "upload", "rpc"]);
     expect(savedContext).toBe(context);
-    expect(savedPath).toMatch(new RegExp(`^global/${sourceId}/`));
+    expect(savedPath).toMatch(new RegExp(`^${institutionId}/${sourceId}/`));
     expect(result).toEqual({
       revisionId,
       editVersion: 8,
@@ -175,6 +196,7 @@ describe("saveKnowledgeSourceRevision", () => {
   it("removes only the just-uploaded object after an RPC conflict", async () => {
     const removed: Array<{ bucket: string; path: string }> = [];
     const expectedPath = createKnowledgeSnapshot({
+      space: institutionSpace,
       sourceId,
       revisionId,
       markdown: input.markdown,
@@ -236,6 +258,7 @@ describe("saveKnowledgeSourceRevision", () => {
   it("compensates the uploaded object and maps a generic RPC failure", async () => {
     const removed: Array<{ bucket: string; path: string }> = [];
     const expectedPath = createKnowledgeSnapshot({
+      space: institutionSpace,
       sourceId,
       revisionId,
       markdown: input.markdown,

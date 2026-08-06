@@ -10,6 +10,7 @@ import {
   uuidSchema,
 } from "@/lib/api/request";
 import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import { revalidateKnowledgeSourcePortals } from "@/lib/api/resource-revalidation";
 import { parseIdempotencyKey } from "@/lib/api/idempotency";
 import { requestKnowledgePublication } from "@/lib/knowledge/service";
 import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
@@ -28,12 +29,14 @@ export async function POST(request: NextRequest, context: PublicationRouteContex
     const authorized = await requireApiInstitutionAdmin(institutionSlug);
     const knowledgeContext = createWorkspaceKnowledgeContext(authorized, institutionSlug);
     emptyMutationSchema.parse(await readBoundedJson(request, 64 * 1024));
+    const parsedSourceId = uuidSchema.parse(sourceId);
     const result = await requestKnowledgePublication({
       context: knowledgeContext,
-      sourceId: uuidSchema.parse(sourceId),
+      sourceId: parsedSourceId,
       action: "unpublish",
       idempotencyKey: parseIdempotencyKey(request.headers),
     });
+    await revalidateKnowledgeSourcePortals(knowledgeContext, parsedSourceId);
     return NextResponse.json(result, { headers: PRIVATE_NO_STORE_HEADERS });
   } catch (error) {
     return apiErrorResponse(error);

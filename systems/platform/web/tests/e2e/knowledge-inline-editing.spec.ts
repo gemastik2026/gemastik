@@ -35,6 +35,17 @@ test.describe("knowledge inline editing", () => {
     "Requires explicit confirmed development Supabase and RUN_PLATFORM_E2E=true",
   );
 
+  test("the workspace knowledge collection has no owner filter or selector", async ({
+    page,
+    knowledge,
+  }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    const seeded = await knowledge.seedEditableSource("text", "Dokumen Filter Pemilik", "# Awal\n");
+    await login(page, seeded.email);
+    await page.goto(seeded.detailUrl.replace(/\/knowledge\/[0-9a-f-]{36}$/, "/knowledge"));
+    await expect(page.getByLabel("Pemilik")).toHaveCount(0);
+  });
+
   for (const source of [
     { kind: "file", title: "Dokumen File" },
     { kind: "text", title: "Dokumen Teks" },

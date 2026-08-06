@@ -1,7 +1,6 @@
-import { requirePlatformAdmin } from "@/lib/auth/access";
+import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { platformScope } from "@/lib/resources/scope";
 import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
@@ -23,9 +22,7 @@ import {
 const PLATFORM_CREATOR_SCOPE: CreatorRunRequest["scope"] = { kind: "platform" };
 
 export default async function NewPlatformSkillPage() {
-  const actor = await requirePlatformAdmin() as { id: string };
-
-  const scope = platformScope();
+  const management = await requirePlatformManagementContext();
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
 
   const [initialState, mcpConnections, mcpError] = await Promise.all([
@@ -33,7 +30,7 @@ export default async function NewPlatformSkillPage() {
       agentId: GLOBAL_AGENT_ID,
       lockVersion: 1,
     })),
-    queryMcpReference(scope, actor.id).then(
+    queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
       (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
     ),

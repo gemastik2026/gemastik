@@ -62,6 +62,9 @@ function mapOptions(overrides: Record<string, unknown> = {}): ScrapeJobRequestOp
   } as ScrapeJobRequestOptions;
 }
 
+const SPACE = "00000000-0000-4000-8000-0000000000aa";
+const INSTITUTION = "00000000-0000-4000-8000-000000000010";
+
 function attemptFixture(
   operation: "scrape" | "crawl" | "map",
   overrides: Partial<ClaimedScrapeAttempt> = {},
@@ -75,7 +78,10 @@ function attemptFixture(
     jobId: "job-1",
     attemptId: "attempt-1",
     attempt: 1,
-    institutionId: "inst-1",
+    spaceId: SPACE,
+    ownerScope: "institution",
+    institutionId: INSTITUTION,
+    ownerPrefix: INSTITUTION,
     operation,
     sourceUrl: "https://example.go.id/beranda",
     requestOptions,

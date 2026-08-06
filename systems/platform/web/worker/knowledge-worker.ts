@@ -6,6 +6,7 @@ import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
 import { classifyKnowledgeFailure, InputFailure } from "@/lib/knowledge/retry";
 import { normalizeKnowledgeMediaType } from "@/lib/knowledge/schema";
 import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
+import { knowledgeStoragePath, loadKnowledgeSpaceById } from "@/lib/knowledge/context";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { LightRagParseClient } from "@/lib/knowledge/parse-client";
 import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
@@ -33,7 +34,7 @@ const POLL_MS = 1_000;
 
 type ClaimedJob = {
   id: string;
-  knowledge_space_id: "global";
+  knowledge_space_id: string;
   source_id: string;
   revision_id: string;
   draft_id: string | null;
@@ -44,7 +45,7 @@ type ClaimedJob = {
 
 export type ClaimedPublicationJob = {
   id: string;
-  spaceId: "global";
+  spaceId: string;
   sourceId: string;
   revisionId: string;
   action: "publish" | "unpublish";
@@ -69,7 +70,7 @@ export type KnowledgeWorkerDependencies = {
   clientFor?(): LightRagClient;
 };
 
-type Source = { id: string; knowledge_space_id: "global"; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
+type Source = { id: string; knowledge_space_id: string; kind: "file" | "text" | "url"; title: string; storage_path: string | null; content_text: string | null; source_url: string | null; mime_type: string | null; active_revision_id: string | null; is_active: boolean };
 
 function safeMessage(error: unknown) {
   const message = error instanceof Error ? error.message : "Pemrosesan sumber pengetahuan gagal.";
@@ -118,8 +119,9 @@ export async function claimPublicationJob(
     lease_seconds: leaseSeconds,
   });
   if (error) throw error;
-  const row = data?.[0] as {
+  const row = data?.[0] as unknown as {
     id: string;
+    knowledge_space_id: string;
     source_id: string;
     revision_id: string;
     action: "publish" | "unpublish";
@@ -136,7 +138,7 @@ export async function claimPublicationJob(
   if (!row) return null;
   return {
     id: row.id,
-    spaceId: "global",
+    spaceId: row.knowledge_space_id,
     sourceId: row.source_id,
     revisionId: row.revision_id,
     action: row.action,
@@ -254,12 +256,13 @@ async function downloadPublicationArtifact(db: SupabaseClient<Database>, publica
 
 async function loadServingMappings(
   db: SupabaseClient<Database>,
+  spaceId: string,
   mappingIds: string[],
 ): Promise<ServingMapping[]> {
   if (mappingIds.length === 0) return [];
   const { data, error } = await db.from("lightrag_document_mappings")
     .select("id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
-    .eq("knowledge_space_id", "global")
+    .eq("knowledge_space_id", spaceId)
     .in("id", mappingIds);
   if (error) throw error;
   return (data ?? []).map((row) => ({
@@ -345,16 +348,16 @@ export class KnowledgeWorker {
     try {
       const { data: source, error: sourceError } = await supabase.from("knowledge_sources")
         .select("id,knowledge_space_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active")
-        .eq("id", job.source_id).eq("knowledge_space_id", "global").maybeSingle();
+        .eq("id", job.source_id).eq("knowledge_space_id", job.knowledge_space_id).maybeSingle();
       const { data: revision, error: revisionError } = await supabase.from("knowledge_source_revisions")
-        .select("id,knowledge_space_id,source_id").eq("id", job.revision_id).eq("knowledge_space_id", "global").eq("source_id", job.source_id).maybeSingle();
+        .select("id,knowledge_space_id,source_id").eq("id", job.revision_id).eq("knowledge_space_id", job.knowledge_space_id).eq("source_id", job.source_id).maybeSingle();
       if (sourceError || revisionError || !source || !revision || !source.is_active || source.knowledge_space_id !== job.knowledge_space_id || revision.knowledge_space_id !== job.knowledge_space_id || revision.source_id !== job.source_id) {
-        throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada global Space.");
+        throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada Space yang sama.");
       }
       if (job.draft_id) {
         const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
-          .select("id,knowledge_space_id").eq("id", job.draft_id).eq("knowledge_space_id", "global").maybeSingle();
-        if (draftError || !draft) throw new InputFailure("JOB_SPACE_MISMATCH", "Draft tidak ditemukan atau tidak berada pada global Space.");
+          .select("id,knowledge_space_id").eq("id", job.draft_id).eq("knowledge_space_id", job.knowledge_space_id).maybeSingle();
+        if (draftError || !draft) throw new InputFailure("JOB_SPACE_MISMATCH", "Draft tidak ditemukan atau tidak berada pada Space yang sama.");
       }
       renewal = setInterval(() => { void renew(); }, 30_000);
       const typedSource = source as Source;
@@ -387,7 +390,7 @@ export class KnowledgeWorker {
     const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
       .select("id,original_checksum")
       .eq("id", job.draft_id!)
-      .eq("knowledge_space_id", "global")
+      .eq("knowledge_space_id", job.knowledge_space_id)
       .single();
     if (draftError || !draft) throw new InputFailure("INVALID_FILE_CONTENT", "Draft tidak ditemukan.");
 
@@ -473,9 +476,11 @@ export class KnowledgeWorker {
       derivativeBytes = await parseClient.downloadParseArtifact(workspaceKey, job.draft_id!, "derivative", signal);
     }
 
-    const parserMarkdownPath = `global/${job.source_id}/${job.revision_id}/parser-markdown.md`;
+    const space = await loadKnowledgeSpaceById(supabase, job.knowledge_space_id);
+    if (!space) throw new InputFailure("JOB_SPACE_MISMATCH", "Ruang pengetahuan tidak ditemukan.");
+    const parserMarkdownPath = knowledgeStoragePath(space, job.source_id, `${job.revision_id}/parser-markdown.md`);
     const derivativePath = derivativeBytes
-      ? `global/${job.source_id}/${job.revision_id}/derivative`
+      ? knowledgeStoragePath(space, job.source_id, `${job.revision_id}/derivative`)
       : null;
 
     const { error: mdUploadError } = await supabase.storage.from(BUCKET).upload(parserMarkdownPath, markdownBytes, {
@@ -519,7 +524,7 @@ export class KnowledgeWorker {
       const { data: draft, error: draftError } = await supabase.from("knowledge_parse_drafts")
         .select("final_markdown_path,final_markdown_checksum")
         .eq("id", job.draft_id)
-        .eq("knowledge_space_id", "global")
+        .eq("knowledge_space_id", job.knowledge_space_id)
         .single();
       if (draftError || !draft || !draft.final_markdown_path || !draft.final_markdown_checksum) {
         throw new InputFailure("INVALID_FILE_CONTENT", "Draft belum memiliki markdown final.");
@@ -552,6 +557,7 @@ export class KnowledgeWorker {
       db: supabase,
       client: this.clientForAgent(),
       workspaceSecret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
+      spaceId: job.knowledge_space_id,
       sourceId: job.source_id,
       revisionId: job.revision_id,
       ingestionId: job.id,
@@ -582,7 +588,7 @@ export class KnowledgeWorker {
       .from("lightrag_document_mappings")
       .select("id,knowledge_space_id,agent_id,workspace_key,document_key,content_checksum,pipeline_hash")
       .eq("id", job.mapping_id)
-      .eq("knowledge_space_id", "global")
+      .eq("knowledge_space_id", job.knowledge_space_id)
       .single();
     if (error || !mapping) throw new InputFailure("DELETE_MAPPING_MISSING", "Pemetaan dokumen tidak tersedia.");
     await deleteMappedDocument({
@@ -627,6 +633,7 @@ export class KnowledgeWorker {
           db,
           client: this.clientForAgent(),
           workspaceSecret: this.workspaceSecret(),
+          spaceId: publication.spaceId,
           sourceId: publication.sourceId,
           revisionId: publication.revisionId,
           publicationJobId: publication.id,
@@ -649,11 +656,12 @@ export class KnowledgeWorker {
         return;
       }
 
-      const mappings = await loadServingMappings(db, publication.expectedMappingIds);
+      const mappings = await loadServingMappings(db, publication.spaceId, publication.expectedMappingIds);
       await markKnowledgePublicationRemoteStarted(db, publication.id, publication.leaseOwner);
       await deleteRevisionFromServingScopes({
         db,
         client: this.clientForAgent(),
+        spaceId: publication.spaceId,
         mappings,
         publicationJobId: publication.id,
         signal: controller.signal,
@@ -679,6 +687,7 @@ export class KnowledgeWorker {
           await deleteRevisionFromServingScopes({
             db,
             client: this.clientForAgent(),
+            spaceId: publication.spaceId,
             mappings: stagedMappings,
             publicationJobId: publication.id,
             signal: controller.signal,

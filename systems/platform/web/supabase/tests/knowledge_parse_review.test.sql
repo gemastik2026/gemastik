@@ -2,6 +2,7 @@ begin;
 select plan(18);
 
 \set actor_id '00000000-0000-0000-0000-0000000000a1'
+\set fixture_source_id '20000000-0000-0000-0000-000000000010'
 
 select has_column('knowledge_upload_batches', 'knowledge_space_id');
 select has_column('knowledge_parse_drafts', 'knowledge_space_id');
@@ -52,7 +53,7 @@ select throws_ok(
     1024
   ) $$,
   '42501',
-  'GLOBAL_KNOWLEDGE_ACTOR_UNAUTHORIZED',
+  'MANAGEMENT_OWNER_UNAUTHORIZED',
   'platform actor cannot supply workspace context'
 );
 
@@ -62,8 +63,8 @@ select public.create_knowledge_upload_batch(
 
 select is(
   (select knowledge_space_id from public.knowledge_upload_batches where id = :'batch_batch_id'::uuid),
-  'global',
-  'upload batch is global'
+  (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null),
+  'upload batch is platform-owned'
 );
 
 select * from public.create_knowledge_file_draft(
@@ -77,7 +78,7 @@ select * from public.create_knowledge_file_draft(
   'text/plain',
   12,
   repeat('a', 64),
-  'global/20000000-0000-0000-0000-000000000010/uploads/parse-fixture.txt',
+  concat('platform/', :'fixture_source_id', '/uploads/parse-fixture.txt'),
   'file'
 ) \gset draft_
 
@@ -89,11 +90,11 @@ select is(
    where s.id = :'draft_source_id'::uuid
      and d.id = :'draft_draft_id'::uuid
      and j.id = :'draft_job_id'::uuid
-     and s.knowledge_space_id = 'global'
-     and d.knowledge_space_id = 'global'
-     and j.knowledge_space_id = 'global'),
+     and s.knowledge_space_id = (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null)
+     and d.knowledge_space_id = (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null)
+     and j.knowledge_space_id = (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null)),
   1,
-  'source, draft, and parse job share the global space before approval'
+  'source, draft, and parse job share the platform Space before approval'
 );
 select is(
   (select revision_id from public.knowledge_parse_drafts where id = :'draft_draft_id'::uuid),
@@ -113,19 +114,22 @@ select is(
 
 select throws_ok(
   $$ select public.complete_knowledge_parse(
-    gen_random_uuid(),
-    gen_random_uuid(),
+    (select id from public.knowledge_jobs
+     where source_id = '20000000-0000-0000-0000-000000000010'::uuid
+       and operation = 'parse_document' limit 1),
+    (select id from public.knowledge_parse_drafts
+     where source_id = '20000000-0000-0000-0000-000000000010'::uuid limit 1),
     'parser-v1',
     'pipeline-v1',
-    'tenant-a/not-global.md',
+    'tenant-a/not-platform.md',
     '',
     '{}'::jsonb,
     '{}'::jsonb,
     '[]'::jsonb
   ) $$,
-  null,
-  'KNOWLEDGE_PARSE_STORAGE_PATH_INVALID',
-  'parser rejects non-global storage paths'
+  '22023',
+  'OWNER_STORAGE_PATH_INVALID',
+  'parser rejects non-owner storage paths'
 );
 
 set local role service_role;
@@ -134,8 +138,8 @@ select public.complete_knowledge_parse(
   :'draft_draft_id'::uuid,
   'parser-v1',
   'pipeline-v1',
-  'global/parse-fixture/parser.md',
-  'global/parse-fixture/derivative.json',
+  concat('platform/', :'draft_source_id', '/drafts/', :'draft_draft_id', '/parser.md'),
+  concat('platform/', :'draft_source_id', '/drafts/', :'draft_draft_id', '/derivative.json'),
   '{"pages":1}'::jsonb,
   '{"characters":12}'::jsonb,
   '[]'::jsonb
@@ -165,7 +169,7 @@ select * from public.approve_knowledge_parse_draft(
   :'draft_revision_id'::uuid,
   'Parse review fixture',
   'knowledge-files',
-  concat('global/', :'draft_source_id', '/final.md'),
+  concat('platform/', :'draft_source_id', '/revisions/', :'draft_revision_id', '/', repeat('b', 64), '.md'),
   repeat('b', 64)
 ) \gset approval_
 
@@ -182,9 +186,10 @@ select is(
 );
 select is(
   (select count(*)::int from public.knowledge_jobs
-   where source_id = :'draft_source_id'::uuid and knowledge_space_id = 'global'),
+   where source_id = :'draft_source_id'::uuid
+     and knowledge_space_id = (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null)),
   2,
-  'approval preserves the parse job and adds one global index job'
+  'approval preserves the parse job and adds one platform index job'
 );
 
 select * from finish();

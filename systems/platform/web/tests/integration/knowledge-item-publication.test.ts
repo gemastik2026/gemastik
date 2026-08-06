@@ -15,17 +15,18 @@ suite("Knowledge Item publication lifecycle", () => {
     const sourceId = crypto.randomUUID();
     await db.from("knowledge_sources").insert({
       id: sourceId,
-      institution_id: fixture.institutionId,
+      knowledge_space_id: fixture.spaceId,
       kind: "text",
       title: `Publication ${crypto.randomUUID()}`,
       content_text: "Stored approved bytes",
       created_by: fixture.adminId,
       status: "ready",
       is_active: true,
+      edit_version: 1,
     });
     const { data: revision } = await db.from("knowledge_source_revisions")
       .insert({
-        institution_id: fixture.institutionId,
+        knowledge_space_id: fixture.spaceId,
         source_id: sourceId,
         revision_number: 1,
         status: "ready",
@@ -37,7 +38,7 @@ suite("Knowledge Item publication lifecycle", () => {
       .update({ indexed_revision_id: revision!.id })
       .eq("id", sourceId);
     await db.from("knowledge_indexed_documents").insert({
-      institution_id: fixture.institutionId,
+      knowledge_space_id: fixture.spaceId,
       source_id: sourceId,
       revision_id: revision!.id,
       workspace_key: "1".repeat(64),
@@ -45,11 +46,22 @@ suite("Knowledge Item publication lifecycle", () => {
       content_checksum: "a".repeat(64),
       pipeline_hash: "3".repeat(64),
       artifact_bucket: "knowledge-files",
-      artifact_storage_key: `indexed/${fixture.institutionId}/${sourceId}/${revision!.id}/a`,
+      artifact_storage_key: `platform/${sourceId}/${revision!.id}/a`,
       artifact_media_type: "text/plain",
       artifact_checksum: "a".repeat(64),
     });
     return { sourceId, revisionId: revision!.id };
+  }
+
+  function publicationArgs(fixture: Awaited<ReturnType<typeof seedKnowledgeFixture>>, sourceId: string) {
+    return {
+      p_actor_id: fixture.adminId,
+      p_portal: "workspace",
+      p_context_institution_id: fixture.institutionId,
+      p_context_institution_slug: fixture.institutionSlug,
+      p_source_id: sourceId,
+      p_expected_version: 1,
+    };
   }
 
   it("unpublish preserves the indexed revision and a later publish recreates serving mappings", async () => {
@@ -59,14 +71,7 @@ suite("Knowledge Item publication lifecycle", () => {
     const { sourceId, revisionId } = await seedUnpublishedItem(db, fixture);
 
     // Publish phase: stage one processed mapping and commit.
-    await db.rpc("request_knowledge_publication", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      p_source_id: sourceId,
-      p_action: "publish",
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "a".repeat(64),
-    });
+    await db.rpc("request_knowledge_publication", publicationArgs(fixture, sourceId));
     const { data: claimed } = await db.rpc("claim_knowledge_publication_job", {
       worker_id: "pub-worker",
       lease_seconds: 90,
@@ -75,7 +80,7 @@ suite("Knowledge Item publication lifecycle", () => {
     const mappingId = crypto.randomUUID();
     await db.from("lightrag_document_mappings").insert({
       id: mappingId,
-      institution_id: fixture.institutionId,
+      knowledge_space_id: fixture.spaceId,
       agent_id: fixture.agentId,
       source_id: sourceId,
       revision_id: revisionId,
@@ -101,14 +106,6 @@ suite("Knowledge Item publication lifecycle", () => {
     });
 
     // Unpublish phase: delete the serving mapping then commit.
-    await db.rpc("request_knowledge_publication", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      p_source_id: sourceId,
-      p_action: "unpublish",
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "b".repeat(64),
-    });
     const { data: claimedUnpub } = await db.rpc("claim_knowledge_publication_job", {
       worker_id: "unpub-worker",
       lease_seconds: 90,
@@ -142,14 +139,7 @@ suite("Knowledge Item publication lifecycle", () => {
     expect(count).toBe(1);
 
     // Re-publish from the preserved artifact.
-    await db.rpc("request_knowledge_publication", {
-      actor_id: fixture.adminId,
-      target_institution_id: fixture.institutionId,
-      p_source_id: sourceId,
-      p_action: "publish",
-      idempotency_key: crypto.randomUUID(),
-      request_checksum: "c".repeat(64),
-    });
+    await db.rpc("request_knowledge_publication", publicationArgs(fixture, sourceId));
     const { data: claimedRepub } = await db.rpc("claim_knowledge_publication_job", {
       worker_id: "pub-worker",
       lease_seconds: 90,
@@ -158,7 +148,7 @@ suite("Knowledge Item publication lifecycle", () => {
     const recreatedId = crypto.randomUUID();
     await db.from("lightrag_document_mappings").insert({
       id: recreatedId,
-      institution_id: fixture.institutionId,
+      knowledge_space_id: fixture.spaceId,
       agent_id: fixture.agentId,
       source_id: sourceId,
       revision_id: revisionId,

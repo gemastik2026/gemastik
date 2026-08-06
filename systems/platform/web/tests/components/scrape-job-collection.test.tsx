@@ -19,6 +19,22 @@ const ZERO_COUNTS: ScrapeJobCounts = {
   rejected: 0,
 };
 
+const acmeOwner = {
+  ownerScope: "institution" as const,
+  institutionId: "20000000-0000-4000-8000-000000000001",
+  institutionSlug: "acme",
+  institutionName: "Acme",
+  institutionStatus: "active" as const,
+};
+
+const platformOwner = {
+  ownerScope: "platform" as const,
+  institutionId: null,
+  institutionSlug: null,
+  institutionName: null,
+  institutionStatus: null,
+};
+
 function makeJob(overrides: Partial<ScrapeJobSummary> = {}): ScrapeJobSummary {
   return {
     id: "job-1",
@@ -30,6 +46,7 @@ function makeJob(overrides: Partial<ScrapeJobSummary> = {}): ScrapeJobSummary {
     allowedActions: ["open_knowledge_items"],
     failure: null,
     optionsPurgedAt: "2026-08-01T00:05:00Z",
+    owner: acmeOwner,
     createdAt: "2026-08-01T00:00:00Z",
     updatedAt: "2026-08-01T00:10:00Z",
     ...overrides,
@@ -78,6 +95,33 @@ afterEach(() => {
 });
 
 describe("ScrapeJobCollection", () => {
+  it("renders Platform owner labels and the owner filter on a platform collection", () => {
+    render(
+      <ScrapeJobCollection
+        routeContext={{ portal: "platform", basePath: "/platform/knowledge", apiBasePath: "/api/platform/knowledge" }}
+        page={{ items: [makeJob({ owner: platformOwner }), makeJob({ id: "job-2", owner: acmeOwner })], nextCursor: null }}
+        counts={stateCounts({ completed: 2 })}
+        ownerFilter="20000000-0000-4000-8000-000000000001"
+        ownerOptions={[{ value: "20000000-0000-4000-8000-000000000001", label: "Acme · Aktif" }]}
+      />,
+    );
+
+    const filter = screen.getByLabelText("Pemilik") as HTMLSelectElement;
+    expect(filter).toHaveValue("20000000-0000-4000-8000-000000000001");
+    expect(Array.from(filter.options).map((option) => option.textContent)).toEqual(["Semua", "Platform", "Acme · Aktif"]);
+    expect(screen.getAllByText("Platform").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Acme · Aktif").length).toBeGreaterThan(0);
+  });
+
+  it("omits the owner filter and owner column for a workspace collection", () => {
+    render(
+      <ScrapeJobCollection institutionSlug="acme" page={{ items: [makeJob()], nextCursor: null }} counts={stateCounts({ completed: 1 })} />,
+    );
+
+    expect(screen.queryByLabelText("Pemilik")).not.toBeInTheDocument();
+    expect(screen.queryByRole("columnheader", { name: "Pemilik" })).not.toBeInTheDocument();
+  });
+
   it("renders operation/state/search filters and accessible desktop table plus mobile cards", () => {
     render(<ScrapeJobCollection institutionSlug="acme" page={samplePage()} counts={stateCounts({ completed: 1, failed: 1 })} />);
 

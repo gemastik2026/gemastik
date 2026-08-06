@@ -8,6 +8,7 @@ import {
   readBoundedJson,
 } from "@/lib/api/request";
 import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import { revalidateResourcePortals } from "@/lib/api/resource-revalidation";
 import { parseIdempotencyKey } from "@/lib/api/idempotency";
 import { scrapeJobListQuerySchema } from "@/lib/web-scraping/job-schema";
 import { createScrapeJob } from "@/lib/web-scraping/job-service";
@@ -23,7 +24,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
   try {
     const { institutionSlug } = await context.params;
     assertSameOriginMutation(request);
-    const { actor } = await requireApiInstitutionAdmin(institutionSlug);
+    const { actor, membership } = await requireApiInstitutionAdmin(institutionSlug);
     const idempotencyKey = parseIdempotencyKey(request.headers);
     const body = await readBoundedJson(request, 64 * 1024);
     const job = await createScrapeJob({
@@ -32,6 +33,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
       idempotencyKey,
       body,
     });
+    revalidateResourcePortals({ domain: "scraping", scope: { kind: "institution", institutionId: membership.institutionId, institutionSlug }, resourceId: job.id });
     return NextResponse.json(job, {
       status: 201,
       headers: PRIVATE_NO_STORE_HEADERS,

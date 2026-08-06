@@ -156,7 +156,13 @@ type SkillRow = {
   instructions: string | null;
   package_revision_id: string | null;
 };
-type KnowledgeRow = { source_id: string; revision_id: string; document_key: string };
+type KnowledgeRow = {
+  source_id: string;
+  revision_id: string;
+  document_key: string;
+  knowledge_spaces: { owner_scope: string; institution_id: string | null };
+};
+type InstitutionStatusRow = { id: string; status: string };
 type AccessPolicyRow = { tool_id: string; access_policy: unknown };
 type DocumentPolicyRow = { tool_id: string; operation: string; document_policy: unknown };
 type SkillFieldRow = {
@@ -193,19 +199,85 @@ type ToolRow = {
   mcp_connections: ToolConnectionRow | null;
 };
 
+type RuntimeOwnerFilter =
+  | { ownerScope: "platform" }
+  | { ownerScope: "institution"; institutionStatus: "active" };
+
+type RuntimeResourceBatch = {
+  agent: {
+    id: string;
+    name: string;
+    description: string | null;
+    instructions: string | null;
+    fallback_message: string | null;
+    lock_version: number;
+  };
+  skills: SkillRow[];
+  knowledge: KnowledgeRow[];
+  tools: ToolRow[];
+};
+
+type SharedRuntimeTables = {
+  accessPolicyRows: AccessPolicyRow[];
+  documentPolicyRows: DocumentPolicyRow[];
+  fieldRows: SkillFieldRow[];
+};
+
 function asLoosePromise<T>(query: LooseQuery): Promise<LooseResult<T>> {
   return query as unknown as Promise<LooseResult<T>>;
 }
 
 export async function resolveConfiguredLiveGovAgent(): Promise<LiveGovAgent> {
-  return loadLiveGovAgent(GLOBAL_AGENT_ID, GLOBAL_AGENT_ID);
+  return loadLiveGovAgent();
 }
 
-export async function loadLiveGovAgent(
-  _institutionId: string | null,
-  _agentId: string,
-): Promise<LiveGovAgent> {
+export async function loadLiveGovAgent(): Promise<LiveGovAgent> {
+  const [platformResources, activeInstitutionResources, sharedTables] =
+    await Promise.all([
+      loadRuntimeResources({ ownerScope: "platform" }),
+      loadRuntimeResources({
+        ownerScope: "institution",
+        institutionStatus: "active",
+      }),
+      loadSharedRuntimeTables(),
+    ]);
+  return mergeRuntimeResources(
+    platformResources,
+    activeInstitutionResources,
+    sharedTables,
+  );
+}
+
+/**
+ * Loads the runtime tables that are not owner-scoped exactly once, so merged
+ * per-owner batches never duplicate access policies, document policies, or
+ * skill fields.
+ */
+async function loadSharedRuntimeTables(): Promise<SharedRuntimeTables> {
+  const loose = adminClient() as unknown as LooseClient;
+  const [accessPoliciesResult, documentPoliciesResult, skillFieldsResult] = await Promise.all([
+    asLoosePromise<AccessPolicyRow[]>(loose
+      .from("mcp_tool_access_policies")
+      .select("tool_id, access_policy")),
+    asLoosePromise<DocumentPolicyRow[]>(loose
+      .from("mcp_document_policy_mappings")
+      .select("tool_id, operation, document_policy")),
+    asLoosePromise<SkillFieldRow[]>(loose
+      .from("skill_fields")
+      .select("id, skill_id, field_key, label, field_type, is_required, sort_order, validation")),
+  ]);
+  return {
+    accessPolicyRows: accessPoliciesResult.data ?? [],
+    documentPolicyRows: documentPoliciesResult.data ?? [],
+    fieldRows: skillFieldsResult.data ?? [],
+  };
+}
+
+async function loadRuntimeResources(
+  filter: RuntimeOwnerFilter,
+): Promise<RuntimeResourceBatch> {
   const supabase = adminClient();
+  const loose = supabase as unknown as LooseClient;
 
   const agentPromise = supabase
     .from("agents")
@@ -213,7 +285,6 @@ export async function loadLiveGovAgent(
     .eq("id", GLOBAL_AGENT_ID)
     .single();
 
-  const loose = supabase as unknown as LooseClient;
   const skillsPromise = asLoosePromise<SkillRow[]>(loose
     .from("skills")
     .select("id, owner_scope, institution_id, name, description, instructions, package_revision_id")
@@ -221,61 +292,88 @@ export async function loadLiveGovAgent(
     .eq("publication_status", "published")
     .is("archived_at", null)
     .is("system_role", null)
+    .eq("owner_scope", filter.ownerScope)
     .order("sort_order", { ascending: true }));
 
   const knowledgePromise = asLoosePromise<KnowledgeRow[]>(loose
     .from("lightrag_document_mappings")
-    .select("source_id, revision_id, document_key")
+    .select("source_id, revision_id, document_key, knowledge_spaces!inner(owner_scope, institution_id)")
     .eq("agent_id", GLOBAL_AGENT_ID)
-    .eq("state", "serving"));
+    .eq("state", "serving")
+    .eq("knowledge_spaces.owner_scope", filter.ownerScope));
 
   const toolsPromise = asLoosePromise<ToolRow[]>(loose
     .from("mcp_tools")
     .select("id, connection_id, name, qualified_name, description, input_schema, capability_metadata, is_active, mcp_connections!inner(owner_scope,institution_id,status,endpoint,auth_type,encrypted_credential,credential_iv,credential_tag)")
     .eq("is_active", true)
-    .eq("mcp_connections.status", "healthy"));
+    .eq("mcp_connections.status", "healthy")
+    .eq("mcp_connections.owner_scope", filter.ownerScope));
 
-  const accessPoliciesPromise = asLoosePromise<AccessPolicyRow[]>(loose
-    .from("mcp_tool_access_policies")
-    .select("tool_id, access_policy"));
-
-  const documentPoliciesPromise = asLoosePromise<DocumentPolicyRow[]>(loose
-    .from("mcp_document_policy_mappings")
-    .select("tool_id, operation, document_policy"));
-
-  const skillFieldsPromise = asLoosePromise<SkillFieldRow[]>(loose
-    .from("skill_fields")
-    .select("id, skill_id, field_key, label, field_type, is_required, sort_order, validation"));
+  const institutionsPromise = filter.ownerScope === "institution"
+    ? asLoosePromise<InstitutionStatusRow[]>(loose
+        .from("institutions")
+        .select("id, status"))
+    : Promise.resolve<LooseResult<InstitutionStatusRow[]>>({ data: [], error: null });
 
   const [
     agentResult,
     skillsResult,
     knowledgeResult,
     toolsResult,
-    accessPoliciesResult,
-    documentPoliciesResult,
-    skillFieldsResult,
+    institutionsResult,
   ] = await Promise.all([
     agentPromise,
     skillsPromise,
     knowledgePromise,
     toolsPromise,
-    accessPoliciesPromise,
-    documentPoliciesPromise,
-    skillFieldsPromise,
+    institutionsPromise,
   ]);
 
   if (agentResult.error || !agentResult.data) {
     throw new Error("Agent not found");
   }
 
-  const agent = agentResult.data;
-  const skills = skillsResult.data ?? [];
-  const knowledgeRows = knowledgeResult.data ?? [];
-  const toolRows = toolsResult.data ?? [];
-  const accessPolicyRows = accessPoliciesResult.data ?? [];
-  const documentPolicyRows = documentPoliciesResult.data ?? [];
-  const fieldRows = skillFieldsResult.data ?? [];
+  const institutionStatus = new Map<string, string>(
+    (institutionsResult.data ?? []).map((row) => [row.id, row.status]),
+  );
+
+  let skills = skillsResult.data ?? [];
+  let knowledgeRows = knowledgeResult.data ?? [];
+  let toolRows = toolsResult.data ?? [];
+
+  if (filter.ownerScope === "institution") {
+    skills = skills.filter(
+      (skill) => institutionStatus.get(skill.institution_id ?? "") === "active",
+    );
+    knowledgeRows = knowledgeRows.filter(
+      (row) => institutionStatus.get(row.knowledge_spaces.institution_id ?? "") === "active",
+    );
+    toolRows = toolRows.filter(
+      (tool) => institutionStatus.get(tool.mcp_connections?.institution_id ?? "") === "active",
+    );
+  }
+
+  return {
+    agent: agentResult.data,
+    skills,
+    knowledge: knowledgeRows,
+    tools: toolRows,
+  };
+}
+
+function mergeRuntimeResources(
+  platformResources: RuntimeResourceBatch,
+  activeInstitutionResources: RuntimeResourceBatch,
+  sharedTables: SharedRuntimeTables,
+): LiveGovAgent {
+  const agent = platformResources.agent;
+  const skills = [...platformResources.skills, ...activeInstitutionResources.skills];
+  const knowledgeRows = [...platformResources.knowledge, ...activeInstitutionResources.knowledge];
+  const toolRows = [...platformResources.tools, ...activeInstitutionResources.tools];
+  const accessPolicyRows = sharedTables.accessPolicyRows;
+  const documentPolicyRows = sharedTables.documentPolicyRows;
+  const fieldRows = sharedTables.fieldRows;
+
   const accessPolicyByTool = new Map<string, OperationAccessPolicy>();
   for (const row of accessPolicyRows) {
     accessPolicyByTool.set(row.tool_id, row.access_policy as OperationAccessPolicy);

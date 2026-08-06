@@ -2,11 +2,10 @@ import { notFound } from "next/navigation";
 import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { getPpidSkillPreviewKey } from "@/components/skill-studio/ppid-skill-conversation-preview";
-import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { projectSkillMarkdown } from "@/lib/skills/skill-md";
-import { institutionScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { serverEnv } from "@/lib/env";
 import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
@@ -14,6 +13,7 @@ import { toStudioState } from "@/lib/skills/editor-state";
 import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
+import { getSkillTarget } from "@/lib/skills/queries";
 import {
   saveSkillStudioAction,
   loadLatestSkillStudioAction,
@@ -31,24 +31,23 @@ export default async function EditSkillPage({
   params: Promise<{ institutionSlug: string; agentId: string; skillId: string }>;
 }) {
   const { institutionSlug, agentId, skillId } = await params;
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
+  if (agentId !== GLOBAL_AGENT_ID) notFound();
 
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
   const creatorScope: CreatorRunRequest["scope"] = { kind: "workspace", institutionSlug };
 
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
-
-  const loadStudio = service.load({
-    scope,
-    agentId,
+  const loadStudio = getSkillTarget({ management, skillId }).then((target) => service.load({
+    scope: target.targetScope,
+    agentId: GLOBAL_AGENT_ID,
     skillId,
-  });
+  }));
 
   const [loaded, mcpConnections, mcpError] = await Promise.all([
     loadStudio,
-    queryMcpReference(scope, actor.id).then(
+    queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
       (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
     ),

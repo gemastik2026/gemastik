@@ -6,6 +6,8 @@ import { usePathname } from "next/navigation";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
 import { CursorPagination } from "@/components/admin/cursor-pagination";
 import { PageState } from "@/components/admin/page-state";
+import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
+import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
 import { Badge } from "@/components/ui/badge";
 import { buttonVariants } from "@/components/ui/button";
@@ -89,12 +91,14 @@ function countSummary(counts: ScrapeJobCounts): string {
   return parts.join(" · ");
 }
 
-export function ScrapeJobCollection({ institutionSlug, routeContext, page, counts, query }: {
+export function ScrapeJobCollection({ institutionSlug, routeContext, page, counts, query, ownerFilter, ownerOptions }: {
   institutionSlug?: string;
   routeContext?: KnowledgeRouteContext;
   page: CursorPage<ScrapeJobSummary>;
   counts: Record<ScrapeJobState, number>;
   query?: ScrapeJobCollectionQuery | null;
+  ownerFilter?: string;
+  ownerOptions?: Array<{ value: string; label: string }>;
 }) {
   const pathname = usePathname();
   const queryRef = useRef(query ?? null);
@@ -105,6 +109,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
   const [view, setView] = useState<CursorPage<ScrapeJobSummary> | null>(null);
   const display = view ?? page;
   const active = display.items.some((item) => ACTIVE_JOB_STATES.has(item.state));
+  const showOwner = ownerOptions !== undefined;
 
   const polling = useVisibilityPolling<CursorPage<ScrapeJobSummary>>({
     enabled: active,
@@ -115,6 +120,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
       if (current?.state) params.set("state", current.state);
       if (current?.search) params.set("search", current.search);
       if (current?.cursor) params.set("cursor", current.cursor);
+      if (ownerFilter) params.set("owner", ownerFilter);
       const serialized = params.toString();
       const response = await fetch(
         `${routeContext?.apiBasePath.replace(/\/knowledge$/, "") ?? `/api/workspaces/${encodeURIComponent(institutionSlug ?? "")}`}/scrape-jobs${serialized ? `?${serialized}` : ""}`,
@@ -122,7 +128,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
       );
       if (!response.ok) throw await readSafeApiError(response);
       return await response.json() as CursorPage<ScrapeJobSummary>;
-    }, [institutionSlug, routeContext]),
+    }, [institutionSlug, routeContext, ownerFilter]),
     fingerprint: useCallback((next: CursorPage<ScrapeJobSummary>) =>
       JSON.stringify(next.items.map((item) => `${item.id}:${item.state}:${item.updatedAt}`).join("|")),
       []),
@@ -160,6 +166,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
         <TableRow>
           <TableHead>Operation</TableHead>
           <TableHead>Source</TableHead>
+          {showOwner ? <TableHead>Pemilik</TableHead> : null}
           <TableHead>State</TableHead>
           <TableHead>Counts</TableHead>
           <TableHead>Attempts</TableHead>
@@ -173,6 +180,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
           <TableRow key={item.id}>
             <TableCell>{OPERATION_LABELS[item.operation]}</TableCell>
             <TableCell className="max-w-64 truncate" title={item.sourceUrl}>{sourcePath(item.sourceUrl)}</TableCell>
+            {showOwner ? <TableCell><ResourceOwnerLabel owner={item.owner} /></TableCell> : null}
             <TableCell><Badge variant="outline">{STATE_LABELS[item.state]}</Badge></TableCell>
             <TableCell className="text-sm text-muted-foreground">{countSummary(item.counts)}</TableCell>
             <TableCell>{item.attemptCount}</TableCell>
@@ -192,6 +200,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
           <CardHeader><CardTitle><Link className="text-primary underline underline-offset-4" href={detailHref(item.id)}>{sourcePath(item.sourceUrl)}</Link></CardTitle></CardHeader>
           <CardContent className="grid grid-cols-2 gap-2 text-sm">
             <span>Operation</span><span>{OPERATION_LABELS[item.operation]}</span>
+            {showOwner ? <><span>Pemilik</span><span><ResourceOwnerLabel owner={item.owner} /></span></> : null}
             <span>State</span><span>{STATE_LABELS[item.state]}</span>
             <span>Counts</span><span>{countSummary(item.counts)}</span>
             <span>Attempts</span><span>{item.attemptCount}</span>
@@ -209,6 +218,7 @@ export function ScrapeJobCollection({ institutionSlug, routeContext, page, count
         search={query?.search ?? ""}
         searchLabel="Cari pekerjaan"
         filters={<>
+          {showOwner ? <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions ?? []} /> : null}
           <label className="flex flex-col gap-1.5 text-sm font-medium">
             Operation
             <select name="operation" defaultValue={query?.operation ?? ""} className="flex h-9 w-44 rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors">

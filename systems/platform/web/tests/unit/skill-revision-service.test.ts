@@ -7,6 +7,9 @@ import { rootChecksum, sha256 } from "@/lib/skills/checksum";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 import { platformScope, type ResourceScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import type { VerifiedActor } from "@/lib/auth/types";
+import { createInstitutionManagementContext } from "@/lib/resources/management-context";
+import type { ManagementActorContext } from "@/lib/resources/management-context";
 
 function repository(): SkillRepository {
   return {
@@ -17,13 +20,6 @@ function repository(): SkillRepository {
     uploadObject: vi.fn().mockResolvedValue(undefined),
     loadStagedFile: vi.fn(),
     replaceUploadFiles: vi.fn().mockResolvedValue([]),
-    commitRevision: vi.fn().mockResolvedValue({
-      skillId: "00000000-0000-4000-8000-000000000201",
-      packageId: "00000000-0000-4000-8000-000000000202",
-      revisionId: "00000000-0000-4000-8000-000000000203",
-      lockVersion: 2,
-    }),
-    duplicateSkill: vi.fn(),
     loadStoredFile: vi.fn(),
     loadRevision: vi.fn(),
     downloadObject: vi.fn(),
@@ -47,11 +43,41 @@ function repository(): SkillRepository {
   };
 }
 
-const scope: ResourceScope = {
+const scope: Extract<ResourceScope, { kind: "institution" }> = {
   kind: "institution",
   institutionId: "00000000-0000-4000-8000-000000000002",
   institutionSlug: "test-institution",
 };
+
+const institutionActor: VerifiedActor = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "admin@example.go.id",
+  displayName: "Institution Admin",
+  globalRole: null,
+  disabled: false,
+  memberships: [{
+    institutionId: scope.institutionId,
+    institutionSlug: scope.institutionSlug,
+    institutionName: "Test Institution",
+    institutionLogoUrl: "",
+    institutionStatus: "active",
+    membershipStatus: "active",
+    role: "institution_admin",
+  }],
+};
+
+const managementContext: ManagementActorContext = createInstitutionManagementContext({
+  actor: institutionActor,
+  membership: {
+    institutionId: scope.institutionId,
+    institutionSlug: scope.institutionSlug,
+    institutionName: "Test Institution",
+    institutionLogoUrl: "",
+    institutionStatus: "active",
+    membershipStatus: "active",
+    role: "institution_admin",
+  },
+}, scope.institutionSlug);
 
 const markdown = `---
 name: layanan-ppid
@@ -64,8 +90,8 @@ describe("Skill revision service", () => {
   it("rejects non-global mutation targets before creating an upload", async () => {
     const repo = repository();
     const result = await createSkillRevisionService(repo).commit({
-      actorId: "00000000-0000-4000-8000-000000000001",
-      scope,
+      management: managementContext,
+      targetScope: scope,
       agentId: "00000000-0000-4000-8000-000000000003",
       skillId: null,
       packageId: null,
@@ -84,8 +110,8 @@ describe("Skill revision service", () => {
     const service = createSkillRevisionService(repo);
 
     const result = await service.commit({
-      actorId: "00000000-0000-4000-8000-000000000001",
-      scope,
+      management: managementContext,
+      targetScope: scope,
       agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
@@ -98,21 +124,20 @@ describe("Skill revision service", () => {
     expect(result.status).toBe("success");
     expect(repo.commitSkillRevision).toHaveBeenCalledWith(
       {
-        actorId: "00000000-0000-4000-8000-000000000001",
-        scope,
+        management: managementContext,
+        targetScope: scope,
         agentId: GLOBAL_AGENT_ID,
       },
       expect.objectContaining({ source: "manual", expectedLockVersion: 1 }),
     );
-    expect(repo.commitRevision).not.toHaveBeenCalled();
   });
 
   it("uploads immutable ID-based keys before committing metadata", async () => {
     const repo = repository();
     const service = createSkillRevisionService(repo);
     const result = await service.commit({
-      actorId: "00000000-0000-4000-8000-000000000001",
-      scope,
+      management: managementContext,
+      targetScope: scope,
       agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
@@ -134,8 +159,8 @@ describe("Skill revision service", () => {
     vi.mocked(failedRepo.commitSkillRevision).mockRejectedValueOnce(new Error("DATABASE_DOWN"));
     const service = createSkillRevisionService(failedRepo);
     await expect(service.commit({
-      actorId: "00000000-0000-4000-8000-000000000001",
-      scope,
+      management: managementContext,
+      targetScope: scope,
       agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
@@ -174,8 +199,8 @@ describe("Skill revision service", () => {
     const service = createSkillRevisionService(repo);
 
     await service.commit({
-      actorId: "00000000-0000-4000-8000-000000000001",
-      scope,
+      management: managementContext,
+      targetScope: scope,
       agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
@@ -186,7 +211,7 @@ describe("Skill revision service", () => {
     });
 
     expect(repo.commitSkillRevision).toHaveBeenCalledWith(
-      expect.objectContaining({ actorId: "00000000-0000-4000-8000-000000000001" }),
+      expect.objectContaining({ management: managementContext, targetScope: scope }),
       expect.objectContaining({ source: "ai", modelName: GENERATION_MODEL }),
     );
   });
@@ -194,8 +219,8 @@ describe("Skill revision service", () => {
   it("returns a validation result when checkpoint bytes are not a valid Skill package", async () => {
     const repo = repository();
     const result = await createSkillRevisionService(repo).commit({
-      actorId: "00000000-0000-4000-8000-000000000001",
-      scope,
+      management: managementContext,
+      targetScope: scope,
       agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
@@ -210,14 +235,13 @@ describe("Skill revision service", () => {
       validation: { status: "invalid" },
     });
     expect(repo.createUpload).not.toHaveBeenCalled();
-    expect(repo.commitRevision).not.toHaveBeenCalled();
   });
 
   it("maps malformed SKILL.md frontmatter to validation instead of throwing", async () => {
     const repo = repository();
     const result = await createSkillRevisionService(repo).commit({
-      actorId: "00000000-0000-4000-8000-000000000001",
-      scope,
+      management: managementContext,
+      targetScope: scope,
       agentId: GLOBAL_AGENT_ID,
       skillId: null,
       packageId: null,
@@ -228,7 +252,6 @@ describe("Skill revision service", () => {
     });
 
     expect(result).toMatchObject({ status: "validation", validation: { status: "invalid" } });
-    expect(repo.commitRevision).not.toHaveBeenCalled();
   });
 
   it("opens a stored legacy skill as a canonical editable SKILL.md", async () => {

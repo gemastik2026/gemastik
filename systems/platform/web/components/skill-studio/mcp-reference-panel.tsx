@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
+import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 
 const healthBadge = {
@@ -44,6 +45,9 @@ function ConnectionsList({
           <AccordionTrigger className="text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <span className="truncate">{conn.name}</span>
+              <Badge variant="outline" className="shrink-0">
+                <ResourceOwnerLabel owner={conn.owner} />
+              </Badge>
               <Badge variant={healthBadge[conn.health].variant} className="shrink-0">
                 {healthBadge[conn.health].label}
               </Badge>

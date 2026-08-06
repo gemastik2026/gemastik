@@ -4,6 +4,7 @@ import { z } from "zod";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { appendAuditEvent } from "@/lib/audit/service";
 import { stableFailureCode } from "@/lib/audit/sanitize";
+import { resourceCacheTags } from "@/lib/resources/cache";
 import type { Json } from "@/lib/supabase/database.types";
 import { createWorkspaceKnowledgeContext, type KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 import {
@@ -52,12 +53,17 @@ function logStableMetric(action: ScrapeAuditActionName, event: ScrapeTelemetryEv
 
 /** Emits the allowlisted audit record and metric lines for a committed
  * lifecycle transition. Audit/metric failure never rolls back the already
- * committed transition; any logged failure is reduced to a stable code. */
+ * committed transition; any logged failure is reduced to a stable code. The
+ * row is owner-aware: actorKind comes from the verified context and
+ * ownerScope/institutionId describe the TARGET resource owner, so a Platform
+ * admin operating cross-owner records crossOwner=true against the actual owner
+ * (never against browser-supplied claims). */
 async function emitScrapeAudit(input: {
   context: KnowledgeAuthorizationContext;
   objectType: "web_scrape_job";
   action: ScrapeAuditActionName;
   event: unknown;
+  owner?: import("@/lib/resources/management-context").ResourceOwnerSummary | null;
 }): Promise<void> {
   let event: ScrapeTelemetryEvent;
   try {
@@ -72,15 +78,33 @@ async function emitScrapeAudit(input: {
     objectType: input.objectType,
     event,
   });
+  const isPlatformActor = input.context.management.kind === "platform_admin";
+  const ownerScope: "platform" | "institution" = input.owner
+    ? input.owner.ownerScope
+    : (isPlatformActor ? "platform" : "institution");
+  const institutionId = input.owner
+    ? (input.owner.ownerScope === "institution" ? input.owner.institutionId : null)
+    : (isPlatformActor ? null : input.context.contextInstitutionId);
   try {
     await appendAuditEvent({
-      institutionId: null,
       actorId: input.context.actorId,
+      actorKind: input.context.management.kind,
       action: record.action,
       objectType: record.objectType,
       objectId: record.objectId,
       result: record.result,
-      metadata: record.metadata as Record<string, Json>,
+      metadata: {
+        ...(record.metadata as Record<string, Json>),
+        target_owner_scope: ownerScope,
+      },
+      ownerScope,
+      institutionId,
+      cacheTags: resourceCacheTags({
+        domain: "scraping",
+        ownerScope,
+        institutionId,
+        resourceId: record.objectId,
+      }),
     });
   } catch (error) {
     const code = stableFailureCode((error as { code?: string }).code) ?? "WEB_SCRAPE_AUDIT_FAILED";
@@ -107,10 +131,17 @@ export async function createScrapeJob(input: {
     idempotencyKey: uuid.parse(input.idempotencyKey),
     requestChecksum: requestChecksum(canonical),
   });
+  const detail = await getScrapeJobDetail({
+    context,
+    jobId,
+    query: { ...EMPTY_DETAIL_QUERY },
+  });
+  if (!detail) throw new Error("WEB_SCRAPE_JOB_NOT_FOUND");
   await emitScrapeAudit({
     context,
     objectType: "web_scrape_job",
     action: "web_scrape.job_created",
+    owner: detail.owner,
     event: {
       resourceId: jobId,
       portal: context.portal,
@@ -121,12 +152,6 @@ export async function createScrapeJob(input: {
       outcome: "success",
     },
   });
-  const detail = await getScrapeJobDetail({
-    context,
-    jobId,
-    query: { ...EMPTY_DETAIL_QUERY },
-  });
-  if (!detail) throw new Error("WEB_SCRAPE_JOB_NOT_FOUND");
   return detail;
 }
 
@@ -191,6 +216,7 @@ export async function mutateScrapeJob(input: {
       context,
       objectType: "web_scrape_job",
       action: actionToAuditAction[input.action],
+      owner: before.owner,
       event: {
         resourceId: jobId,
         portal: context.portal,
@@ -235,6 +261,7 @@ export async function reviewScrapeJob(input: {
     context,
     objectType: "web_scrape_job",
     action: "web_scrape.result_reviewed",
+    owner: detail.owner,
     event: {
       resourceId: jobId,
       portal: context.portal,
@@ -279,11 +306,21 @@ export async function createScrapeJobsFromMapSelections(input: {
       .update(JSON.stringify({ resultIds: [...parsed.resultIds].sort() }))
       .digest("hex"),
   });
+  // The child jobs are created in the parent job's Space, so their owner is the
+  // parent's owner. A Platform admin selecting from an institution-owned Map
+  // records the actual target owner (crossOwner true), never the context.
+  const parentDetail = result.jobs.length > 0 ? await getScrapeJobDetail({
+    context,
+    jobId: uuid.parse(input.jobId),
+    query: { ...EMPTY_DETAIL_QUERY },
+  }) : null;
+  const parentOwner = parentDetail?.owner ?? null;
   for (const job of result.jobs) {
     await emitScrapeAudit({
       context,
       objectType: "web_scrape_job",
       action: "web_scrape.job_created",
+      owner: parentOwner,
       event: {
         resourceId: job.id,
         portal: context.portal,

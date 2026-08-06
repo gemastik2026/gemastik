@@ -23,7 +23,17 @@ import type {
 import type { ScrapeJobListQuery, ScrapeJobDetailQuery } from "./job-schema";
 import { allowedActionsForJob } from "./job-state";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { GLOBAL_KNOWLEDGE_SPACE_ID, isTrustedKnowledgeAuthorizationContext, type KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
+import {
+  isTrustedKnowledgeAuthorizationContext,
+  knowledgeOwnerPrefix,
+  loadKnowledgeSpaceById,
+  type KnowledgeAuthorizationContext,
+} from "@/lib/knowledge/context";
+import {
+  resolveResourceOwnerFilter,
+  type ResourceOwnerFilter,
+  type ResourceOwnerSummary,
+} from "@/lib/resources/management-context";
 
 const validCandidateStates = ["discovered", "fetching", "processing", "ready_for_review", "kept", "discarded", "failed", "retrying", "expired"] as const;
 const validConfigStates = ["active", "paused", "disabled"] as const;
@@ -39,6 +49,108 @@ function assertTrustedContext(context: unknown): asserts context is KnowledgeAut
   if (!isTrustedKnowledgeAuthorizationContext(context)) {
     throw new Error("Knowledge authorization context invalid.");
   }
+}
+
+/** Resolves the Space ids the context may manage. Platform admins may manage
+ * every Space (or a specific owner when an explicit filter is supplied); an
+ * institution admin only its own. Foreign targets are never reachable because
+ * the Space filter drops them. */
+async function resolveSpaceIds(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  context: KnowledgeAuthorizationContext,
+  ownerFilter?: ResourceOwnerFilter,
+): Promise<string[]> {
+  const filter = effectiveScrapeOwnerFilter(context, ownerFilter);
+  let request = supabase.from("knowledge_spaces").select("id");
+  if (filter.kind === "institution") {
+    request = request
+      .eq("owner_scope", "institution")
+      .eq("institution_id", filter.institutionId);
+  } else if (filter.kind === "platform") {
+    request = request
+      .eq("owner_scope", "platform")
+      .is("institution_id", null);
+  }
+  const { data, error } = await request;
+  if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
+  return ((data ?? []) as Array<{ id: string }>).map((row) => row.id);
+}
+
+/** Platform admins may filter by any owner; an institution admin is always
+ * constrained to its own institution, so browser-supplied filters never
+ * escape the workspace. */
+function effectiveScrapeOwnerFilter(
+  context: KnowledgeAuthorizationContext,
+  requested?: ResourceOwnerFilter,
+): ResourceOwnerFilter {
+  if (requested && context.management.kind === "platform_admin") return requested;
+  return resolveResourceOwnerFilter(context.management);
+}
+
+type SpaceOwnerRow = {
+  id: string;
+  owner_scope: "platform" | "institution";
+  institution_id: string | null;
+};
+
+type InstitutionOwnerRow = {
+  id: string;
+  slug: string;
+  name: string;
+  status: "active" | "inactive";
+};
+
+function ownerFromSpace(
+  space: SpaceOwnerRow,
+  institutions: Map<string, InstitutionOwnerRow>,
+): ResourceOwnerSummary {
+  if (space.owner_scope === "platform" && space.institution_id === null) {
+    return {
+      ownerScope: "platform",
+      institutionId: null,
+      institutionSlug: null,
+      institutionName: null,
+      institutionStatus: null,
+    };
+  }
+  const institution = space.institution_id
+    ? institutions.get(space.institution_id)
+    : undefined;
+  if (space.owner_scope !== "institution" || !space.institution_id || !institution) {
+    throw new Error("RESOURCE_OWNER_INVALID");
+  }
+  return {
+    ownerScope: "institution",
+    institutionId: space.institution_id,
+    institutionSlug: institution.slug,
+    institutionName: institution.name,
+    institutionStatus: institution.status,
+  };
+}
+
+async function loadJobOwners(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  spaceIds: string[],
+): Promise<Map<string, ResourceOwnerSummary>> {
+  const ids = [...new Set(spaceIds)];
+  if (ids.length === 0) return new Map();
+  const { data, error } = await supabase.from("knowledge_spaces")
+    .select("id,owner_scope,institution_id")
+    .in("id", ids);
+  if (error) throw new Error("Label pemilik pekerjaan tidak dapat dimuat.");
+  const spaces = (data ?? []) as SpaceOwnerRow[];
+  const institutionIds = [...new Set(spaces.flatMap((space) => space.institution_id ? [space.institution_id] : []))];
+  const institutions = new Map<string, InstitutionOwnerRow>();
+  if (institutionIds.length > 0) {
+    const { data: institutionRows, error: institutionError } = await supabase.from("institutions")
+      .select("id,slug,name,status")
+      .in("id", institutionIds);
+    if (institutionError) throw new Error("Label pemilik pekerjaan tidak dapat dimuat.");
+    for (const row of (institutionRows ?? []) as InstitutionOwnerRow[]) {
+      institutions.set(row.id, row);
+    }
+  }
+  return new Map(spaces.map((space) => [space.id, ownerFromSpace(space, institutions)]));
 }
 
 export type ConfigurationQuery = {
@@ -146,7 +258,7 @@ const SAFE_RESULT_COLUMNS = [
 
 const SAFE_RESULT_DETAIL_COLUMNS = [
   ...SAFE_RESULT_COLUMNS.split(","),
-  "markdown_excerpt", "links", "images", "attributes", "metadata",
+  "knowledge_space_id", "markdown_excerpt", "links", "images", "attributes", "metadata",
 ].join(",");
 
 const SAFE_ARTIFACT_FORMATS: Record<ResultArtifactKind, readonly string[]> = {
@@ -186,7 +298,7 @@ function parseCounts(value: unknown): ScrapeJobCounts {
   };
 }
 
-function mapJobSummary(row: Record<string, unknown>): ScrapeJobSummary {
+function mapJobSummary(row: Record<string, unknown>, owner: ResourceOwnerSummary): ScrapeJobSummary {
   return {
     id: row.id as string,
     operation: row.operation as ScrapeJobOperation,
@@ -199,6 +311,7 @@ function mapJobSummary(row: Record<string, unknown>): ScrapeJobSummary {
       ? { code: row.last_error_code as string, summary: (row.last_error_summary as string | null) ?? "" }
       : null,
     optionsPurgedAt: (row.options_purged_at as string | null) ?? null,
+    owner,
     createdAt: row.created_at as string,
     updatedAt: row.updated_at as string,
   };
@@ -271,12 +384,13 @@ function mapResultDetail(row: Record<string, unknown>): ScrapeResultDetail {
 async function loadKnowledgeLinksForIds(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
+  spaceIds: string[],
   sourceIds: string[],
 ): Promise<KnowledgeItemLink[]> {
   if (sourceIds.length === 0) return [];
   const { data: sources, error } = await supabase.from("knowledge_sources")
     .select("id,title,serving_state")
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .in("id", sourceIds);
   if (error) throw new Error("Tautan pengetahuan tidak dapat dimuat.");
   const basePath = context.portal === "platform"
@@ -292,13 +406,13 @@ async function loadKnowledgeLinksForIds(
 
 async function loadSafeJob(
   supabase: ReturnType<typeof createAdminSupabase>,
-  _context: KnowledgeAuthorizationContext,
+  spaceIds: string[],
   jobId: string,
 ): Promise<Record<string, unknown> | null> {
   const { data, error } = await supabase.from("web_scrape_jobs")
     .select(SAFE_JOB_COLUMNS)
     .eq("id", jobId)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .is("deleted_at", null)
     .maybeSingle();
   if (error) throw new Error("Pekerjaan tidak dapat dimuat.");
@@ -307,12 +421,12 @@ async function loadSafeJob(
 
 async function loadSafeAttempts(
   supabase: ReturnType<typeof createAdminSupabase>,
-  _context: KnowledgeAuthorizationContext,
+  spaceIds: string[],
   jobId: string,
 ): Promise<ScrapeJobDetailView["attempts"]> {
   const { data, error } = await supabase.from("web_scrape_runs")
     .select(SAFE_RUN_COLUMNS)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId)
     .order("attempt", { ascending: true });
   if (error) throw new Error("Percobaan tidak dapat dimuat.");
@@ -333,6 +447,7 @@ async function loadSafeAttempts(
 async function loadSafeResults(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
+  spaceIds: string[],
   jobId: string,
   cursor: string | null,
 ): Promise<CursorPage<ScrapeResultSummary>> {
@@ -340,7 +455,7 @@ async function loadSafeResults(
   const plusOne = limit + 1;
   let builder = supabase.from("web_scrape_item_revisions")
     .select(SAFE_RESULT_COLUMNS)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId);
   if (cursor) {
     const [createdAt, id] = decodeCursor(cursor);
@@ -356,7 +471,7 @@ async function loadSafeResults(
   const rows = ((data as unknown as Array<Record<string, unknown>> | null) ?? []).slice(0, limit);
   const hasMore = ((data as unknown as Array<Record<string, unknown>> | null)?.length ?? 0) > limit;
   const sourceIds = [...new Set(rows.map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
-  const links = await loadKnowledgeLinksForIds(supabase, context, sourceIds);
+  const links = await loadKnowledgeLinksForIds(supabase, context, spaceIds, sourceIds);
   const items = rows.map((row) => mapResultSummary(row, links));
   return {
     items,
@@ -369,29 +484,33 @@ async function loadSafeResults(
 async function loadKnowledgeLinks(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
+  spaceIds: string[],
   jobId: string,
 ): Promise<KnowledgeItemLink[]> {
   const { data, error } = await supabase.from("web_scrape_item_revisions")
     .select("knowledge_source_id")
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId)
     .not("knowledge_source_id", "is", null);
   if (error) throw new Error("Tautan pengetahuan tidak dapat dimuat.");
   const sourceIds = [...new Set((data ?? []).map((row) => row.knowledge_source_id as string | null).filter(Boolean))] as string[];
-  return loadKnowledgeLinksForIds(supabase, context, sourceIds);
+  return loadKnowledgeLinksForIds(supabase, context, spaceIds, sourceIds);
 }
 
 export async function getScrapeJobCollection(input: {
   context: KnowledgeAuthorizationContext;
+  ownerFilter?: ResourceOwnerFilter;
   query: ScrapeJobListQuery;
 }): Promise<CursorPage<ScrapeJobSummary>> {
   assertTrustedContext(input.context);
   const supabase = createAdminSupabase();
+  const spaceIds = await resolveSpaceIds(supabase, input.context, input.ownerFilter);
+  if (spaceIds.length === 0) return { items: [], nextCursor: null };
   const limit = Math.min(Math.max(input.query.limit, 1), 100);
   const plusOne = limit + 1;
   let builder = supabase.from("web_scrape_jobs")
     .select(SAFE_JOB_COLUMNS)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .is("deleted_at", null);
   if (input.query.operation) builder = builder.eq("operation", input.query.operation);
   if (input.query.state) builder = builder.eq("state", input.query.state);
@@ -412,7 +531,16 @@ export async function getScrapeJobCollection(input: {
   if (error) throw new Error("Daftar pekerjaan tidak dapat dimuat.");
   const rows = ((data as unknown as Array<Record<string, unknown>> | null) ?? []).slice(0, limit);
   const hasMore = ((data as unknown as Array<Record<string, unknown>> | null)?.length ?? 0) > limit;
-  const items = rows.map(mapJobSummary);
+  const owners = await loadJobOwners(
+    supabase,
+    rows.flatMap((row) => typeof row.knowledge_space_id === "string" ? [row.knowledge_space_id] : []),
+  );
+  const items = rows.map((row) => {
+    const spaceId = row.knowledge_space_id as string;
+    const owner = owners.get(spaceId);
+    if (!owner) throw new Error("RESOURCE_OWNER_INVALID");
+    return mapJobSummary(row, owner);
+  });
   return {
     items,
     nextCursor: hasMore && items.length > 0
@@ -421,13 +549,22 @@ export async function getScrapeJobCollection(input: {
   };
 }
 
-export async function getScrapeJobStateCounts(context: KnowledgeAuthorizationContext): Promise<Record<ScrapeJobState, number>> {
+export async function getScrapeJobStateCounts(
+  context: KnowledgeAuthorizationContext,
+  ownerFilter?: ResourceOwnerFilter,
+): Promise<Record<ScrapeJobState, number>> {
   assertTrustedContext(context);
-  void context;
   const supabase = createAdminSupabase();
+  const spaceIds = await resolveSpaceIds(supabase, context, ownerFilter);
+  if (spaceIds.length === 0) {
+    return {
+      queued: 0, scraping: 0, needs_review: 0, failed: 0, cancelled: 0,
+      retrying: 0, indexing: 0, purging: 0, completed: 0,
+    };
+  }
   const { data, error } = await supabase.from("web_scrape_jobs")
     .select("state")
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .is("deleted_at", null);
   if (error) throw new Error("Jumlah pekerjaan tidak dapat dimuat.");
   const counts: Record<ScrapeJobState, number> = {
@@ -456,15 +593,22 @@ export async function getScrapeJobDetail(input: {
   assertTrustedContext(input.context);
   const supabase = createAdminSupabase();
   const jobId = z.uuid().parse(input.jobId);
+  const spaceIds = await resolveSpaceIds(supabase, input.context);
   const [job, attempts, results, knowledgeLinks] = await Promise.all([
-    loadSafeJob(supabase, input.context, jobId),
-    loadSafeAttempts(supabase, input.context, jobId),
-    loadSafeResults(supabase, input.context, jobId, input.query.cursor),
-    loadKnowledgeLinks(supabase, input.context, jobId),
+    loadSafeJob(supabase, spaceIds, jobId),
+    loadSafeAttempts(supabase, spaceIds, jobId),
+    loadSafeResults(supabase, input.context, spaceIds, jobId, input.query.cursor),
+    loadKnowledgeLinks(supabase, input.context, spaceIds, jobId),
   ]);
   if (!job) return null;
+  const owners = await loadJobOwners(
+    supabase,
+    typeof job.knowledge_space_id === "string" ? [job.knowledge_space_id] : [],
+  );
+  const owner = owners.get(job.knowledge_space_id as string);
+  if (!owner) throw new Error("RESOURCE_OWNER_INVALID");
   return {
-    ...mapJobSummary(job),
+    ...mapJobSummary(job, owner),
     attempts,
     results,
     knowledgeLinks,
@@ -480,9 +624,11 @@ export async function loadOwnedDiscoveries(
 ): Promise<Array<{ id: string; canonicalUrl: string }>> {
   assertTrustedContext(_context);
   const supabase = createAdminSupabase();
+  const spaceIds = await resolveSpaceIds(supabase, _context);
+  if (spaceIds.length === 0) return [];
   const { data, error } = await supabase.from("web_scrape_item_revisions")
     .select("id, canonical_url")
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .eq("job_id", z.uuid().parse(jobId))
     .eq("result_kind", "discovery")
     .in("id", resultIds.map((id) => z.uuid().parse(id)));
@@ -519,11 +665,13 @@ export async function loadResultArtifact(input: {
   const supabase = createAdminSupabase();
   const jobId = z.uuid().parse(input.jobId);
   const resultId = z.uuid().parse(input.resultId);
+  const spaceIds = await resolveSpaceIds(supabase, input.context);
+  if (spaceIds.length === 0) return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
 
   const { data: result, error: resultError } = await supabase.from("web_scrape_item_revisions")
     .select(SAFE_RESULT_DETAIL_COLUMNS)
     .eq("id", resultId)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .in("knowledge_space_id", spaceIds)
     .eq("job_id", jobId)
     .maybeSingle();
   const resultRow = result as unknown as Record<string, unknown>;
@@ -543,12 +691,18 @@ export async function loadResultArtifact(input: {
     });
   }
 
+  const resultSpaceId = resultRow.knowledge_space_id as string | null;
+  if (!resultSpaceId) return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
+  const resultSpace = await loadKnowledgeSpaceById(supabase, resultSpaceId);
+  if (!resultSpace) return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
+  const ownerPrefix = knowledgeOwnerPrefix(resultSpace);
+
   let manifest: Record<string, unknown> | null = null;
   for (const format of SAFE_ARTIFACT_FORMATS[input.artifact]) {
     const { data } = await supabase.from("web_scrape_result_artifacts")
       .select("format, storage_key, media_type, checksum, byte_size")
       .eq("result_id", resultId)
-      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+      .eq("knowledge_space_id", resultSpaceId)
       .eq("format", format)
       .maybeSingle();
     if (data) {
@@ -559,7 +713,7 @@ export async function loadResultArtifact(input: {
   if (!manifest) return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
 
   const storageKey = manifest.storage_key as string;
-  if (!storageKey.startsWith(`global/${jobId}/`)) {
+  if (!storageKey.startsWith(`${ownerPrefix}/${jobId}/`)) {
     return artifactError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
   }
   const { data: blob, error: storageError } = await supabase.storage.from("web-scrape-files").download(storageKey);
@@ -596,4 +750,26 @@ export async function loadResultArtifact(input: {
       "Cache-Control": "private, no-store",
     },
   });
+}
+
+/** Owner filter options for the Platform Scrape collection. Returns an empty
+ * list for institution admins so the workspace portal never renders an owner
+ * filter or selector. */
+export async function getScrapeJobOwnerFilterOptions(
+  context: KnowledgeAuthorizationContext,
+): Promise<ResourceOwnerSummary[]> {
+  assertTrustedContext(context);
+  if (context.management.kind !== "platform_admin") return [];
+  const supabase = createAdminSupabase();
+  const { data, error } = await supabase.from("institutions")
+    .select("id,slug,name,status")
+    .order("name", { ascending: true });
+  if (error) throw new Error("Daftar pemilik pekerjaan tidak dapat dimuat.");
+  return ((data ?? []) as InstitutionOwnerRow[]).map((institution) => ({
+    ownerScope: "institution",
+    institutionId: institution.id,
+    institutionSlug: institution.slug,
+    institutionName: institution.name,
+    institutionStatus: institution.status,
+  }));
 }

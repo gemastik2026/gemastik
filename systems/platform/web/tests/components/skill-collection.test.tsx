@@ -2,6 +2,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SkillCollection } from "@/components/agents/skill-collection";
+import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 
 const { push } = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
@@ -18,6 +19,7 @@ function item(overrides: Partial<{
   lockVersion: number;
   updatedAt: string;
   systemRole: "skill_creator_workflow" | null;
+  owner: ResourceOwnerSummary;
 }> = {}) {
   return {
     id: overrides.id ?? `${baseId}11`,
@@ -29,6 +31,7 @@ function item(overrides: Partial<{
     lockVersion: overrides.lockVersion ?? 3,
     updatedAt: overrides.updatedAt ?? "2025-06-01T00:00:00.000Z",
     systemRole: overrides.systemRole ?? null,
+    owner: overrides.owner,
   };
 }
 
@@ -70,6 +73,88 @@ async function clickMenuItem(name: string, itemName: string) {
 }
 
 describe("SkillCollection", () => {
+  it("shows Platform and inactive institution owner labels", () => {
+    render(
+      <SkillCollection
+        items={[
+          item({
+            id: `${baseId}31`,
+            owner: {
+              ownerScope: "platform",
+              institutionId: null,
+              institutionSlug: null,
+              institutionName: null,
+              institutionStatus: null,
+            },
+          }),
+          item({
+            id: `${baseId}32`,
+            name: "Arsip Kota",
+            owner: {
+              ownerScope: "institution",
+              institutionId: `${baseId}41`,
+              institutionSlug: "kota",
+              institutionName: "PPID Kota",
+              institutionStatus: "inactive",
+            },
+          }),
+        ]}
+        skillsBasePath="/platform/skills"
+        onPublish={vi.fn()}
+        onUnpublish={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+        onHardDelete={vi.fn()}
+        onDuplicate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText("Platform")).toBeInTheDocument();
+    expect(screen.getByText("PPID Kota · Tidak aktif")).toBeInTheDocument();
+  });
+
+  it("renders the Platform-only owner filter with All/Platform/institution options", () => {
+    render(
+      <SkillCollection
+        items={sampleItems}
+        skillsBasePath="/platform/skills"
+        ownerFilter={`${baseId}41`}
+        ownerOptions={[
+          { value: `${baseId}41`, label: "PPID Kota · Aktif" },
+          { value: `${baseId}42`, label: "Arsip Daerah · Tidak aktif" },
+        ]}
+        onPublish={vi.fn()}
+        onUnpublish={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+        onHardDelete={vi.fn()}
+        onDuplicate={vi.fn()}
+      />,
+    );
+
+    const filter = screen.getByLabelText("Pemilik") as HTMLSelectElement;
+    expect(filter).toHaveValue(`${baseId}41`);
+    const options = Array.from(filter.options).map((option) => option.textContent);
+    expect(options).toEqual(["Semua", "Platform", "PPID Kota · Aktif", "Arsip Daerah · Tidak aktif"]);
+  });
+
+  it("does not render an owner filter without owner options (workspace/agent portals)", () => {
+    render(
+      <SkillCollection
+        items={sampleItems}
+        skillsBasePath="/workspace/dinas/agent"
+        onPublish={vi.fn()}
+        onUnpublish={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+        onHardDelete={vi.fn()}
+        onDuplicate={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByLabelText("Pemilik")).not.toBeInTheDocument();
+  });
+
   it("search filters by name", async () => {
     const user = userEvent.setup();
     render(

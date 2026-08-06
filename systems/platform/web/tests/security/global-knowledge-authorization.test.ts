@@ -5,10 +5,8 @@ import {
 } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 import {
-  GLOBAL_KNOWLEDGE_SPACE_ID,
   createPlatformKnowledgeContext,
   createWorkspaceKnowledgeContext,
-  type KnowledgeAuthorizationContext,
 } from "@/lib/knowledge/context";
 
 const { createAdminSupabaseMock } = vi.hoisted(() => ({
@@ -23,7 +21,11 @@ import { assertKnowledgeAdminAccess } from "@/lib/knowledge/access";
 
 const ACTOR_ID = "30000000-0000-4000-8000-000000000001";
 const INSTITUTION_ID = "30000000-0000-4000-8000-000000000002";
-const SOURCE_ID = "30000000-0000-4000-8000-000000000003";
+const FOREIGN_INSTITUTION_ID = "30000000-0000-4000-8000-000000000003";
+const PLATFORM_SPACE_ID = "40000000-0000-4000-8000-000000000001";
+const INSTITUTION_SPACE_ID = "40000000-0000-4000-8000-000000000002";
+const FOREIGN_SPACE_ID = "40000000-0000-4000-8000-000000000003";
+const SOURCE_ID = "40000000-0000-4000-8000-000000000011";
 
 const institutionAdmin: VerifiedActor = {
   id: ACTOR_ID,
@@ -55,16 +57,52 @@ function authorizedWorkspaceAdmin(actor = institutionAdmin): AuthorizedInstituti
   };
 }
 
-function mockSourceLookup(source: Record<string, unknown> | null) {
-  const eq = vi.fn().mockReturnThis();
-  const maybeSingle = vi.fn(async () => ({ data: source, error: null }));
-  const select = vi.fn(() => ({ eq, maybeSingle }));
-  const from = vi.fn(() => ({ select }));
-  createAdminSupabaseMock.mockReturnValue({ from });
-  return { from, eq };
+type TableRow = Record<string, unknown>;
+
+function mockDb(opts: {
+  sources?: TableRow[];
+  spaces?: TableRow[];
+  institutions?: TableRow[];
+}) {
+  const sources = opts.sources ?? [];
+  const spaces = opts.spaces ?? [];
+  const institutions = opts.institutions ?? [];
+
+  function lookup(table: "knowledge_sources" | "knowledge_spaces" | "institutions") {
+    const rows = table === "knowledge_sources"
+      ? sources
+      : table === "knowledge_spaces"
+        ? spaces
+        : institutions;
+    const filters: Array<{ column: string; op: "eq" | "is"; value: unknown }> = [];
+    const chain = {
+      eq(column: string, value: unknown) {
+        filters.push({ column, op: "eq" as const, value });
+        return chain;
+      },
+      is(column: string, value: unknown) {
+        filters.push({ column, op: "is" as const, value });
+        return chain;
+      },
+      select() {
+        return chain;
+      },
+      maybeSingle: async () => {
+        const matched = rows.find((row) => filters.every(({ column, op, value }) =>
+          op === "eq" ? row[column] === value : row[column] == null,
+        ));
+        return { data: matched ?? null, error: null };
+      },
+    };
+    return chain;
+  }
+
+  const supabase = { from: vi.fn((table: string) => lookup(table as never)) };
+  createAdminSupabaseMock.mockReturnValue(supabase);
+  return supabase;
 }
 
-describe("global Knowledge authorization", () => {
+describe("owner-scoped Knowledge authorization", () => {
   beforeEach(() => {
     createAdminSupabaseMock.mockReset();
   });
@@ -85,34 +123,41 @@ describe("global Knowledge authorization", () => {
       ...institutionAdmin,
       memberships: [{ ...institutionAdmin.memberships[0], institutionStatus: "inactive" }],
     }), "dinas-kominfo"), true],
-    ["browser-supplied global Space and institution claims", () => ({
-      actorId: "30000000-0000-4000-8000-000000000099",
-      portal: "workspace",
-      spaceId: GLOBAL_KNOWLEDGE_SPACE_ID,
-      contextInstitutionId: "30000000-0000-4000-8000-000000000098",
-      contextInstitutionSlug: "browser-selected-slug",
-    } as unknown as KnowledgeAuthorizationContext), true],
   ] as const)("%s", async (_label, createContext, denied) => {
-    const { from, eq } = mockSourceLookup({
-      id: SOURCE_ID,
-      knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
-      is_active: true,
-      kind: "text",
+    const supabase = mockDb({
+      sources: [{
+        id: SOURCE_ID,
+        knowledge_space_id: INSTITUTION_SPACE_ID,
+        is_active: true,
+        kind: "text",
+        edit_version: 1,
+      }],
+      spaces: [{
+        id: INSTITUTION_SPACE_ID,
+        owner_scope: "institution",
+        institution_id: INSTITUTION_ID,
+      }],
+      institutions: [{
+        id: INSTITUTION_ID,
+        slug: "dinas-kominfo",
+        name: "Dinas Kominfo",
+        status: "active",
+      }],
     });
 
-    let context: KnowledgeAuthorizationContext;
+    let context: ReturnType<typeof createPlatformKnowledgeContext>;
     try {
-      context = createContext();
+      context = createContext() as never;
     } catch {
       expect(denied).toBe(true);
-      expect(from).not.toHaveBeenCalled();
+      expect(supabase.from).not.toHaveBeenCalled();
       return;
     }
 
     if (denied) {
       await expect(assertKnowledgeAdminAccess({ context, sourceId: SOURCE_ID }))
         .rejects.toThrow("Knowledge authorization context invalid.");
-      expect(from).not.toHaveBeenCalled();
+      expect(supabase.from).not.toHaveBeenCalled();
       return;
     }
 
@@ -124,30 +169,94 @@ describe("global Knowledge authorization", () => {
 
     expect(result.source).toEqual({
       id: SOURCE_ID,
-      knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
+      knowledge_space_id: INSTITUTION_SPACE_ID,
       is_active: true,
       kind: "text",
+      edit_version: 1,
     });
-    expect(from).toHaveBeenCalledWith("knowledge_sources");
-    expect(eq).toHaveBeenCalledWith("id", SOURCE_ID);
-    expect(eq).toHaveBeenCalledWith("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
-    expect(eq).not.toHaveBeenCalledWith("institution_id", expect.anything());
+    expect(result.space).toEqual({
+      id: INSTITUTION_SPACE_ID,
+      ownerScope: "institution",
+      institutionId: INSTITUTION_ID,
+      institutionSlug: "dinas-kominfo",
+      institutionName: "Dinas Kominfo",
+      institutionStatus: "active",
+    });
   });
 
-  it("returns the same denial for absent and cross-space sources", async () => {
+  it("lets Platform manage sources in an institution-owned Space", async () => {
     const context = createPlatformKnowledgeContext(platformAdmin);
+    mockDb({
+      sources: [{
+        id: SOURCE_ID,
+        knowledge_space_id: INSTITUTION_SPACE_ID,
+        is_active: true,
+        kind: "text",
+        edit_version: 1,
+      }],
+      spaces: [{
+        id: INSTITUTION_SPACE_ID,
+        owner_scope: "institution",
+        institution_id: INSTITUTION_ID,
+      }],
+      institutions: [{
+        id: INSTITUTION_ID,
+        slug: "dinas-kominfo",
+        name: "Dinas Kominfo",
+        status: "active",
+      }],
+    });
+
+    const result = await assertKnowledgeAdminAccess({ context, sourceId: SOURCE_ID });
+    expect(result.space!.ownerScope).toBe("institution");
+    expect(result.space!.institutionId).toBe(INSTITUTION_ID);
+  });
+
+  it("returns the same denial for absent, inactive, and foreign-Space sources", async () => {
+    const context = createWorkspaceKnowledgeContext(authorizedWorkspaceAdmin(), "dinas-kominfo");
     const messages: string[] = [];
 
-    for (const source of [
+    const scenarios = [
       null,
-      { id: SOURCE_ID, knowledge_space_id: "other-space", is_active: true, kind: "text" },
-    ]) {
-      mockSourceLookup(source);
+      { id: SOURCE_ID, knowledge_space_id: PLATFORM_SPACE_ID, is_active: true, kind: "text", edit_version: 1 },
+      { id: SOURCE_ID, knowledge_space_id: FOREIGN_SPACE_ID, is_active: true, kind: "text", edit_version: 1 },
+      { id: SOURCE_ID, knowledge_space_id: INSTITUTION_SPACE_ID, is_active: false, kind: "text", edit_version: 1 },
+    ];
+
+    for (const source of scenarios) {
+      const supabase = mockDb({
+        sources: source === null ? [] : [source],
+        spaces: [{
+          id: PLATFORM_SPACE_ID,
+          owner_scope: "platform",
+          institution_id: null,
+        }],
+      });
       const error = await assertKnowledgeAdminAccess({ context, sourceId: SOURCE_ID })
         .then(() => null, (caught: unknown) => caught);
       messages.push(error instanceof Error ? error.message : String(error));
+      expect(supabase.from).toHaveBeenCalled();
     }
 
-    expect(messages).toEqual(["Sumber tidak ditemukan.", "Sumber tidak ditemukan."]);
+    expect(messages).toEqual([
+      "Sumber tidak ditemukan.",
+      "Sumber tidak ditemukan.",
+      "Sumber tidak ditemukan.",
+      "Sumber tidak ditemukan.",
+    ]);
+  });
+
+  it("never queries a source when the context itself is rejected", async () => {
+    const supabase = mockDb({ sources: [] });
+    const forged = {
+      actorId: ACTOR_ID,
+      portal: "workspace",
+      contextInstitutionId: INSTITUTION_ID,
+      contextInstitutionSlug: "dinas-kominfo",
+    };
+
+    await expect(assertKnowledgeAdminAccess({ context: forged as never, sourceId: SOURCE_ID }))
+      .rejects.toThrow("Knowledge authorization context invalid.");
+    expect(supabase.from).not.toHaveBeenCalled();
   });
 });

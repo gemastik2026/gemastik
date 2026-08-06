@@ -32,13 +32,16 @@ const ACTION_LABELS: Record<ScrapeJobAction, string> = {
   open_knowledge_items: "Open knowledge items",
 };
 
-function actionHref(institutionSlug: string, jobId: string, action: ScrapeJobAction): string {
-  const base = `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(jobId)}`;
+function actionHref(portal: "workspace" | "platform", jobId: string, action: ScrapeJobAction, institutionSlug?: string): string {
+  const base = portal === "platform"
+    ? `/api/platform/scrape-jobs/${encodeURIComponent(jobId)}`
+    : `/api/workspaces/${encodeURIComponent(institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(jobId)}`;
   return action === "delete" ? base : `${base}/${action}`;
 }
 
-export function ScrapeJobActions({ institutionSlug, job, onChanged }: {
-  institutionSlug: string;
+export function ScrapeJobActions({ portal = "workspace", institutionSlug, job, onChanged }: {
+  portal?: "workspace" | "platform";
+  institutionSlug?: string;
   job: ScrapeJobDetailView;
   onChanged?: (job: ScrapeJobDetailView) => void;
 }) {
@@ -56,7 +59,7 @@ export function ScrapeJobActions({ institutionSlug, job, onChanged }: {
     setError(null);
     setAnnouncement(null);
     try {
-      const response = await fetch(actionHref(institutionSlug, job.id, action), {
+      const response = await fetch(actionHref(portal, job.id, action, institutionSlug), {
         method: action === "delete" ? "DELETE" : "POST",
         headers: {
           "content-type": "application/json",
@@ -69,7 +72,9 @@ export function ScrapeJobActions({ institutionSlug, job, onChanged }: {
       if (action === "delete") {
         setAnnouncement("Pekerjaan dihapus.");
         setConfirmAction(null);
-        router.push(`/workspace/${institutionSlug}/knowledge/web-scraping`);
+        router.push(portal === "platform"
+          ? "/platform/knowledge/web-scraping"
+          : `/workspace/${institutionSlug}/knowledge/web-scraping`);
         return;
       }
       const updated = await response.json() as ScrapeJobDetailView;
@@ -102,7 +107,9 @@ export function ScrapeJobActions({ institutionSlug, job, onChanged }: {
   function openKnowledgeItems() {
     const links = job.knowledgeLinks;
     if (links.length === 0) {
-      router.push(`/workspace/${institutionSlug}/knowledge`);
+      router.push(portal === "platform"
+        ? "/platform/knowledge"
+        : `/workspace/${institutionSlug}/knowledge`);
       return;
     }
     if (links.length === 1) {

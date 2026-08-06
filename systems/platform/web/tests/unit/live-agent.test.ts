@@ -18,20 +18,146 @@ vi.mock("@/lib/env", () => ({
   }),
 }));
 
+const GLOBAL_AGENT = "00000000-0000-4000-8000-000000000001";
+const platformSkillId = "00000000-0000-4000-8000-000000000021";
+const activeInstitutionId = "00000000-0000-4000-8000-000000000031";
+const inactiveInstitutionId = "00000000-0000-4000-8000-000000000032";
+const activeInstitutionSkillId = "00000000-0000-4000-8000-000000000041";
+const inactiveInstitutionSkillId = "00000000-0000-4000-8000-000000000042";
+
+type Thenable = {
+  then: (onfulfilled?: (value: unknown) => unknown) => Promise<unknown>;
+};
+
 function queryStub() {
-  const chain: Record<string, unknown> = {};
   const q = {
-    select: vi.fn(() => q),
-    eq: vi.fn(() => q),
-    is: vi.fn(() => q),
-    order: vi.fn(() => q),
+    select: vi.fn((_columns: string) => q),
+    eq: vi.fn((_column: string, _value: unknown) => q),
+    is: vi.fn((_column: string, _value: null) => q),
+    order: vi.fn((_column: string, _options?: { ascending: boolean }) => q),
     single: vi.fn(),
-    maybeSingle: vi.fn(),
   };
-  for (const key of ["select", "eq", "is", "order"]) {
-    chain[key] = q[key];
-  }
   return q;
+}
+
+type QueryBuilder = ReturnType<typeof queryStub>;
+type QueryListBuilder = QueryBuilder & Thenable;
+
+function listBuilder(data: unknown[]): QueryListBuilder {
+  const q = queryStub() as QueryListBuilder;
+  q.then = (onfulfilled?: (value: unknown) => unknown) =>
+    Promise.resolve({ data, error: null }).then(onfulfilled);
+  return q;
+}
+
+function emptyBuilder(): QueryListBuilder {
+  return listBuilder([]);
+}
+
+function agentBuilder() {
+  const q = queryStub();
+  q.single.mockResolvedValue({
+    data: {
+      id: GLOBAL_AGENT,
+      name: "Agent Pelayanan Publik",
+      description: "",
+      instructions: "",
+      fallback_message: "",
+      lock_version: 1,
+    },
+    error: null,
+  });
+  return q;
+}
+
+function skillRow(id: string, ownerScope: "platform" | "institution", institutionId: string | null) {
+  return {
+    id,
+    owner_scope: ownerScope,
+    institution_id: institutionId,
+    name: `Skill ${id}`,
+    description: "",
+    instructions: "",
+    package_revision_id: `revision-${id}`,
+  };
+}
+
+function toolRow(id: string, ownerScope: string, institutionId: string | null, status = "healthy") {
+  return {
+    id,
+    connection_id: `connection-${id}`,
+    name: `Tool ${id}`,
+    qualified_name: `qualified/${id}`,
+    description: "",
+    input_schema: { type: "object", properties: {} },
+    capability_metadata: { annotations: { readOnlyHint: true } },
+    is_active: true,
+    mcp_connections: {
+      owner_scope: ownerScope,
+      institution_id: institutionId,
+      status,
+      endpoint: `https://mcp-${id}.test/mcp`,
+      auth_type: "none",
+      encrypted_credential: null,
+      credential_iv: null,
+      credential_tag: null,
+    },
+  };
+}
+
+function knowledgeRow(documentKey: string, ownerScope: string, institutionId: string | null) {
+  return {
+    source_id: `source-${documentKey}`,
+    revision_id: `revision-${documentKey}`,
+    document_key: documentKey,
+    knowledge_spaces: { owner_scope: ownerScope, institution_id: institutionId },
+  };
+}
+
+/**
+ * Emulates the loader's `mcp_connections.status = healthy` SQL filter so the
+ * fixture can include an unhealthy-connection tool and prove that only its own
+ * tools leave the runtime.
+ */
+function healthyToolsBuilder(rows: unknown[]) {
+  return listBuilder(rows.filter((row) =>
+    (row as { mcp_connections: { status: string } }).mcp_connections.status === "healthy",
+  ));
+}
+
+/**
+ * Routes each `from(table)` call to a deterministic builder. Tables mapped to
+ * an array return one builder per call in order (platform batch first, then
+ * the active-institution batch), so the loader's two scope loads read their
+ * own owner-scoped fixtures.
+ */
+function install(tables: Record<string, unknown | unknown[]>) {
+  const counters = new Map<string, number>();
+  const from = vi.fn((table: string) => {
+    const value = tables[table];
+    if (Array.isArray(value)) {
+      const index = counters.get(table) ?? 0;
+      counters.set(table, index + 1);
+      return value[index] ?? value[value.length - 1];
+    }
+    return value ?? emptyBuilder();
+  });
+  mocks.client = { from } as never;
+  return { from };
+}
+
+function baseTables(overrides: Record<string, unknown | unknown[]> = {}) {
+  return {
+    agents: agentBuilder(),
+    skills: [emptyBuilder(), emptyBuilder()],
+    institutions: emptyBuilder(),
+    lightrag_document_mappings: [emptyBuilder(), emptyBuilder()],
+    mcp_tools: [emptyBuilder(), emptyBuilder()],
+    mcp_tool_access_policies: emptyBuilder(),
+    mcp_document_policy_mappings: emptyBuilder(),
+    skill_fields: emptyBuilder(),
+    ...overrides,
+  };
 }
 
 describe("loadLiveGovAgent", () => {
@@ -39,82 +165,207 @@ describe("loadLiveGovAgent", () => {
     const q = queryStub();
     mocks.client = { from: vi.fn(() => q) } as never;
     q.single.mockRejectedValue(new Error("not found"));
-    await expect(loadLiveGovAgent("inst-1", "agent-1")).rejects.toThrow("not found");
+    await expect(loadLiveGovAgent()).rejects.toThrow("not found");
   });
 
-  it("queries tools with qualified_name and mcp_connections join, no institution filter", async () => {
-    const tables = new Map<string, ReturnType<typeof queryStub>>();
-    const q = queryStub();
-    q.single.mockResolvedValue({
-      data: { id: "agent-1", name: "Test", description: "", instructions: "", fallback_message: "", lock_version: 1 },
-      error: null,
-    });
+  it("aggregates platform and active-institution skills and excludes inactive-institution skills", async () => {
+    install(baseTables({
+      skills: [
+        listBuilder([skillRow(platformSkillId, "platform", null)]),
+        listBuilder([
+          skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
+          skillRow(inactiveInstitutionSkillId, "institution", inactiveInstitutionId),
+        ]),
+      ],
+      institutions: listBuilder([
+        { id: activeInstitutionId, status: "active" },
+        { id: inactiveInstitutionId, status: "inactive" },
+      ]),
+    }));
 
-    const toolsQ = queryStub();
-    toolsQ.maybeSingle.mockResolvedValue({ data: null, error: null });
-    toolsQ.select.mockImplementation((sel: string) => {
-      expect(sel).toContain("qualified_name");
-      expect(sel).toContain("mcp_connections!inner(owner_scope,institution_id,status,endpoint,auth_type,encrypted_credential,credential_iv,credential_tag)");
-      return toolsQ;
-    });
+    const agent = await loadLiveGovAgent();
 
-    const skillsQ = queryStub();
-    skillsQ.eq.mockReturnThis();
-
-    const mcpToolsQ = queryStub();
-    const lightragQ = queryStub();
-    const accessQ = queryStub();
-    const docQ = queryStub();
-    const fieldsQ = queryStub();
-
-    tables.set("agents", q);
-    tables.set("skills", skillsQ);
-    tables.set("mcp_tools", toolsQ);
-    tables.set("lightrag_document_mappings", lightragQ);
-    tables.set("mcp_tool_access_policies", accessQ);
-    tables.set("mcp_document_policy_mappings", docQ);
-    tables.set("skill_fields", fieldsQ);
-
-    mocks.client = {
-      from: vi.fn((t: string) => tables.get(t) ?? queryStub()),
-    } as never;
-
-    await expect(loadLiveGovAgent("inst-1", "agent-1")).resolves.toBeDefined();
+    expect(agent.skills.map((skill) => skill.id)).toEqual([
+      platformSkillId,
+      activeInstitutionSkillId,
+    ]);
+    expect(agent.skills).not.toContainEqual(
+      expect.objectContaining({ id: inactiveInstitutionSkillId }),
+    );
   });
 
-  it("loads all published non-archived citizen skills and excludes system roles", async () => {
-    const q = queryStub();
-    q.single.mockResolvedValue({
-      data: { id: "agent-1", name: "Test", description: "", instructions: "", fallback_message: "", lock_version: 1 },
-      error: null,
+  it("restores an institution's resources when it is reactivated", async () => {
+    install(baseTables({
+      skills: [
+        listBuilder([skillRow(platformSkillId, "platform", null)]),
+        listBuilder([
+          skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
+          skillRow(inactiveInstitutionSkillId, "institution", inactiveInstitutionId),
+        ]),
+      ],
+      institutions: listBuilder([
+        { id: activeInstitutionId, status: "active" },
+        { id: inactiveInstitutionId, status: "active" },
+      ]),
+    }));
+
+    const agent = await loadLiveGovAgent();
+
+    expect(agent.skills.map((skill) => skill.id)).toEqual([
+      platformSkillId,
+      activeInstitutionSkillId,
+      inactiveInstitutionSkillId,
+    ]);
+  });
+
+  it("queries owner scope per batch and excludes inactive institutions by status", async () => {
+    const platformSkillsQ = listBuilder([skillRow(platformSkillId, "platform", null)]);
+    const institutionSkillsQ = listBuilder([
+      skillRow(activeInstitutionSkillId, "institution", activeInstitutionId),
+    ]);
+    const institutionsQ = listBuilder([{ id: activeInstitutionId, status: "active" }]);
+    install(baseTables({
+      skills: [platformSkillsQ, institutionSkillsQ],
+      institutions: institutionsQ,
+    }));
+
+    await loadLiveGovAgent();
+
+    expect(platformSkillsQ.eq).toHaveBeenCalledWith("owner_scope", "platform");
+    expect(institutionSkillsQ.eq).toHaveBeenCalledWith("owner_scope", "institution");
+    expect(institutionsQ.select).toHaveBeenCalledWith("id, status");
+  });
+
+  it("loads tools only from healthy connections of eligible owners", async () => {
+    install(baseTables({
+      institutions: listBuilder([
+        { id: activeInstitutionId, status: "active" },
+        { id: inactiveInstitutionId, status: "inactive" },
+      ]),
+      mcp_tools: [
+        healthyToolsBuilder([toolRow("tool-platform", "platform", null)]),
+        healthyToolsBuilder([
+          toolRow("tool-active", "institution", activeInstitutionId),
+          toolRow("tool-inactive", "institution", inactiveInstitutionId),
+          toolRow("tool-unhealthy", "institution", activeInstitutionId, "unhealthy"),
+        ]),
+      ],
+    }));
+
+    const agent = await loadLiveGovAgent();
+
+    expect(agent.tools.map((tool) => tool.runtimeName)).toEqual([
+      "qualified/tool-platform",
+      "qualified/tool-active",
+    ]);
+    expect(agent.tools.every((tool) => tool.available)).toBe(true);
+  });
+
+  it("loads serving knowledge only from eligible owner spaces", async () => {
+    install(baseTables({
+      institutions: listBuilder([
+        { id: activeInstitutionId, status: "active" },
+        { id: inactiveInstitutionId, status: "inactive" },
+      ]),
+      lightrag_document_mappings: [
+        listBuilder([knowledgeRow("a".repeat(64), "platform", null)]),
+        listBuilder([
+          knowledgeRow("b".repeat(64), "institution", activeInstitutionId),
+          knowledgeRow("c".repeat(64), "institution", inactiveInstitutionId),
+        ]),
+      ],
+    }));
+
+    const agent = await loadLiveGovAgent();
+
+    expect(agent.knowledge.map((item) => item.documentKey)).toEqual([
+      "a".repeat(64),
+      "b".repeat(64),
+    ]);
+  });
+
+  it("preserves owner metadata internally on aggregated skills", async () => {
+    install(baseTables({
+      skills: [
+        listBuilder([skillRow(platformSkillId, "platform", null)]),
+        listBuilder([skillRow(activeInstitutionSkillId, "institution", activeInstitutionId)]),
+      ],
+      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+    }));
+
+    const agent = await loadLiveGovAgent();
+
+    expect(agent.skills[0]).toMatchObject({
+      id: platformSkillId,
+      ownerScope: "platform",
+      institutionId: null,
     });
+    expect(agent.skills[1]).toMatchObject({
+      id: activeInstitutionSkillId,
+      ownerScope: "institution",
+      institutionId: activeInstitutionId,
+    });
+  });
 
-    const skillsQ = queryStub();
-    const skillsEqCalls: string[] = [];
-    const skillsIsCalls: Array<[string, unknown]> = [];
-    skillsQ.eq.mockImplementation((col: string) => { skillsEqCalls.push(col); return skillsQ; });
-    skillsQ.is.mockImplementation((col: string, val: unknown) => { skillsIsCalls.push([col, val]); return skillsQ; });
-
-    const toolsQ = queryStub();
-    toolsQ.maybeSingle.mockResolvedValue({ data: null, error: null });
-
-    const tables: Record<string, ReturnType<typeof queryStub>> = {
-      agents: q,
-      skills: skillsQ,
-      mcp_tools: toolsQ,
-      lightrag_document_mappings: queryStub(),
-      mcp_tool_access_policies: queryStub(),
-      mcp_document_policy_mappings: queryStub(),
-      skill_fields: queryStub(),
+  it("loads shared document/access policies and skill fields exactly once per merged tool", async () => {
+    const toolId = "tool-active";
+    const documentPolicy = {
+      tool_id: toolId,
+      operation: "ppid.submit",
+      document_policy: {
+        operation: "ppid.submit",
+        documentFields: [{
+          fieldKey: "file",
+          label: "File",
+          required: true,
+          minFiles: 1,
+          maxFiles: 1,
+          allowedMimeTypes: ["application/pdf"],
+          maxBytesPerFile: 1048576,
+          maxTotalBytes: 1048576,
+          uploadMode: "direct",
+          adapterPolicyRef: null,
+        }],
+      },
     };
+    const accessPolicy = { tool_id: toolId, access_policy: { allowedOperations: ["ppid.submit"] } };
+    const field = {
+      id: "field-1",
+      skill_id: activeInstitutionSkillId,
+      field_key: "nama",
+      label: "Nama",
+      field_type: "text",
+      is_required: true,
+      sort_order: 1,
+      validation: {},
+    };
+    install(baseTables({
+      skills: [
+        listBuilder([skillRow(platformSkillId, "platform", null)]),
+        listBuilder([skillRow(activeInstitutionSkillId, "institution", activeInstitutionId)]),
+      ],
+      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+      mcp_tools: [
+        emptyBuilder(),
+        healthyToolsBuilder([toolRow(toolId, "institution", activeInstitutionId)]),
+      ],
+      mcp_document_policy_mappings: listBuilder([documentPolicy]),
+      mcp_tool_access_policies: listBuilder([accessPolicy]),
+      skill_fields: listBuilder([field]),
+    }));
 
-    mocks.client = {
-      from: vi.fn((t: string) => tables[t] ?? queryStub()),
-    } as never;
+    const agent = await loadLiveGovAgent();
 
-    await loadLiveGovAgent("inst-1", "agent-1");
+    const tool = agent.tools.find((entry) => entry.id === toolId)!;
+    expect(tool).toBeDefined();
+    expect(tool.documentPolicies).toHaveLength(1);
+    expect(tool.documentPolicies[0]).toEqual(documentPolicy.document_policy);
+    expect(tool.accessPolicy).toEqual(accessPolicy.access_policy);
+    expect(agent.documentPolicies).toHaveLength(1);
+    expect(agent.accessPolicies).toHaveLength(1);
 
-    expect(skillsIsCalls).toContainEqual(["system_role", null]);
-    expect(skillsEqCalls.filter((column) => column === "owner_scope")).toHaveLength(0);
+    const skill = agent.skills.find((entry) => entry.id === activeInstitutionSkillId)!;
+    expect(skill.fields).toHaveLength(1);
+    expect(skill.fields[0]).toMatchObject({ id: "field-1", fieldKey: "nama" });
   });
 });

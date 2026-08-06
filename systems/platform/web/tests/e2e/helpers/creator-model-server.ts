@@ -275,4 +275,6 @@ const server = http.createServer((req, res) => {
   respondJson(res, 404, { error: "not found" });
 });
 
-server.listen(PORT, "127.0.0.1");
+server.listen(PORT, "127.0.0.1", () => {
+  process.stdout.write("CREATOR_MODEL_READY\n");
+});

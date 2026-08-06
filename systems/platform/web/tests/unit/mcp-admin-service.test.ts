@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { ResourceScope } from "@/lib/resources/scope";
+import type { VerifiedActor } from "@/lib/auth/types";
+import { createInstitutionManagementContext } from "@/lib/resources/management-context";
 
 const bearerTestIds = vi.hoisted(() => ({
   actorId: "00000000-0000-4000-8000-000000000601",
@@ -10,7 +11,7 @@ const bearerTestIds = vi.hoisted(() => ({
 }));
 
 function makeRpc() {
-  return vi.fn().mockImplementation(async (name: string, args: Record<string, unknown>) => {
+  return vi.fn().mockImplementation(async (name: string) => {
     if (name === "create_mcp_connection" || name === "update_mcp_connection") {
       return { data: crypto.randomUUID(), error: null };
     }
@@ -48,15 +49,29 @@ vi.mock("@/lib/mcp/crypto", () => ({
   })),
   credentialKeyFromEnv: vi.fn(() => Buffer.alloc(32)),
   toPostgresBytea: vi.fn((value: Buffer) => `\\x${value.toString("hex")}`),
+  fromPostgresBytea: vi.fn((value: string) => Buffer.from(value.slice(2), "hex")),
 }));
 
 import { saveConnection } from "@/lib/mcp/service";
 
-const scope: ResourceScope = {
-  kind: "institution",
+const membership = {
   institutionId: bearerTestIds.institutionId,
   institutionSlug: "test-institution",
+  institutionName: "Dinas Uji",
+  institutionLogoUrl: "",
+  institutionStatus: "active" as const,
+  membershipStatus: "active" as const,
+  role: "institution_admin" as const,
 };
+const actor: VerifiedActor = {
+  id: bearerTestIds.actorId,
+  email: "admin@example.test",
+  displayName: "Admin Uji",
+  globalRole: null,
+  disabled: false,
+  memberships: [membership],
+};
+const management = createInstitutionManagementContext({ actor, membership }, "test-institution");
 
 describe("remove_skill_mcp_tools migration", () => {
   it("drops skill_mcp_tools table and replace_mcp_tool_mappings function", () => {
@@ -69,8 +84,7 @@ describe("remove_skill_mcp_tools migration", () => {
 describe("saveConnection bearer token validation", () => {
   it("rejects a 31-character bearer token before encryption", async () => {
     await expect(saveConnection({
-      actorId: bearerTestIds.actorId,
-      scope,
+      management,
       name: "Test Adapter",
       endpoint: "https://test.example.test/mcp",
       authType: "bearer_token",
@@ -81,8 +95,7 @@ describe("saveConnection bearer token validation", () => {
 
   it("encrypts and saves a 32-character bearer token", async () => {
     const result = await saveConnection({
-      actorId: bearerTestIds.actorId,
-      scope,
+      management,
       name: "Test Adapter",
       endpoint: "https://test.example.test/mcp",
       authType: "bearer_token",
@@ -91,5 +104,22 @@ describe("saveConnection bearer token validation", () => {
     });
     expect(result.id).toBeDefined();
     expect(result.id).not.toBe("");
+  });
+
+  it("derives the create RPC context from the trusted management context", async () => {
+    const result = await saveConnection({
+      management,
+      name: "Scoped Adapter",
+      endpoint: "https://test.example.test/mcp",
+      authType: "none",
+      referenceAdapter: false,
+    });
+    expect(result.id).toBeDefined();
+    expect(rpc).toHaveBeenCalledWith("create_mcp_connection", expect.objectContaining({
+      p_actor_id: bearerTestIds.actorId,
+      p_portal: "workspace",
+      p_context_institution_id: bearerTestIds.institutionId,
+      p_context_institution_slug: "test-institution",
+    }));
   });
 });

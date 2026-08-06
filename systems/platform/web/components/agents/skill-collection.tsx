@@ -15,6 +15,9 @@ import {
   AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
   AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
+import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
+import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
 
 export type SkillCollectionItem = {
   id: string;
@@ -26,6 +29,7 @@ export type SkillCollectionItem = {
   lockVersion: number;
   updatedAt: string;
   systemRole?: "skill_creator_workflow" | null;
+  owner?: ResourceOwnerSummary;
 };
 
 type SkillCollectionFilter = "all" | "published" | "unpublished" | "archived";
@@ -53,6 +57,8 @@ export function SkillCollection({
   onHardDelete,
   onDuplicate,
   onReloadCollection,
+  ownerFilter,
+  ownerOptions,
 }: {
   items: SkillCollectionItem[];
   skillsBasePath: string;
@@ -63,6 +69,8 @@ export function SkillCollection({
   onHardDelete: (skillId: string, lockVersion: number) => Promise<unknown>;
   onDuplicate: (skillId: string, lockVersion: number) => Promise<unknown>;
   onReloadCollection?: () => Promise<unknown>;
+  ownerFilter?: string;
+  ownerOptions?: Array<{ value: string; label: string }>;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -121,6 +129,13 @@ export function SkillCollection({
         </Button>
       </div>
 
+      {ownerOptions?.length ? (
+        <form method="get" className="flex items-end gap-3">
+          <ResourceOwnerFilter owner={ownerFilter} ownerOptions={ownerOptions} />
+          <Button type="submit" variant="outline">Terapkan</Button>
+        </form>
+      ) : null}
+
       <Tabs value={filter} onValueChange={(v) => setFilter(v as SkillCollectionFilter)}>
         <TabsList>
           <TabsTrigger value="all">All</TabsTrigger>
@@ -147,6 +162,11 @@ export function SkillCollection({
                 <TableCell className="font-medium">
                   {item.name}
                   {item.systemRole ? <Badge variant="outline">System workflow</Badge> : null}
+                  {item.owner ? (
+                    <div className="mt-1">
+                      <ResourceOwnerLabel owner={item.owner} />
+                    </div>
+                  ) : null}
                 </TableCell>
                 <TableCell className="max-w-xs truncate text-muted-foreground">{item.description}</TableCell>
                 <TableCell>

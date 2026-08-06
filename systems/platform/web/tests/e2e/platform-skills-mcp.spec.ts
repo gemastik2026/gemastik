@@ -48,7 +48,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       expect((dbSkill as Record<string, unknown>).owner_scope).toBe("platform");
       expect((dbSkill as Record<string, unknown>).institution_id).toBeNull();
 
-      const pubResult = await fixture.setSkillPublication(skill.skillId, null, fixture.userIds[0], 0, "published", "platform");
+      const pubResult = await fixture.setSkillPublication(skill.skillId, fixture.userIds[0], 0, "published");
       expect(pubResult.publication_status).toBe("published");
     });
   });
@@ -174,6 +174,32 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       await login(page, fixture.emails.platform);
       await page.goto("/platform");
       await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
+    });
+  });
+
+  test("desktop platform portals show the owner filter and labels; workspace has none", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await createInstitutionAndInvite(page, fixture, {
+        name: `Owner Filter Tenant ${fixture.tag}`,
+        slug: `owner-filter-${fixture.tag}`,
+        email: fixture.emails.tenantA,
+      });
+      await fixture.createPlatformSkill({ name: `owner-label-${fixture.tag}`, published: true });
+
+      await page.goto("/platform/skills");
+      await expect(page.getByLabel("Pemilik")).toBeVisible();
+      await expect(page.getByText("Platform", { exact: true }).first()).toBeVisible();
+
+      await page.goto("/platform/mcp");
+      await expect(page.getByLabel("Pemilik")).toBeVisible();
+
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      await page.goto(`/workspace/owner-filter-${fixture.tag}/agent`);
+      await page.goto(`/workspace/owner-filter-${fixture.tag}/agent/${fixture.platformAgentId ?? "00000000-0000-4000-8000-000000000001"}`);
+      await expect(page.getByLabel("Pemilik")).toHaveCount(0);
     });
   });
 });

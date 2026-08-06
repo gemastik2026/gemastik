@@ -2,7 +2,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 import type { Reference } from "./contracts";
 
 type CitationInput = {
@@ -17,6 +16,11 @@ type CitationMapping = {
   source_id: string;
   revision_id: string;
   content_checksum: string;
+  knowledge_space: {
+    owner_scope: string;
+    institution_id: string | null;
+    institutions: { status: string } | null;
+  };
   source: {
     id: string;
     knowledge_space_id: string;
@@ -29,20 +33,38 @@ type CitationMapping = {
   revision: { id: string; knowledge_space_id: string; serving_state: string; title_snapshot: string | null };
 };
 
+const spaceIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function replicaIdentity(row: Pick<CitationMapping, "source_id" | "revision_id" | "content_checksum">) {
   return `${row.source_id}:${row.revision_id}:${row.content_checksum}`;
 }
 
+/** Requires the mapping, source, and revision to share one real Knowledge Space
+ * id (UUID) and the singleton global Agent. The legacy text "global" singleton
+ * is never citable. */
+function sameSpaceIdentity(row: CitationMapping) {
+  return row.agent_id === GLOBAL_AGENT_ID
+    && spaceIdPattern.test(row.knowledge_space_id)
+    && row.source.knowledge_space_id === row.knowledge_space_id
+    && row.revision.knowledge_space_id === row.knowledge_space_id;
+}
+
 function isDirectlyCitable(row: CitationMapping) {
   if (
-    row.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID ||
-    row.agent_id !== GLOBAL_AGENT_ID ||
-    row.source.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID ||
-    row.revision.knowledge_space_id !== GLOBAL_KNOWLEDGE_SPACE_ID ||
+    !sameSpaceIdentity(row) ||
     !["serving", "pending_deactivation"].includes(row.source.serving_state)
   ) return false;
   if (row.state === "serving") return row.revision.serving_state === "serving";
   return row.state === "deleting" && ["serving", "not_serving", "deactivated"].includes(row.revision.serving_state);
+}
+
+/** Eligibility is Platform owner or institution owner with institutions.status=active. */
+function isEligibleOwner(row: CitationMapping) {
+  const space = row.knowledge_space;
+  if (!space) return false;
+  if (space.owner_scope === "platform") return space.institution_id === null;
+  return space.institution_id !== null
+    && space.institutions?.status === "active";
 }
 
 export async function projectCitations(
@@ -54,10 +76,10 @@ export async function projectCitations(
     .from("lightrag_document_mappings")
     .select(`
       document_key,knowledge_space_id,agent_id,state,source_id,revision_id,content_checksum,
+      knowledge_space:knowledge_spaces!inner(owner_scope,institution_id,institutions(status)),
       source:knowledge_sources!inner(id,knowledge_space_id,title,kind,source_url,storage_path,serving_state),
       revision:knowledge_source_revisions!inner(id,knowledge_space_id,serving_state,title_snapshot)
     `)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
     .eq("agent_id", GLOBAL_AGENT_ID)
     .in("document_key", keys);
   if (error) throw error;
@@ -68,8 +90,16 @@ export async function projectCitations(
     });
   }
 
-  const unresolved = [...byKey.values()].filter((row) => !isDirectlyCitable(row));
+  const unresolved = [...byKey.values()].filter(
+    (row) => !isDirectlyCitable(row) || !isEligibleOwner(row),
+  );
   if (unresolved.length) {
+    // Inactive-institution and cross-scoped owners leave the runtime entirely.
+    if (unresolved.some((row) => !isEligibleOwner(row))) {
+      throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
+        code: "REFERENCE_SCOPE_MISMATCH",
+      });
+    }
     // Some earlier adapter builds can retain a processing document ID after a
     // replacement mapping for the identical revision has become serving. It is
     // safe to project only that exact replica; every other non-serving or
@@ -82,7 +112,6 @@ export async function projectCitations(
     const { data: servingReplicas, error: replicaError } = await supabase
       .from("lightrag_document_mappings")
       .select("source_id,revision_id,content_checksum")
-      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
       .eq("agent_id", GLOBAL_AGENT_ID)
       .eq("state", "serving");
     if (replicaError) throw replicaError;

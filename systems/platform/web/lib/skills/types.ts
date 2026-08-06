@@ -1,5 +1,12 @@
 export const SKILL_ENTRYPOINT = "SKILL.md" as const;
 
+import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
+
+export type {
+  ManagementActorContext,
+  ResourceOwnerFilter,
+  ResourceOwnerSummary,
+} from "@/lib/resources/management-context";
 export type {
   ResourceOwnerScope,
   ResourceScope,
@@ -137,6 +144,7 @@ export type SkillSummary = {
   lockVersion: number;
   updatedAt: string;
   systemRole: SkillSystemRole | null;
+  owner: ResourceOwnerSummary;
 };
 
 export type SkillFileOrigin =

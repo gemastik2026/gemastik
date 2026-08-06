@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import sanitizeHtml from "sanitize-html";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { appendGlobalKnowledgeAuditEvent } from "@/lib/audit/global-append";
+import { appendAuditEvent } from "@/lib/audit/service";
 import { stableFailureCode } from "@/lib/audit/sanitize";
 import type { Json } from "@/lib/supabase/database.types";
 import { normalizeKnowledgeMimeType, OFFICE_MEDIA_TYPES, sourceIdSchema, sourceTitle, sanitizePastedText, textSourceSchema, urlSourceSchema, validateKnowledgeFile } from "./schema";
@@ -25,9 +25,18 @@ import type {
   KnowledgeSourceListItem,
 } from "./types";
 import { assertKnowledgeAdminAccess } from "./access";
-import { GLOBAL_KNOWLEDGE_SPACE_ID, type KnowledgeAuthorizationContext } from "./context";
+import {
+  ensureKnowledgeSpaceForCreate,
+  findKnowledgeSpaceForScope,
+  knowledgeStoragePath,
+  loadKnowledgeSpaceById,
+  loadKnowledgeSpaceForResource,
+  type KnowledgeAuthorizationContext,
+  type KnowledgeSpace,
+} from "./context";
 import { createKnowledgeSnapshot } from "./snapshots";
 import { createFileDraft } from "./batches";
+import { resourceCacheTags } from "@/lib/resources/cache";
 
 const DETAIL_PREVIEW_LIMIT = 1_000;
 
@@ -128,8 +137,8 @@ function contextRpcArgs(context: KnowledgeAuthorizationContext): Record<string, 
   return {
     p_actor_id: context.actorId,
     p_portal: context.portal,
-    p_ctx_id: context.contextInstitutionId,
-    p_ctx_slug: context.contextInstitutionSlug,
+    p_context_institution_id: context.contextInstitutionId,
+    p_context_institution_slug: context.contextInstitutionSlug,
   };
 }
 
@@ -181,16 +190,20 @@ export async function cleanupSupersededSourceFiles(input: { sourceId: string; ac
   uuid.parse(input.sourceId); uuid.parse(input.activatedRevisionId);
   const supabase = createAdminSupabase();
   const { data: source, error } = await supabase.from("knowledge_sources")
-    .select("storage_path,kind").eq("id", input.sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).maybeSingle();
-  if (error || !source || source.kind !== "file" || !source.storage_path) {
+    .select("storage_path,kind,knowledge_space_id").eq("id", input.sourceId).maybeSingle();
+  if (error || !source || source.kind !== "file" || !source.storage_path || !source.knowledge_space_id) {
     throw new Error("Snapshot sumber belum aktif.");
   }
+  const spaceId = source.knowledge_space_id;
+  const space = await loadKnowledgeSpaceById(supabase, spaceId);
+  if (!space) throw new Error("Snapshot sumber belum aktif.");
   const { data: indexedRows, error: indexedError } = await supabase.from("knowledge_indexed_documents")
-    .select("artifact_storage_key").eq("source_id", input.sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .select("artifact_storage_key").eq("source_id", input.sourceId).eq("knowledge_space_id", spaceId)
     .not("artifact_storage_key", "is", null);
   if (indexedError) throw new Error("Artefak terindeks tidak dapat dimuat.");
+  const prefix = knowledgeStoragePath(space, input.sourceId, "");
   await cleanupSourceStorageObjects({
-    prefix: `${GLOBAL_KNOWLEDGE_SPACE_ID}/${input.sourceId}`,
+    prefix: prefix.replace(/\/+$/, ""),
     currentStoragePath: source.storage_path,
     preservedPaths: (indexedRows ?? [])
       .map((row) => row.artifact_storage_key)
@@ -202,9 +215,10 @@ export async function cleanupSupersededSourceFiles(input: { sourceId: string; ac
 export async function createFileSource(input: { context: KnowledgeAuthorizationContext; title: string; file: File }): Promise<{ sourceId: string; jobId: string }> {
   const title = sourceTitle.parse(input.title);
   const supabase = await assertActorAccess(input.context);
+  const space = await ensureKnowledgeSpaceForCreate(input.context);
   const inspected = await inspectFile(input.file);
   const sourceId = crypto.randomUUID();
-  const storagePath = `${GLOBAL_KNOWLEDGE_SPACE_ID}/${sourceId}/original/${inspected.pathName}`;
+  const storagePath = knowledgeStoragePath(space, sourceId, `original/${inspected.pathName}`);
   const { error: uploadError } = await supabase.storage.from(bucket).upload(storagePath, inspected.bytes, { contentType: inspected.mimeType, upsert: false });
   if (uploadError) throw new Error(`File tidak dapat diunggah: ${uploadError.message}`);
   let inserted = false;
@@ -220,7 +234,7 @@ export async function createFileSource(input: { context: KnowledgeAuthorizationC
     inserted = true;
     return { sourceId: draft.sourceId, jobId: draft.jobId };
   } catch (error) {
-    if (inserted) await supabase.from("knowledge_sources").delete().eq("id", sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+    if (inserted) await supabase.from("knowledge_sources").delete().eq("id", sourceId).eq("knowledge_space_id", space.id);
     await removeObject(supabase, storagePath).catch(() => undefined);
     throw error;
   }
@@ -229,10 +243,11 @@ export async function createFileSource(input: { context: KnowledgeAuthorizationC
 export async function createTextSource(input: { context: KnowledgeAuthorizationContext; title: string; text: string }): Promise<{ sourceId: string; jobId: string }> {
   const parsed = textSourceSchema.parse({ title: input.title, text: input.text });
   const supabase = await assertActorAccess(input.context);
+  const space = await ensureKnowledgeSpaceForCreate(input.context);
   const sourceId = crypto.randomUUID();
   const revisionId = crypto.randomUUID();
   const markdown = sanitizePastedText(parsed.text);
-  const snapshot = createKnowledgeSnapshot({ sourceId, revisionId, markdown });
+  const snapshot = createKnowledgeSnapshot({ space, sourceId, revisionId, markdown });
   await supabase.storage.from(bucket).upload(snapshot.path, snapshot.bytes, { contentType: "text/markdown", upsert: false });
   try {
     const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, string | null>) => Promise<{ data: LifecycleResult[] | null; error: { message: string } | null }>;
@@ -251,9 +266,10 @@ export async function createTextSource(input: { context: KnowledgeAuthorizationC
 export async function createUrlSource(input: { context: KnowledgeAuthorizationContext; title: string; url: string }): Promise<{ sourceId: string; jobId: string }> {
   const parsed = urlSourceSchema.parse({ title: input.title, url: input.url });
   const supabase = await assertActorAccess(input.context);
+  const space = await ensureKnowledgeSpaceForCreate(input.context);
   const sourceId = crypto.randomUUID();
   const revisionId = crypto.randomUUID();
-  const snapshot = createKnowledgeSnapshot({ sourceId, revisionId, markdown: "" });
+  const snapshot = createKnowledgeSnapshot({ space, sourceId, revisionId, markdown: "" });
   await supabase.storage.from(bucket).upload(snapshot.path, snapshot.bytes, { contentType: "text/markdown", upsert: false });
   try {
     const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, string | null>) => Promise<{ data: LifecycleResult[] | null; error: { message: string } | null }>;
@@ -269,11 +285,23 @@ export async function createUrlSource(input: { context: KnowledgeAuthorizationCo
   }
 }
 
-export async function reindexSource(input: { context: KnowledgeAuthorizationContext; sourceId: string }): Promise<{ jobId: string }> {
+export async function reindexSource(input: {
+  context: KnowledgeAuthorizationContext;
+  sourceId: string;
+  contentChecksum: string;
+}): Promise<{ jobId: string }> {
   uuid.parse(input.sourceId);
+  const contentChecksum = input.contentChecksum;
+  if (!/^[0-9a-f]{64}$/.test(contentChecksum)) {
+    throw new Error("KNOWLEDGE_SOURCE_CHECKSUM_INVALID");
+  }
   const { supabase } = await assertKnowledgeAdminAccess({ context: input.context, sourceId: input.sourceId, requireActiveSource: true });
   const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, string | null>) => Promise<{ data: LifecycleResult[] | null; error: { message: string } | null }>;
-  const { data, error } = await rpc("reparse_knowledge_source", { ...contextRpcArgs(input.context), p_source_id: input.sourceId });
+  const { data, error } = await rpc("reparse_knowledge_source", {
+    ...contextRpcArgs(input.context),
+    p_source_id: input.sourceId,
+    p_checksum: contentChecksum,
+  });
   if (error || !data?.[0]) throw new Error(error?.message ?? "Sumber tidak dapat diproses ulang.");
   return { jobId: data[0].job_id };
 }
@@ -281,18 +309,23 @@ export async function reindexSource(input: { context: KnowledgeAuthorizationCont
 export async function replaceFileSource(input: { context: KnowledgeAuthorizationContext; sourceId: string; file: File }): Promise<{ jobId: string }> {
   uuid.parse(input.sourceId);
   const supabase = await assertActorAccess(input.context);
-  const { data: source, error: sourceError } = await supabase.from("knowledge_sources").select("storage_path,kind").eq("id", input.sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("is_active", true).maybeSingle();
+  const space = await loadKnowledgeSpaceForResource({ context: input.context, sourceId: input.sourceId });
+  const { data: source, error: sourceError } = await supabase.from("knowledge_sources").select("storage_path,kind").eq("id", input.sourceId).eq("knowledge_space_id", space.id).eq("is_active", true).maybeSingle();
   if (sourceError || !source || source.kind !== "file" || !source.storage_path) throw new Error("Sumber file tidak ditemukan.");
   const inspected = await inspectFile(input.file);
-  const nextPath = `${GLOBAL_KNOWLEDGE_SPACE_ID}/${input.sourceId}/original/${crypto.randomUUID()}-${inspected.pathName}`;
+  const nextPath = knowledgeStoragePath(space, input.sourceId, `original/${crypto.randomUUID()}-${inspected.pathName}`);
   const { error: uploadError } = await supabase.storage.from(bucket).upload(nextPath, inspected.bytes, { contentType: inspected.mimeType, upsert: false });
   if (uploadError) throw new Error(`File tidak dapat diunggah: ${uploadError.message}`);
   try {
-    const { error } = await supabase.from("knowledge_sources").update({ storage_path: nextPath, mime_type: inspected.mimeType, byte_size: input.file.size, updated_at: new Date().toISOString() }).eq("id", input.sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+    const { error } = await supabase.from("knowledge_sources").update({ storage_path: nextPath, mime_type: inspected.mimeType, byte_size: input.file.size, updated_at: new Date().toISOString() }).eq("id", input.sourceId).eq("knowledge_space_id", space.id);
     if (error) throw new Error(error.message);
-    return await reindexSource({ context: input.context, sourceId: input.sourceId });
+    return await reindexSource({
+      context: input.context,
+      sourceId: input.sourceId,
+      contentChecksum: createHash("sha256").update(inspected.bytes).digest("hex"),
+    });
   } catch (error) {
-    await supabase.from("knowledge_sources").update({ storage_path: source.storage_path }).eq("id", input.sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+    await supabase.from("knowledge_sources").update({ storage_path: source.storage_path }).eq("id", input.sourceId).eq("knowledge_space_id", space.id);
     await removeObject(supabase, nextPath).catch(() => undefined);
     throw error;
   }
@@ -301,19 +334,36 @@ export async function replaceFileSource(input: { context: KnowledgeAuthorization
 export async function deleteSource(input: { context: KnowledgeAuthorizationContext; sourceId: string }): Promise<void> {
   uuid.parse(input.sourceId);
   const supabase = await assertActorAccess(input.context);
-  const { data: source, error: sourceError } = await supabase.from("knowledge_sources").select("id").eq("id", input.sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("is_active", true).maybeSingle();
+  const space = await loadKnowledgeSpaceForResource({ context: input.context, sourceId: input.sourceId });
+  const { data: source, error: sourceError } = await supabase.from("knowledge_sources").select("id").eq("id", input.sourceId).eq("knowledge_space_id", space.id).eq("is_active", true).maybeSingle();
   if (sourceError || !source) throw new Error("Sumber tidak ditemukan.");
   const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, string>) => Promise<{ error: { message: string } | null }>;
   const { error } = await rpc("deactivate_knowledge_source", { ...contextRpcArgs(input.context), p_source_id: input.sourceId });
   if (error) throw new Error(error.message);
   try {
     await cleanupSourceStorageObjects({
-      prefix: `${GLOBAL_KNOWLEDGE_SPACE_ID}/${input.sourceId}`,
+      prefix: knowledgeStoragePath(space, input.sourceId, "").replace(/\/+$/, ""),
       storage: supabase.storage.from(bucket) as unknown as StoragePort,
     });
   } catch (cleanupError) {
     const message = cleanupError instanceof Error ? cleanupError.message : "Kesalahan Storage tidak diketahui.";
-    await supabase.from("audit_events").insert({ institution_id: null, actor_id: input.context.actorId, action: "knowledge.object_cleanup_failed", object_type: "knowledge_source", object_id: input.sourceId, result: "failure", metadata: { message, portal: input.context.portal, context_institution_slug: input.context.contextInstitutionSlug } });
+    await appendAuditEvent({
+      actorId: input.context.actorId,
+      actorKind: input.context.management.kind,
+      action: "knowledge.object_cleanup_failed",
+      objectType: "knowledge_source",
+      objectId: input.sourceId,
+      result: "failure",
+      metadata: { message, portal: input.context.portal, context_institution_slug: input.context.contextInstitutionSlug },
+      ownerScope: space.ownerScope,
+      institutionId: space.institutionId,
+      cacheTags: resourceCacheTags({
+        domain: "knowledge",
+        ownerScope: space.ownerScope,
+        institutionId: space.institutionId,
+        resourceId: input.sourceId,
+      }),
+    }).catch(() => undefined);
     throw new Error(`Sumber dinonaktifkan, tetapi berkas tidak dapat dihapus: ${message}`);
   }
 }
@@ -321,16 +371,17 @@ export async function deleteSource(input: { context: KnowledgeAuthorizationConte
 export async function getSourceFileUrl(input: { context: KnowledgeAuthorizationContext; sourceId: string }): Promise<{ signedUrl: string; expiresIn: 60 }> {
   uuid.parse(input.sourceId);
   const supabase = await assertActorAccess(input.context);
-  const { data: source, error } = await supabase.from("knowledge_sources").select("storage_path,kind").eq("id", input.sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("is_active", true).maybeSingle();
+  const space = await loadKnowledgeSpaceForResource({ context: input.context, sourceId: input.sourceId });
+  const { data: source, error } = await supabase.from("knowledge_sources").select("storage_path,kind").eq("id", input.sourceId).eq("knowledge_space_id", space.id).eq("is_active", true).maybeSingle();
   if (error || !source || source.kind !== "file" || !source.storage_path) throw new Error("File sumber tidak ditemukan.");
   const { data, error: signError } = await supabase.storage.from(bucket).createSignedUrl(source.storage_path, 60);
   if (signError || !data?.signedUrl) throw new Error(signError?.message ?? "URL file tidak dapat dibuat.");
   return { signedUrl: data.signedUrl, expiresIn: 60 };
 }
 
-export async function getKnowledgeSources(): Promise<KnowledgeSourceListItem[]> {
+export async function getKnowledgeSources(spaceId: string): Promise<KnowledgeSourceListItem[]> {
   const supabase = createAdminSupabase();
-  const { data, error } = await supabase.from("knowledge_sources").select("id,title,kind,status,updated_at").eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).eq("is_active", true).not("indexed_revision_id", "is", null).order("updated_at", { ascending: false });
+  const { data, error } = await supabase.from("knowledge_sources").select("id,title,kind,status,updated_at").eq("knowledge_space_id", spaceId).eq("is_active", true).not("indexed_revision_id", "is", null).order("updated_at", { ascending: false });
   if (error) throw new Error("Sumber pengetahuan tidak dapat dimuat.");
   return data.map((source) => ({ id: source.id, title: source.title, kind: source.kind, status: source.status, updatedAt: source.updated_at }));
 }
@@ -341,7 +392,9 @@ function logStableMetric(action: ScrapeAuditActionName, event: ScrapeTelemetryEv
 
 /** Emits the allowlisted publication audit/metrics. Audit/metric failure never
  * rolls back the already committed publication transition; any logged failure
- * is reduced to a stable code. */
+ * is reduced to a stable code. The row is owner-aware: ownerScope and
+ * institutionId describe the TARGET source's Space owner, so a Platform admin
+ * publishing an institution-owned source records the actual owner. */
 async function emitPublicationAudit(input: {
   context: KnowledgeAuthorizationContext;
   actorId: string;
@@ -350,12 +403,14 @@ async function emitPublicationAudit(input: {
   toState: KnowledgePublicationState;
   outcome: "success" | "failure";
   failureCode?: string;
+  ownerScope: "platform" | "institution";
+  ownerInstitutionId: string | null;
 }): Promise<void> {
   const action: ScrapeAuditActionName = input.action === "publish" ? "knowledge.published" : "knowledge.unpublished";
   let event: ScrapeTelemetryEvent;
   try {
     event = safeKnowledgePublicationEvent({
-      institutionId: null,
+      institutionId: input.ownerInstitutionId,
       resourceId: input.sourceId,
       action: input.action,
       toState: input.toState,
@@ -368,14 +423,22 @@ async function emitPublicationAudit(input: {
     return;
   }
   try {
-    await appendGlobalKnowledgeAuditEvent({
-      institutionId: null,
+    await appendAuditEvent({
       actorId: input.actorId,
+      actorKind: input.context.management.kind,
       action,
       objectType: "knowledge_source",
       objectId: input.sourceId,
       result: input.outcome,
       metadata: scrapeAuditRecord({ action, objectType: "knowledge_source", event }).metadata as Record<string, Json>,
+      ownerScope: input.ownerScope,
+      institutionId: input.ownerInstitutionId,
+      cacheTags: resourceCacheTags({
+        domain: "knowledge",
+        ownerScope: input.ownerScope,
+        institutionId: input.ownerInstitutionId,
+        resourceId: input.sourceId,
+      }),
     });
   } catch (error) {
     const code = stableFailureCode((error as { code?: string }).code) ?? "KNOWLEDGE_AUDIT_FAILED";
@@ -392,21 +455,18 @@ export async function requestKnowledgePublication(input: {
 }): Promise<{ sourceId: string; publicationState: KnowledgePublicationState; pendingAction: KnowledgePublicationAction | null }> {
   uuid.parse(input.sourceId);
   const action = publicationActionSchema.parse(input.action);
-  const idempotencyKey = uuid.parse(input.idempotencyKey);
-  const { supabase } = await assertKnowledgeAdminAccess({ context: input.context, sourceId: input.sourceId, requireActiveSource: true });
-  const requestChecksum = createHash("sha256")
-    .update(JSON.stringify({ sourceId: input.sourceId, action }))
-    .digest("hex");
-  const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, string | null>) => Promise<{ data: Array<Record<string, unknown>> | null; error: { message: string } | null }>;
-  const { data, error } = await rpc("request_knowledge_publication", {
-    ...contextRpcArgs(input.context),
-    p_source_id: input.sourceId,
-    p_action: action,
-    p_key: idempotencyKey,
-    p_checksum: requestChecksum,
-  });
+  uuid.parse(input.idempotencyKey);
+  const { supabase, source, space } = await assertKnowledgeAdminAccess({ context: input.context, sourceId: input.sourceId, requireActiveSource: true });
   const toState: KnowledgePublicationState = action === "publish" ? "published" : "unpublished";
-  if (error) {
+  const targetOwner = (): { ownerScope: "platform" | "institution"; ownerInstitutionId: string | null } => {
+    if (space) {
+      return { ownerScope: space.ownerScope, ownerInstitutionId: space.institutionId };
+    }
+    return input.context.management.kind === "platform_admin"
+      ? { ownerScope: "platform", ownerInstitutionId: null }
+      : { ownerScope: "institution", ownerInstitutionId: input.context.contextInstitutionId };
+  };
+  if (!source) {
     await emitPublicationAudit({
       context: input.context,
       actorId: input.context.actorId,
@@ -415,25 +475,29 @@ export async function requestKnowledgePublication(input: {
       toState,
       outcome: "failure",
       failureCode: "KNOWLEDGE_PUBLICATION_FAILED",
-    });
-    throw new Error(error.message);
-  }
-  const row = data?.[0] as {
-    source_id: string;
-    publication_state: KnowledgePublicationState;
-    pending_action: KnowledgePublicationAction | null;
-  } | undefined;
-  if (!row) {
-    await emitPublicationAudit({
-      context: input.context,
-      actorId: input.context.actorId,
-      sourceId: input.sourceId,
-      action,
-      toState,
-      outcome: "failure",
-      failureCode: "KNOWLEDGE_PUBLICATION_FAILED",
+      ...targetOwner(),
     });
     throw new Error("KNOWLEDGE_PUBLICATION_FAILED");
+  }
+  const rpc = supabase.rpc.bind(supabase) as unknown as (name: string, args: Record<string, string | number | null>) => Promise<{ data: string | null; error: { message: string } | null }>;
+  const rpcName = action === "publish" ? "request_knowledge_publication" : "request_knowledge_unpublication";
+  const { data, error } = await rpc(rpcName, {
+    ...contextRpcArgs(input.context),
+    p_source_id: input.sourceId,
+    p_expected_version: source.edit_version,
+  });
+  if (error || !data) {
+    await emitPublicationAudit({
+      context: input.context,
+      actorId: input.context.actorId,
+      sourceId: input.sourceId,
+      action,
+      toState,
+      outcome: "failure",
+      failureCode: "KNOWLEDGE_PUBLICATION_FAILED",
+      ...targetOwner(),
+    });
+    throw new Error(error?.message ?? "KNOWLEDGE_PUBLICATION_FAILED");
   }
   await emitPublicationAudit({
     context: input.context,
@@ -442,8 +506,19 @@ export async function requestKnowledgePublication(input: {
     action,
     toState,
     outcome: "success",
+    ...targetOwner(),
   });
-  return { sourceId: row.source_id, publicationState: row.publication_state, pendingAction: row.pending_action };
+  const { data: refreshed, error: refreshError } = await supabase
+    .from("knowledge_sources")
+    .select("active_revision_id,publication_action")
+    .eq("id", input.sourceId)
+    .maybeSingle();
+  if (refreshError || !refreshed) throw new Error("KNOWLEDGE_PUBLICATION_FAILED");
+  return {
+    sourceId: input.sourceId,
+    publicationState: refreshed.active_revision_id ? "published" : "unpublished",
+    pendingAction: (refreshed.publication_action as KnowledgePublicationAction | null) ?? null,
+  };
 }
 
 export function sanitizeKnowledgeHtml(html: string): string {
@@ -470,12 +545,13 @@ export function sanitizeKnowledgeHtml(html: string): string {
 
 export async function getKnowledgeSourceDetail(context: KnowledgeAuthorizationContext, sourceId: string): Promise<KnowledgeSourceDetail> {
   uuid.parse(sourceId);
-  const supabase = createAdminSupabase();
+  const { supabase, space } = await assertKnowledgeAdminAccess({ context, sourceId });
+  if (!space) throw new Error("Sumber tidak ditemukan di instansi ini.");
   const { data: source, error } = await supabase
     .from("knowledge_sources")
     .select("id,title,kind,status,updated_at,mime_type,byte_size,source_url,is_active,last_error,edit_version,latest_revision_id,active_revision_id")
     .eq("id", sourceId)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .eq("knowledge_space_id", space.id)
     .maybeSingle();
   if (error || !source) throw new Error("Sumber tidak ditemukan di instansi ini.");
   const failure = source.last_error && typeof source.last_error === "object" && !Array.isArray(source.last_error) ? source.last_error as { code?: string; message?: string } : {};
@@ -540,11 +616,12 @@ function mapItemProvenance(row: ItemSourceRow, basePath: string, web: Record<str
 
 export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationContext, sourceId: string): Promise<KnowledgeItemDetailView> {
   uuid.parse(sourceId);
-  const supabase = createAdminSupabase();
+  const { supabase, space } = await assertKnowledgeAdminAccess({ context, sourceId });
+  if (!space) throw new Error("Item pengetahuan tidak ditemukan.");
   const [{ data: source, error: sourceError }] = await Promise.all([
     supabase.from("knowledge_sources")
       .select("id,title,kind,indexed_revision_id,active_revision_id,publication_action,publication_failure_code,updated_at,content_text")
-      .eq("id", sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).not("indexed_revision_id", "is", null).maybeSingle(),
+      .eq("id", sourceId).eq("knowledge_space_id", space.id).not("indexed_revision_id", "is", null).maybeSingle(),
   ]);
   if (sourceError || !source) throw new Error("Item pengetahuan tidak ditemukan.");
   const row = source as unknown as ItemSourceRow;
@@ -554,14 +631,14 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
 
   const [{ data: revision, error: revisionError }, { data: indexedDoc }, { data: webResult }, { data: failureJob }] = await Promise.all([
     supabase.from("knowledge_source_revisions")
-      .select("content_checksum,created_at").eq("id", row.indexed_revision_id).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).maybeSingle(),
+      .select("content_checksum,created_at").eq("id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("knowledge_indexed_documents")
-      .select("artifact_media_type,artifact_checksum").eq("revision_id", row.indexed_revision_id).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).maybeSingle(),
+      .select("artifact_media_type,artifact_checksum").eq("revision_id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("web_scrape_item_revisions")
       .select("id,job_id,canonical_url,final_url,markdown_excerpt,media_type")
-      .eq("promoted_revision_id", row.indexed_revision_id).eq("knowledge_source_id", sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID).maybeSingle(),
+      .eq("promoted_revision_id", row.indexed_revision_id).eq("knowledge_source_id", sourceId).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("knowledge_publication_jobs")
-      .select("failure_code,failure_summary").eq("source_id", sourceId).eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+      .select("failure_code,failure_summary").eq("source_id", sourceId).eq("knowledge_space_id", space.id)
       .eq("status", "failed").order("completed_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (revisionError) throw new Error("Item pengetahuan tidak dapat dimuat.");
@@ -601,10 +678,12 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
 
 export async function getKnowledgeIntakeQueue(context: KnowledgeAuthorizationContext): Promise<KnowledgeIntakeListItem[]> {
   const supabase = createAdminSupabase();
+  const space = await findKnowledgeSpaceForScope(context, supabase);
+  if (!space) return [];
   const [{ data, error }] = await Promise.all([
     supabase.from("knowledge_sources")
       .select("id,title,kind,status,updated_at")
-      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+      .eq("knowledge_space_id", space.id)
       .eq("is_active", true)
       .is("indexed_revision_id", null)
       .in("kind", ["file", "text", "url"])

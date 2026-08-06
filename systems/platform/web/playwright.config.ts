@@ -54,13 +54,13 @@ export default defineConfig({
       // Creator shell isolation is exercised by platform-web's Bubblewrap
       // runtime; Playwright only supplies the model and read-only MCP fixtures.
       command: "tsx tests/e2e/helpers/creator-model-server.ts",
-      port: 11435,
+      wait: { stdout: /CREATOR_MODEL_READY/ },
       reuseExistingServer: false,
       timeout: 30_000,
     },
     {
       command: "tsx tests/e2e/helpers/evaluation-mcp-server.ts",
-      port: CREATOR_MCP_PORT,
+      wait: { stdout: /EVALUATION_MCP_READY/ },
       reuseExistingServer: false,
       timeout: 30_000,
     },

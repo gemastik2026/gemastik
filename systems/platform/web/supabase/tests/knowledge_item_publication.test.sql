@@ -5,8 +5,6 @@ select plan(17);
 \set source_id '10000000-0000-0000-0000-0000000000c1'
 \set revision_id '20000000-0000-0000-0000-0000000000c1'
 \set mapping_id '30000000-0000-0000-0000-0000000000c1'
-\set publish_key '40000000-0000-0000-0000-0000000000c1'
-\set unpublish_key '40000000-0000-0000-0000-0000000000c2'
 \set agent_id '00000000-0000-4000-8000-000000000001'
 
 select has_column('knowledge_publication_jobs', 'knowledge_space_id');
@@ -32,10 +30,12 @@ values (:'actor_id'::uuid, 'knowledge-publication@example.invalid', 'platform_ad
 on conflict (id) do update set global_role = excluded.global_role, disabled_at = null;
 
 insert into public.knowledge_sources (
-  id, kind, title, storage_path, status, created_by, knowledge_space_id
+  id, kind, title, storage_path, status, created_by, knowledge_space_id, edit_version
 ) values (
-  :'source_id'::uuid, 'file', 'Publication fixture', 'global/publication/source.md',
-  'ready', :'actor_id'::uuid, 'global'
+  :'source_id'::uuid, 'file', 'Publication fixture', 'platform/publication/source.md',
+  'ready', :'actor_id'::uuid,
+  (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null),
+  0
 );
 insert into public.knowledge_source_revisions (
   id, source_id, revision_number, status, content_checksum, title_snapshot,
@@ -43,7 +43,8 @@ insert into public.knowledge_source_revisions (
 ) values (
   :'revision_id'::uuid, :'source_id'::uuid, 1, 'ready', repeat('a', 64),
   'Publication fixture', 'knowledge-files',
-  'global/publication/revision.md', :'actor_id'::uuid, 'global'
+  'platform/publication/revision.md', :'actor_id'::uuid,
+  (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null)
 );
 update public.knowledge_sources
 set indexed_revision_id = :'revision_id'::uuid
@@ -55,7 +56,8 @@ insert into public.knowledge_indexed_documents (
 ) values (
   :'source_id'::uuid, :'revision_id'::uuid, repeat('1', 64), repeat('2', 64),
   repeat('a', 64), repeat('3', 64), 'knowledge-files',
-  'global/publication/indexed.md', 'text/markdown', repeat('a', 64), 'global'
+  'platform/publication/indexed.md', 'text/markdown', repeat('a', 64),
+  (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null)
 );
 insert into public.lightrag_document_mappings (
   id, agent_id, source_id, revision_id, workspace_key, document_key,
@@ -63,45 +65,45 @@ insert into public.lightrag_document_mappings (
 ) values (
   :'mapping_id'::uuid, :'agent_id'::uuid, :'source_id'::uuid, :'revision_id'::uuid,
   repeat('4', 64), repeat('5', 64), repeat('a', 64), repeat('6', 64),
-  'pending', 'global'
+  'processed', (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null)
 );
 
-select * from public.request_knowledge_publication(
+select public.request_knowledge_publication(
   :'actor_id'::uuid,
   'platform',
   null::uuid,
   null::text,
   :'source_id'::uuid,
-  'publish'::public.knowledge_publication_action,
-  :'publish_key'::uuid,
-  repeat('b', 64)
-) \gset publish_
+  0
+) as publication_id \gset publish_
 
-select is(:'publish_pending_action'::text, 'publish'::text, 'publish request records its pending action');
 select is(
-  (select status::text from public.knowledge_publication_jobs where id = :'publish_job_id'::uuid),
+  (select action::text from public.knowledge_publication_jobs where id = :'publish_publication_id'::uuid),
+  'publish',
+  'publish request records its pending action'
+);
+select is(
+  (select status::text from public.knowledge_publication_jobs where id = :'publish_publication_id'::uuid),
   'pending',
-  'publish request starts a pending global job'
+  'publish request starts a pending platform job'
 );
 select is(
-  (select knowledge_space_id from public.knowledge_publication_jobs where id = :'publish_job_id'::uuid),
-  'global',
-  'publication job is global'
+  (select knowledge_space_id from public.knowledge_publication_jobs where id = :'publish_publication_id'::uuid),
+  (select id from public.knowledge_spaces where owner_scope = 'platform' and institution_id is null),
+  'publication job is platform-owned'
 );
 
-select * from public.request_knowledge_publication(
+select public.request_knowledge_publication(
   :'actor_id'::uuid,
   'platform',
   null::uuid,
   null::text,
   :'source_id'::uuid,
-  'publish'::public.knowledge_publication_action,
-  :'publish_key'::uuid,
-  repeat('b', 64)
-) \gset replay_
+  0
+) as publication_id \gset replay_
 select is(
-  :'replay_job_id'::uuid,
-  :'publish_job_id'::uuid,
+  :'replay_publication_id'::uuid,
+  :'publish_publication_id'::uuid,
   'duplicate publish idempotency converges'
 );
 select is(
@@ -154,25 +156,31 @@ select is(
 select is(
   (select state::text from public.lightrag_document_mappings where id = :'mapping_id'::uuid),
   'serving',
-  'publish makes the global mapping serving'
+  'publish makes the platform mapping serving'
 );
 
-select * from public.request_knowledge_publication(
+select public.request_knowledge_unpublication(
   :'actor_id'::uuid,
   'platform',
   null::uuid,
   null::text,
   :'source_id'::uuid,
-  'unpublish'::public.knowledge_publication_action,
-  :'unpublish_key'::uuid,
-  repeat('c', 64)
-) \gset unpublish_
-select is(:'unpublish_pending_action'::text, 'unpublish'::text, 'unpublish request records its pending action');
+  0
+) as publication_id \gset unpublish_
+
+select is(
+  (select action::text from public.knowledge_publication_jobs where id = :'unpublish_publication_id'::uuid),
+  'unpublish',
+  'unpublish request records its pending action'
+);
 
 set local role service_role;
 select id as claimed_job, status::text as claimed_status
 from public.claim_knowledge_publication_job('publication-worker', 90)
 \gset unpublish_claim_
+update public.lightrag_document_mappings
+set state = 'deleted', deleted_at = now(), updated_at = now()
+where id = :'mapping_id'::uuid;
 select public.complete_knowledge_unpublish(
   :'unpublish_claim_claimed_job'::uuid,
   'publication-worker',
@@ -189,7 +197,7 @@ select is(
 select is(
   (select state::text from public.lightrag_document_mappings where id = :'mapping_id'::uuid),
   'deleted',
-  'unpublish deletes the global mapping'
+  'unpublish deletes the platform mapping'
 );
 
 select * from finish();

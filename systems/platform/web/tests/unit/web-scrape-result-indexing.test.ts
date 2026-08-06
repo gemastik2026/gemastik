@@ -31,6 +31,7 @@ beforeEach(() => {
 });
 
 const INSTITUTION = "00000000-0000-4000-8000-000000000001";
+const SPACE = "00000000-0000-4000-8000-0000000000aa";
 const JOB = "00000000-0000-4000-8000-000000000002";
 const RESULT = "00000000-0000-4000-8000-000000000003";
 const SECRET = Buffer.alloc(32, 7).toString("base64");
@@ -40,12 +41,12 @@ const PIPELINE_HASH = "d".repeat(64);
 
 const expectedIsolatedWorkspace = deriveScrapeIndexWorkspaceKey({
   secret: SECRET,
-  spaceKey: "global",
+  spaceKey: SPACE,
   jobId: JOB,
 });
 const expectedIsolatedDocument = deriveScrapeIndexDocumentKey({
   secret: SECRET,
-  spaceKey: "global",
+  spaceKey: SPACE,
   jobId: JOB,
   resultId: RESULT,
 });
@@ -53,18 +54,24 @@ const expectedIsolatedDocument = deriveScrapeIndexDocumentKey({
 const claimedIndexResult: ClaimedIndexResult = {
   jobId: JOB,
   resultId: RESULT,
-  spaceId: "global",
+  spaceId: SPACE,
+  ownerScope: "institution",
+  institutionId: INSTITUTION,
+  ownerPrefix: INSTITUTION,
   canonicalUrl: "https://example.go.id/beranda",
   normalizedChecksum: CHECKSUM,
   artifactBucket: "web-scrape-files",
-  artifactStorageKey: `global/${JOB}/${RESULT}/markdown-${CHECKSUM}`,
+  artifactStorageKey: `${INSTITUTION}/${JOB}/${RESULT}/markdown-${CHECKSUM}`,
   artifactMediaType: "text/markdown",
   leaseOwner: "worker-1",
 };
 
 const claimedPurge: ClaimedOptionsPurge = {
   jobId: JOB,
-  spaceId: "global",
+  spaceId: SPACE,
+  ownerScope: "institution",
+  institutionId: INSTITUTION,
+  ownerPrefix: INSTITUTION,
   leaseOwner: "worker-1",
 };
 
@@ -181,6 +188,7 @@ function makeFakeDb(): FakeDb {
     "knowledge_sources",
     "knowledge_source_revisions",
     "knowledge_indexed_documents",
+    "knowledge_spaces",
   ]) {
     tables.set(table, makeBuilder());
   }
@@ -233,15 +241,20 @@ describe("claiming index and purge work", () => {
       data: [{
         result_id: RESULT,
         job_id: JOB,
-        knowledge_space_id: "global",
+        knowledge_space_id: SPACE,
         canonical_url: "https://example.go.id/beranda",
         normalized_checksum: CHECKSUM,
         artifact_bucket: "web-scrape-files",
-        artifact_storage_key: "global/job/result/md",
+        artifact_storage_key: `${INSTITUTION}/job/result/md`,
         artifact_media_type: "text/markdown",
         lease_owner: "worker-1",
         lease_expires_at: "2026-01-01T00:00:00.000Z",
       }],
+      error: null,
+    });
+    const spaces = fake.tables.get("knowledge_spaces")!;
+    spaces.maybeSingle.mockResolvedValue({
+      data: { owner_scope: "institution", institution_id: INSTITUTION },
       error: null,
     });
     const repo = repoFrom(fake);
@@ -255,11 +268,14 @@ describe("claiming index and purge work", () => {
     expect(claimed).toEqual({
       jobId: JOB,
       resultId: RESULT,
-      spaceId: "global",
+      spaceId: SPACE,
+      ownerScope: "institution",
+      institutionId: INSTITUTION,
+      ownerPrefix: INSTITUTION,
       canonicalUrl: "https://example.go.id/beranda",
       normalizedChecksum: CHECKSUM,
       artifactBucket: "web-scrape-files",
-      artifactStorageKey: "global/job/result/md",
+      artifactStorageKey: `${INSTITUTION}/job/result/md`,
       artifactMediaType: "text/markdown",
       leaseOwner: "worker-1",
     });
@@ -268,7 +284,12 @@ describe("claiming index and purge work", () => {
   it("claims one options purge carrying only identity/lease metadata", async () => {
     const fake = makeFakeDb();
     fake.rpc.mockResolvedValue({
-      data: [{ id: JOB, knowledge_space_id: "global", lease_owner: "worker-1" }],
+      data: [{ id: JOB, knowledge_space_id: SPACE, lease_owner: "worker-1" }],
+      error: null,
+    });
+    const spaces = fake.tables.get("knowledge_spaces")!;
+    spaces.maybeSingle.mockResolvedValue({
+      data: { owner_scope: "institution", institution_id: INSTITUTION },
       error: null,
     });
     const repo = repoFrom(fake);
@@ -281,7 +302,10 @@ describe("claiming index and purge work", () => {
     });
     expect(claimed).toEqual({
       jobId: JOB,
-      spaceId: "global",
+      spaceId: SPACE,
+      ownerScope: "institution",
+      institutionId: INSTITUTION,
+      ownerPrefix: INSTITUTION,
       leaseOwner: "worker-1",
     });
   });
@@ -339,6 +363,7 @@ describe("claiming index and purge work", () => {
     await repo.markIndexResultFailed({
       resultId: RESULT,
       workerId: "worker-1",
+      spaceId: SPACE,
       code: "WEB_SCRAPE_INDEX_FAILED",
       retryable: true,
     });

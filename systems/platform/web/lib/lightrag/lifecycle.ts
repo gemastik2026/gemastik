@@ -3,7 +3,6 @@ import { createHash } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 import {
   deriveDocumentKey,
   deriveKnowledgeIndexDocumentKey,
@@ -35,6 +34,7 @@ export type IndexRevisionWithoutServingInput = {
   db: SupabaseClient<Database>;
   client: LightRagClient;
   workspaceSecret: string;
+  spaceId: string;
   sourceId: string;
   revisionId: string;
   ingestionId: string;
@@ -47,6 +47,7 @@ export type StageRevisionForServingScopesInput = {
   db: SupabaseClient<Database>;
   client: LightRagClient;
   workspaceSecret: string;
+  spaceId: string;
   sourceId: string;
   revisionId: string;
   publicationJobId: string;
@@ -58,10 +59,28 @@ export type StageRevisionForServingScopesInput = {
 export type DeleteRevisionFromServingScopesInput = {
   db: SupabaseClient<Database>;
   client: LightRagClient;
+  spaceId: string;
   mappings: ServingMapping[];
   publicationJobId: string;
   signal: AbortSignal;
 };
+
+/** Resolves the storage owner prefix ("platform" or the institution id) for a
+ * Knowledge Space. There is no global prefix or fallback. */
+async function loadOwnerPrefix(
+  db: SupabaseClient<Database>,
+  spaceId: string,
+): Promise<string> {
+  const { data, error } = await db
+    .from("knowledge_spaces")
+    .select("owner_scope,institution_id")
+    .eq("id", spaceId)
+    .single();
+  if (error || !data) throw new Error("KNOWLEDGE_SPACE_NOT_FOUND");
+  if (data.owner_scope === "platform") return "platform";
+  if (!data.institution_id) throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");
+  return data.institution_id;
+}
 
 function pause(signal: AbortSignal) {
   if (signal.aborted) return Promise.reject(signal.reason);
@@ -81,6 +100,7 @@ function pause(signal: AbortSignal) {
 async function deleteRejectedDocument(input: {
   db: SupabaseClient<Database>;
   client: LightRagClient;
+  spaceId: string;
   mapping: {
     id: string;
     workspace_key: string;
@@ -114,7 +134,7 @@ async function deleteRejectedDocument(input: {
           updated_at: new Date().toISOString(),
         })
         .eq("id", input.mapping.id)
-        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+        .eq("knowledge_space_id", input.spaceId);
       if (updateError) throw updateError;
       return;
     }
@@ -140,7 +160,7 @@ async function deleteRejectedDocument(input: {
             updated_at: new Date().toISOString(),
           })
           .eq("id", input.mapping.id)
-          .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+          .eq("knowledge_space_id", input.spaceId);
         if (updateError) throw updateError;
         return;
       }
@@ -156,7 +176,7 @@ async function deleteRejectedDocument(input: {
           updated_at: new Date().toISOString(),
         })
         .eq("id", input.mapping.id)
-        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+        .eq("knowledge_space_id", input.spaceId);
       if (error) throw error;
       return;
     }
@@ -268,15 +288,16 @@ export async function indexDocumentWithoutServing(input: {
 }
 
 /** Indexes approved bytes without publishing: writes the immutable artifact
- * once, indexes into the tenant-isolated non-serving workspace, records the
+ * once, indexes into the Space-isolated non-serving workspace, records the
  * service-only knowledge_indexed_documents row, and sets indexed_revision_id
  * while leaving active_revision_id null. */
 export async function indexRevisionWithoutServing(
   input: IndexRevisionWithoutServingInput,
 ): Promise<IndexedDocument> {
   const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
+  const ownerPrefix = await loadOwnerPrefix(input.db, input.spaceId);
   const storageKey =
-    `${GLOBAL_KNOWLEDGE_SPACE_ID}/${input.sourceId}/indexed/${input.revisionId}/${contentChecksum}`;
+    `${ownerPrefix}/${input.sourceId}/indexed/${input.revisionId}/${contentChecksum}`;
   const { error: uploadError } = await input.db
     .storage.from("knowledge-files")
     .upload(storageKey, input.bytes, { contentType: input.mediaType, upsert: true });
@@ -284,11 +305,11 @@ export async function indexRevisionWithoutServing(
 
   const workspaceKey = deriveKnowledgeIndexWorkspaceKey({
     secret: input.workspaceSecret,
-    spaceKey: GLOBAL_KNOWLEDGE_SPACE_ID,
+    spaceKey: input.spaceId,
   });
   const documentKey = deriveKnowledgeIndexDocumentKey({
     secret: input.workspaceSecret,
-    spaceKey: GLOBAL_KNOWLEDGE_SPACE_ID,
+    spaceKey: input.spaceId,
     sourceId: input.sourceId,
     revisionId: input.revisionId,
   });
@@ -310,7 +331,7 @@ export async function indexRevisionWithoutServing(
   const { error: insertError } = await input.db
     .from("knowledge_indexed_documents")
     .insert({
-      knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
+      knowledge_space_id: input.spaceId,
       source_id: input.sourceId,
       revision_id: input.revisionId,
       workspace_key: indexed.workspaceKey,
@@ -328,7 +349,7 @@ export async function indexRevisionWithoutServing(
     .from("knowledge_sources")
     .update({ indexed_revision_id: input.revisionId, updated_at: new Date().toISOString() })
     .eq("id", input.sourceId)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+    .eq("knowledge_space_id", input.spaceId);
   if (updateError) throw updateError;
 
   return indexed;
@@ -348,8 +369,10 @@ export async function stageRevisionForServingScopes(
   });
   const readiness = await input.client.getReadiness(workspaceKey, input.signal);
   const pipelineHash = readiness.pipelineHash;
+  const ownerPrefix = await loadOwnerPrefix(input.db, input.spaceId);
   const documentKey = deriveDocumentKey({
     secret: input.workspaceSecret,
+    spaceKey: ownerPrefix,
     sourceId: input.sourceId,
     revisionId: input.revisionId,
     pipelineHash,
@@ -357,7 +380,7 @@ export async function stageRevisionForServingScopes(
   });
 
   const row = {
-    knowledge_space_id: GLOBAL_KNOWLEDGE_SPACE_ID,
+    knowledge_space_id: input.spaceId,
     agent_id: agentId,
     source_id: input.sourceId,
     revision_id: input.revisionId,
@@ -373,7 +396,7 @@ export async function stageRevisionForServingScopes(
   const { data: mapping, error } = await input.db
     .from("lightrag_document_mappings")
     .select("id,workspace_key,document_key,content_checksum,pipeline_hash")
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
+    .eq("knowledge_space_id", input.spaceId)
     .eq("agent_id", GLOBAL_AGENT_ID)
     .eq("workspace_key", workspaceKey)
     .eq("document_key", documentKey)
@@ -411,12 +434,13 @@ export async function stageRevisionForServingScopes(
         updated_at: new Date().toISOString(),
       })
       .eq("id", mapping.id)
-      .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+      .eq("knowledge_space_id", input.spaceId);
     if (status.status === "processed") break;
     if (status.status === "failed") {
       await deleteRejectedDocument({
         db: input.db,
         client: input.client,
+        spaceId: input.spaceId,
         mapping: {
           id: mapping.id,
           workspace_key: workspaceKey,
@@ -447,6 +471,7 @@ export async function stageRevisionForServingScopes(
 
 async function markMappingDeleted(
   db: SupabaseClient<Database>,
+  spaceId: string,
   mapping: Pick<ServingMapping, "id">,
   adapterStatus?: unknown,
 ) {
@@ -460,7 +485,7 @@ async function markMappingDeleted(
     .from("lightrag_document_mappings")
     .update(row as never)
     .eq("id", mapping.id)
-    .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID);
+    .eq("knowledge_space_id", spaceId);
   if (error) throw error;
 }
 
@@ -497,7 +522,7 @@ export async function deleteRevisionFromServingScopes(
       remoteGone = true;
     }
     if (remoteGone) {
-      await markMappingDeleted(input.db, mapping);
+      await markMappingDeleted(input.db, input.spaceId, mapping);
       deleted.push({ id: mapping.id, agentId: mapping.agentId, state: "deleted" });
       continue;
     }
@@ -508,13 +533,13 @@ export async function deleteRevisionFromServingScopes(
       } catch (error: unknown) {
         const err = error as { code?: string };
         if (err.code === "NOT_FOUND") {
-          await markMappingDeleted(input.db, mapping);
+          await markMappingDeleted(input.db, input.spaceId, mapping);
           break;
         }
         throw error;
       }
       if (status.status === "deleted") {
-        await markMappingDeleted(input.db, mapping, status);
+        await markMappingDeleted(input.db, input.spaceId, mapping, status);
         break;
       }
       if (status.status === "failed") {

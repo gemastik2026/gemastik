@@ -29,27 +29,98 @@ type PlatformInstitutionCreationFailureAuditEvent = {
   metadata: Record<string, Json>;
 };
 
-type GlobalKnowledgeAuditEvent = {
-  institutionId: null;
+/** Owner-aware resource audit. actorKind is the verified management actor
+ * kind; ownerScope/institutionId describe the TARGET resource owner (a Platform
+ * admin may operate cross-owner). portal and crossOwner are derived to mirror
+ * private.append_resource_audit. */
+type OwnerAuditEvent = {
   actorId: string;
+  actorKind: "platform_admin" | "institution_admin";
   action: string;
-  objectType: "knowledge_source" | "web_scrape_job";
+  objectType: "knowledge_source" | "web_scrape_job" | "institution";
   objectId: string;
   result: "success" | "failure";
   metadata: Record<string, Json>;
+  ownerScope: "platform" | "institution";
+  institutionId: string | null;
+  /** Cache tags invalidated by the mutation, recorded for observability. */
+  cacheTags?: string[];
 };
 
-export type AuditEventInput = TenantAuditEvent | PlatformInstitutionCreationFailureAuditEvent | GlobalKnowledgeAuditEvent;
+export type AuditEventInput = TenantAuditEvent | PlatformInstitutionCreationFailureAuditEvent | OwnerAuditEvent;
 
-export async function appendAuditEvent({ metadata, ...event }: AuditEventInput) {
+export type ResourceAuditOwner = {
+  actorKind: "platform_admin" | "institution_admin";
+  ownerScope: "platform" | "institution";
+  institutionId: string | null;
+  portal: "platform" | "workspace";
+  crossOwner: boolean;
+};
+
+/** Resolves the owner fields of an audit row, mirroring
+ * private.append_resource_audit: a Platform actor gets portal 'platform' and
+ * crossOwner true when it targets an institution resource; an institution actor
+ * gets portal 'workspace' with crossOwner false. Owner scope/id mismatches
+ * (RESOURCE_AUDIT_OWNER_INVALID) and missing actor-kind derivation fail closed
+ * before any write. */
+export function resolveResourceAuditOwner(event: AuditEventInput): ResourceAuditOwner {
+  if ("ownerScope" in event) {
+    if (event.ownerScope === "platform" && event.institutionId !== null) {
+      throw new Error("RESOURCE_AUDIT_OWNER_INVALID");
+    }
+    if (event.ownerScope === "institution" && event.institutionId === null) {
+      throw new Error("RESOURCE_AUDIT_OWNER_INVALID");
+    }
+    const portal = event.actorKind === "platform_admin" ? "platform" : "workspace";
+    const crossOwner = event.actorKind === "platform_admin" && event.ownerScope === "institution";
+    return {
+      actorKind: event.actorKind,
+      ownerScope: event.ownerScope,
+      institutionId: event.institutionId,
+      portal,
+      crossOwner,
+    };
+  }
+  if (event.institutionId !== null) {
+    return {
+      actorKind: "institution_admin",
+      ownerScope: "institution",
+      institutionId: event.institutionId,
+      portal: "workspace",
+      crossOwner: false,
+    };
+  }
+  return {
+    actorKind: "platform_admin",
+    ownerScope: "platform",
+    institutionId: null,
+    portal: "platform",
+    crossOwner: false,
+  };
+}
+
+export async function appendAuditEvent(eventInput: AuditEventInput) {
+  const { cacheTags, metadata, ...event } = eventInput as AuditEventInput & { cacheTags?: string[] };
+  const owner = resolveResourceAuditOwner(eventInput);
+  const ownerMetadata = {
+    ...metadata,
+    ...(cacheTags ? { cache_tags: cacheTags } : {}),
+    actor_kind: owner.actorKind,
+    owner_scope: owner.ownerScope,
+    institution_id: owner.institutionId,
+    portal: owner.portal,
+    crossOwner: owner.crossOwner,
+    object: event.objectType,
+    lifecycle_result: event.result,
+  };
   const { error } = await createAdminSupabase().from("audit_events").insert({
-    institution_id: event.institutionId,
+    institution_id: owner.institutionId,
     actor_id: event.actorId,
     action: event.action,
     object_type: event.objectType,
     object_id: event.objectId,
     result: event.result,
-    metadata: sanitizeAuditMetadata(metadata) as Json,
+    metadata: sanitizeAuditMetadata(ownerMetadata) as Json,
   });
   if (error) throw new Error("Unable to append audit event.");
 }

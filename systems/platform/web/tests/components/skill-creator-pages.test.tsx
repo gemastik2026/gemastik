@@ -9,11 +9,14 @@ const mocks = vi.hoisted(() => ({
   studioProps: [] as Array<Record<string, unknown>>,
   requirePlatformAdmin: vi.fn(),
   requireInstitutionAdmin: vi.fn(),
+  requirePlatformManagementContext: vi.fn(),
+  requireInstitutionManagementContext: vi.fn(),
   serverEnv: vi.fn(),
   createSupabaseSkillRepository: vi.fn(),
   createSkillRevisionService: vi.fn(),
   createInitialSkillStudioState: vi.fn(),
   queryMcpReference: vi.fn(),
+  getSkillTarget: vi.fn(),
   loadCreatorPageBootstrap: vi.fn(),
   loadCreatorAvailability: vi.fn(),
   saveSkillStudioAction: vi.fn(),
@@ -33,6 +36,8 @@ vi.mock("next/navigation", () => ({ notFound: () => mocks.notFound() }));
 vi.mock("@/lib/auth/access", () => ({
   requirePlatformAdmin: mocks.requirePlatformAdmin,
   requireInstitutionAdmin: mocks.requireInstitutionAdmin,
+  requirePlatformManagementContext: mocks.requirePlatformManagementContext,
+  requireInstitutionManagementContext: mocks.requireInstitutionManagementContext,
 }));
 
 vi.mock("@/lib/env", () => ({ serverEnv: mocks.serverEnv }));
@@ -52,6 +57,10 @@ vi.mock("@/lib/skills/editor-state", async (importOriginal) => {
 
 vi.mock("@/lib/skills/mcp-reference", () => ({
   queryMcpReference: mocks.queryMcpReference,
+}));
+
+vi.mock("@/lib/skills/queries", () => ({
+  getSkillTarget: mocks.getSkillTarget,
 }));
 
 vi.mock("@/lib/skill-creator/workflow", () => ({
@@ -108,7 +117,6 @@ const PACKAGE_ID = "00000000-0000-4000-8000-00000000000c";
 const ACTIVE_REVISION_ID = "00000000-0000-4000-8000-00000000000d";
 const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-00000000000e";
 const INSTITUTION_ID = "00000000-0000-4000-8000-00000000000f";
-const AGENT_ID = "00000000-0000-4000-8000-000000000011";
 const SLUG = "kab-demo";
 
 const SKILL_MD = `---
@@ -195,6 +203,38 @@ beforeEach(() => {
     actor: { id: ACTOR_ID },
     membership: { institutionId: INSTITUTION_ID },
   });
+  mocks.requirePlatformManagementContext.mockResolvedValue({
+    kind: "platform_admin",
+    actorId: ACTOR_ID,
+    createScope: { kind: "platform" },
+  });
+  mocks.requireInstitutionManagementContext.mockResolvedValue({
+    kind: "institution_admin",
+    actorId: ACTOR_ID,
+    scope: { kind: "institution", institutionId: INSTITUTION_ID, institutionSlug: SLUG },
+  });
+  mocks.getSkillTarget.mockResolvedValue({
+    skill: {
+      id: SKILL_ID,
+      agentId: GLOBAL_AGENT_ID,
+      name: "Demo Skill",
+      description: "",
+      publicationStatus: "published",
+      archivedAt: null,
+      activePackageRevisionId: ACTIVE_REVISION_ID,
+      lockVersion: 4,
+      updatedAt: "2026-08-01T00:00:00.000Z",
+      systemRole: null,
+      owner: {
+        ownerScope: "institution",
+        institutionId: INSTITUTION_ID,
+        institutionSlug: SLUG,
+        institutionName: "Demo",
+        institutionStatus: "active",
+      },
+    },
+    targetScope: { kind: "institution", institutionId: INSTITUTION_ID, institutionSlug: SLUG },
+  });
   mocks.serverEnv.mockReturnValue({ SKILL_CREATOR_ENABLED: true });
   process.env.SKILL_CREATOR_ENABLED = "true";
   mocks.queryMcpReference.mockResolvedValue([]);
@@ -233,7 +273,7 @@ describe("Skill Creator create/edit page wiring", () => {
   });
 
   it("workspace create renders SkillCreatorWorkspace and passes a workspace scope", async () => {
-    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID }) }));
+    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID }) }));
 
     expect(mocks.workspaceProps).toHaveLength(1);
     expect(mocks.studioProps).toHaveLength(0);
@@ -267,7 +307,7 @@ describe("Skill Creator create/edit page wiring", () => {
     }));
 
     await render(await EditWorkspaceSkillPage({
-      params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID, skillId: SKILL_ID }),
+      params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID, skillId: SKILL_ID }),
     }));
 
     expect(mocks.workspaceProps).toHaveLength(1);
@@ -298,9 +338,9 @@ describe("Skill Creator create/edit page wiring", () => {
   });
 
   it("workspace scope body contains only { kind: 'workspace', institutionSlug } and never the UUID", async () => {
-    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID }) }));
+    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID }) }));
     await render(await EditWorkspaceSkillPage({
-      params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID, skillId: SKILL_ID }),
+      params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID, skillId: SKILL_ID }),
     }));
 
     for (const props of mocks.workspaceProps) {
@@ -344,7 +384,7 @@ describe("Skill Creator create/edit page wiring", () => {
   });
 
   it("binds workspace Save, Publish, reload, inspect, validate, and MCP reference to scoped actions", async () => {
-    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID }) }));
+    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID }) }));
     const props = last(mocks.workspaceProps);
 
     await props.onSave(createStudioState());
@@ -354,7 +394,7 @@ describe("Skill Creator create/edit page wiring", () => {
     expect(mocks.publishSkillAction).toHaveBeenCalledWith(SLUG, GLOBAL_AGENT_ID, SKILL_ID, 2);
 
     await props.onReload();
-    expect(mocks.loadNewSkillStudioAction).toHaveBeenCalledWith(SLUG, AGENT_ID);
+    expect(mocks.loadNewSkillStudioAction).toHaveBeenCalledWith(SLUG, GLOBAL_AGENT_ID);
 
     await props.onInspect(formData());
     expect(mocks.inspectSkillUploadStudioAction).toHaveBeenCalledWith(SLUG, expect.anything());
@@ -367,7 +407,7 @@ describe("Skill Creator create/edit page wiring", () => {
   });
 
   it("binds workspace Creator Save and Validate to scoped session checkpoint actions", async () => {
-    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID }) }));
+    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID }) }));
     const props = last(mocks.workspaceProps);
 
     await props.onSaveCreator("session-id", 7, 4);
@@ -392,12 +432,12 @@ describe("Skill Creator create/edit page wiring", () => {
   it("binds workspace edit reload and publish to scoped actions", async () => {
     mockLoadResolves();
     await render(await EditWorkspaceSkillPage({
-      params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID, skillId: SKILL_ID }),
+      params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID, skillId: SKILL_ID }),
     }));
     const props = last(mocks.workspaceProps);
 
     await props.onReload();
-    expect(mocks.loadLatestSkillStudioAction).toHaveBeenCalledWith(SLUG, AGENT_ID, SKILL_ID);
+    expect(mocks.loadLatestSkillStudioAction).toHaveBeenCalledWith(SLUG, GLOBAL_AGENT_ID, SKILL_ID);
 
     await props.onPublish(SKILL_ID, 5);
     expect(mocks.publishSkillAction).toHaveBeenCalledWith(SLUG, GLOBAL_AGENT_ID, SKILL_ID, 5);
@@ -432,9 +472,9 @@ describe("Skill Creator create/edit page wiring", () => {
 
     await render(await NewPlatformSkillPage());
     await render(await EditPlatformSkillPage({ params: Promise.resolve({ skillId: SKILL_ID }) }));
-    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID }) }));
+    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID }) }));
     await render(await EditWorkspaceSkillPage({
-      params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID, skillId: SKILL_ID }),
+      params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID, skillId: SKILL_ID }),
     }));
 
     expect(mocks.workspaceProps).toHaveLength(0);
@@ -484,7 +524,7 @@ describe("Skill Creator create/edit page wiring", () => {
     const load = mockLoadResolves(loadedFixture({ systemRole: "skill_creator_workflow" }));
 
     await render(await EditWorkspaceSkillPage({
-      params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID, skillId: SKILL_ID }),
+      params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID, skillId: SKILL_ID }),
     }));
 
     expect(mocks.workspaceProps).toHaveLength(1);
@@ -515,7 +555,7 @@ describe("Skill Creator create/edit page wiring", () => {
     } as never);
 
     await expect(EditWorkspaceSkillPage({
-      params: Promise.resolve({ institutionSlug: SLUG, agentId: AGENT_ID, skillId: SKILL_ID }),
+      params: Promise.resolve({ institutionSlug: SLUG, agentId: GLOBAL_AGENT_ID, skillId: SKILL_ID }),
     })).rejects.toThrow("NOT_FOUND");
     expect(mocks.notFound).toHaveBeenCalled();
     expect(mocks.workspaceProps).toHaveLength(0);

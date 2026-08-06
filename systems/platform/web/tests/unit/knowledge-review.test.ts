@@ -6,6 +6,7 @@ import { createKnowledgeSnapshot } from "@/lib/knowledge/snapshots";
 import {
   createPlatformKnowledgeContext,
   createWorkspaceKnowledgeContext,
+  type KnowledgeSpace,
 } from "@/lib/knowledge/context";
 
 const actorId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
@@ -13,6 +14,7 @@ const sourceId = "22222222-2222-4222-8222-222222222222";
 const draftId = "33333333-3333-4333-8333-333333333333";
 const revisionId = "44444444-4444-4444-8444-444444444444";
 const jobId = "55555555-5555-4555-8555-555555555555";
+const institutionId = "11111111-1111-4111-8111-111111111111";
 
 const approvedMarkdown = "# Hasil disetujui\n";
 const approvedChecksum = createHash("sha256").update(approvedMarkdown).digest("hex");
@@ -24,7 +26,7 @@ const context = createWorkspaceKnowledgeContext({
     globalRole: null,
     disabled: false,
     memberships: [{
-      institutionId: "11111111-1111-4111-8111-111111111111",
+      institutionId,
       institutionSlug: "editor-workspace",
       institutionName: "Editor Workspace",
       institutionLogoUrl: "",
@@ -34,7 +36,7 @@ const context = createWorkspaceKnowledgeContext({
     }],
   },
   membership: {
-    institutionId: "11111111-1111-4111-8111-111111111111",
+    institutionId,
     institutionSlug: "editor-workspace",
     institutionName: "Editor Workspace",
     institutionLogoUrl: "",
@@ -52,6 +54,15 @@ const platformContext = createPlatformKnowledgeContext({
   memberships: [],
 });
 
+const space: KnowledgeSpace = {
+  id: "60000000-0000-4000-8000-000000000001",
+  ownerScope: "institution",
+  institutionId,
+  institutionSlug: "editor-workspace",
+  institutionName: "Editor Workspace",
+  institutionStatus: "active",
+};
+
 function fileDraftPorts(overrides: Partial<FileDraftPorts> = {}): FileDraftPorts {
   return {
     assertAccess: async () => undefined,
@@ -63,7 +74,7 @@ function fileDraftPorts(overrides: Partial<FileDraftPorts> = {}): FileDraftPorts
 
 function approvalPorts(overrides: Partial<ApproveKnowledgeDraftPorts> = {}): ApproveKnowledgeDraftPorts {
   return {
-    assertAccess: async () => undefined,
+    assertAccess: async () => space,
     readLinkage: async () => ({ revisionId: null, version: 2, title: "Judul draft" }),
     upload: async () => undefined,
     approve: async () => ({ revision_id: revisionId, edit_version: 1, job_id: jobId }),
@@ -90,7 +101,7 @@ describe("createFileDraft", () => {
       mimeType: "text/markdown",
       byteSize: 32,
       contentChecksum: approvedChecksum,
-      storagePath: `global/${sourceId}/original/fixture.md`,
+      storagePath: `${institutionId}/${sourceId}/original/fixture.md`,
     }, fileDraftPorts());
 
     expect(draft).toMatchObject({ sourceId, draftId, jobId });
@@ -108,7 +119,7 @@ describe("createFileDraft", () => {
       mimeType: "text/markdown",
       byteSize: 32,
       contentChecksum: approvedChecksum,
-      storagePath: `global/${sourceId}/original/fixture.md`,
+      storagePath: `${institutionId}/${sourceId}/original/fixture.md`,
     }, ports);
 
     expect(await ports.countSourceRevisions(draft.sourceId)).toBe(0);
@@ -127,7 +138,7 @@ describe("approveKnowledgeDraft", () => {
       expectedVersion: 2,
       markdown: approvedMarkdown,
     }, approvalPorts({
-      assertAccess: async () => { calls.push("access"); },
+      assertAccess: async () => { calls.push("access"); return space; },
       readLinkage: async () => { calls.push("linkage"); return { revisionId: null, version: 2, title: "Judul draft" }; },
       upload: async () => { calls.push("upload"); },
       approve: async ({ context: currentContext, path }) => {
@@ -140,7 +151,7 @@ describe("approveKnowledgeDraft", () => {
 
     expect(calls).toEqual(["access", "linkage", "upload", "rpc"]);
     expect(approvedContext).toBe(context);
-    expect(approvedPath).toMatch(new RegExp(`^global/${sourceId}/`));
+    expect(approvedPath).toMatch(new RegExp(`^${institutionId}/${sourceId}/`));
     expect(result).toMatchObject({
       revisionId,
       editVersion: 1,
@@ -176,6 +187,7 @@ describe("approveKnowledgeDraft", () => {
   it("compensates only the just-uploaded snapshot after an RPC conflict", async () => {
     const removed: Array<{ bucket: string; path: string }> = [];
     const expectedPath = createKnowledgeSnapshot({
+      space,
       sourceId,
       revisionId,
       markdown: approvedMarkdown,

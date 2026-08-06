@@ -2,9 +2,9 @@ import { render } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requirePlatformAdmin: vi.fn(),
-  platformScope: vi.fn(() => ({ kind: "platform" })),
+  requirePlatformManagementContext: vi.fn(),
   getSkillCollection: vi.fn(),
+  getSkillOwnerFilterOptions: vi.fn(),
   skillCollectionProps: null as Record<string, unknown> | null,
   loadSkillCollectionAction: vi.fn(),
   publishSkillAction: vi.fn(),
@@ -17,15 +17,12 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/auth/access", () => ({
-  requirePlatformAdmin: mocks.requirePlatformAdmin,
-}));
-
-vi.mock("@/lib/resources/scope", () => ({
-  platformScope: mocks.platformScope,
+  requirePlatformManagementContext: mocks.requirePlatformManagementContext,
 }));
 
 vi.mock("@/lib/skills/queries", () => ({
   getSkillCollection: mocks.getSkillCollection,
+  getSkillOwnerFilterOptions: mocks.getSkillOwnerFilterOptions,
 }));
 
 vi.mock("@/components/admin/page-header", () => ({
@@ -57,11 +54,22 @@ describe("platform Skills page", () => {
     vi.clearAllMocks();
     mocks.skillCollectionProps = null;
     mocks.getSkillCollection.mockResolvedValue({ skills: [] });
+    mocks.requirePlatformManagementContext.mockResolvedValue({
+      kind: "platform_admin",
+      actorId: "00000000-0000-4000-8000-000000000001",
+      createScope: { kind: "platform" },
+    });
   });
 
   it("passes a named Server Action for duplicate lifecycle operations", async () => {
-    render(await PlatformSkillsPage());
+    mocks.getSkillOwnerFilterOptions.mockResolvedValue([]);
+    render(await PlatformSkillsPage({ searchParams: Promise.resolve({}) }));
 
+    expect(mocks.getSkillCollection).toHaveBeenCalledWith(expect.objectContaining({
+      ownerFilter: { kind: "all" },
+      cursor: null,
+    }));
     expect(mocks.skillCollectionProps?.onDuplicate).toBe(mocks.duplicateSkillCollectionAction);
+    expect(mocks.skillCollectionProps?.ownerOptions).toEqual([]);
   });
 });

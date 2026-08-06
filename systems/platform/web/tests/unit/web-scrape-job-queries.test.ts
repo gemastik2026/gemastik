@@ -14,6 +14,7 @@ const forbiddenProjectionColumns = [
 ] as const;
 
 const institutionId = "00000000-0000-4000-8000-000000000010";
+const spaceId = "00000000-0000-4000-8000-0000000000aa";
 const knowledgeContext = createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "ppid" });
 const jobId = "00000000-0000-4000-8000-000000000011";
 const resultId = "00000000-0000-4000-8000-000000000012";
@@ -122,6 +123,7 @@ function countsJson(overrides: Record<string, number> = {}) {
 function jobRow(overrides: Row = {}): Row {
   return {
     id: jobId,
+    knowledge_space_id: spaceId,
     institution_id: institutionId,
     operation: "scrape",
     source_url: "https://ppid.bojonegorokab.go.id/berita",
@@ -157,6 +159,7 @@ function resultRow(overrides: Row = {}): Row {
   return {
     id: resultId,
     job_id: jobId,
+    knowledge_space_id: spaceId,
     canonical_url: "https://ppid.bojonegorokab.go.id/berita/1",
     final_url: "https://ppid.bojonegorokab.go.id/berita/1",
     title: "Berita",
@@ -184,7 +187,7 @@ function resultRow(overrides: Row = {}): Row {
 
 const artifactManifest = (overrides: Row = {}) => ({
   format: "html",
-  storage_key: `global/${jobId}/${resultId}/html-${"b".repeat(64)}`,
+  storage_key: `${institutionId}/${jobId}/${resultId}/html-${"b".repeat(64)}`,
   media_type: "text/html",
   checksum: "c".repeat(64),
   byte_size: 0,
@@ -193,6 +196,12 @@ const artifactManifest = (overrides: Row = {}) => ({
 
 function detailHandlers(): Record<string, (state: CallState) => Promise<{ data: unknown; error: unknown }>> {
   return {
+    knowledge_spaces: async (state) => {
+      if (state.mode === "maybeSingle") {
+        return { data: { id: spaceId, owner_scope: "institution", institution_id: institutionId }, error: null };
+      }
+      return { data: [{ id: spaceId, owner_scope: "institution", institution_id: institutionId }], error: null };
+    },
     web_scrape_jobs: async (state) => {
       if (state.mode === "maybeSingle") {
         const job = state.filters.some((f) => f.col === "id" && f.value === otherJobId) ? null : jobRow();
@@ -211,7 +220,7 @@ function detailHandlers(): Record<string, (state: CallState) => Promise<{ data: 
       data: [{ id: "00000000-0000-4000-8000-000000000041", title: "Terkait", serving_state: "not_serving" }],
       error: null,
     }),
-    institutions: async () => ({ data: { id: institutionId, slug: "ppid" }, error: null }),
+    institutions: async () => ({ data: [{ id: institutionId, slug: "ppid", name: "PPID", status: "active" }], error: null }),
     web_scrape_result_artifacts: async (state) => ({
       data: state.mode === "maybeSingle" ? artifactManifest() : [artifactManifest()],
       error: null,
@@ -229,7 +238,7 @@ describe("getScrapeJobCollection", () => {
     expect(page.items.length).toBeGreaterThan(0);
     const first = page.items.find((item) => item.id === jobId);
     expect(first).toMatchObject({ operation: "scrape", state: "needs_review", attemptCount: 1 });
-    expect(calls.some((c) => c.table === "web_scrape_jobs" && c.filters.some((f) => f.col === "knowledge_space_id" && f.value === "global"))).toBe(true);
+    expect(calls.some((c) => c.table === "web_scrape_jobs" && c.filters.some((f) => f.col === "knowledge_space_id" && f.op === "in" && (f.value as string[]).includes(spaceId)))).toBe(true);
     const jobCalls = calls.filter((c) => c.table === "web_scrape_jobs");
     expect(jobCalls.at(-1)?.order).toContainEqual({ col: "created_at", ascending: false });
     expect(jobCalls.at(-1)?.order).toContainEqual({ col: "id", ascending: false });
@@ -287,7 +296,7 @@ describe("getScrapeJobDetail", () => {
     expect(detail?.knowledgeLinks[0]).toMatchObject({ sourceId: "00000000-0000-4000-8000-000000000041", title: "Terkait", href: "/workspace/ppid/knowledge/00000000-0000-4000-8000-000000000041", publicationState: "unpublished" });
     expect(detail?.results.items[0].availableArtifacts).toContain("json");
     const tables = new Set(calls.map((c) => c.table));
-    expect(tables).toEqual(new Set(["web_scrape_jobs", "web_scrape_runs", "web_scrape_item_revisions", "knowledge_sources"]));
+    expect(tables).toEqual(new Set(["knowledge_spaces", "web_scrape_jobs", "web_scrape_runs", "web_scrape_item_revisions", "knowledge_sources", "institutions"]));
     for (const call of calls) {
       for (const column of forbiddenProjectionColumns) {
         expect(call.columns).not.toContain(column);
@@ -361,6 +370,36 @@ describe("loadResultArtifact", () => {
     createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(new Uint8Array(0))));
     const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "json" });
     expect(response.status).toBe(404);
+  });
+
+  it("returns 404 for a result that lives in a foreign Space", async () => {
+    const calls: CallState[] = [];
+    const foreignSpace = "00000000-0000-4000-8000-0000000000ff";
+    const handlers = detailHandlers();
+    handlers.web_scrape_item_revisions = async (state) => {
+      if (state.mode !== "maybeSingle") return { data: [], error: null };
+      const spaceFilter = state.filters.find((f) => f.col === "knowledge_space_id");
+      const allowed = Array.isArray(spaceFilter?.value) ? (spaceFilter.value as string[]) : [];
+      if (!allowed.includes(foreignSpace)) return { data: null, error: null };
+      return { data: resultRow({ knowledge_space_id: foreignSpace }), error: null };
+    };
+    createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, downloadBytes(new Uint8Array(0))));
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "json" });
+    expect(response.status).toBe(404);
+  });
+
+  it("rejects an artifact storage key that escapes the owner prefix", async () => {
+    const calls: CallState[] = [];
+    const download = vi.fn().mockResolvedValue({ data: new Blob([new Uint8Array(0)]), error: null });
+    const handlers = detailHandlers();
+    handlers.web_scrape_result_artifacts = async () => ({
+      data: artifactManifest({ storage_key: "../traversal/result.md" }),
+      error: null,
+    });
+    createAdminSupabaseMock.mockReturnValue(fakeDb(handlers, calls, download));
+    const response = await loadResultArtifact({ context: knowledgeContext, jobId, resultId, artifact: "html" });
+    expect(response.status).toBe(404);
+    expect(download).not.toHaveBeenCalled();
   });
 
   it("rejects a checksum mismatch after download", async () => {

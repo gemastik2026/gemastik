@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { KnowledgePortalFrame } from "@/components/knowledge/knowledge-portal-frame";
 
 describe("KnowledgePortalFrame", () => {
-  it("renders the global knowledge overline and Indonesian supporting copy", () => {
+  it("removes global Knowledge wording and renders the route-family navigation", () => {
     render(
       <KnowledgePortalFrame
         context={{
@@ -16,8 +16,11 @@ describe("KnowledgePortalFrame", () => {
       </KnowledgePortalFrame>,
     );
 
-    expect(screen.getByText("KNOWLEDGE GLOBAL")).toHaveClass("text-xs", "font-semibold", "uppercase", "tracking-[0.18em]");
-    expect(screen.getByText("Basis pengetahuan global untuk semua Agent dan instansi.")).toHaveClass("text-base", "leading-6", "text-foreground");
-    expect(screen.queryByText("Perubahan published berlaku untuk semua Agent dan instansi.")).not.toBeInTheDocument();
+    expect(screen.queryByText("KNOWLEDGE GLOBAL")).not.toBeInTheDocument();
+    expect(screen.queryByText("Basis pengetahuan global untuk semua Agent dan instansi.")).not.toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "Navigasi Knowledge" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Knowledge Items" })).toHaveAttribute("href", "/platform/knowledge");
+    expect(screen.getByRole("link", { name: "Scrape Jobs" })).toHaveAttribute("href", "/platform/knowledge/web-scraping");
+    expect(screen.getByText("Isi Knowledge")).toBeInTheDocument();
   });
 });

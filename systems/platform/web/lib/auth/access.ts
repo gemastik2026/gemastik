@@ -11,6 +11,15 @@ import {
 import type {
   AuthorizedInstitutionAdmin,
 } from "./authorization";
+import {
+  createInstitutionManagementContext,
+  createPlatformManagementContext,
+  type InstitutionManagementActorContext,
+  type ManagementActorContext,
+  type PlatformManagementActorContext,
+} from "@/lib/resources/management-context";
+
+export type { ManagementActorContext } from "@/lib/resources/management-context";
 
 export {
   authorizeInstitutionAdmin,
@@ -80,3 +89,27 @@ export async function requireInstitutionAdmin(slug: string): Promise<AuthorizedI
     redirect("/login?error=workspace-blocked");
   }
 }
+
+export async function requirePlatformManagementContext(): Promise<PlatformManagementActorContext> {
+  const actor = await getVerifiedActor();
+  if (!actor) redirect("/login");
+  try {
+    return createPlatformManagementContext(actor);
+  } catch {
+    redirect("/login?error=forbidden");
+  }
+}
+
+export async function requireInstitutionManagementContext(
+  slug: string,
+): Promise<InstitutionManagementActorContext> {
+  const authorized = await requireInstitutionAdmin(slug);
+  try {
+    return createInstitutionManagementContext(authorized, slug);
+  } catch {
+    redirect("/login?error=workspace-blocked");
+  }
+}
+
+export const requirePlatformAdminManagementContext = requirePlatformManagementContext;
+export const requireInstitutionAdminManagementContext = requireInstitutionManagementContext;
