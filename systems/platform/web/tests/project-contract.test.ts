@@ -374,8 +374,14 @@ describe("Skill Creator E2E contract", () => {
 
   it("runs the Creator model and MCP fixtures as Playwright web servers", () => {
     const config = fs.readFileSync(configPath, "utf8");
+    const modelFixture = fs.readFileSync(path.join(process.cwd(), "tests/e2e/helpers/creator-model-server.ts"), "utf8");
+    const mcpFixture = fs.readFileSync(path.join(process.cwd(), "tests/e2e/helpers/evaluation-mcp-server.ts"), "utf8");
     expect(config).toContain("creator-model-server.ts");
     expect(config).toContain("evaluation-mcp-server.ts");
+    expect(config).toContain("CREATOR_MODEL_READY");
+    expect(config).toContain("EVALUATION_MCP_READY");
+    expect(modelFixture).toContain("CREATOR_MODEL_READY");
+    expect(mcpFixture).toContain("EVALUATION_MCP_READY");
     expect(config).not.toContain("skill-generator-server");
     expect(config).not.toContain("skill-evaluator-server");
   });

@@ -219,6 +219,29 @@ test.describe("workspace web scraping configuration wizard", () => {
 
 // These pre-workspace routes were removed. Keep the historical scenarios
 // skipped so RUN_FIRECRAWL_E2E runs only the supported workspace journey.
+test.describe("platform scrape collection owner filter", () => {
+  test.skip(
+    !platformE2EEnabled(),
+    "Requires explicit confirmed development Supabase and RUN_PLATFORM_E2E=true",
+  );
+
+  test("renders the Platform owner filter and workspace omits it", async ({ page }, testInfo) => {
+    test.skip(testInfo.project.name !== "desktop-chromium");
+    await withPlatformFixture(async (fixture) => {
+      await login(page, fixture.emails.platform);
+      await createInstitutionAndMembership(page, fixture);
+      await page.goto("/platform/knowledge/web-scraping");
+      await expect(page.getByLabel("Pemilik")).toBeVisible();
+
+      const { base } = await createInstitutionAndMembership(page, fixture);
+      await page.context().clearCookies();
+      await login(page, fixture.emails.tenantA);
+      await page.goto(`${base}/knowledge/web-scraping`);
+      await expect(page.getByLabel("Pemilik")).toHaveCount(0);
+    });
+  });
+});
+
 test.describe.skip("legacy Firecrawl admin routes", () => {
   test.skip(!process.env.RUN_FIRECRAWL_E2E, "RUN_FIRECRAWL_E2E not set");
 

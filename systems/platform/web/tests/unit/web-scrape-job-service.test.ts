@@ -6,6 +6,7 @@ import {
   reviewScrapeJob,
 } from "@/lib/web-scraping/job-service";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
 import { toSafeApiError } from "@/lib/api/idempotency";
 
 const forbiddenProjectionColumns = [
@@ -15,6 +16,7 @@ const forbiddenProjectionColumns = [
 ] as const;
 
 const institutionId = "00000000-0000-4000-8000-000000000010";
+const spaceId = "00000000-0000-4000-8000-0000000000aa";
 const jobId = "00000000-0000-4000-8000-000000000011";
 const actorId = "00000000-0000-4000-8000-000000000001";
 const otherActorId = "00000000-0000-4000-8000-0000000000ff";
@@ -35,7 +37,22 @@ vi.mock("@/lib/web-scraping/job-policy", () => ({
 }));
 vi.mock("@/lib/auth/access", () => ({
   requireInstitutionAdmin: vi.fn(async () => ({
-    actor: { id: actorId },
+    actor: {
+      id: actorId,
+      email: "editor@example.go.id",
+      displayName: "Editor",
+      globalRole: null,
+      disabled: false,
+      memberships: [{
+        institutionId,
+        institutionSlug: "ppid",
+        institutionName: "PPID",
+        institutionLogoUrl: "",
+        institutionStatus: "active",
+        membershipStatus: "active",
+        role: "institution_admin",
+      }],
+    },
     membership: {
       institutionId,
       institutionSlug: "ppid",
@@ -118,6 +135,7 @@ function countsJson(overrides: Record<string, number> = {}) {
 function jobRow(overrides: Row = {}): Row {
   return {
     id: jobId,
+    knowledge_space_id: spaceId,
     institution_id: institutionId,
     operation: "scrape",
     source_url: "https://ppid.bojonegorokab.go.id/berita",
@@ -179,6 +197,12 @@ function resultRow(overrides: Row = {}): Row {
 
 function detailHandlers(): Record<string, (state: CallState) => Promise<{ data: unknown; error: unknown }>> {
   return {
+    knowledge_spaces: async (state) => {
+      if (state.mode === "maybeSingle") {
+        return { data: { id: spaceId, owner_scope: "institution", institution_id: institutionId }, error: null };
+      }
+      return { data: [{ id: spaceId, owner_scope: "institution", institution_id: institutionId }], error: null };
+    },
     web_scrape_jobs: async (state) => {
       if (state.mode === "maybeSingle") {
         return { data: jobRow(), error: null };
@@ -188,7 +212,7 @@ function detailHandlers(): Record<string, (state: CallState) => Promise<{ data: 
     web_scrape_runs: async () => ({ data: [attemptRow()], error: null }),
     web_scrape_item_revisions: async () => ({ data: [resultRow()], error: null }),
     knowledge_sources: async () => ({ data: [], error: null }),
-    institutions: async () => ({ data: { id: institutionId, slug: "ppid" }, error: null }),
+    institutions: async () => ({ data: [{ id: institutionId, slug: "ppid", name: "PPID", status: "active" }], error: null }),
     web_scrape_result_artifacts: async () => ({ data: [], error: null }),
   };
 }
@@ -226,8 +250,8 @@ describe("createScrapeJob", () => {
     expect(name).toBe("create_web_scrape_job");
     expect(args.p_actor_id).toBe(actorId);
     expect(args.p_portal).toBe("workspace");
-    expect(args.p_ctx_id).toBe(institutionId);
-    expect(args.p_ctx_slug).toBe("ppid");
+    expect(args.p_context_institution_id).toBe(institutionId);
+    expect(args.p_context_institution_slug).toBe("ppid");
     expect(args.p_payload).toMatchObject({ operation: "scrape", sourceUrl: "https://ppid.bojonegorokab.go.id/berita" });
     expect(typeof args.p_checksum).toBe("string");
     expect(args.p_checksum).toHaveLength(64);
@@ -487,7 +511,7 @@ describe("createScrapeJobsFromMapSelections", () => {
   it("creates one job per unique canonical URL via the transactional RPC and returns hrefs", async () => {
     dnsLookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
     const rpcCalls: Array<[string, Record<string, unknown>]> = [];
-    const { db } = mapSelectionDb(async (name, args) => {
+    const { db, calls } = mapSelectionDb(async (name, args) => {
       if (name === "create_web_scrape_jobs_from_map_selections") rpcCalls.push([name, args]);
       return {
         data: [
@@ -512,8 +536,8 @@ describe("createScrapeJobsFromMapSelections", () => {
     expect(name).toBe("create_web_scrape_jobs_from_map_selections");
     expect(args.p_actor_id).toBe(actorId);
     expect(args.p_portal).toBe("workspace");
-    expect(args.p_ctx_id).toBe(institutionId);
-    expect(args.p_ctx_slug).toBe("ppid");
+    expect(args.p_context_institution_id).toBe(institutionId);
+    expect(args.p_context_institution_slug).toBe("ppid");
     expect(args.p_parent_job_id).toBe(parentJobId);
     expect(args.p_targets).toEqual(["https://ppid.bojonegorokab.go.id/a", "https://ppid.bojonegorokab.go.id/b"]);
     expect(typeof args.p_checksum).toBe("string");
@@ -525,6 +549,78 @@ describe("createScrapeJobsFromMapSelections", () => {
     ]);
     expect(result.jobs[0].href).toContain("/knowledge/web-scraping/jobs/");
     expect(JSON.stringify(result)).not.toContain("search");
+
+    // Child jobs are audited against the parent job's owner: a workspace admin
+    // writes an institution-scoped row with portal workspace and crossOwner false.
+    const auditInserts = calls.filter((c) => c.table === "audit_events" && c.mode === "insert");
+    expect(auditInserts).toHaveLength(2);
+    for (const call of auditInserts) {
+      expect(call.inserted).toMatchObject({
+        institution_id: institutionId,
+        actor_id: actorId,
+        action: "web_scrape.job_created",
+        object_type: "web_scrape_job",
+      });
+      const metadata = (call.inserted as { metadata?: Record<string, unknown> }).metadata ?? {};
+      expect(metadata).toMatchObject({
+        actor_kind: "institution_admin",
+        owner_scope: "institution",
+        portal: "workspace",
+        crossOwner: false,
+        target_owner_scope: "institution",
+      });
+    }
+  });
+
+  it("audits child jobs cross-owner when a Platform admin selects from an institution-owned Map", async () => {
+    dnsLookup.mockResolvedValue([{ address: "8.8.8.8", family: 4 }]);
+    const platformActor = {
+      id: "00000000-0000-4000-8000-0000000000ee",
+      email: "platform@example.go.id",
+      displayName: "Platform",
+      globalRole: "platform_admin" as const,
+      disabled: false,
+      memberships: [],
+    };
+    const platformContext = createPlatformKnowledgeContext(platformActor);
+    const rpcCalls: string[] = [];
+    const { db, calls } = mapSelectionDb(async (name) => {
+      rpcCalls.push(name);
+      return {
+        data: [{ job_id: "00000000-0000-4000-8000-000000000103", source_url: "https://ppid.bojonegorokab.go.id/a" }],
+        error: null,
+      };
+    });
+    createAdminSupabaseMock.mockReturnValue(db);
+
+    const result = await createScrapeJobsFromMapSelections({
+      context: platformContext,
+      actorId: platformActor.id,
+      jobId: parentJobId,
+      idempotencyKey: "00000000-0000-4000-8000-000000000051",
+      body: { resultIds: [resultIdA] },
+    });
+    expect(result.jobs).toHaveLength(1);
+    expect(rpcCalls).toContain("create_web_scrape_jobs_from_map_selections");
+
+    // The child job lives in the parent's (institution-owned) Space: a Platform
+    // actor writes a cross-owner row scoped to the target institution.
+    const auditInserts = calls.filter((c) => c.table === "audit_events" && c.mode === "insert");
+    expect(auditInserts).toHaveLength(1);
+    expect(auditInserts[0].inserted).toMatchObject({
+      institution_id: institutionId,
+      actor_id: platformActor.id,
+      action: "web_scrape.job_created",
+      object_type: "web_scrape_job",
+    });
+    const metadata = (auditInserts[0].inserted as { metadata?: Record<string, unknown> }).metadata ?? {};
+    expect(metadata).toMatchObject({
+      actor_kind: "platform_admin",
+      owner_scope: "institution",
+      portal: "platform",
+      crossOwner: true,
+      target_owner_scope: "institution",
+    });
   });
 
   it("replays the same idempotency key and returns the existing job ids", async () => {

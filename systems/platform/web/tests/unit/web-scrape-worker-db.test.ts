@@ -3,13 +3,18 @@ import type { Mock } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import {
+  claimNextAttempt,
   createAttemptDatabase,
   deriveStateFromCounts,
+  storageKeyForScrape,
 } from "@/lib/web-scraping/worker-repository";
 import { safeFailureSummary } from "@/lib/web-scraping/worker-types";
 import type { ClaimedScrapeAttempt } from "@/lib/web-scraping/worker-types";
 import type { FirecrawlDiscovery } from "@/lib/firecrawl/contracts";
 import type { ScrapeJobRequestOptions } from "@/lib/web-scraping/job-schema";
+
+const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
+vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
 
 function scrapeOptions(): ScrapeJobRequestOptions {
   return {
@@ -26,12 +31,18 @@ function scrapeOptions(): ScrapeJobRequestOptions {
   };
 }
 
+const SPACE = "00000000-0000-4000-8000-0000000000aa";
+const INSTITUTION = "00000000-0000-4000-8000-000000000010";
+
 function attemptFixture(operation: "scrape" | "crawl" | "map" = "scrape"): ClaimedScrapeAttempt {
   return {
     jobId: "job-1",
     attemptId: "attempt-1",
     attempt: 1,
-    spaceId: "global",
+    spaceId: SPACE,
+    ownerScope: "institution",
+    institutionId: INSTITUTION,
+    ownerPrefix: INSTITUTION,
     operation,
     sourceUrl: "https://example.go.id/beranda",
     requestOptions: scrapeOptions(),
@@ -87,6 +98,7 @@ function makeFakeDb(): FakeDb {
     "web_scrape_items",
     "web_scrape_jobs",
     "agents",
+    "knowledge_spaces",
   ]) {
     tables.set(table, makeBuilder());
   }
@@ -126,6 +138,80 @@ function counts(partial: Partial<Counts> = {}): Counts {
     ...partial,
   };
 }
+
+describe("storageKeyForScrape (owner prefixes)", () => {
+  it("prefixes an institution artifact with the institution id and the job", () => {
+    expect(storageKeyForScrape({
+      ownerScope: "institution",
+      institutionId: INSTITUTION,
+      jobId: "job-1",
+      artifactPath: "result.md",
+    })).toBe(`${INSTITUTION}/job-1/result.md`);
+  });
+
+  it("prefixes a Platform artifact with platform and the job", () => {
+    expect(storageKeyForScrape({
+      ownerScope: "platform",
+      institutionId: null,
+      jobId: "job-2",
+      artifactPath: "result.md",
+    })).toBe("platform/job-2/result.md");
+  });
+
+  it("rejects an institution artifact without an institution id", () => {
+    expect(() => storageKeyForScrape({
+      ownerScope: "institution",
+      institutionId: null,
+      jobId: "job-3",
+      artifactPath: "result.md",
+    })).toThrow("WEB_SCRAPE_OWNER_PREFIX_MISSING");
+  });
+});
+
+describe("claimNextAttempt (claimed owner prefix)", () => {
+  it("derives ownerScope, institutionId and ownerPrefix from the claimed Space", async () => {
+    const fake = makeFakeDb();
+    fake.rpc.mockResolvedValue({
+      data: [{
+        id: "attempt-1",
+        job_id: "job-1",
+        knowledge_space_id: SPACE,
+        operation: "scrape",
+        attempt: 1,
+        max_automatic_retries: 2,
+        firecrawl_job_id: null,
+        lease_owner: "worker-1",
+      }],
+      error: null,
+    });
+    const spaces = fake.tables.get("knowledge_spaces")!;
+    spaces.maybeSingle.mockResolvedValue({
+      data: { owner_scope: "institution", institution_id: INSTITUTION },
+      error: null,
+    });
+    const jobs = fake.tables.get("web_scrape_jobs")!;
+    jobs.single.mockResolvedValue({
+      data: { source_url: "https://example.go.id/beranda", request_options: scrapeOptions(), cancel_requested_at: null },
+      error: null,
+    });
+    createAdminSupabaseMock.mockReturnValue(fake.db);
+
+    const claimed = await claimNextAttempt({ workerId: "worker-1", leaseSeconds: 90 });
+
+    expect(claimed).toMatchObject({
+      jobId: "job-1",
+      attemptId: "attempt-1",
+      spaceId: SPACE,
+      ownerScope: "institution",
+      institutionId: INSTITUTION,
+      ownerPrefix: INSTITUTION,
+      operation: "scrape",
+      leaseOwner: "worker-1",
+      maxAutomaticRetries: 2,
+    });
+    expect(jobs.eq).toHaveBeenCalledWith("knowledge_space_id", SPACE);
+  });
+});
 
 describe("deriveStateFromCounts (migration recompute semantics)", () => {
   it("returns needs_review whenever any result is awaiting review", () => {
@@ -501,13 +587,13 @@ describe("createAttemptDatabase.storeArtifact", () => {
       checksum,
     });
 
-    const key = "global/job-1/result-1/markdown-" + checksum;
+    const key = `${INSTITUTION}/job-1/result-1/markdown-` + checksum;
     expect(fake.upload).toHaveBeenCalledWith(key, bytes, {
       contentType: "text/markdown",
       upsert: true,
     });
     expect(artifacts.insert).toHaveBeenCalledWith({
-      knowledge_space_id: "global",
+      knowledge_space_id: SPACE,
       result_id: "result-1",
       format: "markdown",
       storage_key: key,
@@ -535,7 +621,7 @@ describe("createAttemptDatabase.persistDiscovery", () => {
     await layer.persistDiscovery(attemptFixture("map"), discovery);
 
     expect(items.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ knowledge_space_id: "global", canonical_url: discovery.url }),
+      expect.objectContaining({ knowledge_space_id: SPACE, canonical_url: discovery.url }),
       { onConflict: "knowledge_space_id,canonical_url" },
     );
     expect(revisions.insert).toHaveBeenCalledWith(expect.objectContaining({
@@ -573,7 +659,7 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
     const runs = fake.tables.get("web_scrape_runs")!;
     const items = fake.tables.get("web_scrape_items")!;
     const revisions = fake.tables.get("web_scrape_item_revisions")!;
-    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", institution_id: "inst-1" }, error: null });
+    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", knowledge_space_id: SPACE }, error: null });
     revisions.maybeSingle.mockResolvedValueOnce({ data: null, error: null });
     items.single.mockResolvedValueOnce({ data: { id: "item-1" }, error: null });
 
@@ -601,7 +687,7 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
     const layer = dbLayer(fake);
     const runs = fake.tables.get("web_scrape_runs")!;
     const revisions = fake.tables.get("web_scrape_item_revisions")!;
-    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", institution_id: "inst-1" }, error: null });
+    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", knowledge_space_id: SPACE }, error: null });
     revisions.maybeSingle.mockResolvedValueOnce({ data: { id: "transient-1" }, error: null });
 
     await layer.persistSafeFailure({
@@ -624,7 +710,7 @@ describe("createAttemptDatabase.persistSafeFailure", () => {
     const layer = dbLayer(fake);
     const runs = fake.tables.get("web_scrape_runs")!;
     const revisions = fake.tables.get("web_scrape_item_revisions")!;
-    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", institution_id: "inst-1" }, error: null });
+    runs.single.mockResolvedValueOnce({ data: { job_id: "job-1", knowledge_space_id: SPACE }, error: null });
     revisions.maybeSingle.mockResolvedValueOnce({ data: { id: "reopened-1" }, error: null });
 
     await layer.persistSafeFailure({
@@ -654,13 +740,13 @@ describe("createAttemptDatabase.upsertJobPage", () => {
     items.single.mockResolvedValueOnce({ data: { id: "item-1" }, error: null });
 
     const result = await layer.upsertJobPage({
-      ref: { jobId: "job-1", spaceId: "global", sourceUrl: "https://example.go.id/beranda" },
+      ref: { jobId: "job-1", spaceId: SPACE, sourceUrl: "https://example.go.id/beranda" },
       canonicalUrl: "https://example.go.id/beranda",
     });
 
     expect(result).toEqual({ itemId: "item-1" });
     expect(items.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ knowledge_space_id: "global", canonical_url: "https://example.go.id/beranda" }),
+      expect.objectContaining({ knowledge_space_id: SPACE, canonical_url: "https://example.go.id/beranda" }),
       { onConflict: "knowledge_space_id,canonical_url" },
     );
     expect(fake.tables.get("web_scrape_configs")!.insert).not.toHaveBeenCalled();

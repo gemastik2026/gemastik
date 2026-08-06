@@ -2,6 +2,7 @@ import "server-only";
 
 import { appendAuditEvent, type AuditEventInput } from "@/lib/audit/service";
 import { serverEnv } from "@/lib/env";
+import { invalidateGovAgentRuntimeCache } from "@/lib/gov-agent/runtime-cache";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { institutionLogoUrl } from "./logo";
 import {
@@ -329,6 +330,7 @@ export function createProductionInstitutionAdminPort(): InstitutionAdminPort {
         .select("id,name,slug,status,deactivated_at,created_by")
         .single();
       if (error || !data) databaseError(error, "Status instansi tidak dapat diperbarui.");
+      invalidateGovAgentRuntimeCache();
       return {
         id: data.id,
         name: data.name,

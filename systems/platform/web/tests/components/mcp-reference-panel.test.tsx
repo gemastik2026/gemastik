@@ -10,6 +10,13 @@ function createConnections(): McpReferenceConnection[] {
       id: "c1",
       name: "PPID Database",
       health: "healthy",
+      owner: {
+        ownerScope: "platform",
+        institutionId: null,
+        institutionSlug: null,
+        institutionName: null,
+        institutionStatus: null,
+      },
       tools: [
         {
           id: "t1",
@@ -37,6 +44,13 @@ function createConnections(): McpReferenceConnection[] {
       id: "c2",
       name: "Reference DB",
       health: "unhealthy",
+      owner: {
+        ownerScope: "institution",
+        institutionId: "00000000-0000-4000-8000-000000000001",
+        institutionSlug: "ppid-kota",
+        institutionName: "PPID Kota",
+        institutionStatus: "inactive",
+      },
       tools: [],
     },
   ];
@@ -65,6 +79,8 @@ describe("McpReferencePanel", () => {
     expect(screen.getByText("Reference DB")).toBeInTheDocument();
     expect(screen.getByText("Sehat")).toBeInTheDocument();
     expect(screen.getByText("Bermasalah")).toBeInTheDocument();
+    expect(screen.getByText("Platform")).toBeInTheDocument();
+    expect(screen.getByText("PPID Kota · Tidak aktif")).toBeInTheDocument();
   });
 
   it("shows only active tools with name, description, input schema", async () => {

@@ -1,5 +1,5 @@
 begin;
-select plan(8);
+select plan(9);
 
 -- agent_knowledge_scopes does not exist
 select hasnt_table('agent_knowledge_scopes');

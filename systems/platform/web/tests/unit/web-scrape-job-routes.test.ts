@@ -50,6 +50,13 @@ const jobSummary: ScrapeJobSummary = {
   allowedActions: ["cancel"],
   failure: null,
   optionsPurgedAt: null,
+  owner: {
+    ownerScope: "institution",
+    institutionId: INSTITUTION_ID,
+    institutionSlug: "dinas",
+    institutionName: "Dinas Kominfo",
+    institutionStatus: "active",
+  },
   createdAt: "2026-08-02T00:00:00Z",
   updatedAt: "2026-08-02T00:00:00Z",
 };
@@ -125,7 +132,22 @@ describe("scrape-jobs route", () => {
     vi.stubEnv("APP_URL", APP_URL);
     mocks.requireApiInstitutionAdmin.mockReset();
     mocks.requireApiInstitutionAdmin.mockResolvedValue({
-      actor: { id: ACTOR_ID },
+      actor: {
+        id: ACTOR_ID,
+        email: "editor@example.go.id",
+        displayName: "Editor",
+        globalRole: null,
+        disabled: false,
+        memberships: [{
+          institutionId: INSTITUTION_ID,
+          institutionSlug: SLUG,
+          institutionName: "Acme",
+          institutionLogoUrl: "",
+          institutionStatus: "active",
+          membershipStatus: "active",
+          role: "institution_admin",
+        }],
+      },
       membership: { institutionId: INSTITUTION_ID, institutionSlug: SLUG },
     });
     mocks.createScrapeJob.mockReset();
@@ -388,7 +410,6 @@ describe("scrape-jobs route", () => {
         context: expect.objectContaining({
           actorId: ACTOR_ID,
           portal: "workspace",
-          spaceId: "global",
           contextInstitutionId: INSTITUTION_ID,
           contextInstitutionSlug: SLUG,
         }),
@@ -487,7 +508,6 @@ describe("scrape-jobs route", () => {
         context: expect.objectContaining({
           actorId: ACTOR_ID,
           portal: "workspace",
-          spaceId: "global",
           contextInstitutionId: INSTITUTION_ID,
           contextInstitutionSlug: SLUG,
         }),

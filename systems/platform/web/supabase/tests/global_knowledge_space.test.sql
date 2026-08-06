@@ -1,5 +1,5 @@
 begin;
-select plan(36);
+select plan(37);
 
 select has_table('knowledge_spaces', 'global Knowledge space root exists');
 select has_table('knowledge_cutover_state', 'cutover control exists');
@@ -10,9 +10,11 @@ select col_not_null('knowledge_sources', 'knowledge_space_id');
 select col_not_null('web_scrape_jobs', 'knowledge_space_id');
 
 select is((select count(*)::int from public.knowledge_spaces), 1,
-  'only one knowledge space is seeded');
-select is((select id from public.knowledge_spaces), 'global',
-  'the seeded knowledge space is global');
+  'only the Platform knowledge space is seeded');
+select is((select owner_scope::text from public.knowledge_spaces), 'platform',
+  'the seeded knowledge space is Platform-owned');
+select col_type_is('public', 'knowledge_spaces', 'id', 'uuid',
+  'the seeded knowledge space uses a UUID id');
 select is((select mode from public.knowledge_cutover_state where id = 'global'), 'active',
   'cutover starts active');
 
@@ -33,6 +35,7 @@ select is(
 );
 
 set local role service_role;
+set local request.jwt.claims = '{"role":"service_role"}';
 select private.set_knowledge_cutover_state('maintenance', 'task-2-checkpoint-maintenance');
 select is((select mode from public.knowledge_cutover_state where id = 'global'), 'maintenance',
   'service_role can move cutover state to maintenance');
@@ -58,9 +61,9 @@ select is(
 select is(
   (select count(*)::int
    from pg_constraint
-   where conname in ('knowledge_jobs_draft_fkey', 'lightrag_document_mappings_global_agent_fkey', 'web_scrape_item_revisions_attempt_fkey')),
+   where conname in ('knowledge_jobs_draft_space_fkey', 'lightrag_mappings_source_space_fkey', 'web_scrape_revisions_attempt_space_fkey')),
   3,
-  'global cutover preserves draft, agent, and scrape-attempt referential integrity'
+  'owner cutover preserves draft, mapping, and scrape-attempt referential integrity'
 );
 
 select ok(not exists (
@@ -86,8 +89,10 @@ select ok(not exists (
     union all select knowledge_space_id from public.web_scrape_idempotency_keys
     union all select knowledge_space_id from public.web_scrape_workers
   ) resources
-  where knowledge_space_id <> 'global'
-), 'every Knowledge/Web Scraping row is global');
+  where not exists (
+    select 1 from public.knowledge_spaces space where space.id = resources.knowledge_space_id
+  )
+), 'every Knowledge/Web Scraping row belongs to a known Space');
 
 select ok(not exists (
   select 1 from information_schema.columns
@@ -105,13 +110,14 @@ select ok(not exists (
 ), 'affected tables have no institution ownership column');
 
 select throws_ok(
-  $$ insert into public.knowledge_spaces (id) values ('other') $$,
-  '23514', null, 'another knowledge space cannot be inserted'
+  $$ insert into public.knowledge_spaces (owner_scope, institution_id)
+     values ('platform', null) $$,
+  '23505', null, 'another Platform knowledge space cannot be inserted'
 );
 
 select throws_ok(
-  $$ select private.assert_global_knowledge_actor(null, 'platform', null, null) $$,
-  '42501', 'GLOBAL_KNOWLEDGE_ACTOR_UNAUTHORIZED', 'null actor fails closed'
+  $$ select private.resolve_management_owner(null, 'platform', null, null) $$,
+  '42501', 'MANAGEMENT_OWNER_UNAUTHORIZED', 'null actor fails closed'
 );
 
 select is(
@@ -192,7 +198,7 @@ select ok(exists (
     and tablename = 'objects'
     and (qual ilike '%knowledge-files%' or with_check ilike '%knowledge-files%'
       or qual ilike '%web-scrape-files%' or with_check ilike '%web-scrape-files%')
-), 'global storage policies are explicit');
+), 'owner storage policies are explicit');
 
 select ok(not exists (
   select 1
@@ -201,9 +207,9 @@ select ok(not exists (
     and tablename = 'objects'
     and (qual ilike '%knowledge-files%' or with_check ilike '%knowledge-files%'
       or qual ilike '%web-scrape-files%' or with_check ilike '%web-scrape-files%')
-    and (qual ilike '%institution%' or with_check ilike '%institution%'
-      or qual ilike '%auth.uid%' or with_check ilike '%auth.uid%')
-), 'storage authorization does not use browser claims');
+    and (qual ilike '%auth.uid%' or with_check ilike '%auth.uid%'
+      or qual ilike '%global/%' or with_check ilike '%global/%')
+), 'storage authorization does not use browser claims or global paths');
 
 select ok(not has_table_privilege('service_role', 'public.knowledge_cutover_state', 'UPDATE'),
   'cutover state cannot be updated directly');
@@ -216,8 +222,8 @@ select ok(not exists (
 select ok(exists (
   select 1 from pg_constraint
   where conrelid = 'public.audit_events'::regclass
-    and conname = 'audit_events_global_metadata_safe_check'
-), 'global audit metadata safety check exists');
+    and conname = 'audit_events_owner_metadata_safe_check'
+), 'owner audit metadata safety check exists');
 select ok(exists (
   select 1 from pg_trigger
   where tgrelid = 'public.audit_events'::regclass

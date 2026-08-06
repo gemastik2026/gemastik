@@ -38,7 +38,7 @@ type ToolListRow = {
   capability_metadata: unknown;
   is_active: boolean;
   mcp_connections?: {
-    owner_scope: string;
+    owner_scope: "platform" | "institution";
     institution_id: string | null;
     status: string;
   };
@@ -94,7 +94,7 @@ export function isExplicitReadOnly(metadata: unknown): boolean {
 
 function connectionAllowed(
   scope: ResourceScope,
-  connection: { owner_scope: string; institution_id: string | null },
+  connection: { owner_scope: "platform" | "institution"; institution_id: string | null },
 ): boolean {
   if (connection.owner_scope === "platform" && connection.institution_id === null) return true;
   if (scope.kind === "institution") {

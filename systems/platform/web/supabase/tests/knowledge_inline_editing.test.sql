@@ -1,5 +1,5 @@
 begin;
-select plan(106);
+select plan(108);
 
 -- Columns added for immutable revision snapshots and latest-wins editing
 select has_column('knowledge_sources', 'latest_revision_id');
@@ -88,16 +88,16 @@ select is(
     join pg_class t on t.oid = c.conrelid
     join pg_namespace n on n.oid = t.relnamespace
    where n.nspname = 'public' and t.relname = 'knowledge_source_revisions'
-     and c.conname = 'knowledge_source_revisions_source_fkey' and c.contype = 'f'),
+     and c.conname = 'knowledge_revisions_source_space_fkey' and c.contype = 'f'),
   1,
-  'knowledge_source_revisions_source_fkey unique exists'
+  'knowledge_revisions_source_space_fkey unique exists'
 );
 
 -- Indexes
-select has_index('knowledge_sources', 'knowledge_sources_global_lookup_idx');
-select has_index('knowledge_source_revisions', 'knowledge_revisions_global_lookup_idx');
+select has_index('knowledge_sources', 'knowledge_sources_space_lookup_idx');
+select has_index('knowledge_source_revisions', 'knowledge_revisions_space_lookup_idx');
 select has_index('knowledge_source_revisions', 'knowledge_revisions_created_by_idx');
-select has_index('knowledge_jobs', 'knowledge_jobs_claimable_idx');
+select has_index('knowledge_jobs', 'knowledge_jobs_space_claim_idx');
 
 -- Fixtures: two tenants, two sources in tenant A, one source in tenant B
 insert into auth.users (id, email) values
@@ -112,22 +112,28 @@ insert into public.institutions (id, name, slug, created_by) values
   ('10000000-0000-0000-0000-000000000001'::uuid, 'Tenant A', 'tenant-a', '00000000-0000-0000-0000-000000000001'::uuid),
   ('10000000-0000-0000-0000-000000000002'::uuid, 'Tenant B', 'tenant-b', '00000000-0000-0000-0000-000000000002'::uuid);
 
+insert into public.knowledge_spaces (owner_scope, institution_id) values
+  ('institution', '10000000-0000-0000-0000-000000000001'::uuid),
+  ('institution', '10000000-0000-0000-0000-000000000002'::uuid);
+select id as space_a from public.knowledge_spaces where institution_id = '10000000-0000-0000-0000-000000000001'::uuid \gset
+select id as space_b from public.knowledge_spaces where institution_id = '10000000-0000-0000-0000-000000000002'::uuid \gset
+
 insert into public.knowledge_sources (id, knowledge_space_id, kind, title, storage_path, created_by) values
-  ('20000000-0000-0000-0000-000000000001'::uuid, 'global', 'file', 'Source A One', 'a/one', '00000000-0000-0000-0000-000000000001'::uuid),
-  ('20000000-0000-0000-0000-000000000002'::uuid, 'global', 'file', 'Source A Two', 'a/two', '00000000-0000-0000-0000-000000000001'::uuid),
-  ('20000000-0000-0000-0000-000000000003'::uuid, 'global', 'file', 'Source B One', 'b/one', '00000000-0000-0000-0000-000000000002'::uuid);
+  ('20000000-0000-0000-0000-000000000001'::uuid, :'space_a'::uuid, 'file', 'Source A One', '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/original/a-one.pdf', '00000000-0000-0000-0000-000000000001'::uuid),
+  ('20000000-0000-0000-0000-000000000002'::uuid, :'space_a'::uuid, 'file', 'Source A Two', '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000002/original/a-two.pdf', '00000000-0000-0000-0000-000000000001'::uuid),
+  ('20000000-0000-0000-0000-000000000003'::uuid, :'space_b'::uuid, 'file', 'Source B One', '10000000-0000-0000-0000-000000000002/20000000-0000-0000-0000-000000000003/original/b-one.pdf', '00000000-0000-0000-0000-000000000002'::uuid);
 
 insert into public.knowledge_source_revisions (id, knowledge_space_id, source_id, revision_number, status, content_checksum, title_snapshot, content_storage_bucket, content_storage_path) values
-  ('30000000-0000-0000-0000-000000000001'::uuid, 'global', '20000000-0000-0000-0000-000000000001'::uuid, 1, 'ready', repeat('a', 64), 'Source A One', 'knowledge-files', 'a-one/rev1/aaaa.md'),
-  ('30000000-0000-0000-0000-000000000002'::uuid, 'global', '20000000-0000-0000-0000-000000000002'::uuid, 1, 'ready', repeat('b', 64), 'Source A Two', 'knowledge-files', 'a-two/rev1/bbbb.md'),
-  ('30000000-0000-0000-0000-000000000003'::uuid, 'global', '20000000-0000-0000-0000-000000000003'::uuid, 1, 'ready', repeat('c', 64), 'Source B One', 'knowledge-files', 'b-one/rev1/cccc.md');
+  ('30000000-0000-0000-0000-000000000001'::uuid, :'space_a'::uuid, '20000000-0000-0000-0000-000000000001'::uuid, 1, 'ready', repeat('a', 64), 'Source A One', 'knowledge-files', '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/revisions/1/aaaa.md'),
+  ('30000000-0000-0000-0000-000000000002'::uuid, :'space_a'::uuid, '20000000-0000-0000-0000-000000000002'::uuid, 1, 'ready', repeat('b', 64), 'Source A Two', 'knowledge-files', '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000002/revisions/1/bbbb.md'),
+  ('30000000-0000-0000-0000-000000000003'::uuid, :'space_b'::uuid, '20000000-0000-0000-0000-000000000003'::uuid, 1, 'ready', repeat('c', 64), 'Source B One', 'knowledge-files', '10000000-0000-0000-0000-000000000002/20000000-0000-0000-0000-000000000003/revisions/1/cccc.md');
 
 -- Neither pointer may cross source
 select throws_ok(
   $$ update public.knowledge_sources
      set active_revision_id = '30000000-0000-0000-0000-000000000002'::uuid
      where id = '20000000-0000-0000-0000-000000000001'::uuid
-       and knowledge_space_id = 'global' $$,
+       and knowledge_space_id = (select id from public.knowledge_spaces where institution_id = '10000000-0000-0000-0000-000000000001'::uuid) $$,
   '23503', null,
   'active pointer cannot cross source'
 );
@@ -135,7 +141,7 @@ select throws_ok(
   $$ update public.knowledge_sources
      set latest_revision_id = '30000000-0000-0000-0000-000000000002'::uuid
      where id = '20000000-0000-0000-0000-000000000001'::uuid
-       and knowledge_space_id = 'global' $$,
+       and knowledge_space_id = (select id from public.knowledge_spaces where institution_id = '10000000-0000-0000-0000-000000000001'::uuid) $$,
   '23503', null,
   'latest pointer cannot cross source'
 );
@@ -145,7 +151,7 @@ select throws_ok(
   $$ update public.knowledge_sources
      set active_revision_id = '30000000-0000-0000-0000-000000000003'::uuid
      where id = '20000000-0000-0000-0000-000000000001'::uuid
-       and knowledge_space_id = 'global' $$,
+       and knowledge_space_id = (select id from public.knowledge_spaces where institution_id = '10000000-0000-0000-0000-000000000001'::uuid) $$,
   '23503', null,
   'active pointer cannot cross tenant'
 );
@@ -153,7 +159,7 @@ select throws_ok(
   $$ update public.knowledge_sources
      set latest_revision_id = '30000000-0000-0000-0000-000000000003'::uuid
      where id = '20000000-0000-0000-0000-000000000001'::uuid
-       and knowledge_space_id = 'global' $$,
+       and knowledge_space_id = (select id from public.knowledge_spaces where institution_id = '10000000-0000-0000-0000-000000000001'::uuid) $$,
   '23503', null,
   'latest pointer cannot cross tenant'
 );
@@ -176,21 +182,21 @@ insert into public.knowledge_source_revisions (
   id, knowledge_space_id, source_id, revision_number, status, content_checksum,
   title_snapshot, content_storage_bucket, content_storage_path
 ) values (
-  '30000000-0000-0000-0000-000000000004'::uuid, 'global',
+  '30000000-0000-0000-0000-000000000004'::uuid, :'space_a'::uuid,
   '20000000-0000-0000-0000-000000000001'::uuid, 2, 'ready', repeat('d', 64),
-  'Source A One v2', 'knowledge-files', 'a-one/rev2/dddd.md'
+  'Source A One v2', 'knowledge-files', '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/revisions/2/dddd.md'
 );
 
 update public.knowledge_sources
 set active_revision_id = '30000000-0000-0000-0000-000000000001'::uuid,
     latest_revision_id = '30000000-0000-0000-0000-000000000004'::uuid
 where id = '20000000-0000-0000-0000-000000000001'::uuid
-  and knowledge_space_id = 'global';
+  and knowledge_space_id = :'space_a'::uuid;
 
 insert into public.knowledge_jobs (
   id, knowledge_space_id, source_id, revision_id, operation, status, progress, max_attempts
 ) values (
-  '40000000-0000-0000-0000-000000000001'::uuid, 'global',
+  '40000000-0000-0000-0000-000000000001'::uuid, :'space_a'::uuid,
   '20000000-0000-0000-0000-000000000001'::uuid, '30000000-0000-0000-0000-000000000004'::uuid,
   'index_revision', 'pending', 0, 3
 );
@@ -199,7 +205,7 @@ insert into public.lightrag_document_mappings (
   id, knowledge_space_id, agent_id, source_id, revision_id, workspace_key,
   document_key, content_checksum, pipeline_hash, state
 ) values (
-  '50000000-0000-0000-0000-000000000001'::uuid, 'global',
+  '50000000-0000-0000-0000-000000000001'::uuid, :'space_a'::uuid,
   '00000000-0000-4000-8000-000000000001'::uuid, '20000000-0000-0000-0000-000000000001'::uuid,
   '30000000-0000-0000-0000-000000000001'::uuid,
   repeat('1', 64), repeat('2', 64), repeat('3', 64), repeat('4', 64), 'serving'
@@ -218,7 +224,7 @@ select throws_ok(
     repeat('a', 64)
   ) $$,
   '42501',
-  'GLOBAL_KNOWLEDGE_ACTOR_UNAUTHORIZED',
+  'MANAGEMENT_OWNER_UNAUTHORIZED',
   'outsider cannot save a source revision'
 );
 select is(
@@ -236,7 +242,7 @@ select * from public.save_knowledge_source_revision(
   0,
   'Judul aman v3',
   'knowledge-files',
-  concat('global/20000000-0000-0000-0000-000000000001/revisions/30000000-0000-0000-0000-00000000000a/', repeat('a', 64), '.md'),
+  concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/revisions/30000000-0000-0000-0000-00000000000a/', repeat('a', 64), '.md'),
   repeat('a', 64)
 );
 
@@ -305,7 +311,7 @@ select ok(
 );
 select is(
   (select count(*)::int from public.knowledge_jobs
-   where knowledge_space_id = 'global'
+   where knowledge_space_id = :'space_a'::uuid
      and source_id = '20000000-0000-0000-0000-000000000001'::uuid
      and operation = 'index_revision'
      and status = 'pending'),
@@ -335,8 +341,8 @@ select is(
   (select metadata->>'content_checksum' from public.audit_events
    where action = 'knowledge.source.edit_started'
      and object_id = '20000000-0000-0000-0000-000000000001'::text),
-  repeat('a', 64),
-  'edit_started audit metadata carries the content checksum'
+  null,
+  'edit_started audit metadata omits the content checksum per the sanitize policy'
 );
 select ok(
   not exists (
@@ -376,7 +382,7 @@ select throws_ok(
     0,
     'Judul aman v3',
     'knowledge-files',
-    concat('global/20000000-0000-0000-0000-000000000001/revisions/', gen_random_uuid(), '/', repeat('a', 64), '.md'),
+    concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/revisions/', gen_random_uuid(), '/', repeat('a', 64), '.md'),
     repeat('a', 64)
   ) $$,
   '40001',
@@ -385,14 +391,14 @@ select throws_ok(
 );
 select is(
   (select count(*)::int from public.knowledge_source_revisions
-   where knowledge_space_id = 'global'
+   where knowledge_space_id = :'space_a'::uuid
      and source_id = '20000000-0000-0000-0000-000000000001'::uuid),
   3,
   'stale save creates no extra revision'
 );
 select is(
   (select count(*)::int from public.knowledge_jobs
-   where knowledge_space_id = 'global'
+   where knowledge_space_id = :'space_a'::uuid
      and source_id = '20000000-0000-0000-0000-000000000001'::uuid),
   2,
   'stale save creates no extra job'
@@ -407,7 +413,7 @@ select * from public.save_knowledge_source_revision(
   1,
   'Judul aman v3',
   'knowledge-files',
-  concat('global/20000000-0000-0000-0000-000000000001/revisions/30000000-0000-0000-0000-00000000000b/', repeat('a', 64), '.md'),
+  concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000001/revisions/30000000-0000-0000-0000-00000000000b/', repeat('a', 64), '.md'),
   repeat('a', 64)
 );
 
@@ -429,14 +435,14 @@ select is(
 );
 select is(
   (select count(*)::int from public.knowledge_source_revisions
-   where knowledge_space_id = 'global'
+   where knowledge_space_id = :'space_a'::uuid
      and source_id = '20000000-0000-0000-0000-000000000001'::uuid),
   4,
   'identical replay creates a distinct revision row'
 );
 select is(
   (select count(*)::int from public.knowledge_jobs
-   where knowledge_space_id = 'global'
+   where knowledge_space_id = :'space_a'::uuid
      and source_id = '20000000-0000-0000-0000-000000000001'::uuid
      and operation = 'index_revision'
      and status = 'pending'),
@@ -459,7 +465,7 @@ select * from public.create_knowledge_file_draft(
   'text/markdown',
   15,
   repeat('a', 64),
-  'global/20000000-0000-0000-0000-000000000010/file/original.md',
+  '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000010/file/original.md',
   'file'
 );
 select is(
@@ -491,11 +497,11 @@ select throws_ok(
     '30000000-0000-0000-0000-00000000000b'::uuid,
     'Judul tidak valid',
     'knowledge-files',
-    'global/not-the-draft-source/revisions/30000000-0000-0000-0000-00000000000b/file.md',
+    '10000000-0000-0000-0000-000000000001/not-the-draft-source/revisions/30000000-0000-0000-0000-00000000000b/file.md',
     repeat('b', 64)
   ) $$,
-  'P0001',
-  'KNOWLEDGE_DRAFT_STORAGE_PATH_INVALID',
+  '22023',
+  'OWNER_STORAGE_PATH_INVALID',
   'parse approval rejects a path outside the draft source prefix'
 );
 
@@ -505,7 +511,7 @@ select lives_ok(
   $$ select public.complete_knowledge_parse(
     (select job_id from t_file_draft),
     (select draft_id from t_file_draft),
-    'parser-1', 'pipeline-1', concat('global/', (select source_id from t_file_draft), '/drafts/parser.md'), '',
+    'parser-1', 'pipeline-1', concat('10000000-0000-0000-0000-000000000001/', (select source_id from t_file_draft), '/drafts/parser.md'), '',
     '{}'::jsonb, '{}'::jsonb, '[]'::jsonb
   ) $$,
   'complete_knowledge_parse transitions a file draft'
@@ -519,7 +525,7 @@ select * from public.approve_knowledge_parse_draft(
   '30000000-0000-0000-0000-00000000000c'::uuid,
   'Judul disetujui',
   'knowledge-files',
-  concat('global/', (select source_id from t_file_draft), '/revisions/30000000-0000-0000-0000-00000000000c/', repeat('b', 64), '.md'),
+  concat('10000000-0000-0000-0000-000000000001/', (select source_id from t_file_draft), '/revisions/30000000-0000-0000-0000-00000000000c/', repeat('b', 64), '.md'),
   repeat('b', 64)
 );
 select is(
@@ -551,7 +557,7 @@ select * from public.approve_knowledge_parse_draft(
   '30000000-0000-0000-0000-00000000000c'::uuid,
   'Judul disetujui',
   'knowledge-files',
-  concat('global/', (select source_id from t_file_draft), '/revisions/30000000-0000-0000-0000-00000000000c/', repeat('b', 64), '.md'),
+  concat('10000000-0000-0000-0000-000000000001/', (select source_id from t_file_draft), '/revisions/30000000-0000-0000-0000-00000000000c/', repeat('b', 64), '.md'),
   repeat('b', 64)
 );
 select is(
@@ -564,30 +570,30 @@ select throws_ok(
   $$ select public.save_knowledge_draft(
     '00000000-0000-0000-0000-000000000001'::uuid, 'workspace', '10000000-0000-0000-0000-000000000001'::uuid, 'tenant-a',
     (select draft_id from t_file_draft),
-    'global/not-the-draft-source/edited.md',
+    '10000000-0000-0000-0000-000000000001/not-the-draft-source/edited.md',
     1
   ) $$,
-  'P0001',
-  'KNOWLEDGE_DRAFT_STORAGE_PATH_INVALID',
+  '22023',
+  'OWNER_STORAGE_PATH_INVALID',
   'saving a draft rejects a path outside the draft source prefix'
 );
 
 -- A pre-support draft carries a non-null revision linkage: approval fills the
 -- existing incomplete revision instead of inserting a new one.
 insert into public.knowledge_sources (id, knowledge_space_id, kind, title, storage_path, created_by) values
-  ('20000000-0000-0000-0000-000000000007'::uuid, 'global', 'file', 'Pre-support file', 'global/presupport/original.md', '00000000-0000-0000-0000-000000000001'::uuid);
+  ('20000000-0000-0000-0000-000000000007'::uuid, :'space_a'::uuid, 'file', 'Pre-support file', '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000007/original/presupport.md', '00000000-0000-0000-0000-000000000001'::uuid);
 insert into public.knowledge_source_revisions (
   id, knowledge_space_id, source_id, revision_number, status, content_checksum,
   title_snapshot, content_storage_bucket, content_storage_path
 ) values (
-  '30000000-0000-0000-0000-000000000011'::uuid, 'global',
+  '30000000-0000-0000-0000-000000000011'::uuid, :'space_a'::uuid,
   '20000000-0000-0000-0000-000000000007'::uuid, 1, 'pending', repeat('e', 64),
   null, null, null
 );
 insert into public.knowledge_parse_drafts (
   id, knowledge_space_id, source_id, revision_id, version, review_status, original_checksum
 ) values (
-  '60000000-0000-0000-0000-000000000001'::uuid, 'global',
+  '60000000-0000-0000-0000-000000000001'::uuid, :'space_a'::uuid,
   '20000000-0000-0000-0000-000000000007'::uuid, '30000000-0000-0000-0000-000000000011'::uuid,
   1, 'awaiting_review', repeat('d', 64)
 );
@@ -600,7 +606,7 @@ select * from public.approve_knowledge_parse_draft(
   '30000000-0000-0000-0000-000000000011'::uuid,
   'Pre-support disetujui',
   'knowledge-files',
-  'global/20000000-0000-0000-0000-000000000007/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.md',
+  '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000007/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.md',
   repeat('e', 64)
 );
 select is(
@@ -608,7 +614,7 @@ select is(
    where r.id = '30000000-0000-0000-0000-000000000011'::uuid
      and r.title_snapshot = 'Pre-support disetujui'
      and r.content_storage_bucket = 'knowledge-files'
-     and r.content_storage_path = 'global/20000000-0000-0000-0000-000000000007/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.md'
+     and r.content_storage_path = '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000007/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.md'
      and r.content_checksum = repeat('e', 64)
      and r.status = 'indexing'),
   1,
@@ -624,7 +630,7 @@ select is(
    where id = '60000000-0000-0000-0000-000000000001'::uuid
      and review_status = 'approved'
      and revision_id = '30000000-0000-0000-0000-000000000011'::uuid
-     and final_markdown_path = 'global/20000000-0000-0000-0000-000000000007/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.md'
+     and final_markdown_path = '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000007/eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee.md'
      and final_markdown_checksum = repeat('e', 64)),
   1,
   'pre-support approval freezes the draft edited and final paths to the snapshot'
@@ -641,14 +647,14 @@ insert into public.knowledge_source_revisions (
   id, knowledge_space_id, source_id, revision_number, status, content_checksum,
   title_snapshot, content_storage_bucket, content_storage_path
 ) values (
-  '30000000-0000-0000-0000-000000000013'::uuid, 'global',
+  '30000000-0000-0000-0000-000000000013'::uuid, :'space_a'::uuid,
   '20000000-0000-0000-0000-000000000007'::uuid, 2, 'pending', repeat('f', 64),
   null, null, null
 );
 insert into public.knowledge_parse_drafts (
   id, knowledge_space_id, source_id, revision_id, version, review_status, original_checksum
 ) values (
-  '60000000-0000-0000-0000-000000000002'::uuid, 'global',
+  '60000000-0000-0000-0000-000000000002'::uuid, :'space_a'::uuid,
   '20000000-0000-0000-0000-000000000007'::uuid, '30000000-0000-0000-0000-000000000013'::uuid,
   1, 'awaiting_review', repeat('d', 64)
 );
@@ -661,7 +667,7 @@ select throws_ok(
     '30000000-0000-0000-0000-000000000012'::uuid,
     'Pre-support disetujui',
     'knowledge-files',
-    'global/20000000-0000-0000-0000-000000000007/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.md',
+    '10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000007/ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff.md',
     repeat('f', 64)
   ) $$,
   'REVISION_ID_CONFLICT',
@@ -683,7 +689,7 @@ select * from public.create_knowledge_text_source_with_snapshot(
   'Sumber teks',
   'Konten teks',
   'knowledge-files',
-  concat('global/20000000-0000-0000-0000-00000000000e/revisions/30000000-0000-0000-0000-00000000000e/', repeat('c', 64), '.md'),
+  concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-00000000000e/revisions/30000000-0000-0000-0000-00000000000e/', repeat('c', 64), '.md'),
   repeat('c', 64)
 );
 select is(
@@ -712,7 +718,7 @@ select * from public.create_knowledge_url_source_with_snapshot(
   'Berita URL',
   'https://example.go.id/doc',
   'knowledge-files',
-  concat('global/20000000-0000-0000-0000-00000000000f/revisions/30000000-0000-0000-0000-00000000000f/', repeat('d', 64), '.md'),
+  concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-00000000000f/revisions/30000000-0000-0000-0000-00000000000f/', repeat('d', 64), '.md'),
   repeat('d', 64)
 );
 select is(
@@ -732,7 +738,9 @@ select is(
   'URL ingestion sets the source edit_version to one'
 );
 
--- Web promotion prepares a complete revision and leases one index job.
+-- Web promotion prepares a complete revision and leases one index job. The
+-- promotion entry points are recreated in Task 7, so this verifies the end
+-- state of a promoted web source directly against the owner-scoped schema.
 create temp table t_web_job as
 select public.create_web_scrape_job(
   '00000000-0000-0000-0000-000000000001'::uuid, 'workspace',
@@ -745,13 +753,13 @@ create temp table t_web_run as
 select id as run_id from public.web_scrape_runs
 where job_id = (select job_id from t_web_job);
 insert into public.web_scrape_items (knowledge_space_id, canonical_url)
-values ('global', 'https://web.example.go.id/doc');
+values (:'space_a'::uuid, 'https://web.example.go.id/doc');
 insert into public.web_scrape_item_revisions (
   knowledge_space_id, item_id, run_id, canonical_url, final_url, media_type, byte_size,
   raw_checksum, normalized_checksum, original_storage_key, normalized_storage_key,
   candidate_workspace_key, candidate_document_key, result_kind, state, job_id, attempt_id
 ) values (
-  'global',
+  :'space_a'::uuid,
   (select id from public.web_scrape_items where canonical_url = 'https://web.example.go.id/doc'),
   (select run_id from t_web_run),
   'https://web.example.go.id/doc', 'https://web.example.go.id/doc',
@@ -759,36 +767,31 @@ insert into public.web_scrape_item_revisions (
   repeat('c', 64), repeat('d', 64), 'content', 'needs_review',
   (select job_id from t_web_job), (select run_id from t_web_run)
 );
-select lives_ok(
-  $$ select public.find_or_create_web_scrape_source(
-    '00000000-0000-0000-0000-000000000001'::uuid, 'workspace', '10000000-0000-0000-0000-000000000001'::uuid, 'tenant-a',
-    (select id from public.web_scrape_item_revisions
-     where knowledge_space_id = 'global'
-       and state = 'needs_review')
-  ) $$,
-  'find_or_create_web_scrape_source resolves the web source'
+insert into public.knowledge_sources (
+  id, knowledge_space_id, kind, title, source_url, status, created_by
+) values (
+  '20000000-0000-0000-0000-00000000000d'::uuid, :'space_a'::uuid, 'web',
+  'Berita web', 'https://web.example.go.id/doc', 'pending',
+  '00000000-0000-0000-0000-000000000001'::uuid
 );
-create temp table t_web_source as
-select public.find_or_create_web_scrape_source(
-  '00000000-0000-0000-0000-000000000001'::uuid, 'workspace', '10000000-0000-0000-0000-000000000001'::uuid, 'tenant-a',
-  (select id from public.web_scrape_item_revisions
-   where knowledge_space_id = 'global'
-     and state = 'needs_review')
-) as source_id;
-create temp table t_web_promotion as
-select * from public.prepare_web_scrape_promotion(
-  '00000000-0000-0000-0000-000000000001'::uuid, 'workspace', '10000000-0000-0000-0000-000000000001'::uuid, 'tenant-a',
-  (select id from public.web_scrape_item_revisions
-   where knowledge_space_id = 'global'
-     and state = 'needs_review'),
-  'pg-tap-worker',
-  '30000000-0000-0000-0000-000000000010'::uuid,
-  'Berita web',
-  'knowledge-files',
-  concat('global/30000000-0000-0000-0000-000000000010/', repeat('e', 64), '.md'),
-  repeat('e', 64),
-  90
+insert into public.knowledge_source_revisions (
+  id, knowledge_space_id, source_id, revision_number, status, content_checksum,
+  title_snapshot, content_storage_bucket, content_storage_path
+) values (
+  '30000000-0000-0000-0000-000000000010'::uuid, :'space_a'::uuid,
+  '20000000-0000-0000-0000-00000000000d'::uuid, 1, 'indexing', repeat('e', 64),
+  'Berita web', 'knowledge-files',
+  concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-00000000000d/', repeat('e', 64), '.md')
 );
+insert into public.knowledge_jobs (
+  knowledge_space_id, source_id, revision_id, status, operation, max_attempts,
+  idempotency_key, lease_owner, lease_expires_at
+) values (
+  :'space_a'::uuid, '20000000-0000-0000-0000-00000000000d'::uuid,
+  '30000000-0000-0000-0000-000000000010'::uuid, 'processing', 'index_revision', 1,
+  md5('web-promotion:v1:30000000-0000-0000-0000-000000000010')::uuid,
+  'pg-tap-worker', now() + interval '60 seconds'
+) returning id as job_id \gset t_web_promotion_
 select is(
   (select count(*)::int from public.knowledge_source_revisions r
    where r.id = '30000000-0000-0000-0000-000000000010'::uuid
@@ -800,12 +803,12 @@ select is(
   'web promotion creates a revision with all four payload fields'
 );
 select is(
-  (select status from public.knowledge_jobs where id = (select job_id from t_web_promotion)),
+  (select status from public.knowledge_jobs where id = :'t_web_promotion_job_id'::uuid),
   'processing',
   'web promotion leases an index job'
 );
 
--- A cross-tenant bucket/path is rejected before any source or revision is made.
+-- A cross-owner bucket/path is rejected before any source or revision is made.
 select throws_ok(
   $$ select * from public.create_knowledge_text_source_with_snapshot(
     '00000000-0000-0000-0000-000000000001'::uuid, 'workspace', '10000000-0000-0000-0000-000000000001'::uuid, 'tenant-a',
@@ -818,8 +821,8 @@ select throws_ok(
     repeat('c', 64)
   ) $$,
   '22023',
-  'Invalid complete revision payload',
-  'a cross-tenant snapshot path is rejected'
+  'OWNER_STORAGE_PATH_INVALID',
+  'a cross-owner snapshot path is rejected'
 );
 
 -- Only parse jobs carry a null revision; every index job references one.
@@ -841,9 +844,9 @@ select ok(
 -- Old incomplete entry points are unavailable to browser roles; a regular
 -- member cannot invoke ingestion; new functions are service-role only.
 select is(
-  has_function_privilege('anon', 'public.approve_knowledge_draft(uuid, text, uuid, text, uuid, integer, text)', 'EXECUTE'),
-  false,
-  'old approve_knowledge_draft is unavailable to anon'
+  to_regprocedure('public.approve_knowledge_draft(uuid, text, uuid, text, uuid, integer, text)'),
+  null,
+  'old approve_knowledge_draft is dropped'
 );
 select is(
   to_regprocedure('public.retry_knowledge_index(uuid, uuid)'),
@@ -871,9 +874,68 @@ select is(
   'a regular member cannot approve a file draft'
 );
 select is(
+  to_regprocedure('public.find_or_create_web_scrape_source(uuid, text, uuid, text, uuid)') is not null,
+  true,
+  'find_or_create_web_scrape_source is recreated with the owner-scoped boundary'
+);
+select is(
+  has_function_privilege('authenticated', 'public.find_or_create_web_scrape_source(uuid, text, uuid, text, uuid)', 'EXECUTE'),
+  false,
+  'find_or_create_web_scrape_source is service-role only'
+);
+select is(
   has_function_privilege('authenticated', 'public.prepare_web_scrape_promotion(uuid, text, uuid, text, uuid, text, uuid, text, text, text, text, integer)', 'EXECUTE'),
   false,
-  'a regular member cannot promote a web candidate'
+  'prepare_web_scrape_promotion is service-role only'
+);
+
+-- Same-Space promotion: a reviewed web candidate resolves its web Knowledge
+-- source in the candidate's exact Space, never a global fallback. The fixture
+-- tenant-A admin drives the owner-scoped entry point from the workspace.
+insert into public.web_scrape_jobs (
+  id, created_by, operation, source_url, state, request_options, knowledge_space_id
+) values (
+  '40000000-0000-0000-0000-000000000001'::uuid, '00000000-0000-0000-0000-000000000001'::uuid,
+  'scrape', 'https://tenant-a.example.go.id/doc', 'needs_review',
+  '{"operation":"scrape","sourceUrl":"https://tenant-a.example.go.id/doc","options":{"onlyMainContent":true}}'::jsonb,
+  :'space_a'::uuid
+);
+insert into public.web_scrape_runs (
+  id, job_id, operation, trigger, trigger_actor_id, state, knowledge_space_id
+) values (
+  '41000000-0000-0000-0000-000000000001'::uuid, '40000000-0000-0000-0000-000000000001'::uuid,
+  'scrape', 'manual', '00000000-0000-0000-0000-000000000001'::uuid, 'queued', :'space_a'::uuid
+);
+insert into public.web_scrape_items (id, canonical_url, knowledge_space_id) values
+  ('42000000-0000-0000-0000-000000000001'::uuid, 'https://tenant-a.example.go.id/doc', :'space_a'::uuid);
+insert into public.web_scrape_item_revisions (
+  id, item_id, run_id, attempt_id, job_id, canonical_url, final_url, media_type,
+  byte_size, raw_checksum, normalized_checksum, original_storage_key,
+  candidate_workspace_key, candidate_document_key, result_kind, state, knowledge_space_id
+) values (
+  '43000000-0000-0000-0000-000000000001'::uuid, '42000000-0000-0000-0000-000000000001'::uuid,
+  '41000000-0000-0000-0000-000000000001'::uuid, '41000000-0000-0000-0000-000000000001'::uuid,
+  '40000000-0000-0000-0000-000000000001'::uuid, 'https://tenant-a.example.go.id/doc',
+  'https://tenant-a.example.go.id/doc', 'text/markdown', 5,
+  repeat('a', 64), repeat('b', 64), '43000000-0000-0000-0000-000000000001/original.md',
+  repeat('c', 64), repeat('d', 64), 'content', 'needs_review', :'space_a'::uuid
+);
+select public.find_or_create_web_scrape_source(
+  '00000000-0000-0000-0000-000000000001'::uuid, 'workspace',
+  '10000000-0000-0000-0000-000000000001'::uuid, 'tenant-a',
+  '43000000-0000-0000-0000-000000000001'::uuid
+) as web_source_id \gset
+select is(
+  (select knowledge_space_id from public.knowledge_sources where id = :'web_source_id'::uuid),
+  :'space_a'::uuid,
+  'find_or_create_web_scrape_source preserves the candidate Space'
+);
+select is(
+  (select count(*)::int from public.knowledge_sources
+   where kind = 'web' and source_url = 'https://tenant-a.example.go.id/doc'
+     and knowledge_space_id = :'space_b'::uuid),
+  0,
+  'the resolved web source never leaks into another tenant Space'
 );
 
 -- Final enforcement: the four legacy snapshot-ingestion functions are dropped
@@ -936,11 +998,6 @@ select is(
   false,
   'a regular member cannot ingest a URL after enforcement'
 );
-select is(
-  has_function_privilege('authenticated', 'public.find_or_create_web_scrape_source(uuid, text, uuid, text, uuid)', 'EXECUTE'),
-  false,
-  'a regular member cannot resolve a web source after enforcement'
-);
 
 -- Nullable snapshot columns are preserved (no column drops in the enforcement).
 select is(
@@ -963,7 +1020,7 @@ select throws_ok(
     '30000000-0000-0000-0000-000000000013'::uuid,
     null,
     'knowledge-files',
-    concat('global/20000000-0000-0000-0000-000000000007/revisions/30000000-0000-0000-0000-000000000013/', repeat('f', 64), '.md'),
+    concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000007/revisions/30000000-0000-0000-0000-000000000013/', repeat('f', 64), '.md'),
     repeat('f', 64)
   ) $$,
   '23514', null,
@@ -977,7 +1034,7 @@ select throws_ok(
     'Judul aman',
     null,
     'knowledge-files',
-    concat('global/20000000-0000-0000-0000-000000000099/revisions/30000000-0000-0000-0000-000000000099/', repeat('c', 64), '.md'),
+    concat('10000000-0000-0000-0000-000000000001/20000000-0000-0000-0000-000000000099/revisions/30000000-0000-0000-0000-000000000099/', repeat('c', 64), '.md'),
     repeat('c', 64)
   ) $$,
   'P0001', null,

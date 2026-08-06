@@ -1,7 +1,7 @@
 import "server-only";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { assertKnowledgeAdminAccess } from "./access";
-import { GLOBAL_KNOWLEDGE_SPACE_ID, type KnowledgeAuthorizationContext } from "./context";
+import { type KnowledgeAuthorizationContext, type KnowledgeSpace } from "./context";
 import { knowledgeEditSchema, sourceIdSchema } from "./schema";
 import { createKnowledgeSnapshot, type KnowledgeSnapshot } from "./snapshots";
 import type { KnowledgeSaveResult } from "./types";
@@ -15,7 +15,7 @@ export type SaveKnowledgeSourceInput = {
 };
 
 export type KnowledgeEditingPorts = {
-  assertAccess(input: { context: KnowledgeAuthorizationContext; sourceId: string }): Promise<void>;
+  assertAccess(input: { context: KnowledgeAuthorizationContext; sourceId: string }): Promise<KnowledgeSpace>;
   upload(input: {
     bucket: string;
     path: string;
@@ -84,11 +84,13 @@ type KnowledgeRpcArgs = Record<string, string | number | null>;
 function productionEditingPorts(): KnowledgeEditingPorts {
   return {
     async assertAccess(input) {
-      await assertKnowledgeAdminAccess({
+      const { space } = await assertKnowledgeAdminAccess({
         context: input.context,
         sourceId: input.sourceId,
         requireActiveSource: true,
       });
+      if (!space) throw new Error("Sumber tidak ditemukan.");
+      return space;
     },
     async upload(input) {
       const supabase = createAdminSupabase();
@@ -102,15 +104,10 @@ function productionEditingPorts(): KnowledgeEditingPorts {
     },
     async save(input) {
       const supabase = createAdminSupabase();
-      // The local PostgREST auto-retries any RPC that raises SQLSTATE 40001
-      // (serialization failure), which would hang forever on a version
-      // conflict. Pre-check the source edit version so the conflict is
-      // surfaced before the RPC while keeping the RPC authoritative.
       const { data: sourceRow, error: sourceError } = await supabase
         .from("knowledge_sources")
-        .select("edit_version")
+        .select("edit_version,knowledge_space_id")
         .eq("id", input.sourceId)
-        .eq("knowledge_space_id", GLOBAL_KNOWLEDGE_SPACE_ID)
         .maybeSingle();
       if (sourceError || !sourceRow) throw new Error("SNAPSHOT_SOURCE_NOT_FOUND");
       if (sourceRow.edit_version !== input.expectedEditVersion) {
@@ -123,8 +120,8 @@ function productionEditingPorts(): KnowledgeEditingPorts {
       const { data, error } = await rpc("save_knowledge_source_revision", {
         p_actor_id: input.context.actorId,
         p_portal: input.context.portal,
-        p_ctx_id: input.context.contextInstitutionId,
-        p_ctx_slug: input.context.contextInstitutionSlug,
+        p_context_institution_id: input.context.contextInstitutionId,
+        p_context_institution_slug: input.context.contextInstitutionSlug,
         p_source_id: input.sourceId,
         p_revision_id: input.revisionId,
         p_expected_edit_version: input.expectedEditVersion,
@@ -170,8 +167,9 @@ export async function saveKnowledgeSourceRevision(
     return { error: { code: "VALIDATION", message: "Data yang dikirim tidak valid." } };
   }
 
+  let space: KnowledgeSpace;
   try {
-    await ports.assertAccess({
+    space = await ports.assertAccess({
       context: input.context,
       sourceId: input.sourceId,
     });
@@ -181,6 +179,7 @@ export async function saveKnowledgeSourceRevision(
 
   const revisionId = crypto.randomUUID();
   const snapshot = createKnowledgeSnapshot({
+    space,
     sourceId: input.sourceId,
     revisionId,
     markdown: parsed.markdown,

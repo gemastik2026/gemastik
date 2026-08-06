@@ -1,6 +1,9 @@
+import { revalidatePath } from "next/cache";
 import type { McpAdminContext, McpCallResult, McpHealth } from "./types";
 import type { McpCollectionPage, McpCollectionQuery } from "./queries";
 import { getMcpConnectionPage } from "./queries";
+import { resourceRevalidationPaths } from "@/lib/resources/cache";
+import { resourceScopeFromOwner } from "@/lib/resources/scope";
 import {
   getMcpConnectionDetail,
   saveConnection as saveConnectionSvc,
@@ -28,18 +31,34 @@ function mapError(error: unknown): never {
   throw error;
 }
 
-export async function getPage(
-  scope: Parameters<typeof getMcpConnectionPage>[0],
-  query: McpCollectionQuery,
-): Promise<McpCollectionPage> {
-  return getMcpConnectionPage(scope, query);
+/** Revalidates the Platform MCP collection/detail and, for an institution-owned
+ * connection, the actual owner's workspace after a mutation. Falls back to
+ * Platform-only paths when the owner cannot be resolved (e.g. just deleted). */
+async function revalidateMcpConnection(ctx: McpAdminContext, connectionId: string, ownerScopeHint?: McpConnectionDetail["connection"]["owner"]) {
+  const owner = ownerScopeHint ?? (await getMcpConnectionDetail({ management: ctx.management, connectionId }))?.connection.owner ?? null;
+  const scope = owner ? resourceScopeFromOwner(owner) : null;
+  for (const path of resourceRevalidationPaths({
+    domain: "mcp",
+    scope: scope ?? { kind: "platform" },
+    resourceId: connectionId,
+  })) {
+    revalidatePath(path);
+  }
+}
+
+export async function getPage(input: {
+  management: Parameters<typeof getMcpConnectionPage>[0]["management"];
+  ownerFilter: Parameters<typeof getMcpConnectionPage>[0]["ownerFilter"];
+  query: McpCollectionQuery;
+}): Promise<McpCollectionPage> {
+  return getMcpConnectionPage(input);
 }
 
 export async function getDetail(
-  scope: Parameters<typeof getMcpConnectionDetail>[0],
+  management: Parameters<typeof getMcpConnectionDetail>[0]["management"],
   connectionId: string,
 ): Promise<McpConnectionDetail | null> {
-  return getMcpConnectionDetail(scope, connectionId);
+  return getMcpConnectionDetail({ management, connectionId });
 }
 
 export async function saveConnection(
@@ -54,7 +73,9 @@ export async function saveConnection(
   },
 ): Promise<{ id: string }> {
   try {
-    return await saveConnectionSvc({ ...ctx, ...input });
+    const result = await saveConnectionSvc({ ...ctx, ...input });
+    await revalidateMcpConnection(ctx, result.id);
+    return result;
   } catch (error) {
     return mapError(error);
   }
@@ -65,7 +86,9 @@ export async function checkConnection(
   connectionId: string,
 ): Promise<McpHealth> {
   try {
-    return await checkConnectionSvc({ ...ctx, connectionId });
+    const result = await checkConnectionSvc({ ...ctx, connectionId });
+    await revalidateMcpConnection(ctx, connectionId);
+    return result;
   } catch (error) {
     return mapError(error);
   }
@@ -76,7 +99,9 @@ export async function discoverConnectionTools(
   connectionId: string,
 ): Promise<{ revision: number; toolCount: number }> {
   try {
-    return await discoverConnectionToolsSvc({ ...ctx, connectionId });
+    const result = await discoverConnectionToolsSvc({ ...ctx, connectionId });
+    await revalidateMcpConnection(ctx, connectionId);
+    return result;
   } catch (error) {
     return mapError(error);
   }
@@ -88,6 +113,7 @@ export async function setToolActive(
 ): Promise<void> {
   try {
     await setToolActiveSvc({ ...ctx, ...input });
+    await revalidateMcpConnection(ctx, input.connectionId);
   } catch (error) {
     return mapError(error);
   }
@@ -98,7 +124,9 @@ export async function deleteConnection(
   input: { connectionId: string },
 ): Promise<void> {
   try {
+    const detail = await getMcpConnectionDetail({ management: ctx.management, connectionId: input.connectionId });
     await deleteConnectionSvc({ ...ctx, ...input });
+    await revalidateMcpConnection(ctx, input.connectionId, detail?.connection.owner);
   } catch (error) {
     return mapError(error);
   }

@@ -1,23 +1,23 @@
-import { requirePlatformAdmin } from "@/lib/auth/access";
+import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { createSkillRevisionService } from "@/lib/skills/service";
-import { platformScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { getSkillTarget } from "@/lib/skills/queries";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ skillId: string; fileId: string }> },
 ) {
   const { skillId, fileId } = await params;
-  await requirePlatformAdmin();
+  const management = await requirePlatformManagementContext();
 
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
 
   try {
-    const scope = platformScope();
+    const target = await getSkillTarget({ management, skillId });
     const bytes = await service.readFile({
-      scope,
+      scope: target.targetScope,
       agentId: GLOBAL_AGENT_ID,
       skillId,
       fileId,

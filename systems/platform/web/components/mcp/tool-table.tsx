@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { TestToolDialog, type TestToolInput } from "@/components/mcp/test-tool-dialog";
 import type { McpCallResult } from "@/lib/mcp/types";
-import type { McpConnectionDetail } from "@/lib/mcp/service";
+import type { McpConnectionDetail } from "@/lib/mcp/types";
 
 export function ToolTable({ tools, onSetActive, onTest }: {
   tools: McpConnectionDetail["tools"];

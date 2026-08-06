@@ -12,8 +12,6 @@ function createMockRepo(): SkillRepository {
     uploadObject: vi.fn(),
     loadStagedFile: vi.fn(),
     replaceUploadFiles: vi.fn(),
-    commitRevision: vi.fn(),
-    duplicateSkill: vi.fn(),
     loadStoredFile: vi.fn(),
     loadRevision: vi.fn(),
     downloadObject: vi.fn(),
@@ -35,10 +33,21 @@ function createMockRepo(): SkillRepository {
 
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { SkillMutationContext } from "@/lib/resources/scope";
+import type { VerifiedActor } from "@/lib/auth/types";
+import { createPlatformManagementContext } from "@/lib/resources/management-context";
+
+const defaultPlatformActor: VerifiedActor = {
+  id: "00000000-0000-4000-8000-000000000001",
+  email: "platform@example.go.id",
+  displayName: "Platform Admin",
+  globalRole: "platform_admin",
+  disabled: false,
+  memberships: [],
+};
 
 const ctx: SkillMutationContext = {
-  actorId: "00000000-0000-4000-8000-000000000001",
-  scope: { kind: "platform" },
+  management: createPlatformManagementContext(defaultPlatformActor),
+  targetScope: { kind: "platform" },
   agentId: GLOBAL_AGENT_ID,
 };
 
@@ -146,6 +155,83 @@ describe("SkillLifecycleService", () => {
     expect(result.publicationStatus).toBe("unpublished");
     expect(repo.loadStudio).toHaveBeenCalledWith(
       expect.objectContaining({ skillId: "00000000-0000-4000-8000-000000000010" }),
+    );
+  });
+
+  it("duplicates an institution Skill into Platform ownership for a Platform admin", async () => {
+    const platformActor: VerifiedActor = {
+      id: "00000000-0000-4000-8000-000000000001",
+      email: "platform@example.go.id",
+      displayName: "Platform Admin",
+      globalRole: "platform_admin",
+      disabled: false,
+      memberships: [],
+    };
+    const platformContext = {
+      management: createPlatformManagementContext(platformActor),
+      targetScope: {
+        kind: "institution" as const,
+        institutionId: "00000000-0000-4000-8000-000000000090",
+        institutionSlug: "beta",
+      },
+      agentId: GLOBAL_AGENT_ID,
+    } as SkillMutationContext;
+    const repo = createMockRepo();
+    vi.mocked(repo.loadStudio).mockResolvedValue({
+      agentId: GLOBAL_AGENT_ID,
+      skillId: "00000000-0000-4000-8000-000000000010",
+      packageId: "pkg-1",
+      revisionId: "rev-1",
+      lockVersion: 1,
+      source: "manual",
+      specFlavor: "generic",
+      validation: { status: "valid", errors: [], warnings: [] },
+      projection: { name: "source-skill", description: "Original", instructions: "" },
+      files: [{
+        id: "file-1",
+        path: "SKILL.md",
+        mimeType: "text/markdown",
+        byteSize: 62,
+        checksum: "abc123",
+        isText: true,
+        text: "---\nname: source-skill\ndescription: Original\n---\nDo the thing",
+        stagedFileToken: null,
+        storageKey: null,
+      }],
+      publicationStatus: "unpublished",
+      archivedAt: null,
+      systemRole: null,
+    });
+    vi.mocked(repo.commitSkillRevision).mockResolvedValue({
+      skillId: "00000000-0000-4000-8000-000000000011",
+      packageId: "package-duplicate",
+      revisionId: "00000000-0000-4000-8000-000000000012",
+      activePackageRevisionId: "00000000-0000-4000-8000-000000000012",
+      publicationStatus: "unpublished",
+      archivedAt: null,
+      lockVersion: 1,
+    });
+
+    const result = await createSkillLifecycleService(repo).duplicate(
+      platformContext,
+      "00000000-0000-4000-8000-000000000010",
+      { name: "platform-copy" },
+    );
+
+    expect(result.status).toBe("success");
+    expect(repo.loadStudio).toHaveBeenCalledWith(expect.objectContaining({
+      scope: platformContext.targetScope,
+    }));
+    expect(repo.createUpload).toHaveBeenCalledWith(expect.objectContaining({
+      scope: { kind: "platform" },
+      actorId: platformActor.id,
+    }));
+    expect(repo.commitSkillRevision).toHaveBeenCalledWith(
+      expect.objectContaining({
+        management: platformContext.management,
+        targetScope: { kind: "platform" },
+      }),
+      expect.any(Object),
     );
   });
 

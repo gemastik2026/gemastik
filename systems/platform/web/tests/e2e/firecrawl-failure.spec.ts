@@ -450,11 +450,13 @@ test.describe("Firecrawl failure and recovery", () => {
       const actor = await tenant.auth.getUser();
       if (actor.error || !actor.data?.user) throw actor.error ?? new Error("tenant user missing");
       const created = await fixture.admin.rpc("create_web_scrape_job", {
-        actor_id: actor.data.user.id,
-        target_institution_id: institutionId,
-        payload: { operation: "scrape", sourceUrl: "https://example.go.id/purge", options: { onlyMainContent: true } },
-        idempotency_key: crypto.randomUUID(),
-        request_checksum: "p".repeat(64),
+        p_actor_id: actor.data.user.id,
+        p_portal: "workspace",
+        p_context_institution_id: institutionId,
+        p_context_institution_slug: `failure-${fixture.tag}`,
+        p_payload: { operation: "scrape", sourceUrl: "https://example.go.id/purge", options: { onlyMainContent: true } },
+        p_key: crypto.randomUUID(),
+        p_checksum: "p".repeat(64),
       } as never);
       expect(created.error).toBeNull();
       const jobId = created.data!;

@@ -119,6 +119,24 @@ runbook). Full journey execution requires the Supabase + Firecrawl + LightRAG
 stack and is environment-gated (see the release gate evidence in
 `docs/superpowers/sdd/2026-08-01-react-firecrawl-scrape-jobs/task-14-report.md`).
 
+## Owner-scoped acceptance (post-cutover)
+
+After the owner-scoped Agent resource cutover, Web Scraping acceptance adds the
+following owner-preserving checks:
+
+| Check | Evidence |
+|---|---|
+| Jobs, runs, items, artifacts, map selections, and idempotency keys carry a real `knowledge_space_id` (UUID), never `global` | pgTAP `owner_scoped_agent_resources.test.sql`; migration `20260805100000` |
+| Storage prefixes are `web-scrape-files/platform/` or `web-scrape-files/{institutionId}/` | Storage policy assertions; cutover clean-verify |
+| Promotion preserves the candidate/job Space into the Knowledge source, revision, and serving mapping | `find_or_create_web_scrape_source` / `prepare_web_scrape_promotion` owner-boundary signatures; `tests/acceptance/owner-scoped-agent-resources.test.ts` SC-7 |
+| Workspace scrape collections resolve the institution Space and never show Platform-owned or foreign jobs | `getScrapeJobCollection` Space resolution; acceptance SC-1/SC-7 |
+| Disabling an institution removes its jobs/artifacts/workers from the runtime; reactivation restores eligibility | `loadLiveGovAgent` eligibility; acceptance SC-6 |
+| Audit rows carry `crossOwner` for Platform cross-owner scrape mutations and sanitized metadata | `private.append_resource_audit`; acceptance SC-4 |
+| Worker claims are Space-aware and fail closed on lease loss | worker claim RPC signatures; pgTAP |
+
+The global-era `npm run knowledge:cutover` command is superseded by
+`npm run resources:cutover`, and the reindex campaign script/RPC were removed.
+
 ## Migration-Specific Acceptance Evidence
 
 | # | Criterion | Implementation | Test | Command | Result | Evidence | Notes |

@@ -6,16 +6,24 @@ import type { ResourceScope } from "@/lib/resources/scope";
 const mocks = vi.hoisted(() => ({
   requirePlatformAdmin: vi.fn(),
   requireInstitutionAdmin: vi.fn(),
+  requirePlatformManagementContext: vi.fn(),
+  requireInstitutionManagementContext: vi.fn(),
   createSupabaseSkillRepository: vi.fn(),
   createSkillRevisionService: vi.fn(),
   revalidatePath: vi.fn(),
   getCreatorWorkspaceManager: vi.fn(),
+  getSkillTarget: vi.fn(),
 }));
 
 vi.mock("next/cache", () => ({ revalidatePath: mocks.revalidatePath }));
 vi.mock("@/lib/auth/access", () => ({
   requirePlatformAdmin: mocks.requirePlatformAdmin,
   requireInstitutionAdmin: mocks.requireInstitutionAdmin,
+  requirePlatformManagementContext: mocks.requirePlatformManagementContext,
+  requireInstitutionManagementContext: mocks.requireInstitutionManagementContext,
+}));
+vi.mock("@/lib/skills/queries", () => ({
+  getSkillTarget: mocks.getSkillTarget,
 }));
 vi.mock("@/lib/skills/repository", () => ({
   createSupabaseSkillRepository: mocks.createSupabaseSkillRepository,
@@ -48,6 +56,17 @@ const institutionScope: ResourceScope = {
 const skillId = "00000000-0000-4000-8000-000000000003";
 const packageId = "00000000-0000-4000-8000-000000000004";
 const agentId = "00000000-0000-4000-8000-000000000005";
+
+const platformManagement = {
+  kind: "platform_admin" as const,
+  actorId: actor.id,
+  createScope: { kind: "platform" as const },
+};
+const institutionManagement = {
+  kind: "institution_admin" as const,
+  actorId: actor.id,
+  scope: institutionScope,
+};
 
 const skillMarkdown = `---\nname: checkpoint-skill\ndescription: Server checkpoint.\n---\nUse the verified bytes.\n`;
 
@@ -91,6 +110,30 @@ describe("Creator save and validation actions", () => {
     vi.clearAllMocks();
     mocks.requirePlatformAdmin.mockResolvedValue(actor);
     mocks.requireInstitutionAdmin.mockResolvedValue({ actor, membership: { institutionId: institutionScope.institutionId } });
+    mocks.requirePlatformManagementContext.mockResolvedValue(platformManagement);
+    mocks.requireInstitutionManagementContext.mockResolvedValue(institutionManagement);
+    mocks.getSkillTarget.mockResolvedValue({
+      skill: {
+        id: skillId,
+        agentId: "00000000-0000-4000-8000-000000000001",
+        name: "Checkpoint Skill",
+        description: "",
+        publicationStatus: "published",
+        archivedAt: null,
+        activePackageRevisionId: "00000000-0000-4000-8000-000000000006",
+        lockVersion: 2,
+        updatedAt: "2026-08-01T00:00:00.000Z",
+        systemRole: null,
+        owner: {
+          ownerScope: "platform",
+          institutionId: null,
+          institutionSlug: null,
+          institutionName: null,
+          institutionStatus: null,
+        },
+      },
+      targetScope: platformScope,
+    });
     mocks.createSupabaseSkillRepository.mockReturnValue({});
     mocks.createSkillRevisionService.mockReturnValue({
       commit: vi.fn().mockResolvedValue({
@@ -120,8 +163,8 @@ describe("Creator save and validation actions", () => {
       expectedWorkspaceVersion: 4,
     });
     expect(service.commit).toHaveBeenCalledWith(expect.objectContaining({
-      actorId: actor.id,
-      scope: platformScope,
+      management: platformManagement,
+      targetScope: platformScope,
       agentId,
       skillId,
       packageId,

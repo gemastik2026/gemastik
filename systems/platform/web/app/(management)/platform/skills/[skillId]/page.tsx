@@ -1,10 +1,9 @@
 import { notFound } from "next/navigation";
 import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
-import { requirePlatformAdmin } from "@/lib/auth/access";
+import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { platformScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { serverEnv } from "@/lib/env";
 import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
@@ -13,6 +12,8 @@ import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import type { SkillStudioState } from "@/lib/skills/types";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
+import { getSkillTarget } from "@/lib/skills/queries";
+import type { PlatformManagementActorContext } from "@/lib/resources/management-context";
 import {
   saveSkillStudioAction,
   loadLatestSkillStudioAction,
@@ -27,12 +28,14 @@ import {
 const PLATFORM_CREATOR_SCOPE: CreatorRunRequest["scope"] = { kind: "platform" };
 
 async function loadEditor(
+  management: PlatformManagementActorContext,
   skillId: string,
 ): Promise<{ state: SkillStudioState; packageRevisionId: string | null; systemRole: "skill_creator_workflow" | null }> {
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
+  const target = await getSkillTarget({ management, skillId });
   const loaded = await service.load({
-    scope: platformScope(),
+    scope: target.targetScope,
     agentId: GLOBAL_AGENT_ID,
     skillId,
   });
@@ -49,15 +52,14 @@ export default async function EditPlatformSkillPage({
   params: Promise<{ skillId: string }>;
 }) {
   const { skillId } = await params;
-  const actor = await requirePlatformAdmin() as { id: string };
+  const management = await requirePlatformManagementContext();
 
-  const scope = platformScope();
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
-  const loadStudio = loadEditor(skillId).catch(() => notFound());
+  const loadStudio = loadEditor(management, skillId).catch(() => notFound());
 
   const [result, mcpConnections, mcpError] = await Promise.all([
     loadStudio,
-    queryMcpReference(scope, actor.id).then(
+    queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
       (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
     ),

@@ -4,20 +4,25 @@ import { ConnectionForm } from "@/components/mcp/connection-form";
 import { McpCollection } from "@/components/mcp/mcp-collection";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
-import { requirePlatformAdmin } from "@/lib/auth/access";
-import { platformScope } from "@/lib/resources/scope";
+import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { getPage } from "@/lib/mcp/action-service";
-import { parseMcpCollectionQuery } from "@/lib/mcp/queries";
+import { getMcpOwnerFilterOptions, parseMcpCollectionQuery, parseMcpOwnerFilter } from "@/lib/mcp/queries";
 import { saveConnectionAction } from "./actions";
 
 export default async function PlatformMcpConnectionsPage({ searchParams }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  await requirePlatformAdmin();
+  const management = await requirePlatformManagementContext();
   const raw = await searchParams;
-  const scope = platformScope();
+  const ownerFilter = parseMcpOwnerFilter(raw.owner);
+  const ownerFilterValue = ownerFilter.kind === "all"
+    ? undefined
+    : ownerFilter.kind === "platform" ? "platform" : ownerFilter.institutionId;
   const query = parseMcpCollectionQuery(raw);
-  const page = await getPage(scope, query);
+  const [page, ownerOptions] = await Promise.all([
+    getPage({ management, ownerFilter, query }),
+    getMcpOwnerFilterOptions(management),
+  ]);
   const addAction = <Dialog>
     <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
     <DialogContent>
@@ -28,7 +33,7 @@ export default async function PlatformMcpConnectionsPage({ searchParams }: {
   return <div className="flex flex-col gap-6">
     <PageHeader title="Integrasi MCP" description="Hubungkan layanan, temukan tool, petakan ke skill, dan uji secara transparan." action={addAction} />
     {page.items.length
-      ? <McpCollection page={page} basePath="/platform/mcp" search={query.search} health={query.health} />
+      ? <McpCollection page={page} basePath="/platform/mcp" search={query.search} health={query.health} ownerFilter={ownerFilterValue} ownerOptions={ownerOptions.map((option) => ({ value: option.owner.institutionId!, label: `${option.owner.institutionName ?? option.owner.institutionSlug} · ${option.owner.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}` }))} />
       : page.filtered
         ? <PageState kind="filtered-empty" title="Pencarian tidak cocok" description="Coba ubah kata kunci pencarian atau atur ulang filter." />
         : <PageState kind="empty" title="Belum ada koneksi MCP" description="Tambahkan koneksi untuk mulai menemukan tool layanan." />}

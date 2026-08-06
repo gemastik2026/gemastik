@@ -97,8 +97,8 @@ export function createScrapeJobRepository(): ScrapeJobRepository {
     return {
       p_actor_id: uuid.parse(context.actorId),
       p_portal: context.portal,
-      p_ctx_id: context.contextInstitutionId,
-      p_ctx_slug: context.contextInstitutionSlug,
+      p_context_institution_id: context.contextInstitutionId,
+      p_context_institution_slug: context.contextInstitutionSlug,
     };
   }
 
