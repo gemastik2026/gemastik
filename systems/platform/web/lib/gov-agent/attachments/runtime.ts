@@ -167,7 +167,7 @@ export async function resolveTurnAttachments(input: {
   const { data, error } = await supabase
     .from("agent_attachments")
     .select(
-      "id,state,display_name,detected_mime,byte_size,checksum,object_ref,object_iv,object_authentication_tag,safe_failure_code",
+      "id,conversation_id,state,display_name,detected_mime,byte_size,checksum,object_ref,object_iv,object_authentication_tag,safe_failure_code",
     )
     .eq("conversation_id", input.conversationId)
     .in("id", uniqueIds);
