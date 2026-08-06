@@ -47,7 +47,7 @@ export default defineConfig({
       env: {
         SKILL_CREATOR_ENABLED: "true",
         OLLAMA_BASE_URL: CREATOR_OLLAMA_URL,
-        OLLAMA_MODEL: "qwen3:14b",
+        OLLAMA_MODEL: "gemma4:e2b-it-bf16",
       },
     },
     {
