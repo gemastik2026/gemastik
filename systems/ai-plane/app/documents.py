@@ -110,6 +110,15 @@ REQUIRED_OFFICE_MEMBERS = {
 HYPERLINK_RELATIONSHIP_TYPE = (
     "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
 )
+ATTACHED_TEMPLATE_RELATIONSHIP_TYPE = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate"
+)
+
+
+def is_windows_local_file_target(target: str) -> bool:
+    prefix = "file:///"
+    path = target[len(prefix):] if target.casefold().startswith(prefix) else ""
+    return len(path) >= 3 and path[0].isalpha() and path[1] == ":" and path[2] in "/\\"
 
 
 def inspect_office(
@@ -174,9 +183,14 @@ def inspect_office(
             for rel in candidates:
                 target_mode = rel.get("TargetMode", "").casefold()
                 relationship_type = rel.get("Type", "").casefold()
+                local_attached_template = (
+                    relationship_type == ATTACHED_TEMPLATE_RELATIONSHIP_TYPE.casefold()
+                    and is_windows_local_file_target(rel.get("Target", ""))
+                )
                 if (
                     target_mode == "external"
                     and relationship_type != HYPERLINK_RELATIONSHIP_TYPE.casefold()
+                    and not local_attached_template
                 ):
                     raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
         except ET.ParseError:

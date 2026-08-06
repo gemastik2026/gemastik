@@ -42,6 +42,16 @@ def test_office_allows_external_hyperlinks():
     inspect_office(body, DOCX, 10_000, 209_715_200)
 
 
+def test_office_allows_windows_local_attached_template_metadata():
+    body = office_zip({
+        "word/document.xml": b"x",
+        "word/_rels/settings.xml.rels": b'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate" Target="file:///C:\\\\Users\\author\\template.dotx" TargetMode="External"/></Relationships>',
+        "[Content_Types].xml": b"x",
+    })
+
+    inspect_office(body, DOCX, 10_000, 209_715_200)
+
+
 def test_office_rejects_macros():
     body = office_zip({
         "word/document.xml": b"x",
