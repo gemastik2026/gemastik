@@ -47,6 +47,15 @@ function mcpIdempotencyIndexSql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function removeManagementSandboxSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.existsSync(directory)
+    ? fs.readdirSync(directory).find((name) => name.endsWith("_remove_management_sandbox.sql"))
+    : undefined;
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("platform schema", () => {
   it("defines every required domain table with tenant columns", () => {
     const sql = foundationSql();
@@ -62,6 +71,16 @@ describe("platform schema", () => {
       const body = sql.split(`create table public.${table}`)[1]?.split(");")[0];
       expect(body, table).toContain("institution_id uuid not null");
     }
+  });
+
+  it("clean-cuts the management Sandbox schema and scenario RPC arguments", () => {
+    const sql = removeManagementSandboxSql();
+    expect(sql).toMatch(/alter table public\.agent_test_scenarios\s+drop constraint if exists agent_test_scenarios_last_run_fk/);
+    expect(sql).toContain("drop table if exists public.sandbox_runs");
+    expect(sql).toContain("drop table if exists public.agent_test_scenarios");
+    expect(sql).toContain("drop type if exists public.run_status");
+    expect(sql).toContain("drop type if exists public.run_target");
+    expect(sql).not.toContain("p_scenarios");
   });
 
   it("locks vector size and creates a private knowledge bucket", () => {

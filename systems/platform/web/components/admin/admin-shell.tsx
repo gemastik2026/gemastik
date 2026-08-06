@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
 import {
-  Activity, Bot, Boxes, CircleHelp, Database, FlaskConical,
+  Activity, Bot, Boxes, CircleHelp, Database,
   HeartPulse, Home, Landmark, PlugZap, ScrollText,
 } from "lucide-react";
 import { AccountMenu } from "@/components/admin/account-menu";
@@ -40,7 +40,6 @@ function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationI
     { label: "Skills", href: `${base}/agent`, icon: Bot },
     { label: "Knowledge", href: `${base}/knowledge`, icon: Database },
     { label: "Integrasi MCP", href: `${base}/mcp`, icon: PlugZap },
-    { label: "Sandbox", href: `${base}/sandbox`, icon: FlaskConical },
     { label: "Audit", href: `${base}/audit`, icon: ScrollText },
   ];
 }

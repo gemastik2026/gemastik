@@ -7,7 +7,7 @@ restore/hard-delete), and the read-only MCP reference panel.
 ## Architecture
 
 - **Live Agent**: Agent config (name, description, instructions, fallback
-  message, scenarios) is stored directly on the `agents` row and saved via
+  message) is stored directly on the `agents` row and saved via
   `save_live_agent_config`. There is no separate `agent_versions` table for
   publish/rollback. Every `save_live_agent_config` call increments the agent's
   `lock_version`. The runtime loads the live workspace snapshot per turn.

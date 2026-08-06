@@ -1,4 +1,4 @@
-import type { SkillDraft, SkillFieldDraft, TestScenarioDraft } from "./types";
+import type { SkillDraft, SkillFieldDraft } from "./types";
 
 function freshId() {
   return crypto.randomUUID();
@@ -20,13 +20,6 @@ export function createSkill(sortOrder: number): SkillDraft {
   return { id: freshId(), name: "Skill baru", description: "", instructions: "", active: true, sortOrder, fields: [], knowledge: [], tools: [], packageRevisionId: freshId() };
 }
 
-export function createScenario(sortOrder: number): TestScenarioDraft {
-  return {
-    id: freshId(), name: "Skenario baru", input: "Masukkan pertanyaan uji.", required: false, sortOrder,
-    assertions: { citationRequired: false, allowedToolIds: [], deniedToolIds: [], expectedStatus: "passed" },
-  };
-}
-
 export function duplicateField(field: SkillFieldDraft, sortOrder: number): SkillFieldDraft {
   const id = freshId();
   const suffix = id.replaceAll("-", "").slice(0, 8);
@@ -39,24 +32,11 @@ export function duplicateField(field: SkillFieldDraft, sortOrder: number): Skill
   };
 }
 
-export function duplicateScenario(scenario: TestScenarioDraft, sortOrder: number): TestScenarioDraft {
-  return {
-    ...structuredClone(scenario),
-    id: freshId(),
-    name: `${scenario.name.slice(0, 190)} (salinan)`,
-    sortOrder,
-  };
-}
-
 export function moveSkills(items: SkillDraft[], from: number, to: number) {
   return move(items, from, to).map((item, index) => ({ ...item, sortOrder: index + 1 }));
 }
 
 export function moveFields(items: SkillFieldDraft[], from: number, to: number) {
-  return move(items, from, to).map((item, index) => ({ ...item, sortOrder: index + 1 }));
-}
-
-export function moveScenarios(items: TestScenarioDraft[], from: number, to: number) {
   return move(items, from, to).map((item, index) => ({ ...item, sortOrder: index + 1 }));
 }
 
@@ -71,14 +51,4 @@ export function fieldHasConfiguration(field: SkillFieldDraft) {
 export function skillHasConfiguration(skill: SkillDraft) {
   return skill.name !== "Skill baru"
     || Boolean(skill.description || skill.instructions || skill.fields.length || skill.knowledge.length || skill.tools.length);
-}
-
-export function scenarioHasConfiguration(scenario: TestScenarioDraft) {
-  return scenario.name !== "Skenario baru"
-    || scenario.input !== "Masukkan pertanyaan uji."
-    || scenario.required
-    || scenario.assertions.citationRequired
-    || Boolean(scenario.assertions.expectedSkillId)
-    || scenario.assertions.allowedToolIds.length > 0
-    || scenario.assertions.deniedToolIds.length > 0;
 }

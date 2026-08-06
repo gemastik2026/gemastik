@@ -38,7 +38,6 @@ describe("adaptive workspace overview", () => {
         name: "Agent PPID",
         identityComplete: true,
         activeSkillCount: 1,
-        requiredScenariosReady: true,
       }],
       skills: [
         { publication_status: "published", archived_at: null },
@@ -60,8 +59,8 @@ describe("adaptive workspace overview", () => {
         { publication_status: "unpublished", archived_at: "2026-07-22T03:00:00.000Z" },
       ],
       agents: [
-        { id: "a", name: "Agent awal", identityComplete: false, activeSkillCount: 0, requiredScenariosReady: false },
-        { id: "b", name: "Agent aktif", identityComplete: true, activeSkillCount: 2, requiredScenariosReady: true },
+        { id: "a", name: "Agent awal", identityComplete: false, activeSkillCount: 0 },
+        { id: "b", name: "Agent aktif", identityComplete: true, activeSkillCount: 2 },
       ],
     });
     expect(view.mode).toBe("operational");
@@ -72,9 +71,11 @@ describe("adaptive workspace overview", () => {
 
   it("never invents percentages and deep-links the earliest real blocker", () => {
     const view = buildWorkspaceOverview({ ...base, agents: [] });
-    expect(view.progress).toEqual({ completed: 1, total: 4 });
+    expect(view.progress).toEqual({ completed: 1, total: 3 });
     expect(view.nextAction).toEqual({ label: "Periksa Agent & Skill", href: "/workspace/ppid-bojonegoro/agent" });
     expect(view.blockers[0]?.label).toBe("Invariant agent workspace bermasalah");
+    expect(JSON.stringify(view)).not.toContain("sandbox");
+    expect(JSON.stringify(view)).not.toContain("Skenario");
     expect(JSON.stringify(view)).not.toContain("percent");
   });
 });
@@ -150,5 +151,6 @@ describe("workspace overview data loading", () => {
     expect(calls).toContainEqual({ table: "knowledge_spaces", column: "institution_id", value: "institution-ppid" });
     expect(calls).toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "space-ppid" });
     expect(calls).not.toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "global" });
+    expect(calls.some(({ table }) => table === "agent_test_scenarios" || table === "sandbox_runs")).toBe(false);
   });
 });

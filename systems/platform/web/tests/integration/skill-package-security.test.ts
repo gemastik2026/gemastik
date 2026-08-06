@@ -149,7 +149,6 @@ suite("skill package security boundaries", () => {
       p_description: "Draf yang mempertahankan paket.",
       p_instructions: "Ikuti paket.",
       p_fallback_message: "Tidak tersedia.",
-      p_scenarios: [],
     }).retry(false);
     expect(saveError).toBeNull();
   });
