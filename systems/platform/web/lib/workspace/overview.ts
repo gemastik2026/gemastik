@@ -105,10 +105,21 @@ export async function getWorkspaceOverview({
   institutionSlug: string;
 }) {
   const supabase = createAdminSupabase();
+  const { data: knowledgeSpace, error: knowledgeSpaceError } = await supabase
+    .from("knowledge_spaces")
+    .select("id")
+    .eq("owner_scope", "institution")
+    .eq("institution_id", institutionId)
+    .maybeSingle();
+  if (knowledgeSpaceError) throw new Error("Ringkasan workspace tidak dapat dimuat.");
+
+  const knowledgeSpaceId = knowledgeSpace?.id ?? null;
   const [agentsResult, skillsResult, knowledgeResult, connectionsResult, scenariosResult, activityResult] = await Promise.all([
     supabase.from("agents").select("id,name,description,instructions,fallback_message,updated_at").eq("institution_id", institutionId).order("updated_at", { ascending: false }),
     supabase.from("skills").select("id,agent_id,publication_status,archived_at").eq("institution_id", institutionId),
-    supabase.from("knowledge_sources").select("status").eq("knowledge_space_id", "global").eq("is_active", true),
+    knowledgeSpaceId
+      ? supabase.from("knowledge_sources").select("status").eq("knowledge_space_id", knowledgeSpaceId).eq("is_active", true)
+      : Promise.resolve({ data: [], error: null }),
     supabase.from("mcp_connections").select("status").eq("institution_id", institutionId),
     supabase.from("agent_test_scenarios").select("id,agent_id,is_required,last_run_id,sandbox_runs!agent_test_scenarios_last_run_fk(id,scenario_id,agent_id,status,target,created_at)").eq("institution_id", institutionId).eq("is_required", true),
     supabase.from("audit_events").select("id,action,object_type,result,created_at,metadata").eq("institution_id", institutionId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(8),

@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
+import { createPlatformKnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
 import { requirePlatformAdmin } from "@/lib/auth/access";
 import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
 import { getKnowledgeItemDetail } from "@/lib/knowledge/service";
@@ -11,9 +12,14 @@ export default async function PlatformKnowledgeDetailPage({ params }: { params: 
   const { sourceId } = await params;
   if (!UUID_PATTERN.test(sourceId)) notFound();
   const context = createPlatformKnowledgeContext(await requirePlatformAdmin());
-  const item = await getKnowledgeItemDetail(context, sourceId);
+  let item;
+  try {
+    item = await getKnowledgeItemDetail(context, sourceId);
+  } catch {
+    notFound();
+  }
   return <div className="flex flex-col gap-6">
-    <PageHeader title={item.title} description="Global Knowledge publication state." />
-    <KnowledgeItemDetail routeContext={{ portal: "platform", basePath: "/platform/knowledge", apiBasePath: "/api/platform/knowledge" }} item={item} />
+    <PageHeader title={item.title} description="Status publikasi Knowledge dan riwayat indeksnya." />
+    <KnowledgeItemDetail routeContext={createPlatformKnowledgeRouteContext()} item={item} />
   </div>;
 }

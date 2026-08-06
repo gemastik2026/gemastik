@@ -67,7 +67,7 @@ export function createProductionCreatorToolPorts(input: {
 }): CreatorToolPorts {
   const evaluationPorts: CreatorEvaluationPorts = {
     async loadLive() {
-      return loadLiveGovAgent(null, GLOBAL_AGENT_ID);
+      return loadLiveGovAgent();
     },
     async loadRevision({ skillId, revisionId }) {
       const revision = await input.repository.loadRevision({

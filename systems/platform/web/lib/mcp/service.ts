@@ -3,7 +3,12 @@ import "server-only";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { Json } from "@/lib/supabase/database.types";
-import { scopeColumns, institutionScope, type ResourceScope } from "@/lib/resources/scope";
+import {
+  canManageOwner,
+  isTrustedManagementActorContext,
+  type ManagementActorContext,
+  type ResourceOwnerSummary,
+} from "@/lib/resources/management-context";
 import { credentialKeyFromEnv, encryptCredential, fromPostgresBytea, toPostgresBytea } from "./crypto";
 import { mcpEndpointOptions, validateMcpEndpoint } from "./endpoint-policy";
 import {
@@ -14,7 +19,17 @@ import {
 } from "./gateway";
 import { authorizeToolCall, validateToolArguments } from "./policy";
 import { sanitizeTrace } from "./sanitize";
-import type { McpAdminContext, McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth } from "./types";
+import type {
+  McpAdminContext,
+  McpCallResult,
+  McpConnectionDetail,
+  McpConnectionListItem,
+  McpConnectionSecret,
+  McpDiscoveredTool,
+  McpHealth,
+} from "./types";
+
+export type { McpConnectionDetail, McpConnectionListItem } from "./types";
 
 const uuid = z.uuid();
 const bearerCredential = z.string().trim().min(32);
@@ -26,6 +41,7 @@ type LooseQuery = {
   select(columns: string): LooseQuery;
   eq(column: string, value: unknown): LooseQuery;
   is(column: string, value: null): LooseQuery;
+  or(filter: string): LooseQuery;
   order(column: string, options?: { ascending?: boolean }): LooseQuery;
   limit(count: number): LooseQuery;
   maybeSingle<T = unknown>(): Promise<LooseDatabaseResult<T | null>>;
@@ -55,7 +71,7 @@ function callRpc<T = unknown>(
 
 type ConnectionSecretRow = {
   id: string;
-  owner_scope: string;
+  owner_scope: "platform" | "institution";
   institution_id: string | null;
   endpoint: string;
   reference_adapter: boolean;
@@ -77,6 +93,8 @@ type ConnectionListRow = {
   status: "unknown" | "healthy" | "unhealthy";
   discovery_revision: number;
   last_checked_at: string | null;
+  owner_scope: "platform" | "institution";
+  institution_id: string | null;
 };
 
 type ConnectionDetailRow = ConnectionListRow & {
@@ -95,77 +113,146 @@ type ToolRow = {
   discovery_revision: number;
   is_active: boolean;
   connection_id: string;
-  mcp_connections: ConnectionSecretRow & { status?: "unknown" | "healthy" | "unhealthy" };
+  mcp_connections: ConnectionSecretRow & {
+    status?: "unknown" | "healthy" | "unhealthy";
+    institutions?: Array<{ id: string; status: string }> | { id: string; status: string } | null;
+  };
 };
-
-function rpcScope(scope: ResourceScope) {
-  const { ownerScope, institutionId } = scopeColumns(scope);
-  return { p_owner_scope: ownerScope, p_institution_id: institutionId ?? null };
-}
 
 function secret(row: ConnectionSecretRow): McpConnectionSecret {
-  return { id: row.id, ownerScope: row.owner_scope, institutionId: row.institution_id, endpoint: row.endpoint, referenceAdapter: row.reference_adapter, authType: row.auth_type, encryptedCredential: asBuffer(row.encrypted_credential), credentialIv: asBuffer(row.credential_iv), credentialTag: asBuffer(row.credential_tag) };
-}
-
-async function loadConnection(scope: ResourceScope, connectionId: string) {
-  uuid.parse(connectionId);
-  const { ownerScope, institutionId } = scopeColumns(scope);
-  const supabase = createAdminSupabase();
-  let query = looseFrom(supabase, "mcp_connections")
-    .select("id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag,status")
-    .eq("id", connectionId)
-    .eq("owner_scope", ownerScope);
-  if (institutionId) {
-    query = query.eq("institution_id", institutionId);
-  } else {
-    query = query.is("institution_id", null);
-  }
-  const { data, error } = await query.maybeSingle<LoadedConnectionRow>();
-  if (error || !data) throw new Error("Koneksi MCP tidak ditemukan.");
-  return { supabase, row: data, connection: secret(data) };
-}
-
-export type McpConnectionListItem = {
-  id: string;
-  name: string;
-  endpoint: string;
-  authType: "none" | "bearer_token";
-  status: "unknown" | "healthy" | "unhealthy";
-  discoveryRevision: number;
-  lastCheckedAt: string | null;
-};
-
-export type McpConnectionDetail = {
-  connection: McpConnectionListItem & {
-    referenceAdapter: boolean;
-    credentialStored: boolean;
-    healthMetadata: unknown;
+  return {
+    id: row.id,
+    ownerScope: row.owner_scope,
+    institutionId: row.institution_id,
+    endpoint: row.endpoint,
+    referenceAdapter: row.reference_adapter,
+    authType: row.auth_type,
+    encryptedCredential: asBuffer(row.encrypted_credential),
+    credentialIv: asBuffer(row.credential_iv),
+    credentialTag: asBuffer(row.credential_tag),
   };
-  tools: Array<{
-    id: string;
-    name: string;
-    qualifiedName: string;
-    description: string;
-    inputSchema: unknown;
-    capabilityMetadata: unknown;
-    discoveryRevision: number;
-    active: boolean;
-  }>;
-};
+}
 
-export async function getMcpConnections(scope: ResourceScope): Promise<McpConnectionListItem[]> {
-  const { ownerScope, institutionId } = scopeColumns(scope);
-  let query = looseFrom(createAdminSupabase(), "mcp_connections")
-    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at")
-    .eq("owner_scope", ownerScope);
-  if (institutionId) {
-    query = query.eq("institution_id", institutionId);
-  } else {
-    query = query.is("institution_id", null);
+function assertTrustedManagement(management: ManagementActorContext): void {
+  if (!isTrustedManagementActorContext(management)) {
+    throw new Error("Koneksi MCP tidak ditemukan.");
   }
-  const { data, error } = await query.order("name");
-  if (error) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-  return (data as ConnectionListRow[]).map((connection) => ({
+}
+
+function managementCreateContext(management: ManagementActorContext) {
+  if (management.kind === "platform_admin") {
+    return {
+      p_portal: "platform",
+      p_context_institution_id: null,
+      p_context_institution_slug: null,
+    };
+  }
+  return {
+    p_portal: "workspace",
+    p_context_institution_id: management.scope.institutionId,
+    p_context_institution_slug: management.scope.institutionSlug,
+  };
+}
+
+function authorizationOwner(row: {
+  owner_scope: "platform" | "institution";
+  institution_id: string | null;
+}): ResourceOwnerSummary {
+  return {
+    ownerScope: row.owner_scope,
+    institutionId: row.institution_id,
+    institutionSlug: null,
+    institutionName: null,
+    institutionStatus: null,
+  };
+}
+
+function ownerShapeIsValid(row: {
+  owner_scope: "platform" | "institution";
+  institution_id: string | null;
+}): boolean {
+  return row.owner_scope === "platform"
+    ? row.institution_id === null
+    : row.institution_id !== null;
+}
+
+async function loadConnectionOwner(
+  management: ManagementActorContext,
+  connectionId: string,
+): Promise<{ owner_scope: "platform" | "institution"; institution_id: string | null }> {
+  assertTrustedManagement(management);
+  const targetConnectionId = uuid.parse(connectionId);
+  const { data, error } = await looseFrom(createAdminSupabase(), "mcp_connections")
+    .select("id,owner_scope,institution_id")
+    .eq("id", targetConnectionId)
+    .maybeSingle<{
+      id: string;
+      owner_scope: "platform" | "institution";
+      institution_id: string | null;
+    }>();
+  if (
+    error
+    || !data
+    || !ownerShapeIsValid(data)
+    || !canManageOwner(management, authorizationOwner(data))
+  ) {
+    throw new Error("Koneksi MCP tidak ditemukan.");
+  }
+  return data;
+}
+
+async function loadConnection(
+  management: ManagementActorContext,
+  connectionId: string,
+): Promise<{ row: LoadedConnectionRow; connection: McpConnectionSecret }> {
+  const owner = await loadConnectionOwner(management, connectionId);
+  const { data, error } = await looseFrom(createAdminSupabase(), "mcp_connections")
+    .select("id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag,status")
+    .eq("id", uuid.parse(connectionId))
+    .maybeSingle<LoadedConnectionRow>();
+  if (
+    error
+    || !data
+    || data.owner_scope !== owner.owner_scope
+    || data.institution_id !== owner.institution_id
+  ) {
+    throw new Error("Koneksi MCP tidak ditemukan.");
+  }
+  return { row: data, connection: secret(data) };
+}
+
+async function loadOwnerSummary(row: {
+  owner_scope: "platform" | "institution";
+  institution_id: string | null;
+}): Promise<ResourceOwnerSummary> {
+  if (row.owner_scope === "platform" && row.institution_id === null) {
+    return {
+      ownerScope: "platform",
+      institutionId: null,
+      institutionSlug: null,
+      institutionName: null,
+      institutionStatus: null,
+    };
+  }
+  if (row.owner_scope !== "institution" || !row.institution_id) {
+    throw new Error("RESOURCE_OWNER_INVALID");
+  }
+  const { data, error } = await looseFrom(createAdminSupabase(), "institutions")
+    .select("id,slug,name,status")
+    .eq("id", row.institution_id)
+    .maybeSingle<{ id: string; slug: string; name: string; status: "active" | "inactive" }>();
+  if (error || !data) throw new Error("RESOURCE_OWNER_INVALID");
+  return {
+    ownerScope: "institution",
+    institutionId: data.id,
+    institutionSlug: data.slug,
+    institutionName: data.name,
+    institutionStatus: data.status,
+  };
+}
+
+function listItem(connection: ConnectionListRow, owner: ResourceOwnerSummary): McpConnectionListItem {
+  return {
     id: connection.id,
     name: connection.name,
     endpoint: connection.endpoint,
@@ -173,52 +260,66 @@ export async function getMcpConnections(scope: ResourceScope): Promise<McpConnec
     status: connection.status,
     discoveryRevision: connection.discovery_revision,
     lastCheckedAt: connection.last_checked_at,
-  }));
+    owner,
+  };
 }
 
-export async function getMcpConnectionDetail(scope: ResourceScope, connectionId: string): Promise<McpConnectionDetail | null> {
+export async function getMcpConnections(
+  management: ManagementActorContext,
+): Promise<McpConnectionListItem[]> {
+  assertTrustedManagement(management);
+  let query = looseFrom(createAdminSupabase(), "mcp_connections")
+    .select("id,name,endpoint,auth_type,status,discovery_revision,last_checked_at,owner_scope,institution_id");
+  if (management.kind === "institution_admin") {
+    query = query
+      .eq("owner_scope", "institution")
+      .eq("institution_id", management.scope.institutionId);
+  }
+  const { data, error } = await query.order("name");
+  if (error) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
+  const rows = (data ?? []) as ConnectionListRow[];
+  return Promise.all(rows.map(async (connection) => (
+    listItem(connection, await loadOwnerSummary(connection))
+  )));
+}
+
+export async function getMcpConnectionDetail({
+  management,
+  connectionId,
+}: {
+  management: ManagementActorContext;
+  connectionId: string;
+}): Promise<McpConnectionDetail | null> {
+  assertTrustedManagement(management);
   const targetConnectionId = uuid.parse(connectionId);
-  const { ownerScope, institutionId } = scopeColumns(scope);
   const supabase = createAdminSupabase();
 
-  let connQuery = looseFrom(supabase, "mcp_connections")
-    .select("id,name,endpoint,reference_adapter,auth_type,encrypted_credential,status,health_metadata,discovery_revision,last_checked_at")
+  const connectionResult = await looseFrom(supabase, "mcp_connections")
+    .select("id,name,endpoint,reference_adapter,auth_type,encrypted_credential,status,health_metadata,discovery_revision,last_checked_at,owner_scope,institution_id")
     .eq("id", targetConnectionId)
-    .eq("owner_scope", ownerScope);
-  if (institutionId) {
-    connQuery = connQuery.eq("institution_id", institutionId);
-  } else {
-    connQuery = connQuery.is("institution_id", null);
-  }
+    .maybeSingle<ConnectionDetailRow>();
+  if (connectionResult.error) throw new Error("Detail koneksi MCP tidak dapat dimuat.");
+  const connection = connectionResult.data;
+  if (
+    !connection
+    || !ownerShapeIsValid(connection)
+    || !canManageOwner(management, authorizationOwner(connection))
+  ) return null;
+  const owner = await loadOwnerSummary(connection);
 
-  const toolsQuery = looseFrom(supabase, "mcp_tools")
+  const toolsResult = await looseFrom(supabase, "mcp_tools")
     .select("id,name,qualified_name,description,input_schema,capability_metadata,discovery_revision,is_active")
     .eq("connection_id", targetConnectionId)
     .eq("is_active", true)
     .order("name");
-
-  const [connectionResult, toolsResult] = await Promise.all([
-    connQuery.maybeSingle<ConnectionDetailRow>(),
-    toolsQuery,
-  ]);
-  if (connectionResult.error || toolsResult.error) {
-    throw new Error("Detail koneksi MCP tidak dapat dimuat.");
-  }
-  if (!connectionResult.data) return null;
-  const connection = connectionResult.data;
+  if (toolsResult.error) throw new Error("Detail koneksi MCP tidak dapat dimuat.");
   const tools = toolsResult.data as ToolRow[] | null;
   return {
     connection: {
-      id: connection.id,
-      name: connection.name,
-      endpoint: connection.endpoint,
+      ...listItem(connection, owner),
       referenceAdapter: connection.reference_adapter,
-      authType: connection.auth_type,
       credentialStored: connection.encrypted_credential !== null,
-      status: connection.status,
       healthMetadata: connection.health_metadata,
-      discoveryRevision: connection.discovery_revision,
-      lastCheckedAt: connection.last_checked_at,
     },
     tools: (tools ?? []).map((tool) => ({
       id: tool.id,
@@ -236,11 +337,12 @@ export async function getMcpConnectionDetail(scope: ResourceScope, connectionId:
 export async function saveConnection(ctx: McpAdminContext & {
   name: string; endpoint: string; authType: "none" | "bearer_token"; bearerToken?: string; referenceAdapter: boolean; id?: string;
 }): Promise<{ id: string }> {
+  assertTrustedManagement(ctx.management);
   const endpoint = await validateMcpEndpoint(ctx.endpoint, mcpEndpointOptions(ctx.referenceAdapter));
   const supabase = createAdminSupabase();
-  const scopeParams = rpcScope(ctx.scope);
 
   if (ctx.id) {
+    await loadConnectionOwner(ctx.management, ctx.id);
     const connectionId = uuid.parse(ctx.id);
     let replaceCredential = false;
     let encCred: string | null = null;
@@ -262,8 +364,7 @@ export async function saveConnection(ctx: McpAdminContext & {
     }
 
     const { data, error } = await callRpc<string>(supabase, "update_mcp_connection", {
-      p_actor_id: ctx.actorId,
-      ...scopeParams,
+      p_actor_id: ctx.management.actorId,
       p_connection_id: connectionId,
       p_new_name: ctx.name.trim(),
       p_new_endpoint: endpoint.toString(),
@@ -294,8 +395,8 @@ export async function saveConnection(ctx: McpAdminContext & {
   }
 
   const { data, error } = await callRpc<string>(supabase, "create_mcp_connection", {
-    p_actor_id: ctx.actorId,
-    ...scopeParams,
+    p_actor_id: ctx.management.actorId,
+    ...managementCreateContext(ctx.management),
     p_name: ctx.name.trim(),
     p_endpoint: endpoint.toString(),
     p_reference_adapter: ctx.referenceAdapter,
@@ -309,13 +410,10 @@ export async function saveConnection(ctx: McpAdminContext & {
 }
 
 export async function checkConnection(ctx: McpAdminContext & { connectionId: string }): Promise<McpHealth> {
-  const { supabase, connection } = await loadConnection(ctx.scope, ctx.connectionId);
+  const { connection } = await loadConnection(ctx.management, ctx.connectionId);
   const health = await checkMcpConnection(connection);
-  const supabase2 = createAdminSupabase();
-  const scopeParams = rpcScope(ctx.scope);
-  const { error } = await callRpc(supabase2, "record_mcp_health", {
-    p_actor_id: ctx.actorId,
-    ...scopeParams,
+  const { error } = await callRpc(createAdminSupabase(), "record_mcp_health", {
+    p_actor_id: ctx.management.actorId,
     p_connection_id: ctx.connectionId,
     p_status: health.status,
     p_health_metadata: sanitizeTrace(health.metadata) as Json,
@@ -332,15 +430,12 @@ export async function discoverConnectionTools(
   ctx: McpAdminContext & { connectionId: string },
   options: DiscoverConnectionToolsOptions = {},
 ): Promise<{ revision: number; toolCount: number }> {
-  const { row, connection } = await loadConnection(ctx.scope, ctx.connectionId);
+  const { row, connection } = await loadConnection(ctx.management, ctx.connectionId);
   if (row.status !== "healthy") throw new Error("Discovery requires a healthy connection.");
   const tools = await discoverTools(connection);
   options.validateTools?.(tools);
-  const supabase = createAdminSupabase();
-  const scopeParams = rpcScope(ctx.scope);
-  const { data, error } = await callRpc<number>(supabase, "replace_mcp_discovery", {
-    p_actor_id: ctx.actorId,
-    ...scopeParams,
+  const { data, error } = await callRpc<number>(createAdminSupabase(), "replace_mcp_discovery", {
+    p_actor_id: ctx.management.actorId,
     p_connection_id: ctx.connectionId,
     p_tools: tools as unknown as Json,
     p_health: sanitizeTrace({ toolCount: tools.length, transport: "streamable-http" }) as Json,
@@ -351,12 +446,9 @@ export async function discoverConnectionTools(
 
 export async function setToolActive(ctx: McpAdminContext & { connectionId: string; toolId: string; active: boolean }): Promise<void> {
   uuid.parse(ctx.toolId);
-  uuid.parse(ctx.connectionId);
-  const supabase = createAdminSupabase();
-  const scopeParams = rpcScope(ctx.scope);
-  const { error } = await callRpc(supabase, "set_mcp_tool_active", {
-    p_actor_id: ctx.actorId,
-    ...scopeParams,
+  await loadConnectionOwner(ctx.management, ctx.connectionId);
+  const { error } = await callRpc(createAdminSupabase(), "set_mcp_tool_active", {
+    p_actor_id: ctx.management.actorId,
     p_connection_id: ctx.connectionId,
     p_tool_id: ctx.toolId,
     p_is_active: ctx.active,
@@ -365,12 +457,9 @@ export async function setToolActive(ctx: McpAdminContext & { connectionId: strin
 }
 
 export async function deleteConnection(ctx: McpAdminContext & { connectionId: string }): Promise<void> {
-  uuid.parse(ctx.connectionId);
-  const supabase = createAdminSupabase();
-  const scopeParams = rpcScope(ctx.scope);
-  const { error } = await callRpc(supabase, "delete_mcp_connection", {
-    p_actor_id: ctx.actorId,
-    ...scopeParams,
+  await loadConnectionOwner(ctx.management, ctx.connectionId);
+  const { error } = await callRpc(createAdminSupabase(), "delete_mcp_connection", {
+    p_actor_id: ctx.management.actorId,
     p_connection_id: ctx.connectionId,
   });
   if (error) throw new Error(error.message);
@@ -379,44 +468,43 @@ export async function deleteConnection(ctx: McpAdminContext & { connectionId: st
 async function executeTool(input: { institutionId: string; skillId: string; toolId?: string; toolName?: string; value: unknown; confirmed: boolean; idempotencyKey?: string; allowReferenceAdapterReplay?: boolean }): Promise<McpCallResult> {
   uuid.parse(input.institutionId); uuid.parse(input.skillId); if (input.toolId) uuid.parse(input.toolId);
   const supabase = createAdminSupabase();
-  const [skillResult, toolResult] = await Promise.all([
+  const [skillResult, toolResult, institutionResult] = await Promise.all([
     supabase.from("skills").select("publication_status").eq("id", input.skillId).eq("institution_id", input.institutionId).maybeSingle() as unknown as Promise<{ data: { publication_status: string } | null; error: unknown }>,
     (() => {
       const q = looseFrom(supabase, "mcp_tools")
-        .select("id,name,input_schema,is_active,connection_id,mcp_connections!inner(id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag)")
-        .eq("mcp_connections.institution_id", input.institutionId);
+        .select("id,name,input_schema,is_active,connection_id,mcp_connections!inner(id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag,status)")
+        .eq("mcp_connections.institution_id", input.institutionId)
+        .eq("mcp_connections.status", "healthy");
       return input.toolId
         ? q.eq("id", input.toolId).maybeSingle<ToolRow>()
         : q.eq("name", input.toolName ?? "").maybeSingle<ToolRow>();
     })(),
+    supabase.from("institutions").select("status").eq("id", input.institutionId).maybeSingle() as unknown as Promise<{ data: { status: string } | null; error: unknown }>,
   ]);
   const skill = skillResult.data;
   const tool = toolResult.data;
   const toolError = toolResult.error;
-  if (toolError || !tool || !skill) {
+  const institutionActive = institutionResult.data?.status === "active";
+  if (toolError || !tool || !skill || !institutionActive) {
     authorizeToolCall({ offered: false, active: false, schemaValid: false, mutation: false, confirmed: false });
   }
   const argumentsValid = validateToolArguments(tool!.input_schema as object, input.value);
-  authorizeToolCall({ offered: true, active: tool!.is_active && skill?.publication_status === "published", schemaValid: argumentsValid.valid, mutation: false, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
-  const connection = secret(tool!.mcp_connections);
-  return callMcpTool(connection, tool!.name, input.value, false, input.idempotencyKey);
+  const connection = tool!.mcp_connections;
+  const healthy = connection.status === "healthy";
+  authorizeToolCall({ offered: true, active: tool!.is_active && skill?.publication_status === "published" && healthy, schemaValid: argumentsValid.valid, mutation: false, confirmed: input.confirmed, idempotencyKey: input.idempotencyKey });
+  return callMcpTool(secret(connection), tool!.name, input.value, false, input.idempotencyKey);
 }
 
 export async function testTool(ctx: McpAdminContext & { toolId: string; input: unknown; idempotencyKey?: string }): Promise<McpCallResult> {
-  uuid.parse(ctx.toolId);
-  const { ownerScope, institutionId } = scopeColumns(ctx.scope);
-  const supabase = createAdminSupabase();
-  let query = looseFrom(supabase, "mcp_tools")
-    .select("id,name,input_schema,is_active,connection_id,mcp_connections!inner(id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag)")
-    .eq("id", ctx.toolId)
-    .eq("mcp_connections.owner_scope", ownerScope);
-  if (institutionId) {
-    query = query.eq("mcp_connections.institution_id", institutionId);
-  } else {
-    query = query.is("mcp_connections.institution_id", null);
+  assertTrustedManagement(ctx.management);
+  const targetToolId = uuid.parse(ctx.toolId);
+  const { data: tool, error: toolError } = await looseFrom(createAdminSupabase(), "mcp_tools")
+    .select("id,name,input_schema,is_active,connection_id,mcp_connections!inner(id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag,status)")
+    .eq("id", targetToolId)
+    .maybeSingle<ToolRow>();
+  if (toolError || !tool || !ownerShapeIsValid(tool.mcp_connections) || !canManageOwner(ctx.management, authorizationOwner(tool.mcp_connections))) {
+    throw new Error("MCP tool tidak ditemukan.");
   }
-  const { data: tool, error: toolError } = await query.maybeSingle<ToolRow>();
-  if (toolError || !tool) throw new Error("MCP tool tidak ditemukan.");
   const argumentsValid = validateToolArguments(tool.input_schema as object, ctx.input);
   authorizeToolCall({ offered: true, active: tool.is_active, schemaValid: argumentsValid.valid, mutation: false, confirmed: true, idempotencyKey: ctx.idempotencyKey });
   const connection = secret(tool.mcp_connections);
@@ -434,19 +522,53 @@ type RuntimeToolInput = {
   idempotencyKey?: string;
 };
 
+function connectedInstitutionStatus(
+  connection: ToolRow["mcp_connections"],
+): string | null {
+  const embedded = connection.institutions;
+  if (!embedded) return null;
+  const institution = Array.isArray(embedded) ? embedded[0] : embedded;
+  return institution?.status ?? null;
+}
+
 async function executeRuntimeTool(
   input: RuntimeToolInput,
   invoke: typeof callMcpTool,
 ): Promise<McpCallResult> {
   const supabase = createAdminSupabase();
   const { data: tool, error } = await looseFrom(supabase, "mcp_tools")
-    .select("id,name,input_schema,capability_metadata,is_active,connection_id,mcp_connections!inner(id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag,status)")
+    // The `plat`/`act` aliased embeds are filter-only sentinels for the owner
+    // eligibility OR: PostgREST logic trees cannot reference embedded columns,
+    // so the documented idiom is to keep a row when either sentinel is not
+    // null — a Platform owner, or an institution owner with status=active.
+    .select("id,name,input_schema,capability_metadata,is_active,connection_id,mcp_connections!inner(id,owner_scope,institution_id,endpoint,reference_adapter,auth_type,encrypted_credential,credential_iv,credential_tag,status,institutions(id,status)),plat:mcp_connections(),act:mcp_connections(institutions(status))")
     .eq("qualified_name", input.qualifiedName)
     .eq("is_active", true)
     .eq("mcp_connections.status", "healthy")
+    .eq("plat.owner_scope", "platform")
+    .eq("act.institutions.status", "active")
+    .or("plat.not.is.null,act.not.is.null")
     .maybeSingle<ToolRow>();
 
   if (error || !tool) {
+    authorizeToolCall({
+      offered: false,
+      active: false,
+      schemaValid: false,
+      mutation: input.mutation,
+      confirmed: input.confirmed,
+      idempotencyKey: input.idempotencyKey,
+    });
+  }
+
+  const connection = tool!.mcp_connections;
+  // Defense in depth: the lookup already restricts the query to Platform or
+  // active-institution owners, but the gateway still fails closed if the
+  // embedded owner status is ever absent or stale.
+  const ownerAllowed = connection.owner_scope === "platform"
+    || (connection.owner_scope === "institution"
+        && connectedInstitutionStatus(connection) === "active");
+  if (!ownerAllowed) {
     authorizeToolCall({
       offered: false,
       active: false,
@@ -474,7 +596,6 @@ async function executeRuntimeTool(
     throw new Error("TOOL_EFFECT_MISMATCH");
   }
 
-  const connection = tool!.mcp_connections;
   const argumentsValid = validateToolArguments(tool!.input_schema as object, input.input);
   authorizeToolCall({
     offered: true,
@@ -581,25 +702,19 @@ export function assertPpidAdapterToolCatalog(
 
 export async function syncPpidAdapterConnection(
   input: {
-    actorId: string;
+    management: ManagementActorContext;
     institutionId: string;
-    institutionSlug: string;
     endpoint: string;
     bearerToken: string;
   },
   ports: PpidAdapterSyncPorts,
 ): Promise<{ connectionId: string; revision: number; toolsByName: PpidAdapterToolCatalog }> {
   bearerCredential.parse(input.bearerToken);
-  const scope = institutionScope({
-    institutionId: input.institutionId,
-    institutionSlug: input.institutionSlug,
-  });
 
   const existing = await ports.findExisting(input.institutionId);
 
   const saveInput: Parameters<typeof saveConnection>[0] = {
-    actorId: input.actorId,
-    scope,
+    management: input.management,
     name: "PPID Adapter",
     endpoint: input.endpoint,
     authType: "bearer_token",
@@ -612,7 +727,7 @@ export async function syncPpidAdapterConnection(
 
   let health: McpHealth;
   try {
-    health = await ports.checkConnection({ actorId: input.actorId, scope, connectionId });
+    health = await ports.checkConnection({ management: input.management, connectionId });
   } catch {
     throw new Error("PPID Adapter health check failed.");
   }
@@ -621,7 +736,7 @@ export async function syncPpidAdapterConnection(
   let discovery: { revision: number; toolCount: number };
   try {
     discovery = await ports.discoverConnectionTools(
-      { actorId: input.actorId, scope, connectionId },
+      { management: input.management, connectionId },
       { validateTools: assertPpidAdapterToolNames },
     );
   } catch {
@@ -646,11 +761,11 @@ export async function syncPpidAdapterConnection(
 }
 
 export async function claimEvaluationMutationIdempotency(
-  institutionId: string,
+  management: ManagementActorContext,
   toolId: string,
   idempotencyKey: string,
 ): Promise<boolean> {
-  uuid.parse(institutionId);
+  assertTrustedManagement(management);
   uuid.parse(toolId);
   uuid.parse(idempotencyKey);
   const supabase = createAdminSupabase();
@@ -659,9 +774,10 @@ export async function claimEvaluationMutationIdempotency(
     args: Record<string, unknown>,
   ) => Promise<{ data: boolean | null; error: { message: string } | null }>;
   const { data, error } = await rpc("claim_mcp_mutation_idempotency", {
-    target_institution_id: institutionId,
-    target_tool_id: toolId,
-    idempotency_key: idempotencyKey,
+    p_actor_id: management.actorId,
+    ...managementCreateContext(management),
+    p_target_tool_id: toolId,
+    p_idempotency_key: idempotencyKey,
   });
   if (error) throw new Error(error.message);
   return data === true;

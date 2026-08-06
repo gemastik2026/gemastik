@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
 import { institutionScope, platformScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import {
+  createInstitutionManagementContext,
+  createPlatformManagementContext,
+} from "@/lib/resources/management-context";
+import type { VerifiedActor } from "@/lib/auth/types";
 
 const mocks = vi.hoisted(() => ({
   insert: vi.fn(),
@@ -16,6 +21,41 @@ import {
   applyInstitutionScope,
   parseSkillMutationReceipt,
 } from "@/lib/skills/repository";
+
+const actorId = "00000000-0000-4000-8000-000000000702";
+const institutionId = "8daa0c01-21bd-453f-bb06-431fd92021b7";
+
+function institutionManagement() {
+  const membership = {
+    institutionId,
+    institutionSlug: "ppid",
+    institutionName: "PPID",
+    institutionLogoUrl: "",
+    institutionStatus: "active" as const,
+    membershipStatus: "active" as const,
+    role: "institution_admin" as const,
+  };
+  const actor: VerifiedActor = {
+    id: actorId,
+    email: "admin@example.test",
+    displayName: "Admin",
+    globalRole: null,
+    disabled: false,
+    memberships: [membership],
+  };
+  return createInstitutionManagementContext({ actor, membership }, "ppid");
+}
+
+function platformManagement() {
+  return createPlatformManagementContext({
+    id: actorId,
+    email: "platform@example.test",
+    displayName: "Platform",
+    globalRole: "platform_admin",
+    disabled: false,
+    memberships: [],
+  });
+}
 
 describe("SkillRepository.appendFailureAudit", () => {
   it("stores ownership in metadata instead of a missing audit_events column", async () => {
@@ -43,7 +83,7 @@ describe("SkillRepository.appendFailureAudit", () => {
     expect(mocks.insert.mock.calls[0]?.[0]).not.toHaveProperty("owner_scope");
   });
 
-  it("accepts the legacy lifecycle receipt returned by the linked PPID database", () => {
+  it("normalizes a complete lifecycle receipt", () => {
     expect(parseSkillMutationReceipt({
       skill_id: "00000000-0000-4000-8000-000000000703",
       revision_id: "00000000-0000-4000-8000-000000000704",
@@ -92,12 +132,10 @@ describe("SkillRepository.appendFailureAudit", () => {
       isText: true,
     }]);
 
+    const management = institutionManagement();
     await repository.commitSkillRevision({
-      actorId: "00000000-0000-4000-8000-000000000702",
-      scope: institutionScope({
-        institutionId: "8daa0c01-21bd-453f-bb06-431fd92021b7",
-        institutionSlug: "ppid",
-      }),
+      management,
+      targetScope: management.scope,
       agentId: GLOBAL_AGENT_ID,
     }, {
       skillId: "00000000-0000-4000-8000-000000000703",
@@ -114,13 +152,18 @@ describe("SkillRepository.appendFailureAudit", () => {
     });
 
     expect(rpc).toHaveBeenCalledWith("commit_skill_revision", expect.objectContaining({
-      p_owner_scope: "institution",
-      p_institution_id: "8daa0c01-21bd-453f-bb06-431fd92021b7",
+      p_actor_id: actorId,
+      p_portal: "workspace",
+      p_context_institution_id: institutionId,
+      p_context_institution_slug: "ppid",
     }));
-    expect(rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_package_id");
+    const args = rpc.mock.calls[0]?.[1];
+    expect(args).not.toHaveProperty("p_owner_scope");
+    expect(args).not.toHaveProperty("p_institution_id");
+    expect(args).not.toHaveProperty("p_package_id");
   });
 
-  it("sends null institution_id for platform-scoped commits", async () => {
+  it("sends trusted Platform context without caller-supplied owner fields", async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: {
         skill_id: "00000000-0000-4000-8000-000000000703",
@@ -143,9 +186,10 @@ describe("SkillRepository.appendFailureAudit", () => {
       isText: true,
     }]);
 
+    const management = platformManagement();
     const receipt = await repository.commitSkillRevision({
-      actorId: "00000000-0000-4000-8000-000000000702",
-      scope: platformScope(),
+      management,
+      targetScope: management.createScope,
       agentId: GLOBAL_AGENT_ID,
     }, {
       skillId: "00000000-0000-4000-8000-000000000703",
@@ -162,10 +206,15 @@ describe("SkillRepository.appendFailureAudit", () => {
     });
 
     expect(rpc).toHaveBeenCalledWith("commit_skill_revision", expect.objectContaining({
-      p_owner_scope: "platform",
-      p_institution_id: null,
+      p_actor_id: actorId,
+      p_portal: "platform",
+      p_context_institution_id: null,
+      p_context_institution_slug: null,
     }));
-    expect(rpc.mock.calls[0]?.[1]).not.toHaveProperty("p_package_id");
+    const args = rpc.mock.calls[0]?.[1];
+    expect(args).not.toHaveProperty("p_owner_scope");
+    expect(args).not.toHaveProperty("p_institution_id");
+    expect(args).not.toHaveProperty("p_package_id");
     expect(receipt).toMatchObject({
       skillId: "00000000-0000-4000-8000-000000000703",
       packageId: "00000000-0000-4000-8000-000000000705",

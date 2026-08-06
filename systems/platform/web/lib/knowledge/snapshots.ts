@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { knowledgeOwnerPrefix, type KnowledgeSpace } from "./context";
 import {
   knowledgeMarkdownBytes,
   MAX_KNOWLEDGE_MARKDOWN_BYTES,
@@ -22,14 +23,15 @@ export type KnowledgeSnapshot = {
   bytes: Uint8Array;
 };
 
-const GLOBAL_SNAPSHOT_PREFIX = "global";
-
-function assertGlobalSnapshotPath(path: string): void {
+/** Validates an owner-derived snapshot path. The first segment is the storage
+ * owner prefix: "platform" or the institution UUID. There is no global prefix. */
+function assertKnowledgeSnapshotPath(path: string): void {
   const segments = path.split("/");
   const [prefix, sourceId, resource, revisionId, filename] = segments;
+  const ownerPrefixValid = prefix === "platform" || sourceIdSchema.safeParse(prefix).success;
   if (
     segments.length !== 5 ||
-    prefix !== GLOBAL_SNAPSHOT_PREFIX ||
+    !ownerPrefixValid ||
     resource !== "revisions" ||
     !sourceIdSchema.safeParse(sourceId).success ||
     !sourceIdSchema.safeParse(revisionId).success ||
@@ -40,6 +42,7 @@ function assertGlobalSnapshotPath(path: string): void {
 }
 
 export function knowledgeRevisionSnapshotPath(input: {
+  space: KnowledgeSpace;
   sourceId: string;
   revisionId: string;
   checksum: string;
@@ -47,10 +50,11 @@ export function knowledgeRevisionSnapshotPath(input: {
   const sourceId = sourceIdSchema.parse(input.sourceId);
   const revisionId = sourceIdSchema.parse(input.revisionId);
   if (!/^[0-9a-f]{64}$/.test(input.checksum)) throw snapshotError("SNAPSHOT_CHECKSUM_INVALID");
-  return [GLOBAL_SNAPSHOT_PREFIX, sourceId, "revisions", revisionId, input.checksum + ".md"].join("/");
+  return [knowledgeOwnerPrefix(input.space), sourceId, "revisions", revisionId, input.checksum + ".md"].join("/");
 }
 
 export function createKnowledgeSnapshot(input: {
+  space: KnowledgeSpace;
   sourceId: string;
   revisionId: string;
   markdown: string;
@@ -63,7 +67,12 @@ export function createKnowledgeSnapshot(input: {
   return {
     revisionId: input.revisionId,
     bucket: KNOWLEDGE_SNAPSHOT_BUCKET,
-    path: knowledgeRevisionSnapshotPath({ ...input, checksum }),
+    path: knowledgeRevisionSnapshotPath({
+      space: input.space,
+      sourceId: input.sourceId,
+      revisionId: input.revisionId,
+      checksum,
+    }),
     checksum,
     bytes,
   };
@@ -82,10 +91,10 @@ export async function downloadVerifiedKnowledgeSnapshot(
   if (input.bucket !== KNOWLEDGE_SNAPSHOT_BUCKET) {
     throw snapshotError("SNAPSHOT_BUCKET_INVALID");
   }
-  assertGlobalSnapshotPath(input.path);
+  assertKnowledgeSnapshotPath(input.path);
   if (input.sourceId) {
     const sourceId = sourceIdSchema.parse(input.sourceId);
-    if (!input.path.startsWith(`${GLOBAL_SNAPSHOT_PREFIX}/${sourceId}/`)) {
+    if (input.path.split("/")[1] !== sourceId) {
       throw snapshotError("SNAPSHOT_PATH_INVALID");
     }
   }

@@ -107,3 +107,37 @@ it("accepts passed AC only when every required gate ran without skips", () => {
     expect(row.requiredGates.every((id) => evidence.gates.some((gate) => gate.id === id && gate.status === "passed"))).toBe(true);
   }
 });
+
+describe("owner-scoped agent resource evidence contract", () => {
+  const doc = fs.readFileSync(
+    resolveRepositoryPath("docs/quality/owner-scoped-agent-resources-acceptance.md"),
+    "utf8",
+  );
+
+  const FORBIDDEN_EVIDENCE = [
+    "credential",
+    "signed urls",
+    "raw content",
+    "external raw error",
+  ];
+
+  it("documents that evidence excludes credentials, signed URLs, raw content, and external raw errors", () => {
+    expect(doc).toMatch(/Evidence excludes credentials, signed URLs, raw content, and external raw errors/i);
+    for (const token of FORBIDDEN_EVIDENCE) {
+      expect(doc.toLowerCase()).toContain(token.toLowerCase());
+    }
+  });
+
+  it("scopes automated evidence to owner-scoped test files and gate scripts", () => {
+    expect(doc).toContain("tests/acceptance/owner-scoped-agent-resources.test.ts");
+    expect(doc).toContain("supabase/tests/owner_scoped_agent_resources.test.sql");
+    expect(doc).toContain("scripts/owner-scoped-resource-cutover.ts");
+    expect(doc).toContain("npm run resources:cutover -- --phase=clean-verify");
+  });
+
+  it("keeps the activation gate the human-run deployment smoke", () => {
+    expect(doc).toMatch(/Activation is the human gate/i);
+    expect(doc).toMatch(/no application backup/i);
+    expect(doc).toMatch(/services stopped at that checkpoint/i);
+  });
+});

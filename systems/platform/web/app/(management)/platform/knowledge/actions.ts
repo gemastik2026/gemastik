@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth/access";
-import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
+import { createPlatformKnowledgeContext, loadKnowledgeSpaceForResource, type KnowledgeAuthorizationContext, type KnowledgeSpace } from "@/lib/knowledge/context";
 import { createFileBatch } from "@/lib/knowledge/batches";
 import { createFileSource, createTextSource } from "@/lib/knowledge/service";
 import {
@@ -13,60 +13,92 @@ import {
   retryKnowledgeParse,
   saveKnowledgeDraft,
 } from "@/lib/knowledge/review";
+import { resourceRevalidationPaths } from "@/lib/resources/cache";
+import type { ResourceScope } from "@/lib/resources/scope";
 import type { AddSourceInput } from "@/components/knowledge/add-source-form";
 
 async function context() {
   return createPlatformKnowledgeContext(await requirePlatformAdmin());
 }
 
-function refresh(sourceId?: string) {
-  revalidatePath("/platform/knowledge");
-  if (sourceId) revalidatePath(`/platform/knowledge/${sourceId}`);
+function spaceScope(space: KnowledgeSpace): ResourceScope {
+  if (space.ownerScope === "platform") return { kind: "platform" };
+  return {
+    kind: "institution",
+    institutionId: space.institutionId!,
+    institutionSlug: space.institutionSlug!,
+  };
+}
+
+/** Revalidates the Platform Knowledge collection/detail and, for a source the
+ * Platform admin mutated on behalf of an institution, the actual owner's
+ * workspace collection/detail. */
+async function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string) {
+  let scope: ResourceScope = trusted.management.kind === "platform_admin"
+    ? { kind: "platform" }
+    : trusted.management.scope;
+  if (sourceId) {
+    try {
+      scope = spaceScope(await loadKnowledgeSpaceForResource({ context: trusted, sourceId }));
+    } catch {
+      scope = trusted.management.kind === "platform_admin" ? { kind: "platform" } : trusted.management.scope;
+    }
+  }
+  for (const path of resourceRevalidationPaths({ domain: "knowledge", scope, resourceId: sourceId })) {
+    revalidatePath(path);
+  }
 }
 
 export async function addSourceAction(input: AddSourceInput) {
   const trusted = await context();
   if (input.kind === "file") await createFileSource({ context: trusted, title: input.title, file: input.file });
   else await createTextSource({ context: trusted, title: input.title, text: input.text });
-  refresh();
+  await refresh(trusted);
 }
 
 export async function createFileBatchAction(files: File[]) {
-  const batch = await createFileBatch({ context: await context(), files });
-  refresh();
+  const trusted = await context();
+  const batch = await createFileBatch({ context: trusted, files });
+  await refresh(trusted);
   return batch;
 }
 
 export async function saveDraftAction(input: { sourceId: string; draftId: string; markdown: string; expectedVersion: number }) {
-  const result = await saveKnowledgeDraft({ ...input, context: await context() });
-  refresh(input.sourceId);
+  const trusted = await context();
+  const result = await saveKnowledgeDraft({ ...input, context: trusted });
+  await refresh(trusted, input.sourceId);
   return result;
 }
 
 export async function resetDraftAction(input: { sourceId: string; draftId: string }) {
-  await resetKnowledgeDraft({ ...input, context: await context() });
-  refresh(input.sourceId);
+  const trusted = await context();
+  await resetKnowledgeDraft({ ...input, context: trusted });
+  await refresh(trusted, input.sourceId);
 }
 
 export async function rejectDraftAction(input: { sourceId: string; draftId: string }) {
-  await rejectKnowledgeDraft({ ...input, context: await context() });
-  refresh(input.sourceId);
+  const trusted = await context();
+  await rejectKnowledgeDraft({ ...input, context: trusted });
+  await refresh(trusted, input.sourceId);
 }
 
 export async function approveDraftAction(input: { sourceId: string; draftId: string; expectedVersion: number; markdown: string }) {
-  const result = await approveKnowledgeDraft({ ...input, context: await context() });
-  refresh(input.sourceId);
+  const trusted = await context();
+  const result = await approveKnowledgeDraft({ ...input, context: trusted });
+  await refresh(trusted, input.sourceId);
   return result;
 }
 
 export async function reparseSourceAction(input: { sourceId: string; contentChecksum: string }) {
-  const result = await reparseKnowledgeSource({ ...input, context: await context() });
-  refresh(input.sourceId);
+  const trusted = await context();
+  const result = await reparseKnowledgeSource({ ...input, context: trusted });
+  await refresh(trusted, input.sourceId);
   return result;
 }
 
 export async function retryParseAction(input: { sourceId: string }) {
-  const result = await retryKnowledgeParse({ ...input, context: await context() });
-  refresh(input.sourceId);
+  const trusted = await context();
+  const result = await retryKnowledgeParse({ ...input, context: trusted });
+  await refresh(trusted, input.sourceId);
   return result;
 }

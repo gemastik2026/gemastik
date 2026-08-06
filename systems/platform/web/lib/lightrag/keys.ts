@@ -1,7 +1,6 @@
 import "server-only";
 import { createHmac } from "node:crypto";
 import { z } from "zod";
-import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 
 const uuid = z.uuid();
 
@@ -23,13 +22,14 @@ export function deriveWorkspaceKey(input: {
 
 export function deriveDocumentKey(input: {
   secret: string;
+  spaceKey: string;
   sourceId: string;
   revisionId: string;
   pipelineHash: string;
   ingestionId: string;
 }) {
   const fields = [
-    GLOBAL_KNOWLEDGE_SPACE_ID,
+    z.string().min(1).max(120).parse(input.spaceKey),
     uuid.parse(input.sourceId),
     uuid.parse(input.revisionId),
     z.string().regex(/^[a-f0-9]{64}$/).parse(input.pipelineHash),
@@ -42,10 +42,10 @@ export function deriveDocumentKey(input: {
 
 export function deriveCandidateWorkspaceKey(input: {
   secret: string;
-  spaceKey: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  spaceKey: string;
   runId: string;
 }) {
-  const spaceKey = z.literal(GLOBAL_KNOWLEDGE_SPACE_ID).parse(input.spaceKey);
+  const spaceKey = z.string().min(1).max(120).parse(input.spaceKey);
   const runId = uuid.parse(input.runId);
   return createHmac("sha256", key(input.secret))
     .update(`candidate:${spaceKey}:${runId}`)
@@ -54,12 +54,12 @@ export function deriveCandidateWorkspaceKey(input: {
 
 export function deriveCandidateDocumentKey(input: {
   secret: string;
-  spaceKey: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  spaceKey: string;
   runId: string;
   revisionId: string;
 }) {
   const fields = [
-    z.literal(GLOBAL_KNOWLEDGE_SPACE_ID).parse(input.spaceKey),
+    z.string().min(1).max(120).parse(input.spaceKey),
     uuid.parse(input.runId),
     uuid.parse(input.revisionId),
   ];
@@ -94,10 +94,10 @@ export function deriveSessionDocumentKey(input: {
 
 export function deriveScrapeIndexWorkspaceKey(input: {
   secret: string;
-  spaceKey: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  spaceKey: string;
   jobId: string;
 }) {
-  const spaceKey = z.literal(GLOBAL_KNOWLEDGE_SPACE_ID).parse(input.spaceKey);
+  const spaceKey = z.string().min(1).max(120).parse(input.spaceKey);
   return createHmac("sha256", key(input.secret))
     .update(`scrape-index:v2:${spaceKey}:${uuid.parse(input.jobId)}`)
     .digest("hex");
@@ -105,11 +105,11 @@ export function deriveScrapeIndexWorkspaceKey(input: {
 
 export function deriveScrapeIndexDocumentKey(input: {
   secret: string;
-  spaceKey: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  spaceKey: string;
   jobId: string;
   resultId: string;
 }) {
-  const spaceKey = z.literal(GLOBAL_KNOWLEDGE_SPACE_ID).parse(input.spaceKey);
+  const spaceKey = z.string().min(1).max(120).parse(input.spaceKey);
   const fields = [
     spaceKey,
     uuid.parse(input.jobId),
@@ -122,9 +122,9 @@ export function deriveScrapeIndexDocumentKey(input: {
 
 export function deriveKnowledgeIndexWorkspaceKey(input: {
   secret: string;
-  spaceKey: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  spaceKey: string;
 }) {
-  const spaceKey = z.literal(GLOBAL_KNOWLEDGE_SPACE_ID).parse(input.spaceKey);
+  const spaceKey = z.string().min(1).max(120).parse(input.spaceKey);
   return createHmac("sha256", key(input.secret))
     .update(`knowledge-index:v2:${spaceKey}`)
     .digest("hex");
@@ -132,12 +132,12 @@ export function deriveKnowledgeIndexWorkspaceKey(input: {
 
 export function deriveKnowledgeIndexDocumentKey(input: {
   secret: string;
-  spaceKey: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  spaceKey: string;
   sourceId: string;
   revisionId: string;
 }) {
   const fields = [
-    z.literal(GLOBAL_KNOWLEDGE_SPACE_ID).parse(input.spaceKey),
+    z.string().min(1).max(120).parse(input.spaceKey),
     uuid.parse(input.sourceId),
     uuid.parse(input.revisionId),
   ];

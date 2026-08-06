@@ -4,7 +4,7 @@ import type { KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
 export type RetentionPorts = {
   claimExpired(now: string, limit: number): Promise<Array<{
     id: string;
-    spaceId: "global";
+    spaceId: string;
     itemId: string;
     candidateWorkspaceKey: string;
     candidateDocumentKey: string;

@@ -253,6 +253,13 @@ function PpidSkillEditor({
     id: "ppid-adapter",
     name: "PPID Adapter",
     health: "healthy" as const,
+    owner: {
+      ownerScope: "institution" as const,
+      institutionId: "00000000-0000-4000-8000-000000000002",
+      institutionSlug: "demo-ppid",
+      institutionName: "Instansi Demo",
+      institutionStatus: "active" as const,
+    },
     tools: value.tools.map((tool) => ({
       id: tool.name,
       name: tool.name,

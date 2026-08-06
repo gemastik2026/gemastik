@@ -6,7 +6,6 @@ import {
   deriveScrapeIndexWorkspaceKey,
 } from "@/lib/lightrag/keys";
 import { mutationIdempotencyKey } from "@/lib/lightrag/lifecycle";
-import { GLOBAL_KNOWLEDGE_SPACE_ID } from "@/lib/knowledge/context";
 
 const wait = (milliseconds: number, signal: AbortSignal) =>
   new Promise<void>((resolve, reject) => {
@@ -20,7 +19,7 @@ const wait = (milliseconds: number, signal: AbortSignal) =>
 
 export async function ingestCandidate(input: {
   workspaceSecret: string;
-  spaceId: typeof GLOBAL_KNOWLEDGE_SPACE_ID;
+  spaceId: string;
   jobId: string;
   resultId: string;
   mediaType:

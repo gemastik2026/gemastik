@@ -2,7 +2,6 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { callRuntimeMcpTool } from "@/lib/mcp/service";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import { handleMutationInterruption, initialGateState } from "@/lib/gov-agent/gatekeeper";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { integrationEnabled, stubServerEnv } from "./helpers/supabase";
 
 const suite = integrationEnabled && process.env.PPID_FORWARD_TEST === "true"
@@ -14,7 +13,7 @@ suite("PPID discovered read-only forward flows", () => {
 
   beforeAll(async () => {
     stubServerEnv();
-    live = await loadLiveGovAgent(GLOBAL_AGENT_ID, GLOBAL_AGENT_ID);
+    live = await loadLiveGovAgent();
   });
 
   function discoveredTool(name: string) {

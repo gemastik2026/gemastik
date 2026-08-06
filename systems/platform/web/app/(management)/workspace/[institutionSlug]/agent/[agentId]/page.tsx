@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { SkillCollection } from "@/components/agents/skill-collection";
-import { requireInstitutionAdmin } from "@/lib/auth/access";
+import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getAgentSkillCollection } from "@/lib/agents/service";
 import { loadSkillCollectionAction, publishSkillAction, unpublishSkillAction, archiveSkillAction, restoreSkillAction, hardDeleteSkillAction, duplicateSkillAction } from "../actions";
 
@@ -11,14 +11,10 @@ export default async function AgentEditorPage({
   params: Promise<{ institutionSlug: string; agentId: string }>;
 }) {
   const { institutionSlug, agentId } = await params;
-  const { membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   let data;
   try {
-    data = await getAgentSkillCollection(
-      membership.institutionId,
-      institutionSlug,
-      agentId,
-    );
+    data = await getAgentSkillCollection(management, agentId);
   } catch (error) {
     if (error && typeof error === "object" && "code" in error && (error as { code: string }).code === "PGRST116") {
       notFound();

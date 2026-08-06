@@ -11,9 +11,17 @@ import type { AcquiredAsset } from "./assets";
 import type { CandidateArtifact, ScrapeOperation } from "./job-types";
 import type { ScrapeJobRequestOptions, ScrapeOptions } from "./job-schema";
 
-export type ClaimedScrapeRun = {
+/** Owner identity carried by every claimed scrape resource. There is no
+ * global prefix or fallback; the owner prefix is derived from the Space. */
+export type ClaimedOwner = {
+  spaceId: string;
+  ownerScope: "platform" | "institution";
+  institutionId: string | null;
+  ownerPrefix: string;
+};
+
+export type ClaimedScrapeRun = ClaimedOwner & {
   id: string;
-  spaceId: "global";
   configId: string;
   targetAgentId: string;
   operation: ScrapeOperation;
@@ -36,11 +44,10 @@ export type ClaimedScrapeRun = {
   maxAttempts: number;
 };
 
-export type ClaimedScrapeAttempt = {
+export type ClaimedScrapeAttempt = ClaimedOwner & {
   jobId: string;
   attemptId: string;
   attempt: number;
-  spaceId: "global";
   operation: "scrape" | "crawl" | "map";
   sourceUrl: string;
   requestOptions: ScrapeJobRequestOptions | LegacyBatchJobOptions;

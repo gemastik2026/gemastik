@@ -21,9 +21,9 @@
     "worker:attachments": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/attachment-worker.ts",
     "retention:gov-agent": "tsx --env-file-if-exists=.env.local scripts/purge-gov-agent.ts",
     "cleanup:skills": "tsx --env-file-if-exists=.env.local scripts/cleanup-skill-packages.ts",
-    "reindex:lightrag": "tsx --env-file-if-exists=.env.local scripts/reindex-lightrag.ts",
-    "knowledge:cutover": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/global-knowledge-cutover.ts",
-    "verify:global-knowledge": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/verify-global-knowledge-cutover.ts"
+    "resources:cutover": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/owner-scoped-resource-cutover.ts",
+    "verify:owner-scoped-resources": "tsx --env-file-if-exists=.env.local --conditions=react-server scripts/verify-owner-scoped-resources.ts",
+    "scan:owner-scoped-resources": "rg -n -e 'GLOBAL_KNOWLEDGE_SPACE_ID' -e 'knowledge_space_id[[:space:]]*=[[:space:]]*[\"'\"'\"]global[\"'\"'\"]' -e 'spaceId:[[:space:]]*[\"'\"'\"]global[\"'\"'\"]' -e 'global/' -e 'target_institution_id' app components lib worker scripts && exit 1 || exit 0"
   },
   "dependencies": {
     "@base-ui/react": "^1.6.0",

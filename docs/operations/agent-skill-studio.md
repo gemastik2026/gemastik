@@ -13,7 +13,12 @@ restore/hard-delete), and the read-only MCP reference panel.
   `lock_version`. The runtime loads the live workspace snapshot per turn.
 - **Skills** are owned by an agent and stored in the `skills` table with a
   `publication_status` of `published` or `unpublished`. Each skill points to a
-  `skill_packages` row and an active `skill_package_revisions` row.
+  `skill_packages` row and an active `skill_package_revisions` row. Skills carry
+  an owner (`owner_scope` + `institution_id`); Platform skills have
+  `owner_scope = 'platform'` and `institution_id = null`, institution skills
+  have `owner_scope = 'institution'` and a concrete institution UUID. Owner is
+  immutable after creation and server-derived from the trusted management
+  context, never from browser claims.
 - **Skill revisions** are created atomically via the `commit_skill_revision`
   RPC, which creates or updates a skill, creates a new revision, links files
   from the manifest, and writes an audit event — all in one transaction.
@@ -156,14 +161,29 @@ must contain at minimum:
 Hard-delete events additionally include `name`, `prior_publication_status`,
 `revision_count`, `cleanup_job_id`, and `object_key_count`.
 
+## Owner-scoped visibility and mutation
+
+- **Workspace portal** shows only the active institution's skills and renders
+  no owner filter or selector for institution admins. Platform-owned skills are
+  never listed in a workspace collection.
+- **Platform portal** can list, edit, publish, archive, restore, and hard-delete
+  skills of any owner. Platform cross-owner edits resolve the target skill's
+  owner in the database, assert the actor's management target, and write an
+  audit event with `crossOwner = true`.
+- Owner labels in collections and detail views are derived from the owner
+  summary (slug/name/status for institutions), never from a browser-supplied
+  owner field.
+- The singleton global Agent owns runtime skills; the agent id is
+  `GLOBAL_AGENT_ID`. There is no assignment model.
+
 ## Private bucket
 
 | property | value |
 |---|---|
 | Bucket name | `skill-packages` |
-| Object path | `{institution_id}/{skill_id}/{revision_id}/{file_checksum}` |
+| Object path | `{institution_id}/{skill_id}/{revision_id}/{file_checksum}` or `platform/{skill_id}/{revision_id}/{file_checksum}` |
 | Key prefix | UUID-based, no guessable sequence |
-| Access | only the owning tenant's browser role via RLS |
+| Access | service-role / owner-scoped Storage policies; skill-package objects are never part of the Knowledge destructive purge |
 
 ## Cleanup
 

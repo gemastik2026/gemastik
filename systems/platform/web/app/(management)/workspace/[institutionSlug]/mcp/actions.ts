@@ -3,8 +3,7 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { institutionScope } from "@/lib/resources/scope";
+import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import {
   saveConnection,
   checkConnection,
@@ -36,28 +35,25 @@ function refresh(institutionSlug: string, connectionId?: string) {
 }
 
 export async function saveConnectionAction(institutionSlug: string, input: ConnectionFormInput) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const parsed = connectionSchema.parse(input);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
-  const result = await saveConnection({ actorId: actor.id, scope }, parsed);
+  const result = await saveConnection({ management }, parsed);
   refresh(institutionSlug, result.id);
   return result;
 }
 
 export async function healthCheckAction(institutionSlug: string, connectionId: string) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const targetConnectionId = uuid.parse(connectionId);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
-  const health = await checkConnection({ actorId: actor.id, scope }, targetConnectionId);
+  const health = await checkConnection({ management }, targetConnectionId);
   refresh(institutionSlug, targetConnectionId);
   return health;
 }
 
 export async function discoverToolsAction(institutionSlug: string, connectionId: string) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const targetConnectionId = uuid.parse(connectionId);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
-  const ctx = { actorId: actor.id, scope };
+  const ctx = { management };
   const health = await checkConnection(ctx, targetConnectionId);
   if (health.status !== "healthy") {
     refresh(institutionSlug, targetConnectionId);
@@ -69,26 +65,23 @@ export async function discoverToolsAction(institutionSlug: string, connectionId:
 }
 
 export async function setToolActiveAction(institutionSlug: string, connectionId: string, toolId: string, active: boolean) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
-  await setToolActive({ actorId: actor.id, scope }, { connectionId, toolId, active });
+  const management = await requireInstitutionManagementContext(institutionSlug);
+  await setToolActive({ management }, { connectionId, toolId, active });
   refresh(institutionSlug, connectionId);
 }
 
 export async function deleteConnectionAction(institutionSlug: string, connectionId: string) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
-  await deleteConnection({ actorId: actor.id, scope }, { connectionId });
+  const management = await requireInstitutionManagementContext(institutionSlug);
+  await deleteConnection({ management }, { connectionId });
   refresh(institutionSlug);
 }
 
 export async function testToolAction(institutionSlug: string, input: TestToolInput) {
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const management = await requireInstitutionManagementContext(institutionSlug);
   const parsed = testInputSchema.parse(input);
-  const scope = institutionScope({ institutionId: membership.institutionId, institutionSlug });
   const explicitKey = parsed.input.idempotencyKey;
   const idempotencyKey = typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
     ? explicitKey
     : randomUUID();
-  return testTool({ actorId: actor.id, scope }, { toolId: parsed.toolId, input: parsed.input, idempotencyKey });
+  return testTool({ management }, { toolId: parsed.toolId, input: parsed.input, idempotencyKey });
 }

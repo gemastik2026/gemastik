@@ -75,8 +75,9 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-export function JobResultReview({ institutionSlug, jobId, results, onChanged }: {
-  institutionSlug: string;
+export function JobResultReview({ portal = "workspace", institutionSlug, jobId, results, onChanged }: {
+  portal?: "workspace" | "platform";
+  institutionSlug?: string;
   jobId: string;
   results: ScrapeResultSummary[];
   onChanged?: (job: ScrapeJobDetailView) => void;
@@ -121,7 +122,9 @@ export function JobResultReview({ institutionSlug, jobId, results, onChanged }: 
     setAnnouncement(null);
     try {
       const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(jobId)}/review`,
+        portal === "platform"
+          ? `/api/platform/scrape-jobs/${encodeURIComponent(jobId)}/review`
+          : `/api/workspaces/${encodeURIComponent(institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(jobId)}/review`,
         {
           method: "POST",
           headers: {
@@ -150,7 +153,9 @@ export function JobResultReview({ institutionSlug, jobId, results, onChanged }: 
     setAnnouncement(null);
     try {
       const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(jobId)}/selections`,
+        portal === "platform"
+          ? `/api/platform/scrape-jobs/${encodeURIComponent(jobId)}/selections`
+          : `/api/workspaces/${encodeURIComponent(institutionSlug ?? "")}/scrape-jobs/${encodeURIComponent(jobId)}/selections`,
         {
           method: "POST",
           headers: {

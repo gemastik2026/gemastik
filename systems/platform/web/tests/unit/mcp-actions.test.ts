@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const mocks = vi.hoisted(() => ({
-  requireInstitutionAdmin: vi.fn(),
+  requireInstitutionManagementContext: vi.fn(),
   saveConnection: vi.fn(),
   checkConnection: vi.fn(),
   discoverConnectionTools: vi.fn(),
@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   revalidatePath: vi.fn(),
 }));
 
-vi.mock("@/lib/auth/access", () => ({ requireInstitutionAdmin: mocks.requireInstitutionAdmin }));
+vi.mock("@/lib/auth/access", () => ({ requireInstitutionManagementContext: mocks.requireInstitutionManagementContext }));
 vi.mock("@/lib/mcp/action-service", () => ({
   saveConnection: mocks.saveConnection,
   checkConnection: mocks.checkConnection,
@@ -29,13 +29,19 @@ const institutionId = "00000000-0000-4000-8000-000000000402";
 const connectionId = "00000000-0000-4000-8000-000000000403";
 const toolId = "00000000-0000-4000-8000-000000000405";
 
+const management = {
+  kind: "institution_admin" as const,
+  actorId,
+  scope: { kind: "institution" as const, institutionId, institutionSlug: "ppid" },
+};
+
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.requireInstitutionAdmin.mockResolvedValue({ actor: { id: actorId }, membership: { institutionId } });
+  mocks.requireInstitutionManagementContext.mockResolvedValue(management);
 });
 
 describe("MCP server actions", () => {
-  it("authenticates internally and overwrites connection actor/institution scope", async () => {
+  it("authenticates internally and overwrites the management context", async () => {
     mocks.saveConnection.mockResolvedValue({ id: connectionId });
     await saveConnectionAction("ppid", {
       name: "PPID",
@@ -44,9 +50,9 @@ describe("MCP server actions", () => {
       referenceAdapter: false,
     });
 
-    expect(mocks.requireInstitutionAdmin).toHaveBeenCalledWith("ppid");
+    expect(mocks.requireInstitutionManagementContext).toHaveBeenCalledWith("ppid");
     expect(mocks.saveConnection).toHaveBeenCalledWith(
-      { actorId, scope: { kind: "institution", institutionId, institutionSlug: "ppid" } },
+      { management },
       {
         name: "PPID",
         endpoint: "https://mcp.example.test/mcp",
@@ -61,7 +67,7 @@ describe("MCP server actions", () => {
 
     const result = await discoverToolsAction("ppid", connectionId);
 
-    expect(mocks.requireInstitutionAdmin).toHaveBeenCalledWith("ppid");
+    expect(mocks.requireInstitutionManagementContext).toHaveBeenCalledWith("ppid");
     expect(mocks.discoverConnectionTools).not.toHaveBeenCalled();
     expect(result).toMatchObject({ health: { status: "unhealthy" }, discovery: null });
   });
@@ -70,9 +76,9 @@ describe("MCP server actions", () => {
     mocks.testTool.mockResolvedValue({ status: "unknown", retryable: false });
     await testToolAction("ppid", { toolId, input: {} });
 
-    expect(mocks.requireInstitutionAdmin).toHaveBeenCalledWith("ppid");
+    expect(mocks.requireInstitutionManagementContext).toHaveBeenCalledWith("ppid");
     expect(mocks.testTool).toHaveBeenCalledWith(
-      { actorId, scope: { kind: "institution", institutionId, institutionSlug: "ppid" } },
+      { management },
       {
         toolId,
         input: {},
@@ -87,7 +93,7 @@ describe("MCP server actions", () => {
     await testToolAction("ppid", { toolId, input: { idempotencyKey } });
 
     expect(mocks.testTool).toHaveBeenCalledWith(
-      { actorId, scope: { kind: "institution", institutionId, institutionSlug: "ppid" } },
+      { management },
       {
         toolId,
         input: { idempotencyKey },

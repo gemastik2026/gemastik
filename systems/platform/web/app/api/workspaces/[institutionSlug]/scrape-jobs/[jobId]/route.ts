@@ -8,6 +8,7 @@ import {
   uuidSchema,
 } from "@/lib/api/request";
 import { requireApiInstitutionAdmin } from "@/lib/api/auth";
+import { revalidateResourcePortals } from "@/lib/api/resource-revalidation";
 import { parseIdempotencyKey } from "@/lib/api/idempotency";
 import { scrapeJobDetailQuerySchema } from "@/lib/web-scraping/job-schema";
 import { mutateScrapeJob } from "@/lib/web-scraping/job-service";
@@ -61,7 +62,7 @@ export async function DELETE(request: NextRequest, context: JobRouteContext) {
   try {
     const { institutionSlug, jobId } = await context.params;
     assertSameOriginMutation(request);
-    const { actor } = await requireApiInstitutionAdmin(institutionSlug);
+    const { actor, membership } = await requireApiInstitutionAdmin(institutionSlug);
     const idempotencyKey = parseIdempotencyKey(request.headers);
     const job = await mutateScrapeJob({
       slug: institutionSlug,
@@ -70,6 +71,7 @@ export async function DELETE(request: NextRequest, context: JobRouteContext) {
       action: "delete",
       idempotencyKey,
     });
+    revalidateResourcePortals({ domain: "scraping", scope: { kind: "institution", institutionId: membership.institutionId, institutionSlug }, resourceId: uuidSchema.parse(jobId) });
     if (job === null) {
       return new NextResponse(null, {
         status: 204,

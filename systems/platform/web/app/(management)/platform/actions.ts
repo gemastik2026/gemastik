@@ -109,13 +109,15 @@ export async function updateInstitutionLogo(formData: FormData): Promise<ActionR
       await supabase.storage.from(INSTITUTION_LOGO_BUCKET).remove([institution.logo_path]);
     }
     await appendAuditEvent({
-      institutionId: institution.id,
       actorId: actor.id,
+      actorKind: "platform_admin",
       action: "institution.logo_changed",
       objectType: "institution",
       objectId: institution.id,
       result: "success",
       metadata: { path: uploadedPath },
+      ownerScope: "institution",
+      institutionId: institution.id,
     }).catch(() => undefined);
 
     revalidatePath("/platform");

@@ -317,4 +317,19 @@ describe("web scraping security boundaries", () => {
     expect(sanitizeAuditMetadata({ message: "502 bad gateway", password: "hunter2", note: "ok" }))
       .toEqual({ message: "502 bad gateway", note: "ok" });
   });
+
+  it("drops signed URLs, remote errors, and raw payload keys from audit metadata", () => {
+    const sanitized = sanitizeAuditMetadata({
+      signed_url: "https://storage.example/signed?token=hunter2",
+      signedUrl: "https://storage.example/signed?token=hunter2",
+      external_error: "upstream 502 bad gateway",
+      externalError: "upstream 502 bad gateway",
+      tool_payload: "{\"prompt\":\"secret\"}",
+      raw_content: "<html>secret</html>",
+      safe_owner: "institution",
+      cache_tags: ["knowledge:platform"],
+      safe: "ok",
+    });
+    expect(sanitized).toEqual({ safe_owner: "institution", cache_tags: ["knowledge:platform"], safe: "ok" });
+  });
 });

@@ -7,10 +7,30 @@ export type Json =
   | Json[]
 
 export type Database = {
-  // Allows to automatically instantiate createClient with right options
-  // instead of createClient<Database, { PostgrestVersion: 'XX' }>(URL, KEY)
-  __InternalSupabase: {
-    PostgrestVersion: "14.5"
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
   }
   public: {
     Tables: {
@@ -1015,18 +1035,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_chunks_revision_fkey"
-            columns: ["revision_id"]
+            foreignKeyName: "knowledge_chunks_revision_space_fkey"
+            columns: ["revision_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
-            foreignKeyName: "knowledge_chunks_source_fkey"
-            columns: ["source_id"]
+            foreignKeyName: "knowledge_chunks_source_space_fkey"
+            columns: ["source_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -1109,18 +1129,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_indexed_documents_revision_fkey"
-            columns: ["revision_id"]
-            isOneToOne: true
+            foreignKeyName: "knowledge_indexed_revision_space_fkey"
+            columns: ["revision_id", "knowledge_space_id"]
+            isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
-            foreignKeyName: "knowledge_indexed_documents_source_fkey"
-            columns: ["source_id"]
+            foreignKeyName: "knowledge_indexed_source_space_fkey"
+            columns: ["source_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -1193,11 +1213,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_jobs_draft_fkey"
-            columns: ["draft_id"]
+            foreignKeyName: "knowledge_jobs_draft_space_fkey"
+            columns: ["draft_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_parse_drafts"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
             foreignKeyName: "knowledge_jobs_knowledge_space_fkey"
@@ -1207,25 +1227,25 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_jobs_mapping_fkey"
-            columns: ["mapping_id"]
+            foreignKeyName: "knowledge_jobs_mapping_space_fkey"
+            columns: ["mapping_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "lightrag_document_mappings"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
-            foreignKeyName: "knowledge_jobs_revision_fkey"
-            columns: ["revision_id"]
+            foreignKeyName: "knowledge_jobs_revision_space_fkey"
+            columns: ["revision_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
-            foreignKeyName: "knowledge_jobs_source_fkey"
-            columns: ["source_id"]
+            foreignKeyName: "knowledge_jobs_source_space_fkey"
+            columns: ["source_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -1310,31 +1330,31 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_parse_drafts_batch_fkey"
-            columns: ["batch_id"]
+            foreignKeyName: "knowledge_drafts_batch_space_fkey"
+            columns: ["batch_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_upload_batches"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "knowledge_drafts_revision_space_fkey"
+            columns: ["revision_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "knowledge_drafts_source_space_fkey"
+            columns: ["source_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
             foreignKeyName: "knowledge_parse_drafts_knowledge_space_fkey"
             columns: ["knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_spaces"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "knowledge_parse_drafts_revision_fkey"
-            columns: ["revision_id"]
-            isOneToOne: true
-            referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "knowledge_parse_drafts_source_fkey"
-            columns: ["source_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_sources"
             referencedColumns: ["id"]
           },
         ]
@@ -1409,18 +1429,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_publication_jobs_revision_fkey"
-            columns: ["revision_id"]
+            foreignKeyName: "knowledge_publication_revision_space_fkey"
+            columns: ["revision_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
-            foreignKeyName: "knowledge_publication_jobs_source_fkey"
-            columns: ["source_id"]
+            foreignKeyName: "knowledge_publication_source_space_fkey"
+            columns: ["source_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -1481,17 +1501,17 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "knowledge_revisions_source_space_fkey"
+            columns: ["source_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
             foreignKeyName: "knowledge_source_revisions_knowledge_space_fkey"
             columns: ["knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_spaces"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "knowledge_source_revisions_source_fkey"
-            columns: ["source_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_sources"
             referencedColumns: ["id"]
           },
         ]
@@ -1577,28 +1597,14 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "knowledge_sources_active_revision_fkey"
-            columns: ["active_revision_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "knowledge_sources_active_revision_source_fkey"
+            foreignKeyName: "knowledge_sources_active_revision_space_fkey"
             columns: ["active_revision_id", "id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
             referencedColumns: ["id", "source_id"]
           },
           {
-            foreignKeyName: "knowledge_sources_indexed_revision_fkey"
-            columns: ["indexed_revision_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "knowledge_sources_indexed_revision_source_fkey"
+            foreignKeyName: "knowledge_sources_indexed_revision_space_fkey"
             columns: ["indexed_revision_id", "id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
@@ -1612,14 +1618,7 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "knowledge_sources_latest_revision_fkey"
-            columns: ["latest_revision_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "knowledge_sources_latest_revision_source_fkey"
+            foreignKeyName: "knowledge_sources_latest_revision_space_fkey"
             columns: ["latest_revision_id", "id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
@@ -1631,16 +1630,30 @@ export type Database = {
         Row: {
           created_at: string
           id: string
+          institution_id: string | null
+          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
         }
         Insert: {
           created_at?: string
-          id: string
+          id?: string
+          institution_id?: string | null
+          owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
         }
         Update: {
           created_at?: string
           id?: string
+          institution_id?: string | null
+          owner_scope?: Database["public"]["Enums"]["skill_owner_scope"]
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "knowledge_spaces_institution_id_fkey"
+            columns: ["institution_id"]
+            isOneToOne: false
+            referencedRelation: "institutions"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       knowledge_upload_batches: {
         Row: {
@@ -1740,13 +1753,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "lightrag_document_mappings_global_agent_fkey"
-            columns: ["agent_id"]
-            isOneToOne: false
-            referencedRelation: "agents"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "lightrag_document_mappings_knowledge_space_fkey"
             columns: ["knowledge_space_id"]
             isOneToOne: false
@@ -1754,18 +1760,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "lightrag_mappings_revision_fkey"
-            columns: ["revision_id"]
+            foreignKeyName: "lightrag_mappings_revision_space_fkey"
+            columns: ["revision_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
-            foreignKeyName: "lightrag_mappings_source_fkey"
-            columns: ["source_id"]
+            foreignKeyName: "lightrag_mappings_source_space_fkey"
+            columns: ["source_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -1839,11 +1845,11 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "lightrag_reindex_items_campaign_fkey"
-            columns: ["campaign_id"]
+            foreignKeyName: "lightrag_reindex_items_campaign_space_fkey"
+            columns: ["campaign_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "lightrag_reindex_campaigns"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -2018,19 +2024,19 @@ export type Database = {
         Row: {
           created_at: string
           idempotency_key: string
-          institution_id: string
+          institution_id: string | null
           tool_id: string
         }
         Insert: {
           created_at?: string
           idempotency_key: string
-          institution_id: string
+          institution_id?: string | null
           tool_id: string
         }
         Update: {
           created_at?: string
           idempotency_key?: string
-          institution_id?: string
+          institution_id?: string | null
           tool_id?: string
         }
         Relationships: [
@@ -2329,6 +2335,7 @@ export type Database = {
           last_error: string | null
           object_keys: Json
           reason: string
+          skill_id: string | null
         }
         Insert: {
           actor_id: string
@@ -2341,6 +2348,7 @@ export type Database = {
           last_error?: string | null
           object_keys?: Json
           reason: string
+          skill_id?: string | null
         }
         Update: {
           actor_id?: string
@@ -2353,6 +2361,7 @@ export type Database = {
           last_error?: string | null
           object_keys?: Json
           reason?: string
+          skill_id?: string | null
         }
         Relationships: [
           {
@@ -2811,13 +2820,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_item_revisions_attempt_fkey"
-            columns: ["attempt_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_runs"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "web_scrape_item_revisions_knowledge_space_fkey"
             columns: ["knowledge_space_id"]
             isOneToOne: false
@@ -2825,39 +2827,46 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_revisions_item_fkey"
-            columns: ["item_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_items"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_revisions_job_fkey"
-            columns: ["job_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_jobs"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_revisions_promoted_revision_fkey"
-            columns: ["promoted_revision_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_source_revisions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_revisions_run_fkey"
-            columns: ["run_id"]
+            foreignKeyName: "web_scrape_revisions_attempt_space_fkey"
+            columns: ["attempt_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_runs"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
-            foreignKeyName: "web_scrape_revisions_source_fkey"
-            columns: ["knowledge_source_id"]
+            foreignKeyName: "web_scrape_revisions_item_space_fkey"
+            columns: ["item_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_items"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_job_space_fkey"
+            columns: ["job_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_jobs"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_promoted_revision_space_fkey"
+            columns: ["promoted_revision_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_source_revisions"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_run_space_fkey"
+            columns: ["run_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_runs"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "web_scrape_revisions_source_space_fkey"
+            columns: ["knowledge_source_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_sources"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -2897,25 +2906,25 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_items_active_revision_fkey"
-            columns: ["active_scrape_revision_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_item_revisions"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "web_scrape_items_knowledge_source_fkey"
-            columns: ["knowledge_source_id"]
-            isOneToOne: false
-            referencedRelation: "knowledge_sources"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "web_scrape_items_knowledge_space_fkey"
             columns: ["knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "knowledge_spaces"
             referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "web_scrape_items_revision_space_fkey"
+            columns: ["active_scrape_revision_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_item_revisions"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "web_scrape_items_source_space_fkey"
+            columns: ["knowledge_source_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "knowledge_sources"
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -3029,13 +3038,6 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_map_selections_job_fkey"
-            columns: ["created_job_id"]
-            isOneToOne: false
-            referencedRelation: "web_scrape_jobs"
-            referencedColumns: ["id"]
-          },
-          {
             foreignKeyName: "web_scrape_map_selections_knowledge_space_fkey"
             columns: ["knowledge_space_id"]
             isOneToOne: false
@@ -3043,11 +3045,18 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_map_selections_parent_fkey"
-            columns: ["parent_result_id"]
+            foreignKeyName: "web_scrape_selections_job_space_fkey"
+            columns: ["created_job_id", "knowledge_space_id"]
+            isOneToOne: false
+            referencedRelation: "web_scrape_jobs"
+            referencedColumns: ["id", "knowledge_space_id"]
+          },
+          {
+            foreignKeyName: "web_scrape_selections_parent_space_fkey"
+            columns: ["parent_result_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_item_revisions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -3087,11 +3096,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_artifacts_result_fkey"
-            columns: ["result_id"]
+            foreignKeyName: "web_scrape_artifacts_result_space_fkey"
+            columns: ["result_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_item_revisions"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
             foreignKeyName: "web_scrape_result_artifacts_knowledge_space_fkey"
@@ -3186,11 +3195,11 @@ export type Database = {
         }
         Relationships: [
           {
-            foreignKeyName: "web_scrape_runs_job_fkey"
-            columns: ["job_id"]
+            foreignKeyName: "web_scrape_runs_job_space_fkey"
+            columns: ["job_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_jobs"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
           {
             foreignKeyName: "web_scrape_runs_knowledge_space_fkey"
@@ -3200,11 +3209,11 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "web_scrape_runs_parent_fkey"
-            columns: ["parent_run_id"]
+            foreignKeyName: "web_scrape_runs_parent_space_fkey"
+            columns: ["parent_run_id", "knowledge_space_id"]
             isOneToOne: false
             referencedRelation: "web_scrape_runs"
-            referencedColumns: ["id"]
+            referencedColumns: ["id", "knowledge_space_id"]
           },
         ]
       }
@@ -3252,29 +3261,13 @@ export type Database = {
         }
         Returns: boolean
       }
-      approve_knowledge_draft: {
-        Args: {
-          p_actor_id: string
-          p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
-          p_draft_id: string
-          p_expected_version: number
-          p_portal: string
-        }
-        Returns: {
-          final_checksum: string
-          job_id: string
-          revision_id: string
-        }[]
-      }
       approve_knowledge_parse_draft: {
         Args: {
           p_actor_id: string
           p_bucket: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_draft_id: string
           p_expected_version: number
           p_path: string
@@ -3290,26 +3283,14 @@ export type Database = {
           status: string
         }[]
       }
-      archive_skill:
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_skill_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_skill_id: string
-            }
-            Returns: Json
-          }
+      archive_skill: {
+        Args: {
+          p_actor_id: string
+          p_expected_lock_version: number
+          p_skill_id: string
+        }
+        Returns: Json
+      }
       begin_agent_turn: {
         Args: {
           conversation_id: string
@@ -3396,9 +3377,12 @@ export type Database = {
       }
       claim_mcp_mutation_idempotency: {
         Args: {
-          idempotency_key: string
-          target_institution_id: string
-          target_tool_id: string
+          p_actor_id: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
+          p_idempotency_key: string
+          p_portal: string
+          p_target_tool_id: string
         }
         Returns: boolean
       }
@@ -3456,6 +3440,7 @@ export type Database = {
           artifact_storage_key: string
           canonical_url: string
           job_id: string
+          knowledge_space_id: string
           lease_expires_at: string
           lease_owner: string
           normalized_checksum: string
@@ -3515,48 +3500,28 @@ export type Database = {
           new_version: number
         }[]
       }
-      commit_skill_revision:
-        | {
-            Args: {
-              p_actor_id: string
-              p_agent_id: string
-              p_description?: string
-              p_expected_lock_version?: number
-              p_file_manifest?: Json
-              p_institution_id: string
-              p_instructions?: string
-              p_model_name?: string
-              p_name?: string
-              p_root_checksum?: string
-              p_skill_id?: string
-              p_source?: string
-              p_spec_flavor?: string
-              p_validation_status?: string
-              p_warnings?: Json
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_agent_id: string
-              p_description?: string
-              p_expected_lock_version?: number
-              p_file_manifest?: Json
-              p_institution_id: string
-              p_instructions?: string
-              p_model_name?: string
-              p_name?: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_root_checksum?: string
-              p_skill_id?: string
-              p_source?: string
-              p_spec_flavor?: string
-              p_validation_status?: string
-              p_warnings?: Json
-            }
-            Returns: Json
-          }
+      commit_skill_revision: {
+        Args: {
+          p_actor_id: string
+          p_agent_id: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
+          p_description?: string
+          p_expected_lock_version?: number
+          p_file_manifest?: Json
+          p_instructions?: string
+          p_model_name?: string
+          p_name?: string
+          p_portal: string
+          p_root_checksum?: string
+          p_skill_id?: string
+          p_source?: string
+          p_spec_flavor?: string
+          p_validation_status?: string
+          p_warnings?: Json
+        }
+        Returns: Json
+      }
       complete_attachment_job: {
         Args: { job_id: string; worker_id: string }
         Returns: boolean
@@ -3640,9 +3605,9 @@ export type Database = {
           p_actor_id: string
           p_batch_id: string
           p_checksum: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_created_by: string
-          p_ctx_id: string
-          p_ctx_slug: string
           p_kind?: string
           p_mime: string
           p_path: string
@@ -3662,8 +3627,8 @@ export type Database = {
           p_actor_id: string
           p_bucket: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_original_text: string
           p_path: string
           p_portal: string
@@ -3680,8 +3645,8 @@ export type Database = {
       create_knowledge_upload_batch: {
         Args: {
           p_actor_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_file_count: number
           p_portal: string
           p_total_bytes: number
@@ -3693,8 +3658,8 @@ export type Database = {
           p_actor_id: string
           p_bucket: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_path: string
           p_portal: string
           p_revision_id: string
@@ -3712,13 +3677,14 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_auth_type?: Database["public"]["Enums"]["mcp_auth_type"]
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_credential_iv?: string
           p_credential_tag?: string
           p_encrypted_credential?: string
           p_endpoint: string
-          p_institution_id: string
           p_name: string
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
+          p_portal: string
           p_reference_adapter?: boolean
         }
         Returns: string
@@ -3736,8 +3702,8 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_key: string
           p_payload: Json
           p_portal: string
@@ -3748,8 +3714,8 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_key: string
           p_parent_job_id: string
           p_portal: string
@@ -3763,8 +3729,8 @@ export type Database = {
       deactivate_knowledge_source: {
         Args: {
           p_actor_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_portal: string
           p_source_id: string
         }
@@ -3775,20 +3741,15 @@ export type Database = {
         Returns: undefined
       }
       delete_mcp_connection: {
-        Args: {
-          p_actor_id: string
-          p_connection_id: string
-          p_institution_id: string
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-        }
+        Args: { p_actor_id: string; p_connection_id: string }
         Returns: undefined
       }
       delete_web_scrape_job: {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_job_id: string
           p_key: string
           p_portal: string
@@ -3820,8 +3781,8 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_job_id: string
           p_key: string
           p_portal: string
@@ -3836,32 +3797,20 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_candidate_revision_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_portal: string
         }
         Returns: string
       }
-      hard_delete_skill:
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_skill_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_skill_id: string
-            }
-            Returns: Json
-          }
+      hard_delete_skill: {
+        Args: {
+          p_actor_id: string
+          p_expected_lock_version: number
+          p_skill_id: string
+        }
+        Returns: Json
+      }
       insert_skill_audit: {
         Args: {
           p_action: string
@@ -3915,8 +3864,8 @@ export type Database = {
           p_content_checksum: string
           p_content_storage_bucket: string
           p_content_storage_path: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_lease_seconds?: number
           p_portal: string
           p_revision_id: string
@@ -3933,6 +3882,10 @@ export type Database = {
         Args: { now_at?: string }
         Returns: undefined
       }
+      purge_owner_scoped_resource_audit_events: {
+        Args: { p_object_ids?: string[]; p_object_types: string[] }
+        Returns: number
+      }
       purge_web_scrape_job_options: {
         Args: { job_id: string; worker_id: string }
         Returns: undefined
@@ -3942,8 +3895,6 @@ export type Database = {
           p_actor_id: string
           p_connection_id: string
           p_health_metadata: Json
-          p_institution_id: string
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
           p_status: Database["public"]["Enums"]["connection_status"]
         }
         Returns: undefined
@@ -3955,8 +3906,8 @@ export type Database = {
       reject_knowledge_draft: {
         Args: {
           p_actor_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_draft_id: string
           p_error_code: string
           p_error_message: string
@@ -3984,8 +3935,8 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_portal: string
           p_source_id: string
         }
@@ -4003,55 +3954,46 @@ export type Database = {
         }
         Returns: number
       }
-      replace_mcp_discovery:
-        | {
-            Args: {
-              actor_id: string
-              connection_id: string
-              health: Json
-              target_institution_id: string
-              tools: Json
-            }
-            Returns: number
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_connection_id: string
-              p_health: Json
-              p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_tools: Json
-            }
-            Returns: number
-          }
+      replace_mcp_discovery: {
+        Args: {
+          p_actor_id: string
+          p_connection_id: string
+          p_health: Json
+          p_tools: Json
+        }
+        Returns: number
+      }
       request_agent_conversation_cleanup: {
         Args: { binding_hash: string; conversation_id: string }
         Returns: undefined
       }
       request_knowledge_publication: {
         Args: {
-          p_action: Database["public"]["Enums"]["knowledge_publication_action"]
           p_actor_id: string
-          p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
-          p_key: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
+          p_expected_version: number
           p_portal: string
           p_source_id: string
         }
-        Returns: {
-          job_id: string
-          pending_action: string
-          publication_state: string
-          source_id: string
-        }[]
+        Returns: string
+      }
+      request_knowledge_unpublication: {
+        Args: {
+          p_actor_id: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
+          p_expected_version: number
+          p_portal: string
+          p_source_id: string
+        }
+        Returns: string
       }
       request_lightrag_source_deactivation: {
         Args: {
           p_actor_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_portal: string
           p_source_id: string
         }
@@ -4061,8 +4003,8 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_job_id: string
           p_key: string
           p_portal: string
@@ -4073,8 +4015,8 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_job_id: string
           p_key: string
           p_portal: string
@@ -4085,8 +4027,8 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_checksum: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_decisions: Json
           p_job_id: string
           p_key: string
@@ -4097,69 +4039,41 @@ export type Database = {
       reset_knowledge_draft: {
         Args: {
           p_actor_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_draft_id: string
           p_portal: string
         }
         Returns: undefined
       }
-      restore_skill:
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_skill_id: string
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_skill_id: string
-            }
-            Returns: Json
-          }
-      resume_or_create_agent_conversation:
-        | {
-            Args: {
-              agent_id: string
-              agent_version_id: string
-              binding_hash: string
-              expires_at: string
-              institution_id: string
-            }
-            Returns: {
-              created_at: string
-              id: string
-              session_status: string
-              version: number
-            }[]
-          }
-        | {
-            Args: {
-              agent_id: string
-              agent_version_id?: string
-              binding_hash: string
-              expires_at: string
-              institution_id: string
-            }
-            Returns: {
-              created_at: string
-              id: string
-              session_status: string
-              version: number
-            }[]
-          }
+      restore_skill: {
+        Args: {
+          p_actor_id: string
+          p_expected_lock_version: number
+          p_skill_id: string
+        }
+        Returns: Json
+      }
+      resume_or_create_agent_conversation: {
+        Args: {
+          agent_id: string
+          agent_version_id: string
+          binding_hash: string
+          expires_at: string
+          institution_id: string
+        }
+        Returns: {
+          created_at: string
+          id: string
+          session_status: string
+          version: number
+        }[]
+      }
       retry_knowledge_parse: {
         Args: {
           p_actor_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_portal: string
           p_source_id: string
         }
@@ -4176,8 +4090,8 @@ export type Database = {
       save_knowledge_draft: {
         Args: {
           p_actor_id: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_draft_id: string
           p_edited_markdown_path: string
           p_expected_version: number
@@ -4191,8 +4105,8 @@ export type Database = {
           p_content_checksum: string
           p_content_storage_bucket: string
           p_content_storage_path: string
-          p_ctx_id: string
-          p_ctx_slug: string
+          p_context_institution_id: string
+          p_context_institution_slug: string
           p_expected_edit_version: number
           p_portal: string
           p_revision_id: string
@@ -4206,36 +4120,19 @@ export type Database = {
           revision_number: number
         }[]
       }
-      save_live_agent_config:
-        | {
-            Args: {
-              p_actor_id: string
-              p_agent_id: string
-              p_description: string
-              p_expected_lock_version: number
-              p_fallback_message: string
-              p_institution_id: string
-              p_instructions: string
-              p_name: string
-              p_scenarios?: Json
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_agent_id: string
-              p_description: string
-              p_expected_lock_version: number
-              p_fallback_message: string
-              p_institution_id: string
-              p_instructions: string
-              p_name: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_scenarios?: Json
-            }
-            Returns: Json
-          }
+      save_live_agent_config: {
+        Args: {
+          p_actor_id: string
+          p_agent_id: string
+          p_description: string
+          p_expected_lock_version: number
+          p_fallback_message: string
+          p_instructions: string
+          p_name: string
+          p_scenarios?: Json
+        }
+        Returns: Json
+      }
       set_knowledge_cutover_state: {
         Args: { p_checkpoint: string; p_mode: string }
         Returns: undefined
@@ -4244,35 +4141,20 @@ export type Database = {
         Args: {
           p_actor_id: string
           p_connection_id: string
-          p_institution_id: string
           p_is_active: boolean
-          p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
           p_tool_id: string
         }
         Returns: undefined
       }
-      set_skill_publication:
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_skill_id: string
-              p_target_status: Database["public"]["Enums"]["skill_publication_status"]
-            }
-            Returns: Json
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_expected_lock_version: number
-              p_institution_id: string
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_skill_id: string
-              p_target_status: Database["public"]["Enums"]["skill_publication_status"]
-            }
-            Returns: Json
-          }
+      set_skill_publication: {
+        Args: {
+          p_actor_id: string
+          p_expected_lock_version: number
+          p_skill_id: string
+          p_target_status: Database["public"]["Enums"]["skill_publication_status"]
+        }
+        Returns: Json
+      }
       touch_agent_session: {
         Args: { binding_hash: string; conversation_id: string }
         Returns: undefined
@@ -4339,40 +4221,21 @@ export type Database = {
         Args: { p_job_id: string; p_progress: number; p_worker_id: string }
         Returns: undefined
       }
-      update_mcp_connection:
-        | {
-            Args: {
-              actor_id: string
-              connection_id: string
-              new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
-              new_credential_iv: string
-              new_credential_tag: string
-              new_encrypted_credential: string
-              new_endpoint: string
-              new_name: string
-              new_reference_adapter: boolean
-              replace_credential: boolean
-              target_institution_id: string
-            }
-            Returns: string
-          }
-        | {
-            Args: {
-              p_actor_id: string
-              p_connection_id: string
-              p_institution_id: string
-              p_new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
-              p_new_credential_iv: string
-              p_new_credential_tag: string
-              p_new_encrypted_credential: string
-              p_new_endpoint: string
-              p_new_name: string
-              p_new_reference_adapter: boolean
-              p_owner_scope: Database["public"]["Enums"]["skill_owner_scope"]
-              p_replace_credential: boolean
-            }
-            Returns: string
-          }
+      update_mcp_connection: {
+        Args: {
+          p_actor_id: string
+          p_connection_id: string
+          p_new_auth_type: Database["public"]["Enums"]["mcp_auth_type"]
+          p_new_credential_iv: string
+          p_new_credential_tag: string
+          p_new_encrypted_credential: string
+          p_new_endpoint: string
+          p_new_name: string
+          p_new_reference_adapter: boolean
+          p_replace_credential: boolean
+        }
+        Returns: string
+      }
       web_scrape_cutover_try_lock: { Args: never; Returns: boolean }
       web_scrape_cutover_unlock: { Args: never; Returns: undefined }
     }
@@ -4638,6 +4501,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {
       agent_attachment_state: [
@@ -4794,3 +4660,4 @@ export const Constants = {
     },
   },
 } as const
+

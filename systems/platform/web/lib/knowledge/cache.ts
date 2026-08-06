@@ -1,6 +1,14 @@
+import { knowledgeOwnerPrefix, type KnowledgeSpace } from "./context";
 import { sourceIdSchema } from "./schema";
 
-export const KNOWLEDGE_GLOBAL_CACHE_TAG = "knowledge:global";
+export {
+  resourceCacheTags,
+  resourceRevalidationPaths,
+  resourcePortalBasePath,
+  resourceDetailPath,
+  runtimeEligibilityCacheTags,
+} from "@/lib/resources/cache";
+export type { ResourcePortalDomain } from "@/lib/resources/cache";
 
 function cacheId(value: string): string {
   const parsed = sourceIdSchema.safeParse(value);
@@ -12,20 +20,27 @@ function cacheId(value: string): string {
   return parsed.data;
 }
 
-export function knowledgeGlobalSourceCacheTag(sourceId: string): string {
-  return `knowledge:global:source:${cacheId(sourceId)}`;
+export function knowledgeOwnerCacheTag(space: KnowledgeSpace): string {
+  return space.ownerScope === "platform"
+    ? "knowledge:platform"
+    : `knowledge:institution:${knowledgeOwnerPrefix(space)}`;
 }
 
-export function knowledgeGlobalBatchCacheTag(batchId: string): string {
-  return `knowledge:global:batch:${cacheId(batchId)}`;
+export function knowledgeSourceCacheTag(space: KnowledgeSpace, sourceId: string): string {
+  return `${knowledgeOwnerCacheTag(space)}:source:${cacheId(sourceId)}`;
+}
+
+export function knowledgeBatchCacheTag(space: KnowledgeSpace, batchId: string): string {
+  return `${knowledgeOwnerCacheTag(space)}:batch:${cacheId(batchId)}`;
 }
 
 export function getKnowledgeCacheTags(input: {
+  space: KnowledgeSpace;
   sourceId?: string;
   batchId?: string;
-} = {}): string[] {
-  const tags = [KNOWLEDGE_GLOBAL_CACHE_TAG];
-  if (input.sourceId) tags.push(knowledgeGlobalSourceCacheTag(input.sourceId));
-  if (input.batchId) tags.push(knowledgeGlobalBatchCacheTag(input.batchId));
+}): string[] {
+  const tags = [knowledgeOwnerCacheTag(input.space)];
+  if (input.sourceId) tags.push(knowledgeSourceCacheTag(input.space, input.sourceId));
+  if (input.batchId) tags.push(knowledgeBatchCacheTag(input.space, input.batchId));
   return tags;
 }
