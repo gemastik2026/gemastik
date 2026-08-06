@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import {
   assertPpidLivePostcondition,
   buildPpidMvpBootstrap,
@@ -8,9 +10,12 @@ import {
   resolveKnowledgeSourceLookup,
 } from "@/scripts/bootstrap-ppid-mvp";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { assertPpidInstitutionSlug } from "@/lib/mcp/ppid-owner";
 import { PPID_ADAPTER_TOOL_NAMES, syncPpidAdapterConnection } from "@/lib/mcp/service";
 import { parseSkillMarkdown } from "@/lib/skills/skill-md";
 import { validatePackageFilesWithBytes } from "@/lib/skills/validator";
+import type { VerifiedActor } from "@/lib/auth/types";
+import { createInstitutionManagementContext } from "@/lib/resources/management-context";
 import type { PpidAdapterSyncPorts, PpidAdapterToolCatalog } from "@/lib/mcp/service";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
@@ -161,6 +166,28 @@ it("requires the bootstrap bearer token and defaults to the Compose PPID endpoin
   expect(() => readPpidBootstrapConfig({ PPID_MCP_ACCESS_TOKEN: token })).toThrow();
 });
 
+it("accepts only the canonical PPID institution slug", () => {
+  expect(() => assertPpidInstitutionSlug("ppid")).not.toThrow();
+  expect(() => assertPpidInstitutionSlug("pemkab-bojonegoro")).toThrow("PPID_MCP_OWNER_INVALID");
+});
+
+it("keeps active PPID bootstrap configuration owned by the PPID institution", () => {
+  const rootReadme = readFileSync(path.resolve("../../../README.md"), "utf8");
+  const rootEnv = readFileSync(path.resolve("../../../.env.example"), "utf8");
+  const platformEnv = readFileSync(path.resolve("../../../systems/platform/.env.example"), "utf8");
+  const compose = readFileSync(path.resolve("../../../systems/platform/compose.yml"), "utf8");
+  const composeDev = readFileSync(path.resolve("../../../systems/platform/compose.dev.yml"), "utf8");
+
+  expect(compose).toContain("GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}");
+  expect(composeDev).toContain("GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}");
+  expect(rootEnv).toContain("GOV_AGENT_INSTITUTION_SLUG=ppid");
+  expect(platformEnv).toContain("GOV_AGENT_INSTITUTION_SLUG=ppid");
+  expect(rootReadme).toContain("ppid /usr/src/app/systems/platform/web/README.md");
+  expect(rootReadme).toContain("ppid https://<host-milik-ppid>/mcp");
+  expect(rootReadme).not.toContain("pemkab-bojonegoro /usr/src/app/systems/platform/web/README.md");
+  expect(rootReadme).not.toContain("pemkab-bojonegoro https://<host-milik-ppid>/mcp");
+});
+
 it("fails closed on a knowledge-source lookup error without exposing provider details", () => {
   const providerError = "permission denied: secret database detail";
 
@@ -300,15 +327,34 @@ describe("syncPpidAdapterConnection", () => {
   const endpoint = "http://ppid-mcp-server:8001/mcp";
   const bearerToken = "n".repeat(32);
 
-  const management = {
-    kind: "institution_admin" as const,
-    actorId,
-    scope: {
-      kind: "institution" as const,
-      institutionId,
-      institutionSlug: "pemkab-bojonegoro",
-    },
+  const membership = {
+    institutionId,
+    institutionSlug: "ppid",
+    institutionName: "PPID",
+    institutionLogoUrl: "",
+    institutionStatus: "active" as const,
+    membershipStatus: "active" as const,
+    role: "institution_admin" as const,
   };
+  const actor: VerifiedActor = {
+    id: actorId,
+    email: "admin@example.test",
+    displayName: "PPID Admin",
+    globalRole: null,
+    disabled: false,
+    memberships: [membership],
+  };
+  const management = createInstitutionManagementContext({ actor, membership }, "ppid");
+
+  const pemkabMembership = {
+    ...membership,
+    institutionSlug: "pemkab-bojonegoro",
+    institutionName: "Pemkab Bojonegoro",
+  };
+  const pemkabManagement = createInstitutionManagementContext({
+    actor: { ...actor, memberships: [pemkabMembership] },
+    membership: pemkabMembership,
+  }, "pemkab-bojonegoro");
 
   const syncInput = (token = bearerToken) => ({
     management,
@@ -349,6 +395,17 @@ describe("syncPpidAdapterConnection", () => {
     expect((caught as Error).message).not.toContain(endpoint);
     expect((caught as Error).message).not.toContain(bearerToken);
   };
+
+  it("rejects a Pemkab management context before finding or saving the connection", async () => {
+    const ports = makePorts();
+
+    await expect(syncPpidAdapterConnection({
+      ...syncInput(),
+      management: pemkabManagement,
+    }, ports)).rejects.toThrow("PPID_MCP_OWNER_INVALID");
+    expect(ports.findExisting).not.toHaveBeenCalled();
+    expect(ports.saveConnection).not.toHaveBeenCalled();
+  });
 
   it("updates an existing connection through ports and returns discovery info", async () => {
     const discoveredIds = Object.fromEntries(
