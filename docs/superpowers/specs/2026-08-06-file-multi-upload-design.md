@@ -1,6 +1,6 @@
 # File Tab Multi-File Upload Design
 
-**Tanggal:** 2026-08-06  
+**Tanggal:** 2026-08-06
 **Status:** Disetujui
 
 ## Tujuan

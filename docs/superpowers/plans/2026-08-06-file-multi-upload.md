@@ -376,4 +376,3 @@ git commit -m "fix: address multi-file upload verification feedback"
 
 Report the worktree path, branch name, commit list, focused test result, and
 any pre-existing baseline failures separately from feature verification.
-
