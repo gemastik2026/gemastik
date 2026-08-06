@@ -7,7 +7,7 @@ const validInput = {
   skillId: null,
   expectedLockVersion: 1,
   source: "ai" as const,
-  modelName: "qwen3:14b",
+  modelName: "gemma4:e2b-it-bf16",
   files: [{
     id: "00000000-0000-4000-8000-000000000702",
     path: "SKILL.md",
@@ -22,14 +22,15 @@ const validInput = {
 };
 
 describe("skill generation model metadata", () => {
-  it("accepts the locked Qwen identity", () => {
+  it("accepts the locked Gemma vision identity", () => {
+    expect(skillCommitInputSchema.parse(validInput).modelName).toBe("gemma4:e2b-it-bf16");
     expect(skillCommitInputSchema.parse(validInput).modelName).toBe(GENERATION_MODEL);
   });
 
-  it("rejects the former Gemma identity", () => {
+  it("rejects the former Qwen identity", () => {
     expect(skillCommitInputSchema.safeParse({
       ...validInput,
-      modelName: "gemma4:31b",
+      modelName: "qwen3:14b",
     }).success).toBe(false);
   });
 });
