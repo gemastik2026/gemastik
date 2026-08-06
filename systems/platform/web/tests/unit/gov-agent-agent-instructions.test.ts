@@ -108,6 +108,13 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("Never invent operation names");
   });
 
+  it("prioritizes direct visual analysis for native-image questions", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toContain("analisis gambar langsung dari input visual");
+    expect(prompt).toContain("Jangan gunakan knowledge_search sebagai pengganti analisis visual");
+    expect(prompt).toContain("Jangan menyatakan informasi tidak dapat diverifikasi");
+  });
+
   it("says upload alone does not send a file", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toContain("It does not send bytes");
