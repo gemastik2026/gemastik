@@ -3,6 +3,7 @@ import "server-only";
 import { NextRequest, NextResponse } from "next/server";
 import type { AttachmentService } from "@/lib/gov-agent/attachments/service";
 import { finalizeUploadSchema } from "@/lib/gov-agent/attachments/contracts";
+import { AttachmentInspectionError } from "@/lib/gov-agent/attachments/inspection";
 import {
   getBindingCookie,
   refreshBindingCookie,
@@ -63,12 +64,28 @@ export async function POST(
   }
 
   const { conversationId, attachmentId } = await params;
-  await svc.finalizeUpload({
-    conversationId,
-    attachmentId,
-    bindingHash,
-    idempotencyKey: parsed.data.idempotencyKey,
-  });
+  try {
+    await svc.finalizeUpload({
+      conversationId,
+      attachmentId,
+      bindingHash,
+      idempotencyKey: parsed.data.idempotencyKey,
+    });
+  } catch (error) {
+    if (error instanceof AttachmentInspectionError) {
+      return NextResponse.json(
+        { error: error.code },
+        { status: error.code === "FILE_TOO_LARGE" ? 413 : 422 },
+      );
+    }
+
+    console.error("gov-agent attachment finalization failed", {
+      conversationId,
+      attachmentId,
+      error,
+    });
+    return NextResponse.json({ error: "FINALIZE_UPLOAD_FAILED" }, { status: 500 });
+  }
 
   const response = NextResponse.json({ status: "ok" });
   refreshBindingCookie(response, request);

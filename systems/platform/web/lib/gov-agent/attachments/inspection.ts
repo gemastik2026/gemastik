@@ -239,6 +239,73 @@ type ZipEntryInfo = {
 };
 
 function scanZipEntries(bytes: Uint8Array): ZipEntryInfo[] {
+  const centralDirectoryEntries = scanCentralDirectoryEntries(bytes);
+  if (centralDirectoryEntries !== null) return centralDirectoryEntries;
+
+  return scanLocalFileHeaders(bytes);
+}
+
+function scanCentralDirectoryEntries(bytes: Uint8Array): ZipEntryInfo[] | null {
+  if (bytes.length < 22) return null;
+
+  const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const minimumOffset = Math.max(0, bytes.length - (22 + 0xffff));
+  let endOfCentralDirectoryOffset = -1;
+
+  for (let offset = bytes.length - 22; offset >= minimumOffset; offset--) {
+    if (buf.readUInt32LE(offset) === 0x06054b50) {
+      endOfCentralDirectoryOffset = offset;
+      break;
+    }
+  }
+
+  if (endOfCentralDirectoryOffset < 0) return null;
+
+  const entryCount = buf.readUInt16LE(endOfCentralDirectoryOffset + 10);
+  const centralDirectorySize = buf.readUInt32LE(endOfCentralDirectoryOffset + 12);
+  const centralDirectoryOffset = buf.readUInt32LE(endOfCentralDirectoryOffset + 16);
+
+  if (
+    centralDirectoryOffset > bytes.length
+    || centralDirectorySize > bytes.length - centralDirectoryOffset
+    || centralDirectoryOffset + centralDirectorySize > endOfCentralDirectoryOffset
+  ) {
+    return [];
+  }
+
+  const entries: ZipEntryInfo[] = [];
+  let offset = centralDirectoryOffset;
+
+  for (let index = 0; index < entryCount; index++) {
+    if (offset + 46 > bytes.length || offset + 46 > centralDirectoryOffset + centralDirectorySize) {
+      return [];
+    }
+    if (buf.readUInt32LE(offset) !== 0x02014b50) return [];
+
+    const compressedSize = buf.readUInt32LE(offset + 20);
+    const uncompressedSize = buf.readUInt32LE(offset + 24);
+    const filenameLength = buf.readUInt16LE(offset + 28);
+    const extraLength = buf.readUInt16LE(offset + 30);
+    const commentLength = buf.readUInt16LE(offset + 32);
+    const nameStart = offset + 46;
+    const recordLength = 46 + filenameLength + extraLength + commentLength;
+
+    if (recordLength > bytes.length - offset) return [];
+
+    const nameBytes = bytes.slice(nameStart, nameStart + filenameLength);
+    entries.push({
+      name: decodeZipName(nameBytes),
+      compressedSize,
+      uncompressedSize,
+    });
+    offset += recordLength;
+  }
+
+  if (offset !== centralDirectoryOffset + centralDirectorySize) return [];
+  return entries;
+}
+
+function scanLocalFileHeaders(bytes: Uint8Array): ZipEntryInfo[] {
   const entries: ZipEntryInfo[] = [];
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 0;
@@ -247,7 +314,6 @@ function scanZipEntries(bytes: Uint8Array): ZipEntryInfo[] {
     if (buf.readUInt32LE(offset) !== 0x04034b50) break;
 
     const flags = buf.readUInt16LE(offset + 6);
-    const compression = buf.readUInt16LE(offset + 8);
     const compressedSize = buf.readUInt32LE(offset + 18);
     const uncompressedSize = buf.readUInt32LE(offset + 22);
     const filenameLength = buf.readUInt16LE(offset + 26);
@@ -258,23 +324,30 @@ function scanZipEntries(bytes: Uint8Array): ZipEntryInfo[] {
     if (nameEnd > bytes.length) break;
 
     const nameBytes = bytes.slice(nameStart, nameEnd);
-    let name: string;
-    try {
-      name = new TextDecoder("utf-8", { fatal: true }).decode(nameBytes);
-    } catch {
-      name = new TextDecoder("latin1").decode(nameBytes);
-    }
-
-    entries.push({ name, compressedSize, uncompressedSize });
+    entries.push({
+      name: decodeZipName(nameBytes),
+      compressedSize,
+      uncompressedSize,
+    });
 
     const dataStart = nameEnd + extraLength;
+    if (dataStart > bytes.length) break;
     const dataSize = (flags & 0x08) !== 0 ? 0 : compressedSize;
+    if (dataSize > bytes.length - dataStart) break;
     offset = dataStart + dataSize;
 
     if (compressedSize === 0 && (flags & 0x08) === 0) break;
   }
 
   return entries;
+}
+
+function decodeZipName(nameBytes: Uint8Array): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(nameBytes);
+  } catch {
+    return new TextDecoder("latin1").decode(nameBytes);
+  }
 }
 
 function scanZip(bytes: Uint8Array): void {
