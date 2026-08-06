@@ -334,13 +334,13 @@ textarea:focus-visible {
   transform: translateY(-2px);
 }
 
-.agent-entry__send:disabled {
-  /* Keep the disabled control legible while retaining the reference's soft blue state. */
+.agent-entry__send:disabled,
+.gov-agent-composer__send:disabled {
   opacity: 1;
-  color: var(--blue-600);
-  background: var(--blue-100);
+  color: #697586;
+  background: #d8dee8;
   box-shadow: none;
-  cursor: default;
+  cursor: not-allowed;
 }
 
 /* Popular services */
@@ -1029,6 +1029,59 @@ textarea:focus-visible {
   background: transparent;
 }
 
+.message__citations {
+  margin-top: 0.85em;
+  padding-top: 0.65em;
+  border-top: 1px solid #e5edf7;
+  color: #54709a;
+  font-size: 0.72rem;
+  line-height: 1.45;
+}
+
+.message__citations-title {
+  margin: 0 0 0.25em;
+  color: #31527f;
+  font-weight: 700;
+}
+
+.message__citation-list {
+  display: grid;
+  gap: 0.25em;
+  margin: 0;
+  padding-left: 1.1em;
+}
+
+.message__citation-item {
+  min-width: 0;
+}
+
+.message__citations a {
+  color: #0d63eb;
+  overflow-wrap: anywhere;
+  text-decoration: underline;
+}
+
+.message__citation-group {
+  display: block;
+  margin-top: 0.18em;
+  padding-left: 0.8em;
+  color: #6a82a6;
+}
+
+.message__citation-group-label {
+  display: block;
+}
+
+.message__citation-url-list {
+  display: grid;
+  gap: 0.12em;
+  margin-top: 0.08em;
+}
+
+.message__citation-url-list a {
+  display: block;
+}
+
 .message--tool {
   display: flex;
   align-items: center;
@@ -1151,14 +1204,6 @@ textarea:focus-visible {
   transform: translateY(-2px);
 }
 
-.gov-agent-composer__send:disabled {
-  opacity: 1;
-  color: var(--blue-600);
-  background: var(--blue-100);
-  box-shadow: none;
-  cursor: default;
-}
-
 .gov-agent-composer__file-input {
   display: none;
 }
@@ -1250,6 +1295,19 @@ textarea:focus-visible {
   font-size: 0.62rem;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
+}
+
+.attachment-card__spinner {
+  display: inline-grid;
+  place-items: center;
+  color: #8194b3;
+  animation: attachment-card-spin 800ms linear infinite;
+}
+
+@keyframes attachment-card-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .attachment-card__status-text {
@@ -1842,6 +1900,10 @@ textarea:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .attachment-card__spinner {
+    animation: none;
   }
 
   *,

@@ -45,6 +45,7 @@ BLOCKED_OFFICE_SUFFIXES = frozenset({
     ".exe", ".dll", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
     ".class", ".swf", ".wsf", ".sh", ".bash", ".py", ".rb", ".hta", ".msi", ".msp",
 })
+OFFICE_CONTAINER_MAGIC_TYPES = frozenset({"application/zip", "application/x-zip-compressed"})
 
 MEDIA_EXTENSIONS = {
     "application/pdf": ".pdf",
@@ -106,6 +107,18 @@ REQUIRED_OFFICE_MEMBERS = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": "xl/workbook.xml",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": "ppt/presentation.xml",
 }
+HYPERLINK_RELATIONSHIP_TYPE = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink"
+)
+ATTACHED_TEMPLATE_RELATIONSHIP_TYPE = (
+    "http://schemas.openxmlformats.org/officeDocument/2006/relationships/attachedTemplate"
+)
+
+
+def is_windows_local_file_target(target: str) -> bool:
+    prefix = "file:///"
+    path = target[len(prefix):] if target.casefold().startswith(prefix) else ""
+    return len(path) >= 3 and path[0].isalpha() and path[1] == ":" and path[2] in "/\\"
 
 
 def inspect_office(
@@ -168,8 +181,17 @@ def inspect_office(
             elif raw_tag == "Relationship":
                 candidates = [root]
             for rel in candidates:
-                target_mode = rel.get("TargetMode", "")
-                if target_mode == "External":
+                target_mode = rel.get("TargetMode", "").casefold()
+                relationship_type = rel.get("Type", "").casefold()
+                local_attached_template = (
+                    relationship_type == ATTACHED_TEMPLATE_RELATIONSHIP_TYPE.casefold()
+                    and is_windows_local_file_target(rel.get("Target", ""))
+                )
+                if (
+                    target_mode == "external"
+                    and relationship_type != HYPERLINK_RELATIONSHIP_TYPE.casefold()
+                    and not local_attached_template
+                ):
                     raise DocumentError("UNSAFE_OFFICE_DOCUMENT")
         except ET.ParseError:
             continue
@@ -209,12 +231,15 @@ def inspect_document(
         "image/webp": {"image/webp"},
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            *OFFICE_CONTAINER_MAGIC_TYPES,
         },
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            *OFFICE_CONTAINER_MAGIC_TYPES,
         },
         "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
             "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+            *OFFICE_CONTAINER_MAGIC_TYPES,
         },
     }
     if detected not in allowed_magic.get(metadata.mediaType, set()):

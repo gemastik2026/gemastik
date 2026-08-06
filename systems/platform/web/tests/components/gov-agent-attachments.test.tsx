@@ -19,6 +19,8 @@ vi.mock("@/components/gov-agent/client", () => ({
 
 import { GovAgent } from "@/components/gov-agent";
 import { GovAgentDialog } from "@/components/gov-agent/dialog";
+import { AttachmentCard } from "@/components/gov-agent/attachment-card";
+import type { ClientAttachment } from "@/components/gov-agent/types";
 import { INITIAL_STATE, type GovAgentClientState } from "@/components/gov-agent/reducer";
 import type { ConversationAttachmentSummary } from "@/lib/gov-agent/contracts";
 
@@ -52,6 +54,23 @@ const messageAttachment: ConversationAttachmentSummary = {
   contextKind: "document",
   contextState: "ready",
 };
+
+function makeClientAttachment(
+  overrides: Partial<ClientAttachment> = {},
+): ClientAttachment {
+  return {
+    clientId: "client-card",
+    file: new File(["file"], "proposal.pdf", { type: "application/pdf" }),
+    uploadStatus: "ready",
+    contextStatus: "ready",
+    progress: 100,
+    attachmentId: "00000000-0000-4000-8000-000000000201",
+    uploadUrl: null,
+    idempotencyKey: "00000000-0000-4000-8000-000000000202",
+    error: null,
+    ...overrides,
+  };
+}
 
 function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
   const state: GovAgentClientState = {
@@ -93,6 +112,71 @@ afterEach(() => {
 });
 
 describe("Gov-Agent Attachments", () => {
+  it("renders a spinner instead of processing text during finalization", () => {
+    render(
+      <AttachmentCard
+        attachment={makeClientAttachment({ uploadStatus: "finalizing" })}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: /memproses berkas/i })).toBeInTheDocument();
+    expect(screen.queryByText("Memproses…")).not.toBeInTheDocument();
+  });
+
+  it("keeps the spinner visible while a ready document is still being parsed", () => {
+    render(
+      <AttachmentCard
+        attachment={makeClientAttachment({ contextStatus: "pending" })}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("status", { name: /memproses berkas/i })).toBeInTheDocument();
+    expect(screen.queryByText("Memproses…")).not.toBeInTheDocument();
+  });
+
+  it("shows Retry when parsing a supported document fails", async () => {
+    const user = userEvent.setup();
+    const onRetry = vi.fn();
+
+    render(
+      <AttachmentCard
+        attachment={makeClientAttachment({ contextStatus: "failed" })}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+        onRetry={onRetry}
+      />,
+    );
+
+    expect(screen.getByText("Gagal")).toBeInTheDocument();
+    expect(screen.queryByRole("status", { name: /memproses berkas/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /coba lagi/i }));
+    expect(onRetry).toHaveBeenCalledWith("client-card");
+  });
+
+  it("does not show a parsing spinner for an unsupported attachment", () => {
+    render(
+      <AttachmentCard
+        attachment={makeClientAttachment({
+          file: new File(["file"], "archive.zip", { type: "application/zip" }),
+          contextStatus: "unavailable",
+        })}
+        onCancel={vi.fn()}
+        onDelete={vi.fn()}
+        onRetry={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("status", { name: /memproses berkas/i })).not.toBeInTheDocument();
+    expect(screen.getByText("Siap")).toBeInTheDocument();
+  });
+
   it("renders attachment card with file name, format, and size", () => {
     render(
       <div data-testid="attachment-card">

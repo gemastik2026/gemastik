@@ -167,3 +167,68 @@ describe("web scrape additive-to-cleanup migration chain", () => {
     expect(retry?.[0] ?? "").not.toContain("config_snapshot");
   });
 });
+
+describe("web scrape request-options shape repair migration", () => {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) =>
+    name.endsWith("_web_scrape_request_options_shape.sql"));
+  expect(filename).toBeDefined();
+  const repair = fs.readFileSync(path.join(directory, filename!), "utf8");
+
+  it("repairs legacy full request payloads and stores only options for new jobs", () => {
+    expect(repair).toContain("request_options = request_options -> 'options'");
+    expect(repair).toContain("p_payload -> 'options'");
+    expect(repair).not.toContain("'queued', p_payload, space_row.id");
+  });
+});
+
+describe("web scrape review decisions migration", () => {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) =>
+    name.endsWith("_web_scrape_review_decisions.sql"));
+  expect(filename).toBeDefined();
+  const review = fs.readFileSync(path.join(directory, filename!), "utf8");
+
+  it("applies each approve/reject decision to the selected revision", () => {
+    expect(review).toContain("create or replace function public.request_web_scrape_review(");
+    expect(review).toContain("jsonb_array_elements(p_decisions)");
+    expect(review).toContain("web_scrape_item_revisions");
+    expect(review).toContain("next_state");
+    expect(review).toContain("state = decision.next_state::public.web_scrape_result_state");
+    expect(review).not.toContain("set state = 'needs_review'");
+  });
+});
+
+describe("web scrape result index promotion migration", () => {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) =>
+    name.endsWith("_web_scrape_result_index_promotion.sql"));
+  expect(filename).toBeDefined();
+  const promotion = fs.readFileSync(path.join(directory, filename!), "utf8");
+
+  it("records the indexed artifact in the Knowledge source graph", () => {
+    expect(promotion).toContain("create or replace function public.complete_web_scrape_result_index(");
+    expect(promotion).toContain("insert into public.knowledge_sources");
+    expect(promotion).toContain("insert into public.knowledge_source_revisions");
+    expect(promotion).toContain("insert into public.knowledge_indexed_documents");
+    expect(promotion).toContain("indexed_revision_id = v_promoted_revision_id");
+    expect(promotion).toContain("knowledge_source_id = v_source.id");
+    expect(promotion).toContain("perform private.recompute_web_scrape_job(v_job.id)");
+  });
+});
+
+describe("web scrape retry enqueue migration", () => {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) =>
+    name.endsWith("_web_scrape_retry_enqueue.sql"));
+  expect(filename).toBeDefined();
+  const retry = fs.readFileSync(path.join(directory, filename!), "utf8");
+
+  it("reopens retryable results and creates a queued attempt", () => {
+    expect(retry).toContain("create or replace function public.request_web_scrape_retry(");
+    expect(retry).toContain("insert into public.web_scrape_runs");
+    expect(retry).toContain("state = 'retrying'");
+    expect(retry).toContain("next_attempt");
+    expect(retry).toContain("web_scrape_item_revisions");
+  });
+});

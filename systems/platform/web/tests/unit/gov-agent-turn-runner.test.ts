@@ -12,6 +12,7 @@ vi.mock("@/lib/env", () => ({
     NEXT_PUBLIC_SUPABASE_URL: "https://test.supabase.co",
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: "test-publishable-key-12345678901234567890",
     SUPABASE_SECRET_KEY: "test-secret-key-12345678901234567890",
+    GOV_AGENT_ATTACHMENT_KEY: Buffer.alloc(32, 7).toString("base64"),
     OLLAMA_BASE_URL: "http://127.0.0.1:11434",
     OLLAMA_MODEL: "llama3.2",
   }),
@@ -20,6 +21,7 @@ vi.mock("@/lib/env", () => ({
 import { runGovAgentTurn, type TurnBoundary } from "@/lib/gov-agent/turn-runner";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
+import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 import {
   EVALUATION_MAX_TURNS_EXCEEDED,
   filterLiveConfigForEvaluation,
@@ -133,6 +135,46 @@ function runTurn(input: {
 }
 
 describe("runGovAgentTurn — information flow", () => {
+  it("uses the evidence path before the model for information questions", async () => {
+    const model = new ScriptedModel([
+      { kind: "text", text: "MODEL MUST NOT ANSWER DIRECTLY" },
+    ]);
+    const citation = {
+      sourceId: crypto.randomUUID(),
+      title: "Alur Permohonan PPID",
+      location: { type: "url", url: "https://ppid.example/permohonan" },
+      images: ["https://ppid.example/images/alur.png"],
+    };
+    const answerInformation = vi.fn(async ({ onToken, onCitation }: {
+      onToken: (delta: string) => void;
+      onCitation: (value: typeof citation) => void;
+    }) => {
+      onCitation(citation);
+      onToken("Jawaban resmi.");
+      return { text: "Jawaban resmi.", citations: [citation] };
+    });
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "jelaskan alur permohonan informasi", attachmentIds: [] },
+      live: live(),
+      conversationId: "conv-knowledge-route",
+      correlationId: "corr-knowledge-route",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, answerInformation },
+    });
+
+    expect(answerInformation).toHaveBeenCalledTimes(1);
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: "Jawaban resmi.",
+      citations: [citation],
+    });
+  });
+
   it("streams a plain answer and stays active", async () => {
     const boundary = await runTurn({
       turn: { type: "message", text: "halo", attachmentIds: [] },
@@ -158,6 +200,100 @@ describe("runGovAgentTurn — information flow", () => {
     expect(user?.attachmentIds).toEqual([attachmentId]);
     expect(assistant?.attachmentIds).toEqual([]);
     expect(user?.content).not.toContain(attachmentId);
+  });
+
+  it("answers unreadable selected files without invoking the model", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000011";
+    const model = new ScriptedModel([
+      { kind: "text", text: "MODEL SHOULD NOT BE CALLED" },
+    ]);
+    const unreadable: TurnAttachment = {
+      id: attachmentId,
+      displayName: "Laporkan_Magang_Agile_Testing.md",
+      detectedMime: "text/markdown",
+      byteSize: 42_000,
+      checksum: "a".repeat(64),
+      transportReady: true,
+      contextKind: "document",
+      contextState: "failed",
+      contextFailureCode: "PROCESSING_FAILED",
+    };
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "bisakah anda baca file ini?",
+        attachmentIds: [attachmentId],
+      },
+      live: live(),
+      conversationId: "conv-1",
+      correlationId: "corr-1",
+      signal: new AbortController().signal,
+      attachments: [unreadable],
+      availableAttachments: [unreadable],
+      deps: { ...deps([]), model },
+    });
+
+    expect(boundary.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: "Maaf, saya tidak bisa membaca file format tersebut.",
+    });
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it("keeps an unreadable selected file available for an explicit MCP delivery request", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000012";
+    const model = new ScriptedModel([
+      {
+        kind: "tool_call",
+        tool: "prepare_mcp_attachments",
+        arguments: {
+          operation: "ppid_submit_request",
+          assignments: [{ attachmentId, fieldKey: "ktp" }],
+        },
+      },
+      { kind: "text", text: "File siap digunakan untuk pengajuan." },
+    ]);
+    const unreadable: TurnAttachment = {
+      id: attachmentId,
+      displayName: "Laporkan_Magang_Agile_Testing.md",
+      detectedMime: "text/markdown",
+      byteSize: 42_000,
+      checksum: "a".repeat(64),
+      transportReady: true,
+      contextKind: "document",
+      contextState: "failed",
+      contextFailureCode: "PROCESSING_FAILED",
+    };
+    const prepareAttachments = vi.fn().mockResolvedValue("Review dibuat.");
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "kirimkan file ini untuk pengajuan",
+        attachmentIds: [attachmentId],
+      },
+      live: live(),
+      conversationId: "conv-1",
+      correlationId: "corr-1",
+      signal: new AbortController().signal,
+      attachments: [unreadable],
+      availableAttachments: [unreadable],
+      deps: { ...deps([]), model, prepareAttachments },
+    });
+
+    expect(prepareAttachments).toHaveBeenCalledWith({
+      operation: "ppid_submit_request",
+      assignments: [{ attachmentId, fieldKey: "ktp" }],
+    });
+    expect(boundary.messages.at(-1)?.content).toBe(
+      "File siap digunakan untuk pengajuan.",
+    );
+    expect(model.requests.length).toBeGreaterThan(0);
   });
 });
 
@@ -269,6 +405,31 @@ describe("runGovAgentTurn — submission journey", () => {
 });
 
 describe("runGovAgentTurn — failure handling", () => {
+  it("reports max-turn guard as an error instead of emitting the configured fallback message", async () => {
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "halo", attachmentIds: [] },
+      live: live(),
+      conversationId: "conv-max-turns",
+      correlationId: "corr-max-turns",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([]),
+        model: new MaxTurnsModel([]),
+      },
+    });
+
+    expect(boundary.messages.some((message) => message.content === live().fallbackMessage)).toBe(false);
+    expect(boundary.events).toContainEqual({
+      version: 1,
+      type: "error",
+      code: "INTERNAL_ERROR",
+      retryable: true,
+    });
+  });
+
   it("maps a corrupt run state to SNAPSHOT_INVALID and fails the conversation", async () => {
     const promptConfirmationId = crypto.randomUUID();
     const boundary = await runTurn({
@@ -306,6 +467,44 @@ describe("runGovAgentTurn — failure handling", () => {
     expect(boundary.events.some((event) => event.type === "error" && event.code === "OLLAMA_UNAVAILABLE" && event.retryable)).toBe(true);
     expect(boundary.runState).toBeNull();
     expect(boundary.publicState).toBe("active");
+  });
+
+  it("maps an Agents SDK-wrapped knowledge dependency failure to one retryable OLLAMA error", async () => {
+    const model = new ScriptedModel([
+      {
+        kind: "tool_call",
+        tool: "knowledge_search",
+        arguments: { query: "Bagaimana cara membayar pajak daerah?" },
+      },
+    ]);
+    const dependencyError = Object.assign(new Error("DEPENDENCY_UNAVAILABLE"), {
+      code: "DEPENDENCY_UNAVAILABLE",
+    });
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "Pajak daerah", attachmentIds: [] },
+      live: live(),
+      conversationId: "conv-1",
+      correlationId: "corr-1",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([]),
+        model,
+        answerInformation: async () => {
+          throw dependencyError;
+        },
+      },
+    });
+
+    const dependencyErrors = boundary.events.filter(
+      (event) => event.type === "error" && event.code === "OLLAMA_UNAVAILABLE",
+    );
+    expect(dependencyErrors).toHaveLength(1);
+    expect(dependencyErrors[0]).toMatchObject({ retryable: true });
+    expect(boundary.runState).toBeNull();
   });
 });
 

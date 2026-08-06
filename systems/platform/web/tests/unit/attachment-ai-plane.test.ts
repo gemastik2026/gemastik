@@ -244,6 +244,13 @@ describe("parseAttachment", () => {
     });
     expect(parsed.markdown).toEqual(markdown);
     expect(client.createParseJob).toHaveBeenCalledOnce();
+    expect(client.createParseJob).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ parseProfile: "chat-fast" }),
+      bytes,
+      attachmentId,
+      undefined,
+    );
     expect((client as unknown as { uploadDocument?: unknown }).uploadDocument).toBeUndefined();
   });
 

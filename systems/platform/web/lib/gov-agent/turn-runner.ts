@@ -6,6 +6,7 @@ import {
   buildGovConversationAgent,
   type AgentFactoryDeps,
   type RunControl,
+  shouldForceKnowledgeSearch,
 } from "./agent-factory";
 import {
   assertExecutionAuthorized,
@@ -19,13 +20,19 @@ import {
   GovConversationSession,
   type StoredConversationMessage,
 } from "./conversation-session";
-import type { answerInformation } from "@/lib/lightrag/information";
+import { answerInformation } from "@/lib/lightrag/information";
 import type { DispatchMutationFn } from "./mutation-dispatch";
 import type { TurnAttachment, PreparedTurnModelInput } from "./attachments/runtime";
 import { buildTurnModelInput } from "./attachments/runtime";
+import {
+  isUnreadableAttachmentContext,
+  isUnreadableAttachmentReadRequest,
+  UNREADABLE_ATTACHMENT_MESSAGE,
+} from "./attachments/routing";
 import { serializeRunStateWithoutBinary } from "./run-state-sanitizer";
 import type { PreparedAttachment } from "./attachments/repository";
 import type {
+  Citation,
   GateState,
   PromptDescriptor,
   PublicWorkflowState,
@@ -41,11 +48,7 @@ export type NewSafeMessage = {
   content: string;
   status: "committed";
   attachmentIds: string[];
-  citations: Array<{
-    sourceId: string;
-    title: string;
-    location: Record<string, unknown>;
-  }>;
+  citations: Citation[];
 };
 
 export type SafeAuditEvent = {
@@ -97,11 +100,7 @@ export type TurnRunnerDeps = {
     attachmentIds: string[];
   }) => Promise<{
     text: string;
-    citations: Array<{
-      sourceId: string;
-      title: string;
-      location: Record<string, unknown>;
-    }>;
+    citations: Citation[];
     images?: Array<{
       attachmentId: string;
       dataUrl: string;
@@ -145,6 +144,18 @@ function newMessage(
     attachmentIds,
     citations,
   };
+}
+
+function shouldRefuseUnreadableAttachmentRead(input: {
+  turn: TurnInput;
+  attachments: TurnAttachment[];
+}): boolean {
+  return input.turn.type === "message"
+    && input.attachments.length > 0
+    && isUnreadableAttachmentReadRequest(input.turn.text)
+    && input.attachments.every((attachment) =>
+      isUnreadableAttachmentContext(attachment.contextState),
+    );
 }
 
 export async function runGovAgentTurn(input: {
@@ -226,6 +237,15 @@ export async function runGovAgentTurn(input: {
     attachmentAnswer: null,
     mutationOutcome: null,
   };
+  const refuseUnreadableAttachmentRead = shouldRefuseUnreadableAttachmentRead({
+    turn: input.turn,
+    attachments,
+  });
+  const routeToKnowledge = input.turn.type === "message"
+    && input.runState === null
+    && attachments.length === 0
+    && availableAttachments.length === 0
+    && shouldForceKnowledgeSearch(input.turn.text);
   const gateRef = { current: gate };
   const built = buildGovConversationAgent({
     live,
@@ -236,6 +256,7 @@ export async function runGovAgentTurn(input: {
     signal,
     sink: { emit },
     control,
+    forceKnowledgeSearch: routeToKnowledge,
     deps: {
       dispatch: deps.dispatch,
       answerInformation: deps.answerInformation,
@@ -360,7 +381,7 @@ export async function runGovAgentTurn(input: {
   };
 
   try {
-    await built.connect();
+    if (!refuseUnreadableAttachmentRead) await built.connect();
     try {
       const { gate: transitioned, transition } = transitionGate({
         gate: gateRef.current,
@@ -443,7 +464,32 @@ export async function runGovAgentTurn(input: {
           const preservedRunState = input.runState;
           messages.push(newMessage("user", input.turn.text, [], input.turn.attachmentIds));
 
-          if (attachments.length > 0 || availableAttachments.length > 0) {
+          if (refuseUnreadableAttachmentRead) {
+            messages.push(newMessage("assistant", UNREADABLE_ATTACHMENT_MESSAGE));
+          } else if (routeToKnowledge) {
+            emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "started" });
+            try {
+              const answerInfo = deps.answerInformation ?? answerInformation;
+              const result = await answerInfo({
+                query: input.turn.text,
+                signal,
+                onCitation: (citation) => emit({ version: 1, type: "citation", citation }),
+                onToken: (delta) => emit({ version: 1, type: "token", delta }),
+              });
+              control.knowledgeAnswer = { text: result.text, citations: result.citations };
+              lastFinalOutput = result.text.trim().length > 0
+                ? result.text
+                : "Maaf, saya belum menemukan informasi resmi yang relevan untuk pertanyaan tersebut.";
+              emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "succeeded" });
+            } catch (error) {
+              emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
+              const code = error instanceof Error && error.message === "RETRIEVAL_EMPTY"
+                ? "RETRIEVAL_EMPTY"
+                : "OLLAMA_UNAVAILABLE";
+              emit({ version: 1, type: "error", code, retryable: code === "OLLAMA_UNAVAILABLE" });
+              throw error;
+            }
+          } else if (attachments.length > 0 || availableAttachments.length > 0) {
             const preparedInput: PreparedTurnModelInput = await buildTurnModelInput({
               text: input.turn.text,
               conversationId,
@@ -525,19 +571,16 @@ export async function runGovAgentTurn(input: {
     if (error instanceof SnapshotInvalidError) {
       return failSnapshotInvalid();
     }
-    if (error instanceof MaxTurnsExceededError) {
-      messages.push(newMessage("assistant", live.fallbackMessage));
-      emitState("active");
-      return finish();
+    if (error instanceof MaxTurnsExceededError || error instanceof ModelRefusalError) {
+      emit({ version: 1, type: "error", code: "INTERNAL_ERROR", retryable: true });
+      return finish({ runState: null });
     }
-    if (error instanceof ModelRefusalError) {
-      messages.push(newMessage("assistant", live.fallbackMessage));
-      return finish();
-    }
-    if (!isModelConnectivityError(error)) {
+    if (!isModelConnectivityError(error) && !isRetryableDependencyError(error)) {
       throw error;
     }
-    emit({ version: 1, type: "error", code: "OLLAMA_UNAVAILABLE", retryable: true });
+    if (!events.some((event) => event.type === "error" && event.code === "OLLAMA_UNAVAILABLE")) {
+      emit({ version: 1, type: "error", code: "OLLAMA_UNAVAILABLE", retryable: true });
+    }
     return finish({ runState: null });
   }
 }
@@ -552,6 +595,16 @@ function isModelConnectivityError(error: unknown): boolean {
     message.includes("connection") ||
     message.includes("socket")
   );
+}
+
+function isRetryableDependencyError(error: unknown): boolean {
+  const code =
+    error && typeof error === "object" && "code" in error
+      ? (error as { code?: unknown }).code
+      : undefined;
+  const message = error instanceof Error ? error.message : String(error);
+  return code === "DEPENDENCY_UNAVAILABLE"
+    || message.toUpperCase().includes("DEPENDENCY_UNAVAILABLE");
 }
 
 class SnapshotInvalidError extends Error {}

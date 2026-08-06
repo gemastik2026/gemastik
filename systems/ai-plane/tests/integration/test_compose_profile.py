@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 import yaml
@@ -50,10 +51,18 @@ def test_network_membership() -> None:
         for name, service in compose["services"].items()
     }
     assert networks == {
-        "lightrag-adapter": {"storage", "documents", "inference"},
+        "lightrag-adapter": {"storage", "documents", "inference", "ollama-egress"},
         "lightrag-postgres": {"storage"},
         "mineru-api": {"documents", "inference"},
         "ai-inference": {"inference"},
+    }
+
+
+def test_lightrag_adapter_ollama_egress_is_not_internal() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    assert compose["networks"]["ollama-egress"]["internal"] is False
+    assert set(compose["services"]["lightrag-adapter"]["networks"]) == {
+        "storage", "documents", "inference", "ollama-egress",
     }
 
 
@@ -63,6 +72,35 @@ def test_mineru_api_does_not_mount_vlm_or_reranker() -> None:
     vol_str = "\n".join(vols)
     assert "mineru-vlm" not in vol_str
     assert "bge-reranker" not in vol_str
+
+
+def test_mineru_api_output_is_writable_for_service_uid() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    tmpfs = compose["services"]["mineru-api"].get("tmpfs", [])
+    output_mounts = [mount for mount in tmpfs if mount.startswith("/var/lib/mineru/output:")]
+
+    assert len(output_mounts) == 1
+    assert "uid=${AI_PLANE_UID}" in output_mounts[0]
+    assert "gid=${AI_PLANE_GID}" in output_mounts[0]
+
+
+def test_mineru_api_mounts_locked_pipeline_snapshot() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    lock = json.loads((ROOT / "models.lock.json").read_text())
+    volumes = compose["services"]["mineru-api"].get("volumes", [])
+    pipeline_volume = next(volume for volume in volumes if ":/models/mineru-pipeline:ro" in volume)
+    revision = lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"]
+
+    assert f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline:ro" in pipeline_volume
+
+
+def test_mineru_parser_and_vllm_use_separate_python_dependency_views() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    parser_env = compose["services"]["mineru-api"]["environment"]
+    vllm_env = compose["services"]["ai-inference"]["environment"]
+
+    assert parser_env["PYTHONPATH"] == "/opt/mineru-packages"
+    assert vllm_env["PYTHONPATH"] == "/opt/mineru-runtime"
 
 
 def test_every_runtime_has_security_and_resource_bounds() -> None:

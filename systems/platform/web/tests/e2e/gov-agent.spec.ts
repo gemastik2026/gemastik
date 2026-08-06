@@ -327,6 +327,106 @@ test("desktop Gov-Agent keyboard navigation", async ({ page }, testInfo) => {
   await expect(dialog).toBeHidden();
 });
 
+test("desktop Gov-Agent Pajak Daerah quick topic completes once without a generic error", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+
+  const consoleErrors: string[] = [];
+  const turnRequests: Array<Record<string, unknown>> = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") {
+      consoleErrors.push(message.text());
+    }
+  });
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST"
+      && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(request.url()).pathname)
+    ) {
+      turnRequests.push(request.postDataJSON() as Record<string, unknown>);
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /lampirkan berkas/i }).first().click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByTestId("conversation-id")).toHaveCount(1, { timeout: 15_000 });
+
+  const turnResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === "POST"
+    && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname),
+  );
+  await dialog.getByRole("button", { name: /pajak daerah/i }).click();
+  const turnResponse = await turnResponsePromise;
+  expect(turnResponse.status()).toBe(200);
+  await turnResponse.finished();
+  await expect(dialog.getByText("Bagaimana cara mengecek atau membayar pajak daerah?"))
+    .toBeVisible();
+  await expect(dialog.getByTestId("message-text")).toHaveCount(1, { timeout: 30_000 });
+  await expect(dialog.getByTestId("message-error")).toHaveCount(0);
+
+  expect(turnRequests).toHaveLength(1);
+  expect(turnRequests[0]).toMatchObject({
+    input: {
+      type: "message",
+      text: "Bagaimana cara mengecek atau membayar pajak daerah?",
+      attachmentIds: [],
+    },
+  });
+  expect(consoleErrors).toEqual([]);
+  await page.screenshot({ path: "/tmp/gemastik-gov-agent-pajak-daerah.png" });
+});
+
+test("desktop Gov-Agent Cek Bansos quick topic completes once without a generic error", async ({ page }, testInfo) => {
+  test.skip(testInfo.project.name !== "desktop-chromium");
+
+  const consoleErrors: string[] = [];
+  const turnRequests: Array<Record<string, unknown>> = [];
+  page.on("console", (message) => {
+    if (message.type() === "error" || message.type() === "warning") {
+      consoleErrors.push(message.text());
+    }
+  });
+  page.on("request", (request) => {
+    if (
+      request.method() === "POST"
+      && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(request.url()).pathname)
+    ) {
+      turnRequests.push(request.postDataJSON() as Record<string, unknown>);
+    }
+  });
+
+  await page.goto("/");
+  await page.getByRole("button", { name: /lampirkan berkas/i }).first().click();
+  const dialog = page.getByRole("dialog", { name: /gov-agent/i });
+  await expect(dialog).toBeVisible();
+
+  await expect(dialog.getByTestId("conversation-id")).toHaveCount(1, { timeout: 15_000 });
+  const turnResponsePromise = page.waitForResponse((response) =>
+    response.request().method() === "POST"
+    && /\/api\/gov-agent\/conversations\/[^/]+\/turns$/.test(new URL(response.url()).pathname),
+  );
+  await dialog.getByRole("button", { name: /cek bansos/i }).click();
+  const turnResponse = await turnResponsePromise;
+  expect(turnResponse.status()).toBe(200);
+  await turnResponse.finished();
+  await expect(dialog.getByText("Bagaimana cara memeriksa status bantuan sosial?"))
+    .toBeVisible();
+  await expect(dialog.getByTestId("message-text")).toHaveCount(1, { timeout: 30_000 });
+  await expect(dialog.getByTestId("message-error")).toHaveCount(0);
+
+  expect(turnRequests).toHaveLength(1);
+  expect(turnRequests[0]).toMatchObject({
+    input: {
+      type: "message",
+      text: "Bagaimana cara memeriksa status bantuan sosial?",
+      attachmentIds: [],
+    },
+  });
+  expect(consoleErrors).toEqual([]);
+  await page.screenshot({ path: "/tmp/gemastik-gov-agent-cek-bansos.png" });
+});
+
 test("desktop Gov-Agent live runtime loads workspace snapshot per turn", async ({ page }, testInfo) => {
   test.skip(testInfo.project.name !== "desktop-chromium");
   await page.goto("/");

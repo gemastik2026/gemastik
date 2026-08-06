@@ -97,6 +97,46 @@ function pause(signal: AbortSignal) {
   });
 }
 
+function documentIdentityMismatch(contentChecksum: string, pipelineHash: string) {
+  return Object.assign(new Error("DOCUMENT_IDENTITY_MISMATCH"), {
+    code: "DOCUMENT_IDENTITY_MISMATCH",
+    retryable: false,
+    contentChecksum,
+    pipelineHash,
+  });
+}
+
+async function waitForIndexedDocument(input: {
+  client: LightRagClient;
+  workspaceKey: string;
+  documentKey: string;
+  contentChecksum: string;
+  pipelineHash: string;
+  signal: AbortSignal;
+}): Promise<IndexedDocument> {
+  for (;;) {
+    const status = await input.client.getDocument(input.workspaceKey, input.documentKey, input.signal);
+    if (status.contentChecksum !== input.contentChecksum || status.pipelineHash !== input.pipelineHash) {
+      throw documentIdentityMismatch(input.contentChecksum, input.pipelineHash);
+    }
+    if (status.status === "processed") {
+      return {
+        workspaceKey: input.workspaceKey,
+        documentKey: input.documentKey,
+        contentChecksum: input.contentChecksum,
+        pipelineHash: input.pipelineHash,
+      };
+    }
+    if (status.status === "failed") {
+      throw Object.assign(new Error(status.failure?.code ?? "PROCESSING_FAILED"), {
+        code: status.failure?.code ?? "PROCESSING_FAILED",
+        retryable: status.failure?.retryable ?? true,
+      });
+    }
+    await pause(input.signal);
+  }
+}
+
 async function deleteRejectedDocument(input: {
   db: SupabaseClient<Database>;
   client: LightRagClient;
@@ -254,37 +294,45 @@ export async function indexDocumentWithoutServing(input: {
   const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
   const readiness = await input.client.getReadiness(input.workspaceKey, input.signal);
   const pipelineHash = readiness.pipelineHash;
-  await input.client.uploadDocument(
-    input.workspaceKey,
-    {
-      documentKey: input.documentKey,
-      filename: input.documentKey,
-      mediaType: input.mediaType,
-      contentChecksum,
-      pipelineHash,
-    },
-    input.bytes,
-    mutationIdempotencyKey("insert", input.documentKey, input.documentKey, contentChecksum, pipelineHash),
-    input.signal,
-  );
-  for (;;) {
-    const status = await input.client.getDocument(input.workspaceKey, input.documentKey, input.signal);
-    if (status.status === "processed") {
-      return {
+  try {
+    await input.client.uploadDocument(
+      input.workspaceKey,
+      {
+        documentKey: input.documentKey,
+        filename: input.documentKey,
+        mediaType: input.mediaType,
+        contentChecksum,
+        pipelineHash,
+      },
+      input.bytes,
+      mutationIdempotencyKey("insert", input.documentKey, input.documentKey, contentChecksum, pipelineHash),
+      input.signal,
+    );
+  } catch (error: unknown) {
+    const err = error as { code?: string };
+    if (err.code !== "IDEMPOTENCY_CONFLICT") throw error;
+    try {
+      return await waitForIndexedDocument({
+        client: input.client,
         workspaceKey: input.workspaceKey,
         documentKey: input.documentKey,
         contentChecksum,
         pipelineHash,
-      };
-    }
-    if (status.status === "failed") {
-      throw Object.assign(new Error(status.failure?.code ?? "PROCESSING_FAILED"), {
-        code: status.failure?.code ?? "PROCESSING_FAILED",
-        retryable: status.failure?.retryable ?? true,
+        signal: input.signal,
       });
+    } catch (existingError: unknown) {
+      if ((existingError as { code?: string }).code === "NOT_FOUND") throw error;
+      throw existingError;
     }
-    await pause(input.signal);
   }
+  return waitForIndexedDocument({
+    client: input.client,
+    workspaceKey: input.workspaceKey,
+    documentKey: input.documentKey,
+    contentChecksum,
+    pipelineHash,
+    signal: input.signal,
+  });
 }
 
 /** Indexes approved bytes without publishing: writes the immutable artifact

@@ -212,8 +212,80 @@ function buildRawZip(entries: Array<{ name: string; content: Uint8Array }>): Uin
   return result;
 }
 
+function buildDataDescriptorZip(entries: Array<{ name: string; content: Uint8Array }>): Uint8Array {
+  const localParts: Uint8Array[] = [];
+  const centralParts: Uint8Array[] = [];
+  let localOffset = 0;
+
+  for (const entry of entries) {
+    const nameBytes = new TextEncoder().encode(entry.name);
+    const crcVal = crc32(entry.content);
+    const localHeader = new Uint8Array(30);
+    const localView = new DataView(localHeader.buffer);
+    localView.setUint32(0, 0x04034b50, true);
+    localView.setUint16(4, 20, true);
+    localView.setUint16(6, 0x08, true);
+    localView.setUint16(8, 0, true);
+    localView.setUint32(14, 0, true);
+    localView.setUint32(18, 0, true);
+    localView.setUint32(22, 0, true);
+    localView.setUint16(26, nameBytes.length, true);
+    localView.setUint16(28, 0, true);
+
+    const descriptor = new Uint8Array(16);
+    const descriptorView = new DataView(descriptor.buffer);
+    descriptorView.setUint32(0, 0x08074b50, true);
+    descriptorView.setUint32(4, crcVal, true);
+    descriptorView.setUint32(8, entry.content.length, true);
+    descriptorView.setUint32(12, entry.content.length, true);
+
+    localParts.push(localHeader, nameBytes, entry.content, descriptor);
+
+    const centralHeader = new Uint8Array(46);
+    const centralView = new DataView(centralHeader.buffer);
+    centralView.setUint32(0, 0x02014b50, true);
+    centralView.setUint16(4, 20, true);
+    centralView.setUint16(6, 20, true);
+    centralView.setUint16(8, 0x08, true);
+    centralView.setUint16(10, 0, true);
+    centralView.setUint32(16, crcVal, true);
+    centralView.setUint32(20, entry.content.length, true);
+    centralView.setUint32(24, entry.content.length, true);
+    centralView.setUint16(28, nameBytes.length, true);
+    centralView.setUint16(30, 0, true);
+    centralView.setUint16(32, 0, true);
+    centralView.setUint16(34, 0, true);
+    centralView.setUint16(36, 0, true);
+    centralView.setUint32(38, 0, true);
+    centralView.setUint32(42, localOffset, true);
+
+    centralParts.push(centralHeader, nameBytes);
+    localOffset += localHeader.length + nameBytes.length + entry.content.length + descriptor.length;
+  }
+
+  const centralOffset = localOffset;
+  const centralSize = centralParts.reduce((total, part) => total + part.length, 0);
+  const endOfCentralDirectory = new Uint8Array(22);
+  const eocdView = new DataView(endOfCentralDirectory.buffer);
+  eocdView.setUint32(0, 0x06054b50, true);
+  eocdView.setUint16(8, entries.length, true);
+  eocdView.setUint16(10, entries.length, true);
+  eocdView.setUint32(12, centralSize, true);
+  eocdView.setUint32(16, centralOffset, true);
+
+  const parts = [...localParts, ...centralParts, endOfCentralDirectory];
+  const result = new Uint8Array(parts.reduce((total, part) => total + part.length, 0));
+  let offset = 0;
+  for (const part of parts) {
+    result.set(part, offset);
+    offset += part.length;
+  }
+  return result;
+}
+
 export async function initializeFixtures(): Promise<{
   docxFixture: Uint8Array;
+  descriptorDocx: Uint8Array;
   xlsxFixture: Uint8Array;
   pptxFixture: Uint8Array;
   macroDocx: Uint8Array;
@@ -259,6 +331,10 @@ export async function initializeFixtures(): Promise<{
       { name: "ppt/presentation.xml", content: new TextDecoder().decode(pptData) },
     ]),
   ]);
+  const descriptorDocx = buildDataDescriptorZip([
+    { name: "[Content_Types].xml", content: ctData },
+    { name: "word/document.xml", content: docData },
+  ]);
 
   const macroDocx = buildRawZip([
     { name: "[Content_Types].xml", content: ctData },
@@ -277,7 +353,15 @@ export async function initializeFixtures(): Promise<{
     { name: "xl/workbook.xml", content: "A".repeat(200000) },
   ]);
 
-  return { docxFixture: docx, xlsxFixture: xlsx, pptxFixture: pptx, macroDocx, traversalDocx, bombXlsx };
+  return {
+    docxFixture: docx,
+    descriptorDocx,
+    xlsxFixture: xlsx,
+    pptxFixture: pptx,
+    macroDocx,
+    traversalDocx,
+    bombXlsx,
+  };
 }
 
 export const spoofedPdf: Uint8Array = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10]);

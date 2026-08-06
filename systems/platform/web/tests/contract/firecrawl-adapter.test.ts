@@ -233,7 +233,6 @@ describe("pinned Firecrawl v2 adapter", () => {
       url: crawlInput.url,
       includePaths: ["/public*"],
       excludePaths: ["/admin*"],
-      maxPathDepth: 2,
       maxDiscoveryDepth: 3,
       limit: 100,
       sitemap: "include",
@@ -375,6 +374,18 @@ describe("pinned Firecrawl v2 adapter", () => {
     expect(page.failures).toEqual([]);
     expect(page.total).toBe(2);
     expect(page.completed).toBe(1);
+  });
+
+  it("accepts self-hosted crawl timing fields in asynchronous responses", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
+      ...fixture("job-page.json"),
+      createdAt: "2026-08-07T06:17:13.268Z",
+      duration: 32.668,
+    }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await expect(client.getJobPage("crawl", "crawl-1", null, AbortSignal.timeout(1000)))
+      .resolves.toMatchObject({ status: "completed", documents: expect.any(Array) });
   });
 
   it("collects partial failures without losing successfully acquired pages", async () => {
