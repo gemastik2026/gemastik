@@ -25,6 +25,7 @@ export const parseJobMetadataSchema = z.object({
   filename: z.string().min(1).max(180),
   mediaType: adapterMediaTypeSchema,
   inputChecksum: opaqueKeySchema,
+  parseProfile: z.enum(["knowledge", "chat-fast"]).optional(),
 }).strict();
 export type ParseJobMetadata = z.infer<typeof parseJobMetadataSchema>;
 

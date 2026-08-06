@@ -16,12 +16,15 @@ LABEL org.opencontainers.image.revision="${AI_PLANE_RELEASE_SHA}" \
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PATH="/opt/mineru-packages/bin:${PATH}" \
-    PYTHONPATH="/opt/mineru-packages:${PYTHONPATH}"
+    PATH="/opt/mineru-packages/bin:${PATH}"
 
 COPY --from=builder /opt/mineru-packages /opt/mineru-packages
 RUN rm -rf /opt/mineru-packages/torch* /opt/mineru-packages/nvidia* \
            /opt/mineru-packages/triton* /opt/mineru-packages/torchvision* \
-           /opt/mineru-packages/functorch* /opt/mineru-packages/torchgen
+           /opt/mineru-packages/functorch* /opt/mineru-packages/torchgen \
+    && cp -a /opt/mineru-packages /opt/mineru-runtime \
+    && rm -rf /opt/mineru-runtime/transformers* \
+              /opt/mineru-runtime/huggingface_hub* \
+              /opt/mineru-runtime/tokenizers*
 COPY mineru-api.json /etc/mineru/mineru-api.json
 COPY inference_supervisor.py inference_health.py /opt/gemastik/

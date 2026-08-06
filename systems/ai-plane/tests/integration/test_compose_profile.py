@@ -86,6 +86,15 @@ def test_mineru_api_mounts_locked_pipeline_snapshot() -> None:
     assert f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline:ro" in pipeline_volume
 
 
+def test_mineru_parser_and_vllm_use_separate_python_dependency_views() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    parser_env = compose["services"]["mineru-api"]["environment"]
+    vllm_env = compose["services"]["ai-inference"]["environment"]
+
+    assert parser_env["PYTHONPATH"] == "/opt/mineru-packages"
+    assert vllm_env["PYTHONPATH"] == "/opt/mineru-runtime"
+
+
 def test_every_runtime_has_security_and_resource_bounds() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     for name, service in compose["services"].items():

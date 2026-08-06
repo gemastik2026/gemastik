@@ -648,6 +648,10 @@ components:
             - application/vnd.openxmlformats-officedocument.spreadsheetml.sheet
             - application/vnd.openxmlformats-officedocument.presentationml.presentation
         inputChecksum: { $ref: "#/components/schemas/OpaqueKey" }
+        parseProfile:
+          type: string
+          enum: [knowledge, chat-fast]
+          default: knowledge
     ParseJobResponse:
       type: object
       additionalProperties: false

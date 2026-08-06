@@ -42,3 +42,13 @@ def test_mineru_runtime_keeps_pinned_model_dependencies() -> None:
     assert "rm -rf /opt/mineru-packages/transformers*" not in dockerfile
     assert "rm -rf /opt/mineru-packages/huggingface_hub*" not in dockerfile
     assert "rm -rf /opt/mineru-packages/tokenizers*" not in dockerfile
+
+
+def test_mineru_runtime_has_a_vllm_compatible_dependency_view() -> None:
+    dockerfile = (ROOT / "mineru/Dockerfile").read_text()
+
+    assert "cp -a /opt/mineru-packages /opt/mineru-runtime" in dockerfile
+    assert "rm -rf /opt/mineru-runtime/transformers*" in dockerfile
+    assert "/opt/mineru-runtime/huggingface_hub*" in dockerfile
+    assert "/opt/mineru-runtime/tokenizers*" in dockerfile
+    assert 'PYTHONPATH="/opt/mineru-packages:${PYTHONPATH}"' not in dockerfile

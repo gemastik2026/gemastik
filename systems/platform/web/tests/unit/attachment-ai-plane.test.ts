@@ -246,7 +246,7 @@ describe("parseAttachment", () => {
     expect(client.createParseJob).toHaveBeenCalledOnce();
     expect(client.createParseJob).toHaveBeenCalledWith(
       expect.any(String),
-      expect.any(Object),
+      expect.objectContaining({ parseProfile: "chat-fast" }),
       bytes,
       attachmentId,
       undefined,
