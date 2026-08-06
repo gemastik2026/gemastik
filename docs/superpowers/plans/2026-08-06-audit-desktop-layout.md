@@ -27,7 +27,7 @@
 - Consumes: `SidebarInset` from `@/components/ui/sidebar`.
 - Produces: A focused regression assertion that the rendered inset includes `min-w-0`.
 
-- [ ] **Step 1: Write the failing test**
+- [x] **Step 1: Write the failing test**
 
 ```tsx
 import { render } from "@testing-library/react";
@@ -43,13 +43,13 @@ describe("SidebarInset", () => {
 });
 ```
 
-- [ ] **Step 2: Run the test to verify it fails**
+- [x] **Step 2: Run the test to verify it fails**
 
 Run: `npm test --workspace @gemastik/platform-web -- tests/components/sidebar.test.tsx`
 
 Expected: FAIL because the current `SidebarInset` class list does not include `min-w-0`.
 
-- [ ] **Step 3: Commit the failing test**
+- [x] **Step 3: Commit the failing test**
 
 ```bash
 git add systems/platform/web/tests/components/sidebar.test.tsx
@@ -65,7 +65,7 @@ git commit -m "test: cover sidebar inset shrink behavior"
 - Consumes: The existing `SidebarInset` component API and class composition.
 - Produces: A `main[data-slot="sidebar-inset"]` flex item that can shrink to the remaining viewport width.
 
-- [ ] **Step 1: Add the missing flex constraint**
+- [x] **Step 1: Add the missing flex constraint**
 
 Update the `SidebarInset` class list by adding `min-w-0`:
 
@@ -77,13 +77,13 @@ className={cn(
 )}
 ```
 
-- [ ] **Step 2: Run the focused test**
+- [x] **Step 2: Run the focused test**
 
 Run: `npm test --workspace @gemastik/platform-web -- tests/components/sidebar.test.tsx`
 
 Expected: PASS with 1 test passing.
 
-- [ ] **Step 3: Run lint and typecheck for the web workspace**
+- [x] **Step 3: Run lint and typecheck for the web workspace**
 
 Run: `npm run lint --workspace @gemastik/platform-web && npm run typecheck --workspace @gemastik/platform-web`
 
@@ -98,11 +98,11 @@ Expected: Both commands exit 0 with no new errors.
 - Consumes: The local platform web server at `http://127.0.0.1:3000` and the authenticated development account.
 - Produces: Fresh desktop screenshot and measurements proving the horizontal overflow is gone.
 
-- [ ] **Step 1: Authenticate and open the target route**
+- [x] **Step 1: Authenticate and open the target route**
 
 Use Playwright with a 1440x1000 viewport, authenticate through `/login`, then navigate to `/workspace/pemkab-bojonegoro/audit`.
 
-- [ ] **Step 2: Assert rendered layout and interaction health**
+- [x] **Step 2: Assert rendered layout and interaction health**
 
 Check all of the following:
 
@@ -116,13 +116,13 @@ await expect(page.getByRole("columnheader", { name: "Detail" })).toBeVisible();
 
 Also collect console errors and a viewport screenshot. The target interaction is opening one visible `Lihat metadata …` button and verifying the metadata sheet title appears.
 
-- [ ] **Step 3: Run the relevant automated checks**
+- [x] **Step 3: Run the relevant automated checks**
 
 Run: `npm test --workspace @gemastik/platform-web -- tests/components/sidebar.test.tsx`
 
 Expected: PASS.
 
-- [ ] **Step 4: Review the diff and commit the implementation**
+- [x] **Step 4: Review the diff and commit the implementation**
 
 ```bash
 git diff --check
