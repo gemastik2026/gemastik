@@ -139,7 +139,6 @@ smoke(`real Creator shell isolation (${runtime.reason})`, () => {
     expect(result.stdout).toContain("LC_ALL=C.UTF-8");
     expect(result.stdout).toContain("PATH=/usr/local/bin:/usr/bin:/bin");
     expect(result.stdout).not.toContain("SUPABASE_SECRET_KEY");
-    expect(result.stdout).not.toContain("SANDBOX_MUTATION_KEY_BASE64");
   });
 
   it("keeps the application source and parent container data out of the sandbox", async () => {

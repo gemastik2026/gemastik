@@ -4,7 +4,7 @@ This runbook is for the confirmed, non-production Supabase project and the isola
 
 ## Prepare the environment
 
-Copy `.env.example` to `.env.local` and replace placeholders with development credentials only. Keep `.env.local`, Supabase secret keys, MCP encryption keys, sandbox encryption keys, and database URLs out of source control and terminal output. Confirm the project reference through the Supabase plugin before applying migrations or enabling hosted tests. RLS and Data API grants are separate controls: every exposed `public` table must have RLS enabled, and browser roles receive only the columns they need.
+Copy `.env.example` to `.env.local` and replace placeholders with development credentials only. Keep `.env.local`, Supabase secret keys, MCP encryption keys, and database URLs out of source control and terminal output. Confirm the project reference through the Supabase plugin before applying migrations or enabling hosted tests. RLS and Data API grants are separate controls: every exposed `public` table must have RLS enabled, and browser roles receive only the columns they need.
 
 ## Start and stop the local stack
 
@@ -47,7 +47,7 @@ The account must already exist in Supabase Auth and should set its password thro
 
 ## Live Agent workflow
 
-Agent configuration is live: changes to name, description, instructions, fallback message, and scenarios take effect on the next chat turn without any publish or rollback step. There is no `agent_versions` table or version history for agent config.
+Agent configuration is live: changes to name, description, instructions, and fallback message take effect on the next chat turn without any publish or rollback step. There is no `agent_versions` table or version history for agent config.
 
 - To save agent config: use `save_live_agent_config` RPC with the expected `lock_version`.
 - On conflict: reload the current agent state, reapply changes, and retry with updated `lock_version`.
@@ -118,7 +118,6 @@ After independently confirming the development target and loading credentials, r
 SUPABASE_TEST_TARGET_CONFIRMED=true npm run test:integration
 RUN_OLLAMA_CONTRACT=true npm test -- tests/contract/ollama.test.ts
 RUN_KNOWLEDGE_WORKER_CONTRACT=true SUPABASE_TEST_TARGET_CONFIRMED=true npm test -- tests/contract/knowledge-worker.test.ts
-RUN_SANDBOX_CONTRACT=true SUPABASE_TEST_TARGET_CONFIRMED=true npm test -- tests/contract/sandbox.test.ts
 RUN_PLATFORM_E2E=true RUN_PLATFORM_E2E_CLEANUP=true SUPABASE_AUTH_TEST_NO_EMAIL=true SUPABASE_TEST_TARGET_CONFIRMED=true npm run test:e2e
 ```
 
