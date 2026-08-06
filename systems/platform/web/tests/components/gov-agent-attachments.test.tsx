@@ -18,6 +18,9 @@ vi.mock("@/components/gov-agent/client", () => ({
 }));
 
 import { GovAgent } from "@/components/gov-agent";
+import { GovAgentDialog } from "@/components/gov-agent/dialog";
+import { INITIAL_STATE, type GovAgentClientState } from "@/components/gov-agent/reducer";
+import type { ConversationAttachmentSummary } from "@/lib/gov-agent/contracts";
 
 vi.mock("next/image", () => ({
   default: ({ alt, ...props }: { alt: string; [key: string]: unknown }) => (
@@ -38,6 +41,46 @@ function renderAgent() {
         </button>
       )}
     </GovAgent>,
+  );
+}
+
+const messageAttachment: ConversationAttachmentSummary = {
+  id: "00000000-0000-4000-8000-000000000101",
+  displayName: "AIPCP Article Template 2026.docx",
+  detectedMime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  byteSize: 52_000,
+  contextKind: "document",
+  contextState: "ready",
+};
+
+function renderDialog(overrides: Partial<GovAgentClientState> = {}) {
+  const state: GovAgentClientState = {
+    ...INITIAL_STATE,
+    conversation: {
+      conversationId: "00000000-0000-4000-8000-000000000102",
+      version: 1,
+      state: "active",
+      messages: [{
+        id: "00000000-0000-4000-8000-000000000103",
+        role: "user",
+        content: "tes",
+        status: "committed",
+        citations: [],
+        attachments: [messageAttachment],
+      }],
+      prompt: null,
+    },
+    ...overrides,
+  };
+  return render(
+    <GovAgentDialog
+      state={state}
+      attachments={state.attachments}
+      onClose={vi.fn()}
+      onSend={vi.fn()}
+      onReload={vi.fn()}
+      onNewConversation={vi.fn()}
+    />,
   );
 }
 
@@ -164,5 +207,45 @@ describe("Gov-Agent Attachments", () => {
       },
       { timeout: 2000 },
     );
+  });
+
+  it("keeps pending cards inside the composer and sent cards inside the user message", () => {
+    renderDialog({
+      attachments: [{
+        clientId: "client-pending",
+        file: new File(["file"], "pending.pdf", { type: "application/pdf" }),
+        uploadStatus: "ready",
+        contextStatus: "ready",
+        progress: 100,
+        attachmentId: "00000000-0000-4000-8000-000000000104",
+        uploadUrl: null,
+        idempotencyKey: "00000000-0000-4000-8000-000000000105",
+        error: null,
+      }],
+    });
+
+    expect(document.querySelector(".gov-agent-composer .attachment-list")).toBeTruthy();
+    expect(document.querySelector(".message--user .message-attachment")).toBeTruthy();
+    expect(document.querySelector(".message--user .message-attachment button")).toBeNull();
+  });
+
+  it("disables send while a parseable attachment is still pending", async () => {
+    const user = userEvent.setup();
+    renderDialog({
+      attachments: [{
+        clientId: "client-pending-parse",
+        file: new File(["file"], "pending.pdf", { type: "application/pdf" }),
+        uploadStatus: "ready",
+        contextStatus: "pending",
+        progress: 100,
+        attachmentId: "00000000-0000-4000-8000-000000000106",
+        uploadUrl: null,
+        idempotencyKey: "00000000-0000-4000-8000-000000000107",
+        error: null,
+      }],
+    });
+
+    await user.type(screen.getByRole("textbox"), "tes");
+    expect(screen.getByRole("button", { name: /kirim pesan/i })).toBeDisabled();
   });
 });

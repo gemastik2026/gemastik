@@ -11,7 +11,10 @@ import {
   type MutableRefObject,
   type ReactNode,
 } from "react";
-import type { TurnInput } from "@/lib/gov-agent/contracts";
+import type {
+  ConversationAttachmentSummary,
+  TurnInput,
+} from "@/lib/gov-agent/contracts";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAttachment } from "./types";
 import { govAgentReducer, INITIAL_STATE, type GovAgentClientState } from "./reducer";
@@ -28,7 +31,9 @@ import {
   finalizeUpload,
   deleteAttachment,
   retryAttachmentProcessing,
+  waitUntilContextSettled,
 } from "./attachment-client";
+import { toConversationAttachmentSummary } from "./attachment-readiness";
 
 type GovAgentContextValue = {
   state: GovAgentClientState;
@@ -89,7 +94,11 @@ export function GovAgentProvider({
   }, []);
 
   const doSend = useCallback(
-    async (input: TurnInput, optimisticType?: string) => {
+    async (
+      input: TurnInput,
+      optimisticType?: string,
+      optimisticAttachments: ConversationAttachmentSummary[] = [],
+    ) => {
       const convId = conversationIdRef.current;
       const ver = versionRef.current;
       if (!convId) return;
@@ -116,7 +125,11 @@ export function GovAgentProvider({
       }
 
       if (input.type === "message") {
-        dispatch({ type: "message_sent", text: input.text });
+        dispatch({
+          type: "message_sent",
+          text: input.text,
+          attachments: optimisticAttachments,
+        });
       } else if (input.type === "consent") {
         dispatch({ type: "consent_sent", accepted: input.accepted });
       } else if (input.type === "review") {
@@ -221,9 +234,26 @@ export function GovAgentProvider({
     (text: string, attachmentIds?: string[]) => {
       const trimmed = text.trim();
       if (!trimmed) return;
-      doSend({ type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] });
+
+      const optimisticAttachments = (attachmentIds ?? [])
+        .map((attachmentId) =>
+          state.attachments.find((attachment) => attachment.attachmentId === attachmentId),
+        )
+        .map((attachment) =>
+          attachment ? toConversationAttachmentSummary(attachment) : null,
+        )
+        .filter(
+          (attachment): attachment is ConversationAttachmentSummary =>
+            attachment !== null,
+        );
+
+      doSend(
+        { type: "message", text: trimmed, attachmentIds: attachmentIds ?? [] },
+        undefined,
+        optimisticAttachments,
+      );
     },
-    [doSend],
+    [doSend, state.attachments],
   );
 
   const newConversation = useCallback(() => {
@@ -290,9 +320,24 @@ export function GovAgentProvider({
 
           dispatch({ type: "attachment_upload_progress", clientId, progress: 100 });
 
-          await finalizeUpload(convId, attachmentId, idempotencyKey);
+          const status = await finalizeUpload(convId, attachmentId, idempotencyKey);
 
           dispatch({ type: "attachment_finalized", clientId });
+          dispatch({ type: "attachment_context_updated", clientId, contextStatus: status.contextState });
+
+          if (status.contextState === "pending") {
+            void waitUntilContextSettled(convId, attachmentId)
+              .then((settled) => {
+                dispatch({
+                  type: "attachment_context_updated",
+                  clientId,
+                  contextStatus: settled.contextState,
+                });
+              })
+              .catch(() => {
+                dispatch({ type: "attachment_context_updated", clientId, contextStatus: "failed" });
+              });
+          }
         } catch (err) {
           if (err instanceof DOMException && err.name === "AbortError") {
             dispatch({ type: "attachment_removed", clientId });
@@ -340,10 +385,26 @@ export function GovAgentProvider({
       if (!att || !convId || !att.attachmentId) return;
 
       dispatch({ type: "attachment_retrying", clientId });
+      dispatch({ type: "attachment_context_updated", clientId, contextStatus: "pending" });
 
       try {
-        await retryAttachmentProcessing(convId, att.attachmentId);
+        const status = await retryAttachmentProcessing(convId, att.attachmentId);
         dispatch({ type: "attachment_finalized", clientId });
+        dispatch({ type: "attachment_context_updated", clientId, contextStatus: status.contextState });
+
+        if (status.contextState === "pending") {
+          void waitUntilContextSettled(convId, att.attachmentId)
+            .then((settled) => {
+              dispatch({
+                type: "attachment_context_updated",
+                clientId,
+                contextStatus: settled.contextState,
+              });
+            })
+            .catch(() => {
+              dispatch({ type: "attachment_context_updated", clientId, contextStatus: "failed" });
+            });
+        }
       } catch (err) {
         const message =
           err instanceof Error ? err.message : "RETRY_FAILED";

@@ -38,6 +38,12 @@ export type PreparedTurnModelInput = {
   cleanup(): void;
 };
 
+export type AttachmentImageResult = {
+  attachmentId: string;
+  dataUrl: string;
+  mimeType: string;
+};
+
 const MAX_NATIVE_IMAGES = 4;
 const MAX_NATIVE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
@@ -65,6 +71,7 @@ function sanitizeDisplayName(name: unknown): string {
 type OriginalAttachmentRow = {
   id: string;
   conversation_id: string;
+  display_name?: string;
   detected_mime: string;
   byte_size: number;
   checksum: string;
@@ -72,6 +79,15 @@ type OriginalAttachmentRow = {
   object_iv: string;
   object_authentication_tag: string;
   safe_failure_code?: string | null;
+};
+
+type AttachmentArtifactStatusRow = {
+  attachment_id: string;
+  processing_state: string;
+  safe_failure_code?: string | null;
+  encrypted_artifact_ref?: string | null;
+  artifact_iv?: string | null;
+  artifact_authentication_tag?: string | null;
 };
 
 function validOriginalRow(row: unknown): row is OriginalAttachmentRow {
@@ -92,6 +108,69 @@ function validOriginalRow(row: unknown): row is OriginalAttachmentRow {
     && HEX_TAG.test(candidate.object_authentication_tag);
 }
 
+function turnAttachmentFromRows(
+  row: OriginalAttachmentRow,
+  artifact: AttachmentArtifactStatusRow | undefined,
+): TurnAttachment {
+  if (!validOriginalRow(row)) throw attachmentError("ATTACHMENT_NOT_READY");
+
+  const detectedMime = row.detected_mime;
+  let contextKind: TurnAttachment["contextKind"] = "unavailable";
+  let contextState: TurnAttachment["contextState"] = "unavailable";
+  let contextFailureCode: string | null = row.safe_failure_code ?? null;
+
+  if (NATIVE_IMAGE_MIMES.has(detectedMime)) {
+    contextKind = "native_image";
+    contextState = "ready";
+    contextFailureCode = null;
+  } else if (PARSEABLE_DOCUMENT_MIMES.has(detectedMime)) {
+    contextKind = "document";
+    if (!artifact || artifact.processing_state === "pending" || artifact.processing_state === "processing") {
+      contextState = "pending";
+    } else if (
+      artifact.processing_state === "ready"
+      && typeof artifact.encrypted_artifact_ref === "string"
+      && typeof artifact.artifact_iv === "string"
+      && typeof artifact.artifact_authentication_tag === "string"
+      && HEX_IV.test(artifact.artifact_iv)
+      && HEX_TAG.test(artifact.artifact_authentication_tag)
+    ) {
+      contextState = "ready";
+      contextFailureCode = null;
+    } else {
+      contextState = "failed";
+      contextFailureCode = artifact.safe_failure_code ?? "ARTIFACT_UNAVAILABLE";
+    }
+  }
+
+  return {
+    id: row.id,
+    displayName: sanitizeDisplayName(row.display_name),
+    detectedMime,
+    byteSize: row.byte_size,
+    checksum: row.checksum,
+    transportReady: true,
+    contextKind,
+    contextState,
+    contextFailureCode,
+  };
+}
+
+async function assertOwnedConversation(input: {
+  conversationId: string;
+  bindingHash: string;
+}) {
+  const supabase = createAdminSupabase();
+  const { data: conversation, error } = await supabase
+    .from("agent_conversations")
+    .select("id")
+    .eq("id", input.conversationId)
+    .eq("binding_hash", input.bindingHash)
+    .maybeSingle();
+  if (error || !conversation) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
+  return supabase;
+}
+
 function attachmentKey(): Uint8Array {
   return new Uint8Array(Buffer.from(serverEnv().GOV_AGENT_ATTACHMENT_KEY, "base64"));
 }
@@ -106,6 +185,7 @@ function manifestFor(attachments: TurnAttachment[]): string {
     displayName: attachment.displayName,
     detectedMime: attachment.detectedMime,
     byteSize: attachment.byteSize,
+    contextKind: attachment.contextKind,
     contextState: attachment.contextState,
     transportReady: attachment.transportReady,
   })));
@@ -162,18 +242,7 @@ export async function resolveTurnAttachments(input: {
   const uniqueIds = [...new Set(input.attachmentIds)];
   if (uniqueIds.length === 0) return [];
 
-  const supabase = createAdminSupabase();
-  const { data: conversation, error: conversationError } = await supabase
-    .from("agent_conversations")
-    .select("id")
-    .eq("id", input.conversationId)
-    .eq("binding_hash", input.bindingHash)
-    .maybeSingle();
-  if (conversationError || !conversation) {
-    throw Object.assign(new Error("ATTACHMENT_SCOPE_VIOLATION"), {
-      code: "ATTACHMENT_SCOPE_VIOLATION",
-    });
-  }
+  const supabase = await assertOwnedConversation(input);
 
   const { data, error } = await supabase
     .from("agent_attachments")
@@ -201,50 +270,68 @@ export async function resolveTurnAttachments(input: {
     if (!row || (row.state !== "ready" && row.state !== "attached_to_form")) {
       throw attachmentError("ATTACHMENT_NOT_READY");
     }
-    if (!validOriginalRow(row)) throw attachmentError("ATTACHMENT_NOT_READY");
-    const detectedMime = row.detected_mime;
-    if (typeof detectedMime !== "string") throw attachmentError("ATTACHMENT_NOT_READY");
-
-    const transportReady = true as const;
-    let contextKind: TurnAttachment["contextKind"] = "unavailable";
-    let contextState: TurnAttachment["contextState"] = "unavailable";
-    let contextFailureCode: string | null = row.safe_failure_code ?? null;
-    if (NATIVE_IMAGE_MIMES.has(detectedMime)) {
-      contextKind = "native_image";
-      contextState = "ready";
-      contextFailureCode = null;
-    } else if (PARSEABLE_DOCUMENT_MIMES.has(detectedMime)) {
-      contextKind = "document";
-      const artifact = artifactById.get(id);
-      if (!artifact || artifact.processing_state === "pending" || artifact.processing_state === "processing") {
-        contextState = "pending";
-      } else if (
-        artifact.processing_state === "ready"
-        && typeof artifact.encrypted_artifact_ref === "string"
-        && typeof artifact.artifact_iv === "string"
-        && typeof artifact.artifact_authentication_tag === "string"
-        && HEX_IV.test(artifact.artifact_iv)
-        && HEX_TAG.test(artifact.artifact_authentication_tag)
-      ) {
-        contextState = "ready";
-        contextFailureCode = null;
-      } else {
-        contextState = "failed";
-        contextFailureCode = artifact.safe_failure_code ?? "ARTIFACT_UNAVAILABLE";
-      }
-    }
-    return {
-      id: row.id,
-      displayName: sanitizeDisplayName(row.display_name),
-      detectedMime,
-      byteSize: row.byte_size,
-      checksum: row.checksum,
-      transportReady,
-      contextKind,
-      contextState,
-      contextFailureCode,
-    };
+    return turnAttachmentFromRows(
+      row as unknown as OriginalAttachmentRow,
+      artifactById.get(id),
+    );
   });
+}
+
+export async function resolveConversationAttachments(input: {
+  conversationId: string;
+  bindingHash: string;
+}): Promise<TurnAttachment[]> {
+  const supabase = await assertOwnedConversation(input);
+  const { data, error } = await supabase
+    .from("agent_attachments")
+    .select(
+      "id,conversation_id,state,display_name,detected_mime,byte_size,checksum,object_ref,object_iv,object_authentication_tag,safe_failure_code,expires_at",
+    )
+    .eq("conversation_id", input.conversationId)
+    .in("state", ["ready", "attached_to_form", "submitted"]);
+  if (error || !data) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
+
+  const activeRows = data.filter((row) => {
+    const expiresAt = "expires_at" in row ? Date.parse(String(row.expires_at)) : Number.NaN;
+    return !Number.isFinite(expiresAt) || expiresAt > Date.now();
+  });
+  const ids = activeRows.map((row) => row.id);
+  if (ids.length === 0) return [];
+
+  const { data: artifacts, error: artifactError } = await supabase
+    .from("agent_attachment_artifacts")
+    .select(
+      "attachment_id,processing_state,safe_failure_code,encrypted_artifact_ref,artifact_iv,artifact_authentication_tag",
+    )
+    .in("attachment_id", ids);
+  if (artifactError) throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
+
+  const artifactById = new Map(
+    (artifacts ?? []).map((row) => [row.attachment_id, row as AttachmentArtifactStatusRow]),
+  );
+  const result: TurnAttachment[] = [];
+  for (const row of activeRows) {
+    try {
+      result.push(
+        turnAttachmentFromRows(
+          row as unknown as OriginalAttachmentRow,
+          artifactById.get(row.id),
+        ),
+      );
+    } catch {
+      // A malformed or already-cleaned row is omitted from the trusted catalog.
+    }
+  }
+  return result;
+}
+
+export function assertTurnAttachmentsSendable(attachments: TurnAttachment[]): void {
+  for (const attachment of attachments) {
+    if (!attachment.transportReady) throw attachmentError("ATTACHMENT_NOT_READY");
+    if (attachment.contextKind === "document" && attachment.contextState === "pending") {
+      throw attachmentError("ATTACHMENT_CONTEXT_NOT_READY");
+    }
+  }
 }
 
 export async function answerUsingTurnAttachments(input: {
@@ -314,6 +401,7 @@ export async function readTurnAttachmentArtifacts(input: {
     title: string;
     location: Record<string, unknown>;
   }>;
+  images?: AttachmentImageResult[];
 }> {
   const requested = [...new Set(input.attachmentIds)];
   if (requested.length === 0) return { text: "", citations: [] };
@@ -323,7 +411,9 @@ export async function readTurnAttachmentArtifacts(input: {
   const supabase = createAdminSupabase();
   const { data: rows, error: rowError } = await supabase
     .from("agent_attachments")
-    .select("id,conversation_id")
+    .select(
+      "id,conversation_id,detected_mime,byte_size,checksum,object_ref,object_iv,object_authentication_tag",
+    )
     .eq("conversation_id", input.conversationId)
     .in("id", requested);
   if (rowError || !rows || rows.length !== requested.length) {
@@ -342,10 +432,58 @@ export async function readTurnAttachmentArtifacts(input: {
   const key = attachmentKey();
   const chunks: string[] = [];
   const citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }> = [];
+  const images: AttachmentImageResult[] = [];
   let totalChars = 0;
   try {
     for (const id of requested) {
       const attachment = allowed.get(id)!;
+      const row = rows.find((candidate) => candidate.id === id) as unknown as OriginalAttachmentRow | undefined;
+
+      if (attachment.contextKind === "native_image") {
+        if (
+          attachment.contextState !== "ready"
+          || !row
+          || !validOriginalRow(row)
+          || row.conversation_id !== input.conversationId
+          || row.detected_mime !== attachment.detectedMime
+          || row.byte_size !== attachment.byteSize
+          || row.checksum !== attachment.checksum
+          || !NATIVE_IMAGE_MIMES.has(row.detected_mime)
+          || !row.object_ref.startsWith(`encrypted/${input.conversationId}/${id}`)
+        ) {
+          throw attachmentError("ATTACHMENT_INTEGRITY_FAILED");
+        }
+        if (row.byte_size > MAX_NATIVE_IMAGE_BYTES) {
+          throw attachmentError("ATTACHMENT_IMAGE_TOO_LARGE");
+        }
+
+        const download = await supabase.storage
+          .from("attachments")
+          .download(row.object_ref);
+        if (download.error || !download.data) throw attachmentError("ATTACHMENT_DOWNLOAD_FAILED");
+        const ciphertext = new Uint8Array(await download.data.arrayBuffer());
+        let plaintext: Uint8Array | null = null;
+        try {
+          plaintext = decryptAttachmentObject(
+            {
+              ciphertext,
+              iv: Buffer.from(row.object_iv, "hex"),
+              authenticationTag: Buffer.from(row.object_authentication_tag, "hex"),
+            },
+            key,
+            { conversationId: input.conversationId, attachmentId: id, purpose: "original" },
+          );
+          throwIfIntegrityMismatch(plaintext, row);
+          const dataUrl = safeDataUrl(attachment.detectedMime, plaintext);
+          images.push({ attachmentId: id, dataUrl, mimeType: attachment.detectedMime });
+          citations.push({ sourceId: id, title: attachment.displayName, location: {} });
+        } finally {
+          ciphertext.fill(0);
+          plaintext?.fill(0);
+        }
+        continue;
+      }
+
       if (
         attachment.contextKind !== "document"
         || attachment.contextState !== "ready"
@@ -406,13 +544,18 @@ export async function readTurnAttachmentArtifacts(input: {
   } finally {
     key.fill(0);
   }
-  return { text: chunks.join("\n\n"), citations };
+  return {
+    text: chunks.join("\n\n"),
+    citations,
+    ...(images.length > 0 ? { images } : {}),
+  };
 }
 
 export async function buildTurnModelInput(input: {
   text: string;
   conversationId: string;
   attachments: TurnAttachment[];
+  availableAttachments?: TurnAttachment[];
 }): Promise<PreparedTurnModelInput> {
   const imageAttachments = input.attachments
     .filter((attachment) =>
@@ -499,7 +642,7 @@ export async function buildTurnModelInput(input: {
       type: "input_text",
       text: trustedPrompt(
         visualTaskText(input.text, imageAttachments.length > 0),
-        input.attachments,
+        input.availableAttachments ?? input.attachments,
       ),
     },
     ...imageContent,

@@ -53,6 +53,11 @@ export type AgentFactoryDeps = {
       title: string;
       location: Record<string, unknown>;
     }>;
+    images?: Array<{
+      attachmentId: string;
+      dataUrl: string;
+      mimeType: string;
+    }>;
   }>;
   prepareAttachments?: (input: {
     operation: string;
@@ -86,7 +91,9 @@ function buildTool<TParams extends z.ZodTypeAny>(opts: {
   name: string;
   description: string;
   parameters: TParams;
-  execute: (args: Record<string, unknown>) => Promise<string>;
+  execute: (args: Record<string, unknown>) => Promise<
+    string | Array<string | Record<string, unknown>>
+  >;
 }) {
   const exec = opts.execute;
   return {
@@ -115,12 +122,23 @@ export function buildGovConversationAgent(input: {
   conversationId: string;
   gate: { current: GateState };
   attachments: TurnAttachment[];
+  availableAttachments?: TurnAttachment[];
   signal: AbortSignal;
   sink: TurnEventSink;
   control: RunControl;
   deps: AgentFactoryDeps;
 }): BuiltGovConversationAgent {
-  const { live, conversationId, gate, attachments, signal, sink, control, deps } = input;
+  const {
+    live,
+    conversationId,
+    gate,
+    attachments,
+    availableAttachments = attachments,
+    signal,
+    sink,
+    control,
+    deps,
+  } = input;
   const answerInfo = deps.answerInformation ?? answerInformation;
 
   const knowledgeSearch = buildTool({
@@ -167,7 +185,7 @@ export function buildGovConversationAgent(input: {
   });
   platformTools.push(requestHandoff);
 
-  if (attachments.length > 0) {
+  if (availableAttachments.length > 0) {
     const readAttachments = buildTool({
       name: "read_turn_attachments",
       description:
@@ -177,17 +195,26 @@ export function buildGovConversationAgent(input: {
         attachmentIds: z.array(z.string().uuid()).min(1).max(10),
       }),
       execute: async ({ query, attachmentIds }) => {
-        if (deps.readAttachments) {
-          const result = await deps.readAttachments({
+          if (deps.readAttachments) {
+            const result = await deps.readAttachments({
             query: query as string,
             attachmentIds: attachmentIds as string[],
           });
           control.attachmentAnswer = { text: result.text, citations: result.citations };
-          for (const citation of result.citations) {
-            sink.emit({ version: 1, type: "citation", citation } as never);
+            for (const citation of result.citations) {
+              sink.emit({ version: 1, type: "citation", citation } as never);
+            }
+            const imageOutputs = (result.images ?? []).map((image) => ({
+              type: "image",
+              image: image.dataUrl,
+              detail: "auto",
+            }));
+            if (imageOutputs.length === 0) return result.text;
+            return [
+              ...(result.text ? [{ type: "text", text: result.text }] : []),
+              ...imageOutputs,
+            ];
           }
-          return result.text;
-        }
         return "[Lampiran belum dapat dibaca saat ini.]";
       },
     });

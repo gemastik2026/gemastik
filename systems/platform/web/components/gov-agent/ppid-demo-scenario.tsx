@@ -237,6 +237,7 @@ export function PpidDemoScenario() {
               content: REQUEST_DRAFT,
               status: "committed",
               citations: [],
+              attachments: [],
             }}
             error={null}
           />
@@ -349,6 +350,7 @@ export function PpidDemoScenario() {
               content: OBJECTION_DRAFT,
               status: "committed",
               citations: [],
+              attachments: [],
             }}
             error={null}
           />

@@ -40,6 +40,7 @@ export type NewSafeMessage = {
   role: "user" | "assistant";
   content: string;
   status: "committed";
+  attachmentIds: string[];
   citations: Array<{
     sourceId: string;
     title: string;
@@ -101,6 +102,11 @@ export type TurnRunnerDeps = {
       title: string;
       location: Record<string, unknown>;
     }>;
+    images?: Array<{
+      attachmentId: string;
+      dataUrl: string;
+      mimeType: string;
+    }>;
   }>;
   prepareAttachments: (input: {
     operation: string;
@@ -129,8 +135,16 @@ function newMessage(
   role: "user" | "assistant",
   content: string,
   citations: NewSafeMessage["citations"] = [],
+  attachmentIds: string[] = [],
 ): NewSafeMessage {
-  return { id: crypto.randomUUID(), role, content, status: "committed", citations };
+  return {
+    id: crypto.randomUUID(),
+    role,
+    content,
+    status: "committed",
+    attachmentIds,
+    citations,
+  };
 }
 
 export async function runGovAgentTurn(input: {
@@ -142,11 +156,20 @@ export async function runGovAgentTurn(input: {
   correlationId: string;
   signal: AbortSignal;
   attachments: TurnAttachment[];
+  availableAttachments?: TurnAttachment[];
   deps: TurnRunnerDeps;
   onEvent?: (event: StreamEvent) => void;
 }): Promise<TurnBoundary> {
   ensureGovAgentSdkBootstrap();
-  const { live, conversationId, correlationId, signal, attachments, deps } = input;
+  const {
+    live,
+    conversationId,
+    correlationId,
+    signal,
+    attachments,
+    availableAttachments = attachments,
+    deps,
+  } = input;
 
   const events: StreamEvent[] = [];
   const emit = (event: StreamEvent) => {
@@ -209,6 +232,7 @@ export async function runGovAgentTurn(input: {
     conversationId,
     gate: gateRef,
     attachments,
+    availableAttachments,
     signal,
     sink: { emit },
     control,
@@ -417,13 +441,14 @@ export async function runGovAgentTurn(input: {
       } else {
         if (input.turn.type === "message") {
           const preservedRunState = input.runState;
-          messages.push(newMessage("user", input.turn.text));
+          messages.push(newMessage("user", input.turn.text, [], input.turn.attachmentIds));
 
-          if (attachments.length > 0) {
+          if (attachments.length > 0 || availableAttachments.length > 0) {
             const preparedInput: PreparedTurnModelInput = await buildTurnModelInput({
               text: input.turn.text,
               conversationId,
               attachments,
+              availableAttachments,
             });
             try {
               await driveRun(preparedInput.input as AgentInputItem[]);
