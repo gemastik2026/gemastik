@@ -46,6 +46,8 @@ const MAX_ARTIFACT_CHARS_TOTAL = 80_000;
 const HEX_IV = /^[a-f0-9]{24}$/;
 const HEX_TAG = /^[a-f0-9]{32}$/;
 const HEX_CHECKSUM = /^[a-f0-9]{64}$/;
+const GENERIC_VISUAL_CAPABILITY_QUESTION =
+  /\b(?:bisakah|bisa(?:kah)?|dapatkah|mampukah|can you|are you able to)\b[\s\S]{0,140}\b(?:baca|membaca|lihat|melihat|analisis|menganalisis|read|analy[sz]e)\b[\s\S]{0,140}\b(?:gambar|foto|image|picture)\b/i;
 
 function attachmentError(code: string): Error & { code: string } {
   return Object.assign(new Error(code), { code });
@@ -118,6 +120,15 @@ ${manifestFor(attachments)}
 <citizen_message>
 ${text}
 </citizen_message>`;
+}
+
+function visualTaskText(text: string, hasNativeImage: boolean): string {
+  if (!hasNativeImage || !GENERIC_VISUAL_CAPABILITY_QUESTION.test(text)) return text;
+  return `${text}
+
+<visual_task>
+Lakukan pembacaan gambar terlampir sekarang. Jangan menjawab tentang kemampuan atau ketersediaan alat. Jelaskan apa yang benar-benar terlihat pada gambar; jika kurang jelas, sebutkan bagian yang tidak terbaca.
+</visual_task>`;
 }
 
 function throwIfIntegrityMismatch(
@@ -484,7 +495,13 @@ export async function buildTurnModelInput(input: {
   key.fill(0);
 
   const content = [
-    { type: "input_text", text: trustedPrompt(input.text, input.attachments) },
+    {
+      type: "input_text",
+      text: trustedPrompt(
+        visualTaskText(input.text, imageAttachments.length > 0),
+        input.attachments,
+      ),
+    },
     ...imageContent,
   ] as unknown;
   const prepared: AgentInputItem[] = [{

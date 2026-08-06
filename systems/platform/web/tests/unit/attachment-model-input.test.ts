@@ -136,6 +136,21 @@ describe("buildTurnModelInput", () => {
     result.cleanup();
   });
 
+  it("turns a generic image capability question into an explicit visual task", async () => {
+    const result = await buildTurnModelInput({
+      text: "bisakah anda baca gambar ini?",
+      conversationId: convId,
+      attachments: [makeImage(enc1.id)],
+    });
+
+    const textContent = modelContent(result.input[0]).find(
+      (content: ModelContent) => content.type === "input_text",
+    );
+    expect(textContent.text).toContain("Lakukan pembacaan gambar terlampir sekarang");
+    expect(textContent.text).toContain("Jangan menjawab tentang kemampuan");
+    result.cleanup();
+  });
+
   it("limits native images to at most four", async () => {
     const result = await buildTurnModelInput({
       text: "Lihat banyak gambar.",
