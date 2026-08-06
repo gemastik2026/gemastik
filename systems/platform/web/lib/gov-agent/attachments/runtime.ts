@@ -467,7 +467,7 @@ export async function buildTurnModelInput(input: {
         imageBuffers.push(bytes);
         imageContent.push({
           type: "input_image",
-          image_url: safeDataUrl(attachment.detectedMime, bytes),
+          image: safeDataUrl(attachment.detectedMime, bytes),
           detail: "auto",
         });
         bytes = null;
@@ -500,7 +500,7 @@ export async function buildTurnModelInput(input: {
       cleaned = true;
       for (const bytes of imageBuffers) bytes.fill(0);
       imageBuffers.length = 0;
-      for (const item of imageContent) delete item.image_url;
+      for (const item of imageContent) delete item.image;
       imageContent.length = 0;
     },
   };
