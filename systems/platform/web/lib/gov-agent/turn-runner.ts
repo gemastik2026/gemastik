@@ -40,6 +40,7 @@ export type NewSafeMessage = {
   role: "user" | "assistant";
   content: string;
   status: "committed";
+  attachmentIds: string[];
   citations: Array<{
     sourceId: string;
     title: string;
@@ -129,8 +130,16 @@ function newMessage(
   role: "user" | "assistant",
   content: string,
   citations: NewSafeMessage["citations"] = [],
+  attachmentIds: string[] = [],
 ): NewSafeMessage {
-  return { id: crypto.randomUUID(), role, content, status: "committed", citations };
+  return {
+    id: crypto.randomUUID(),
+    role,
+    content,
+    status: "committed",
+    attachmentIds,
+    citations,
+  };
 }
 
 export async function runGovAgentTurn(input: {
@@ -417,7 +426,7 @@ export async function runGovAgentTurn(input: {
       } else {
         if (input.turn.type === "message") {
           const preservedRunState = input.runState;
-          messages.push(newMessage("user", input.turn.text));
+          messages.push(newMessage("user", input.turn.text, [], input.turn.attachmentIds));
 
           if (attachments.length > 0) {
             const preparedInput: PreparedTurnModelInput = await buildTurnModelInput({

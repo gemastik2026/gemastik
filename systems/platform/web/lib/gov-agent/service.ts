@@ -330,7 +330,11 @@ export class GovAgentServiceImpl implements GovAgentService {
             gateState: boundary.gateState,
             runState: boundary.runState,
             messages: boundary.messages.map((message) => ({
-              id: message.id, role: message.role, content: message.content, citations: message.citations,
+              id: message.id,
+              role: message.role,
+              content: message.content,
+              citations: message.citations,
+              attachmentIds: message.attachmentIds,
               status: message.status,
             })),
             event: {

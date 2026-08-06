@@ -331,6 +331,7 @@ export function GovAgentDialog({
                         content: draftAssistant.content,
                         status: "committed",
                         citations: draftAssistant.citations,
+                        attachments: [],
                       }}
                       error={null}
                     />
@@ -360,6 +361,7 @@ export function GovAgentDialog({
                         content: "",
                         status: "failed",
                         citations: [],
+                        attachments: [],
                       }}
                       error={error}
                       onRetry={isVersionConflict ? undefined : onRetry}

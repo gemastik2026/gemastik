@@ -35,6 +35,190 @@ function supabaseStub(overrides: {
   return { client, calls, tableCalls };
 }
 
+function loadViewClientStub() {
+  const conversation = {
+    id: "00000000-0000-4000-8000-000000000001",
+    institution_id: "institution-1",
+    agent_id: "agent-1",
+    public_state: "active",
+    version: 4,
+    expires_at: "2026-09-01T00:00:00.000Z",
+    session_status: "active",
+  };
+  const messages = [{
+    id: "00000000-0000-4000-8000-000000000002",
+    role: "user",
+    content: "Baca dokumen dan gambar ini",
+    status: "committed",
+    citations: [],
+    attachment_ids: [
+      "00000000-0000-4000-8000-000000000010",
+      "00000000-0000-4000-8000-000000000011",
+      "00000000-0000-4000-8000-000000000012",
+    ],
+  }];
+  const attachments = [
+    {
+      id: "00000000-0000-4000-8000-000000000010",
+      conversation_id: conversation.id,
+      display_name: "Proposal.docx",
+      declared_mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      detected_mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      byte_size: 1024,
+      state: "ready",
+      safe_failure_code: null,
+      expires_at: "2026-09-01T00:00:00.000Z",
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000011",
+      conversation_id: conversation.id,
+      display_name: "foto.png",
+      declared_mime: "image/png",
+      detected_mime: "image/png",
+      byte_size: 2048,
+      state: "ready",
+      safe_failure_code: null,
+      expires_at: "2026-09-01T00:00:00.000Z",
+    },
+  ];
+  const artifacts = [{
+    attachment_id: attachments[0].id,
+    processing_state: "ready",
+    safe_failure_code: null,
+    encrypted_artifact_ref: "artifacts/conv/attachment/document.md",
+    artifact_iv: "a".repeat(24),
+    artifact_authentication_tag: "b".repeat(32),
+  }];
+  const rows: Record<string, unknown[]> = {
+    agent_conversations: [conversation],
+    agent_messages: messages,
+    agent_attachments: attachments,
+    agent_attachment_artifacts: artifacts,
+    agent_workflow_snapshots: [],
+  };
+  const calls: Array<{ table: string; method: string; args: unknown[] }> = [];
+
+  const client = {
+    from: (table: string) => {
+      const chain: Record<string, unknown> = {};
+      const record = (method: string, ...args: unknown[]) => {
+        calls.push({ table, method, args });
+        return chain;
+      };
+      for (const method of ["select", "eq", "in", "order", "limit"]) {
+        chain[method] = (...args: unknown[]) => record(method, ...args);
+      }
+      chain.maybeSingle = async () => ({ data: rows[table]?.[0] ?? null, error: null });
+      chain.then = (resolve: (value: unknown) => unknown) =>
+        Promise.resolve({ data: rows[table] ?? [], error: null }).then(resolve);
+      return chain;
+    },
+  } as never;
+
+  return { client, calls, conversation, messages, attachments };
+}
+
+describe("conversation message attachment summaries", () => {
+  it("restores safe summaries for owned message attachment IDs", async () => {
+    const { client } = loadViewClientStub();
+    const repo = new GovAgentRepositoryImpl(client);
+    const view = await repo.loadView({
+      conversationId: "00000000-0000-4000-8000-000000000001",
+      bindingHash: "binding-hash",
+    });
+
+    expect(view?.messages[0]?.attachments).toEqual([
+      expect.objectContaining({
+        id: "00000000-0000-4000-8000-000000000010",
+        displayName: "Proposal.docx",
+        contextKind: "document",
+        contextState: "ready",
+      }),
+      expect.objectContaining({
+        id: "00000000-0000-4000-8000-000000000011",
+        displayName: "foto.png",
+        contextKind: "native_image",
+        contextState: "ready",
+      }),
+    ]);
+    expect(JSON.stringify(view)).not.toContain("encrypted_artifact_ref");
+    expect(JSON.stringify(view)).not.toContain("artifacts/");
+  });
+});
+
+function commitMessageClientStub() {
+  const attachmentId = "00000000-0000-4000-8000-000000000010";
+  const messageId = "00000000-0000-4000-8000-000000000020";
+  let insertedMessage: Record<string, unknown> | null = null;
+
+  const client = {
+    from: (table: string) => {
+      const chain: Record<string, unknown> = {};
+      let selected = "";
+      chain.select = (columns: string) => {
+        selected = columns;
+        return chain;
+      };
+      chain.update = () => chain;
+      chain.insert = (values: Record<string, unknown>) => {
+        if (table === "agent_messages") insertedMessage = values;
+        return chain;
+      };
+      chain.upsert = () => chain;
+      chain.eq = () => chain;
+      chain.in = () => chain;
+      chain.order = () => chain;
+      chain.limit = () => chain;
+      chain.single = async () => {
+        if (table === "agent_turns") return { data: { id: "turn-1" }, error: null };
+        if (table === "agent_conversations") return { data: { version: 1 }, error: null };
+        if (table === "agent_messages" && selected === "ordinal") {
+          return { data: null, error: { message: "NO_ROWS" } };
+        }
+        if (table === "agent_messages") return { data: { id: messageId }, error: null };
+        return { data: null, error: null };
+      };
+      chain.then = (resolve: (value: unknown) => unknown) => {
+        const data = table === "agent_attachments" ? [{ id: attachmentId }] : null;
+        return Promise.resolve({ data, error: null }).then(resolve);
+      };
+      return chain;
+    },
+  } as never;
+
+  return { client, attachmentId, getInsertedMessage: () => insertedMessage };
+}
+
+describe("message attachment ID persistence", () => {
+  it("stores only opaque attachment IDs in agent_messages metadata", async () => {
+    const { client, attachmentId, getInsertedMessage } = commitMessageClientStub();
+    const repo = new GovAgentRepositoryImpl(client);
+    const gate = initialGateState();
+
+    await repo.commitBoundary({
+      conversationId: "00000000-0000-4000-8000-000000000001",
+      turnId: "turn-1",
+      expectedVersion: 0,
+      state: "active",
+      gateState: gate,
+      runState: null,
+      messages: [{
+        id: "00000000-0000-4000-8000-000000000020",
+        role: "user",
+        content: "Baca file ini",
+        status: "committed",
+        attachmentIds: [attachmentId],
+        citations: [],
+      }],
+      event: { action: "turn_pending", state: "active", timestamp: new Date().toISOString() },
+    });
+
+    expect(getInsertedMessage()).toMatchObject({ attachment_ids: [attachmentId] });
+    expect(getInsertedMessage()?.content).toBe("Baca file ini");
+    expect(JSON.stringify(getInsertedMessage())).not.toContain("parsed");
+  });
+});
+
 describe("snapshot persistence (gate_state + run_state)", () => {
   it("loadSnapshot parses gate_state and run_state", async () => {
     const gate = initialGateState();

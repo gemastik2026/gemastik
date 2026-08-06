@@ -304,7 +304,7 @@ describe("GovAgentServiceImpl", () => {
         ],
         messages: [{
           id: uuid(3), role: "assistant", content: "Halo ada yang bisa dibantu?",
-          status: "committed" as const, citations: [],
+          status: "committed" as const, citations: [], attachmentIds: [],
         }],
         audit: { action: "information_answer", state: "completed", timestamp: new Date().toISOString(), correlationId: uuid(20) },
         terminal: true,
@@ -327,6 +327,7 @@ describe("GovAgentServiceImpl", () => {
       expect(repo.commitBoundary).toHaveBeenCalledTimes(1);
       expect(repo.commitBoundary).toHaveBeenCalledWith(expect.objectContaining({
         state: "completed",
+        messages: [expect.objectContaining({ attachmentIds: [] })],
       }));
       expect(repo.finishTurn).toHaveBeenCalledTimes(1);
     });

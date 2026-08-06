@@ -145,6 +145,20 @@ describe("runGovAgentTurn — information flow", () => {
     expect(assistant?.content).toContain("Halo!");
     expect(boundary.messages.some((message) => message.role === "user" && message.content === "halo")).toBe(true);
   });
+
+  it("keeps attachment IDs as separate safe metadata on user messages", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000010";
+    const boundary = await runTurn({
+      turn: { type: "message", text: "Baca file ini", attachmentIds: [attachmentId] },
+      script: [{ kind: "text", text: "Sudah saya baca." }],
+    });
+
+    const user = boundary.messages.find((message) => message.role === "user");
+    const assistant = boundary.messages.find((message) => message.role === "assistant");
+    expect(user?.attachmentIds).toEqual([attachmentId]);
+    expect(assistant?.attachmentIds).toEqual([]);
+    expect(user?.content).not.toContain(attachmentId);
+  });
 });
 
 describe("runGovAgentTurn — submission journey", () => {
