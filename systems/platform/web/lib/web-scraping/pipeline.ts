@@ -21,7 +21,7 @@ import type {
 import { clampOptionsForExecution } from "./job-policy";
 import {
   isCrawlCandidateInScope,
-  isPpidDocumentDownloadUrl,
+  isPpidDirectDownloadUrl,
   isPpidNewsSourceUrl,
 } from "./document-scope";
 
@@ -325,7 +325,7 @@ export async function processCrawlAttempt(
   };
 
   const acquireDirectDocument = async (url: string): Promise<DirectAcquisitionResult> => {
-    if (isLegacyBatch || !isPpidDocumentDownloadUrl(attempt.sourceUrl, url)) {
+    if (isLegacyBatch || !isPpidDirectDownloadUrl(attempt.sourceUrl, url)) {
       return { handled: false, persisted: false };
     }
     const canonical = await safeCanonicalUrl(url, ports);
@@ -392,7 +392,7 @@ export async function processCrawlAttempt(
         }
         const directDocumentUrl = !isLegacyBatch
           ? [document.sourceUrl, document.finalUrl].find((candidate) =>
-            isPpidDocumentDownloadUrl(attempt.sourceUrl, candidate))
+            isPpidDirectDownloadUrl(attempt.sourceUrl, candidate))
           : undefined;
         if (!isLegacyBatch && !directDocumentUrl && !isCrawlCandidateInScope(
           attempt.sourceUrl,

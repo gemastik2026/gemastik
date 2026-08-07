@@ -282,6 +282,37 @@ describe("processClaimedAttempt", () => {
     expect(ports.acquireDocument).not.toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining("other.example") }));
   });
 
+  it("fetches a PPID regulation download link even when Firecrawl only returns the listing page", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      sourceUrl: "https://ppid.bojonegorokab.go.id/regulasi",
+      firecrawlJobId: "fc-regulasi",
+    });
+    const listing = makeDoc({
+      finalUrl: claimed.sourceUrl,
+      links: ["https://ppid.bojonegorokab.go.id/regulasi/20/download"],
+    });
+    const regulation = makeDoc({
+      sourceUrl: "https://ppid.bojonegorokab.go.id/regulasi/20/download",
+      finalUrl: "https://ppid.bojonegorokab.go.id/regulasi/20/download",
+      title: "Regulasi",
+      markdown: "# Regulasi",
+    });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([listing]));
+    (ports.acquireDocument as ReturnType<typeof vi.fn>).mockResolvedValue(regulation);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.acquireDocument).toHaveBeenCalledWith({
+      attempt: claimed,
+      url: "https://ppid.bojonegorokab.go.id/regulasi/20/download",
+      signal: expect.any(AbortSignal),
+    });
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ attempt: claimed, document: regulation }),
+    );
+  });
+
   it("recovers a PPID download when Firecrawl reports that URL as a failure", async () => {
     const ports = portsFixture();
     const claimed = attemptFixture("crawl", {

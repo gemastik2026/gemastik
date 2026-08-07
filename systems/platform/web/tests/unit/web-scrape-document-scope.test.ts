@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isCrawlCandidateInScope,
   isPpidDocumentDownloadUrl,
+  isPpidRegulasiDownloadUrl,
 } from "@/lib/web-scraping/document-scope";
 
 describe("PPID Crawl document scope", () => {
@@ -10,6 +11,34 @@ describe("PPID Crawl document scope", () => {
       "https://ppid.bojonegorokab.go.id/dokumen-publik",
       "https://ppid.bojonegorokab.go.id/dokumen/masterplan/download?page=1",
     )).toBe(true);
+  });
+
+  it("accepts same-host PPID regulation download paths from the listing page", () => {
+    expect(isPpidRegulasiDownloadUrl(
+      "https://ppid.bojonegorokab.go.id/regulasi",
+      "https://ppid.bojonegorokab.go.id/regulasi/20/download",
+    )).toBe(true);
+    expect(isCrawlCandidateInScope(
+      "https://ppid.bojonegorokab.go.id/regulasi",
+      "https://ppid.bojonegorokab.go.id/regulasi/20/download",
+      0,
+    )).toBe(true);
+  });
+
+  it("rejects regulation download exceptions for other hosts and protocols", () => {
+    expect(isPpidRegulasiDownloadUrl(
+      "https://other.example/regulasi",
+      "https://other.example/regulasi/20/download",
+    )).toBe(false);
+    expect(isCrawlCandidateInScope(
+      "https://other.example/regulasi",
+      "https://other.example/regulasi/20/download",
+      0,
+    )).toBe(false);
+    expect(isPpidRegulasiDownloadUrl(
+      "http://ppid.bojonegorokab.go.id/regulasi",
+      "http://ppid.bojonegorokab.go.id/regulasi/20/download",
+    )).toBe(false);
   });
 
   it("accepts pagination on the listing path at zero child depth", () => {

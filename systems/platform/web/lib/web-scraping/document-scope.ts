@@ -1,7 +1,10 @@
 const PPID_LIST_PATH = "/dokumen-publik";
-const PPID_NEWS_HOST = "ppid.bojonegorokab.go.id";
+const PPID_HOST = "ppid.bojonegorokab.go.id";
+const PPID_NEWS_HOST = PPID_HOST;
 const PPID_NEWS_PATH = "/berita";
+const PPID_REGULASI_PATH = "/regulasi";
 const PPID_DOWNLOAD_PATH = /^\/dokumen\/[^/]+\/download\/?$/;
+const PPID_REGULASI_DOWNLOAD_PATH = /^\/regulasi\/[^/]+\/download\/?$/;
 
 function parseUrl(value: string, base?: string): URL | null {
   try {
@@ -21,6 +24,23 @@ export function isPpidDocumentDownloadUrl(sourceUrl: string, candidateUrl: strin
     && PPID_DOWNLOAD_PATH.test(candidate.pathname);
 }
 
+export function isPpidRegulasiDownloadUrl(sourceUrl: string, candidateUrl: string): boolean {
+  const source = parseUrl(sourceUrl);
+  const candidate = parseUrl(candidateUrl, sourceUrl);
+  if (!source || !candidate) return false;
+  return source.protocol === "https:"
+    && candidate.protocol === "https:"
+    && source.hostname === PPID_HOST
+    && candidate.hostname === PPID_HOST
+    && source.pathname.replace(/\/$/, "") === PPID_REGULASI_PATH
+    && PPID_REGULASI_DOWNLOAD_PATH.test(candidate.pathname);
+}
+
+export function isPpidDirectDownloadUrl(sourceUrl: string, candidateUrl: string): boolean {
+  return isPpidDocumentDownloadUrl(sourceUrl, candidateUrl)
+    || isPpidRegulasiDownloadUrl(sourceUrl, candidateUrl);
+}
+
 export function isPpidNewsSourceUrl(sourceUrl: string): boolean {
   const source = parseUrl(sourceUrl);
   if (!source) return false;
@@ -34,7 +54,7 @@ export function isCrawlCandidateInScope(
   candidateUrl: string,
   maxPathDepth: number,
 ): boolean {
-  if (isPpidDocumentDownloadUrl(sourceUrl, candidateUrl)) return true;
+  if (isPpidDirectDownloadUrl(sourceUrl, candidateUrl)) return true;
   const source = parseUrl(sourceUrl);
   const candidate = parseUrl(candidateUrl, sourceUrl);
   if (!source || !candidate || source.hostname !== candidate.hostname) return false;
