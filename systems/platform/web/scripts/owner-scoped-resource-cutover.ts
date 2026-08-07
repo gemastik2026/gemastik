@@ -453,6 +453,7 @@ async function processOwnerSource(
 
   await rpc(db, "request_knowledge_publication", {
     ...contextArgs(input.context), p_source_id: input.sourceId, p_expected_version: 1,
+    p_idempotency_key: randomUUID(),
   });
   const { error: publicationError } = await looseDb(db).from("knowledge_publication_jobs")
     .update({ status: "completed", completed_at: now })

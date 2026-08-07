@@ -3818,6 +3818,7 @@ export type Database = {
           p_context_institution_id: string
           p_context_institution_slug: string
           p_expected_version: number
+          p_idempotency_key: string
           p_portal: string
           p_source_id: string
         }
@@ -3829,6 +3830,7 @@ export type Database = {
           p_context_institution_id: string
           p_context_institution_slug: string
           p_expected_version: number
+          p_idempotency_key: string
           p_portal: string
           p_source_id: string
         }

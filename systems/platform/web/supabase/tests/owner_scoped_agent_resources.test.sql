@@ -167,12 +167,12 @@ select ok(
 );
 
 select is(
-  to_regprocedure('public.request_knowledge_publication(uuid,text,uuid,text,uuid,integer)')::text,
-  'request_knowledge_publication(uuid,text,uuid,text,uuid,integer)',
+  to_regprocedure('public.request_knowledge_publication(uuid,text,uuid,text,uuid,integer,uuid)')::text,
+  'request_knowledge_publication(uuid,text,uuid,text,uuid,integer,uuid)',
   'publication target RPC loads ownership from the source'
 );
 select is(
-  pg_get_function_result('public.request_knowledge_publication(uuid,text,uuid,text,uuid,integer)'::regprocedure),
+  pg_get_function_result('public.request_knowledge_publication(uuid,text,uuid,text,uuid,integer,uuid)'::regprocedure),
   'uuid',
   'publication target RPC returns a job id'
 );
