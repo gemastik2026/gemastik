@@ -1,4 +1,6 @@
 const PPID_LIST_PATH = "/dokumen-publik";
+const PPID_NEWS_HOST = "ppid.bojonegorokab.go.id";
+const PPID_NEWS_PATH = "/berita";
 const PPID_DOWNLOAD_PATH = /^\/dokumen\/[^/]+\/download\/?$/;
 
 function parseUrl(value: string, base?: string): URL | null {
@@ -17,6 +19,14 @@ export function isPpidDocumentDownloadUrl(sourceUrl: string, candidateUrl: strin
     && source.hostname === candidate.hostname
     && source.pathname.replace(/\/$/, "") === PPID_LIST_PATH
     && PPID_DOWNLOAD_PATH.test(candidate.pathname);
+}
+
+export function isPpidNewsSourceUrl(sourceUrl: string): boolean {
+  const source = parseUrl(sourceUrl);
+  if (!source) return false;
+  return source.protocol === "https:"
+    && source.hostname === PPID_NEWS_HOST
+    && source.pathname.replace(/\/$/, "") === PPID_NEWS_PATH;
 }
 
 export function isCrawlCandidateInScope(

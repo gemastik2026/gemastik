@@ -19,7 +19,11 @@ import type {
   ScrapeOptions,
 } from "./job-schema";
 import { clampOptionsForExecution } from "./job-policy";
-import { isCrawlCandidateInScope, isPpidDocumentDownloadUrl } from "./document-scope";
+import {
+  isCrawlCandidateInScope,
+  isPpidDocumentDownloadUrl,
+  isPpidNewsSourceUrl,
+} from "./document-scope";
 
 const POLL_MS = 1_000;
 const LEASE_RENEW_INTERVAL_MS = 30_000;
@@ -150,9 +154,8 @@ function buildCrawlInput(
   options: CrawlOptions,
 ): FirecrawlCrawlInput {
   const scrape = buildScrapeInput(attempt.sourceUrl, options.scrape);
-  const formats: FirecrawlScrapeInput["formats"] = [
-    ...new Set<FirecrawlScrapeInput["formats"][number]>([...scrape.formats, "links"]),
-  ];
+  const formats = new Set<FirecrawlScrapeInput["formats"][number]>([...scrape.formats, "links"]);
+  if (isPpidNewsSourceUrl(attempt.sourceUrl)) formats.add("images");
   return {
     url: attempt.sourceUrl,
     includePaths: options.includePaths,
@@ -165,7 +168,7 @@ function buildCrawlInput(
     allowedSubdomains: options.allowedSubdomains,
     scrape: {
       ...scrape,
-      formats,
+      formats: [...formats],
     },
   };
 }

@@ -226,6 +226,26 @@ describe("processClaimedAttempt", () => {
     );
   });
 
+  it("asks a PPID news Crawl for images as well as links", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      sourceUrl: "https://ppid.bojonegorokab.go.id/berita",
+      firecrawlJobId: null,
+    });
+    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "fc-news" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([]));
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.startCrawl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: claimed.sourceUrl,
+        scrape: expect.objectContaining({ formats: expect.arrayContaining(["links", "images"]) }),
+      }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it("fetches a PPID Office download link even when Firecrawl only returns the listing page", async () => {
     const ports = portsFixture();
     const claimed = attemptFixture("crawl", {
