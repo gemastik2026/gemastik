@@ -122,6 +122,7 @@ function portsFixture(): ScrapeAcquisitionPorts {
       startBatch: vi.fn(),
     } as unknown as ScrapeAcquisitionPorts["firecrawl"],
     persistAcquiredDocument: vi.fn().mockResolvedValue(undefined),
+    acquireDocument: vi.fn(),
     persistDiscovery: vi.fn().mockResolvedValue(undefined),
     persistSafeFailure: vi.fn().mockResolvedValue(undefined),
     finishAcquisition: vi.fn().mockResolvedValue(undefined),
@@ -202,6 +203,85 @@ describe("processClaimedAttempt", () => {
       claimed.jobId,
       expect.objectContaining({ nextState: "needs_review" }),
     );
+  });
+
+  it("always asks a new Crawl for links and preserves pagination query parameters", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      sourceUrl: "https://ppid.bojonegorokab.go.id/dokumen-publik",
+      firecrawlJobId: null,
+    });
+    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "fc-1" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([]));
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.startCrawl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: claimed.sourceUrl,
+        ignoreQueryParameters: false,
+        scrape: expect.objectContaining({ formats: expect.arrayContaining(["links"]) }),
+      }),
+      expect.any(AbortSignal),
+    );
+  });
+
+  it("fetches a PPID Office download link even when Firecrawl only returns the listing page", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      sourceUrl: "https://ppid.bojonegorokab.go.id/dokumen-publik",
+      firecrawlJobId: "fc-1",
+    });
+    const listing = makeDoc({
+      finalUrl: claimed.sourceUrl,
+      links: [
+        "https://ppid.bojonegorokab.go.id/dokumen/sop/download",
+        "https://other.example/dokumen/nope/download",
+      ],
+    });
+    const office = makeDoc({
+      sourceUrl: "https://ppid.bojonegorokab.go.id/dokumen/sop/download",
+      finalUrl: "https://ppid.bojonegorokab.go.id/dokumen/sop/download",
+      title: "SOP",
+      markdown: "# SOP",
+    });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([listing]));
+    (ports.acquireDocument as ReturnType<typeof vi.fn>).mockResolvedValue(office);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.acquireDocument).toHaveBeenCalledTimes(1);
+    expect(ports.acquireDocument).toHaveBeenCalledWith({
+      attempt: claimed,
+      url: "https://ppid.bojonegorokab.go.id/dokumen/sop/download",
+      signal: expect.any(AbortSignal),
+    });
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ attempt: claimed, document: office }),
+    );
+    expect(ports.acquireDocument).not.toHaveBeenCalledWith(expect.objectContaining({ url: expect.stringContaining("other.example") }));
+  });
+
+  it("recovers a PPID download when Firecrawl reports that URL as a failure", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      sourceUrl: "https://ppid.bojonegorokab.go.id/dokumen-publik",
+      firecrawlJobId: "fc-1",
+    });
+    const directUrl = "https://ppid.bojonegorokab.go.id/dokumen/policy/download";
+    const office = makeDoc({ sourceUrl: directUrl, finalUrl: directUrl, markdown: "# Policy" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue({
+      status: "completed",
+      documents: [],
+      failures: [{ url: directUrl, code: "UNSUPPORTED_FILE", retryable: false }],
+      nextCursor: null,
+    });
+    (ports.acquireDocument as ReturnType<typeof vi.fn>).mockResolvedValue(office);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.acquireDocument).toHaveBeenCalledOnce();
+    expect(ports.persistSafeFailure).not.toHaveBeenCalledWith(expect.objectContaining({ canonicalUrl: directUrl }));
   });
 
   it("finishes a crawl attempt when Firecrawl rejects the start request", async () => {

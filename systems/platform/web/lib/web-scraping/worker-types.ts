@@ -76,6 +76,11 @@ export type ScrapeAcquisitionPorts = {
     document: FirecrawlDocument;
     signal: AbortSignal;
   }): Promise<void>;
+  acquireDocument?(input: {
+    attempt: ClaimedScrapeAttempt;
+    url: string;
+    signal: AbortSignal;
+  }): Promise<FirecrawlDocument>;
   persistDiscovery(input: {
     attempt: ClaimedScrapeAttempt;
     discovery: FirecrawlDiscovery;

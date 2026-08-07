@@ -19,6 +19,7 @@ import type {
   ScrapeOptions,
 } from "./job-schema";
 import { clampOptionsForExecution } from "./job-policy";
+import { isCrawlCandidateInScope, isPpidDocumentDownloadUrl } from "./document-scope";
 
 const POLL_MS = 1_000;
 const LEASE_RENEW_INTERVAL_MS = 30_000;
@@ -148,6 +149,10 @@ function buildCrawlInput(
   attempt: ClaimedScrapeAttempt,
   options: CrawlOptions,
 ): FirecrawlCrawlInput {
+  const scrape = buildScrapeInput(attempt.sourceUrl, options.scrape);
+  const formats: FirecrawlScrapeInput["formats"] = [
+    ...new Set<FirecrawlScrapeInput["formats"][number]>([...scrape.formats, "links"]),
+  ];
   return {
     url: attempt.sourceUrl,
     includePaths: options.includePaths,
@@ -158,23 +163,11 @@ function buildCrawlInput(
     sitemap: options.sitemap,
     ignoreQueryParameters: options.ignoreQueryParameters,
     allowedSubdomains: options.allowedSubdomains,
-    scrape: buildScrapeInput(attempt.sourceUrl, options.scrape),
+    scrape: {
+      ...scrape,
+      formats,
+    },
   };
-}
-
-function withinCrawlPathDepth(baseUrl: string, candidateUrl: string, maxPathDepth: number): boolean {
-  try {
-    const base = new URL(baseUrl);
-    const candidate = new URL(candidateUrl);
-    if (base.hostname !== candidate.hostname) return true;
-    const baseSegments = base.pathname.split("/").filter(Boolean);
-    const candidateSegments = candidate.pathname.split("/").filter(Boolean);
-    if (candidateSegments.length < baseSegments.length) return false;
-    if (!baseSegments.every((segment, index) => candidateSegments[index] === segment)) return false;
-    return candidateSegments.length - baseSegments.length <= maxPathDepth;
-  } catch {
-    return false;
-  }
 }
 
 function buildMapInput(sourceUrl: string, options: MapOptions): FirecrawlMapInput {
@@ -314,6 +307,9 @@ export async function processCrawlAttempt(
   let persistedAny = false;
   let cursor: string | null = null;
 
+  type DirectAcquisitionResult = { handled: boolean; persisted: boolean };
+  const directUrls = new Set<string>();
+
   const persistSafeFailure = async (url: string, code: string, retryable: boolean) => {
     const canonical = await safeCanonicalUrl(url, ports);
     if (!canonical) return;
@@ -323,6 +319,35 @@ export async function processCrawlAttempt(
       code,
       retryable,
     });
+  };
+
+  const acquireDirectDocument = async (url: string): Promise<DirectAcquisitionResult> => {
+    if (isLegacyBatch || !isPpidDocumentDownloadUrl(attempt.sourceUrl, url)) {
+      return { handled: false, persisted: false };
+    }
+    const canonical = await safeCanonicalUrl(url, ports);
+    if (!canonical) return { handled: false, persisted: false };
+    if (directUrls.has(canonical)) return { handled: true, persisted: false };
+    directUrls.add(canonical);
+    if (!ports.acquireDocument) {
+      await persistSafeFailure(canonical, "ASSET_ACQUISITION_UNAVAILABLE", false);
+      return { handled: true, persisted: false };
+    }
+    try {
+      const document = await withDependencyRetry(
+        attempt,
+        context,
+        signal,
+        () => ports.acquireDocument!({ attempt, url: canonical, signal }),
+      );
+      await ports.persistAcquiredDocument({ attempt, document, signal });
+      return { handled: true, persisted: true };
+    } catch (error) {
+      if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+      const failure = classifyKnowledgeFailure(error);
+      await persistSafeFailure(canonical, failure.code, failure.retryable);
+      return { handled: true, persisted: false };
+    }
   };
 
   try {
@@ -362,7 +387,7 @@ export async function processCrawlAttempt(
           await cancelRemoteJob(attempt, ports, signal);
           return "cancelled";
         }
-        if (!isLegacyBatch && !withinCrawlPathDepth(
+        if (!isLegacyBatch && !isCrawlCandidateInScope(
           attempt.sourceUrl,
           document.finalUrl || document.sourceUrl,
           (options as CrawlOptions).maxPathDepth,
@@ -377,6 +402,16 @@ export async function processCrawlAttempt(
           const failure = classifyKnowledgeFailure(error);
           await persistSafeFailure(canonical, failure.code, failure.retryable);
         }
+        for (const link of document.links ?? []) {
+          await observeLease(attempt, ports, controller, context, signal);
+          if (context.leaseLost) throw new ScrapeLeaseLostError();
+          if (context.cancelled || signal.aborted) {
+            await cancelRemoteJob(attempt, ports, signal);
+            return "cancelled";
+          }
+          const direct = await acquireDirectDocument(link);
+          if (direct.persisted) persistedAny = true;
+        }
       }
       for (const failure of page.failures ?? []) {
         await observeLease(attempt, ports, controller, context, signal);
@@ -385,11 +420,16 @@ export async function processCrawlAttempt(
           await cancelRemoteJob(attempt, ports, signal);
           return "cancelled";
         }
-        if (!isLegacyBatch && !withinCrawlPathDepth(
+        if (!isLegacyBatch && !isCrawlCandidateInScope(
           attempt.sourceUrl,
           failure.url,
           (options as CrawlOptions).maxPathDepth,
         )) continue;
+        const direct = await acquireDirectDocument(failure.url);
+        if (direct.handled) {
+          if (direct.persisted) persistedAny = true;
+          continue;
+        }
         const failureCode = classifyKnowledgeFailure({ code: failure.code, retryable: failure.retryable }).code;
         await persistSafeFailure(failure.url, failureCode, failure.retryable);
       }
