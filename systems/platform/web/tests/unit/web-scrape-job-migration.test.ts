@@ -232,3 +232,19 @@ describe("web scrape retry enqueue migration", () => {
     expect(retry).toContain("web_scrape_item_revisions");
   });
 });
+
+describe("web scrape auto publication migration", () => {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) =>
+    name.endsWith("_web_scrape_auto_publish.sql"));
+  const migration = filename ? fs.readFileSync(path.join(directory, filename), "utf8") : "";
+
+  it("enqueues publication after an auto-publish result is indexed", () => {
+    expect(migration).toContain("request_options ->> 'autoPublish'");
+    expect(migration).toContain("after update of state on public.web_scrape_item_revisions");
+    expect(migration).toContain("insert into public.knowledge_publication_jobs");
+    expect(migration).toContain("new.knowledge_source_id");
+    expect(migration).toContain("new.promoted_revision_id");
+    expect(migration).toContain("publication_action = 'publish'");
+  });
+});
