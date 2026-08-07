@@ -77,6 +77,19 @@ function safeMessage(error: unknown) {
   return message.replace(/[\r\n]+/g, " ").slice(0, 500);
 }
 
+function safeErrorDetails(error: unknown) {
+  if (!error || typeof error !== "object") return { value: String(error) };
+  const candidate = error as { name?: unknown; code?: unknown; message?: unknown; details?: unknown; hint?: unknown; status?: unknown };
+  return {
+    name: typeof candidate.name === "string" ? candidate.name : undefined,
+    code: typeof candidate.code === "string" ? candidate.code : undefined,
+    message: typeof candidate.message === "string" ? candidate.message : undefined,
+    details: typeof candidate.details === "string" ? candidate.details.slice(0, 300) : undefined,
+    hint: typeof candidate.hint === "string" ? candidate.hint.slice(0, 300) : undefined,
+    status: typeof candidate.status === "number" ? candidate.status : undefined,
+  };
+}
+
 function logPublicationMetrics(
   publication: ClaimedPublicationJob,
   input: {
@@ -689,6 +702,13 @@ export class KnowledgeWorker {
       const failure = classifyKnowledgeFailure(error);
       const failureJson = { code: failure.code, message: safeMessage(error) };
       const stableCode = stableFailureCode(failure.code) ?? "KNOWLEDGE_PUBLICATION_FAILED";
+      console.error("knowledge-worker publication failed", JSON.stringify({
+        jobId: publication.id,
+        action: publication.action,
+        code: stableCode,
+        message: safeMessage(error),
+        error: safeErrorDetails(error),
+      }));
       if (publication.action === "publish" && stagedMappings.length > 0 && !completionAttempted) {
         // Pre-completion failure: the completion RPC was never attempted, so
         // these staged mappings cannot be serving. Delete them and record the

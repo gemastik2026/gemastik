@@ -34,6 +34,8 @@ import {
 import type { CrawlOptions } from "@/lib/web-scraping/job-schema";
 import { serverEnv } from "@/lib/env";
 import { LightRagClient } from "@/lib/lightrag/client";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
 import {
   deriveScrapeIndexDocumentKey,
   deriveScrapeIndexWorkspaceKey,
@@ -90,6 +92,23 @@ function policyHostsFor(attempt: ClaimedScrapeAttempt): string[] | null {
     return allowedHostsForSource(sourceHostname, []);
   }
   return null;
+}
+
+export function createDirectDocumentAcquisitionPort(input: {
+  attempt: ClaimedScrapeAttempt;
+  workspaceKey: string;
+  parseClient: NonNullable<import("@/lib/web-scraping/asset-document").AssetDocumentDependencies["parseClient"]>;
+  parseAssetDocument?: typeof import("@/lib/web-scraping/asset-document").acquireAssetDocument;
+}): NonNullable<ScrapeAcquisitionPorts["acquireDocument"]> {
+  const parseAssetDocument = input.parseAssetDocument
+    ?? (async (...args: Parameters<typeof import("@/lib/web-scraping/asset-document").acquireAssetDocument>) =>
+      (await import("@/lib/web-scraping/asset-document")).acquireAssetDocument(...args));
+  return ({ url, signal }) => parseAssetDocument({
+    url,
+    allowedHosts: policyHostsFor(input.attempt) ?? [],
+    workspaceKey: input.workspaceKey,
+    signal,
+  }, { parseClient: input.parseClient });
 }
 
 function attemptOperation(attempt: ClaimedScrapeAttempt): "scrape" | "crawl" | "map" {
@@ -331,7 +350,20 @@ export class ScrapingWorker {
     const { persistAcquiredDocument } = await import("@/lib/web-scraping/pipeline");
     const { normalizeAcquiredContent } = await import("@/lib/web-scraping/normalize");
     const { fetchPublicDocumentBytes } = await import("@/lib/web-scraping/assets");
+    const { LightRagParseClient } = await import("@/lib/knowledge/parse-client");
+    const { acquireAssetDocument } = await import("@/lib/web-scraping/asset-document");
     const { validatePublicJobUrl } = await import("@/lib/web-scraping/job-policy");
+    const env = serverEnv();
+    const parseClient = new LightRagParseClient({
+      baseUrl: env.LIGHTRAG_ADAPTER_URL,
+      token: env.LIGHTRAG_SERVICE_TOKEN,
+      signingSecret: env.LIGHTRAG_SIGNING_SECRET,
+      timeoutMs: 300_000,
+    });
+    const parseWorkspaceKey = deriveWorkspaceKey({
+      secret: env.LIGHTRAG_WORKSPACE_SECRET,
+      agentId: GLOBAL_AGENT_ID,
+    });
 
     const validatePublicUrlPort = (url: string, hosts: readonly string[]) => {
       const derived = hosts.length > 0 ? [...hosts] : policyHostsFor(attempt);
@@ -388,6 +420,12 @@ export class ScrapingWorker {
             db.transitionResultToNeedsReview(resultId, leaseOwner),
         });
       },
+      acquireDocument: createDirectDocumentAcquisitionPort({
+        attempt,
+        workspaceKey: parseWorkspaceKey,
+        parseClient,
+        parseAssetDocument: acquireAssetDocument,
+      }),
       persistDiscovery: (input) => db.persistDiscovery(input.attempt, input.discovery),
       persistSafeFailure: (input) => db.persistSafeFailure(input),
       finishAcquisition: async (jobId, input) => {
