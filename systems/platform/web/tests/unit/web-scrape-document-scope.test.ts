@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   isCrawlCandidateInScope,
   isPpidDocumentDownloadUrl,
+  isPpidDipSetiapSaatSourceUrl,
   isPpidRegulasiDownloadUrl,
 } from "@/lib/web-scraping/document-scope";
 
@@ -23,6 +24,21 @@ describe("PPID Crawl document scope", () => {
       "https://ppid.bojonegorokab.go.id/regulasi/20/download",
       0,
     )).toBe(true);
+  });
+
+  it("recognizes the PPID DIP setiap-saat source page", () => {
+    expect(isPpidDipSetiapSaatSourceUrl(
+      "https://ppid.bojonegorokab.go.id/dip/setiap-saat",
+    )).toBe(true);
+    expect(isPpidDipSetiapSaatSourceUrl(
+      "https://ppid.bojonegorokab.go.id/dip/setiap-saat/",
+    )).toBe(true);
+    expect(isPpidDipSetiapSaatSourceUrl(
+      "https://ppid.bojonegorokab.go.id/dip/berkala",
+    )).toBe(false);
+    expect(isPpidDipSetiapSaatSourceUrl(
+      "https://other.example/dip/setiap-saat",
+    )).toBe(false);
   });
 
   it("rejects regulation download exceptions for other hosts and protocols", () => {

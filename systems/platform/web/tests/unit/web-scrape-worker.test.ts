@@ -246,6 +246,26 @@ describe("processClaimedAttempt", () => {
     );
   });
 
+  it("asks a PPID DIP setiap-saat Crawl for HTML so list rows are normalized", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      sourceUrl: "https://ppid.bojonegorokab.go.id/dip/setiap-saat",
+      firecrawlJobId: null,
+    });
+    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "fc-dip-setiap-saat" });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([]));
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.startCrawl).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: claimed.sourceUrl,
+        scrape: expect.objectContaining({ formats: expect.arrayContaining(["links", "html"]) }),
+      }),
+      expect.any(AbortSignal),
+    );
+  });
+
   it("fetches a PPID Office download link even when Firecrawl only returns the listing page", async () => {
     const ports = portsFixture();
     const claimed = attemptFixture("crawl", {

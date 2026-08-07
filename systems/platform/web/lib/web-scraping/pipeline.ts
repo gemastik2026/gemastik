@@ -21,6 +21,7 @@ import type {
 import { clampOptionsForExecution } from "./job-policy";
 import {
   isCrawlCandidateInScope,
+  isPpidDipSetiapSaatSourceUrl,
   isPpidDirectDownloadUrl,
   isPpidNewsSourceUrl,
 } from "./document-scope";
@@ -156,6 +157,7 @@ function buildCrawlInput(
   const scrape = buildScrapeInput(attempt.sourceUrl, options.scrape);
   const formats = new Set<FirecrawlScrapeInput["formats"][number]>([...scrape.formats, "links"]);
   if (isPpidNewsSourceUrl(attempt.sourceUrl)) formats.add("images");
+  if (isPpidDipSetiapSaatSourceUrl(attempt.sourceUrl)) formats.add("html");
   return {
     url: attempt.sourceUrl,
     includePaths: options.includePaths,

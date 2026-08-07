@@ -2,6 +2,7 @@ const PPID_LIST_PATH = "/dokumen-publik";
 const PPID_HOST = "ppid.bojonegorokab.go.id";
 const PPID_NEWS_HOST = PPID_HOST;
 const PPID_NEWS_PATH = "/berita";
+const PPID_DIP_SETIAP_SAAT_PATH = "/dip/setiap-saat";
 const PPID_REGULASI_PATH = "/regulasi";
 const PPID_DOWNLOAD_PATH = /^\/dokumen\/[^/]+\/download\/?$/;
 const PPID_REGULASI_DOWNLOAD_PATH = /^\/regulasi\/[^/]+\/download\/?$/;
@@ -47,6 +48,14 @@ export function isPpidNewsSourceUrl(sourceUrl: string): boolean {
   return source.protocol === "https:"
     && source.hostname === PPID_NEWS_HOST
     && source.pathname.replace(/\/$/, "") === PPID_NEWS_PATH;
+}
+
+export function isPpidDipSetiapSaatSourceUrl(sourceUrl: string): boolean {
+  const source = parseUrl(sourceUrl);
+  if (!source) return false;
+  return source.protocol === "https:"
+    && source.hostname === PPID_HOST
+    && source.pathname.replace(/\/$/, "") === PPID_DIP_SETIAP_SAAT_PATH;
 }
 
 export function isCrawlCandidateInScope(
