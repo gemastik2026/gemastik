@@ -68,6 +68,7 @@ function makeDrafts(): Drafts {
         sitemap: DEFAULT_CRAWL_OPTIONS.sitemap,
         ignoreQueryParameters: DEFAULT_CRAWL_OPTIONS.ignoreQueryParameters,
         allowedSubdomains: [...DEFAULT_CRAWL_OPTIONS.allowedSubdomains],
+        autoPublish: DEFAULT_CRAWL_OPTIONS.autoPublish,
         scrape: makeScrapeOptions(),
       },
     },

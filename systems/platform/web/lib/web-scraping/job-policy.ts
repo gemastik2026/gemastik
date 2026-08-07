@@ -71,6 +71,7 @@ function clampCrawlOptions(options: CrawlOptions): CrawlOptions {
     sitemap: options.sitemap,
     ignoreQueryParameters: options.ignoreQueryParameters,
     allowedSubdomains: options.allowedSubdomains.slice(0, SCRAPE_JOB_POLICY.allowedSubdomains.maxItems),
+    autoPublish: options.autoPublish,
     scrape: clampScrapeOptions(options.scrape),
   };
 }

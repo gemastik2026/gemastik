@@ -52,6 +52,9 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
           <FieldDescription id="crawl-source-url-description">
             Public site to crawl within its own domain.
           </FieldDescription>
+          <FieldDescription>
+            Successful Crawl documents are indexed and published automatically.
+          </FieldDescription>
           <FieldError errors={(errors.sourceUrl ?? []).map((message) => ({ message }))} />
         </Field>
 
