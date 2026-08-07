@@ -1,6 +1,10 @@
 import { describe, expect, it, vi } from "vitest";
 import { run } from "@openai/agents";
-import { buildGovConversationAgent, type RunControl } from "@/lib/gov-agent/agent-factory";
+import {
+  buildGovConversationAgent,
+  shouldForceKnowledgeSearch,
+  type RunControl,
+} from "@/lib/gov-agent/agent-factory";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { StreamEvent } from "@/lib/gov-agent/contracts";
@@ -52,7 +56,7 @@ function live(): LiveGovAgent {
   };
 }
 
-function harness() {
+function harness(forceKnowledgeSearch = false) {
   const events: StreamEvent[] = [];
   const control: RunControl = {
     handoffRequested: null,
@@ -68,6 +72,7 @@ function harness() {
     signal: new AbortController().signal,
     sink: { emit: (event) => events.push(event) },
     control,
+    forceKnowledgeSearch,
     deps: {
       answerInformation: async ({ onToken, onCitation }) => {
         onToken("Jawaban ");
@@ -89,6 +94,23 @@ function harness() {
 }
 
 describe("buildGovConversationAgent", () => {
+  it.each([
+    ["jelaskan alur permohonan informasi", true],
+    ["apa persyaratan dokumen PPID?", true],
+    ["bagaimana cara mengajukan keberatan informasi?", true],
+    ["apa syarat untuk mengajukan permohonan informasi?", true],
+    ["saya ingin mengajukan permohonan", false],
+    ["cek status permohonan saya", false],
+    ["halo", false],
+  ])("routes %s to knowledge search=%s", (text, expected) => {
+    expect(shouldForceKnowledgeSearch(text)).toBe(expected);
+  });
+
+  it("forces the information tool when the turn is routed as an information query", () => {
+    const { built } = harness(true);
+    expect(built.agent.modelSettings.toolChoice).toBe("knowledge_search");
+  });
+
   it("builds an agent with platform tools and one MCP client per endpoint", () => {
     const { built } = harness();
     expect(built.agent.name).toBe("gov-conversation-agent");
@@ -110,6 +132,42 @@ describe("buildGovConversationAgent", () => {
     expect(result).toContain("Jawaban resmi.");
     expect(control.knowledgeAnswer).not.toBeNull();
     expect(control.knowledgeAnswer!.text).toBe("Jawaban resmi.");
+  });
+
+  it("returns a fallback prompt when official knowledge has no evidence", async () => {
+    const events: StreamEvent[] = [];
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-empty-knowledge",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: (event) => events.push(event) },
+      control,
+      deps: {
+        answerInformation: async () => ({ text: "", citations: [] }),
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+      },
+    });
+    const tool = (built.agent.tools as Array<{
+      name: string;
+      execute: (args: Record<string, unknown>) => Promise<string>;
+    }>).find((candidate) => candidate.name === "knowledge_search")!;
+
+    const result = await tool.execute({ query: "Siapa bupati Bojonegoro saat ini?" });
+
+    expect(result).toMatch(/fallback prompt/i);
+    expect(result).toMatch(/jangan.*mengarang|jangan.*pengetahuan umum/i);
+    expect(result).not.toBe("");
+    expect(result).not.toBe(live().fallbackMessage);
+    expect(control.knowledgeAnswer).toEqual({ text: "", citations: [] });
+    expect(events.filter((event) => event.type === "citation")).toHaveLength(0);
   });
 
   it("no attachments means neither attachment tool is exposed", () => {
@@ -253,6 +311,126 @@ describe("buildGovConversationAgent with attachments", () => {
     expect(toolNames).toContain("read_turn_attachments");
     expect(toolNames).toContain("prepare_mcp_attachments");
     expect(toolNames).not.toContain("suggest_attachment_fields");
+  });
+
+  it.each(["failed", "unavailable"] as const)(
+    "returns the fixed refusal and does not read a %s attachment",
+    async (contextState) => {
+      const attachmentId = contextState === "failed"
+        ? "00000000-0000-4000-8000-000000000030"
+        : "00000000-0000-4000-8000-000000000031";
+      const readAttachments = vi.fn().mockResolvedValue({
+        text: "jangan dipakai",
+        citations: [],
+      });
+      const built = buildGovConversationAgent({
+        live: live(),
+        conversationId: "conv-1",
+        gate: { current: initialGateState() },
+        attachments: [],
+        availableAttachments: [{
+          id: attachmentId,
+          displayName: "arsip.zip",
+          detectedMime: "application/zip",
+          byteSize: 100,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: contextState === "failed" ? "document" : "unavailable",
+          contextState,
+          contextFailureCode: "INTERNAL_FAILURE_CODE",
+        }],
+        signal: new AbortController().signal,
+        sink: { emit: () => {} },
+        control: {
+          handoffRequested: null,
+          knowledgeAnswer: null,
+          attachmentAnswer: null,
+          mutationOutcome: null,
+        },
+        deps: {
+          dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+          readAttachments,
+        },
+      });
+
+      const tool = (built.agent.tools as Array<{
+        name: string;
+        execute: (args: Record<string, unknown>) => Promise<unknown>;
+      }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+
+      await expect(tool.execute({
+        query: "Apa isi file ini?",
+        attachmentIds: [attachmentId],
+      })).resolves.toBe("Maaf, saya tidak bisa membaca file format tersebut.");
+      expect(readAttachments).not.toHaveBeenCalled();
+    },
+  );
+
+  it("reads only ready attachments in a mixed readable and unreadable request", async () => {
+    const readyId = "00000000-0000-4000-8000-000000000032";
+    const failedId = "00000000-0000-4000-8000-000000000033";
+    const readAttachments = vi.fn().mockResolvedValue({
+      text: "Isi dokumen siap.",
+      citations: [],
+    });
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      availableAttachments: [
+        {
+          id: readyId,
+          displayName: "siap.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 100,
+          checksum: "a".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "ready",
+          contextFailureCode: null,
+        },
+        {
+          id: failedId,
+          displayName: "gagal.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 100,
+          checksum: "b".repeat(64),
+          transportReady: true,
+          contextKind: "document",
+          contextState: "failed",
+          contextFailureCode: "MINERU_FAILED",
+        },
+      ],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments,
+      },
+    });
+
+    const tool = (built.agent.tools as Array<{
+      name: string;
+      execute: (args: Record<string, unknown>) => Promise<unknown>;
+    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+    const result = await tool.execute({
+      query: "Baca semua file",
+      attachmentIds: [readyId, failedId],
+    });
+
+    expect(readAttachments).toHaveBeenCalledWith({
+      query: "Baca semua file",
+      attachmentIds: [readyId],
+    });
+    expect(result).toContain("Maaf, saya tidak bisa membaca file format tersebut.");
+    expect(result).toContain("Isi dokumen siap.");
   });
 
   it("prepare tool requires explicit attachment IDs and field keys", async () => {

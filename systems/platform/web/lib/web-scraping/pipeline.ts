@@ -162,6 +162,21 @@ function buildCrawlInput(
   };
 }
 
+function withinCrawlPathDepth(baseUrl: string, candidateUrl: string, maxPathDepth: number): boolean {
+  try {
+    const base = new URL(baseUrl);
+    const candidate = new URL(candidateUrl);
+    if (base.hostname !== candidate.hostname) return true;
+    const baseSegments = base.pathname.split("/").filter(Boolean);
+    const candidateSegments = candidate.pathname.split("/").filter(Boolean);
+    if (candidateSegments.length < baseSegments.length) return false;
+    if (!baseSegments.every((segment, index) => candidateSegments[index] === segment)) return false;
+    return candidateSegments.length - baseSegments.length <= maxPathDepth;
+  } catch {
+    return false;
+  }
+}
+
 function buildMapInput(sourceUrl: string, options: MapOptions): FirecrawlMapInput {
   return {
     url: sourceUrl,
@@ -296,22 +311,6 @@ export async function processCrawlAttempt(
 
   let jobId = attempt.firecrawlJobId;
   const operation = isLegacyBatch ? "legacy_batch" : "crawl";
-  if (!jobId) {
-    const started = await withDependencyRetry(
-      attempt,
-      context,
-      signal,
-      () => isLegacyBatch
-        ? startLegacyBatch(attempt, ports, signal)
-        : ports.firecrawl.startCrawl(
-          buildCrawlInput(attempt, options as CrawlOptions),
-          signal,
-        ),
-    );
-    jobId = started.jobId;
-    attempt.firecrawlJobId = jobId;
-  }
-
   let persistedAny = false;
   let cursor: string | null = null;
 
@@ -327,6 +326,22 @@ export async function processCrawlAttempt(
   };
 
   try {
+    if (!jobId) {
+      const started = await withDependencyRetry(
+        attempt,
+        context,
+        signal,
+        () => isLegacyBatch
+          ? startLegacyBatch(attempt, ports, signal)
+          : ports.firecrawl.startCrawl(
+            buildCrawlInput(attempt, options as CrawlOptions),
+            signal,
+          ),
+      );
+      jobId = started.jobId;
+      attempt.firecrawlJobId = jobId;
+    }
+
     while (true) {
       await observeLease(attempt, ports, controller, context, signal);
       if (context.leaseLost) throw new ScrapeLeaseLostError();
@@ -347,6 +362,11 @@ export async function processCrawlAttempt(
           await cancelRemoteJob(attempt, ports, signal);
           return "cancelled";
         }
+        if (!isLegacyBatch && !withinCrawlPathDepth(
+          attempt.sourceUrl,
+          document.finalUrl || document.sourceUrl,
+          (options as CrawlOptions).maxPathDepth,
+        )) continue;
         const canonical = await safeCanonicalUrl(document.finalUrl || document.sourceUrl, ports);
         if (!canonical) continue;
         try {
@@ -365,6 +385,11 @@ export async function processCrawlAttempt(
           await cancelRemoteJob(attempt, ports, signal);
           return "cancelled";
         }
+        if (!isLegacyBatch && !withinCrawlPathDepth(
+          attempt.sourceUrl,
+          failure.url,
+          (options as CrawlOptions).maxPathDepth,
+        )) continue;
         const failureCode = classifyKnowledgeFailure({ code: failure.code, retryable: failure.retryable }).code;
         await persistSafeFailure(failure.url, failureCode, failure.retryable);
       }

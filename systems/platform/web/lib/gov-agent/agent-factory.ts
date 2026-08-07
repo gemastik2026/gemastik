@@ -12,12 +12,15 @@ import { z } from "zod";
 import { answerInformation } from "@/lib/lightrag/information";
 import { registerGovAgentMcpServer } from "./runtime-cache";
 import type { TurnAttachment } from "./attachments/runtime";
-import { compileGovAgentInstructions } from "./agent-instructions";
+import { isUnreadableAttachmentContext, UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
+import {
+  compileGovAgentInstructions,
+  NO_EVIDENCE_FALLBACK_PROMPT,
+} from "./agent-instructions";
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
 import { buildSubmitTools } from "./skill-tools";
 import type { DispatchMutationFn } from "./mutation-dispatch";
-import type { StreamEvent } from "./contracts";
-import type { GateState } from "./contracts";
+import type { Citation, GateState, StreamEvent } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 
 export type TurnEventSink = {
@@ -28,11 +31,11 @@ export type RunControl = {
   handoffRequested: { reason: string } | null;
   knowledgeAnswer: {
     text: string;
-    citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
+    citations: Citation[];
   } | null;
   attachmentAnswer: {
     text: string;
-    citations: Array<{ sourceId: string; title: string; location: Record<string, unknown> }>;
+    citations: Citation[];
   } | null;
   mutationOutcome: "submitted" | "handoff" | null;
 };
@@ -49,11 +52,7 @@ export type AgentFactoryDeps = {
     attachmentIds: string[];
   }) => Promise<{
     text: string;
-    citations: Array<{
-      sourceId: string;
-      title: string;
-      location: Record<string, unknown>;
-    }>;
+    citations: Citation[];
     images?: Array<{
       attachmentId: string;
       dataUrl: string;
@@ -75,6 +74,35 @@ export type BuiltGovConversationAgent = {
   connect(): Promise<void>;
   close(): Promise<void>;
 };
+
+const INFORMATION_REQUEST_PATTERN =
+  /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|informasi|alur|prosedur|syarat|persyaratan|ketentuan|regulasi|kontak|alamat|jam|tarif|biaya|layanan|permohonan informasi)\b/i;
+const INFORMATION_QUESTION_PATTERN =
+  /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|syarat|persyaratan|ketentuan|alur|prosedur|regulasi|kontak|alamat|jam|tarif|biaya)\b/i;
+const WORKFLOW_REQUEST_PATTERN =
+  /\b(ajukan|mengajukan|daftar|kirim|submit|buat(?:kan)?|mulai pengajuan|isi formulir|proses(?:kan)?|cek status|lacak|tracking|nomor tiket)\b/i;
+
+/**
+ * Local models can answer an information question directly even when the
+ * system prompt requires knowledge_search. Keep workflow and status requests
+ * on the general agent path, but make the evidence-producing path explicit for
+ * information questions so a response cannot silently lose its citations.
+ */
+export function shouldForceKnowledgeSearch(text: string): boolean {
+  const normalized = text.trim();
+  if (!normalized) return false;
+
+  const asksForInformation = INFORMATION_REQUEST_PATTERN.test(normalized);
+  const asksHowTo = INFORMATION_QUESTION_PATTERN.test(normalized)
+    || /[?؟]\s*$/.test(normalized);
+
+  // A question about how to submit is still an information request. Only
+  // imperative/action-oriented workflow requests should bypass the evidence
+  // path and continue to the mutation-capable agent.
+  if (asksForInformation && asksHowTo) return true;
+  if (WORKFLOW_REQUEST_PATTERN.test(normalized)) return false;
+  return asksForInformation || /[?؟]\s*$/.test(normalized);
+}
 
 function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: string[]): MCPServer {
   const name = `institution-mcp-${endpoint.connectionId}`;
@@ -122,6 +150,7 @@ export function buildGovConversationAgent(input: {
   sink: TurnEventSink;
   control: RunControl;
   deps: AgentFactoryDeps;
+  forceKnowledgeSearch?: boolean;
 }): BuiltGovConversationAgent {
   const {
     live,
@@ -133,8 +162,12 @@ export function buildGovConversationAgent(input: {
     sink,
     control,
     deps,
+    forceKnowledgeSearch = false,
   } = input;
   const answerInfo = deps.answerInformation ?? answerInformation;
+  const availableAttachmentById = new Map(
+    availableAttachments.map((attachment) => [attachment.id, attachment]),
+  );
 
   const knowledgeSearch = buildTool({
     name: "knowledge_search",
@@ -152,6 +185,9 @@ export function buildGovConversationAgent(input: {
           onCitation: (citation) => sink.emit({ version: 1, type: "citation", citation } as never),
         });
         control.knowledgeAnswer = { text: result.text, citations: result.citations };
+        if (result.text.trim().length === 0 && result.citations.length === 0) {
+          return NO_EVIDENCE_FALLBACK_PROMPT;
+        }
         return `${result.text}\n\n[Jawaban beserta sitasi sudah ditampilkan kepada warga kata demi kata. Jangan mengulanginya; cukup tutup dengan satu kalimat singkat.]`;
       } catch (error) {
         sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
@@ -184,33 +220,50 @@ export function buildGovConversationAgent(input: {
     const readAttachments = buildTool({
       name: "read_turn_attachments",
       description:
-        "Baca isi berkas yang dilampirkan warga. Gunakan ketika warga bertanya tentang isi dokumen atau meminta penjelasan dari lampiran.",
+        "Baca isi lampiran dengan contextState=ready ketika warga bertanya tentang isinya. Jangan gunakan untuk lampiran contextState=failed atau unavailable.",
       parameters: z.object({
         query: z.string().min(1).max(2_000),
         attachmentIds: z.array(z.string().uuid()).min(1).max(10),
       }),
       execute: async ({ query, attachmentIds }) => {
-          if (deps.readAttachments) {
-            const result = await deps.readAttachments({
+        const requestedIds = attachmentIds as string[];
+        const unreadableIds = requestedIds.filter((id) => {
+          const attachment = availableAttachmentById.get(id);
+          return attachment !== undefined && isUnreadableAttachmentContext(attachment.contextState);
+        });
+        const readableIds = requestedIds.filter((id) => !unreadableIds.includes(id));
+
+        if (readableIds.length === 0 && unreadableIds.length > 0) {
+          return UNREADABLE_ATTACHMENT_MESSAGE;
+        }
+
+        if (deps.readAttachments) {
+          const result = await deps.readAttachments({
             query: query as string,
-            attachmentIds: attachmentIds as string[],
+            attachmentIds: readableIds,
           });
           control.attachmentAnswer = { text: result.text, citations: result.citations };
-            for (const citation of result.citations) {
-              sink.emit({ version: 1, type: "citation", citation } as never);
-            }
-            const imageOutputs = (result.images ?? []).map((image) => ({
-              type: "image",
-              image: image.dataUrl,
-              detail: "auto",
-            }));
-            if (imageOutputs.length === 0) return result.text;
-            return [
-              ...(result.text ? [{ type: "text", text: result.text }] : []),
-              ...imageOutputs,
-            ];
+          for (const citation of result.citations) {
+            sink.emit({ version: 1, type: "citation", citation } as never);
           }
-        return "[Lampiran belum dapat dibaca saat ini.]";
+          const imageOutputs = (result.images ?? []).map((image) => ({
+            type: "image",
+            image: image.dataUrl,
+            detail: "auto",
+          }));
+          const answerText = [
+            ...(unreadableIds.length > 0 ? [UNREADABLE_ATTACHMENT_MESSAGE] : []),
+            result.text,
+          ].filter(Boolean).join("\n\n");
+          if (imageOutputs.length === 0) return answerText;
+          return [
+            ...(answerText ? [{ type: "text", text: answerText }] : []),
+            ...imageOutputs,
+          ];
+        }
+        return unreadableIds.length > 0
+          ? UNREADABLE_ATTACHMENT_MESSAGE
+          : "[Lampiran belum dapat dibaca saat ini.]";
       },
     });
     platformTools.push(readAttachments);
@@ -276,6 +329,9 @@ export function buildGovConversationAgent(input: {
     name: "gov-conversation-agent",
     instructions: compileGovAgentInstructions(live),
     model: deps.model ?? GOV_AGENT_MODEL,
+    ...(forceKnowledgeSearch
+      ? { modelSettings: { toolChoice: "knowledge_search" as const } }
+      : {}),
     tools: [...platformTools, ...submitTools] as never,
     mcpServers,
     mcpConfig: {

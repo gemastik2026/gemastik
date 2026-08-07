@@ -129,4 +129,50 @@ describe("conversation attachment contracts", () => {
     expect(migration).toContain("attachment_ids uuid[]");
     expect(migration).toContain("agent_messages_attachment_ids_array_check");
   });
+
+  it("accepts HTTP citation page, document, and image URLs only", () => {
+    const sourceId = crypto.randomUUID();
+    const message = {
+      id: crypto.randomUUID(),
+      role: "assistant" as const,
+      content: "Jawaban resmi.",
+      status: "committed" as const,
+      citations: [{
+        sourceId,
+        title: "Permohonan Informasi",
+        location: {
+          type: "url",
+          url: "https://example.go.id/permohonan",
+        },
+        links: ["https://example.go.id/formulir.pdf"],
+        images: ["https://example.go.id/alur.png"],
+      }],
+      attachments: [],
+    };
+    const view = conversationViewSchema.parse({
+      conversationId: crypto.randomUUID(),
+      version: 1,
+      state: "active",
+      messages: [message],
+      prompt: null,
+    });
+
+    expect(view.messages[0].citations[0]).toMatchObject({
+      links: ["https://example.go.id/formulir.pdf"],
+      images: ["https://example.go.id/alur.png"],
+    });
+    expect(() => conversationViewSchema.parse({
+      conversationId: crypto.randomUUID(),
+      version: 1,
+      state: "active",
+      messages: [{
+        ...message,
+        citations: [{
+          ...message.citations[0],
+          links: ["javascript:alert(1)"],
+        }],
+      }],
+      prompt: null,
+    })).toThrow();
+  });
 });

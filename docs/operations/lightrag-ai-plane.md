@@ -49,6 +49,18 @@ Ownership boundary:
   ai-inference, Ollama host service.
 ```
 
+Network isolation: `storage`, `documents`, and `inference` remain internal
+Compose networks. Only `lightrag-adapter` also joins the dedicated
+`ollama-egress` network, which is intentionally non-internal so the adapter can
+reach the host Ollama listener through `host.docker.internal`. The adapter is
+still published only on `127.0.0.1:9621`; no database, MinerU, inference, or
+Ollama public port is added by this route.
+
+Query responses with LightRAG's `failure_reason=no_results` are translated to
+the normal `no_evidence` stream terminator. They are not dependency outages;
+the platform can therefore show its source-availability message without
+offering an unnecessary retry.
+
 ## Supported Versions
 
 | Component | Version |
@@ -74,7 +86,8 @@ sudo ss -ltnp | rg ':11434'
 
 # Expected: LISTEN 0  4096  0.0.0.0:11434  0.0.0.0:*  users:(("ollama",pid=...,fd=...))
 # The address MUST be 0.0.0.0:11434 (all interfaces) because Docker
-# containers connect via host.docker.internal.
+# containers connect via host.docker.internal on the adapter's ollama-egress
+# network.
 #
 # Automation does NOT modify the Ollama service or host firewall.
 # The operator is responsible for ensuring:

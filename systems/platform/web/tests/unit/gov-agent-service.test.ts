@@ -355,6 +355,55 @@ describe("GovAgentServiceImpl", () => {
       expect(repo.finishTurn).toHaveBeenCalledTimes(1);
     });
 
+    it("does not commit a safe knowledge dependency failure so the citizen can retry", async () => {
+      const repo = makeRepo();
+      repo.beginTurn = vi.fn().mockResolvedValue({
+        kind: "started",
+        turnId: uuid(2),
+        conversation: { id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
+          publicState: "active", version: 0, expiresAt: "" },
+      });
+      repo.loadSnapshot = vi.fn().mockResolvedValue(null);
+
+      vi.mocked(runGovAgentTurn).mockResolvedValue({
+        gateState: initialGateState(),
+        runState: null,
+        publicState: "active",
+        events: [
+          { version: 1, type: "error", code: "OLLAMA_UNAVAILABLE", retryable: true },
+        ],
+        messages: [{
+          id: uuid(3), role: "user", content: "Pajak daerah",
+          status: "committed" as const, citations: [], attachmentIds: [],
+        }],
+        audit: { action: "turn_pending", state: "active", timestamp: new Date().toISOString(), correlationId: uuid(20) },
+        terminal: false,
+        mutationOutcome: "none" as const,
+      });
+
+      const service = new GovAgentServiceImpl(repo);
+      const stream = await service.runTurn({
+        conversationId: uuid(1), bindingHash: "hash-1",
+        request: makeRequest(), correlationId: uuid(20),
+        signal: new AbortController().signal,
+      });
+      const events = await collectStream(stream);
+
+      expect(repo.commitBoundary).not.toHaveBeenCalled();
+      expect(repo.finishTurn).toHaveBeenCalledWith(expect.objectContaining({
+        status: "failed",
+        finalState: "active",
+        finalVersion: 0,
+        safeErrorCode: "OLLAMA_UNAVAILABLE",
+      }));
+      expect(events).toContainEqual(expect.objectContaining({
+        type: "error", code: "OLLAMA_UNAVAILABLE", retryable: true,
+      }));
+      expect(events).toContainEqual(expect.objectContaining({
+        type: "done", messageId: null, finalState: "active", snapshotVersion: 0,
+      }));
+    });
+
     it("rejects a pending parseable attachment before starting the model", async () => {
       const repo = makeRepo();
       repo.beginTurn = vi.fn().mockResolvedValue({

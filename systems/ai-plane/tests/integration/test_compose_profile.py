@@ -51,10 +51,18 @@ def test_network_membership() -> None:
         for name, service in compose["services"].items()
     }
     assert networks == {
-        "lightrag-adapter": {"storage", "documents", "inference"},
+        "lightrag-adapter": {"storage", "documents", "inference", "ollama-egress"},
         "lightrag-postgres": {"storage"},
         "mineru-api": {"documents", "inference"},
         "ai-inference": {"inference"},
+    }
+
+
+def test_lightrag_adapter_ollama_egress_is_not_internal() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    assert compose["networks"]["ollama-egress"]["internal"] is False
+    assert set(compose["services"]["lightrag-adapter"]["networks"]) == {
+        "storage", "documents", "inference", "ollama-egress",
     }
 
 

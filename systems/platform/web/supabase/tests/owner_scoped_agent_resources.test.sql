@@ -1,5 +1,5 @@
 begin;
-select plan(68);
+select plan(71);
 
 select has_table('public', 'knowledge_spaces', 'owner-scoped Knowledge Spaces exist');
 select col_type_is('public', 'knowledge_spaces', 'id', 'uuid', 'Knowledge Space ids are UUIDs');
@@ -175,6 +175,31 @@ select is(
   pg_get_function_result('public.request_knowledge_publication(uuid,text,uuid,text,uuid,integer)'::regprocedure),
   'uuid',
   'publication target RPC returns a job id'
+);
+select ok(
+  not (
+    pg_get_functiondef('public.claim_knowledge_publication_job(text,integer)'::regprocedure)
+      ilike '%platform_knowledge_space_id%'
+  ),
+  'publication worker claims jobs from every owner Space'
+);
+select ok(
+  not (
+    pg_get_functiondef('public.complete_knowledge_publish(uuid,text,uuid[])'::regprocedure)
+      ilike '%platform_knowledge_space_id%'
+  )
+  and pg_get_functiondef('public.complete_knowledge_publish(uuid,text,uuid[])'::regprocedure)
+      ilike '%knowledge_space_id = v_job.knowledge_space_id%',
+  'publication completion stays within the claimed job Space'
+);
+select ok(
+  not (
+    pg_get_functiondef('public.complete_knowledge_unpublish(uuid,text,uuid[])'::regprocedure)
+      ilike '%platform_knowledge_space_id%'
+  )
+  and pg_get_functiondef('public.complete_knowledge_unpublish(uuid,text,uuid[])'::regprocedure)
+      ilike '%knowledge_space_id = v_job.knowledge_space_id%',
+  'unpublication completion stays within the claimed job Space'
 );
 select ok(not exists (
   select 1 from pg_proc p join pg_namespace n on n.oid = p.pronamespace

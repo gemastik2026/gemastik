@@ -5,12 +5,7 @@ import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { deriveWorkspaceKey } from "./keys";
 import { LightRagClient } from "./client";
 import { projectCitations as defaultProjectCitations } from "./citations";
-
-type Citation = {
-  sourceId: string;
-  title: string;
-  location: Record<string, unknown>;
-};
+import type { Citation } from "@/lib/gov-agent/contracts";
 
 type InformationInput = {
   query: string;
@@ -47,8 +42,9 @@ async function projectReferences(input: InformationInput, references: Parameters
     ? []
     : await citationGate(createAdminSupabase(), {
         references,
+        query: input.query,
       });
-  if (citations.length !== references.length) {
+  if (references.length > 0 && citations.length === 0) {
     throw Object.assign(new Error("REFERENCE_SCOPE_MISMATCH"), {
       code: "REFERENCE_SCOPE_MISMATCH",
     });

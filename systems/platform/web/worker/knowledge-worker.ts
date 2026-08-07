@@ -5,7 +5,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
 import { classifyKnowledgeFailure, InputFailure } from "@/lib/knowledge/retry";
 import { normalizeKnowledgeMediaType } from "@/lib/knowledge/schema";
-import { cleanupSupersededSourceFiles } from "@/lib/knowledge/service";
+import { cleanupSupersededSourceFiles } from "@/lib/knowledge/storage-cleanup";
 import { knowledgeStoragePath, loadKnowledgeSpaceById } from "@/lib/knowledge/context";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { LightRagParseClient } from "@/lib/knowledge/parse-client";
@@ -121,7 +121,7 @@ export async function claimPublicationJob(
   if (error) throw error;
   const row = data?.[0] as unknown as {
     id: string;
-    knowledge_space_id: string;
+    knowledge_space_id?: string;
     source_id: string;
     revision_id: string;
     action: "publish" | "unpublish";
@@ -136,9 +136,22 @@ export async function claimPublicationJob(
     remote_mutation_started_at: string | null;
   } | undefined;
   if (!row) return null;
+  let spaceId = row.knowledge_space_id;
+  if (!spaceId) {
+    const { data: source, error: sourceError } = await db
+      .from("knowledge_sources")
+      .select("knowledge_space_id")
+      .eq("id", row.source_id)
+      .maybeSingle();
+    if (sourceError) throw sourceError;
+    spaceId = typeof source?.knowledge_space_id === "string"
+      ? source.knowledge_space_id
+      : undefined;
+  }
+  if (!spaceId) throw new Error("KNOWLEDGE_PUBLICATION_SPACE_MISSING");
   return {
     id: row.id,
-    spaceId: row.knowledge_space_id,
+    spaceId,
     sourceId: row.source_id,
     revisionId: row.revision_id,
     action: row.action,

@@ -127,6 +127,8 @@ export const firecrawlJobPageResponseSchema = z.object({
   total: z.number().int().nonnegative().nullable().optional(),
   completed: z.number().int().nonnegative().nullable().optional(),
   next: z.string().nullable().optional(),
+  createdAt: z.string().optional(),
+  duration: z.number().nonnegative().optional(),
   failures: z.array(z.object({
     url: z.string(),
     code: z.string(),

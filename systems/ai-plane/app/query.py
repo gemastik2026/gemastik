@@ -60,6 +60,13 @@ class QueryService:
                 )
                 if result.get("status") == "failure":
                     yield ndjson(ReferenceEvent(references=[]))
+                    metadata = result.get("metadata")
+                    if (
+                        isinstance(metadata, dict)
+                        and metadata.get("failure_reason") == "no_results"
+                    ):
+                        yield ndjson(DoneEvent(finishReason="no_evidence"))
+                        return
                     yield ndjson(
                         StreamErrorEvent(code="DEPENDENCY_UNAVAILABLE", retryable=True)
                     )

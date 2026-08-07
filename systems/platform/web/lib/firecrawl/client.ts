@@ -273,7 +273,6 @@ export class FirecrawlClient {
       url: input.url,
       includePaths: input.includePaths,
       excludePaths: input.excludePaths,
-      maxPathDepth: input.maxPathDepth,
       maxDiscoveryDepth: input.maxDiscoveryDepth,
       limit: input.limit,
       sitemap: input.sitemap,

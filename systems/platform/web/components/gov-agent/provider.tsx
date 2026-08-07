@@ -19,6 +19,7 @@ import type { PendingTurn } from "@/lib/gov-agent/errors";
 import type { ClientAttachment } from "./types";
 import { govAgentReducer, INITIAL_STATE, type GovAgentClientState } from "./reducer";
 import {
+  buildRetryPendingTurn,
   createConversation,
   reloadConversation,
   sendTurn,
@@ -77,6 +78,7 @@ export function GovAgentProvider({
   const versionRef = useRef(0);
   const abortRef = useRef<AbortController | null>(null);
   const lastPendingTurnRef = useRef<PendingTurn | null>(null);
+  const lastErrorCodeRef = useRef<string | undefined>(undefined);
   const conversationRequestRef = useRef(0);
   const dispatchRef = useRef(dispatch);
 
@@ -84,7 +86,13 @@ export function GovAgentProvider({
     dispatchRef.current = dispatch;
     conversationIdRef.current = state.conversation?.conversationId ?? null;
     versionRef.current = state.conversation?.version ?? 0;
-  }, [dispatch, state.conversation?.conversationId, state.conversation?.version]);
+    lastErrorCodeRef.current = state.error?.code;
+  }, [
+    dispatch,
+    state.conversation?.conversationId,
+    state.conversation?.version,
+    state.error?.code,
+  ]);
 
   const doReloadConversation = useCallback(async () => {
     const convId = conversationIdRef.current;
@@ -202,9 +210,19 @@ export function GovAgentProvider({
   }, [isOpen]);
 
   const retryLastTurn = useCallback(async () => {
-    const pending = lastPendingTurnRef.current;
+    const originalPending = lastPendingTurnRef.current;
     const convId = conversationIdRef.current;
-    if (!pending || !convId) return;
+    if (!originalPending || !convId) return;
+
+    const pending = buildRetryPendingTurn(
+      originalPending,
+      lastErrorCodeRef.current,
+      versionRef.current,
+    );
+    lastPendingTurnRef.current = pending;
+    if (pending !== originalPending) {
+      dispatch({ type: "pending_turn_stored", pending });
+    }
 
     abortRef.current?.abort();
     const controller = new AbortController();

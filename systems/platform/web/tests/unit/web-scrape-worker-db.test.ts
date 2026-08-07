@@ -7,6 +7,7 @@ import {
   createAttemptDatabase,
   deriveStateFromCounts,
   storageKeyForScrape,
+  validateRetainedJobOptions,
 } from "@/lib/web-scraping/worker-repository";
 import { safeFailureSummary } from "@/lib/web-scraping/worker-types";
 import type { ClaimedScrapeAttempt } from "@/lib/web-scraping/worker-types";
@@ -210,6 +211,19 @@ describe("claimNextAttempt (claimed owner prefix)", () => {
       maxAutomaticRetries: 2,
     });
     expect(jobs.eq).toHaveBeenCalledWith("knowledge_space_id", SPACE);
+  });
+});
+
+describe("validateRetainedJobOptions", () => {
+  it("unwraps a retained full scrape request payload", () => {
+    expect(validateRetainedJobOptions({
+      operation: "scrape",
+      options: {
+        operation: "scrape",
+        sourceUrl: "https://example.go.id/beranda",
+        options: scrapeOptions(),
+      },
+    })).toEqual(scrapeOptions());
   });
 });
 
@@ -562,6 +576,7 @@ describe("createAttemptDatabase.createContentResult", () => {
       run_id: "attempt-1",
       canonical_url: "https://example.go.id/beranda",
       normalized_checksum: "b".repeat(64),
+      title: "Beranda",
       links: ["https://example.go.id/link"],
       attributes: [{ key: "lang", value: "id" }],
       metadata: { title: "Beranda" },

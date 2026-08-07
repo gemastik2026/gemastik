@@ -1,5 +1,6 @@
 import "server-only";
 
+import type { Citation } from "@/lib/gov-agent/contracts";
 import type { AttachmentRepository } from "./repository";
 import type { LiveGovAgent } from "../live-agent";
 import type { AttachmentImageResult, TurnAttachment } from "./runtime";
@@ -54,11 +55,7 @@ export async function readTurnAttachments(input: {
   attachments: TurnAttachment[];
 }): Promise<{
   text: string;
-  citations: Array<{
-    sourceId: string;
-    title: string;
-    location: Record<string, unknown>;
-  }>;
+  citations: Citation[];
   images?: AttachmentImageResult[];
 }> {
   const requested = [...new Set(input.attachmentIds)];

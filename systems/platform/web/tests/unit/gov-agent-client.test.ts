@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { sendTurn } from "@/components/gov-agent/client";
+import { buildRetryPendingTurn, sendTurn } from "@/components/gov-agent/client";
 import type { PendingTurn } from "@/lib/gov-agent/errors";
 
 const pending: PendingTurn = {
@@ -36,5 +36,18 @@ describe("sendTurn", () => {
     });
 
     vi.unstubAllGlobals();
+  });
+
+  it("rotates only safe Ollama retries to the current conversation version", () => {
+    const retry = buildRetryPendingTurn(pending, "OLLAMA_UNAVAILABLE", 4);
+
+    expect(retry).toMatchObject({
+      expectedVersion: 4,
+      input: pending.input,
+    });
+    expect(retry.idempotencyKey).not.toBe(pending.idempotencyKey);
+
+    expect(buildRetryPendingTurn(pending, "NETWORK_ERROR", 4)).toBe(pending);
+    expect(buildRetryPendingTurn(pending, "MUTATION_UNKNOWN", 4)).toBe(pending);
   });
 });

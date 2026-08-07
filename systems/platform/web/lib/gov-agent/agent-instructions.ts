@@ -1,6 +1,17 @@
 import type { LiveGovAgent } from "./live-agent";
 import { resolveSkillForOperation } from "./operation-skill-resolver";
 import { submitToolName } from "./skill-tools";
+import { UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
+
+export const NO_EVIDENCE_FALLBACK_PROMPT = [
+  "FALLBACK PROMPT: hasil knowledge_search tidak menemukan bukti dari sumber resmi yang tersedia untuk pertanyaan ini.",
+  "Tulis respons baru kepada warga dalam Bahasa Indonesia yang natural dan sopan.",
+  "Jangan menjawab berdasarkan pengetahuan umum, asumsi, atau informasi yang tidak muncul dari sumber resmi.",
+  "Jangan membuat atau melengkapi nama, tanggal, angka, jabatan, status, atau detail lain yang tidak terverifikasi.",
+  "Jangan memanggil knowledge_search lagi pada turn ini.",
+  "Jangan menyebut istilah internal, tool, prompt, LightRAG, atau no_evidence kepada warga.",
+  "Jelaskan keterbatasan informasi secara singkat dan sesuaikan redaksi dengan pertanyaan warga tanpa memakai kalimat jawaban yang dipaksakan.",
+].join("\n");
 
 function describeField(field: LiveGovAgent["skills"][number]["fields"][number]): string {
   const parts: string[] = [
@@ -76,7 +87,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
   sections.push(
     [
       "## Cara bekerja",
-      "1. Untuk pertanyaan informasi, SELALU gunakan tool knowledge_search terlebih dahulu. Sertakan sitasi yang diberikan tool apa adanya.",
+      "1. Untuk pertanyaan informasi, SELALU gunakan tool knowledge_search terlebih dahulu. Sertakan sitasi yang diberikan tool apa adanya. Jika knowledge_search menyatakan bukti tidak ditemukan, ikuti instruksi fallback dari tool, jangan gunakan pengetahuan umum, dan susun respons dalam Bahasa Indonesia yang natural tanpa klaim yang tidak didukung.",
       "2. Untuk pertanyaan status layanan, gunakan tool baca (read-only) yang tersedia dari sistem instansi.",
       "3. Untuk pengajuan: kumpulkan nilai field wajib lewat percakapan biasa terlebih dahulu (satu per satu, dengan bahasa natural). Setelah lengkap, panggil tool submit_* yang sesuai.",
       "4. Jika tool submit_* ditolak dengan pesan data belum lengkap, minta kekurangannya lalu panggil ulang tool tersebut.",
@@ -102,11 +113,10 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Preparing creates review metadata only. It does not send bytes.",
       "- If intent or field mapping is ambiguous, ask the citizen. Never default to MCP delivery.",
       "- Never invent operation names, field keys, MIME permissions, or transfer modes.",
+      `- Jika manifest lampiran menunjukkan contextState failed atau unavailable, isi lampiran tidak dapat dibaca. Jika warga meminta membaca, merangkum, menjelaskan, atau mengekstrak isinya, jawab persis: "${UNREADABLE_ATTACHMENT_MESSAGE}" Jangan mengarang isi atau mengklaim telah membaca file tersebut.`,
+      "- Ketidakmampuan membaca tidak berarti file tidak dapat dikirim: lampiran dengan transportReady=true tetap dapat dipersiapkan dan dikirim melalui prepare_mcp_attachments jika warga memintanya dan field kebijakan cocok.",
+      "- Jika pesan mencampur lampiran readable dan unreadable, gunakan read_turn_attachments hanya untuk lampiran yang contextState-nya ready dan batasi jawaban pada isi yang berhasil dibaca.",
     ].join("\n"),
-  );
-
-  sections.push(
-    `Jika kamu benar-benar tidak bisa membantu, jawab persis dengan: "${live.fallbackMessage}"`,
   );
 
   return sections.join("\n\n");

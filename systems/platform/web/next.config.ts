@@ -12,7 +12,10 @@ const nextConfig: NextConfig = {
     root: repositoryRoot,
   },
   typescript: {
-    tsconfigPath: "./tsconfig.build.json",
+    tsconfigPath:
+      process.env.NODE_ENV === "production"
+        ? "tsconfig.build.json"
+        : "tsconfig.json",
   },
   experimental: {
     optimizePackageImports: ["lucide-react"],

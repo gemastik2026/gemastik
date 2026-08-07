@@ -6,6 +6,7 @@ import type { LightRagClient } from "@/lib/lightrag/client";
 import {
   deleteMappedDocument,
   deleteRevisionFromServingScopes,
+  indexDocumentWithoutServing,
   indexRevisionWithoutServing,
   mutationIdempotencyKey,
   stageRevisionForServingScopes,
@@ -38,8 +39,13 @@ function processedClient(states: string[] = ["processed"]) {
     getDocument: vi.fn(async () => {
       const status = states[Math.min(position++, states.length - 1)];
       return {
+        apiVersion: "1",
+        documentKey: "c".repeat(64),
         status,
+        contentChecksum,
+        pipelineHash: "d".repeat(64),
         failure: status === "failed" ? { code: "PROCESSING_FAILED", retryable: true } : null,
+        derivative: null,
       };
     }),
     deleteDocument: vi.fn(async () => ({ status: "deleting" })),
@@ -150,6 +156,46 @@ describe("indexRevisionWithoutServing", () => {
         artifact_storage_key: `${IDS.institution}/${IDS.source}/indexed/${IDS.revision}/${contentChecksum}`,
       }),
     }]);
+  });
+});
+
+describe("indexDocumentWithoutServing", () => {
+  it("recovers an idempotency conflict when the existing document matches", async () => {
+    const pipelineHash = "d".repeat(64);
+    const client = {
+      getReadiness: vi.fn(async () => ({ pipelineHash })),
+      uploadDocument: vi.fn(async () => {
+        throw Object.assign(new Error("IDEMPOTENCY_CONFLICT"), {
+          code: "IDEMPOTENCY_CONFLICT",
+          retryable: false,
+        });
+      }),
+      getDocument: vi.fn(async () => ({
+        apiVersion: "1",
+        documentKey: "c".repeat(64),
+        status: "processed",
+        contentChecksum,
+        pipelineHash,
+        failure: null,
+        derivative: null,
+      })),
+    } as unknown as LightRagClient;
+
+    await expect(indexDocumentWithoutServing({
+      client,
+      workspaceKey: "a".repeat(64),
+      documentKey: "c".repeat(64),
+      mediaType: "text/plain",
+      bytes,
+      signal: AbortSignal.timeout(5_000),
+    })).resolves.toEqual({
+      workspaceKey: "a".repeat(64),
+      documentKey: "c".repeat(64),
+      contentChecksum,
+      pipelineHash,
+    });
+    expect(client.uploadDocument).toHaveBeenCalledOnce();
+    expect(client.getDocument).toHaveBeenCalledOnce();
   });
 });
 

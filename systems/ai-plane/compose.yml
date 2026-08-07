@@ -16,6 +16,8 @@ networks:
     internal: true
   inference:
     internal: true
+  ollama-egress:
+    internal: false
 
 services:
   lightrag-postgres:
@@ -176,6 +178,7 @@ services:
       - storage
       - documents
       - inference
+      - ollama-egress
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:9621/health', timeout=2)"]
       interval: 10s

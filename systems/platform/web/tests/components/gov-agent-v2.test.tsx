@@ -42,7 +42,7 @@ function makeConversation(
 }
 
 describe("Message component", () => {
-  it("renders model Markdown safely", () => {
+  it("hides the model reference snippet while rendering Markdown safely", () => {
     render(
       <Message
         message={{
@@ -56,12 +56,12 @@ describe("Message component", () => {
       />,
     );
     expect(screen.getByText("GEMASTIK").tagName).toBe("STRONG");
-    expect(screen.getByRole("heading", { name: "References" })).toBeInTheDocument();
-    expect(screen.getByText("[1] gemastik.pdf")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "References" })).not.toBeInTheDocument();
+    expect(screen.queryByText("[1] gemastik.pdf")).not.toBeInTheDocument();
     expect(screen.queryByText("alert('xss')")).not.toBeInTheDocument();
   });
 
-  it("does not duplicate model references with structured citations", () => {
+  it("renders structured citations alongside the model answer", () => {
     render(
       <Message
         message={{
@@ -77,9 +77,9 @@ describe("Message component", () => {
         error={null}
       />,
     );
-    expect(screen.queryByTestId("message-citations")).not.toBeInTheDocument();
-    expect(screen.queryByText("UU Pelayanan Publik")).not.toBeInTheDocument();
-    expect(screen.queryByText("Peraturan Bupati No. 12/2023")).not.toBeInTheDocument();
+    expect(screen.getByTestId("message-citations")).toBeInTheDocument();
+    expect(screen.getByText("UU Pelayanan Publik")).toBeInTheDocument();
+    expect(screen.getByText("Peraturan Bupati No. 12/2023")).toBeInTheDocument();
   });
 
   it("renders friendly error message instead of raw code", () => {
@@ -190,7 +190,7 @@ describe("GovAgentDialog component", () => {
     expect(screen.getByText("Ini adalah jawaban dari Gov-Agent.")).toBeInTheDocument();
   });
 
-  it("does not render structured citations in a conversation", () => {
+  it("renders structured citations in a conversation", () => {
     render(
       <GovAgentDialog
         state={makeState({
@@ -211,7 +211,7 @@ describe("GovAgentDialog component", () => {
         onSend={noop}
       />,
     );
-    expect(screen.queryByText("Sumber Data")).not.toBeInTheDocument();
+    expect(screen.getByText("Sumber Data")).toBeInTheDocument();
   });
 
   it("renders handoff prompt with input and submit button", () => {

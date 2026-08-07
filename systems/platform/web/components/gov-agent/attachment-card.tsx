@@ -1,6 +1,15 @@
 "use client";
 
-import { FileText, FileImage, FileSpreadsheet, File, X, RefreshCw, Ban } from "lucide-react";
+import {
+  FileText,
+  FileImage,
+  FileSpreadsheet,
+  File,
+  X,
+  RefreshCw,
+  Ban,
+  LoaderCircle,
+} from "lucide-react";
 import type { ClientAttachment } from "./types";
 
 type AttachmentCardProps = {
@@ -50,8 +59,14 @@ export function AttachmentCard({
   onDelete,
   onRetry,
 }: AttachmentCardProps) {
-  const { file, uploadStatus, progress, error } = attachment;
+  const { file, uploadStatus, contextStatus, progress, error } = attachment;
   const fmt = formatMime(file.type);
+  const isUploadProcessing = ["pending", "uploading", "finalizing"].includes(uploadStatus);
+  const isContextProcessing = uploadStatus === "ready" && contextStatus === "pending";
+  const isProcessing = isUploadProcessing || isContextProcessing;
+  const isContextFailure = contextStatus === "failed";
+  const canRetry = uploadStatus === "failed"
+    || (uploadStatus === "ready" && isContextFailure);
 
   return (
     <div
@@ -82,9 +97,21 @@ export function AttachmentCard({
             <span className="attachment-card__progress-text">{progress}%</span>
           </div>
         )}
-        {uploadStatus === "finalizing" && <span className="attachment-card__status-text">Memproses…</span>}
-        {uploadStatus === "ready" && <span className="attachment-card__status-text attachment-card__status-text--ready">Siap</span>}
-        {uploadStatus === "failed" && (
+        {isProcessing && (
+          <span
+            className="attachment-card__spinner"
+            role="status"
+            aria-label="Memproses berkas"
+          >
+            <LoaderCircle aria-hidden="true" size={16} />
+          </span>
+        )}
+        {!isProcessing && uploadStatus === "ready" && !isContextFailure && (
+          <span className="attachment-card__status-text attachment-card__status-text--ready">
+            Siap
+          </span>
+        )}
+        {!isProcessing && (uploadStatus === "failed" || isContextFailure) && (
           <span className="attachment-card__status-text attachment-card__status-text--failed">
             {error ?? "Gagal"}
           </span>
@@ -111,7 +138,7 @@ export function AttachmentCard({
             <X size={16} />
           </button>
         )}
-        {uploadStatus === "failed" && (
+        {canRetry && (
           <>
             <button
               type="button"

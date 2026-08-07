@@ -166,7 +166,10 @@ describe("processClaimedAttempt", () => {
 
   it("polls every crawl page, preserves successes beside partial failures, and records failed canonical URLs", async () => {
     const ports = portsFixture();
-    const claimed = attemptFixture("crawl", { firecrawlJobId: "fc-1" });
+    const claimed = attemptFixture("crawl", {
+      firecrawlJobId: "fc-1",
+      sourceUrl: "https://example.go.id",
+    });
     const doc1 = makeDoc({ finalUrl: "https://example.go.id/a" });
     const doc2 = makeDoc({ finalUrl: "https://example.go.id/b" });
     (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>)
@@ -198,6 +201,55 @@ describe("processClaimedAttempt", () => {
     expect(ports.finishAcquisition).toHaveBeenCalledWith(
       claimed.jobId,
       expect.objectContaining({ nextState: "needs_review" }),
+    );
+  });
+
+  it("finishes a crawl attempt when Firecrawl rejects the start request", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl");
+    const rejected = Object.assign(new Error("Firecrawl rejected the crawl"), {
+      code: "FIRECRAWL_REJECTED",
+      retryable: false,
+    });
+    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockRejectedValue(rejected);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.persistSafeFailure).toHaveBeenCalledWith({
+      attemptId: claimed.attemptId,
+      canonicalUrl: claimed.sourceUrl,
+      code: "FIRECRAWL_REJECTED",
+      retryable: false,
+    });
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "failed" }),
+    );
+  });
+
+  it("enforces maximum path depth on returned crawl documents", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      firecrawlJobId: "fc-1",
+      requestOptions: crawlOptions({ maxPathDepth: 0 }),
+    });
+    const root = makeDoc({ finalUrl: "https://example.go.id/beranda" });
+    const child = makeDoc({
+      sourceUrl: "https://example.go.id/beranda/detail",
+      finalUrl: "https://example.go.id/beranda/detail",
+    });
+    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(
+      completeCrawlPage([root, child]),
+    );
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledTimes(1);
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ document: root }),
+    );
+    expect(ports.persistAcquiredDocument).not.toHaveBeenCalledWith(
+      expect.objectContaining({ document: child }),
     );
   });
 

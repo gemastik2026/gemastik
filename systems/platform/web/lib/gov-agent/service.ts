@@ -47,6 +47,15 @@ function mapAttachmentOrInternalError(error: unknown): {
   return { code: "INTERNAL_ERROR", retryable: true };
 }
 
+function isSafeKnowledgeRetryBoundary(boundary: TurnBoundary): boolean {
+  return boundary.mutationOutcome === "none"
+    && boundary.events.some(
+      (event) => event.type === "error"
+        && event.code === "OLLAMA_UNAVAILABLE"
+        && event.retryable,
+    );
+}
+
 async function sha256(input: string): Promise<string> {
   const bytes = new TextEncoder().encode(input);
   const hash = await crypto.subtle.digest("SHA-256", bytes);
@@ -350,6 +359,26 @@ export class GovAgentServiceImpl implements GovAgentService {
               conversation.version,
               boundary,
             );
+            return;
+          }
+
+          if (isSafeKnowledgeRetryBoundary(boundary)) {
+            await this.repo.finishTurn({
+              turnId,
+              status: "failed",
+              finalState: boundary.publicState,
+              finalVersion: conversation.version,
+              messageId: null,
+              safeErrorCode: "OLLAMA_UNAVAILABLE",
+            });
+
+            enqueue({
+              version: 1,
+              type: "done",
+              messageId: null,
+              finalState: boundary.publicState,
+              snapshotVersion: conversation.version,
+            });
             return;
           }
 

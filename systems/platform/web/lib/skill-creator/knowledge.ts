@@ -4,6 +4,7 @@ import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { answerInformation } from "@/lib/lightrag/information";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { ResourceScope } from "@/lib/resources/scope";
+import type { Citation } from "@/lib/gov-agent/contracts";
 import type { CreatorKnowledgeResult } from "./contracts";
 import { errorCodeOf, isAbortError } from "./tools";
 
@@ -29,14 +30,21 @@ export function sanitizeKnowledgeText(value: string): string {
     .replace(transcriptPattern, "[REDACTED]");
 }
 
-function sanitizeLocation(location: Record<string, unknown>): Record<string, unknown> {
-  const output: Record<string, unknown> = {};
+function sanitizeLocation(location: Citation["location"]): Citation["location"] {
+  const output: Citation["location"] = {};
   for (const [key, value] of Object.entries(location)) {
     output[key] = typeof value === "string"
       ? sanitizeKnowledgeText(value)
       : value;
   }
   return output;
+}
+
+function sanitizeCitationUrls(urls: string[] | undefined): string[] | undefined {
+  if (!urls) return undefined;
+  const sanitized = [...new Set(urls.map(sanitizeKnowledgeText))]
+    .filter((url) => /^https?:\/\//i.test(url));
+  return sanitized.length > 0 ? sanitized : undefined;
 }
 
 function failedError(
@@ -151,10 +159,16 @@ export async function searchCreatorKnowledge(input: {
   return {
     availability: "available",
     text: sanitizeKnowledgeText(result.text),
-    citations: result.citations.map((citation) => ({
-      sourceId: citation.sourceId,
-      title: sanitizeKnowledgeText(citation.title),
-      location: sanitizeLocation(citation.location),
-    })),
+    citations: result.citations.map((citation): Citation => {
+      const links = sanitizeCitationUrls(citation.links);
+      const images = sanitizeCitationUrls(citation.images);
+      return {
+        sourceId: citation.sourceId,
+        title: sanitizeKnowledgeText(citation.title),
+        location: sanitizeLocation(citation.location),
+        ...(links ? { links } : {}),
+        ...(images ? { images } : {}),
+      };
+    }),
   };
 }

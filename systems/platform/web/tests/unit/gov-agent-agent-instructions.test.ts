@@ -50,13 +50,21 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
 }
 
 describe("compileGovAgentInstructions", () => {
-  it("includes persona, fallback message, and citation rules", () => {
+  it("includes persona and citation rules", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toContain("Agen PPID");
     expect(prompt).toContain("Bersikap ramah dan formal.");
-    expect(prompt).toContain("Maaf, saya tidak dapat membantu dengan hal itu.");
     expect(prompt).toContain("knowledge_search");
     expect(prompt).toContain("sitasi");
+  });
+
+  it("uses a model-generated no-evidence fallback instead of a deterministic message", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toMatch(/knowledge_search.*bukti/i);
+    expect(prompt).toMatch(/jangan.*pengetahuan umum/i);
+    expect(prompt).toMatch(/bahasa.*natural/i);
+    expect(prompt).not.toContain("jawab persis dengan:");
+    expect(prompt).not.toContain(live().fallbackMessage);
   });
 
   it("renders the skill catalog with field validation and the submit tool name", () => {
@@ -106,6 +114,11 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("Reading does not consume a file");
     expect(prompt).toContain("Preparing creates review metadata only");
     expect(prompt).toContain("Never invent operation names");
+    expect(prompt).toContain("contextState");
+    expect(prompt).toContain("failed");
+    expect(prompt).toContain("unavailable");
+    expect(prompt).toContain("Maaf, saya tidak bisa membaca file format tersebut.");
+    expect(prompt).toContain("tetap dapat dipersiapkan dan dikirim");
   });
 
   it("prioritizes direct visual analysis for native-image questions", () => {
