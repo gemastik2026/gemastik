@@ -30,6 +30,9 @@ def test_lightrag_patch_sets_supported_high_effort_and_internal_server() -> None
 
     assert '"effort": self.hybrid_effort' in patch
     assert '"server_url": self.local_server_url' in patch
+    assert '"formula_enable": _bool_form(self.enable_formula)' in patch
+    assert '"table_enable": _bool_form(self.enable_table)' in patch
+    assert '"image_analysis": _bool_form(self.local_image_analysis)' in patch
     assert "MINERU_HYBRID_EFFORT" in patch
     assert "MINERU_LOCAL_SERVER_URL" in patch
     assert '"effort": "medium"' not in patch

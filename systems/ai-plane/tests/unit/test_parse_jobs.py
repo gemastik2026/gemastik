@@ -1,3 +1,4 @@
+import base64
 import hashlib
 import io
 import zipfile
@@ -155,6 +156,57 @@ async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(tmp_path, monke
     assert (await service.artifact(KEY, result.parseJobKey, "markdown"))[0].read_text() == (
         "# Fast parser\n\nThis is the chat pipeline output with enough text.\n"
     )
+
+
+@pytest.mark.asyncio
+async def test_knowledge_image_appends_visual_description_to_ocr_markdown(
+    tmp_path, monkeypatch
+):
+    image_body = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
+        "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="
+    )
+    image_checksum = hashlib.sha256(image_body).hexdigest()
+    calls: list[str] = []
+
+    def ocr_mineru():
+        calls.append("ocr")
+        return fake_mineru("# OCR\n\nTeks yang terbaca dari gambar.")
+
+    class VisualDescription:
+        async def describe(self, body: bytes, media_type: str) -> str:
+            calls.append(f"visual:{len(body)}:{media_type}")
+            return "Infografis biru yang menjelaskan alur permohonan informasi PPID."
+
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "image/png",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        mineru_factory=lambda: fake_mineru("full parser should not be selected"),
+        fast_mineru_factory=ocr_mineru,
+        visual_description_factory=VisualDescription,
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        image_checksum,
+        filename="diagram.png",
+        media_type="image/png",
+        parse_profile="knowledge",
+    )
+
+    result = await service.create(KEY, metadata, image_body)
+    await service.wait_for_test_tasks()
+
+    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    markdown = (await service.artifact(KEY, result.parseJobKey, "markdown"))[0].read_text()
+    assert "## Deskripsi visual" in markdown
+    assert "Visual: Infografis biru" in markdown
+    assert markdown_statistics(markdown).visualDescriptionCount == 1
+    assert calls == ["ocr", "visual:68:image/png"]
 
 
 @pytest.mark.asyncio

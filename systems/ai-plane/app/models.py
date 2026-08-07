@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import logging
 import math
+import os
 import re
 from functools import partial
 from pathlib import Path
@@ -194,10 +195,26 @@ def enforce_postgres_age_compat() -> None:
     PostgreSQLDB.configure_age = staticmethod(configure_age)
 
 
+def configure_mineru_environment(settings: Settings) -> None:
+    """Keep the patched LightRAG MinerU client aligned with adapter settings."""
+    os.environ.update(
+        {
+            "MINERU_API_MODE": settings.mineru_api_mode,
+            "MINERU_LOCAL_BACKEND": settings.mineru_local_backend,
+            "MINERU_HYBRID_EFFORT": settings.mineru_hybrid_effort,
+            "MINERU_LOCAL_SERVER_URL": str(settings.mineru_local_server_url).rstrip("/"),
+            "MINERU_LOCAL_IMAGE_ANALYSIS": str(settings.mineru_local_image_analysis).lower(),
+            "MINERU_ENABLE_TABLE": str(settings.mineru_enable_table).lower(),
+            "MINERU_ENABLE_FORMULA": str(settings.mineru_enable_formula).lower(),
+        }
+    )
+
+
 def create_lightrag(
     workspace: str, settings: Settings | None = None, lease_coordinator=None
 ) -> LightRAG:
     settings = settings or get_settings()
+    configure_mineru_environment(settings)
     internal_workspace = storage_workspace_name(workspace)
     enforce_postgres_age_compat()
     host = str(settings.ollama_url).rstrip("/")
