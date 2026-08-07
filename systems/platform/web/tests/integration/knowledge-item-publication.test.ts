@@ -61,6 +61,7 @@ suite("Knowledge Item publication lifecycle", () => {
       p_context_institution_slug: fixture.institutionSlug,
       p_source_id: sourceId,
       p_expected_version: 1,
+      p_idempotency_key: crypto.randomUUID(),
     };
   }
 
@@ -105,7 +106,8 @@ suite("Knowledge Item publication lifecycle", () => {
       serving_state: "serving",
     });
 
-    // Unpublish phase: delete the serving mapping then commit.
+    // Unpublish phase: request the action, delete the serving mapping, then commit.
+    await db.rpc("request_knowledge_unpublication", publicationArgs(fixture, sourceId));
     const { data: claimedUnpub } = await db.rpc("claim_knowledge_publication_job", {
       worker_id: "unpub-worker",
       lease_seconds: 90,
@@ -145,23 +147,13 @@ suite("Knowledge Item publication lifecycle", () => {
       lease_seconds: 90,
     });
     const repubJob = claimedRepub?.find((row) => row.source_id === sourceId);
-    const recreatedId = crypto.randomUUID();
-    await db.from("lightrag_document_mappings").insert({
-      id: recreatedId,
-      knowledge_space_id: fixture.spaceId,
-      agent_id: fixture.agentId,
-      source_id: sourceId,
-      revision_id: revisionId,
-      workspace_key: "7".repeat(64),
-      document_key: "8".repeat(64),
-      content_checksum: "a".repeat(64),
-      pipeline_hash: "9".repeat(64),
-      state: "processed",
-    });
+    await db.from("lightrag_document_mappings")
+      .update({ state: "processed", deleted_at: null, updated_at: new Date().toISOString() })
+      .eq("id", mappingId);
     expect((await db.rpc("complete_knowledge_publish", {
       job_id: repubJob!.id,
       worker_id: "pub-worker",
-      expected_mapping_ids: [recreatedId],
+      expected_mapping_ids: [mappingId],
     })).error).toBeNull();
     const republished = await db.from("knowledge_sources")
       .select("active_revision_id")

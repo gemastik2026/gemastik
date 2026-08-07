@@ -141,6 +141,7 @@ async function deleteRejectedDocument(input: {
   db: SupabaseClient<Database>;
   client: LightRagClient;
   spaceId: string;
+  publicationJobId?: string;
   mapping: {
     id: string;
     workspace_key: string;
@@ -160,6 +161,7 @@ async function deleteRejectedDocument(input: {
         input.mapping.document_key,
         input.mapping.content_checksum,
         input.mapping.pipeline_hash,
+        input.publicationJobId,
       ),
       input.signal,
     );
@@ -458,21 +460,35 @@ export async function stageRevisionForServingScopes(
     });
   }
 
-  await input.client.uploadDocument(
-    workspaceKey,
-    {
-      documentKey,
-      filename: documentKey,
-      mediaType: input.mediaType,
-      contentChecksum,
-      pipelineHash,
-    },
-    input.bytes,
-    mutationIdempotencyKey("insert", mapping.id, documentKey, contentChecksum, pipelineHash),
-    input.signal,
-  );
+  try {
+    await input.client.uploadDocument(
+      workspaceKey,
+      {
+        documentKey,
+        filename: documentKey,
+        mediaType: input.mediaType,
+        contentChecksum,
+        pipelineHash,
+      },
+      input.bytes,
+      mutationIdempotencyKey(
+        "insert",
+        mapping.id,
+        documentKey,
+        contentChecksum,
+        pipelineHash,
+        input.publicationJobId,
+      ),
+      input.signal,
+    );
+  } catch (uploadError: unknown) {
+    if ((uploadError as { code?: string }).code !== "IDEMPOTENCY_CONFLICT") throw uploadError;
+  }
   for (;;) {
     const status = await input.client.getDocument(workspaceKey, documentKey, input.signal);
+    if (status.contentChecksum !== contentChecksum || status.pipelineHash !== pipelineHash) {
+      throw documentIdentityMismatch(contentChecksum, pipelineHash);
+    }
     await input.db
       .from("lightrag_document_mappings")
       .update({
@@ -489,6 +505,7 @@ export async function stageRevisionForServingScopes(
         db: input.db,
         client: input.client,
         spaceId: input.spaceId,
+        publicationJobId: input.publicationJobId,
         mapping: {
           id: mapping.id,
           workspace_key: workspaceKey,
@@ -561,6 +578,7 @@ export async function deleteRevisionFromServingScopes(
           mapping.documentKey,
           mapping.contentChecksum,
           mapping.pipelineHash,
+          input.publicationJobId,
         ),
         input.signal,
       );

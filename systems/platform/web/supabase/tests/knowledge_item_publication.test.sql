@@ -6,6 +6,8 @@ select plan(17);
 \set revision_id '20000000-0000-0000-0000-0000000000c1'
 \set mapping_id '30000000-0000-0000-0000-0000000000c1'
 \set agent_id '00000000-0000-4000-8000-000000000001'
+\set publish_key '40000000-0000-4000-8000-000000000001'
+\set unpublish_key '40000000-0000-4000-8000-000000000002'
 
 select has_column('knowledge_publication_jobs', 'knowledge_space_id');
 select has_column('knowledge_indexed_documents', 'knowledge_space_id');
@@ -74,7 +76,8 @@ select public.request_knowledge_publication(
   null::uuid,
   null::text,
   :'source_id'::uuid,
-  0
+  0,
+  :'publish_key'::uuid
 ) as publication_id \gset publish_
 
 select is(
@@ -99,7 +102,8 @@ select public.request_knowledge_publication(
   null::uuid,
   null::text,
   :'source_id'::uuid,
-  0
+  0,
+  :'publish_key'::uuid
 ) as publication_id \gset replay_
 select is(
   :'replay_publication_id'::uuid,
@@ -165,7 +169,8 @@ select public.request_knowledge_unpublication(
   null::uuid,
   null::text,
   :'source_id'::uuid,
-  0
+  0,
+  :'unpublish_key'::uuid
 ) as publication_id \gset unpublish_
 
 select is(

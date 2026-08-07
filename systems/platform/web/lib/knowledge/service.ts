@@ -417,6 +417,7 @@ export async function requestKnowledgePublication(input: {
     ...contextRpcArgs(input.context),
     p_source_id: input.sourceId,
     p_expected_version: source.edit_version,
+    p_idempotency_key: input.idempotencyKey,
   });
   if (error || !data) {
     await emitPublicationAudit({

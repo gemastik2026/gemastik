@@ -40,6 +40,7 @@ export const DEFAULT_CRAWL_OPTIONS = {
   sitemap: "include",
   ignoreQueryParameters: false,
   allowedSubdomains: [],
+  autoPublish: true,
   scrape: DEFAULT_SCRAPE_OPTIONS,
 } as const;
 
@@ -106,6 +107,7 @@ const crawlOptionsSchema = z.object({
   sitemap: sitemapModeSchema,
   ignoreQueryParameters: z.boolean(),
   allowedSubdomains: z.array(hostnameSchema).max(SCRAPE_JOB_POLICY.allowedSubdomains.maxItems),
+  autoPublish: z.boolean().default(true),
   scrape: scrapeOptionsSchema,
 }).strict();
 

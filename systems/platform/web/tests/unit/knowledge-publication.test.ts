@@ -107,6 +107,7 @@ describe("requestKnowledgePublication", () => {
       p_context_institution_slug: "ppid",
       p_source_id: sourceId,
       p_expected_version: 3,
+      p_idempotency_key: "50000000-0000-4000-8000-000000000001",
     });
     expect(result).toEqual({
       sourceId,
@@ -135,6 +136,7 @@ describe("requestKnowledgePublication", () => {
       p_context_institution_slug: "ppid",
       p_source_id: sourceId,
       p_expected_version: 3,
+      p_idempotency_key: "50000000-0000-4000-8000-000000000009",
     });
     expect(result).toEqual({
       sourceId,

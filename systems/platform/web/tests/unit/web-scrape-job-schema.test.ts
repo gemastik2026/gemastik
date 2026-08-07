@@ -91,6 +91,18 @@ describe("scrape job create schema", () => {
       options: DEFAULT_MAP_OPTIONS,
     }).success).toBe(true);
     expect(DEFAULT_CRAWL_OPTIONS.scrape).toEqual(DEFAULT_SCRAPE_OPTIONS);
+    expect(DEFAULT_CRAWL_OPTIONS.autoPublish).toBe(true);
+  });
+
+  it("defaults Crawl auto-publish on when the option is omitted", () => {
+    const parsed = scrapeJobCreateSchema.parse({
+      operation: "crawl",
+      sourceUrl: "https://example.go.id/informasi",
+      options: validCrawlOptions,
+    });
+    expect(parsed.operation).toBe("crawl");
+    if (parsed.operation !== "crawl") throw new Error("expected Crawl request");
+    expect(parsed.options.autoPublish).toBe(true);
   });
 
   it("rejects unsupported request options (forbidden-key matrix)", () => {

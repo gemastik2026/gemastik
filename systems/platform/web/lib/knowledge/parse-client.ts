@@ -93,7 +93,13 @@ export class LightRagParseClient {
 
   async createParseJob(
     workspaceKey: string,
-    metadata: { parseJobKey: string; filename: string; mediaType: string; inputChecksum: string },
+    metadata: {
+      parseJobKey: string;
+      filename: string;
+      mediaType: string;
+      inputChecksum: string;
+      parseProfile?: "knowledge" | "chat-fast";
+    },
     file: Uint8Array,
     idempotencyKey: string,
     signal?: AbortSignal,
