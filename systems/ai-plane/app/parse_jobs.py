@@ -21,6 +21,7 @@ from app.contracts import (
     ParseStatistics,
 )
 from app.documents import DocumentError, MEDIA_EXTENSIONS, OFFICE_TYPES, inspect_document
+from app.visual_description import VisualDescriptionError
 
 logger = logging.getLogger("uvicorn.error")
 
@@ -44,6 +45,18 @@ def markdown_statistics(value: str) -> ParseStatistics:
         tableCount=len(re.findall(r"(?m)^\|.+\|\n\|(?:\s*:?-+:?\s*\|)+", value)),
         formulaCount=len(re.findall(r"\$\$[\s\S]+?\$\$|(?<!\\)\$[^\\n$]+(?<!\\)\$", value)),
         visualDescriptionCount=len(re.findall(r"(?im)^>?\s*(?:visual|gambar|diagram):", value)),
+    )
+
+
+def append_visual_description(markdown: str, description: str) -> str:
+    lines = description.strip().splitlines()
+    first_line = lines[0]
+    remaining = "\n".join(lines[1:]).strip()
+    detail = f"\n\n{remaining}" if remaining else ""
+    return (
+        f"{markdown.rstrip()}\n\n"
+        "## Deskripsi visual\n\n"
+        f"Visual: {first_line}{detail}\n"
     )
 
 
@@ -123,6 +136,7 @@ class ParseJobService:
         admission: AdmissionController,
         mineru_factory: Callable | None = None,
         fast_mineru_factory: Callable | None = None,
+        visual_description_factory: Callable | None = None,
         pipeline_version: str = "",
         ttl_seconds: int = 86400,
         parse_timeout_seconds: float = 600,
@@ -139,6 +153,7 @@ class ParseJobService:
         self.admission = admission
         self.mineru_factory = mineru_factory
         self.fast_mineru_factory = fast_mineru_factory
+        self.visual_description_factory = visual_description_factory
         self.pipeline_version = pipeline_version
         self.ttl_seconds = ttl_seconds
         self.parse_timeout_seconds = parse_timeout_seconds
@@ -391,9 +406,12 @@ class ParseJobService:
             or media_type.startswith("image/")
             or media_type in OFFICE_TYPES
         ):
+            image_knowledge_profile = (
+                metadata.parseProfile == "knowledge" and media_type.startswith("image/")
+            )
             mineru_factory = (
                 self.fast_mineru_factory
-                if metadata.parseProfile == "chat-fast"
+                if metadata.parseProfile == "chat-fast" or image_knowledge_profile
                 else self.mineru_factory
             )
             if mineru_factory is None:
@@ -414,6 +432,17 @@ class ParseJobService:
                 parsed_text = await asyncio.to_thread(md_files[0].read_text)
             if not parsed_text:
                 raise ParseJobError("QUALITY_FLOOR_NOT_MET", False)
+            if image_knowledge_profile:
+                if self.visual_description_factory is None:
+                    raise ParseJobError("PARSER_UNAVAILABLE", True)
+                try:
+                    visual_description = await self.visual_description_factory().describe(
+                        body, media_type
+                    )
+                except VisualDescriptionError as error:
+                    raise ParseJobError("PROCESSING_FAILED", True) from error
+                parsed_text = append_visual_description(parsed_text, visual_description)
+                parser_version = f"{parser_version}+visual-ollama-v1"
         else:
             raise ParseJobError("UNSUPPORTED_MEDIA_TYPE", False)
 

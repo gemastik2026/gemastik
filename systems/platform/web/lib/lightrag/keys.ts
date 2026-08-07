@@ -145,3 +145,17 @@ export function deriveKnowledgeIndexDocumentKey(input: {
     .update(`knowledge-index-document:v1:${fields.join(":")}`)
     .digest("hex");
 }
+
+export function deriveKnowledgeParseJobKey(input: {
+  secret: string;
+  spaceKey: string;
+  draftId: string;
+}) {
+  const fields = [
+    z.string().min(1).max(120).parse(input.spaceKey),
+    uuid.parse(input.draftId),
+  ];
+  return createHmac("sha256", key(input.secret))
+    .update(`knowledge-parse:v1:${fields.join(":")}`)
+    .digest("hex");
+}

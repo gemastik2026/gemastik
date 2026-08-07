@@ -4,6 +4,7 @@ import {
   deriveCandidateDocumentKey,
   deriveCandidateWorkspaceKey,
   deriveDocumentKey,
+  deriveKnowledgeParseJobKey,
   deriveWorkspaceKey,
 } from "@/lib/lightrag/keys";
 
@@ -14,6 +15,7 @@ const revisionId = "00000000-0000-4000-8000-000000000004";
 const runId = "00000000-0000-4000-8000-000000000006";
 const pipelineHash = "a".repeat(64);
 const ingestionId = "00000000-0000-4000-8000-000000000007";
+const draftId = "00000000-0000-4000-8000-000000000008";
 
 describe("opaque LightRAG keys", () => {
   it("derives the singleton global Agent workspace without a tenant namespace", () => {
@@ -29,6 +31,13 @@ describe("opaque LightRAG keys", () => {
     expect(first).toBe(second);
     expect(first).toMatch(/^[a-f0-9]{64}$/);
     expect(first).not.toBe(deriveWorkspaceKey({ secret, agentId }));
+  });
+
+  it("derives a valid opaque parse key for a knowledge draft", () => {
+    const key = deriveKnowledgeParseJobKey({ secret, spaceKey: "institution-space", draftId });
+    expect(key).toMatch(/^[a-f0-9]{64}$/);
+    expect(key).toBe(deriveKnowledgeParseJobKey({ secret, spaceKey: "institution-space", draftId }));
+    expect(key).not.toBe(deriveKnowledgeParseJobKey({ secret, spaceKey: "other-space", draftId }));
   });
 });
 
