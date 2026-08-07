@@ -1,6 +1,9 @@
+import os
+
 import pytest
 
 from app.config import MODELS_LOCK_SHA256, ROLE_PROFILE, Settings, load_models_lock
+from app.models import configure_mineru_environment
 from app.models import model_profile
 
 
@@ -107,3 +110,20 @@ def test_vlm_process_enable_accepts_compose_boolean(monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("VLM_PROCESS_ENABLE", "true")
 
     assert Settings().vlm_process_enable is True
+
+
+def test_mineru_settings_are_propagated_to_the_parser_environment(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in valid_env().items():
+        monkeypatch.setenv(name, value)
+
+    settings = Settings()
+    configure_mineru_environment(settings)
+
+    assert os.getenv("MINERU_LOCAL_BACKEND") == "hybrid-http-client"
+    assert os.getenv("MINERU_HYBRID_EFFORT") == "high"
+    assert os.getenv("MINERU_LOCAL_SERVER_URL") == "http://ai-inference:30000"
+    assert os.getenv("MINERU_LOCAL_IMAGE_ANALYSIS") == "true"
+    assert os.getenv("MINERU_ENABLE_TABLE") == "true"
+    assert os.getenv("MINERU_ENABLE_FORMULA") == "true"
