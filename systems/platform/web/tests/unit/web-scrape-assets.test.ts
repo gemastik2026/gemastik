@@ -46,4 +46,21 @@ describe("original asset acquisition", () => {
       )),
     })).rejects.toMatchObject({ code: "ASSET_MAGIC_INVALID" });
   });
+
+  it("accepts UTF-8 Markdown as an approved public document", async () => {
+    const markdown = new TextEncoder().encode("# PPID\n\nIsi dokumen");
+    const asset = await fetchOriginalAsset({
+      url: "https://files.example.go.id/public/policy.md",
+      policy,
+      maxBytes: 1024,
+      enabledTypes: ["text/markdown"],
+    }, {
+      dnsLookup,
+      fetchImpl: vi.fn(async () => new Response(markdown, {
+        headers: { "content-type": "text/markdown; charset=utf-8" },
+      })),
+    });
+    expect(asset.mediaType).toBe("text/markdown");
+    expect(new TextDecoder().decode(asset.bytes)).toContain("# PPID");
+  });
 });

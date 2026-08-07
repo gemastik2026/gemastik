@@ -8,9 +8,21 @@ import type { UrlScopePolicy, UrlSecurityDependencies } from "@/lib/web-scraping
 export type MediaMimeType =
   | "application/pdf"
   | "image/png" | "image/jpeg" | "image/webp"
+  | "text/plain" | "text/markdown" | "text/x-markdown" | "text/html"
   | "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
   | "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   | "application/vnd.openxmlformats-officedocument.presentationml.presentation";
+
+export const SUPPORTED_PUBLIC_DOCUMENT_MEDIA_TYPES: readonly MediaMimeType[] = [
+  "application/pdf",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+  "text/plain",
+  "text/markdown",
+  "text/x-markdown",
+  "text/html",
+];
 
 export type AcquiredAsset = {
   kind: "asset";
@@ -62,6 +74,10 @@ function createPinnedDispatcher(address: string, family: number) {
 const magic: Record<MediaMimeType, (bytes: Uint8Array) => boolean> = {
   "application/pdf": (bytes) =>
     new TextDecoder().decode(bytes.subarray(0, 5)) === "%PDF-",
+  "text/plain": utf8,
+  "text/markdown": utf8,
+  "text/x-markdown": utf8,
+  "text/html": utf8,
   "image/png": (bytes) =>
     Buffer.from(bytes.subarray(0, 8)).equals(Buffer.from("89504e470d0a1a0a", "hex")),
   "image/jpeg": (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8,
@@ -77,9 +93,18 @@ function office(bytes: Uint8Array) {
   return bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04;
 }
 
+function utf8(bytes: Uint8Array) {
+  try {
+    new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const TOTAL_TIMEOUT_MS = 30_000;
 const MAX_REDIRECTS = 3;
-const MAX_PUBLIC_DOCUMENT_BYTES = 10_485_760;
+export const MAX_PUBLIC_DOCUMENT_BYTES = 10_485_760;
 
 export async function fetchPublicDocumentBytes(
   input: { url: string; maxBytes?: number },
