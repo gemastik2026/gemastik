@@ -144,6 +144,22 @@ describe("FirecrawlPlayground forms and composition", () => {
     }
   });
 
+  it("shows automatic publication and submits it as the Crawl policy", async () => {
+    const user = userEvent.setup();
+    const fetchMock = stubFetch(() => Promise.resolve(okResponse(makeJob({ state: "queued", operation: "crawl" }))));
+    vi.spyOn(globalThis.crypto, "randomUUID").mockReturnValue("11111111-1111-4111-8111-111111111111");
+    render(<FirecrawlPlayground institutionSlug="ppid" />);
+    await user.click(screen.getByRole("tab", { name: "Crawl" }));
+    expect(screen.getByText("Successful Crawl documents are indexed and published automatically.")).toBeInTheDocument();
+    await user.type(screen.getByLabelText("Base URL"), "https://ppid.bojonegorokab.go.id/dokumen-publik");
+    await user.click(screen.getByRole("button", { name: "Start job" }));
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    const body = JSON.parse(init.body as string);
+    expect(body.operation).toBe("crawl");
+    expect(body.options.autoPublish).toBe(true);
+  });
+
   it("renders only the approved Map controls", async () => {
     const user = userEvent.setup();
     render(<FirecrawlPlayground institutionSlug="ppid" />);
