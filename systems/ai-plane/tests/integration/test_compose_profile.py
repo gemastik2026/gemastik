@@ -103,6 +103,14 @@ def test_mineru_parser_and_vllm_use_separate_python_dependency_views() -> None:
     assert vllm_env["PYTHONPATH"] == "/opt/mineru-runtime"
 
 
+def test_lightrag_adapter_enables_mineru_image_analysis() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    environment = compose["services"]["lightrag-adapter"]["environment"]
+
+    assert environment["MINERU_LOCAL_IMAGE_ANALYSIS"] == "true"
+    assert environment["VLM_PROCESS_ENABLE"] == "true"
+
+
 def test_every_runtime_has_security_and_resource_bounds() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     for name, service in compose["services"].items():

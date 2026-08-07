@@ -30,7 +30,7 @@ def test_profile_is_immutable_and_local(monkeypatch: pytest.MonkeyPatch) -> None
     )
     assert settings.mineru_local_backend == "hybrid-http-client"
     assert settings.mineru_hybrid_effort == "high"
-    assert settings.mineru_local_image_analysis is False
+    assert settings.mineru_local_image_analysis is True
     assert settings.mineru_enable_table is True
     assert settings.mineru_enable_formula is True
     assert settings.vlm_process_enable is True

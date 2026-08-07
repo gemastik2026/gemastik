@@ -97,7 +97,7 @@ class Settings(BaseSettings):
         default="high", alias="MINERU_HYBRID_EFFORT"
     )
     mineru_local_image_analysis: bool = Field(
-        default=False, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
+        default=True, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
     )
     mineru_enable_table: Literal[True] = Field(default=True, alias="MINERU_ENABLE_TABLE")
     mineru_enable_formula: Literal[True] = Field(default=True, alias="MINERU_ENABLE_FORMULA")

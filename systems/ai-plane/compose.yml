@@ -156,7 +156,7 @@ services:
       MINERU_LOCAL_BACKEND: hybrid-http-client
       MINERU_HYBRID_EFFORT: high
       MINERU_LOCAL_SERVER_URL: http://ai-inference:30000
-      MINERU_LOCAL_IMAGE_ANALYSIS: "false"
+      MINERU_LOCAL_IMAGE_ANALYSIS: "true"
       VLM_PROCESS_ENABLE: "true"
       AI_PLANE_RERANK_URL: http://ai-inference:8001/v1/rerank
       INPUT_DIR: /var/lib/lightrag/inputs
