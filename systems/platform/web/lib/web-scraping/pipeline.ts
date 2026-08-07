@@ -387,13 +387,25 @@ export async function processCrawlAttempt(
           await cancelRemoteJob(attempt, ports, signal);
           return "cancelled";
         }
-        if (!isLegacyBatch && !isCrawlCandidateInScope(
+        const directDocumentUrl = !isLegacyBatch
+          ? [document.sourceUrl, document.finalUrl].find((candidate) =>
+            isPpidDocumentDownloadUrl(attempt.sourceUrl, candidate))
+          : undefined;
+        if (!isLegacyBatch && !directDocumentUrl && !isCrawlCandidateInScope(
           attempt.sourceUrl,
           document.finalUrl || document.sourceUrl,
           (options as CrawlOptions).maxPathDepth,
         )) continue;
-        const canonical = await safeCanonicalUrl(document.finalUrl || document.sourceUrl, ports);
+        const canonical = await safeCanonicalUrl(
+          directDocumentUrl ?? (document.finalUrl || document.sourceUrl),
+          ports,
+        );
         if (!canonical) continue;
+        if (directDocumentUrl) {
+          const direct = await acquireDirectDocument(canonical);
+          if (direct.persisted) persistedAny = true;
+          continue;
+        }
         try {
           await ports.persistAcquiredDocument({ attempt, document, signal });
           persistedAny = true;
