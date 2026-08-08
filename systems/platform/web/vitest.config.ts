@@ -19,6 +19,9 @@ export default defineConfig({
   test: {
     environment: "jsdom",
     globals: true,
+    // Keep resource-heavy jsdom and filesystem tests from starving each other
+    // when the full suite runs on a constrained CI/dev container.
+    maxWorkers: 4,
     testTimeout: 10_000,
     setupFiles: ["./vitest.setup.ts"],
     include: ["tests/**/*.test.{ts,tsx}"],

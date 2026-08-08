@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { AddSourceForm } from "@/components/knowledge/add-source-form";
+import { MAX_KNOWLEDGE_FILE_BYTES } from "@/lib/knowledge/schema";
 
 function setFileInput(input: HTMLElement, files: File[]) {
   Object.defineProperty(input, "files", { value: files, writable: false });
@@ -17,12 +18,12 @@ describe("AddSourceForm", () => {
     expect(screen.getByText(/Maksimal 20 file/)).toBeInTheDocument();
   });
 
-  it("rejects a file larger than 20 MB", async () => {
+  it("rejects a selection larger than the 100 MB batch limit", async () => {
     const user = userEvent.setup();
     render(<AddSourceForm onSubmit={vi.fn()} />);
-    const file = new File([new Uint8Array(20 * 1024 * 1024 + 1)], "besar.pdf", { type: "application/pdf" });
+    const file = new File([new Uint8Array(MAX_KNOWLEDGE_FILE_BYTES + 1)], "besar.pdf", { type: "application/pdf" });
     await user.upload(screen.getByLabelText("File sumber"), file);
-    expect(screen.getByRole("alert")).toHaveTextContent("Ukuran file maksimal 20 MB.");
+    expect(screen.getByRole("alert")).toHaveTextContent("Total ukuran file maksimal 100 MB per batch.");
   });
 
   it("does not offer direct URL sources", () => {
