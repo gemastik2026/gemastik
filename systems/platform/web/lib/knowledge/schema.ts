@@ -5,7 +5,7 @@ import {
 } from "@/lib/lightrag/contracts";
 
 export const MAX_KNOWLEDGE_FILES = 20;
-export const MAX_KNOWLEDGE_FILE_BYTES = 20 * 1024 * 1024;
+export const MAX_KNOWLEDGE_FILE_BYTES = 100 * 1024 * 1024;
 export const MAX_KNOWLEDGE_BATCH_BYTES = 100 * 1024 * 1024;
 
 export const KNOWLEDGE_UPLOAD_ACCEPT =
@@ -37,7 +37,7 @@ export const OFFICE_MEDIA_TYPES = new Set<AdapterMediaType>([
 
 export function validateKnowledgeFile(file: File): { ok: true } | { ok: false; error: string } {
   if (file.size > MAX_KNOWLEDGE_FILE_BYTES) {
-    return { ok: false, error: "Ukuran file maksimal 20 MB." };
+    return { ok: false, error: "Ukuran file maksimal 100 MiB." };
   }
   const extension = file.name.toLowerCase().split(".").pop() ?? "";
   if (!approvedExtensions.has(extension)) {

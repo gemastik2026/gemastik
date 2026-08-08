@@ -17,12 +17,7 @@ class FastMinerUError(RuntimeError):
 
 
 class FastMinerUClient:
-    """Small chat-only MinerU client that uses the CPU pipeline backend.
-
-    The normal LightRAG parser remains responsible for the full hybrid/VLM
-    knowledge pipeline. Chat attachments only need bounded Markdown context,
-    so they use MinerU's hallucination-free ``pipeline`` backend instead.
-    """
+    """Bounded local MinerU client for the non-VLM pipeline backend."""
 
     parser_version = FAST_PARSER_VERSION
 

@@ -138,7 +138,7 @@ def check_compose_ports(compose_file: Path) -> dict:
 
 def check_model_store(ai_plane_home: Path) -> dict:
     models_dir = ai_plane_home / "data" / "models"
-    required = ["mineru-pipeline", "mineru-vlm", "bge-reranker-v2-m3"]
+    required = ["mineru-pipeline", "bge-reranker-v2-m3"]
     missing = []
     for name in required:
         d = models_dir / name

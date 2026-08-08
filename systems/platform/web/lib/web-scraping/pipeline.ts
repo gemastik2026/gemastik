@@ -21,9 +21,12 @@ import type {
 import { clampOptionsForExecution } from "./job-policy";
 import {
   isCrawlCandidateInScope,
+  isPpidDocumentListingSourceUrl,
+  isPpidDownloadAssetUrl,
   isPpidDipSetiapSaatSourceUrl,
   isPpidDirectDownloadUrl,
   isPpidNewsSourceUrl,
+  ppidDocumentExcludePaths,
 } from "./document-scope";
 
 const POLL_MS = 1_000;
@@ -146,7 +149,6 @@ function buildScrapeInput(
     timeout: options.timeoutMs,
     mobile: options.mobile,
     blockAds: options.blockAds,
-    parsePdf: options.parsePdf,
   };
 }
 
@@ -158,10 +160,14 @@ function buildCrawlInput(
   const formats = new Set<FirecrawlScrapeInput["formats"][number]>([...scrape.formats, "links"]);
   if (isPpidNewsSourceUrl(attempt.sourceUrl)) formats.add("images");
   if (isPpidDipSetiapSaatSourceUrl(attempt.sourceUrl)) formats.add("html");
+  const excludePaths = [...new Set([
+    ...ppidDocumentExcludePaths(attempt.sourceUrl),
+    ...options.excludePaths,
+  ])].slice(0, 100);
   return {
     url: attempt.sourceUrl,
     includePaths: options.includePaths,
-    excludePaths: options.excludePaths,
+    excludePaths,
     maxPathDepth: options.maxPathDepth,
     maxDiscoveryDepth: options.maxDiscoveryDepth,
     limit: options.limit,
@@ -230,8 +236,45 @@ export async function processScrapeAttempt(
     throw new TypeError("Legacy batch attempts must run through the crawl path.");
   }
   const options = clampOptionsForExecution(attempt.requestOptions as ScrapeJobRequestOptions);
-  if (!(await safeCanonicalUrl(attempt.sourceUrl, ports))) {
+  const canonicalSourceUrl = await safeCanonicalUrl(attempt.sourceUrl, ports);
+  if (!canonicalSourceUrl) {
     return "failed";
+  }
+
+  // A direct PPID document is an input asset, not a web page. Sending it to
+  // Firecrawl would make Firecrawl parse the PDF before MinerU sees the
+  // original bytes. Acquire and parse it through the worker-owned asset path.
+  if (isPpidDownloadAssetUrl(canonicalSourceUrl)) {
+    if (!ports.acquireDocument) {
+      await ports.persistSafeFailure({
+        attemptId: attempt.attemptId,
+        canonicalUrl: canonicalSourceUrl,
+        code: "ASSET_ACQUISITION_UNAVAILABLE",
+        retryable: false,
+      });
+      return "failed";
+    }
+    try {
+      const document = await withDependencyRetry(
+        attempt,
+        context,
+        signal,
+        () => ports.acquireDocument!({ attempt, url: canonicalSourceUrl, signal }),
+      );
+      await ports.persistAcquiredDocument({ attempt, document, signal });
+      return "needs_review";
+    } catch (error) {
+      if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+      if (context.cancelled || signal.aborted) return "cancelled";
+      const failure = classifyKnowledgeFailure(error);
+      await ports.persistSafeFailure({
+        attemptId: attempt.attemptId,
+        canonicalUrl: canonicalSourceUrl,
+        code: failure.code,
+        retryable: failure.retryable,
+      });
+      return "failed";
+    }
   }
   let document: FirecrawlDocument;
   try {
@@ -354,6 +397,48 @@ export async function processCrawlAttempt(
       return { handled: true, persisted: false };
     }
   };
+
+  // The self-hosted Firecrawl crawl endpoint can hang forever on PPID's
+  // document indexes before it returns its first batch. A single bounded
+  // scrape is enough to discover the links; binary links still go through
+  // acquireDocument, which downloads the original bytes and sends them to
+  // MinerU.
+  if (!isLegacyBatch && isPpidDocumentListingSourceUrl(attempt.sourceUrl)) {
+    if (attempt.firecrawlJobId) {
+      await cancelRemoteJob(attempt, ports, signal).catch(() => undefined);
+    }
+    try {
+      const scrapeInput = buildScrapeInput(
+        attempt.sourceUrl,
+        (options as CrawlOptions).scrape,
+      );
+      scrapeInput.formats = [...new Set([...scrapeInput.formats, "links"])] as FirecrawlScrapeInput["formats"];
+      const listing = await withDependencyRetry(
+        attempt,
+        context,
+        signal,
+        () => ports.firecrawl.scrape(scrapeInput, signal),
+      );
+      await observeLease(attempt, ports, controller, context, signal);
+      if (context.leaseLost) throw new ScrapeLeaseLostError();
+      if (context.cancelled || signal.aborted) return "cancelled";
+
+      for (const link of listing.links ?? []) {
+        await observeLease(attempt, ports, controller, context, signal);
+        if (context.leaseLost) throw new ScrapeLeaseLostError();
+        if (context.cancelled || signal.aborted) return "cancelled";
+        const direct = await acquireDirectDocument(link);
+        if (direct.persisted) persistedAny = true;
+      }
+      return persistedAny ? "needs_review" : "failed";
+    } catch (error) {
+      if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+      if (context.cancelled || isCancelledError(error) || signal.aborted) return "cancelled";
+      const failure = classifyKnowledgeFailure(error);
+      await persistSafeFailure(attempt.sourceUrl, failure.code, failure.retryable);
+      return persistedAny ? "needs_review" : "failed";
+    }
+  }
 
   try {
     if (!jobId) {

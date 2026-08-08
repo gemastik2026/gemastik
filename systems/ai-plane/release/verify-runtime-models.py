@@ -78,9 +78,6 @@ def verify(root: Path, ollama_url: str) -> None:
     pipeline_dir = models_dir / "mineru-pipeline"
     verify_mineru_snapshot(pipeline_dir, lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"], "pipeline")
 
-    vlm_dir = models_dir / "mineru-vlm"
-    verify_mineru_snapshot(vlm_dir, lock["mineru"]["opendatalab/MinerU2.5-Pro-2605-1.2B"], "vlm")
-
     reranker_dir = models_dir / "bge-reranker-v2-m3"
     verify_bge_reranker(reranker_dir, lock["reranker"]["revision"])
 

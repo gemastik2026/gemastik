@@ -1,4 +1,5 @@
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -25,7 +26,7 @@ def test_every_build_input_is_immutable() -> None:
     assert len(lock["sourceRevisions"]["pgvector/pgvector"]) == 40
 
 
-def test_lightrag_patch_sets_supported_high_effort_and_internal_server() -> None:
+def test_lightrag_patch_supports_pipeline_without_forcing_vlm_server() -> None:
     patch = (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text()
 
     assert '"effort": self.hybrid_effort' in patch
@@ -33,10 +34,36 @@ def test_lightrag_patch_sets_supported_high_effort_and_internal_server() -> None
     assert '"formula_enable": _bool_form(self.enable_formula)' in patch
     assert '"table_enable": _bool_form(self.enable_table)' in patch
     assert '"image_analysis": _bool_form(self.local_image_analysis)' in patch
+    assert 'local_backend == "hybrid-http-client"' in patch
+    assert 'local_backend not in ("pipeline", "hybrid-http-client")' in patch
     assert "MINERU_HYBRID_EFFORT" in patch
     assert "MINERU_LOCAL_SERVER_URL" in patch
+    assert "http://ai-inference:30000" not in patch
     assert '"effort": "medium"' not in patch
     assert "_" + "gemastik_fast_effort" not in patch
+
+
+def test_lightrag_patch_hunk_counts_are_valid() -> None:
+    patch_lines = (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text().splitlines()
+    hunk_pattern = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+    for index, line in enumerate(patch_lines):
+        match = hunk_pattern.match(line)
+        if match is None:
+            continue
+        old_count = int(match.group(2) or "1")
+        new_count = int(match.group(4) or "1")
+        old_seen = 0
+        new_seen = 0
+        for content in patch_lines[index + 1:]:
+            if content.startswith(("@@ ", "--- ", "+++ ")):
+                break
+            if content.startswith((" ", "-")):
+                old_seen += 1
+            if content.startswith((" ", "+")):
+                new_seen += 1
+        assert old_seen == old_count
+        assert new_seen == new_count
 
 
 def test_mineru_runtime_keeps_pinned_model_dependencies() -> None:

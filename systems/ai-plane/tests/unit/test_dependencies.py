@@ -10,7 +10,6 @@ from app.dependencies import (
     DependencySnapshot,
     probe_dependencies,
     probe_mineru_api,
-    probe_mineru_vlm,
     probe_ollama,
     probe_pipeline_profile,
     probe_postgres,
@@ -150,20 +149,6 @@ async def test_probe_mineru_api_healthy(mock_http, test_settings):
 
 
 @pytest.mark.asyncio
-async def test_probe_mineru_vlm_healthy(mock_http, test_settings):
-    assert await probe_mineru_vlm(mock_http, test_settings) is True
-
-
-@pytest.mark.asyncio
-async def test_probe_mineru_vlm_unhealthy(mock_http, test_settings):
-    def _fail(*args: object, **kwargs: object):
-        raise httpx.RequestError("vlm down")
-
-    mock_http.get = MagicMock(side_effect=_fail)
-    assert await probe_mineru_vlm(mock_http, test_settings) is False
-
-
-@pytest.mark.asyncio
 async def test_probe_reranker_healthy(mock_http, test_settings):
     assert await probe_reranker(mock_http, test_settings) is True
 
@@ -190,10 +175,10 @@ async def test_probe_dependencies_all_healthy(mock_http, test_settings, mock_poo
 
 
 @pytest.mark.asyncio
-async def test_probe_dependencies_vlm_unhealthy(mock_http, test_settings, mock_pool):
+async def test_probe_dependencies_reranker_unhealthy(mock_http, test_settings, mock_pool):
     def _selective_get(url: str, **kwargs: object):
-        if str(url).startswith("http://ai-inference:30000") and "health" in str(url):
-            raise httpx.RequestError("vlm down")
+        if str(url).startswith("http://ai-inference:8001") and "health" in str(url):
+            raise httpx.RequestError("reranker down")
         return _ok_response(json_data=MODEL_TAGS_RESPONSE)
 
     mock_http.get = AsyncMock(side_effect=_selective_get)
@@ -201,23 +186,22 @@ async def test_probe_dependencies_vlm_unhealthy(mock_http, test_settings, mock_p
     assert result["postgres"] == "healthy"
     assert result["ollama"] == "healthy"
     assert result["mineru_api"] == "healthy"
-    assert result["mineru_vlm"] == "unhealthy"
-    assert result["reranker"] == "healthy"
+    assert result["reranker"] == "unhealthy"
     assert result["pipeline_profile"] == "healthy"
 
 
 # --- Readiness API tests ---
 
 
-def _vlm_fail(url: str, **kwargs: object):
-    if str(url).startswith("http://ai-inference:30000") and "health" in str(url):
-        raise httpx.RequestError("vlm down")
+def _reranker_fail(url: str, **kwargs: object):
+    if str(url).startswith("http://ai-inference:8001") and "health" in str(url):
+        raise httpx.RequestError("reranker down")
     if "/api/tags" in str(url):
         return _ok_response(json_data=MODEL_TAGS_RESPONSE)
     return _ok_response()
 
 
-def test_readiness_distinguishes_both_inference_children(runtime_client, test_settings):
+def test_readiness_reports_reranker_failure_without_vlm_dependency(runtime_client, test_settings):
     headers = signed_headers(
         method="GET",
         path="/ready",
@@ -226,17 +210,17 @@ def test_readiness_distinguishes_both_inference_children(runtime_client, test_se
         settings=test_settings,
     )
     with TestClient(runtime_client) as client:
-        mock_get = AsyncMock(side_effect=_vlm_fail)
+        mock_get = AsyncMock(side_effect=_reranker_fail)
         client.app.state.http.get = mock_get
         response = client.get("/ready", headers=headers)
     assert response.status_code == 503
     deps = response.json()["dependencies"]
-    assert deps["mineru_vlm"] == "unhealthy"
     assert deps["postgres"] == "healthy"
     assert deps["ollama"] == "healthy"
     assert deps["mineru_api"] == "healthy"
-    assert deps["reranker"] == "healthy"
+    assert deps["reranker"] == "unhealthy"
     assert deps["pipeline_profile"] == "healthy"
+    assert "mineru_vlm" not in deps
 
 
 def test_readiness_healthy(runtime_client, test_settings):

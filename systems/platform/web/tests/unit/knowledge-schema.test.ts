@@ -114,6 +114,12 @@ describe("validateKnowledgeFile", () => {
     expect(result.ok).toBe(false);
   });
 
+  it("accepts an original PDF up to the 100 MiB upload limit", () => {
+    expect(MAX_KNOWLEDGE_FILE_BYTES).toBe(100 * 1024 * 1024);
+    const original = new File([new Uint8Array(84 * 1024 * 1024)], "original.pdf", { type: "application/pdf" });
+    expect(validateKnowledgeFile(original).ok).toBe(true);
+  });
+
   it("accepts text that will be sanitized before persistence", () => {
     expect(textSourceSchema.safeParse({ title: "SOP", text: "<script>alert(1)</script>Prosedur" }).success).toBe(true);
   });
