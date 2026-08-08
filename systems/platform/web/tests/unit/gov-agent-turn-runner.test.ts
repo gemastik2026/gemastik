@@ -207,6 +207,72 @@ describe("runGovAgentTurn — information flow", () => {
     expect(user?.content).not.toContain(attachmentId);
   });
 
+  it("lets the model select the newest ready document for a natural content question", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000013";
+    const citation = {
+      sourceId: attachmentId,
+      title: "Dokumen Anda: 75 SI408 – Software Testing (1).pdf",
+      location: {},
+    };
+    const model = new ScriptedModel([
+      {
+        kind: "tool_call",
+        tool: "read_turn_attachments",
+        arguments: {
+          query: "siapa penanggung jawab mata kuliah ini",
+          attachmentIds: [attachmentId],
+        },
+      },
+      { kind: "text", text: "Berdasarkan dokumen, penanggung jawabnya Dr. Indra Kharisma Raharjana, S.Kom., M.T." },
+    ]);
+    const readAttachments = vi.fn().mockResolvedValue({
+      text: "Penanggung jawab: Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
+      citations: [citation],
+    });
+    const attachment: TurnAttachment = {
+      id: attachmentId,
+      displayName: "75 SI408 – Software Testing (1).pdf",
+      detectedMime: "application/pdf",
+      byteSize: 109094,
+      checksum: "a".repeat(64),
+      transportReady: true,
+      contextKind: "document",
+      contextState: "ready",
+      contextFailureCode: null,
+    };
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "siapa penanggung jawab mata kuliah ini",
+        attachmentIds: [attachmentId],
+      },
+      live: live(),
+      conversationId: "conv-attachment-routing",
+      correlationId: "corr-attachment-routing",
+      signal: new AbortController().signal,
+      attachments: [attachment],
+      availableAttachments: [attachment],
+      deps: { ...deps([]), model, readAttachments },
+    });
+
+    expect(model.requests[0]?.modelSettings?.toolChoice).not.toBe("read_turn_attachments");
+    expect(readAttachments).toHaveBeenCalledTimes(1);
+    expect(readAttachments).toHaveBeenCalledWith({
+      query: "siapa penanggung jawab mata kuliah ini",
+      attachmentIds: [attachmentId],
+    });
+    expect(JSON.stringify(model.requests[0]?.input)).not.toContain(
+      "Penanggung jawab: Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
+    );
+    expect(boundary.messages.at(-1)).toMatchObject({
+      content: "Berdasarkan dokumen, penanggung jawabnya Dr. Indra Kharisma Raharjana, S.Kom., M.T.",
+      citations: [citation],
+    });
+  });
+
   it("answers unreadable selected files without invoking the model", async () => {
     const attachmentId = "00000000-0000-4000-8000-000000000011";
     const model = new ScriptedModel([

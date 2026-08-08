@@ -472,6 +472,7 @@ export async function runGovAgentTurn(input: {
               conversationId,
               attachments,
               availableAttachments,
+              currentTurnAttachmentIds: input.turn.attachmentIds,
             });
             try {
               await driveRun(preparedInput.input as AgentInputItem[]);
