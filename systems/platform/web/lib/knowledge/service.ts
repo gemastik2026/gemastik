@@ -64,6 +64,23 @@ function safePreview(mediaType: string | null, text: string): KnowledgeItemDetai
   return { mediaType: previewMediaType, text: text.slice(0, DETAIL_PREVIEW_LIMIT) };
 }
 
+async function loadIndexedArtifactText(
+  supabase: ReturnType<typeof createAdminSupabase>,
+  indexedDoc: { artifact_storage_key?: string | null; artifact_media_type?: string | null } | null,
+): Promise<string> {
+  if (
+    !indexedDoc?.artifact_storage_key
+    || !["text/markdown", "text/plain"].includes(indexedDoc.artifact_media_type ?? "")
+  ) return "";
+  try {
+    const { data, error } = await supabase.storage.from(bucket).download(indexedDoc.artifact_storage_key);
+    if (error || !data) return "";
+    return new TextDecoder().decode(await data.arrayBuffer());
+  } catch {
+    return "";
+  }
+}
+
 const bucket = "knowledge-files";
 const uuid = sourceIdSchema;
 const publicationActionSchema = z.enum(["publish", "unpublish"]);
@@ -566,7 +583,7 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
     supabase.from("knowledge_source_revisions")
       .select("content_checksum,created_at").eq("id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("knowledge_indexed_documents")
-      .select("artifact_media_type,artifact_checksum").eq("revision_id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
+      .select("artifact_storage_key,artifact_media_type,artifact_checksum").eq("revision_id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("web_scrape_item_revisions")
       .select("id,job_id,canonical_url,final_url,markdown_excerpt,media_type")
       .eq("promoted_revision_id", row.indexed_revision_id).eq("knowledge_source_id", sourceId).eq("knowledge_space_id", space.id).maybeSingle(),
@@ -577,8 +594,12 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
   if (revisionError) throw new Error("Item pengetahuan tidak dapat dimuat.");
 
   const provenance = mapItemProvenance(row, basePath, webResult ? (webResult as Record<string, unknown>) : null);
-  const previewMediaType = provenance.mediaType === "text/markdown" ? "text/markdown" : "text/plain";
-  const excerpt = provenance.excerpt ?? (row.content_text ? safePreview(null, row.content_text).text : "");
+  const indexedText = await loadIndexedArtifactText(supabase, indexedDoc);
+  const preview = indexedText
+    ? safePreview(indexedDoc?.artifact_media_type ?? null, indexedText)
+    : provenance.excerpt !== null
+      ? safePreview(provenance.mediaType, provenance.excerpt)
+      : safePreview(null, row.content_text ?? "");
   const checksum = (revision?.content_checksum as string | null)
     ?? (indexedDoc?.artifact_checksum as string | null)
     ?? "";
@@ -603,7 +624,7 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
     sourceResultId: provenance.sourceResultId,
     canonicalUrl: provenance.canonicalUrl,
     finalUrl: provenance.finalUrl,
-    preview: { mediaType: previewMediaType, text: excerpt.slice(0, DETAIL_PREVIEW_LIMIT) },
+    preview,
     availableAction: activeRevisionId ? "unpublish" : "publish",
     publicationFailure: failureCode ? { code: failureCode, summary: failureSummary } : null,
   };

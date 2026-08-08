@@ -15,9 +15,13 @@ vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabas
 type Row = Record<string, unknown>;
 type Recorded = { table: string; col: string; op: string; value: unknown };
 
-function mockSupabase(tables: Record<string, Row | Row[] | null>) {
+function mockSupabase(
+  tables: Record<string, Row | Row[] | null>,
+  storageDownload: (path: string) => Promise<{ data: Blob | null; error: Error | null }> = async () => ({ data: null, error: null }),
+) {
   const filters: Recorded[] = [];
   const limits: Array<{ table: string; limit: number }> = [];
+  const download = vi.fn(storageDownload);
   createAdminSupabaseMock.mockReturnValue({
     from: (table: string) => {
       const chain = {
@@ -34,8 +38,11 @@ function mockSupabase(tables: Record<string, Row | Row[] | null>) {
       };
       return chain;
     },
+    storage: {
+      from: () => ({ download }),
+    },
   });
-  return { filters, limits };
+  return { filters, limits, download };
 }
 
 const institutionId = "00000000-0000-4000-8000-000000000010";
@@ -263,6 +270,65 @@ describe("getKnowledgeItemDetail", () => {
     expect(view.canonicalUrl).toBeNull();
     expect(view.finalUrl).toBeNull();
     expect(view.preview).toEqual({ mediaType: "text/plain", text: "Isi dokumen." });
+  });
+
+  it("loads enriched Markdown from the indexed artifact for a file item", async () => {
+    const enriched = "# Hasil visual\n\n> Visual: diagram alur PPID dari kiri ke kanan.";
+    const { download } = mockSupabase({
+      knowledge_sources: baseSourceRow({
+        kind: "file",
+        content_text: null,
+        indexed_revision_id: revisionId,
+        active_revision_id: revisionId,
+        publication_action: null,
+        publication_failure_code: null,
+      }),
+      knowledge_spaces: spaceRow,
+      institutions: institutionRow,
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: {
+        artifact_storage_key: "institution/source/indexed/revision/enriched.md",
+        artifact_media_type: "text/markdown",
+        artifact_checksum: "cafe1234",
+      },
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: null,
+    }, async (path) => {
+      expect(path).toBe("institution/source/indexed/revision/enriched.md");
+      return { data: new Blob([enriched], { type: "text/markdown" }), error: null };
+    });
+
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+
+    expect(view.preview).toEqual({ mediaType: "text/markdown", text: enriched });
+    expect(download).toHaveBeenCalledOnce();
+  });
+
+  it("does not decode a binary indexed artifact as a text preview", async () => {
+    mockSupabase({
+      knowledge_sources: baseSourceRow({
+        kind: "file",
+        content_text: null,
+        indexed_revision_id: revisionId,
+        active_revision_id: revisionId,
+        publication_action: null,
+        publication_failure_code: null,
+      }),
+      knowledge_spaces: spaceRow,
+      institutions: institutionRow,
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: {
+        artifact_storage_key: "institution/source/indexed/revision/original.png",
+        artifact_media_type: "image/png",
+        artifact_checksum: "cafe1234",
+      },
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: null,
+    }, async () => ({ data: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }), error: null }));
+
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+
+    expect(view.preview.text).toBe("");
   });
 
   it("rejects detail for sources that are not part of the item collection", async () => {
