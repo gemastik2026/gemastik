@@ -129,13 +129,15 @@ describe("cleanupSupersededSourceFiles", () => {
   it("cleans obsolete objects under the Space owner prefix and preserves current and indexed paths", async () => {
     const list = vi.fn(async (prefix: string, options: { offset: number }) => {
       if (prefix === `${institutionId}/${sourceId}` && options.offset === 0) {
-        return { data: [{ name: "old.pdf", id: "old" }, { name: "original", id: null }, { name: "indexed", id: null }], error: null };
+        return { data: [{ name: "old.pdf", id: "old" }, { name: "original", id: null }, { name: "indexed", id: null }, { name: "revisions", id: null }], error: null };
       }
-      if (prefix === `${institutionId}/${sourceId}` && options.offset === 3) return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}` && options.offset === 4) return { data: [], error: null };
       if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 0) return { data: [{ name: "current.pdf", id: "current" }], error: null };
       if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 1) return { data: [], error: null };
       if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 0) return { data: [{ name: "artifact.md", id: "artifact" }], error: null };
       if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 1) return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}/revisions` && options.offset === 0) return { data: [{ name: "revision.md", id: "revision" }], error: null };
+      if (prefix === `${institutionId}/${sourceId}/revisions` && options.offset === 1) return { data: [], error: null };
       throw new Error(`unexpected list ${prefix}/${options.offset}`);
     });
     const remove = vi.fn().mockResolvedValue({ error: null });
@@ -160,7 +162,9 @@ describe("cleanupSupersededSourceFiles", () => {
           },
           then: (resolve: (value: { data: Array<Record<string, unknown>>; error: null }) => unknown) =>
             Promise.resolve({
-              data: [{ artifact_storage_key: `${institutionId}/${sourceId}/indexed/artifact.md` }],
+              data: table === "knowledge_indexed_documents"
+                ? [{ artifact_storage_key: `${institutionId}/${sourceId}/indexed/artifact.md` }]
+                : [{ content_storage_path: `${institutionId}/${sourceId}/revisions/revision.md` }],
               error: null,
             }).then(resolve),
         };
