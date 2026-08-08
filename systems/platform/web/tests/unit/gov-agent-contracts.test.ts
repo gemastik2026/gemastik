@@ -139,6 +139,7 @@ describe("conversation attachment contracts", () => {
       status: "committed" as const,
       citations: [{
         sourceId,
+        referenceId: "4",
         title: "Permohonan Informasi",
         location: {
           type: "url",
@@ -158,9 +159,26 @@ describe("conversation attachment contracts", () => {
     });
 
     expect(view.messages[0].citations[0]).toMatchObject({
+      referenceId: "4",
       links: ["https://example.go.id/formulir.pdf"],
       images: ["https://example.go.id/alur.png"],
     });
+
+    expect(conversationViewSchema.parse({
+      ...view,
+      messages: [{ ...message, citations: [{ ...message.citations[0], referenceId: undefined }] }],
+    }).messages[0].citations[0].referenceId).toBeUndefined();
+
+    for (const referenceId of ["0", "10000"]) {
+      expect(() => conversationViewSchema.parse({
+        ...view,
+        messages: [{
+          ...message,
+          citations: [{ ...message.citations[0], referenceId }],
+        }],
+      })).toThrow();
+    }
+
     expect(() => conversationViewSchema.parse({
       conversationId: crypto.randomUUID(),
       version: 1,

@@ -139,7 +139,7 @@ describe("Gov-Agent UI", () => {
         message={{
           id: crypto.randomUUID(),
           role: "assistant",
-          content: "Jawaban berdasarkan sumber resmi.",
+            content: "Jawaban berdasarkan sumber resmi [1].",
           status: "committed",
           citations: [{
             sourceId: crypto.randomUUID(),
@@ -170,6 +170,8 @@ describe("Gov-Agent UI", () => {
     const imageUrls = screen.getByTestId("citation-images");
 
     expect(screen.getByText("Sumber")).toBeInTheDocument();
+    expect(screen.getByTestId("message-citations").querySelector("li"))
+      .toHaveAttribute("id", expect.stringMatching(/^citation-1$/));
     expect(pageLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/permohonan");
     expect(documentLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/formulir.pdf");
     expect(imageLink).toHaveAttribute("href", "https://ppid.bojonegorokab.go.id/images/alur.png");
