@@ -376,9 +376,23 @@ export class KnowledgeWorker {
       const { data: source, error: sourceError } = await supabase.from("knowledge_sources")
         .select("id,knowledge_space_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active")
         .eq("id", job.source_id).eq("knowledge_space_id", job.knowledge_space_id).maybeSingle();
-      const { data: revision, error: revisionError } = await supabase.from("knowledge_source_revisions")
-        .select("id,knowledge_space_id,source_id").eq("id", job.revision_id).eq("knowledge_space_id", job.knowledge_space_id).eq("source_id", job.source_id).maybeSingle();
-      if (sourceError || revisionError || !source || !revision || !source.is_active || source.knowledge_space_id !== job.knowledge_space_id || revision.knowledge_space_id !== job.knowledge_space_id || revision.source_id !== job.source_id) {
+      const revisionResult = job.revision_id
+        ? await supabase.from("knowledge_source_revisions")
+          .select("id,knowledge_space_id,source_id")
+          .eq("id", job.revision_id)
+          .eq("knowledge_space_id", job.knowledge_space_id)
+          .eq("source_id", job.source_id)
+          .maybeSingle()
+        : { data: null, error: null };
+      const revision = revisionResult.data;
+      const revisionError = revisionResult.error;
+      const revisionRequired = job.operation !== "parse_document" || job.revision_id !== null;
+      const revisionMatches = !revisionRequired || Boolean(
+        revision
+        && revision.knowledge_space_id === job.knowledge_space_id
+        && revision.source_id === job.source_id,
+      );
+      if (sourceError || revisionError || !source || !source.is_active || source.knowledge_space_id !== job.knowledge_space_id || !revisionMatches) {
         throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada Space yang sama.");
       }
       if (job.draft_id) {

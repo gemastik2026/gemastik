@@ -64,7 +64,7 @@ function parseClientStub() {
 
 function fakeSupabase(opts: {
   source: Record<string, unknown>;
-  revision: Record<string, unknown>;
+  revision: Record<string, unknown> | null;
   draft: Record<string, unknown>;
   space: Record<string, unknown>;
   institution: Record<string, unknown>;
@@ -114,7 +114,11 @@ function fakeSupabase(opts: {
   return { db: db as unknown as SupabaseClient<Database>, uploads, rpcCalls };
 }
 
-function fixture(spaceMissing = false) {
+function fixture(spaceMissing = false, revision: Record<string, unknown> | null = {
+  id: IDS.revision,
+  knowledge_space_id: IDS.space,
+  source_id: IDS.source,
+}) {
   const source = {
     id: IDS.source,
     knowledge_space_id: IDS.space,
@@ -127,7 +131,6 @@ function fixture(spaceMissing = false) {
     active_revision_id: null,
     is_active: true,
   };
-  const revision = { id: IDS.revision, knowledge_space_id: IDS.space, source_id: IDS.source };
   const draft = { id: IDS.draft, knowledge_space_id: IDS.space, original_checksum: sourceChecksum };
   const space = { id: IDS.space, owner_scope: "institution", institution_id: IDS.institution };
   const institution = { id: IDS.institution, slug: "tenant-a", name: "Tenant A", status: "active" };
@@ -173,7 +176,7 @@ describe("KnowledgeWorker parse upload path", () => {
   });
 
   it("uses the draft identity when a parse job has no revision yet", async () => {
-    const { db, uploads, rpcCalls } = fixture();
+    const { db, uploads, rpcCalls } = fixture(false, null);
     const parseClient = parseClientStub();
     ParseClientClassMock.mockImplementation(function () { return parseClient; });
     createAdminSupabaseMock.mockReturnValue(db);
