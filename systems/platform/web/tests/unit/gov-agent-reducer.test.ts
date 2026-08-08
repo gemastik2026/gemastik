@@ -61,3 +61,35 @@ describe("govAgentReducer message attachment transitions", () => {
     expect(next.conversation?.messages[0]?.attachments).toEqual([]);
   });
 });
+
+describe("govAgentReducer citation transitions", () => {
+  it("preserves complete citation metadata from a streamed citation event", () => {
+    const next = govAgentReducer(
+      {
+        ...INITIAL_STATE,
+        conversation: {
+          conversationId: "00000000-0000-4000-8000-000000000010",
+          version: 0,
+          state: "active",
+          messages: [],
+          prompt: null,
+        },
+      },
+      {
+        type: "citation",
+        sourceId: "00000000-0000-4000-8000-000000000003",
+        referenceId: "4",
+        title: "Alur Permohonan",
+        location: { type: "url", url: "https://example.go.id/permohonan" },
+        links: ["https://example.go.id/formulir.pdf"],
+        images: ["https://example.go.id/alur.png"],
+      },
+    );
+
+    expect(next.draftAssistant?.citations[0]).toMatchObject({
+      referenceId: "4",
+      links: ["https://example.go.id/formulir.pdf"],
+      images: ["https://example.go.id/alur.png"],
+    });
+  });
+});
