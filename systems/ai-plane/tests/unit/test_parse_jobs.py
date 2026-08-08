@@ -398,6 +398,150 @@ async def test_quality_floor_rejects_almost_empty_output(tmp_path):
 
 
 @pytest.mark.asyncio
+async def test_quality_floor_rejects_pdf_output_with_only_image_references(
+    tmp_path, monkeypatch
+):
+    pdf_body = valid_pdf()
+    pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
+    image_only_markdown = (
+        "SI408 – Software Testing Module Designation and Responsible Lecturer\n\n"
+        "![](images/page-1.jpg)\n\n"
+        "<img src=\"images/page-2.jpg\" alt=\"\">\n\n"
+        "![Page 3][page-three]\n\n"
+        "[page-three]: images/page-3.jpg \"Page scan\"\n"
+    )
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        fast_mineru_factory=lambda: fake_mineru(image_only_markdown),
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        pdf_checksum,
+        filename="75 SI408 – Software Testing (1).pdf",
+        media_type="application/pdf",
+        parse_profile="chat-fast",
+    )
+
+    result = await service.create(KEY, metadata, pdf_body)
+    await service.wait_for_test_tasks()
+
+    status = await service.status(KEY, result.parseJobKey)
+    assert status.status == "failed"
+    assert status.failure is not None
+    assert status.failure.code == "QUALITY_FLOOR_NOT_MET"
+
+
+@pytest.mark.asyncio
+async def test_quality_floor_accepts_pdf_table_content_alongside_images(
+    tmp_path, monkeypatch
+):
+    pdf_body = valid_pdf()
+    pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
+    table_markdown = (
+        "# SI408 – Software Testing\n\n"
+        "| Module field | Value |\n"
+        "| --- | --- |\n"
+        "| Person responsible for the module | "
+        "Dr. Indra Kharisma Raharjana, S.Kom., M.T. |\n\n"
+        "![](images/page-1.jpg)\n"
+    )
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        fast_mineru_factory=lambda: fake_mineru(table_markdown),
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        pdf_checksum,
+        filename="software-testing.pdf",
+        media_type="application/pdf",
+        parse_profile="chat-fast",
+    )
+
+    result = await service.create(KEY, metadata, pdf_body)
+    await service.wait_for_test_tasks()
+
+    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    artifact_path, _ = await service.artifact(KEY, result.parseJobKey, "markdown")
+    assert "Dr. Indra Kharisma Raharjana, S.Kom., M.T." in artifact_path.read_text()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("filename", "markdown_text", "expected_text"),
+    [
+        (
+            "software-testing.pdf",
+            "![](images/a.jpg) The responsible lecturer is explicitly named in "
+            "this readable sentence. ![](images/b.jpg)\n",
+            "responsible lecturer is explicitly named",
+        ),
+        (
+            "software-testing.pdf",
+            "This substantive paragraph explains the responsible lecturer and "
+            "contains enough readable document context for the agent.\n\n"
+            "![](images/page-1.jpg)\n",
+            "substantive paragraph explains",
+        ),
+        (
+            "policy.pdf",
+            "This policy explains retention periods, responsible officers, and "
+            "the complete appeal procedure.\n\n"
+            "![](images/page.jpg)\n",
+            "policy explains retention periods",
+        ),
+        (
+            "software-testing.pdf",
+            "Software testing helps teams detect defects early and provides "
+            "enough readable context to answer the user accurately.\n\n"
+            "![](images/page.jpg)\n",
+            "helps teams detect defects early",
+        ),
+    ],
+)
+async def test_quality_floor_preserves_substantive_prose_near_pdf_images(
+    tmp_path, monkeypatch, filename, markdown_text, expected_text
+):
+    pdf_body = valid_pdf()
+    pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        fast_mineru_factory=lambda: fake_mineru(markdown_text),
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        pdf_checksum,
+        filename=filename,
+        media_type="application/pdf",
+        parse_profile="chat-fast",
+    )
+
+    result = await service.create(KEY, metadata, pdf_body)
+    await service.wait_for_test_tasks()
+
+    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    artifact_path, _ = await service.artifact(KEY, result.parseJobKey, "markdown")
+    assert expected_text in artifact_path.read_text()
+
+
+@pytest.mark.asyncio
 async def test_parse_job_rejected_on_checksum_mismatch(tmp_path):
     service = ParseJobService(
         root=tmp_path,

@@ -47,7 +47,7 @@ class FastMinerUClient:
             "backend": "pipeline",
             "parse_method": "auto",
             "formula_enable": "false",
-            "table_enable": "false",
+            "table_enable": "true",
             "image_analysis": "false",
             "return_md": "true",
             "return_middle_json": "false",
