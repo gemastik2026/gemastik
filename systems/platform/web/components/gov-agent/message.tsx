@@ -39,18 +39,31 @@ function citationReferenceId(citation: Citation, index: number): string {
   return citation.referenceId ?? String(index + 1);
 }
 
+const citationMarkerPattern = /\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]/g;
+
+function citationMarkerIds(value: string): string[] {
+  return value.split(",").map((referenceId) => referenceId.trim());
+}
+
 function citedReferenceIds(content: string): Set<string> {
   return new Set(
-    [...content.matchAll(/\[(\d{1,4})\]/g)].map((match) => match[1]!),
+    [...content.matchAll(citationMarkerPattern)].flatMap((match) =>
+      citationMarkerIds(match[1]!),
+    ),
   );
 }
 
 function linkifyCitationMarkers(content: string, referenceIds: Set<string>): string {
-  return content.replace(/\[(\d{1,4})\]/g, (marker, referenceId: string) => (
-    referenceIds.has(referenceId)
-      ? `[${marker}](#citation-${referenceId})`
-      : marker
-  ));
+  return content.replace(citationMarkerPattern, (_marker, groupedIds: string) =>
+    citationMarkerIds(groupedIds)
+      .map((referenceId) => {
+        const marker = `[${referenceId}]`;
+        return referenceIds.has(referenceId)
+          ? `[${marker}](#citation-${referenceId})`
+          : marker;
+      })
+      .join(", "),
+  );
 }
 
 const modelReferenceHeading = /^[ \t]{0,3}#{1,6}[ \t]+(?:references|referensi)[ \t]*:?[ \t]*$/im;

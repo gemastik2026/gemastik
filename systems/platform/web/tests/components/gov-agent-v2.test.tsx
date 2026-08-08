@@ -119,6 +119,52 @@ describe("Message component", () => {
       .toHaveAttribute("id", "citation-1");
   });
 
+  it("links grouped inline markers and shows every citation in the group", () => {
+    render(
+      <Message
+        message={{
+          id: "msg-grouped-citations",
+          role: "assistant",
+          content: "Ketentuan ini bersumber dari beberapa dokumen [1, 3].",
+          status: "committed",
+          citations: [
+            {
+              referenceId: "1",
+              sourceId: "src-1",
+              title: "Sumber pertama",
+              location: { type: "file" },
+            },
+            {
+              referenceId: "2",
+              sourceId: "src-2",
+              title: "Sumber tidak digunakan",
+              location: { type: "file" },
+            },
+            {
+              referenceId: "3",
+              sourceId: "src-3",
+              title: "Sumber ketiga",
+              location: { type: "file" },
+            },
+          ],
+        }}
+        error={null}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute(
+      "href",
+      "#citation-1",
+    );
+    expect(screen.getByRole("link", { name: "[3]" })).toHaveAttribute(
+      "href",
+      "#citation-3",
+    );
+    expect(screen.getByText("Sumber pertama")).toBeInTheDocument();
+    expect(screen.getByText("Sumber ketiga")).toBeInTheDocument();
+    expect(screen.queryByText("Sumber tidak digunakan")).not.toBeInTheDocument();
+  });
+
   it("uses the legacy citation position when a reference ID is absent", () => {
     render(
       <Message
