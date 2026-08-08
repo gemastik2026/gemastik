@@ -264,6 +264,86 @@ describe("buildGovConversationAgent with attachments", () => {
     expect(toolNames).toContain("prepare_mcp_attachments");
   });
 
+  it("keeps both retrieval tools available without forcing attachment selection", () => {
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      availableAttachments: [{
+        id: "00000000-0000-4000-8000-000000000010",
+        displayName: "proposal-lama.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 1000,
+        checksum: "a".repeat(64),
+        transportReady: true,
+        contextKind: "document",
+        contextState: "ready",
+        contextFailureCode: null,
+      }],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({ text: "Isi dokumen lama.", citations: [] }),
+      },
+    });
+
+    const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(toolNames).toContain("knowledge_search");
+    expect(toolNames).toContain("read_turn_attachments");
+    expect(built.agent.modelSettings.toolChoice).not.toBe("read_turn_attachments");
+    expect(String(built.agent.instructions)).toContain("lampiran pada turn saat ini");
+    expect(String(built.agent.instructions)).toContain("lampiran siap-baca terbaru");
+    expect(String(built.agent.instructions)).toContain("JANGAN memanggil knowledge_search");
+    expect(String(built.agent.instructions)).toContain("siapa penanggung jawab mata kuliah");
+  });
+
+  it("teaches each retrieval tool which source has precedence", () => {
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      availableAttachments: [{
+        id: "00000000-0000-4000-8000-000000000014",
+        displayName: "proposal-baru.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 1000,
+        checksum: "a".repeat(64),
+        transportReady: true,
+        contextKind: "document",
+        contextState: "ready",
+        contextFailureCode: null,
+      }],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments: async () => ({ text: "Isi dokumen.", citations: [] }),
+      },
+    });
+
+    const tools = built.agent.tools as Array<{ name: string; description?: string }>;
+    const knowledge = tools.find((tool) => tool.name === "knowledge_search");
+    const reader = tools.find((tool) => tool.name === "read_turn_attachments");
+    expect(knowledge?.description).toContain("Jangan gunakan");
+    expect(knowledge?.description).toContain("read_turn_attachments");
+    expect(reader?.description).toContain("default_attachment_id");
+  });
+
   it("forwards historic image reads as Agents SDK image tool output", async () => {
     const readAttachments = vi.fn().mockResolvedValue({
       text: "Gambar berisi identitas.",

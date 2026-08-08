@@ -180,7 +180,7 @@ export function buildGovConversationAgent(input: {
   const knowledgeSearch = buildTool({
     name: "knowledge_search",
     description:
-      "Cari jawaban atas pertanyaan informasi dari sumber resmi instansi. Jawaban dan sitasi langsung ditampilkan ke warga.",
+      "Cari jawaban atas pertanyaan informasi dari sumber resmi instansi. Jangan gunakan knowledge_search jika warga bertanya tentang isi lampiran yang tersedia; panggil read_turn_attachments dan pilih lampiran current-turn atau default_attachment_id terbaru. Jawaban dan sitasi langsung ditampilkan ke warga.",
     parameters: z.object({
       query: z.string().min(1).max(2_000),
     }),
@@ -230,7 +230,7 @@ export function buildGovConversationAgent(input: {
     const readAttachments = buildTool({
       name: "read_turn_attachments",
       description:
-        "Baca isi lampiran dengan contextState=ready ketika warga bertanya tentang isinya. Jangan gunakan untuk lampiran contextState=failed atau unavailable.",
+        "Baca isi lampiran dengan contextState=ready ketika warga bertanya tentang isinya. Untuk rujukan natural seperti ‘dokumen ini’ atau pertanyaan segera setelah upload, pilih lampiran ready pada turn saat ini; jika tidak ada, pilih default_attachment_id terbaru dari manifest. Jika warga menyebut nama file atau ID, pilih yang cocok. Jangan gunakan untuk lampiran contextState=failed atau unavailable.",
       parameters: z.object({
         query: z.string().min(1).max(2_000),
         attachmentIds: z.array(z.string().uuid()).min(1).max(10),
@@ -276,7 +276,7 @@ export function buildGovConversationAgent(input: {
           : "[Lampiran belum dapat dibaca saat ini.]";
       },
     });
-    platformTools.push(readAttachments);
+      platformTools.unshift(readAttachments);
 
     const prepareAttachments = buildTool({
       name: "prepare_mcp_attachments",
@@ -335,13 +335,13 @@ export function buildGovConversationAgent(input: {
     return mcpServerFactory(endpoint, allowedTools);
   });
 
+  const forcedToolChoice = forceKnowledgeSearch ? "knowledge_search" : undefined;
+
   const agent = new Agent({
     name: "gov-conversation-agent",
     instructions: compileGovAgentInstructions(live),
     model: deps.model ?? GOV_AGENT_MODEL,
-    ...(forceKnowledgeSearch
-      ? { modelSettings: { toolChoice: "knowledge_search" as const } }
-      : {}),
+    ...(forcedToolChoice ? { modelSettings: { toolChoice: forcedToolChoice } } : {}),
     tools: [...platformTools, ...submitTools] as never,
     mcpServers,
     mcpConfig: {
