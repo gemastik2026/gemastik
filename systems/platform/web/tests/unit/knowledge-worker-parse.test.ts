@@ -42,7 +42,7 @@ function parseJob(overrides: Partial<ParseJob> = {}): ParseJob {
   };
 }
 
-function parseClientStub() {
+function parseClientStub(options: { deleteError?: boolean } = {}) {
   return {
     createParseJob: vi.fn(async () => ({ status: "processed", replayed: false })),
     getParseJob: vi.fn(async () => ({ status: "processed" })),
@@ -58,13 +58,16 @@ function parseClientStub() {
     })),
     downloadParseArtifact: vi.fn(async (_ws: string, _key: string, kind: string) =>
       kind === "markdown" ? markdownBytes : derivativeBytes),
-    deleteParseJob: vi.fn(async () => ({ ok: true })),
+    deleteParseJob: vi.fn(async () => {
+      if (options.deleteError) throw new Error("IDEMPOTENCY_CONFLICT");
+      return { ok: true };
+    }),
   };
 }
 
 function fakeSupabase(opts: {
   source: Record<string, unknown>;
-  revision: Record<string, unknown>;
+  revision: Record<string, unknown> | null;
   draft: Record<string, unknown>;
   space: Record<string, unknown>;
   institution: Record<string, unknown>;
@@ -114,7 +117,11 @@ function fakeSupabase(opts: {
   return { db: db as unknown as SupabaseClient<Database>, uploads, rpcCalls };
 }
 
-function fixture(spaceMissing = false) {
+function fixture(spaceMissing = false, revision: Record<string, unknown> | null = {
+  id: IDS.revision,
+  knowledge_space_id: IDS.space,
+  source_id: IDS.source,
+}) {
   const source = {
     id: IDS.source,
     knowledge_space_id: IDS.space,
@@ -127,7 +134,6 @@ function fixture(spaceMissing = false) {
     active_revision_id: null,
     is_active: true,
   };
-  const revision = { id: IDS.revision, knowledge_space_id: IDS.space, source_id: IDS.source };
   const draft = { id: IDS.draft, knowledge_space_id: IDS.space, original_checksum: sourceChecksum };
   const space = { id: IDS.space, owner_scope: "institution", institution_id: IDS.institution };
   const institution = { id: IDS.institution, slug: "tenant-a", name: "Tenant A", status: "active" };
@@ -173,7 +179,7 @@ describe("KnowledgeWorker parse upload path", () => {
   });
 
   it("uses the draft identity when a parse job has no revision yet", async () => {
-    const { db, uploads, rpcCalls } = fixture();
+    const { db, uploads, rpcCalls } = fixture(false, null);
     const parseClient = parseClientStub();
     ParseClientClassMock.mockImplementation(function () { return parseClient; });
     createAdminSupabaseMock.mockReturnValue(db);
@@ -188,6 +194,21 @@ describe("KnowledgeWorker parse upload path", () => {
     const parserPath = `${IDS.institution}/${IDS.source}/${IDS.draft}/parser-markdown.md`;
     expect(complete!.args.p_parser_markdown_path).toBe(parserPath);
     expect(uploads[0]?.path).toBe(parserPath);
+  });
+
+  it("keeps a completed parse ready when parse-artifact cleanup fails", async () => {
+    const { db, rpcCalls } = fixture();
+    const parseClient = parseClientStub({ deleteError: true });
+    ParseClientClassMock.mockImplementation(function () { return parseClient; });
+    createAdminSupabaseMock.mockReturnValue(db);
+
+    const worker = new KnowledgeWorker("worker-1", {
+      claimKnowledgeJob: async () => parseJob(),
+    });
+    await worker.runOne();
+
+    expect(rpcCalls.find((call) => call.name === "complete_knowledge_parse")).toBeDefined();
+    expect(rpcCalls.find((call) => call.name === "fail_knowledge_job")).toBeUndefined();
   });
 
   it("rejects a parse job whose Space cannot be resolved", async () => {
