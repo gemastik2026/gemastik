@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
@@ -561,7 +561,14 @@ export class KnowledgeWorker {
     });
     if (completeError) throw completeError;
 
-    await parseClient.deleteParseJob(workspaceKey, parseJobKey, job.id, signal);
+    try {
+      await parseClient.deleteParseJob(workspaceKey, parseJobKey, randomUUID(), signal);
+    } catch (error) {
+      // Artifact cleanup is best-effort after complete_knowledge_parse has
+      // committed. A cleanup idempotency conflict must not turn a ready draft
+      // back into a failed ingestion job.
+      console.warn("knowledge parse artifact cleanup failed", safeMessage(error));
+    }
   }
 
   private async processIndexJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {

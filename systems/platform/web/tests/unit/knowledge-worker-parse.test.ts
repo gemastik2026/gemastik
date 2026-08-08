@@ -42,7 +42,7 @@ function parseJob(overrides: Partial<ParseJob> = {}): ParseJob {
   };
 }
 
-function parseClientStub() {
+function parseClientStub(options: { deleteError?: boolean } = {}) {
   return {
     createParseJob: vi.fn(async () => ({ status: "processed", replayed: false })),
     getParseJob: vi.fn(async () => ({ status: "processed" })),
@@ -58,7 +58,10 @@ function parseClientStub() {
     })),
     downloadParseArtifact: vi.fn(async (_ws: string, _key: string, kind: string) =>
       kind === "markdown" ? markdownBytes : derivativeBytes),
-    deleteParseJob: vi.fn(async () => ({ ok: true })),
+    deleteParseJob: vi.fn(async () => {
+      if (options.deleteError) throw new Error("IDEMPOTENCY_CONFLICT");
+      return { ok: true };
+    }),
   };
 }
 
@@ -191,6 +194,21 @@ describe("KnowledgeWorker parse upload path", () => {
     const parserPath = `${IDS.institution}/${IDS.source}/${IDS.draft}/parser-markdown.md`;
     expect(complete!.args.p_parser_markdown_path).toBe(parserPath);
     expect(uploads[0]?.path).toBe(parserPath);
+  });
+
+  it("keeps a completed parse ready when parse-artifact cleanup fails", async () => {
+    const { db, rpcCalls } = fixture();
+    const parseClient = parseClientStub({ deleteError: true });
+    ParseClientClassMock.mockImplementation(function () { return parseClient; });
+    createAdminSupabaseMock.mockReturnValue(db);
+
+    const worker = new KnowledgeWorker("worker-1", {
+      claimKnowledgeJob: async () => parseJob(),
+    });
+    await worker.runOne();
+
+    expect(rpcCalls.find((call) => call.name === "complete_knowledge_parse")).toBeDefined();
+    expect(rpcCalls.find((call) => call.name === "fail_knowledge_job")).toBeUndefined();
   });
 
   it("rejects a parse job whose Space cannot be resolved", async () => {
