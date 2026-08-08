@@ -140,12 +140,13 @@ class ParseJobService:
         pipeline_version: str = "",
         ttl_seconds: int = 86400,
         parse_timeout_seconds: float = 600,
-        max_bytes: int = 20_971_520,
-        max_pages: int = 500,
-        max_images: int = 500,
+        max_bytes: int = 104_857_600,
+        max_pages: int = 2000,
+        max_images: int = 3000,
         max_pixels: int = 25_000_000,
         max_office_entries: int = 10_000,
         max_office_expanded: int = 209_715_200,
+        prefer_fast_pdf: bool = False,
     ):
         self.root = root
         self.states: dict[tuple[str, str, str], dict] = {}
@@ -163,6 +164,7 @@ class ParseJobService:
         self.max_pixels = max_pixels
         self.max_office_entries = max_office_entries
         self.max_office_expanded = max_office_expanded
+        self.prefer_fast_pdf = prefer_fast_pdf
         self.background_tasks: set[asyncio.Task] = set()
 
     async def create(
@@ -409,9 +411,15 @@ class ParseJobService:
             image_knowledge_profile = (
                 metadata.parseProfile == "knowledge" and media_type.startswith("image/")
             )
+            use_pdf_pipeline = (
+                media_type == "application/pdf"
+                and metadata.parseProfile != "chat-fast"
+                and self.prefer_fast_pdf
+                and self.fast_mineru_factory is not None
+            )
             mineru_factory = (
                 self.fast_mineru_factory
-                if metadata.parseProfile == "chat-fast" or image_knowledge_profile
+                if metadata.parseProfile == "chat-fast" or image_knowledge_profile or use_pdf_pipeline
                 else self.mineru_factory
             )
             if mineru_factory is None:
@@ -422,12 +430,42 @@ class ParseJobService:
             await asyncio.to_thread(raw_dir.mkdir, exist_ok=True)
             source_path = raw_dir / f"input{MEDIA_EXTENSIONS[media_type]}"
             await asyncio.to_thread(source_path.write_bytes, body)
-            await mineru.download_into(
-                raw_dir,
-                source_path,
-                upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
+
+            async def run_pdf_pipeline() -> tuple[str, Path]:
+                pipeline_dir = job_dir / "raw-pipeline"
+                await asyncio.to_thread(shutil.rmtree, pipeline_dir, ignore_errors=True)
+                await asyncio.to_thread(pipeline_dir.mkdir, parents=True, exist_ok=True)
+                pipeline_source = pipeline_dir / source_path.name
+                await asyncio.to_thread(pipeline_source.write_bytes, body)
+                await mineru.download_into(
+                    pipeline_dir,
+                    pipeline_source,
+                    upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
+                )
+                pipeline_version = getattr(
+                    mineru, "parser_version", "mineru-pipeline-fast-v1"
+                )
+                return pipeline_version, pipeline_dir
+
+            parse_dir = raw_dir
+            if media_type == "application/pdf" and self.prefer_fast_pdf and use_pdf_pipeline:
+                parser_version, parse_dir = await run_pdf_pipeline()
+            else:
+                await mineru.download_into(
+                    raw_dir,
+                    source_path,
+                    upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
+                )
+
+            md_files = sorted(
+                (
+                    path
+                    for path in parse_dir.rglob("*.md")
+                    if path.is_file() and path.stat().st_size > 0
+                ),
+                key=lambda path: path.stat().st_size,
+                reverse=True,
             )
-            md_files = [path for path in raw_dir.iterdir() if path.suffix == ".md"]
             if md_files:
                 parsed_text = await asyncio.to_thread(md_files[0].read_text)
             if not parsed_text:

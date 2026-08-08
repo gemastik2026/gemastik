@@ -45,6 +45,16 @@ const LEASE_SECONDS = 90;
 const POLL_MS = 1_000;
 const HEARTBEAT_INTERVAL_MS = 30_000;
 const HEALTH_POLL_MS = 5_000;
+const INDEX_TRANSIENT_RETRY_DELAYS_MS = [5_000, 15_000, 30_000, 60_000, 120_000] as const;
+
+function indexFailureDetail(error: unknown): string {
+  if (!error || typeof error !== "object") return "";
+  const value = error as { detail?: unknown; message?: unknown };
+  const detail = typeof value.detail === "string" && value.detail.length > 0
+    ? value.detail
+    : typeof value.message === "string" ? value.message : "";
+  return detail.replace(/[\r\n]+/g, " ").slice(0, 240);
+}
 
 type WorkerDependencies = ScrapingWorkerDependencies & IndexScrapingDependencies;
 
@@ -84,6 +94,9 @@ function policyHostsFor(attempt: ClaimedScrapeAttempt): string[] | null {
   } catch {
     return null;
   }
+  if (attempt.operation === "scrape") {
+    return allowedHostsForSource(sourceHostname, []);
+  }
   if (attempt.operation === "crawl") {
     const options = attempt.requestOptions as CrawlOptions;
     return allowedHostsForSource(sourceHostname, options.allowedSubdomains);
@@ -103,10 +116,11 @@ export function createDirectDocumentAcquisitionPort(input: {
   const parseAssetDocument = input.parseAssetDocument
     ?? (async (...args: Parameters<typeof import("@/lib/web-scraping/asset-document").acquireAssetDocument>) =>
       (await import("@/lib/web-scraping/asset-document")).acquireAssetDocument(...args));
-  return ({ url, signal }) => parseAssetDocument({
+  return ({ attempt, url, signal }) => parseAssetDocument({
     url,
     allowedHosts: policyHostsFor(input.attempt) ?? [],
     workspaceKey: input.workspaceKey,
+    idempotencyScope: attempt.attemptId,
     signal,
   }, { parseClient: input.parseClient });
 }
@@ -259,20 +273,42 @@ export class ScrapingWorker {
       return;
     }
     const ports = await this.buildIndexPorts(claimed);
-    try {
-      await processIndexResultWork(claimed, ports, signal);
-    } catch (error) {
-      const err = error as { code?: string; retryable?: boolean };
-      await ports.repository.markIndexResultFailed({
-        resultId: claimed.resultId,
-        workerId: claimed.leaseOwner,
-        spaceId: claimed.spaceId,
-        code: typeof err.code === "string" && err.code.length > 0
-          ? err.code.slice(0, 100)
-          : "WEB_SCRAPE_INDEX_FAILED",
-        retryable: err.retryable ?? true,
-      });
-      console.info(`web-scrape index failed ${stableFailureCode(err.code) ?? "WEB_SCRAPE_INDEX_FAILED"}`);
+    for (let retry = 0; ; retry += 1) {
+      try {
+        await processIndexResultWork(
+          claimed,
+          ports,
+          signal,
+          `${claimed.leaseOwner}:${retry}`,
+        );
+        return;
+      } catch (error) {
+        const err = error as { code?: string; retryable?: boolean };
+        const transient = err.retryable === true && [
+          "OVERLOADED",
+          "DEPENDENCY_UNAVAILABLE",
+          "ADAPTER_REQUEST_FAILED",
+          "PROCESSING_TIMEOUT",
+        ].includes(err.code ?? "");
+        const delay = transient ? INDEX_TRANSIENT_RETRY_DELAYS_MS[retry] : undefined;
+        if (delay !== undefined) {
+          await this.dependencies.sleep(delay);
+          continue;
+        }
+        await ports.repository.markIndexResultFailed({
+          resultId: claimed.resultId,
+          workerId: claimed.leaseOwner,
+          spaceId: claimed.spaceId,
+          code: typeof err.code === "string" && err.code.length > 0
+            ? err.code.slice(0, 100)
+            : "WEB_SCRAPE_INDEX_FAILED",
+          retryable: err.retryable ?? true,
+        });
+        const failureCode = stableFailureCode(err.code) ?? "WEB_SCRAPE_INDEX_FAILED";
+        const detail = indexFailureDetail(error);
+        console.info(`web-scrape index failed ${failureCode}${detail ? `: ${detail}` : ""}`);
+        return;
+      }
     }
   }
 

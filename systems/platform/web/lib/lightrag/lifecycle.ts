@@ -12,6 +12,7 @@ import {
 import type { AdapterMediaType, LightRagClient } from "./client";
 
 const POLL_MS = 1_000;
+const REMOTE_STATUS_TRANSIENT_ERROR_GRACE_POLLS = 60;
 
 export type IndexedDocument = {
   workspaceKey: string;
@@ -114,8 +115,30 @@ async function waitForIndexedDocument(input: {
   pipelineHash: string;
   signal: AbortSignal;
 }): Promise<IndexedDocument> {
+  let transientErrorPolls = 0;
   for (;;) {
-    const status = await input.client.getDocument(input.workspaceKey, input.documentKey, input.signal);
+    let status;
+    try {
+      status = await input.client.getDocument(input.workspaceKey, input.documentKey, input.signal);
+      transientErrorPolls = 0;
+    } catch (error) {
+      // The adapter registers the document before enqueueing its background
+      // ingestion, so a just-uploaded document can briefly be absent from
+      // the status store. The status endpoint can also be temporarily
+      // unavailable while the adapter is admitting the ingestion. Treat
+      // both as transient, but keep a bounded grace period for genuine
+      // failures.
+      const code = (error as { code?: string }).code;
+      const transient = code === "NOT_FOUND"
+        || code === "DEPENDENCY_UNAVAILABLE"
+        || code === "ADAPTER_REQUEST_FAILED";
+      if (!transient || transientErrorPolls >= REMOTE_STATUS_TRANSIENT_ERROR_GRACE_POLLS) {
+        throw error;
+      }
+      transientErrorPolls += 1;
+      await pause(input.signal);
+      continue;
+    }
     if (status.contentChecksum !== input.contentChecksum || status.pipelineHash !== input.pipelineHash) {
       throw documentIdentityMismatch(input.contentChecksum, input.pipelineHash);
     }
@@ -302,10 +325,46 @@ export async function indexDocumentWithoutServing(input: {
   mediaType: AdapterMediaType;
   bytes: Uint8Array;
   signal: AbortSignal;
+  /** A worker retry generation prevents a failed adapter mutation from
+   * poisoning every later retry with the same idempotency result. */
+  mutationGeneration?: string;
 }): Promise<IndexedDocument> {
   const contentChecksum = createHash("sha256").update(input.bytes).digest("hex");
   const readiness = await input.client.getReadiness(input.workspaceKey, input.signal);
   const pipelineHash = readiness.pipelineHash;
+  if (input.mutationGeneration) {
+    try {
+      const existing = await input.client.getDocument(
+        input.workspaceKey,
+        input.documentKey,
+        input.signal,
+      );
+      if (existing.contentChecksum !== contentChecksum || existing.pipelineHash !== pipelineHash) {
+        throw documentIdentityMismatch(contentChecksum, pipelineHash);
+      }
+      if (existing.status === "processed") {
+        return {
+          workspaceKey: input.workspaceKey,
+          documentKey: input.documentKey,
+          contentChecksum,
+          pipelineHash,
+        };
+      }
+      if (existing.status !== "failed" && existing.status !== "deleted") {
+        return await waitForIndexedDocument({
+          client: input.client,
+          workspaceKey: input.workspaceKey,
+          documentKey: input.documentKey,
+          contentChecksum,
+          pipelineHash,
+          signal: input.signal,
+        });
+      }
+    } catch (error: unknown) {
+      const code = (error as { code?: string }).code;
+      if (code !== "NOT_FOUND") throw error;
+    }
+  }
   try {
     await input.client.uploadDocument(
       input.workspaceKey,
@@ -317,7 +376,14 @@ export async function indexDocumentWithoutServing(input: {
         pipelineHash,
       },
       input.bytes,
-      mutationIdempotencyKey("insert", input.documentKey, input.documentKey, contentChecksum, pipelineHash),
+      mutationIdempotencyKey(
+        "insert",
+        input.documentKey,
+        input.documentKey,
+        contentChecksum,
+        pipelineHash,
+        input.mutationGeneration,
+      ),
       input.signal,
     );
   } catch (error: unknown) {

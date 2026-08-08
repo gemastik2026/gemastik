@@ -12,6 +12,7 @@ import {
   firecrawlMapResponseSchema,
   firecrawlScrapeResponseSchema,
 } from "./contracts";
+import { isPpidDownloadAssetUrl } from "@/lib/web-scraping/document-scope";
 
 const CRAWLER_HEADERS = { "User-Agent": "GemastikPublicKnowledgeBot/1.0" } as const;
 const FIRECRAWL_DOMAIN_CONCURRENCY = 2;
@@ -74,9 +75,6 @@ function buildScrapeOptions(input: FirecrawlScrapeInput): Record<string, unknown
     blockAds: input.blockAds,
     headers: { ...CRAWLER_HEADERS },
   };
-  if (input.parsePdf) {
-    payload.parsers = [{ type: "pdf", mode: "auto" }];
-  }
   if (input.attributes.length > 0) {
     payload.attributes = input.attributes;
   }
@@ -199,6 +197,13 @@ export class FirecrawlClient {
   }
 
   async scrape(input: FirecrawlScrapeInput, signal: AbortSignal): Promise<FirecrawlDocument> {
+    if (isPpidDownloadAssetUrl(input.url)) {
+      throw new FirecrawlError(
+        "FIRECRAWL_BINARY_URL",
+        false,
+        "URL dokumen harus diteruskan ke MinerU, bukan diproses Firecrawl.",
+      );
+    }
     const payload = {
       url: input.url,
       ...buildScrapeOptions(input),
@@ -209,6 +214,13 @@ export class FirecrawlClient {
   }
 
   async map(input: FirecrawlMapInput, signal: AbortSignal): Promise<FirecrawlDiscovery[]> {
+    if (isPpidDownloadAssetUrl(input.url)) {
+      throw new FirecrawlError(
+        "FIRECRAWL_BINARY_URL",
+        false,
+        "URL dokumen harus diteruskan ke MinerU, bukan diproses Firecrawl.",
+      );
+    }
     const payload: Record<string, unknown> = {
       url: input.url,
       sitemap: input.sitemap,
@@ -245,7 +257,6 @@ export class FirecrawlClient {
       timeout: input.timeout,
       mobile: false,
       blockAds: true,
-      parsePdf: true,
     }, signal);
     return [...new Set(document.links)]
       .slice(0, input.limit)
@@ -269,6 +280,13 @@ export class FirecrawlClient {
   }
 
   async startCrawl(input: FirecrawlCrawlInput, signal: AbortSignal): Promise<{ jobId: string }> {
+    if (isPpidDownloadAssetUrl(input.url)) {
+      throw new FirecrawlError(
+        "FIRECRAWL_BINARY_URL",
+        false,
+        "URL dokumen harus diteruskan ke MinerU, bukan diproses Firecrawl.",
+      );
+    }
     const payload = {
       url: input.url,
       includePaths: input.includePaths,

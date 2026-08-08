@@ -109,7 +109,7 @@ export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete 
       <TabsList><TabsTrigger value="file">File</TabsTrigger><TabsTrigger value="text">Teks</TabsTrigger></TabsList>
       <div className="space-y-3">
         <div className="space-y-2"><Label htmlFor="knowledge-title">Judul sumber</Label><Input id="knowledge-title" ref={title} /></div>
-        <TabsContent value="file" className="space-y-2"><Label htmlFor="knowledge-file">File sumber</Label><Input id="knowledge-file" ref={file} type="file" multiple accept={KNOWLEDGE_UPLOAD_ACCEPT} onChange={handleFileChange} disabled={pending} /><p className="text-sm text-muted-foreground">Maksimal 20 file, masing-masing maksimal 20 MB, total maksimal 100 MB. Untuk beberapa file, judul otomatis mengikuti nama file. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.</p></TabsContent>
+        <TabsContent value="file" className="space-y-2"><Label htmlFor="knowledge-file">File sumber</Label><Input id="knowledge-file" ref={file} type="file" multiple accept={KNOWLEDGE_UPLOAD_ACCEPT} onChange={handleFileChange} disabled={pending} /><p className="text-sm text-muted-foreground">Maksimal 20 file, masing-masing maksimal 100 MiB, total maksimal 100 MB. File diproses dan disimpan dalam bentuk asli. Untuk beberapa file, judul otomatis mengikuti nama file. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.</p></TabsContent>
         <TabsContent value="text" className="space-y-2"><Label htmlFor="knowledge-text">Isi sumber</Label><Textarea id="knowledge-text" ref={text} rows={8} /></TabsContent>
       </div>
     </Tabs>
