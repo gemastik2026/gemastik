@@ -3,6 +3,7 @@ import {
   isCrawlCandidateInScope,
   isPpidDocumentDownloadUrl,
   isPpidDipSetiapSaatSourceUrl,
+  ppidDocumentExcludePaths,
   isPpidRegulasiDownloadUrl,
 } from "@/lib/web-scraping/document-scope";
 
@@ -12,6 +13,16 @@ describe("PPID Crawl document scope", () => {
       "https://ppid.bojonegorokab.go.id/dokumen-publik",
       "https://ppid.bojonegorokab.go.id/dokumen/masterplan/download?page=1",
     )).toBe(true);
+  });
+
+  it("returns server-owned exclusions so Firecrawl cannot fetch PPID documents", () => {
+    expect(ppidDocumentExcludePaths(
+      "https://ppid.bojonegorokab.go.id/dokumen-publik?page=2",
+    )).toEqual(["/dokumen/*"]);
+    expect(ppidDocumentExcludePaths(
+      "https://ppid.bojonegorokab.go.id/regulasi",
+    )).toEqual(["/regulasi/*"]);
+    expect(ppidDocumentExcludePaths("https://example.go.id/dokumen-publik")).toEqual([]);
   });
 
   it("accepts same-host PPID regulation download paths from the listing page", () => {

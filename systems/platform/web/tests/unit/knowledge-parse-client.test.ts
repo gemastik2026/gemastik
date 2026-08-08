@@ -87,6 +87,33 @@ describe("LightRagParseClient", () => {
     expect(headers["Idempotency-Key"]).toBe("my-idem-key");
   });
 
+  it("keeps the create request body stable for an idempotent retry", async () => {
+    const fetcher = vi.fn().mockResolvedValue({
+      ok: true,
+      arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify({
+        apiVersion: "1", parseJobKey: "c".repeat(64),
+        status: "queued", replayed: false, failure: null,
+      })).buffer),
+    });
+    const client = new LightRagParseClient(config, fetcher);
+    const metadata = {
+      parseJobKey: "c".repeat(64),
+      filename: "test.pdf",
+      mediaType: "application/pdf" as const,
+      inputChecksum: "a".repeat(64),
+    };
+    const bytes = new Uint8Array([1, 2, 3]);
+
+    await client.createParseJob("w".repeat(64), metadata, bytes, "idem-1");
+    await client.createParseJob("w".repeat(64), metadata, bytes, "idem-1");
+
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(Array.from(fetcher.mock.calls[0][1].body as Uint8Array))
+      .toEqual(Array.from(fetcher.mock.calls[1][1].body as Uint8Array));
+    expect(fetcher.mock.calls[0][1].headers["content-type"])
+      .toBe(fetcher.mock.calls[1][1].headers["content-type"]);
+  });
+
   it("fetches manifest", async () => {
     const manifest = {
       apiVersion: "1",

@@ -107,6 +107,7 @@ const SAFE_FAILURE_SUMMARIES: Record<string, string> = {
   FIRECRAWL_REJECTED: "Firecrawl menolak permintaan.",
   FIRECRAWL_JOB_MISSING: "Pekerjaan Firecrawl tidak ditemukan.",
   FIRECRAWL_CONTRACT: "Respons Firecrawl tidak sesuai kontrak.",
+  FIRECRAWL_BINARY_URL: "Dokumen binary diteruskan ke MinerU, bukan diproses Firecrawl.",
   URL_INVALID: "URL tidak valid.",
   URL_PROTOCOL: "URL harus menggunakan HTTP atau HTTPS.",
   URL_CREDENTIALS: "Kredensial pada URL tidak diizinkan.",

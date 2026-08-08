@@ -136,6 +136,10 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             ),
             pipeline_version=settings.pipeline_hash,
             ttl_seconds=settings.parse_artifact_ttl_seconds,
+            max_bytes=settings.max_file_bytes,
+            max_pages=settings.max_pdf_pages,
+            max_images=settings.max_pdf_images,
+            max_pixels=settings.max_image_pixels,
         )
         app.state.query = QueryService(settings.query_timeout_seconds)
         app.state.metrics = Metrics()

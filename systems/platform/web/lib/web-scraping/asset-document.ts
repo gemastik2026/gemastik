@@ -33,6 +33,16 @@ function sha256(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
+function adapterIdempotencyKey(parseJobKey: string, operation: "create" | "delete"): string {
+  const bytes = createHash("sha256")
+    .update(`ppid-parse-adapter-idempotency:v1:${operation}:${parseJobKey}`)
+    .digest();
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = bytes.subarray(0, 16).toString("hex");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+}
+
 function wait(milliseconds: number, signal: AbortSignal): Promise<void> {
   return new Promise<void>((resolve, reject) => {
     if (signal.aborted) {
@@ -133,6 +143,8 @@ async function parseBinaryAsset(
   const parseJobKey = sha256(
     `ppid-crawl-parse:v1:${input.workspaceKey}:${asset.finalUrl}:${asset.rawChecksum}`,
   );
+  const createIdempotencyKey = adapterIdempotencyKey(parseJobKey, "create");
+  const deleteIdempotencyKey = adapterIdempotencyKey(parseJobKey, "delete");
   let created = false;
   try {
     const initial = await parseClient.createParseJob(
@@ -145,7 +157,7 @@ async function parseBinaryAsset(
         parseProfile: "knowledge",
       },
       asset.bytes,
-      parseJobKey,
+      createIdempotencyKey,
       input.signal,
     );
     created = true;
@@ -201,7 +213,7 @@ async function parseBinaryAsset(
       await parseClient.deleteParseJob(
         input.workspaceKey,
         parseJobKey,
-        parseJobKey,
+        deleteIdempotencyKey,
         new AbortController().signal,
       ).catch(() => undefined);
     }

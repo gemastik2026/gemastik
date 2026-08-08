@@ -112,6 +112,15 @@ def test_vlm_process_enable_accepts_compose_boolean(monkeypatch: pytest.MonkeyPa
     assert Settings().vlm_process_enable is True
 
 
+def test_pdf_image_limit_covers_fragmented_word_exports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in valid_env().items():
+        monkeypatch.setenv(name, value)
+
+    assert Settings().max_pdf_images == 1000
+
+
 def test_mineru_settings_are_propagated_to_the_parser_environment(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:

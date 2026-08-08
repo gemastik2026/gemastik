@@ -47,6 +47,12 @@ def valid_pdf() -> bytes:
     return output.getvalue()
 
 
+def test_default_pdf_image_limit_covers_fragmented_word_exports(tmp_path):
+    service = ParseJobService(root=tmp_path, admission=AdmissionController())
+
+    assert service.max_images == 1000
+
+
 @pytest.mark.asyncio
 async def test_completed_parse_never_receives_a_lightrag_instance(tmp_path):
     service = ParseJobService(

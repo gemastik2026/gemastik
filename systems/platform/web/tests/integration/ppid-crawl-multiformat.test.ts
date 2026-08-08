@@ -78,7 +78,7 @@ function attemptFixture(): ClaimedScrapeAttempt {
         attributes: [],
       },
     },
-    firecrawlJobId: "fc-ppid",
+    firecrawlJobId: null,
     cancelRequestedAt: null,
     leaseOwner: "worker-ppid",
     maxAutomaticRetries: 0,
@@ -195,7 +195,7 @@ describe("PPID Crawl multi-format fixture", () => {
     const ports: ScrapeAcquisitionPorts = {
       firecrawl: {
         scrape: vi.fn(),
-        startCrawl: vi.fn(),
+        startCrawl: vi.fn().mockResolvedValue({ jobId: "fc-ppid" }),
         getJobPage: vi.fn(async (_operation, _jobId, cursor) => pages[cursor === "page-2" ? 1 : cursor === "page-3" ? 2 : 0]),
         map: vi.fn(),
         cancel: vi.fn(),
@@ -213,6 +213,10 @@ describe("PPID Crawl multi-format fixture", () => {
     const attempt = attemptFixture();
     await processClaimedAttempt(attempt, ports, new AbortController().signal);
 
+    expect(ports.firecrawl.startCrawl).toHaveBeenCalledWith(
+      expect.objectContaining({ excludePaths: ["/dokumen/*"] }),
+      expect.any(AbortSignal),
+    );
     expect(ports.firecrawl.getJobPage).toHaveBeenCalledWith("crawl", "fc-ppid", null, expect.any(AbortSignal));
     expect(ports.firecrawl.getJobPage).toHaveBeenCalledWith("crawl", "fc-ppid", "page-2", expect.any(AbortSignal));
     expect(ports.firecrawl.getJobPage).toHaveBeenCalledWith("crawl", "fc-ppid", "page-3", expect.any(AbortSignal));
@@ -225,5 +229,40 @@ describe("PPID Crawl multi-format fixture", () => {
     expect(ports.finishAcquisition).toHaveBeenCalledWith("job-ppid", { nextState: "needs_review" });
     expect(attempt.requestOptions).toMatchObject({ autoPublish: true });
     expect(parseClient.createParseJob).toHaveBeenCalledTimes(3);
+  });
+
+  it("bypasses Firecrawl when a PPID document is requested directly", async () => {
+    const attempt = attemptFixture();
+    if (!("scrape" in attempt.requestOptions)) throw new Error("expected crawl options");
+    const documentUrl = "https://ppid.bojonegorokab.go.id/dokumen/policy/download";
+    const directAttempt: ClaimedScrapeAttempt = {
+      ...attempt,
+      operation: "scrape",
+      sourceUrl: documentUrl,
+      requestOptions: attempt.requestOptions.scrape,
+      firecrawlJobId: null,
+    };
+    const document = listing(documentUrl, []);
+    const acquireDocument = vi.fn().mockResolvedValue(document);
+    const scrape = vi.fn();
+    const persistAcquiredDocument = vi.fn().mockResolvedValue(undefined);
+    const ports: ScrapeAcquisitionPorts = {
+      firecrawl: { scrape } as unknown as ScrapeAcquisitionPorts["firecrawl"],
+      persistAcquiredDocument,
+      acquireDocument,
+      persistDiscovery: vi.fn().mockResolvedValue(undefined),
+      persistSafeFailure: vi.fn().mockResolvedValue(undefined),
+      finishAcquisition: vi.fn().mockResolvedValue(undefined),
+      renewLease: vi.fn().mockResolvedValue({ cancelRequestedAt: null }),
+      validatePublicUrl: vi.fn().mockImplementation(async (url: string) => new URL(url)),
+      now: vi.fn(() => new Date("2026-08-07T00:00:00.000Z")),
+    };
+
+    await processClaimedAttempt(directAttempt, ports, new AbortController().signal);
+
+    expect(acquireDocument).toHaveBeenCalledWith(expect.objectContaining({ url: documentUrl }));
+    expect(scrape).not.toHaveBeenCalled();
+    expect(persistAcquiredDocument).toHaveBeenCalledWith(expect.objectContaining({ document }));
+    expect(ports.finishAcquisition).toHaveBeenCalledWith("job-ppid", { nextState: "needs_review" });
   });
 });

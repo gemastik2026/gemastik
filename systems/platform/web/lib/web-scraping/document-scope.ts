@@ -15,6 +15,32 @@ function parseUrl(value: string, base?: string): URL | null {
   }
 }
 
+/**
+ * Identifies PPID binary download endpoints without needing Firecrawl to
+ * inspect the response. This is intentionally limited to the canonical PPID
+ * host and HTTPS because these URLs are handed to the raw asset fetcher.
+ */
+export function isPpidDownloadAssetUrl(candidateUrl: string): boolean {
+  const candidate = parseUrl(candidateUrl);
+  if (!candidate || candidate.protocol !== "https:" || candidate.hostname !== PPID_HOST) return false;
+  return PPID_DOWNLOAD_PATH.test(candidate.pathname)
+    || PPID_REGULASI_DOWNLOAD_PATH.test(candidate.pathname);
+}
+
+/**
+ * Firecrawl may discover document links from a listing page, but it must not
+ * request those links itself. The worker fetches them as bytes and forwards
+ * them to MinerU instead.
+ */
+export function ppidDocumentExcludePaths(sourceUrl: string): string[] {
+  const source = parseUrl(sourceUrl);
+  if (!source || source.protocol !== "https:" || source.hostname !== PPID_HOST) return [];
+  const path = source.pathname.replace(/\/$/, "");
+  if (path === PPID_LIST_PATH) return ["/dokumen/*"];
+  if (path === PPID_REGULASI_PATH) return ["/regulasi/*"];
+  return [];
+}
+
 export function isPpidDocumentDownloadUrl(sourceUrl: string, candidateUrl: string): boolean {
   const source = parseUrl(sourceUrl);
   const candidate = parseUrl(candidateUrl, sourceUrl);

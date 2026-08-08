@@ -27,7 +27,6 @@ const scrapeInput: FirecrawlScrapeInput = {
   timeout: 30_000,
   mobile: false,
   blockAds: true,
-  parsePdf: true,
 };
 
 const allFormatsInput: FirecrawlScrapeInput = {
@@ -42,7 +41,6 @@ const allFormatsInput: FirecrawlScrapeInput = {
   timeout: 30_000,
   mobile: true,
   blockAds: true,
-  parsePdf: true,
 };
 
 const crawlInput: FirecrawlCrawlInput = {
@@ -92,7 +90,6 @@ describe("pinned Firecrawl v2 adapter", () => {
       timeout: 30_000,
       mobile: false,
       blockAds: true,
-      parsers: [{ type: "pdf", mode: "auto" }],
       headers: { "User-Agent": "GemastikPublicKnowledgeBot/1.0" },
     });
     expect(document.sourceUrl).toBe("https://example.go.id/informasi");
@@ -160,13 +157,24 @@ describe("pinned Firecrawl v2 adapter", () => {
     expect(document.metadata).not.toHaveProperty("config");
   });
 
-  it("omits the pdf parser when parsePdf is false", async () => {
+  it("never sends a PDF parser option", async () => {
     const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json(fixture("scrape.json")));
     const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
 
-    await client.scrape({ ...scrapeInput, parsePdf: false }, AbortSignal.timeout(1000));
+    await client.scrape(scrapeInput, AbortSignal.timeout(1000));
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body).not.toHaveProperty("parsers");
+  });
+
+  it("rejects PPID binary URLs before making a Firecrawl request", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await expect(client.scrape({
+      ...scrapeInput,
+      url: "https://ppid.bojonegorokab.go.id/dokumen/sop/download",
+    }, AbortSignal.timeout(1000))).rejects.toMatchObject({ code: "FIRECRAWL_BINARY_URL" });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("accepts benign envelope fields like creditsUsed and expiresAt but still rejects unknown keys", async () => {
@@ -249,7 +257,6 @@ describe("pinned Firecrawl v2 adapter", () => {
         timeout: 30_000,
         mobile: false,
         blockAds: true,
-        parsers: [{ type: "pdf", mode: "auto" }],
         headers: { "User-Agent": "GemastikPublicKnowledgeBot/1.0" },
       },
       allowExternalLinks: false,

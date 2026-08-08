@@ -142,7 +142,7 @@ class ParseJobService:
         parse_timeout_seconds: float = 600,
         max_bytes: int = 20_971_520,
         max_pages: int = 500,
-        max_images: int = 500,
+        max_images: int = 1000,
         max_pixels: int = 25_000_000,
         max_office_entries: int = 10_000,
         max_office_expanded: int = 209_715_200,

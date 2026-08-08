@@ -249,15 +249,6 @@ export function ScrapeOptionsFields({
         />
         <FieldLabel htmlFor={`${idPrefix}-block-ads`}>Block ads</FieldLabel>
       </Field>
-      <Field orientation="horizontal">
-        <Switch
-          id={`${idPrefix}-parse-pdf`}
-          checked={value.parsePdf}
-          onCheckedChange={(checked) => onChange({ ...value, parsePdf: Boolean(checked) })}
-        />
-        <FieldLabel htmlFor={`${idPrefix}-parse-pdf`}>Parse PDF</FieldLabel>
-      </Field>
-
       <AttributeRows
         idPrefix={idPrefix}
         errorsPrefix={errorsPrefix}

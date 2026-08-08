@@ -31,7 +31,7 @@ async function parseBinary(response: Response, limit: number): Promise<Uint8Arra
 }
 
 function multipart(metadata: Record<string, unknown>, file: Uint8Array) {
-  const boundary = `gemastik-parse-${randomUUID()}`;
+  const boundary = `gemastik-parse-${String(metadata.parseJobKey)}`;
   const encoder = new TextEncoder();
   const head = encoder.encode(
     `--${boundary}\r\n` +

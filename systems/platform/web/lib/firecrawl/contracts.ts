@@ -15,7 +15,6 @@ export type FirecrawlScrapeInput = {
   timeout: number;
   mobile: boolean;
   blockAds: boolean;
-  parsePdf: boolean;
 };
 
 export type FirecrawlCrawlInput = {

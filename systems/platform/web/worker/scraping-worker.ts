@@ -84,6 +84,9 @@ function policyHostsFor(attempt: ClaimedScrapeAttempt): string[] | null {
   } catch {
     return null;
   }
+  if (attempt.operation === "scrape") {
+    return allowedHostsForSource(sourceHostname, []);
+  }
   if (attempt.operation === "crawl") {
     const options = attempt.requestOptions as CrawlOptions;
     return allowedHostsForSource(sourceHostname, options.allowedSubdomains);

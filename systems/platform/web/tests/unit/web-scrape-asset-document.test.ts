@@ -86,6 +86,10 @@ describe("PPID asset document parser", () => {
     expect(document.html).toBeNull();
     expect(document.finalUrl).toBe(asset.finalUrl);
     expect(document.metadata.contentType).toBe(DOCX_MIME);
+    const adapterIdempotencyKey = parseClient.createParseJob.mock.calls[0]?.[3];
+    expect(adapterIdempotencyKey).toEqual(expect.stringMatching(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    ));
     expect(parseClient.createParseJob).toHaveBeenCalledWith(
       "c".repeat(64),
       expect.objectContaining({
@@ -94,10 +98,15 @@ describe("PPID asset document parser", () => {
         inputChecksum: asset.rawChecksum,
       }),
       asset.bytes,
-      expect.stringMatching(/^[a-f0-9]{64}$/),
+      adapterIdempotencyKey,
       expect.any(AbortSignal),
     );
     expect(parseClient.deleteParseJob).toHaveBeenCalledOnce();
+    const deleteIdempotencyKey = parseClient.deleteParseJob.mock.calls[0]?.[2];
+    expect(deleteIdempotencyKey).toEqual(expect.stringMatching(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    ));
+    expect(deleteIdempotencyKey).not.toBe(adapterIdempotencyKey);
   });
 
   it("keeps HTML text in the existing Firecrawl HTML field", async () => {

@@ -112,7 +112,7 @@ class Settings(BaseSettings):
     parse_timeout_seconds: int = Field(default=900, ge=60, le=900)
     max_file_bytes: Literal[20971520] = 20 * 1024 * 1024
     max_pdf_pages: Literal[500] = 500
-    max_pdf_images: Literal[500] = 500
+    max_pdf_images: Literal[1000] = 1000
     max_image_pixels: Literal[25000000] = 25_000_000
     parse_artifact_ttl_seconds: int = Field(default=86400, alias="AI_PLANE_PARSE_ARTIFACT_TTL_SECONDS", ge=3600, le=2592000)
 

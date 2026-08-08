@@ -310,7 +310,7 @@ class DocumentService:
     # These limits match Settings defaults and are immutable pipeline constants.
     _MAX_BYTES = 20_971_520
     _MAX_PAGES = 500
-    _MAX_IMAGES = 500
+    _MAX_IMAGES = 1000
     _MAX_PIXELS = 25_000_000
 
     async def _enqueue_file(self, rag, path: Path):

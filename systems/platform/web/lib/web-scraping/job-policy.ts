@@ -55,7 +55,9 @@ function clampScrapeOptions(options: ScrapeOptions): ScrapeOptions {
     timeoutMs: clampInt(options.timeoutMs, SCRAPE_JOB_POLICY.timeoutMs.min, SCRAPE_JOB_POLICY.timeoutMs.max),
     mobile: options.mobile,
     blockAds: options.blockAds,
-    parsePdf: options.parsePdf,
+    // Legacy compatibility field. PDF parsing is server-owned and is handled
+    // by the raw asset -> MinerU path, never by Firecrawl.
+    parsePdf: false,
     attributes: options.attributes.slice(0, SCRAPE_JOB_POLICY.attributes.maxItems),
   };
 }
