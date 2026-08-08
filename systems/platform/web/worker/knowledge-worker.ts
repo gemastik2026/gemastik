@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/supabase/database.types";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
@@ -376,9 +376,23 @@ export class KnowledgeWorker {
       const { data: source, error: sourceError } = await supabase.from("knowledge_sources")
         .select("id,knowledge_space_id,kind,title,storage_path,content_text,source_url,mime_type,active_revision_id,is_active")
         .eq("id", job.source_id).eq("knowledge_space_id", job.knowledge_space_id).maybeSingle();
-      const { data: revision, error: revisionError } = await supabase.from("knowledge_source_revisions")
-        .select("id,knowledge_space_id,source_id").eq("id", job.revision_id).eq("knowledge_space_id", job.knowledge_space_id).eq("source_id", job.source_id).maybeSingle();
-      if (sourceError || revisionError || !source || !revision || !source.is_active || source.knowledge_space_id !== job.knowledge_space_id || revision.knowledge_space_id !== job.knowledge_space_id || revision.source_id !== job.source_id) {
+      const revisionResult = job.revision_id
+        ? await supabase.from("knowledge_source_revisions")
+          .select("id,knowledge_space_id,source_id")
+          .eq("id", job.revision_id)
+          .eq("knowledge_space_id", job.knowledge_space_id)
+          .eq("source_id", job.source_id)
+          .maybeSingle()
+        : { data: null, error: null };
+      const revision = revisionResult.data;
+      const revisionError = revisionResult.error;
+      const revisionRequired = job.operation !== "parse_document" || job.revision_id !== null;
+      const revisionMatches = !revisionRequired || Boolean(
+        revision
+        && revision.knowledge_space_id === job.knowledge_space_id
+        && revision.source_id === job.source_id,
+      );
+      if (sourceError || revisionError || !source || !source.is_active || source.knowledge_space_id !== job.knowledge_space_id || !revisionMatches) {
         throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan dan sumber pengetahuan tidak berada pada Space yang sama.");
       }
       if (job.draft_id) {
@@ -547,10 +561,20 @@ export class KnowledgeWorker {
     });
     if (completeError) throw completeError;
 
-    await parseClient.deleteParseJob(workspaceKey, parseJobKey, job.id, signal);
+    try {
+      await parseClient.deleteParseJob(workspaceKey, parseJobKey, randomUUID(), signal);
+    } catch (error) {
+      // Artifact cleanup is best-effort after complete_knowledge_parse has
+      // committed. A cleanup idempotency conflict must not turn a ready draft
+      // back into a failed ingestion job.
+      console.warn("knowledge parse artifact cleanup failed", safeMessage(error));
+    }
   }
 
   private async processIndexJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
+    if (!job.revision_id) {
+      throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan indeks tidak memiliki revision.");
+    }
     let bytes: Uint8Array; let mimeType: string;
 
     if (job.draft_id) {

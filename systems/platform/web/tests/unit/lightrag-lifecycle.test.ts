@@ -274,6 +274,34 @@ describe("deleteMappedDocument", () => {
     );
   });
 
+  it("completes the delete RPC when the remote document is already absent", async () => {
+    const db = lifecycleDb();
+    const client = processedClient();
+    client.deleteDocument = vi.fn(async () => {
+      throw Object.assign(new Error("NOT_FOUND"), { code: "NOT_FOUND" });
+    });
+
+    await deleteMappedDocument({
+      db,
+      client,
+      jobId: IDS.job,
+      workerId: "worker-1",
+      mapping: {
+        id: IDS.mapping,
+        workspace_key: "a".repeat(64),
+        document_key: "b".repeat(64),
+        content_checksum: contentChecksum,
+        pipeline_hash: "d".repeat(64),
+      },
+      signal: AbortSignal.timeout(5_000),
+    });
+
+    expect((db.rpc as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(
+      "complete_lightrag_document_delete",
+      { job_id: IDS.job, worker_id: "worker-1", mapping_id: IDS.mapping },
+    );
+  });
+
   it("keeps idempotency generations stable", () => {
     const args = ["insert", IDS.mapping, "b".repeat(64), contentChecksum, "d".repeat(64)] as const;
     const first = mutationIdempotencyKey(...args, "2026-07-26T00:00:00Z");
