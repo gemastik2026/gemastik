@@ -151,10 +151,20 @@ fi
 
 echo ""
 echo "9) AI-plane Endpoint HTTP Health Probes"
-for endpoint in "http://127.0.0.1:9621/health" "http://127.0.0.1:8000/health" "http://127.0.0.1:30000/health"; do
-  curl --fail --silent --show-error --max-time 10 "$endpoint" >/dev/null \
-    || die "Endpoint probe failed for: $endpoint"
-  pass "Endpoint probe succeeded: $endpoint"
+curl --fail --silent --show-error --max-time 10 http://127.0.0.1:9621/health >/dev/null \
+  || die "Endpoint probe failed for: http://127.0.0.1:9621/health"
+pass "Endpoint probe succeeded: http://127.0.0.1:9621/health"
+
+for probe in "mineru-api|http://127.0.0.1:8000/health" "ai-inference|http://127.0.0.1:30000/health"; do
+  service="${probe%%|*}"
+  endpoint="${probe#*|}"
+  container="$(compose ps -q "$service" 2>/dev/null || true)"
+  [[ -n "$container" ]] || die "Endpoint probe container missing: $service"
+  docker exec "$container" python3 -c \
+    "import urllib.request; urllib.request.urlopen('$endpoint', timeout=10).read()" \
+    >/dev/null \
+    || die "Endpoint probe failed for: $service $endpoint"
+  pass "Endpoint probe succeeded in $service: $endpoint"
 done
 
 echo ""
