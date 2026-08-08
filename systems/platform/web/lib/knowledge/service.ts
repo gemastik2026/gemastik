@@ -61,19 +61,28 @@ const processingStateLabels: Record<string, string> = {
 
 function safePreview(mediaType: string | null, text: string): KnowledgeItemDetailView["preview"] {
   const previewMediaType = mediaType === "text/markdown" ? "text/markdown" : "text/plain";
-  return { mediaType: previewMediaType, text: text.slice(0, DETAIL_PREVIEW_LIMIT) };
+  return {
+    mediaType: previewMediaType,
+    text: previewMediaType === "text/markdown" ? text : text.slice(0, DETAIL_PREVIEW_LIMIT),
+  };
 }
 
 async function loadIndexedArtifactText(
   supabase: ReturnType<typeof createAdminSupabase>,
-  indexedDoc: { artifact_storage_key?: string | null; artifact_media_type?: string | null } | null,
+  indexedDoc: {
+    artifact_bucket?: string | null;
+    artifact_storage_key?: string | null;
+    artifact_media_type?: string | null;
+  } | null,
 ): Promise<string> {
+  const artifactBucket = indexedDoc?.artifact_bucket;
   if (
-    !indexedDoc?.artifact_storage_key
+    !["knowledge-files", "web-scrape-files"].includes(artifactBucket ?? "")
+    || !indexedDoc?.artifact_storage_key
     || !["text/markdown", "text/plain"].includes(indexedDoc.artifact_media_type ?? "")
   ) return "";
   try {
-    const { data, error } = await supabase.storage.from(bucket).download(indexedDoc.artifact_storage_key);
+    const { data, error } = await supabase.storage.from(artifactBucket).download(indexedDoc.artifact_storage_key);
     if (error || !data) return "";
     return new TextDecoder().decode(await data.arrayBuffer());
   } catch {
@@ -583,7 +592,7 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
     supabase.from("knowledge_source_revisions")
       .select("content_checksum,created_at").eq("id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("knowledge_indexed_documents")
-      .select("artifact_storage_key,artifact_media_type,artifact_checksum").eq("revision_id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
+      .select("artifact_bucket,artifact_storage_key,artifact_media_type,artifact_checksum").eq("revision_id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("web_scrape_item_revisions")
       .select("id,job_id,canonical_url,final_url,markdown_excerpt,media_type")
       .eq("promoted_revision_id", row.indexed_revision_id).eq("knowledge_source_id", sourceId).eq("knowledge_space_id", space.id).maybeSingle(),

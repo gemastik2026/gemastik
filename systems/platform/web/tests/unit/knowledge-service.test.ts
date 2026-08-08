@@ -204,7 +204,7 @@ describe("getKnowledgeSources collection boundary", () => {  it("filters the Spa
 });
 
 describe("getKnowledgeItemDetail", () => {
-  it("exposes a scraped item with job/result provenance, URLs, checksum, timestamps, and a bounded sanitized preview", async () => {
+  it("exposes a scraped item with job/result provenance, URLs, checksum, timestamps, and the complete Markdown preview", async () => {
     const longExcerpt = "x".repeat(2_000);
     mockSupabase({
       knowledge_sources: baseSourceRow({
@@ -244,8 +244,8 @@ describe("getKnowledgeItemDetail", () => {
       finalUrl: "https://example.go.id/laporan#final",
       publicationFailure: null,
     });
-    expect(view.preview.text).toHaveLength(1_000);
-    expect(view.preview.text).toBe(longExcerpt.slice(0, 1_000));
+    expect(view.preview.text).toHaveLength(longExcerpt.length);
+    expect(view.preview.text).toBe(longExcerpt);
     expect(view.preview.mediaType).toBe("text/markdown");
   });
 
@@ -306,6 +306,35 @@ describe("getKnowledgeItemDetail", () => {
 
     expect(view.preview).toEqual({ mediaType: "text/markdown", text: enriched });
     expect(download).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the complete visual description in an enriched Markdown preview", async () => {
+    const enriched = `${"Teks hasil OCR ".repeat(100)}\n\n## Deskripsi visual\n\nAnalisis visual lengkap yang harus tetap terlihat sampai akhir.`;
+    mockSupabase({
+      knowledge_sources: baseSourceRow({
+        kind: "file",
+        content_text: null,
+        indexed_revision_id: revisionId,
+        active_revision_id: revisionId,
+        publication_action: null,
+        publication_failure_code: null,
+      }),
+      knowledge_spaces: spaceRow,
+      institutions: institutionRow,
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: {
+        artifact_storage_key: "institution/source/indexed/revision/enriched.md",
+        artifact_media_type: "text/markdown",
+        artifact_checksum: "cafe1234",
+      },
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: null,
+    }, async () => ({ data: new Blob([enriched], { type: "text/markdown" }), error: null }));
+
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+
+    expect(view.preview.text).toBe(enriched);
+    expect(view.preview.text).toContain("Analisis visual lengkap yang harus tetap terlihat sampai akhir.");
   });
 
   it("does not decode a binary indexed artifact as a text preview", async () => {
