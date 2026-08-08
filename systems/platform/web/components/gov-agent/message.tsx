@@ -3,7 +3,7 @@
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import type { ReactNode } from "react";
-import type { ConversationView } from "@/lib/gov-agent/contracts";
+import type { Citation, ConversationView } from "@/lib/gov-agent/contracts";
 import { citizenError } from "@/lib/gov-agent/errors";
 
 type MessageProps = {
@@ -35,6 +35,37 @@ function citationUrls(value: unknown): string[] {
   return [...new Set(value.filter(isHttpUrl))];
 }
 
+function citationReferenceId(citation: Citation, index: number): string {
+  return citation.referenceId ?? String(index + 1);
+}
+
+const citationMarkerPattern = /\[(\d{1,4}(?:\s*,\s*\d{1,4})*)\]/g;
+
+function citationMarkerIds(value: string): string[] {
+  return value.split(",").map((referenceId) => referenceId.trim());
+}
+
+function citedReferenceIds(content: string): Set<string> {
+  return new Set(
+    [...content.matchAll(citationMarkerPattern)].flatMap((match) =>
+      citationMarkerIds(match[1]!),
+    ),
+  );
+}
+
+function linkifyCitationMarkers(content: string, referenceIds: Set<string>): string {
+  return content.replace(citationMarkerPattern, (_marker, groupedIds: string) =>
+    citationMarkerIds(groupedIds)
+      .map((referenceId) => {
+        const marker = `[${referenceId}]`;
+        return referenceIds.has(referenceId)
+          ? `[${marker}](#citation-${referenceId})`
+          : marker;
+      })
+      .join(", "),
+  );
+}
+
 const modelReferenceHeading = /^[ \t]{0,3}#{1,6}[ \t]+(?:references|referensi)[ \t]*:?[ \t]*$/im;
 
 export function stripModelReferences(value: string): string {
@@ -58,6 +89,13 @@ function CitationLink({
 
 export function Message({ message, error, onRetry }: MessageProps) {
   const displayedContent = stripModelReferences(message.content);
+  const citedIds = citedReferenceIds(displayedContent);
+  const citedCitations = message.citations
+    .map((citation, index) => ({ citation, index }))
+    .filter(({ citation, index }) => citedIds.has(citationReferenceId(citation, index)));
+  const markdownContent = linkifyCitationMarkers(displayedContent, new Set(
+    citedCitations.map(({ citation, index }) => citationReferenceId(citation, index)),
+  ));
 
   return (
     <div className="message message--assistant" data-testid="gov-agent-message">
@@ -79,10 +117,10 @@ export function Message({ message, error, onRetry }: MessageProps) {
         <>
           <div className="message__markdown" data-testid="message-text">
             <ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml>
-              {displayedContent}
+              {markdownContent}
             </ReactMarkdown>
           </div>
-          {message.citations.length > 0 && (
+          {citedCitations.length > 0 && (
             <section
               className="message__citations"
               data-testid="message-citations"
@@ -90,12 +128,18 @@ export function Message({ message, error, onRetry }: MessageProps) {
             >
               <p className="message__citations-title">Sumber</p>
               <ul className="message__citation-list">
-                {message.citations.map((citation) => {
+                {citedCitations.map(({ citation, index }) => {
+                  const referenceId = citationReferenceId(citation, index);
                   const pageUrl = citationPageUrl(citation);
                   const links = citationUrls(citation.links);
                   const images = citationUrls(citation.images);
                   return (
-                    <li key={citation.sourceId} className="message__citation-item">
+                    <li
+                      key={citation.sourceId}
+                      id={`citation-${referenceId}`}
+                      className="message__citation-item"
+                    >
+                      <span className="message__citation-number">[{referenceId}]</span>{" "}
                       {pageUrl ? (
                         <CitationLink href={pageUrl}>{citation.title}</CitationLink>
                       ) : (

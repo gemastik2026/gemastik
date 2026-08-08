@@ -47,6 +47,7 @@ const citationUrlSchema = z.string()
 
 const citationSchema = z.object({
   sourceId: z.uuid(),
+  referenceId: z.string().regex(/^[1-9][0-9]{0,3}$/).optional(),
   title: z.string().min(1).max(200),
   location: z.record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null()])),
   links: z.array(citationUrlSchema).max(50).optional(),

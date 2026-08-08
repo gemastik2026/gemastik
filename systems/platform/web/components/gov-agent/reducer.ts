@@ -1,4 +1,5 @@
 import type {
+  Citation,
   ConversationAttachmentSummary,
   ConversationView,
   PromptDescriptor,
@@ -35,7 +36,7 @@ export type ClientAction =
   | { type: "session_started" }
   | { type: "state_changed"; state: string }
   | { type: "token"; delta: string }
-  | { type: "citation"; sourceId: string; title: string; location: Record<string, unknown> }
+  | ({ type: "citation" } & Citation)
   | { type: "prompt"; prompt: PromptDescriptor }
   | { type: "tool_status"; tool: string; status: string }
   | { type: "error"; code: string; retryable: boolean }
@@ -97,20 +98,21 @@ export function govAgentReducer(
       };
 
     case "citation":
+      const citation: Citation = {
+        sourceId: action.sourceId,
+        title: action.title,
+        location: action.location,
+        ...(action.referenceId ? { referenceId: action.referenceId } : {}),
+        ...(action.links ? { links: action.links } : {}),
+        ...(action.images ? { images: action.images } : {}),
+      };
       return {
         ...state,
         draftAssistant: {
           content: state.draftAssistant?.content ?? "",
           citations: [
             ...(state.draftAssistant?.citations ?? []),
-            {
-              sourceId: action.sourceId,
-              title: action.title,
-              location: action.location as Record<
-                string,
-                string | number | boolean | null
-              >,
-            },
+            citation,
           ],
         },
       };
