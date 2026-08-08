@@ -70,6 +70,8 @@ services:
       CUDA_VISIBLE_DEVICES: "0"
     volumes:
       - "${AI_PLANE_HOME}/data/models/bge-reranker-v2-m3/snapshots/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e:/models/bge-reranker-v2-m3:ro"
+      - "./mineru/inference_supervisor.py:/opt/gemastik/inference_supervisor.py:ro"
+      - "./mineru/inference_health.py:/opt/gemastik/inference_health.py:ro"
     tmpfs: ["/tmp:size=2g,mode=1777,exec"]
     read_only: true
     pids_limit: 2048

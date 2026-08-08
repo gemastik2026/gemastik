@@ -126,6 +126,14 @@ def test_ai_inference_runs_only_reranker_without_mineru_vlm_mount() -> None:
     assert "8001/health" in healthcheck
 
 
+def test_ai_inference_overrides_embedded_supervisor_without_rebuilding_mineru() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    volumes = compose["services"]["ai-inference"].get("volumes", [])
+
+    assert "./mineru/inference_supervisor.py:/opt/gemastik/inference_supervisor.py:ro" in volumes
+    assert "./mineru/inference_health.py:/opt/gemastik/inference_health.py:ro" in volumes
+
+
 def test_every_runtime_has_security_and_resource_bounds() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     for name, service in compose["services"].items():
