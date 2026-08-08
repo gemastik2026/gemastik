@@ -291,6 +291,7 @@ describe("getKnowledgeItemDetail", () => {
       institutions: institutionRow,
       knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
       knowledge_indexed_documents: {
+        artifact_bucket: "knowledge-files",
         artifact_storage_key: "institution/source/indexed/revision/enriched.md",
         artifact_media_type: "text/markdown",
         artifact_checksum: "cafe1234",
@@ -323,6 +324,7 @@ describe("getKnowledgeItemDetail", () => {
       institutions: institutionRow,
       knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
       knowledge_indexed_documents: {
+        artifact_bucket: "knowledge-files",
         artifact_storage_key: "institution/source/indexed/revision/enriched.md",
         artifact_media_type: "text/markdown",
         artifact_checksum: "cafe1234",
@@ -351,6 +353,7 @@ describe("getKnowledgeItemDetail", () => {
       institutions: institutionRow,
       knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
       knowledge_indexed_documents: {
+        artifact_bucket: "knowledge-files",
         artifact_storage_key: "institution/source/indexed/revision/original.png",
         artifact_media_type: "image/png",
         artifact_checksum: "cafe1234",
