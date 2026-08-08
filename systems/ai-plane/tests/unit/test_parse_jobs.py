@@ -50,7 +50,8 @@ def valid_pdf() -> bytes:
 def test_default_pdf_image_limit_covers_fragmented_word_exports(tmp_path):
     service = ParseJobService(root=tmp_path, admission=AdmissionController())
 
-    assert service.max_images == 1000
+    assert service.max_pages == 2000
+    assert service.max_images == 3000
 
 
 @pytest.mark.asyncio

@@ -160,6 +160,87 @@ describe("indexRevisionWithoutServing", () => {
 });
 
 describe("indexDocumentWithoutServing", () => {
+  it("tolerates eventual remote status registration after upload", async () => {
+    const pipelineHash = "d".repeat(64);
+    let statusPoll = 0;
+    const client = {
+      getReadiness: vi.fn(async () => ({ pipelineHash })),
+      uploadDocument: vi.fn(async () => ({ status: "pending" })),
+      getDocument: vi.fn(async () => {
+        statusPoll += 1;
+        if (statusPoll === 1) {
+          throw Object.assign(new Error("NOT_FOUND"), { code: "NOT_FOUND" });
+        }
+        return {
+          apiVersion: "1",
+          documentKey: "c".repeat(64),
+          status: statusPoll === 2 ? "pending" : "processed",
+          contentChecksum,
+          pipelineHash,
+          failure: null,
+          derivative: null,
+        };
+      }),
+    } as unknown as LightRagClient;
+
+    await expect(indexDocumentWithoutServing({
+      client,
+      workspaceKey: "a".repeat(64),
+      documentKey: "c".repeat(64),
+      mediaType: "text/plain",
+      bytes,
+      signal: AbortSignal.timeout(5_000),
+    })).resolves.toMatchObject({
+      workspaceKey: "a".repeat(64),
+      documentKey: "c".repeat(64),
+      contentChecksum,
+      pipelineHash,
+    });
+    expect(client.getDocument).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps polling when the remote status endpoint is temporarily unavailable", async () => {
+    const pipelineHash = "d".repeat(64);
+    let statusPoll = 0;
+    const client = {
+      getReadiness: vi.fn(async () => ({ pipelineHash })),
+      uploadDocument: vi.fn(async () => ({ status: "pending" })),
+      getDocument: vi.fn(async () => {
+        statusPoll += 1;
+        if (statusPoll === 1) {
+          throw Object.assign(new Error("DEPENDENCY_UNAVAILABLE"), {
+            code: "DEPENDENCY_UNAVAILABLE",
+            retryable: true,
+          });
+        }
+        return {
+          apiVersion: "1",
+          documentKey: "c".repeat(64),
+          status: statusPoll === 2 ? "pending" : "processed",
+          contentChecksum,
+          pipelineHash,
+          failure: null,
+          derivative: null,
+        };
+      }),
+    } as unknown as LightRagClient;
+
+    await expect(indexDocumentWithoutServing({
+      client,
+      workspaceKey: "a".repeat(64),
+      documentKey: "c".repeat(64),
+      mediaType: "text/plain",
+      bytes,
+      signal: AbortSignal.timeout(5_000),
+    })).resolves.toMatchObject({
+      workspaceKey: "a".repeat(64),
+      documentKey: "c".repeat(64),
+      contentChecksum,
+      pipelineHash,
+    });
+    expect(client.getDocument).toHaveBeenCalledTimes(3);
+  });
+
   it("recovers an idempotency conflict when the existing document matches", async () => {
     const pipelineHash = "d".repeat(64);
     const client = {

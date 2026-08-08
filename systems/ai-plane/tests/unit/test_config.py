@@ -125,7 +125,21 @@ def test_pdf_image_limit_covers_fragmented_word_exports(
     for name, value in valid_env().items():
         monkeypatch.setenv(name, value)
 
-    assert Settings().max_pdf_images == 1000
+    assert Settings().max_pdf_images == 3000
+
+
+def test_pdf_limits_cover_long_transparency_exports(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    for name, value in valid_env().items():
+        monkeypatch.setenv(name, value)
+
+    settings = Settings()
+
+    assert settings.max_file_bytes == 100 * 1024 * 1024
+    assert settings.max_pdf_pages == 2000
+    assert settings.max_pdf_images == 3000
+    assert settings.parse_timeout_seconds == 1800
 
 
 def test_mineru_settings_are_propagated_to_the_parser_environment(

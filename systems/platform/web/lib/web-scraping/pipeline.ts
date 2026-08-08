@@ -21,6 +21,7 @@ import type {
 import { clampOptionsForExecution } from "./job-policy";
 import {
   isCrawlCandidateInScope,
+  isPpidDocumentListingSourceUrl,
   isPpidDownloadAssetUrl,
   isPpidDipSetiapSaatSourceUrl,
   isPpidDirectDownloadUrl,
@@ -396,6 +397,48 @@ export async function processCrawlAttempt(
       return { handled: true, persisted: false };
     }
   };
+
+  // The self-hosted Firecrawl crawl endpoint can hang forever on PPID's
+  // document indexes before it returns its first batch. A single bounded
+  // scrape is enough to discover the links; binary links still go through
+  // acquireDocument, which downloads the original bytes and sends them to
+  // MinerU.
+  if (!isLegacyBatch && isPpidDocumentListingSourceUrl(attempt.sourceUrl)) {
+    if (attempt.firecrawlJobId) {
+      await cancelRemoteJob(attempt, ports, signal).catch(() => undefined);
+    }
+    try {
+      const scrapeInput = buildScrapeInput(
+        attempt.sourceUrl,
+        (options as CrawlOptions).scrape,
+      );
+      scrapeInput.formats = [...new Set([...scrapeInput.formats, "links"])] as FirecrawlScrapeInput["formats"];
+      const listing = await withDependencyRetry(
+        attempt,
+        context,
+        signal,
+        () => ports.firecrawl.scrape(scrapeInput, signal),
+      );
+      await observeLease(attempt, ports, controller, context, signal);
+      if (context.leaseLost) throw new ScrapeLeaseLostError();
+      if (context.cancelled || signal.aborted) return "cancelled";
+
+      for (const link of listing.links ?? []) {
+        await observeLease(attempt, ports, controller, context, signal);
+        if (context.leaseLost) throw new ScrapeLeaseLostError();
+        if (context.cancelled || signal.aborted) return "cancelled";
+        const direct = await acquireDirectDocument(link);
+        if (direct.persisted) persistedAny = true;
+      }
+      return persistedAny ? "needs_review" : "failed";
+    } catch (error) {
+      if (context.leaseLost || isLeaseLostError(error)) throw new ScrapeLeaseLostError();
+      if (context.cancelled || isCancelledError(error) || signal.aborted) return "cancelled";
+      const failure = classifyKnowledgeFailure(error);
+      await persistSafeFailure(attempt.sourceUrl, failure.code, failure.retryable);
+      return persistedAny ? "needs_review" : "failed";
+    }
+  }
 
   try {
     if (!jobId) {

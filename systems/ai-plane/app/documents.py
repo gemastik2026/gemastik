@@ -308,9 +308,9 @@ class DocumentService:
         return compute_mdhash_id(opaque_filename(document_key, media_type), prefix="doc-")
 
     # These limits match Settings defaults and are immutable pipeline constants.
-    _MAX_BYTES = 20_971_520
-    _MAX_PAGES = 500
-    _MAX_IMAGES = 1000
+    _MAX_BYTES = 104_857_600
+    _MAX_PAGES = 2000
+    _MAX_IMAGES = 3000
     _MAX_PIXELS = 25_000_000
 
     async def _enqueue_file(self, rag, path: Path):

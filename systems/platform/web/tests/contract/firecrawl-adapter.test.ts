@@ -320,6 +320,20 @@ describe("pinned Firecrawl v2 adapter", () => {
     expect(body).not.toHaveProperty("search");
   });
 
+  it("accepts the self-hosted map envelope metadata", async () => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () => Response.json({
+      success: true,
+      id: "self-hosted-map-1",
+      links: [{ url: "https://example.go.id/transparansi" }],
+      warning: "Only 1 result(s) found.",
+    }));
+    const client = new FirecrawlClient({ baseUrl: BASE_URL, fetchImpl: fetchMock });
+
+    await expect(client.map({ ...mapInput, search: "" }, AbortSignal.timeout(1000))).resolves.toEqual([
+      { url: "https://example.go.id/transparansi", title: null, description: null },
+    ]);
+  });
+
   it("falls back to Scrape links when self-hosted Map returns no discoveries", async () => {
     const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async (url) => {
       if (url.endsWith("/map")) return Response.json({ success: true, links: [] });

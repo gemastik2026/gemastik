@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { describe, expect, it, vi } from "vitest";
-import type { FirecrawlDocument, FirecrawlJobPage } from "@/lib/firecrawl/contracts";
+import type { FirecrawlDocument } from "@/lib/firecrawl/contracts";
 import { acquireAssetDocument } from "@/lib/web-scraping/asset-document";
 import type { AcquiredAsset, FetchAssetInput } from "@/lib/web-scraping/assets";
 import { processClaimedAttempt } from "@/lib/web-scraping/pipeline";
@@ -138,7 +138,7 @@ function fakeParseClient() {
 }
 
 describe("PPID Crawl multi-format fixture", () => {
-  it("crawls all listing pages, parses approved formats, and isolates failures", async () => {
+  it("scrapes the listing once, parses approved formats, and isolates failures", async () => {
     const pdfUrl = `${SOURCE_URL.replace("dokumen-publik", "dokumen")}/policy/download`;
     const docxUrl = `${SOURCE_URL.replace("dokumen-publik", "dokumen")}/sop/download`;
     const markdownUrl = `${SOURCE_URL.replace("dokumen-publik", "dokumen")}/readme/download`;
@@ -172,31 +172,19 @@ describe("PPID Crawl multi-format fixture", () => {
         workspaceKey: WORKSPACE_KEY,
         signal,
       }, { fetchAsset, parseClient, wait: vi.fn().mockResolvedValue(undefined) });
-    const pages: FirecrawlJobPage[] = [
-      {
-        status: "scraping",
-        documents: [listing(SOURCE_URL, [pdfUrl, docxUrl, legacyUrl])],
-        failures: [],
-        nextCursor: "page-2",
-      },
-      {
-        status: "scraping",
-        documents: [listing(`${SOURCE_URL}?page=2`, [markdownUrl, failedUrl])],
-        failures: [],
-        nextCursor: "page-3",
-      },
-      {
-        status: "completed",
-        documents: [listing(`${SOURCE_URL}?page=3`, [htmlUrl]), listing(pdfUrl, [])],
-        failures: [],
-        nextCursor: null,
-      },
-    ];
+    const listingPage = listing(SOURCE_URL, [
+      pdfUrl,
+      docxUrl,
+      legacyUrl,
+      markdownUrl,
+      failedUrl,
+      htmlUrl,
+    ]);
     const ports: ScrapeAcquisitionPorts = {
       firecrawl: {
-        scrape: vi.fn(),
+        scrape: vi.fn().mockResolvedValue(listingPage),
         startCrawl: vi.fn().mockResolvedValue({ jobId: "fc-ppid" }),
-        getJobPage: vi.fn(async (_operation, _jobId, cursor) => pages[cursor === "page-2" ? 1 : cursor === "page-3" ? 2 : 0]),
+        getJobPage: vi.fn(),
         map: vi.fn(),
         cancel: vi.fn(),
       } as unknown as ScrapeAcquisitionPorts["firecrawl"],
@@ -213,13 +201,15 @@ describe("PPID Crawl multi-format fixture", () => {
     const attempt = attemptFixture();
     await processClaimedAttempt(attempt, ports, new AbortController().signal);
 
-    expect(ports.firecrawl.startCrawl).toHaveBeenCalledWith(
-      expect.objectContaining({ excludePaths: ["/dokumen/*"] }),
+    expect(ports.firecrawl.scrape).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: SOURCE_URL,
+        formats: expect.arrayContaining(["links"]),
+      }),
       expect.any(AbortSignal),
     );
-    expect(ports.firecrawl.getJobPage).toHaveBeenCalledWith("crawl", "fc-ppid", null, expect.any(AbortSignal));
-    expect(ports.firecrawl.getJobPage).toHaveBeenCalledWith("crawl", "fc-ppid", "page-2", expect.any(AbortSignal));
-    expect(ports.firecrawl.getJobPage).toHaveBeenCalledWith("crawl", "fc-ppid", "page-3", expect.any(AbortSignal));
+    expect(ports.firecrawl.startCrawl).not.toHaveBeenCalled();
+    expect(ports.firecrawl.getJobPage).not.toHaveBeenCalled();
     expect(fetchAsset).toHaveBeenCalledTimes(6);
     const persistedDocuments = (ports.persistAcquiredDocument as ReturnType<typeof vi.fn>).mock.calls
       .map(([value]) => value.document as FirecrawlDocument);

@@ -103,10 +103,10 @@ class Settings(BaseSettings):
     # generate a grounded response.  Keep the cap bounded, but do not abort a
     # valid response after the former 20-second window.
     query_timeout_seconds: int = Field(default=90, ge=1, le=120)
-    parse_timeout_seconds: int = Field(default=900, ge=60, le=900)
-    max_file_bytes: Literal[20971520] = 20 * 1024 * 1024
-    max_pdf_pages: Literal[500] = 500
-    max_pdf_images: Literal[1000] = 1000
+    parse_timeout_seconds: int = Field(default=1800, ge=60, le=3600)
+    max_file_bytes: Literal[104857600] = 100 * 1024 * 1024
+    max_pdf_pages: Literal[2000] = 2000
+    max_pdf_images: Literal[3000] = 3000
     max_image_pixels: Literal[25000000] = 25_000_000
     parse_artifact_ttl_seconds: int = Field(default=86400, alias="AI_PLANE_PARSE_ARTIFACT_TTL_SECONDS", ge=3600, le=2592000)
 

@@ -102,11 +102,13 @@ export const firecrawlScrapeResponseSchema = z.object({
 
 export const firecrawlMapResponseSchema = z.object({
   success: z.literal(true),
+  id: z.string().optional(),
   links: z.array(z.object({
     url: z.string(),
     title: z.string().nullable().optional(),
     description: z.string().nullable().optional(),
   })),
+  warning: z.string().optional(),
   creditsUsed: z.number().optional(),
   expiresAt: z.string().nullable().optional(),
 }).strict();

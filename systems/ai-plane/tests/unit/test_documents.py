@@ -185,6 +185,10 @@ def test_rejects_checksum_mismatch_and_pdf_page_limit(tmp_path: Path) -> None:
         inspect_document(pdf_bytes, pdf_meta, 20_971_520, 1, 500, 25_000_000)
 
 
+def test_document_service_accepts_original_files_up_to_100_mib() -> None:
+    assert DocumentService._MAX_BYTES == 100 * 1024 * 1024
+
+
 def test_office_zip_magic_is_validated_by_package_inspection(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
