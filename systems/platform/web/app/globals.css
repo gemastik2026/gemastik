@@ -1029,6 +1029,14 @@ textarea:focus-visible {
   background: transparent;
 }
 
+.message__markdown a[href^="#citation-"] {
+  color: #0d63eb;
+  font-weight: 650;
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+
 .message__citations {
   margin-top: 0.85em;
   padding-top: 0.65em;
@@ -1053,6 +1061,12 @@ textarea:focus-visible {
 
 .message__citation-item {
   min-width: 0;
+  scroll-margin-top: 1rem;
+}
+
+.message__citation-number {
+  color: #31527f;
+  font-weight: 700;
 }
 
 .message__citations a {
