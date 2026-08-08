@@ -240,6 +240,15 @@ export async function deleteMappedDocument(input: {
   };
   signal: AbortSignal;
 }) {
+  const completeDeletion = async () => {
+    const { error } = await input.db.rpc("complete_lightrag_document_delete", {
+      job_id: input.jobId,
+      worker_id: input.workerId,
+      mapping_id: input.mapping.id,
+    });
+    if (error) throw error;
+  };
+
   try {
     await input.client.deleteDocument(
       input.mapping.workspace_key,
@@ -255,7 +264,10 @@ export async function deleteMappedDocument(input: {
     );
   } catch (error: unknown) {
     const err = error as { code?: string };
-    if (err.code === "NOT_FOUND") return;
+    if (err.code === "NOT_FOUND") {
+      await completeDeletion();
+      return;
+    }
     throw error;
   }
   for (;;) {
@@ -268,7 +280,10 @@ export async function deleteMappedDocument(input: {
       );
     } catch (error: unknown) {
       const err = error as { code?: string };
-      if (err.code === "NOT_FOUND") return;
+      if (err.code === "NOT_FOUND") {
+        await completeDeletion();
+        return;
+      }
       throw error;
     }
     if (status.status === "deleted") break;
@@ -277,12 +292,7 @@ export async function deleteMappedDocument(input: {
     }
     await pause(input.signal);
   }
-  const { error } = await input.db.rpc("complete_lightrag_document_delete", {
-    job_id: input.jobId,
-    worker_id: input.workerId,
-    mapping_id: input.mapping.id,
-  });
-  if (error) throw error;
+  await completeDeletion();
 }
 
 export async function indexDocumentWithoutServing(input: {

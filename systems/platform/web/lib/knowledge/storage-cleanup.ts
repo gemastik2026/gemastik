@@ -73,13 +73,18 @@ export async function cleanupSupersededSourceFiles(input: {
     .select("artifact_storage_key").eq("source_id", input.sourceId).eq("knowledge_space_id", spaceId)
     .not("artifact_storage_key", "is", null);
   if (indexedError) throw new Error("Artefak terindeks tidak dapat dimuat.");
+  const { data: revisionRows, error: revisionError } = await supabase.from("knowledge_source_revisions")
+    .select("content_storage_path").eq("source_id", input.sourceId).eq("knowledge_space_id", spaceId)
+    .not("content_storage_path", "is", null);
+  if (revisionError) throw new Error("Snapshot revision tidak dapat dimuat.");
   const prefix = knowledgeStoragePath(space, input.sourceId, "");
   await cleanupSourceStorageObjects({
     prefix: prefix.replace(/\/+$/, ""),
     currentStoragePath: source.storage_path,
-    preservedPaths: (indexedRows ?? [])
-      .map((row) => row.artifact_storage_key)
-      .filter((path): path is string => Boolean(path)),
+    preservedPaths: [
+      ...(indexedRows ?? []).map((row) => row.artifact_storage_key),
+      ...(revisionRows ?? []).map((row) => row.content_storage_path),
+    ].filter((path): path is string => Boolean(path)),
     storage: supabase.storage.from(bucket) as unknown as StoragePort,
   });
 }
