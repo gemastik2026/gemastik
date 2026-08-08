@@ -31,12 +31,11 @@ def test_profile_is_immutable_and_local(monkeypatch: pytest.MonkeyPatch) -> None
         "webp:mineru-iteP,docx:mineru-iteP,pptx:mineru-iteP,xlsx:mineru-iteP,"
         "*:legacy-R"
     )
-    assert settings.mineru_local_backend == "hybrid-http-client"
-    assert settings.mineru_hybrid_effort == "high"
-    assert settings.mineru_local_image_analysis is True
+    assert settings.mineru_local_backend == "pipeline"
+    assert settings.mineru_local_image_analysis is False
     assert settings.mineru_enable_table is True
     assert settings.mineru_enable_formula is True
-    assert settings.vlm_process_enable is True
+    assert settings.vlm_process_enable is False
     assert settings.ollama_url.host == "host.docker.internal"
     assert len(settings.pipeline_hash) == 64
     assert len(MODELS_LOCK_SHA256) == 64
@@ -87,7 +86,6 @@ def test_remote_model_endpoint_is_rejected(monkeypatch: pytest.MonkeyPatch) -> N
     ("name", "value"),
     [
         ("MINERU_LOCAL_ENDPOINT", "http://ai-inference:8000"),
-        ("MINERU_LOCAL_SERVER_URL", "http://mineru-api:30000"),
         ("AI_PLANE_RERANK_URL", "http://mineru-api:8001/v1/rerank"),
     ],
 )
@@ -107,9 +105,18 @@ def test_internal_model_endpoints_cannot_cross_service_boundaries(
 def test_vlm_process_enable_accepts_compose_boolean(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in valid_env().items():
         monkeypatch.setenv(name, value)
-    monkeypatch.setenv("VLM_PROCESS_ENABLE", "true")
+    monkeypatch.setenv("VLM_PROCESS_ENABLE", "false")
 
-    assert Settings().vlm_process_enable is True
+    assert Settings().vlm_process_enable is False
+
+
+def test_hybrid_mineru_backend_is_rejected(monkeypatch: pytest.MonkeyPatch) -> None:
+    for name, value in valid_env().items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setenv("MINERU_LOCAL_BACKEND", "hybrid-http-client")
+
+    with pytest.raises(ValueError):
+        Settings()
 
 
 def test_pdf_image_limit_covers_fragmented_word_exports(
@@ -128,11 +135,13 @@ def test_mineru_settings_are_propagated_to_the_parser_environment(
         monkeypatch.setenv(name, value)
 
     settings = Settings()
+    monkeypatch.delenv("MINERU_HYBRID_EFFORT", raising=False)
+    monkeypatch.delenv("MINERU_LOCAL_SERVER_URL", raising=False)
     configure_mineru_environment(settings)
 
-    assert os.getenv("MINERU_LOCAL_BACKEND") == "hybrid-http-client"
-    assert os.getenv("MINERU_HYBRID_EFFORT") == "high"
-    assert os.getenv("MINERU_LOCAL_SERVER_URL") == "http://ai-inference:30000"
-    assert os.getenv("MINERU_LOCAL_IMAGE_ANALYSIS") == "true"
+    assert os.getenv("MINERU_LOCAL_BACKEND") == "pipeline"
+    assert os.getenv("MINERU_LOCAL_IMAGE_ANALYSIS") == "false"
     assert os.getenv("MINERU_ENABLE_TABLE") == "true"
     assert os.getenv("MINERU_ENABLE_FORMULA") == "true"
+    assert "MINERU_HYBRID_EFFORT" not in os.environ
+    assert "MINERU_LOCAL_SERVER_URL" not in os.environ

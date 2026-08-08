@@ -21,22 +21,29 @@
          )
          if mode == "local" and page_ranges:
              local_start, local_end = local_page_bounds(page_ranges)
-+        hybrid_effort = os.getenv("MINERU_HYBRID_EFFORT", "").strip()
-+        if hybrid_effort != "high":
-+            raise ValueError("MINERU_HYBRID_EFFORT must be high")
-+        local_server_url = (
-+            os.getenv("MINERU_LOCAL_SERVER_URL", "").strip().rstrip("/")
++        local_backend = (
++            os.getenv("MINERU_LOCAL_BACKEND", "").strip()
++            or DEFAULT_MINERU_LOCAL_BACKEND
 +        )
-+        parsed_server_url = urlparse(local_server_url)
-+        if (
-+            parsed_server_url.scheme != "http"
-+            or parsed_server_url.hostname != "ai-inference"
-+            or parsed_server_url.port != 30000
-+            or parsed_server_url.path not in ("", "/")
-+        ):
-+            raise ValueError(
-+                "MINERU_LOCAL_SERVER_URL must be http://ai-inference:30000"
++        hybrid_effort = ""
++        local_server_url = ""
++        if local_backend not in ("pipeline", "hybrid-http-client"):
++            raise ValueError("MINERU_LOCAL_BACKEND must be pipeline")
++        if local_backend == "hybrid-http-client":
++            hybrid_effort = os.getenv("MINERU_HYBRID_EFFORT", "").strip()
++            if hybrid_effort != "high":
++                raise ValueError("MINERU_HYBRID_EFFORT must be high")
++            local_server_url = (
++                os.getenv("MINERU_LOCAL_SERVER_URL", "").strip().rstrip("/")
 +            )
++            parsed_server_url = urlparse(local_server_url)
++            if (
++                parsed_server_url.scheme != "http"
++                or parsed_server_url.hostname != "ai-inference"
++                or parsed_server_url.port != 30000
++                or parsed_server_url.path not in ("", "/")
++            ):
++                raise ValueError("invalid internal MinerU hybrid server URL")
          return cls(
              api_mode=mode,
              model_version=(

@@ -56,9 +56,6 @@ class Settings(BaseSettings):
     mineru_url: AnyHttpUrl = Field(
         default="http://mineru-api:8000", alias="MINERU_LOCAL_ENDPOINT"
     )
-    mineru_local_server_url: AnyHttpUrl = Field(
-        default="http://ai-inference:30000", alias="MINERU_LOCAL_SERVER_URL"
-    )
     rerank_url: AnyHttpUrl = Field(
         default="http://ai-inference:8001/v1/rerank", alias="AI_PLANE_RERANK_URL"
     )
@@ -90,18 +87,15 @@ class Settings(BaseSettings):
         "*:legacy-R"
     )
     mineru_api_mode: Literal["local"] = Field(default="local", alias="MINERU_API_MODE")
-    mineru_local_backend: Literal["hybrid-http-client"] = Field(
-        default="hybrid-http-client", alias="MINERU_LOCAL_BACKEND"
-    )
-    mineru_hybrid_effort: Literal["high"] = Field(
-        default="high", alias="MINERU_HYBRID_EFFORT"
+    mineru_local_backend: Literal["pipeline"] = Field(
+        default="pipeline", alias="MINERU_LOCAL_BACKEND"
     )
     mineru_local_image_analysis: bool = Field(
-        default=True, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
+        default=False, alias="MINERU_LOCAL_IMAGE_ANALYSIS"
     )
     mineru_enable_table: Literal[True] = Field(default=True, alias="MINERU_ENABLE_TABLE")
     mineru_enable_formula: Literal[True] = Field(default=True, alias="MINERU_ENABLE_FORMULA")
-    vlm_process_enable: Literal[True] = Field(default=True, alias="VLM_PROCESS_ENABLE")
+    vlm_process_enable: Literal[False] = Field(default=False, alias="VLM_PROCESS_ENABLE")
     workspace_cache_limit: int = Field(default=16, ge=1, le=128)
     query_limit: Literal[5] = 5
     ingestion_limit: Literal[1] = 1
@@ -148,7 +142,6 @@ class Settings(BaseSettings):
     @field_validator(
         "ollama_url",
         "mineru_url",
-        "mineru_local_server_url",
         "rerank_url",
     )
     @classmethod
@@ -161,7 +154,6 @@ class Settings(BaseSettings):
         allowed_by_field = {
             "ollama_url": loopback | {"host.docker.internal"},
             "mineru_url": loopback | {"mineru-api"},
-            "mineru_local_server_url": loopback | {"ai-inference"},
             "rerank_url": loopback | {"ai-inference"},
         }
         if value.host not in allowed_by_field[info.field_name]:
@@ -186,7 +178,6 @@ class Settings(BaseSettings):
             "mineru": {
                 "api_mode": self.mineru_api_mode,
                 "local_backend": self.mineru_local_backend,
-                "hybrid_effort": self.mineru_hybrid_effort,
                 "image_analysis": self.mineru_local_image_analysis,
                 "table": self.mineru_enable_table,
                 "formula": self.mineru_enable_formula,

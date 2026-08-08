@@ -94,7 +94,7 @@ def test_ready_response_shape(test_settings, fake_runtime) -> None:
     assert isinstance(data["queue"]["activeQueries"], int) and data["queue"]["activeQueries"] >= 0
 
 
-def test_ready_separates_mineru_api_and_vlm(test_settings, fake_runtime) -> None:
+def test_ready_reports_mineru_api_and_reranker_without_vlm(test_settings, fake_runtime) -> None:
     app = create_app(test_settings, fake_runtime)
     headers = signed_headers(
         method="GET",
@@ -120,4 +120,5 @@ def test_ready_separates_mineru_api_and_vlm(test_settings, fake_runtime) -> None
         response = client.get("/ready", headers=headers)
     deps = response.json()["dependencies"]
     assert "mineru_api" in deps
-    assert "mineru_vlm" in deps
+    assert "reranker" in deps
+    assert "mineru_vlm" not in deps

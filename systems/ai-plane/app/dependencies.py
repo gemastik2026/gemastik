@@ -13,7 +13,7 @@ from app.config import MODELS_LOCK_PATH, MODELS_LOCK_SHA256, Settings, load_mode
 logger = logging.getLogger("uvicorn.error")
 
 StageName = Literal[
-    "upload", "pipeline_ocr", "mineru_vlm", "lightrag_vlm",
+    "upload", "pipeline_ocr", "lightrag_vlm",
     "extract", "embedding", "rerank", "query",
 ]
 
@@ -22,7 +22,6 @@ class DependencySnapshot(TypedDict):
     postgres: Literal["healthy", "unhealthy"]
     ollama: Literal["healthy", "unhealthy"]
     mineru_api: Literal["healthy", "unhealthy"]
-    mineru_vlm: Literal["healthy", "unhealthy"]
     reranker: Literal["healthy", "unhealthy"]
     pipeline_profile: Literal["healthy", "unhealthy"]
 
@@ -109,17 +108,6 @@ async def probe_mineru_api(client: httpx.AsyncClient, settings: Settings) -> boo
         return False
 
 
-async def probe_mineru_vlm(client: httpx.AsyncClient, settings: Settings) -> bool:
-    try:
-        response = await client.get(
-            str(settings.mineru_local_server_url).rstrip("/") + "/health"
-        )
-        response.raise_for_status()
-        return True
-    except Exception:
-        return False
-
-
 async def probe_reranker(client: httpx.AsyncClient, settings: Settings) -> bool:
     try:
         base = str(settings.rerank_url).split("/v1/rerank", 1)[0]
@@ -155,14 +143,12 @@ async def probe_dependencies(
     postgres_ok = await probe_postgres(pool)
     ollama_ok = await probe_ollama(client, settings)
     mineru_api_ok = await probe_mineru_api(client, settings)
-    mineru_vlm_ok = await probe_mineru_vlm(client, settings)
     reranker_ok = await probe_reranker(client, settings)
     pipeline_profile_ok = await probe_pipeline_profile()
     return DependencySnapshot(
         postgres="healthy" if postgres_ok else "unhealthy",
         ollama="healthy" if ollama_ok else "unhealthy",
         mineru_api="healthy" if mineru_api_ok else "unhealthy",
-        mineru_vlm="healthy" if mineru_vlm_ok else "unhealthy",
         reranker="healthy" if reranker_ok else "unhealthy",
         pipeline_profile="healthy" if pipeline_profile_ok else "unhealthy",
     )

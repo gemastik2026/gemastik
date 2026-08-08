@@ -55,7 +55,7 @@ docker_artifacts() {
 
 ensure_state_dirs() {
   mkdir -p "$releases" "$config" "$data/postgres" "$data/lightrag" \
-    "$data/models/mineru-pipeline" "$data/models/mineru-vlm" "$data/models/bge-reranker-v2-m3" \
+    "$data/models/mineru-pipeline" "$data/models/bge-reranker-v2-m3" \
     "$backups" "$logs" "$state" "$root/bin" "$root/cloudflare-access" "$root/tools"
   chmod -R a+rX "$data/models" 2>/dev/null || true
 }

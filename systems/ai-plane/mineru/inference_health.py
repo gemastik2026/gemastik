@@ -6,11 +6,9 @@ from pathlib import Path
 
 READINESS_MARKER = Path("/tmp/ai-inference-ready")
 PID_FILES = (
-    Path("/tmp/mineru-vlm.pid"),
     Path("/tmp/bge-reranker.pid"),
 )
 HEALTH_ENDPOINTS = (
-    "http://127.0.0.1:30000/health",
     "http://127.0.0.1:8001/health",
 )
 

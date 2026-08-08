@@ -25,7 +25,7 @@ def test_every_build_input_is_immutable() -> None:
     assert len(lock["sourceRevisions"]["pgvector/pgvector"]) == 40
 
 
-def test_lightrag_patch_sets_supported_high_effort_and_internal_server() -> None:
+def test_lightrag_patch_supports_pipeline_without_forcing_vlm_server() -> None:
     patch = (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text()
 
     assert '"effort": self.hybrid_effort' in patch
@@ -33,8 +33,11 @@ def test_lightrag_patch_sets_supported_high_effort_and_internal_server() -> None
     assert '"formula_enable": _bool_form(self.enable_formula)' in patch
     assert '"table_enable": _bool_form(self.enable_table)' in patch
     assert '"image_analysis": _bool_form(self.local_image_analysis)' in patch
+    assert 'local_backend == "hybrid-http-client"' in patch
+    assert 'local_backend not in ("pipeline", "hybrid-http-client")' in patch
     assert "MINERU_HYBRID_EFFORT" in patch
     assert "MINERU_LOCAL_SERVER_URL" in patch
+    assert "http://ai-inference:30000" not in patch
     assert '"effort": "medium"' not in patch
     assert "_" + "gemastik_fast_effort" not in patch
 

@@ -53,7 +53,7 @@ def test_network_membership() -> None:
     assert networks == {
         "lightrag-adapter": {"storage", "documents", "inference", "ollama-egress"},
         "lightrag-postgres": {"storage"},
-        "mineru-api": {"documents", "inference"},
+        "mineru-api": {"documents"},
         "ai-inference": {"inference"},
     }
 
@@ -103,12 +103,27 @@ def test_mineru_parser_and_vllm_use_separate_python_dependency_views() -> None:
     assert vllm_env["PYTHONPATH"] == "/opt/mineru-runtime"
 
 
-def test_lightrag_adapter_enables_mineru_image_analysis() -> None:
+def test_lightrag_adapter_disables_mineru_vlm_paths() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     environment = compose["services"]["lightrag-adapter"]["environment"]
 
-    assert environment["MINERU_LOCAL_IMAGE_ANALYSIS"] == "true"
-    assert environment["VLM_PROCESS_ENABLE"] == "true"
+    assert environment["MINERU_LOCAL_BACKEND"] == "pipeline"
+    assert environment["MINERU_LOCAL_IMAGE_ANALYSIS"] == "false"
+    assert environment["VLM_PROCESS_ENABLE"] == "false"
+    assert "MINERU_HYBRID_EFFORT" not in environment
+    assert "MINERU_LOCAL_SERVER_URL" not in environment
+
+
+def test_ai_inference_runs_only_reranker_without_mineru_vlm_mount() -> None:
+    compose = yaml.safe_load((ROOT / "compose.yml").read_text())
+    service = compose["services"]["ai-inference"]
+    volumes = "\n".join(service.get("volumes", []))
+    healthcheck = " ".join(service["healthcheck"]["test"])
+
+    assert "mineru-vlm" not in volumes
+    assert "bge-reranker-v2-m3" in volumes
+    assert "30000" not in healthcheck
+    assert "8001/health" in healthcheck
 
 
 def test_every_runtime_has_security_and_resource_bounds() -> None:

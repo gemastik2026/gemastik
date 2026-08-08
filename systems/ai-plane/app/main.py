@@ -8,7 +8,6 @@ import asyncpg
 import httpx
 from fastapi import FastAPI, Request
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
-from lightrag.parser.external.mineru.client import MinerURawClient
 from pydantic import ValidationError
 from starlette.datastructures import UploadFile
 
@@ -124,7 +123,10 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         app.state.parse_jobs = ParseJobService(
             root=settings.working_dir / "parse-jobs",
             admission=app.state.admission,
-            mineru_factory=MinerURawClient,
+            mineru_factory=lambda: FastMinerUClient(
+                str(settings.mineru_url),
+                timeout_seconds=settings.parse_timeout_seconds,
+            ),
             fast_mineru_factory=lambda: FastMinerUClient(
                 str(settings.mineru_url),
                 timeout_seconds=settings.parse_timeout_seconds,

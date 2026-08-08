@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import base64
 import json
 import math
 import os
@@ -16,53 +15,23 @@ from typing import Any
 
 READINESS_MARKER = Path("/tmp/ai-inference-ready")
 PID_FILES = (
-    Path("/tmp/mineru-vlm.pid"),
     Path("/tmp/bge-reranker.pid"),
 )
 HEALTH_ENDPOINTS = (
-    "http://127.0.0.1:30000/health",
     "http://127.0.0.1:8001/health",
 )
 LOCKED_SETTINGS = {
-    "MINERU_VLM_MODEL_PATH": "/models/mineru-vlm",
-    "MINERU_VLM_SERVED_MODEL": "opendatalab/MinerU2.5-Pro-2605-1.2B",
     "RERANKER_MODEL_PATH": "/models/bge-reranker-v2-m3",
     "RERANKER_SERVED_MODEL": "BAAI/bge-reranker-v2-m3",
 }
-ONE_PIXEL_PNG = base64.b64encode(
-    base64.b64decode(
-        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
-        "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="
-    )
-).decode("ascii")
 
 
-def child_commands(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
+def child_commands(env: Mapping[str, str]) -> tuple[list[str], ...]:
     for name, expected in LOCKED_SETTINGS.items():
         actual = env.get(name, expected)
         if actual != expected:
             raise ValueError(f"{name} must be {expected!r}")
 
-    mineru = [
-        "mineru-openai-server",
-        "--model",
-        LOCKED_SETTINGS["MINERU_VLM_MODEL_PATH"],
-        "--served-model-name",
-        LOCKED_SETTINGS["MINERU_VLM_SERVED_MODEL"],
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "30000",
-        "--max-model-len",
-        "8192",
-        "--max-num-seqs",
-        "1",
-        "--gpu-memory-utilization",
-        "0.30",
-        "--generation-config",
-        "auto",
-        "--no-enable-log-requests",
-    ]
     reranker = [
         "vllm",
         "serve",
@@ -81,7 +50,7 @@ def child_commands(env: Mapping[str, str]) -> tuple[list[str], list[str]]:
         "0.20",
         "--no-enable-log-requests",
     ]
-    return mineru, reranker
+    return (reranker,)
 
 
 def _atomic_write(path: Path, value: str) -> None:
@@ -155,32 +124,6 @@ def valid_rerank_response(payload: object) -> bool:
 
 def warm_up(timeout: float) -> None:
     wait_for_health(timeout)
-    multimodal = json_request(
-        "http://127.0.0.1:30000/v1/chat/completions",
-        {
-            "model": LOCKED_SETTINGS["MINERU_VLM_SERVED_MODEL"],
-            "messages": [
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": "Read this test image."},
-                        {
-                            "type": "image_url",
-                            "image_url": {
-                                "url": f"data:image/png;base64,{ONE_PIXEL_PNG}"
-                            },
-                        },
-                    ],
-                }
-            ],
-            "max_tokens": 1,
-            "temperature": 0,
-        },
-        timeout=timeout,
-    )
-    if not isinstance(multimodal.get("choices"), list) or not multimodal["choices"]:
-        raise RuntimeError("MINERU_VLM_WARMUP_FAILED")
-
     rerank = json_request(
         "http://127.0.0.1:8001/v1/rerank",
         {
@@ -212,7 +155,7 @@ def _terminate_children(processes: Sequence[subprocess.Popen]) -> None:
 
 def supervise(commands: Sequence[Sequence[str]]) -> int:
     if len(commands) != len(PID_FILES):
-        raise ValueError("exactly two inference child commands are required")
+        raise ValueError(f"exactly {len(PID_FILES)} inference child command is required")
     _remove_runtime_files()
     processes: list[subprocess.Popen] = []
     try:

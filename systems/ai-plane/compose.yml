@@ -69,7 +69,6 @@ services:
       TRANSFORMERS_OFFLINE: "1"
       CUDA_VISIBLE_DEVICES: "0"
     volumes:
-      - "${AI_PLANE_HOME}/data/models/mineru-vlm/snapshots/bff20d4ae2bf202df9f45284b4d43681555a97ed:/models/mineru-vlm:ro"
       - "${AI_PLANE_HOME}/data/models/bge-reranker-v2-m3/snapshots/953dc6f6f85a1b2dbfca4c34a2796e7dde08d41e:/models/bge-reranker-v2-m3:ro"
     tmpfs: ["/tmp:size=2g,mode=1777,exec"]
     read_only: true
@@ -84,7 +83,7 @@ services:
     networks:
       - inference
     healthcheck:
-      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:30000/health', timeout=2)"]
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=2)"]
       interval: 20s
       timeout: 5s
       retries: 30
@@ -126,11 +125,8 @@ services:
     read_only: true
     pids_limit: 1024
     mem_limit: 8g
-    depends_on:
-      ai-inference: { condition: service_healthy }
     networks:
       - documents
-      - inference
     healthcheck:
       test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 20s
@@ -153,11 +149,9 @@ services:
       LIGHTRAG_COMMIT: "950161873b5b6f133cc9c2913a0fd0e61120c207"
       MINERU_API_MODE: local
       MINERU_LOCAL_ENDPOINT: http://mineru-api:8000
-      MINERU_LOCAL_BACKEND: hybrid-http-client
-      MINERU_HYBRID_EFFORT: high
-      MINERU_LOCAL_SERVER_URL: http://ai-inference:30000
-      MINERU_LOCAL_IMAGE_ANALYSIS: "true"
-      VLM_PROCESS_ENABLE: "true"
+      MINERU_LOCAL_BACKEND: pipeline
+      MINERU_LOCAL_IMAGE_ANALYSIS: "false"
+      VLM_PROCESS_ENABLE: "false"
       AI_PLANE_RERANK_URL: http://ai-inference:8001/v1/rerank
       INPUT_DIR: /var/lib/lightrag/inputs
       MAX_PARALLEL_INSERT: "1"

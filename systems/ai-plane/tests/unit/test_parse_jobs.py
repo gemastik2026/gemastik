@@ -118,29 +118,25 @@ async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_pdf_falls_back_to_mineru_pipeline_when_hybrid_output_is_empty(
+async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(
     tmp_path, monkeypatch
 ):
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     calls: list[str] = []
 
-    class FailingHybridMinerU:
-        parser_version = "mineru-hybrid"
+    class HybridMinerU:
 
         async def download_into(self, raw_dir, source_path, upload_name=None):
             calls.append("hybrid")
-            raise RuntimeError("MinerU bundle missing required content_list.json")
+            raise AssertionError("pipeline parsing must not start the hybrid client")
 
-    class PipelineMinerU:
+    class FailingPipelineMinerU:
         parser_version = "mineru-pipeline-fast-v1"
 
         async def download_into(self, raw_dir, source_path, upload_name=None):
             calls.append("pipeline")
-            (raw_dir / "content.md").write_text(
-                "# Struktur Organisasi\n\n"
-                "Hasil OCR MinerU untuk dokumen PDF yang cukup panjang."
-            )
+            raise RuntimeError("pipeline unavailable")
 
     monkeypatch.setattr(
         "app.documents.magic.from_buffer",
@@ -149,8 +145,9 @@ async def test_pdf_falls_back_to_mineru_pipeline_when_hybrid_output_is_empty(
     service = ParseJobService(
         root=tmp_path,
         admission=AdmissionController(),
-        mineru_factory=FailingHybridMinerU,
-        fast_mineru_factory=PipelineMinerU,
+        mineru_factory=HybridMinerU,
+        fast_mineru_factory=FailingPipelineMinerU,
+        prefer_fast_pdf=True,
         pipeline_version=PIPELINE,
         ttl_seconds=3600,
     )
@@ -163,10 +160,11 @@ async def test_pdf_falls_back_to_mineru_pipeline_when_hybrid_output_is_empty(
     result = await service.create(KEY, metadata, pdf_body)
     await service.wait_for_test_tasks()
 
-    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
-    assert calls == ["hybrid", "pipeline"]
-    manifest = await service.manifest(KEY, result.parseJobKey)
-    assert manifest.parserVersion == "mineru-pipeline-fast-v1+fallback"
+    status = await service.status(KEY, result.parseJobKey)
+    assert status.status == "failed"
+    assert status.failure is not None
+    assert status.failure.retryable is True
+    assert calls == ["pipeline"]
 
 
 @pytest.mark.asyncio
