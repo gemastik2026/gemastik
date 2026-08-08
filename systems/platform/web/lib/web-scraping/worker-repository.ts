@@ -15,6 +15,15 @@ import { indexDocumentWithoutServing } from "@/lib/lightrag/lifecycle";
 type RpcError = { message?: string; hint?: string; code?: string };
 type RpcResult = { data: unknown; error: RpcError | null };
 
+function rpcErrorMessage(error: RpcError | undefined): string {
+  if (!error) return "no error payload";
+  return [error.message, error.hint, error.code]
+    .filter((value): value is string => typeof value === "string" && value.length > 0)
+    .join(" | ")
+    .replace(/[\r\n]+/g, " ")
+    .slice(0, 240);
+}
+
 function rpcCode(error: RpcError | undefined): string {
   if (!error) return "WEB_SCRAPE_RPC_FAILED";
   for (const candidate of [error.message, error.hint, error.code]) {
@@ -760,7 +769,11 @@ export type SafeIndexJob = {
   counts: Record<string, number>;
 };
 
-const INDEX_LEASE_SECONDS = 90;
+// LightRAG serializes ingestion per workspace. Keep the lease longer than a
+// normal PDF indexing run so a transient admission response can be retried
+// without another worker taking the same result midway through promotion.
+const INDEX_LEASE_SECONDS = 300;
+const PURGE_LEASE_SECONDS = 90;
 
 async function rpcVoid(
   db: ReturnType<typeof createAdminSupabase>,
@@ -768,7 +781,14 @@ async function rpcVoid(
   args: Record<string, unknown>,
 ): Promise<void> {
   const result = await (db.rpc as unknown as (name: string, args: Record<string, unknown>) => Promise<RpcResult>)(name, args);
-  if (result.error) throw new Error(rpcCode(result.error as RpcError | undefined));
+  if (result.error) {
+    const error = result.error as RpcError;
+    throw Object.assign(new Error(rpcCode(error)), {
+      code: rpcCode(error),
+      retryable: rpcCode(error) === "WEB_SCRAPE_RPC_FAILED",
+      detail: rpcErrorMessage(error),
+    });
+  }
 }
 
 async function claimNextIndexResultImpl(
@@ -803,7 +823,7 @@ async function claimNextOptionsPurgeImpl(
 ): Promise<ClaimedOptionsPurge | null> {
   const rows = await rpcRowsWithDb(db, "claim_web_scrape_options_purge", {
     worker_id: workerId,
-    lease_seconds: INDEX_LEASE_SECONDS,
+    lease_seconds: PURGE_LEASE_SECONDS,
   });
   if (!rows.length) return null;
   const row = rows[0];
@@ -1072,6 +1092,7 @@ export async function processIndexResultWork(
   claimed: ClaimedIndexResult,
   ports: IndexResultPorts,
   signal: AbortSignal,
+  mutationGeneration?: string,
 ): Promise<void> {
   const artifact = await ports.downloadMarkdown({
     bucket: claimed.artifactBucket,
@@ -1110,6 +1131,7 @@ export async function processIndexResultWork(
       mediaType: claimed.artifactMediaType,
       bytes: artifact.bytes,
       signal,
+      mutationGeneration,
     });
   }
   await ports.repository.completeResultIndex({

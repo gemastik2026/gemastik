@@ -155,7 +155,7 @@ curl --fail --silent --show-error --max-time 10 http://127.0.0.1:9621/health >/d
   || die "Endpoint probe failed for: http://127.0.0.1:9621/health"
 pass "Endpoint probe succeeded: http://127.0.0.1:9621/health"
 
-for probe in "mineru-api|http://127.0.0.1:8000/health" "ai-inference|http://127.0.0.1:30000/health"; do
+for probe in "mineru-api|http://127.0.0.1:8000/health" "ai-inference|http://127.0.0.1:8001/health"; do
   service="${probe%%|*}"
   endpoint="${probe#*|}"
   container="$(compose ps -q "$service" 2>/dev/null || true)"

@@ -263,7 +263,7 @@ describe("claiming index and purge work", () => {
 
     expect(fake.rpc).toHaveBeenCalledWith("claim_web_scrape_index_result", {
       worker_id: "worker-1",
-      lease_seconds: 90,
+      lease_seconds: 300,
     });
     expect(claimed).toEqual({
       jobId: JOB,
@@ -486,6 +486,28 @@ describe("worker index result processing", () => {
       }),
     );
     expect(repository.completeResultIndex).not.toHaveBeenCalled();
+  });
+
+  it("retries a transient LightRAG overload before marking the result failed", async () => {
+    const { ports, repository } = makePorts();
+    vi.mocked(indexDocumentWithoutServing)
+      .mockRejectedValueOnce(Object.assign(new Error("OVERLOADED"), {
+        code: "OVERLOADED",
+        retryable: true,
+      }))
+      .mockResolvedValueOnce({
+        workspaceKey: expectedIsolatedWorkspace,
+        documentKey: expectedIsolatedDocument,
+        contentChecksum: CHECKSUM,
+        pipelineHash: PIPELINE_HASH,
+      });
+    const worker = workerWithPorts(ports);
+
+    await worker.processIndexResult(claimedIndexResult, new AbortController().signal);
+
+    expect(indexDocumentWithoutServing).toHaveBeenCalledTimes(2);
+    expect(repository.markIndexResultFailed).not.toHaveBeenCalled();
+    expect(repository.completeResultIndex).toHaveBeenCalledOnce();
   });
 
   it("links an already-indexed checksum without duplicate ingestion", async () => {

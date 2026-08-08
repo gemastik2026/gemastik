@@ -27,7 +27,9 @@ export const DEFAULT_SCRAPE_OPTIONS = {
   timeoutMs: 30_000,
   mobile: false,
   blockAds: true,
-  parsePdf: true,
+  // Retained only so old persisted job options remain readable. The worker
+  // never forwards this legacy flag to Firecrawl; document assets go to MinerU.
+  parsePdf: false,
   attributes: [],
 } as const;
 

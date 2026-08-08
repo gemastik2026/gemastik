@@ -94,10 +94,11 @@ describe("FirecrawlPlayground forms and composition", () => {
       expect(screen.getByRole("checkbox", { name: label })).toBeInTheDocument();
     }
     for (const label of [
-      "Only main content", "Mobile emulation", "Block ads", "Parse PDF",
+      "Only main content", "Mobile emulation", "Block ads",
     ]) {
       expect(screen.getByRole("switch", { name: label })).toBeInTheDocument();
     }
+    expect(screen.queryByRole("switch", { name: "Parse PDF" })).not.toBeInTheDocument();
     expect(screen.getByLabelText("Wait (ms)")).toBeInTheDocument();
     expect(screen.getByLabelText("Timeout (ms)")).toBeInTheDocument();
     expect(screen.getByLabelText("Include selectors")).toBeInTheDocument();
@@ -227,7 +228,7 @@ describe("FirecrawlPlayground forms and composition", () => {
         timeoutMs: 30_000,
         mobile: false,
         blockAds: true,
-        parsePdf: true,
+        parsePdf: false,
         attributes: [],
       },
     });

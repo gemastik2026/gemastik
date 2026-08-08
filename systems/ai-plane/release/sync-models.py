@@ -50,16 +50,7 @@ def sync_models(ai_plane_home: Path, lock_file: Path) -> None:
         snapshot_download(repo_id=pipeline_repo, revision=pipeline_rev, local_dir=str(pipeline_dest))
         chmod_recursive(models_dir / "mineru-pipeline")
 
-    # 2. mineru-vlm
-    vlm_repo = "opendatalab/MinerU2.5-Pro-2605-1.2B"
-    vlm_rev = lock["mineru"][vlm_repo]
-    vlm_dest = models_dir / "mineru-vlm" / "snapshots" / vlm_rev
-    if not vlm_dest.is_dir() or not any(vlm_dest.iterdir()):
-        print(f"Downloading {vlm_repo} (revision {vlm_rev})...")
-        snapshot_download(repo_id=vlm_repo, revision=vlm_rev, local_dir=str(vlm_dest))
-        chmod_recursive(models_dir / "mineru-vlm")
-
-    # 3. bge-reranker-v2-m3
+    # 2. bge-reranker-v2-m3
     reranker_repo = "BAAI/bge-reranker-v2-m3"
     reranker_rev = lock["reranker"]["revision"]
     reranker_dest = models_dir / "bge-reranker-v2-m3" / "snapshots" / reranker_rev

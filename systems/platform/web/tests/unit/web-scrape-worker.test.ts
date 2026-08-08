@@ -205,25 +205,28 @@ describe("processClaimedAttempt", () => {
     );
   });
 
-  it("always asks a new Crawl for links and preserves pagination query parameters", async () => {
+  it("uses bounded scrape link discovery for PPID document listings", async () => {
     const ports = portsFixture();
     const claimed = attemptFixture("crawl", {
       sourceUrl: "https://ppid.bojonegorokab.go.id/dokumen-publik",
       firecrawlJobId: null,
     });
-    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockResolvedValue({ jobId: "fc-1" });
-    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([]));
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(makeDoc({
+      sourceUrl: claimed.sourceUrl,
+      finalUrl: claimed.sourceUrl,
+    }));
 
     await processClaimedAttempt(claimed, ports, new AbortController().signal);
 
-    expect(ports.firecrawl.startCrawl).toHaveBeenCalledWith(
+    expect(ports.firecrawl.scrape).toHaveBeenCalledWith(
       expect.objectContaining({
         url: claimed.sourceUrl,
-        ignoreQueryParameters: false,
-        scrape: expect.objectContaining({ formats: expect.arrayContaining(["links"]) }),
+        formats: expect.arrayContaining(["links"]),
       }),
       expect.any(AbortSignal),
     );
+    expect(ports.firecrawl.startCrawl).not.toHaveBeenCalled();
+    expect(ports.persistAcquiredDocument).not.toHaveBeenCalled();
   });
 
   it("asks a PPID news Crawl for images as well as links", async () => {
@@ -285,7 +288,7 @@ describe("processClaimedAttempt", () => {
       title: "SOP",
       markdown: "# SOP",
     });
-    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([listing]));
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(listing);
     (ports.acquireDocument as ReturnType<typeof vi.fn>).mockResolvedValue(office);
 
     await processClaimedAttempt(claimed, ports, new AbortController().signal);
@@ -318,7 +321,7 @@ describe("processClaimedAttempt", () => {
       title: "Regulasi",
       markdown: "# Regulasi",
     });
-    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue(completeCrawlPage([listing]));
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(listing);
     (ports.acquireDocument as ReturnType<typeof vi.fn>).mockResolvedValue(regulation);
 
     await processClaimedAttempt(claimed, ports, new AbortController().signal);
@@ -333,7 +336,56 @@ describe("processClaimedAttempt", () => {
     );
   });
 
-  it("recovers a PPID download when Firecrawl reports that URL as a failure", async () => {
+  it("uses bounded scrape link discovery for PPID regulation listings", async () => {
+    const ports = portsFixture();
+    const claimed = attemptFixture("crawl", {
+      sourceUrl: "https://ppid.bojonegorokab.go.id/regulasi",
+      firecrawlJobId: null,
+    });
+    const downloadUrl = "https://ppid.bojonegorokab.go.id/regulasi/20/download";
+    const listing = makeDoc({
+      sourceUrl: claimed.sourceUrl,
+      finalUrl: claimed.sourceUrl,
+      links: [downloadUrl],
+    });
+    const regulation = makeDoc({
+      sourceUrl: downloadUrl,
+      finalUrl: downloadUrl,
+      title: "Regulasi",
+      markdown: "# Regulasi",
+    });
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(listing);
+    (ports.firecrawl.startCrawl as ReturnType<typeof vi.fn>).mockRejectedValue(
+      new Error("crawl must not be started for PPID document listings"),
+    );
+    (ports.acquireDocument as ReturnType<typeof vi.fn>).mockResolvedValue(regulation);
+
+    await processClaimedAttempt(claimed, ports, new AbortController().signal);
+
+    expect(ports.firecrawl.scrape).toHaveBeenCalledWith(
+      expect.objectContaining({
+        url: claimed.sourceUrl,
+        formats: expect.arrayContaining(["markdown", "links"]),
+      }),
+      expect.any(AbortSignal),
+    );
+    expect(ports.firecrawl.startCrawl).not.toHaveBeenCalled();
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledTimes(1);
+    expect(ports.acquireDocument).toHaveBeenCalledWith({
+      attempt: claimed,
+      url: downloadUrl,
+      signal: expect.any(AbortSignal),
+    });
+    expect(ports.persistAcquiredDocument).toHaveBeenCalledWith(
+      expect.objectContaining({ attempt: claimed, document: regulation }),
+    );
+    expect(ports.finishAcquisition).toHaveBeenCalledWith(
+      claimed.jobId,
+      expect.objectContaining({ nextState: "needs_review" }),
+    );
+  });
+
+  it("recovers a PPID download from a listing scrape", async () => {
     const ports = portsFixture();
     const claimed = attemptFixture("crawl", {
       sourceUrl: "https://ppid.bojonegorokab.go.id/dokumen-publik",
@@ -341,12 +393,11 @@ describe("processClaimedAttempt", () => {
     });
     const directUrl = "https://ppid.bojonegorokab.go.id/dokumen/policy/download";
     const office = makeDoc({ sourceUrl: directUrl, finalUrl: directUrl, markdown: "# Policy" });
-    (ports.firecrawl.getJobPage as ReturnType<typeof vi.fn>).mockResolvedValue({
-      status: "completed",
-      documents: [],
-      failures: [{ url: directUrl, code: "UNSUPPORTED_FILE", retryable: false }],
-      nextCursor: null,
-    });
+    (ports.firecrawl.scrape as ReturnType<typeof vi.fn>).mockResolvedValue(makeDoc({
+      sourceUrl: claimed.sourceUrl,
+      finalUrl: claimed.sourceUrl,
+      links: [directUrl],
+    }));
     (ports.acquireDocument as ReturnType<typeof vi.fn>).mockResolvedValue(office);
 
     await processClaimedAttempt(claimed, ports, new AbortController().signal);

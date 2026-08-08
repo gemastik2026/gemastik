@@ -47,6 +47,13 @@ def valid_pdf() -> bytes:
     return output.getvalue()
 
 
+def test_default_pdf_image_limit_covers_fragmented_word_exports(tmp_path):
+    service = ParseJobService(root=tmp_path, admission=AdmissionController())
+
+    assert service.max_pages == 2000
+    assert service.max_images == 3000
+
+
 @pytest.mark.asyncio
 async def test_completed_parse_never_receives_a_lightrag_instance(tmp_path):
     service = ParseJobService(
@@ -109,6 +116,107 @@ async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
     assert manifest.statistics.headingCount >= 1
     assert manifest.statistics.tableCount >= 1
     assert manifest.statistics.textLength > 0
+
+
+@pytest.mark.asyncio
+async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(
+    tmp_path, monkeypatch
+):
+    pdf_body = valid_pdf()
+    pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
+    calls: list[str] = []
+
+    class HybridMinerU:
+
+        async def download_into(self, raw_dir, source_path, upload_name=None):
+            calls.append("hybrid")
+            raise AssertionError("pipeline parsing must not start the hybrid client")
+
+    class FailingPipelineMinerU:
+        parser_version = "mineru-pipeline-fast-v1"
+
+        async def download_into(self, raw_dir, source_path, upload_name=None):
+            calls.append("pipeline")
+            raise RuntimeError("pipeline unavailable")
+
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        mineru_factory=HybridMinerU,
+        fast_mineru_factory=FailingPipelineMinerU,
+        prefer_fast_pdf=True,
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        pdf_checksum,
+        filename="struktur.pdf",
+        media_type="application/pdf",
+    )
+
+    result = await service.create(KEY, metadata, pdf_body)
+    await service.wait_for_test_tasks()
+
+    status = await service.status(KEY, result.parseJobKey)
+    assert status.status == "failed"
+    assert status.failure is not None
+    assert status.failure.retryable is True
+    assert calls == ["pipeline"]
+
+
+@pytest.mark.asyncio
+async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(
+    tmp_path, monkeypatch
+):
+    pdf_body = valid_pdf()
+    pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
+    calls: list[str] = []
+
+    class HybridMinerU:
+        async def download_into(self, raw_dir, source_path, upload_name=None):
+            calls.append("hybrid")
+            raise AssertionError("production PDFs should not start hybrid first")
+
+    class PipelineMinerU:
+        parser_version = "mineru-pipeline-fast-v1"
+
+        async def download_into(self, raw_dir, source_path, upload_name=None):
+            calls.append("pipeline")
+            (raw_dir / "content.md").write_text(
+                "# Masterplan\n\n"
+                "Hasil OCR MinerU pipeline untuk dokumen PDF yang cukup panjang."
+            )
+
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        mineru_factory=HybridMinerU,
+        fast_mineru_factory=PipelineMinerU,
+        prefer_fast_pdf=True,
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        pdf_checksum,
+        filename="masterplan.pdf",
+        media_type="application/pdf",
+    )
+
+    result = await service.create(KEY, metadata, pdf_body)
+    await service.wait_for_test_tasks()
+
+    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert calls == ["pipeline"]
+    manifest = await service.manifest(KEY, result.parseJobKey)
+    assert manifest.parserVersion == "mineru-pipeline-fast-v1"
 
 
 @pytest.mark.asyncio

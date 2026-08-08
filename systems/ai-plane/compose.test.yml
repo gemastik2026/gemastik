@@ -4,6 +4,6 @@ services:
   mineru-api:
     ports: ["127.0.0.1:58000:8000"]
   ai-inference:
-    ports: ["127.0.0.1:58001:8001", "127.0.0.1:53000:30000"]
+    ports: ["127.0.0.1:58001:8001"]
   lightrag-adapter:
     ports: ["127.0.0.1:59621:9621"]

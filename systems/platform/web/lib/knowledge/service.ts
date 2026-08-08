@@ -77,7 +77,7 @@ async function loadIndexedArtifactText(
 ): Promise<string> {
   const artifactBucket = indexedDoc?.artifact_bucket;
   if (
-    !["knowledge-files", "web-scrape-files"].includes(artifactBucket ?? "")
+    (artifactBucket !== "knowledge-files" && artifactBucket !== "web-scrape-files")
     || !indexedDoc?.artifact_storage_key
     || !["text/markdown", "text/plain"].includes(indexedDoc.artifact_media_type ?? "")
   ) return "";
