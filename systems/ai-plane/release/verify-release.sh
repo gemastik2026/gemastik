@@ -7,12 +7,39 @@ pass() { printf '  ✓ %s\n' "$*"; }
 compose_project="faishal-gemastik-ai-plane"
 
 release_dir="${1:-}"
+env_file="${AI_PLANE_ENV_FILE:-}"
+expected_release="${AI_PLANE_RELEASE_SHA:-}"
+
+if [[ -z "$env_file" && -n "${AI_PLANE_HOME:-}" && -f "$AI_PLANE_HOME/config/ai-plane.env" ]]; then
+  env_file="$AI_PLANE_HOME/config/ai-plane.env"
+fi
+
+if [[ -n "$env_file" && -f "$env_file" ]]; then
+  set -a
+  # shellcheck source=/dev/null
+  . "$env_file"
+  set +a
+  [[ -z "$expected_release" ]] || export AI_PLANE_RELEASE_SHA="$expected_release"
+fi
+
 if [[ -n "$release_dir" ]]; then
   compose_file="$release_dir/systems/ai-plane/compose.yml"
   [[ -f "$compose_file" ]] || die "compose file not found: $compose_file"
-  compose() { docker compose -p "$compose_project" -f "$compose_file" "$@"; }
+  compose() {
+    if [[ -n "$env_file" && -f "$env_file" ]]; then
+      docker compose --env-file "$env_file" -p "$compose_project" -f "$compose_file" "$@"
+    else
+      docker compose -p "$compose_project" -f "$compose_file" "$@"
+    fi
+  }
 else
-  compose() { docker compose -p "$compose_project" "$@"; }
+  compose() {
+    if [[ -n "$env_file" && -f "$env_file" ]]; then
+      docker compose --env-file "$env_file" -p "$compose_project" "$@"
+    else
+      docker compose -p "$compose_project" "$@"
+    fi
+  }
 fi
 
 firecrawl_services=(
@@ -74,9 +101,9 @@ for svc in "${firecrawl_services[@]}"; do
   [[ "$svc" == "firecrawl-api" ]] && continue
   container="$(compose ps -q "$svc" 2>/dev/null || true)"
   [[ -z "$container" ]] && continue
-  ports="$(docker inspect --format '{{ .NetworkSettings.Ports }}' "$container" 2>/dev/null || true)"
-  if [[ -n "$ports" && "$ports" != "map[]" ]]; then
-    die "firecrawl $svc has unexpected published ports: $ports"
+  published_ports="$(docker inspect --format '{{ range $bindings := .NetworkSettings.Ports }}{{ range $bindings }}{{ .HostIp }}:{{ .HostPort }}{{ "\n" }}{{ end }}{{ end }}' "$container" 2>/dev/null || true)"
+  if [[ -n "$published_ports" ]]; then
+    die "firecrawl $svc has unexpected published ports: $published_ports"
   fi
 done
 pass "No other firecrawl ports published"
@@ -124,10 +151,20 @@ fi
 
 echo ""
 echo "9) AI-plane Endpoint HTTP Health Probes"
-for endpoint in "http://127.0.0.1:9621/health" "http://127.0.0.1:8000/health" "http://127.0.0.1:30000/health"; do
-  curl --fail --silent --show-error --max-time 10 "$endpoint" >/dev/null \
-    || die "Endpoint probe failed for: $endpoint"
-  pass "Endpoint probe succeeded: $endpoint"
+curl --fail --silent --show-error --max-time 10 http://127.0.0.1:9621/health >/dev/null \
+  || die "Endpoint probe failed for: http://127.0.0.1:9621/health"
+pass "Endpoint probe succeeded: http://127.0.0.1:9621/health"
+
+for probe in "mineru-api|http://127.0.0.1:8000/health" "ai-inference|http://127.0.0.1:30000/health"; do
+  service="${probe%%|*}"
+  endpoint="${probe#*|}"
+  container="$(compose ps -q "$service" 2>/dev/null || true)"
+  [[ -n "$container" ]] || die "Endpoint probe container missing: $service"
+  docker exec "$container" python3 -c \
+    "import urllib.request; urllib.request.urlopen('$endpoint', timeout=10).read()" \
+    >/dev/null \
+    || die "Endpoint probe failed for: $service $endpoint"
+  pass "Endpoint probe succeeded in $service: $endpoint"
 done
 
 echo ""
