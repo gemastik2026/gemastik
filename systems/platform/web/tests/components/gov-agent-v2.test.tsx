@@ -67,7 +67,7 @@ describe("Message component", () => {
         message={{
           id: "msg-2",
           role: "assistant",
-          content: "Jawaban dengan sumber.",
+          content: "Jawaban dengan sumber [1] dan [2].",
           status: "committed",
           citations: [
             { sourceId: "src-1", title: "UU Pelayanan Publik", location: { pasal: 5 } },
@@ -80,6 +80,68 @@ describe("Message component", () => {
     expect(screen.getByTestId("message-citations")).toBeInTheDocument();
     expect(screen.getByText("UU Pelayanan Publik")).toBeInTheDocument();
     expect(screen.getByText("Peraturan Bupati No. 12/2023")).toBeInTheDocument();
+  });
+
+  it("links inline markers and hides citations not used by the answer", () => {
+    render(
+      <Message
+        message={{
+          id: "msg-citations",
+          role: "assistant",
+          content: "Syarat tersedia pada halaman resmi [1].",
+          status: "committed",
+          citations: [
+            {
+              referenceId: "1",
+              sourceId: "src-1",
+              title: "Halaman resmi",
+              location: { type: "url", url: "https://example.go.id" },
+            },
+            {
+              referenceId: "2",
+              sourceId: "src-2",
+              title: "Sumber tidak digunakan",
+              location: { type: "url", url: "https://example.go.id/unused" },
+            },
+          ],
+        }}
+        error={null}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute(
+      "href",
+      "#citation-1",
+    );
+    expect(screen.getByText("Halaman resmi")).toBeInTheDocument();
+    expect(screen.queryByText("Sumber tidak digunakan")).not.toBeInTheDocument();
+    expect(screen.getByTestId("message-citations").querySelector("li"))
+      .toHaveAttribute("id", "citation-1");
+  });
+
+  it("uses the legacy citation position when a reference ID is absent", () => {
+    render(
+      <Message
+        message={{
+          id: "msg-legacy-citations",
+          role: "assistant",
+          content: "Informasi tersedia pada sumber [1].",
+          status: "committed",
+          citations: [{
+            sourceId: "src-legacy",
+            title: "Sumber lama",
+            location: { type: "file" },
+          }],
+        }}
+        error={null}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "[1]" })).toHaveAttribute(
+      "href",
+      "#citation-1",
+    );
+    expect(screen.getByText("Sumber lama")).toBeInTheDocument();
   });
 
   it("renders friendly error message instead of raw code", () => {
@@ -200,7 +262,7 @@ describe("GovAgentDialog component", () => {
               {
                 id: "a-1",
                 role: "assistant",
-                content: "Hasil pengecekan.",
+                content: "Hasil pengecekan [1].",
                 status: "committed",
                 citations: [{ sourceId: "src-1", title: "Sumber Data", location: { page: 1 } }],
               },
