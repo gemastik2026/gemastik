@@ -37,6 +37,13 @@ function knowledgeInlineEditingExpandSql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function ownerScopedWorkerSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) => name.endsWith("_owner_scoped_knowledge_worker.sql"));
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("knowledge job lifecycle migration", () => {
   it("keeps an active source ready when a replacement revision is claimed", () => {
     const sql = lifecycleGuardSql();
@@ -98,5 +105,26 @@ describe("knowledge job lifecycle migration", () => {
     expect(sql).toContain("knowledge_sources_latest_revision_idx");
     expect(sql).toContain("knowledge_jobs_claimable_idx");
     expect(sql).toContain("knowledge_revisions_created_by_idx");
+  });
+
+  it("allows the ingestion worker to claim active institution-owned spaces", () => {
+    const sql = ownerScopedWorkerSql();
+    expect(sql).toContain("create or replace function public.claim_knowledge_job");
+    expect(sql).toContain("join public.knowledge_spaces");
+    expect(sql).toContain("institution.status = 'active'");
+    expect(sql).not.toContain("private.platform_knowledge_space_id()");
+    expect(sql).toContain("create or replace function public.complete_knowledge_isolated_index");
+    expect(sql).toContain("knowledge_space_id = v_job.knowledge_space_id");
+  });
+
+  it("creates a reparse draft without reusing a published revision", () => {
+    const sql = ownerScopedWorkerSql();
+    expect(sql).toContain("create or replace function public.reparse_knowledge_source");
+    expect(sql).toContain(
+      "values (new_draft, p_source_id, null, p_checksum, space_row.id)",
+    );
+    expect(sql).toContain(
+      "values (p_source_id, null, new_draft, 'parse_document', 3, space_row.id)",
+    );
   });
 });

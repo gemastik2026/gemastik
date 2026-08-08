@@ -37,7 +37,7 @@ type ClaimedJob = {
   id: string;
   knowledge_space_id: string;
   source_id: string;
-  revision_id: string;
+  revision_id: string | null;
   draft_id: string | null;
   operation: "parse_document" | "index_revision" | "delete_document";
   mapping_id: string | null;
@@ -510,9 +510,10 @@ export class KnowledgeWorker {
 
     const space = await loadKnowledgeSpaceById(supabase, job.knowledge_space_id);
     if (!space) throw new InputFailure("JOB_SPACE_MISMATCH", "Ruang pengetahuan tidak ditemukan.");
-    const parserMarkdownPath = knowledgeStoragePath(space, job.source_id, `${job.revision_id}/parser-markdown.md`);
+    const artifactStem = job.revision_id ?? job.draft_id ?? job.id;
+    const parserMarkdownPath = knowledgeStoragePath(space, job.source_id, `${artifactStem}/parser-markdown.md`);
     const derivativePath = derivativeBytes
-      ? knowledgeStoragePath(space, job.source_id, `${job.revision_id}/derivative`)
+      ? knowledgeStoragePath(space, job.source_id, `${artifactStem}/derivative`)
       : null;
 
     const { error: mdUploadError } = await supabase.storage.from(BUCKET).upload(parserMarkdownPath, markdownBytes, {

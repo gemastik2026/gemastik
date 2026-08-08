@@ -33,6 +33,7 @@ from app.parse_jobs import ParseJobService
 from app.query import QueryService
 from app.security import PostgresSecurityLedger, SecurityError, SecurityVerifier
 from app.telemetry import Metrics, configure_safe_logging
+from app.visual_description import OllamaVisualDescriptionClient
 
 
 def error_response(code: str, retryable: bool, correlation_id: UUID, status: int):
@@ -126,6 +127,11 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             mineru_factory=MinerURawClient,
             fast_mineru_factory=lambda: FastMinerUClient(
                 str(settings.mineru_url),
+                timeout_seconds=settings.parse_timeout_seconds,
+            ),
+            visual_description_factory=lambda: OllamaVisualDescriptionClient(
+                str(settings.ollama_url),
+                model=settings.vlm_model,
                 timeout_seconds=settings.parse_timeout_seconds,
             ),
             pipeline_version=settings.pipeline_hash,

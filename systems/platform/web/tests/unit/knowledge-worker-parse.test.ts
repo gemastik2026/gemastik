@@ -172,6 +172,24 @@ describe("KnowledgeWorker parse upload path", () => {
     ]);
   });
 
+  it("uses the draft identity when a parse job has no revision yet", async () => {
+    const { db, uploads, rpcCalls } = fixture();
+    const parseClient = parseClientStub();
+    ParseClientClassMock.mockImplementation(function () { return parseClient; });
+    createAdminSupabaseMock.mockReturnValue(db);
+
+    const worker = new KnowledgeWorker("worker-1", {
+      claimKnowledgeJob: async () => parseJob({ revision_id: null as unknown as string }),
+    });
+    await worker.runOne();
+
+    const complete = rpcCalls.find((call) => call.name === "complete_knowledge_parse");
+    expect(complete).toBeDefined();
+    const parserPath = `${IDS.institution}/${IDS.source}/${IDS.draft}/parser-markdown.md`;
+    expect(complete!.args.p_parser_markdown_path).toBe(parserPath);
+    expect(uploads[0]?.path).toBe(parserPath);
+  });
+
   it("rejects a parse job whose Space cannot be resolved", async () => {
     const { db, rpcCalls } = fixture(true);
     const parseClient = parseClientStub();
