@@ -466,29 +466,6 @@ export async function runGovAgentTurn(input: {
 
           if (refuseUnreadableAttachmentRead) {
             messages.push(newMessage("assistant", UNREADABLE_ATTACHMENT_MESSAGE));
-          } else if (routeToKnowledge) {
-            emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "started" });
-            try {
-              const answerInfo = deps.answerInformation ?? answerInformation;
-              const result = await answerInfo({
-                query: input.turn.text,
-                signal,
-                onCitation: (citation) => emit({ version: 1, type: "citation", citation }),
-                onToken: (delta) => emit({ version: 1, type: "token", delta }),
-              });
-              control.knowledgeAnswer = { text: result.text, citations: result.citations };
-              lastFinalOutput = result.text.trim().length > 0
-                ? result.text
-                : "Maaf, saya belum menemukan informasi resmi yang relevan untuk pertanyaan tersebut.";
-              emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "succeeded" });
-            } catch (error) {
-              emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
-              const code = error instanceof Error && error.message === "RETRIEVAL_EMPTY"
-                ? "RETRIEVAL_EMPTY"
-                : "OLLAMA_UNAVAILABLE";
-              emit({ version: 1, type: "error", code, retryable: code === "OLLAMA_UNAVAILABLE" });
-              throw error;
-            }
           } else if (attachments.length > 0 || availableAttachments.length > 0) {
             const preparedInput: PreparedTurnModelInput = await buildTurnModelInput({
               text: input.turn.text,

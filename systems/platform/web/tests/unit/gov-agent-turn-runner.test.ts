@@ -135,9 +135,14 @@ function runTurn(input: {
 }
 
 describe("runGovAgentTurn — information flow", () => {
-  it("uses the evidence path before the model for information questions", async () => {
+  it("routes information questions through the model knowledge tool", async () => {
     const model = new ScriptedModel([
-      { kind: "text", text: "MODEL MUST NOT ANSWER DIRECTLY" },
+      {
+        kind: "tool_call",
+        tool: "knowledge_search",
+        arguments: { query: "jelaskan alur permohonan informasi" },
+      },
+      { kind: "text", text: "Jawaban natural dari model." },
     ]);
     const citation = {
       sourceId: crypto.randomUUID(),
@@ -167,10 +172,10 @@ describe("runGovAgentTurn — information flow", () => {
     });
 
     expect(answerInformation).toHaveBeenCalledTimes(1);
-    expect(model.requests).toHaveLength(0);
+    expect(model.requests.length).toBeGreaterThan(1);
     expect(boundary.messages.at(-1)).toMatchObject({
       role: "assistant",
-      content: "Jawaban resmi.",
+      content: "Jawaban natural dari model.",
       citations: [citation],
     });
   });
@@ -405,6 +410,54 @@ describe("runGovAgentTurn — submission journey", () => {
 });
 
 describe("runGovAgentTurn — failure handling", () => {
+  it("asks the model for a natural response after empty knowledge retrieval", async () => {
+    const model = new ScriptedModel([
+      {
+        kind: "tool_call",
+        tool: "knowledge_search",
+        arguments: { query: "berikan analisis anggaran terbaru" },
+      },
+      {
+        kind: "text",
+        text: "Belum ada sumber resmi yang cukup untuk menjawab pertanyaan itu secara terverifikasi.",
+      },
+    ]);
+    const retrievalError = Object.assign(new Error("RETRIEVAL_EMPTY"), {
+      code: "RETRIEVAL_EMPTY",
+    });
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "berikan analisis anggaran terbaru",
+        attachmentIds: [],
+      },
+      live: live(),
+      conversationId: "conv-empty-knowledge",
+      correlationId: "corr-empty-knowledge",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([]),
+        model,
+        answerInformation: async () => {
+          throw retrievalError;
+        },
+      },
+    });
+
+    expect(boundary.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: "Belum ada sumber resmi yang cukup untuk menjawab pertanyaan itu secara terverifikasi.",
+    });
+    expect(boundary.events.some((event) => event.type === "error" && event.code === "RETRIEVAL_EMPTY")).toBe(false);
+    expect(boundary.messages.some((message) => message.content === live().fallbackMessage)).toBe(false);
+    expect(model.requests.length).toBeGreaterThan(1);
+    expect(boundary.runState).toBeNull();
+  });
+
   it("reports max-turn guard as an error instead of emitting the configured fallback message", async () => {
     const boundary = await runGovAgentTurn({
       gateState: null,

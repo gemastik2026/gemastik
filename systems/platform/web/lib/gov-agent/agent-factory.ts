@@ -76,7 +76,7 @@ export type BuiltGovConversationAgent = {
 };
 
 const INFORMATION_REQUEST_PATTERN =
-  /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|informasi|alur|prosedur|syarat|persyaratan|ketentuan|regulasi|kontak|alamat|jam|tarif|biaya|layanan|permohonan informasi)\b/i;
+  /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|informasi|alur|prosedur|syarat|persyaratan|ketentuan|regulasi|kontak|alamat|jam|tarif|biaya|layanan|permohonan informasi|analisis|anggaran|terbaru)\b/i;
 const INFORMATION_QUESTION_PATTERN =
   /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|syarat|persyaratan|ketentuan|alur|prosedur|regulasi|kontak|alamat|jam|tarif|biaya)\b/i;
 const WORKFLOW_REQUEST_PATTERN =
@@ -114,6 +114,14 @@ function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: stri
     toolFilter: createMCPToolStaticFilter({ allowed: allowedTools }),
     requestInit: { headers: endpoint.headers },
   });
+}
+
+function isRetrievalEmpty(error: unknown): boolean {
+  if (error instanceof Error && error.message === "RETRIEVAL_EMPTY") return true;
+  return error !== null
+    && typeof error === "object"
+    && "code" in error
+    && (error as { code?: unknown }).code === "RETRIEVAL_EMPTY";
 }
 
 function buildTool<TParams extends z.ZodTypeAny>(opts: {
@@ -190,11 +198,13 @@ export function buildGovConversationAgent(input: {
         }
         return `${result.text}\n\n[Jawaban beserta sitasi sudah ditampilkan kepada warga kata demi kata. Jangan mengulanginya; cukup tutup dengan satu kalimat singkat.]`;
       } catch (error) {
+        if (isRetrievalEmpty(error)) {
+          control.knowledgeAnswer = { text: "", citations: [] };
+          sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "succeeded" });
+          return NO_EVIDENCE_FALLBACK_PROMPT;
+        }
         sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
-        const code = error instanceof Error && error.message === "RETRIEVAL_EMPTY"
-          ? "RETRIEVAL_EMPTY"
-          : "OLLAMA_UNAVAILABLE";
-        sink.emit({ version: 1, type: "error", code, retryable: code === "OLLAMA_UNAVAILABLE" });
+        sink.emit({ version: 1, type: "error", code: "OLLAMA_UNAVAILABLE", retryable: true });
         throw error;
       }
     },
