@@ -572,6 +572,9 @@ export class KnowledgeWorker {
   }
 
   private async processIndexJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
+    if (!job.revision_id) {
+      throw new InputFailure("JOB_SPACE_MISMATCH", "Pekerjaan indeks tidak memiliki revision.");
+    }
     let bytes: Uint8Array; let mimeType: string;
 
     if (job.draft_id) {
