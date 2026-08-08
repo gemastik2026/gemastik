@@ -118,6 +118,58 @@ async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_pdf_falls_back_to_mineru_pipeline_when_hybrid_output_is_empty(
+    tmp_path, monkeypatch
+):
+    pdf_body = valid_pdf()
+    pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
+    calls: list[str] = []
+
+    class FailingHybridMinerU:
+        parser_version = "mineru-hybrid"
+
+        async def download_into(self, raw_dir, source_path, upload_name=None):
+            calls.append("hybrid")
+            raise RuntimeError("MinerU bundle missing required content_list.json")
+
+    class PipelineMinerU:
+        parser_version = "mineru-pipeline-fast-v1"
+
+        async def download_into(self, raw_dir, source_path, upload_name=None):
+            calls.append("pipeline")
+            (raw_dir / "content.md").write_text(
+                "# Struktur Organisasi\n\n"
+                "Hasil OCR MinerU untuk dokumen PDF yang cukup panjang."
+            )
+
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer",
+        lambda *_args, **_kwargs: "application/pdf",
+    )
+    service = ParseJobService(
+        root=tmp_path,
+        admission=AdmissionController(),
+        mineru_factory=FailingHybridMinerU,
+        fast_mineru_factory=PipelineMinerU,
+        pipeline_version=PIPELINE,
+        ttl_seconds=3600,
+    )
+    metadata = parse_metadata(
+        pdf_checksum,
+        filename="struktur.pdf",
+        media_type="application/pdf",
+    )
+
+    result = await service.create(KEY, metadata, pdf_body)
+    await service.wait_for_test_tasks()
+
+    assert (await service.status(KEY, result.parseJobKey)).status == "completed"
+    assert calls == ["hybrid", "pipeline"]
+    manifest = await service.manifest(KEY, result.parseJobKey)
+    assert manifest.parserVersion == "mineru-pipeline-fast-v1+fallback"
+
+
+@pytest.mark.asyncio
 async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(tmp_path, monkeypatch):
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
