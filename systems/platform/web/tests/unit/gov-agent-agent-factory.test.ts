@@ -99,6 +99,7 @@ describe("buildGovConversationAgent", () => {
     ["apa persyaratan dokumen PPID?", true],
     ["bagaimana cara mengajukan keberatan informasi?", true],
     ["apa syarat untuk mengajukan permohonan informasi?", true],
+    ["berikan analisis anggaran terbaru", true],
     ["saya ingin mengajukan permohonan", false],
     ["cek status permohonan saya", false],
     ["halo", false],
@@ -168,6 +169,51 @@ describe("buildGovConversationAgent", () => {
     expect(result).not.toBe(live().fallbackMessage);
     expect(control.knowledgeAnswer).toEqual({ text: "", citations: [] });
     expect(events.filter((event) => event.type === "citation")).toHaveLength(0);
+  });
+
+  it("returns a fallback prompt when retrieval throws RETRIEVAL_EMPTY", async () => {
+    const events: StreamEvent[] = [];
+    const control: RunControl = {
+      handoffRequested: null,
+      knowledgeAnswer: null,
+      attachmentAnswer: null,
+      mutationOutcome: null,
+    };
+    const retrievalError = Object.assign(new Error("RETRIEVAL_EMPTY"), {
+      code: "RETRIEVAL_EMPTY",
+    });
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-empty-knowledge-error",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: (event) => events.push(event) },
+      control,
+      deps: {
+        answerInformation: async () => {
+          throw retrievalError;
+        },
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+      },
+    });
+    const tool = (built.agent.tools as Array<{
+      name: string;
+      execute: (args: Record<string, unknown>) => Promise<string>;
+    }>).find((candidate) => candidate.name === "knowledge_search")!;
+
+    const result = await tool.execute({ query: "berikan analisis anggaran terbaru" });
+
+    expect(result).toMatch(/fallback prompt/i);
+    expect(result).toMatch(/jangan.*pengetahuan umum|jangan.*mengarang/i);
+    expect(control.knowledgeAnswer).toEqual({ text: "", citations: [] });
+    expect(events).toContainEqual({
+      version: 1,
+      type: "tool_status",
+      tool: "knowledge_search",
+      status: "succeeded",
+    });
+    expect(events.some((event) => event.type === "error")).toBe(false);
   });
 
   it("no attachments means neither attachment tool is exposed", () => {
