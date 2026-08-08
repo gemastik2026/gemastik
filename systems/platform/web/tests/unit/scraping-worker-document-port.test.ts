@@ -81,6 +81,7 @@ describe("scraping worker direct document port", () => {
       url: document.sourceUrl,
       allowedHosts: ["ppid.bojonegorokab.go.id", "files.ppid.bojonegorokab.go.id"],
       workspaceKey: "a".repeat(64),
+      idempotencyScope: "attempt-1",
       signal,
     }, { parseClient });
   });

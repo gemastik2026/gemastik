@@ -106,10 +106,11 @@ export function createDirectDocumentAcquisitionPort(input: {
   const parseAssetDocument = input.parseAssetDocument
     ?? (async (...args: Parameters<typeof import("@/lib/web-scraping/asset-document").acquireAssetDocument>) =>
       (await import("@/lib/web-scraping/asset-document")).acquireAssetDocument(...args));
-  return ({ url, signal }) => parseAssetDocument({
+  return ({ attempt, url, signal }) => parseAssetDocument({
     url,
     allowedHosts: policyHostsFor(input.attempt) ?? [],
     workspaceKey: input.workspaceKey,
+    idempotencyScope: attempt.attemptId,
     signal,
   }, { parseClient: input.parseClient });
 }

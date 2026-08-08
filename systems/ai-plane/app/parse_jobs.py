@@ -146,6 +146,7 @@ class ParseJobService:
         max_pixels: int = 25_000_000,
         max_office_entries: int = 10_000,
         max_office_expanded: int = 209_715_200,
+        prefer_fast_pdf: bool = False,
     ):
         self.root = root
         self.states: dict[tuple[str, str, str], dict] = {}
@@ -163,6 +164,7 @@ class ParseJobService:
         self.max_pixels = max_pixels
         self.max_office_entries = max_office_entries
         self.max_office_expanded = max_office_expanded
+        self.prefer_fast_pdf = prefer_fast_pdf
         self.background_tasks: set[asyncio.Task] = set()
 
     async def create(
@@ -423,7 +425,7 @@ class ParseJobService:
             source_path = raw_dir / f"input{MEDIA_EXTENSIONS[media_type]}"
             await asyncio.to_thread(source_path.write_bytes, body)
 
-            async def run_pdf_pipeline_fallback() -> tuple[str, Path]:
+            async def run_pdf_pipeline(*, mark_fallback: bool) -> tuple[str, Path]:
                 if self.fast_mineru_factory is None:
                     raise RuntimeError("PDF MinerU fallback is unavailable")
                 fallback_dir = job_dir / "raw-pipeline-fallback"
@@ -440,7 +442,8 @@ class ParseJobService:
                 fallback_version = getattr(
                     fallback_mineru, "parser_version", "mineru-pipeline-fast-v1"
                 )
-                return f"{fallback_version}+fallback", fallback_dir
+                version = f"{fallback_version}+fallback" if mark_fallback else fallback_version
+                return version, fallback_dir
 
             allow_pdf_pipeline_fallback = (
                 media_type == "application/pdf"
@@ -448,20 +451,34 @@ class ParseJobService:
                 and self.fast_mineru_factory is not None
             )
             parse_dir = raw_dir
-            try:
-                await mineru.download_into(
-                    raw_dir,
-                    source_path,
-                    upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
-                )
-            except Exception as error:
-                if not allow_pdf_pipeline_fallback:
-                    raise
-                logger.warning(
-                    "MinerU hybrid PDF parse failed; retrying with pipeline fallback (%s)",
-                    type(error).__name__,
-                )
-                parser_version, parse_dir = await run_pdf_pipeline_fallback()
+            if media_type == "application/pdf" and self.prefer_fast_pdf and allow_pdf_pipeline_fallback:
+                try:
+                    parser_version, parse_dir = await run_pdf_pipeline(mark_fallback=False)
+                except Exception as error:
+                    logger.warning(
+                        "MinerU pipeline PDF parse failed; trying hybrid fallback (%s)",
+                        type(error).__name__,
+                    )
+                    await mineru.download_into(
+                        raw_dir,
+                        source_path,
+                        upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
+                    )
+            else:
+                try:
+                    await mineru.download_into(
+                        raw_dir,
+                        source_path,
+                        upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
+                    )
+                except Exception as error:
+                    if not allow_pdf_pipeline_fallback:
+                        raise
+                    logger.warning(
+                        "MinerU hybrid PDF parse failed; retrying with pipeline fallback (%s)",
+                        type(error).__name__,
+                    )
+                    parser_version, parse_dir = await run_pdf_pipeline(mark_fallback=True)
 
             md_files = sorted(
                 (
@@ -476,7 +493,7 @@ class ParseJobService:
                 parsed_text = await asyncio.to_thread(md_files[0].read_text)
             if not parsed_text and allow_pdf_pipeline_fallback and parse_dir == raw_dir:
                 logger.warning("MinerU hybrid PDF parse returned empty Markdown; using pipeline fallback")
-                parser_version, parse_dir = await run_pdf_pipeline_fallback()
+                parser_version, parse_dir = await run_pdf_pipeline(mark_fallback=True)
                 md_files = sorted(
                     (
                         path

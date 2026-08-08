@@ -20,6 +20,8 @@ export type AssetDocumentInput = {
   url: string;
   allowedHosts: readonly string[];
   workspaceKey: string;
+  /** Stable for one scrape attempt, but different when the job is retried. */
+  idempotencyScope?: string;
   signal: AbortSignal;
 };
 
@@ -33,9 +35,13 @@ function sha256(value: string | Uint8Array): string {
   return createHash("sha256").update(value).digest("hex");
 }
 
-function adapterIdempotencyKey(parseJobKey: string, operation: "create" | "delete"): string {
+function adapterIdempotencyKey(
+  parseJobKey: string,
+  operation: "create" | "delete",
+  idempotencyScope: string,
+): string {
   const bytes = createHash("sha256")
-    .update(`ppid-parse-adapter-idempotency:v1:${operation}:${parseJobKey}`)
+    .update(`ppid-parse-adapter-idempotency:v2:${idempotencyScope}:${operation}:${parseJobKey}`)
     .digest();
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -143,8 +149,9 @@ async function parseBinaryAsset(
   const parseJobKey = sha256(
     `ppid-crawl-parse:v1:${input.workspaceKey}:${asset.finalUrl}:${asset.rawChecksum}`,
   );
-  const createIdempotencyKey = adapterIdempotencyKey(parseJobKey, "create");
-  const deleteIdempotencyKey = adapterIdempotencyKey(parseJobKey, "delete");
+  const idempotencyScope = input.idempotencyScope ?? "default";
+  const createIdempotencyKey = adapterIdempotencyKey(parseJobKey, "create", idempotencyScope);
+  const deleteIdempotencyKey = adapterIdempotencyKey(parseJobKey, "delete", idempotencyScope);
   let created = false;
   try {
     const initial = await parseClient.createParseJob(

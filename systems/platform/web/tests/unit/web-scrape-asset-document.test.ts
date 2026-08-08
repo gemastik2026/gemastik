@@ -75,6 +75,7 @@ describe("PPID asset document parser", () => {
       url: asset.sourceUrl,
       allowedHosts: ["ppid.example"],
       workspaceKey: "c".repeat(64),
+      idempotencyScope: "attempt-1",
       signal: new AbortController().signal,
     }, {
       fetchAsset: vi.fn().mockResolvedValue(asset),
@@ -101,7 +102,25 @@ describe("PPID asset document parser", () => {
       adapterIdempotencyKey,
       expect.any(AbortSignal),
     );
-    expect(parseClient.deleteParseJob).toHaveBeenCalledOnce();
+    await acquireAssetDocument({
+      url: asset.sourceUrl,
+      allowedHosts: ["ppid.example"],
+      workspaceKey: "c".repeat(64),
+      idempotencyScope: "attempt-2",
+      signal: new AbortController().signal,
+    }, {
+      fetchAsset: vi.fn().mockResolvedValue(asset),
+      parseClient,
+      wait: vi.fn().mockResolvedValue(undefined),
+    });
+
+    expect(parseClient.createParseJob).toHaveBeenCalledTimes(2);
+    const retryIdempotencyKey = parseClient.createParseJob.mock.calls[1]?.[3];
+    expect(retryIdempotencyKey).toEqual(expect.stringMatching(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,
+    ));
+    expect(retryIdempotencyKey).not.toBe(adapterIdempotencyKey);
+    expect(parseClient.deleteParseJob).toHaveBeenCalledTimes(2);
     const deleteIdempotencyKey = parseClient.deleteParseJob.mock.calls[0]?.[2];
     expect(deleteIdempotencyKey).toEqual(expect.stringMatching(
       /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/,

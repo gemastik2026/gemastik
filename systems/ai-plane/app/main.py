@@ -140,6 +140,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             max_pages=settings.max_pdf_pages,
             max_images=settings.max_pdf_images,
             max_pixels=settings.max_image_pixels,
+            prefer_fast_pdf=True,
         )
         app.state.query = QueryService(settings.query_timeout_seconds)
         app.state.metrics = Metrics()
