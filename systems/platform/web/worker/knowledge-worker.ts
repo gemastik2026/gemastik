@@ -5,11 +5,12 @@ import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { fetchPublicDocument } from "@/lib/knowledge/url-policy";
 import { classifyKnowledgeFailure, InputFailure } from "@/lib/knowledge/retry";
 import { normalizeKnowledgeMediaType } from "@/lib/knowledge/schema";
+import { createKnowledgeParseMetadata } from "@/lib/knowledge/parse-metadata";
 import { cleanupSupersededSourceFiles } from "@/lib/knowledge/storage-cleanup";
 import { knowledgeStoragePath, loadKnowledgeSpaceById } from "@/lib/knowledge/context";
 import { LightRagClient } from "@/lib/lightrag/client";
 import { LightRagParseClient } from "@/lib/knowledge/parse-client";
-import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
+import { deriveKnowledgeParseJobKey, deriveWorkspaceKey } from "@/lib/lightrag/keys";
 import {
   indexRevisionWithoutServing,
   stageRevisionForServingScopes,
@@ -442,16 +443,21 @@ export class KnowledgeWorker {
       secret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
       agentId: GLOBAL_AGENT_ID,
     });
+    const parseJobKey = deriveKnowledgeParseJobKey({
+      secret: workerEnv().LIGHTRAG_WORKSPACE_SECRET,
+      spaceKey: job.knowledge_space_id,
+      draftId: job.draft_id!,
+    });
     const idempotencyKey = job.id;
 
     const created = await parseClient.createParseJob(
       workspaceKey,
-      {
-        parseJobKey: job.draft_id!,
+      createKnowledgeParseMetadata({
+        parseJobKey,
         filename: typedSource.title,
-        mediaType: typedSource.mime_type ?? "application/octet-stream",
+        mediaType: normalizeKnowledgeMediaType(typedSource.mime_type ?? "application/octet-stream"),
         inputChecksum: checksum,
-      },
+      }),
       bytes,
       idempotencyKey,
       signal,
@@ -467,7 +473,7 @@ export class KnowledgeWorker {
     while (parseJob.status === "queued" || parseJob.status === "parsing") {
       if (signal.aborted) throw Object.assign(new Error("Lease pekerjaan berakhir."), { code: "LEASE_LOST" });
       await this.wait(2_000);
-      parseJob = await parseClient.getParseJob(workspaceKey, job.draft_id!, signal);
+      parseJob = await parseClient.getParseJob(workspaceKey, parseJobKey, signal);
     }
 
     if (parseJob.status === "failed") {
@@ -482,12 +488,12 @@ export class KnowledgeWorker {
       p_job_id: job.id, p_worker_id: this.workerId, p_progress: 60,
     });
 
-    const manifest = await parseClient.getParseManifest(workspaceKey, job.draft_id!, signal);
+    const manifest = await parseClient.getParseManifest(workspaceKey, parseJobKey, signal);
     if (manifest.inputChecksum !== checksum) {
       throw new InputFailure("INPUT_CHECKSUM_MISMATCH", "Checksum input pada manifest tidak sesuai.");
     }
 
-    const markdownBytes = await parseClient.downloadParseArtifact(workspaceKey, job.draft_id!, "markdown", signal);
+    const markdownBytes = await parseClient.downloadParseArtifact(workspaceKey, parseJobKey, "markdown", signal);
     const markdownChecksum = createHash("sha256").update(markdownBytes).digest("hex");
     if (markdownChecksum !== manifest.markdownChecksum) {
       throw new InputFailure("APPROVED_MARKDOWN_CHECKSUM_MISMATCH", "Checksum markdown tidak sesuai.");
@@ -499,7 +505,7 @@ export class KnowledgeWorker {
 
     let derivativeBytes: Uint8Array | undefined;
     if (manifest.artifacts.derivative) {
-      derivativeBytes = await parseClient.downloadParseArtifact(workspaceKey, job.draft_id!, "derivative", signal);
+      derivativeBytes = await parseClient.downloadParseArtifact(workspaceKey, parseJobKey, "derivative", signal);
     }
 
     const space = await loadKnowledgeSpaceById(supabase, job.knowledge_space_id);
@@ -540,7 +546,7 @@ export class KnowledgeWorker {
     });
     if (completeError) throw completeError;
 
-    await parseClient.deleteParseJob(workspaceKey, job.draft_id!, job.id, signal);
+    await parseClient.deleteParseJob(workspaceKey, parseJobKey, job.id, signal);
   }
 
   private async processIndexJob(job: ClaimedJob, typedSource: Source, supabase: ReturnType<typeof createAdminSupabase>, signal: AbortSignal) {
