@@ -25,6 +25,52 @@ from app.visual_description import VisualDescriptionError
 
 logger = logging.getLogger("uvicorn.error")
 
+IMAGE_TOKEN_PATTERN = (
+    rb"(?:!\[[^\]\r\n]*\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)"
+    rb"|!\[[^\]\r\n]*\]\[[^\]\r\n]*\]"
+    rb"|<img\b[^>\r\n]*>)"
+)
+IMAGE_TOKEN = re.compile(IMAGE_TOKEN_PATTERN, re.IGNORECASE)
+IMAGE_ONLY_LINE = re.compile(
+    rb"^\s*" + IMAGE_TOKEN_PATTERN + rb"(?:\s*" + IMAGE_TOKEN_PATTERN + rb")*\s*$",
+    re.IGNORECASE,
+)
+IMAGE_REFERENCE_DEFINITION = re.compile(
+    rb"^\s*\[[^\]\r\n]+\]:\s*(?:<[^>\r\n]+>|\S+)"
+    rb"(?:\s+(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|\([^()\r\n]*\)))?\s*$",
+    re.IGNORECASE,
+)
+IGNORED_TITLE_TOKENS = frozenset({
+    "a", "an", "and", "attachment", "copy", "doc", "document", "draft",
+    "file", "final", "for", "in", "of", "on", "policy", "report", "scan",
+    "the", "to", "with",
+})
+
+
+def _meaningful_title_tokens(value: str) -> set[str]:
+    return {
+        token
+        for token in re.findall(r"[a-z0-9]+", value.lower())
+        if not token.isdigit() and token not in IGNORED_TITLE_TOKENS
+    }
+
+
+def _looks_like_document_title(line: bytes, filename: str) -> bool:
+    text = line.decode("utf-8", errors="ignore").strip()
+    if re.match(r"^#{1,6}\s+", text):
+        return True
+    line_tokens = _meaningful_title_tokens(text)
+    filename_tokens = _meaningful_title_tokens(Path(filename).stem)
+    overlap = line_tokens & filename_tokens
+    if (
+        len(filename_tokens) >= 2
+        and len(overlap) >= 2
+        and len(overlap) / len(filename_tokens) >= 0.6
+        and len(overlap) / len(line_tokens) >= 0.4
+    ):
+        return True
+    return len(re.sub(rb"\s+", b"", line)) < 40
+
 
 class ParseJobError(RuntimeError):
     def __init__(self, code: str, retryable: bool = False) -> None:
@@ -485,7 +531,39 @@ class ParseJobService:
             raise ParseJobError("UNSUPPORTED_MEDIA_TYPE", False)
 
         markdown = canonical_markdown(parsed_text)
-        visible = re.sub(rb"\s+", b"", markdown)
+        mineru_output = (
+            media_type == "application/pdf"
+            or media_type.startswith("image/")
+            or media_type in OFFICE_TYPES
+        )
+        content_lines: list[bytes] = []
+        has_image_markup = False
+        if mineru_output:
+            for line in markdown.splitlines():
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                if IMAGE_ONLY_LINE.fullmatch(stripped):
+                    has_image_markup = True
+                    continue
+                if IMAGE_REFERENCE_DEFINITION.fullmatch(stripped):
+                    continue
+                if IMAGE_TOKEN.search(stripped):
+                    has_image_markup = True
+                content_lines.append(IMAGE_TOKEN.sub(b"", stripped).strip())
+            content_lines = [line for line in content_lines if line]
+            if has_image_markup and (
+                not content_lines
+                or (
+                    len(content_lines) == 1
+                    and _looks_like_document_title(content_lines[0], metadata.filename)
+                )
+            ):
+                raise ParseJobError("QUALITY_FLOOR_NOT_MET", False)
+            text_for_quality = b"\n".join(content_lines)
+        else:
+            text_for_quality = markdown
+        visible = re.sub(rb"\s+", b"", text_for_quality)
         if len(visible) < 40:
             raise ParseJobError("QUALITY_FLOOR_NOT_MET", False)
 

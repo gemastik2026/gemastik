@@ -23,7 +23,7 @@ async def test_fast_mineru_uses_pipeline_backend_and_extracts_markdown(tmp_path:
         assert b'name="backend"\r\n\r\npipeline' in body
         assert b'name="parse_method"\r\n\r\nauto' in body
         assert b'name="formula_enable"\r\n\r\nfalse' in body
-        assert b'name="table_enable"\r\n\r\nfalse' in body
+        assert b'name="table_enable"\r\n\r\ntrue' in body
         assert b'name="image_analysis"\r\n\r\nfalse' in body
         assert b'name="server_url"' not in body
         return httpx.Response(
