@@ -79,35 +79,7 @@ function isEligibleOwner(row: CitationMapping) {
 }
 
 const MAX_RELATED_CITATION_URLS = 50;
-const MAX_FALLBACK_CITATIONS = 3;
 const IMAGE_HOSTS_TO_EXCLUDE = new Set(["fonts.gstatic.com"]);
-const RELEVANCE_STOP_WORDS = new Set([
-  "ada",
-  "adalah",
-  "apa",
-  "apakah",
-  "atau",
-  "bagaimana",
-  "cara",
-  "dalam",
-  "dan",
-  "dari",
-  "dengan",
-  "di",
-  "ini",
-  "itu",
-  "jelaskan",
-  "ke",
-  "mengenai",
-  "oleh",
-  "pada",
-  "ppid",
-  "saya",
-  "seputar",
-  "tentang",
-  "untuk",
-  "yang",
-]);
 
 function verifiedHttpUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length === 0 || value.length > 2_048) return null;
@@ -154,29 +126,6 @@ function verifiedImageList(value: unknown): string[] {
     if (urls.length >= MAX_RELATED_CITATION_URLS) break;
   }
   return urls;
-}
-
-function relevanceTerms(value: string | undefined): Set<string> {
-  if (!value) return new Set();
-  return new Set(
-    value
-      .toLocaleLowerCase("id-ID")
-      .normalize("NFKD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .split(/[^a-z0-9]+/g)
-      .filter((term) => (term.length >= 3 || /^\d+$/.test(term)) && !RELEVANCE_STOP_WORDS.has(term)),
-  );
-}
-
-function citationRelevance(row: CitationMapping, query: string | undefined) {
-  const queryTerms = relevanceTerms(query);
-  if (queryTerms.size === 0) return 0;
-  const sourceTerms = relevanceTerms([
-    row.source.title,
-    row.revision.title_snapshot,
-    row.source.source_url,
-  ].filter(Boolean).join(" "));
-  return [...queryTerms].filter((term) => sourceTerms.has(term)).length;
 }
 
 function citationMappingKey(sourceId: string, revisionId: string) {
@@ -278,6 +227,7 @@ export async function projectCitations(
     const images = verifiedImageList(scrapeMetadata?.images);
     const citation: Citation = {
       sourceId: row.source.id,
+      referenceId: reference.referenceId,
       title: row.revision.title_snapshot ?? row.source.title,
       location: pageUrl
         ? { type: "url", url: pageUrl }
@@ -285,15 +235,7 @@ export async function projectCitations(
       ...(links.length > 0 ? { links } : {}),
       ...(images.length > 0 ? { images } : {}),
     };
-    return { citation, relevance: citationRelevance(row, input.query) };
+    return citation;
   });
-
-  const maximumRelevance = Math.max(...projected.map((item) => item.relevance), 0);
-  const relevant = projected.filter(
-    (item) => maximumRelevance > 0 && item.relevance === maximumRelevance,
-  );
-  const selected = relevant.length > 0
-    ? relevant
-    : projected.slice(0, MAX_FALLBACK_CITATIONS);
-  return selected.map((item) => item.citation);
+  return projected;
 }

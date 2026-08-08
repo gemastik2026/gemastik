@@ -209,12 +209,43 @@ describe("projectCitations", () => {
     });
   });
 
-  it("projects only source citations relevant to the user query", async () => {
+  it("keeps every reference and its stable reference ID available for marker filtering", async () => {
+    const rows = citationRows(["serving", "serving", "serving", "serving"]);
+    const db = fakeCitationDb(
+      rows.map((row) => ({
+        ...row,
+        source: { ...row.source, kind: "web" as const },
+      })),
+      [{
+        knowledge_space_id: spaceId,
+        knowledge_source_id: "source-1",
+        promoted_revision_id: "revision-1",
+        state: "indexed",
+        links: ["https://example.invalid/formulir.pdf"],
+        images: ["https://example.invalid/alur.png"],
+      }],
+    );
+    const citations = await projectCitations(dbClient(db), {
+      query: "policy 1",
+      references: rows.map((row, index) => ({
+        referenceId: String(index + 1),
+        documentKey: row.document_key,
+      })),
+    });
+
+    expect(citations.map((citation) => citation.referenceId)).toEqual(["1", "2", "3", "4"]);
+    expect(citations[0]).toMatchObject({
+      links: ["https://example.invalid/formulir.pdf"],
+      images: ["https://example.invalid/alur.png"],
+    });
+  });
+
+  it("projects every source citation so the answer can select used markers", async () => {
     const db = fakeCitationDb(citationRows(["serving", "serving"]));
     const citations = await projectCitations(dbClient(db), citationInput("policy 2"));
 
-    expect(citations).toHaveLength(1);
-    expect(citations[0]).toMatchObject({
+    expect(citations).toHaveLength(2);
+    expect(citations[1]).toMatchObject({
       sourceId: "source-2",
       title: "Policy 2",
     });
