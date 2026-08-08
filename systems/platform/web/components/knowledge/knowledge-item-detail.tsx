@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Progress } from "@/components/ui/progress";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { MarkdownPreview } from "@/components/knowledge/markdown-preview";
 import { readSafeApiError, type SafeApiError } from "@/components/web-scraping/playground-response";
 import type { KnowledgeItemDetailView, KnowledgePublicationAction } from "@/lib/knowledge/types";
 import { createWorkspaceKnowledgeRouteContext, type KnowledgeRouteContext } from "./knowledge-route-context";
@@ -81,11 +82,33 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
         {item.sourceResultId ? <><dt className="text-muted-foreground">ID hasil</dt><dd className="break-all">{item.sourceResultId}</dd></> : null}
       </dl>
 
+      {item.kind === "file" ? (
+        <p className="text-sm">
+          <Link
+            className="text-primary underline underline-offset-4"
+            href={`/workspace/${institutionSlug}/knowledge/${item.id}/original`}
+          >
+            Lihat file asli
+          </Link>
+        </p>
+      ) : null}
+
       {item.preview.text ? (
         <Card>
-          <CardHeader><CardTitle>Pratinjau konten</CardTitle></CardHeader>
-          <CardContent>
-            <pre className="max-h-64 overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/40 p-3 text-xs">{item.preview.text}</pre>
+          <CardHeader><CardTitle>Hasil parser &amp; deskripsi visual</CardTitle></CardHeader>
+          <CardContent className="space-y-4">
+            <MarkdownPreview markdown={item.preview.text} />
+            <details className="rounded-lg border border-border bg-muted/40 p-3">
+              <summary className="cursor-pointer text-sm font-medium">Markdown mentah</summary>
+              <pre className="mt-3 max-h-64 overflow-auto whitespace-pre-wrap text-xs">{item.preview.text}</pre>
+            </details>
+          </CardContent>
+        </Card>
+      ) : item.kind === "file" ? (
+        <Card>
+          <CardHeader><CardTitle>Hasil parser &amp; deskripsi visual</CardTitle></CardHeader>
+          <CardContent className="text-sm text-muted-foreground">
+            Hasil parser belum tersedia untuk item ini.
           </CardContent>
         </Card>
       ) : null}

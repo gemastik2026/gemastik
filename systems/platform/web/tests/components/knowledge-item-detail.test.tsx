@@ -88,6 +88,39 @@ describe("KnowledgeItemDetail", () => {
     expect(screen.getByText(/# Ringkasan/)).toBeInTheDocument();
   });
 
+  it("shows enriched parser output and the original file link for image items", () => {
+    render(<KnowledgeItemDetail institutionSlug="acme" item={base({
+      kind: "file",
+      sourceJob: null,
+      sourceResultId: null,
+      canonicalUrl: null,
+      finalUrl: null,
+      preview: {
+        mediaType: "text/markdown",
+        text: "# Alur PPID\n\n> Visual: diagram alur PPID dari kiri ke kanan.",
+      },
+    })} />);
+
+    expect(screen.getByText("Hasil parser & deskripsi visual")).toBeInTheDocument();
+    expect(screen.getAllByText(/diagram alur PPID/).length).toBeGreaterThan(0);
+    expect(screen.getByRole("link", { name: "Lihat file asli" }))
+      .toHaveAttribute("href", "/workspace/acme/knowledge/source-1/original");
+    expect(screen.getByText("Markdown mentah")).toBeInTheDocument();
+  });
+
+  it("shows an explicit empty state when a file has no parser preview", () => {
+    render(<KnowledgeItemDetail institutionSlug="acme" item={base({
+      kind: "file",
+      sourceJob: null,
+      sourceResultId: null,
+      canonicalUrl: null,
+      finalUrl: null,
+      preview: { mediaType: "text/plain", text: "" },
+    })} />);
+
+    expect(screen.getByText(/Hasil parser belum tersedia/)).toBeInTheDocument();
+  });
+
   it("shows pending Publish/Unpublish as progress while the prior stable state remains understandable", () => {
     render(<KnowledgeItemDetail institutionSlug="acme" item={base({
       publicationState: "unpublished",
