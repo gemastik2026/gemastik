@@ -17,7 +17,7 @@
      local_image_analysis: bool
      local_start_page_id: int
      local_end_page_id: int
-@@ -246,6 +249,22 @@
+@@ -246,6 +249,29 @@
          )
          if mode == "local" and page_ranges:
              local_start, local_end = local_page_bounds(page_ranges)

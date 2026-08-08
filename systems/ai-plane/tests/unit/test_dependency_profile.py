@@ -1,4 +1,5 @@
 import json
+import re
 import tomllib
 from pathlib import Path
 
@@ -40,6 +41,29 @@ def test_lightrag_patch_supports_pipeline_without_forcing_vlm_server() -> None:
     assert "http://ai-inference:30000" not in patch
     assert '"effort": "medium"' not in patch
     assert "_" + "gemastik_fast_effort" not in patch
+
+
+def test_lightrag_patch_hunk_counts_are_valid() -> None:
+    patch_lines = (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text().splitlines()
+    hunk_pattern = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
+
+    for index, line in enumerate(patch_lines):
+        match = hunk_pattern.match(line)
+        if match is None:
+            continue
+        old_count = int(match.group(2) or "1")
+        new_count = int(match.group(4) or "1")
+        old_seen = 0
+        new_seen = 0
+        for content in patch_lines[index + 1:]:
+            if content.startswith(("@@ ", "--- ", "+++ ")):
+                break
+            if content.startswith((" ", "-")):
+                old_seen += 1
+            if content.startswith((" ", "+")):
+                new_seen += 1
+        assert old_seen == old_count
+        assert new_seen == new_count
 
 
 def test_mineru_runtime_keeps_pinned_model_dependencies() -> None:
