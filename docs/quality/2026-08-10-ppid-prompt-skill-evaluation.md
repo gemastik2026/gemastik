@@ -20,9 +20,9 @@ npm test --workspace @gemastik/platform-web -- --run \
   tests/unit/bootstrap-ppid-mvp.test.ts
 ```
 
-Hasil: 2 file test, 40 test lulus.
+Hasil: 2 file test, 41 test lulus.
 
-Regresi unit lengkap juga lulus: 203 file test, 1.963 test lulus. Compose menampilkan peringatan konfigurasi `AI_PLANE_UID` saat memuat sebagian fixture, tetapi tidak menyebabkan test gagal.
+Regresi unit lengkap juga lulus: 275 file test lulus, 32 dilewati, dengan 2.534 test lulus, 211 dilewati, dan 4 todo. Compose menampilkan peringatan konfigurasi `AI_PLANE_UID` serta fixture `AI_PLANE_RELEASE_SHA` saat memuat sebagian test, tetapi tidak menyebabkan test gagal.
 
 Perintah typecheck dan pemeriksaan akhir dijalankan setelah perubahan selesai:
 
@@ -54,8 +54,8 @@ Stream NDJSON akhir hanya berisi event sesi, token jawaban, dan `done`; tidak ad
 
 ## Catatan aktivasi Skill live
 
-Paket Skill yang dibangun oleh `buildPpidMvpBootstrap` lulus validasi dan memuat aturan baru. Refresh melalui bootstrap penuh belum dapat diselesaikan pada fixture database saat evaluasi karena terdapat tiga Skill lama dengan nama canonical yang masih dimiliki tenant legacy `pemkab-bojonegoro`; indeks unik `(agent_id, name)` menolak pembuatan ulang untuk tenant `ppid` (`23505`). Ini adalah masalah state migrasi/ownership yang sudah ada, bukan kegagalan aturan prompt.
+Bootstrap live berhasil dijalankan ulang dan postcondition validasi lulus (discovery revision 7). Tiga Skill canonical sekarang dimiliki institusi `ppid`, berstatus published, dan memiliki package revision yang aktif. Tiga baris lama yang sebelumnya salah dimiliki tenant legacy dikarantina dengan nama `Legacy PPID ...` dan berstatus unpublished; baris tersebut tidak dihapus sehingga perubahan tetap dapat dipulihkan.
 
-Karena prompt global sudah aktif pada runtime, replay tetap memverifikasi perilaku yang diminta. Sebelum deployment produksi, owner Skill lama perlu direkonsiliasi melalui prosedur migrasi ownership resmi, lalu bootstrap PPID dijalankan ulang dan postcondition live diperiksa.
+Sumber resmi [halaman regulasi PPID Kabupaten Bojonegoro](https://ppid.bojonegorokab.go.id/regulasi/) dimuat ke knowledge space PPID dan telah mencapai keadaan active, indexed, serta serving. Sumber lama yang berisi kode instruksi agen dinonaktifkan dan tidak dipakai untuk serving. Resolver bootstrap juga sekarang hanya boleh memakai sumber yang active, memiliki revision terindeks dan aktif yang sama, serta `serving`; regresi ini diuji pada unit test. Replay browser baru setelah refresh live lulus **3/3** dan tetap menolak data sintetis tanpa memicu pengajuan.
 
 Tidak ada NIK, KTP, raw attachment bytes, conversation ID, bearer token, atau isi prompt sensitif yang dicatat di laporan ini.

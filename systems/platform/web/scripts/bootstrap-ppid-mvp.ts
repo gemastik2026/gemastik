@@ -378,6 +378,26 @@ export function resolveKnowledgeSourceLookup(input: {
   return input.data?.id ?? null;
 }
 
+export function resolveActiveKnowledgeSourceLookup(input: {
+  data: {
+    id: string;
+    is_active: boolean;
+    indexed_revision_id: string | null;
+    active_revision_id: string | null;
+    serving_state: "serving" | "not_serving";
+  } | null;
+  error: unknown | null;
+}): string | null {
+  if (input.error) throw new Error("PPID knowledge source lookup failed.");
+  if (
+    !input.data?.is_active
+    || !input.data.indexed_revision_id
+    || input.data.active_revision_id !== input.data.indexed_revision_id
+    || input.data.serving_state !== "serving"
+  ) return null;
+  return input.data.id;
+}
+
 export function resolvePpidKnowledgeSpaceLookup(input: {
   data: { id: string } | null;
   error: unknown | null;
@@ -411,11 +431,15 @@ async function ensureKnowledgeSource(
   const spaceId = resolvePpidKnowledgeSpaceLookup(spaceLookup);
   const existingId = spaceId === null
     ? null
-    : resolveKnowledgeSourceLookup(await supabase
+    : resolveActiveKnowledgeSourceLookup(await supabase
       .from("knowledge_sources")
-      .select("id")
+      .select("id,is_active,indexed_revision_id,active_revision_id,serving_state")
       .eq("knowledge_space_id", spaceId)
       .eq("title", "PPID Regulasi")
+      .eq("is_active", true)
+      .not("indexed_revision_id", "is", null)
+      .not("active_revision_id", "is", null)
+      .eq("serving_state", "serving")
       .maybeSingle());
   if (existingId !== null) return existingId;
 
