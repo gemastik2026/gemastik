@@ -22,12 +22,14 @@ platform services -> ai-plane-tunnel (Tailscale egress proxy)
 
 ## Current handoff status
 
-Local implementation and repository verification are complete. Live acceptance
-remains pending: the read-only operator status check found no remote
-`~/gemastik-tailscale/compose.yml`, and no remote installation or state-changing
-acceptance action was performed during this code pass. Keep the evidence rows
-below pending until the owner deploys the standalone project and completes the
-collaborator/share checks.
+Local implementation and repository verification are complete. The standalone
+AI-server project was deployed at `2026-08-09T13:36:54Z`; its Tailscale
+container is running and waiting for interactive owner authentication. The
+server listener check observed loopback `9621` and `3002`, no public listeners
+on the checked AI ports, and did not observe loopback `11434`. Live acceptance
+remains pending until authentication, Serve status, Ollama availability, and
+collaborator/share checks are completed. No login URL or state contents are
+recorded here.
 
 ## Evidence matrix
 
