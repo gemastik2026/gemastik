@@ -135,7 +135,7 @@ function runTurn(input: {
 }
 
 describe("runGovAgentTurn — information flow", () => {
-  it("routes information questions through the model knowledge tool", async () => {
+  it("routes information questions through the model knowledge tool and commits its answer", async () => {
     const model = new ScriptedModel([
       {
         kind: "tool_call",
@@ -175,7 +175,51 @@ describe("runGovAgentTurn — information flow", () => {
     expect(model.requests.length).toBeGreaterThan(1);
     expect(boundary.messages.at(-1)).toMatchObject({
       role: "assistant",
-      content: "Jawaban natural dari model.",
+      content: "Jawaban resmi.",
+      citations: [citation],
+    });
+  });
+
+  it("persists the streamed knowledge answer so citation markers survive completion", async () => {
+    const model = new ScriptedModel([
+      {
+        kind: "tool_call",
+        tool: "knowledge_search",
+        arguments: { query: "jelaskan alur permohonan informasi" },
+      },
+      { kind: "text", text: "Ringkasan penutup tanpa sitasi." },
+    ]);
+    const citation = {
+      sourceId: crypto.randomUUID(),
+      referenceId: "1",
+      title: "Alur Permohonan PPID",
+      location: { type: "url", url: "https://ppid.example/permohonan" },
+    };
+    const streamedAnswer = "Pengajuan keberatan dapat dilakukan dalam 30 hari kerja [1].";
+    const answerInformation = vi.fn(async ({ onToken, onCitation }: {
+      onToken: (delta: string) => void;
+      onCitation: (value: typeof citation) => void;
+    }) => {
+      onCitation(citation);
+      onToken(streamedAnswer);
+      return { text: streamedAnswer, citations: [citation] };
+    });
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "jelaskan alur permohonan informasi", attachmentIds: [] },
+      live: live(),
+      conversationId: "conv-knowledge-citation-persistence",
+      correlationId: "corr-knowledge-citation-persistence",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, answerInformation },
+    });
+
+    expect(boundary.messages.at(-1)).toMatchObject({
+      role: "assistant",
+      content: streamedAnswer,
       citations: [citation],
     });
   });
