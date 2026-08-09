@@ -3,7 +3,7 @@ import "server-only";
 import { Buffer } from "node:buffer";
 import { callRuntimeMcpToolForServerParsing } from "@/lib/mcp/service";
 import { loadAttachmentDocuments } from "./attachments/runtime";
-import type { AttachmentRepository, PreparedAttachment } from "./attachments/repository";
+import type { AttachmentRepository } from "./attachments/repository";
 import type { LiveGovAgent } from "./live-agent";
 
 export type MutationDispatchResult = {
@@ -46,10 +46,15 @@ function structuredEnvelope(value: unknown): Record<string, unknown> | null {
 }
 
 function safeReference(envelope: Record<string, unknown>): string | null {
-  for (const key of ["ticket_number", "reference", "case_reference"]) {
-    const value = envelope[key];
-    if (typeof value === "string" && value.length > 0 && value.length <= 200) {
-      return value;
+  const candidates = [envelope, asRecord(envelope.data)].filter(
+    (value): value is Record<string, unknown> => value !== null,
+  );
+  for (const candidate of candidates) {
+    for (const key of ["ticket_number", "reference", "case_reference"]) {
+      const value = candidate[key];
+      if (typeof value === "string" && value.length > 0 && value.length <= 200) {
+        return value;
+      }
     }
   }
   return null;
@@ -95,23 +100,6 @@ export function createDispatchMutationFn(
   return async (input) => {
     const { live, operation } = input;
 
-    const locked = await repository.listPreparedAttachments({
-      conversationId: input.conversationId,
-      operation: input.operation,
-      reviewVersion: input.reviewVersion,
-      lockedOnly: true,
-    });
-
-    if (locked.length === 0) {
-      throw new Error("DOCUMENT_REVIEW_NOT_LOCKED");
-    }
-
-    for (const prepared of locked) {
-      if (prepared.lockedChecksum !== prepared.checksum || prepared.invalidatedAt !== null) {
-        throw new Error("DOCUMENT_REVIEW_CHANGED");
-      }
-    }
-
     const tool = live.tools.find(
       (candidate) =>
         candidate.available && candidate.mutation && candidate.runtimeName === operation,
@@ -124,6 +112,25 @@ export function createDispatchMutationFn(
       tool.documentPolicies.length > 0
         ? tool.documentPolicies
         : live.documentPolicies.filter((policy) => policy.operation === operation);
+    const requiresDocumentReview = policies.some((policy) =>
+      policy.documentFields.some((document) => document.required),
+    );
+    const locked = await repository.listPreparedAttachments({
+      conversationId: input.conversationId,
+      operation: input.operation,
+      reviewVersion: input.reviewVersion,
+      lockedOnly: true,
+    });
+
+    if (requiresDocumentReview && locked.length === 0) {
+      throw new Error("DOCUMENT_REVIEW_NOT_LOCKED");
+    }
+
+    for (const prepared of locked) {
+      if (prepared.lockedChecksum !== prepared.checksum || prepared.invalidatedAt !== null) {
+        throw new Error("DOCUMENT_REVIEW_CHANGED");
+      }
+    }
 
     for (const policy of policies) {
       for (const doc of policy.documentFields) {

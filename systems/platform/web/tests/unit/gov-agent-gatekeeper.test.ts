@@ -109,6 +109,18 @@ describe("validateFieldValues", () => {
       }),
     ).toEqual([]);
   });
+
+  it("validates email fields as email addresses instead of accepting the delivery option", () => {
+    const fields = [
+      {
+        id: "email", fieldKey: "email", label: "Email", fieldType: "email" as const,
+        required: true, sortOrder: 1, validation: {},
+      },
+    ];
+
+    expect(validateFieldValues(fields, { email: "email" }).join(" ")).toMatch(/Email.*format/i);
+    expect(validateFieldValues(fields, { email: "faishal123@gmail.com" })).toEqual([]);
+  });
 });
 
 describe("handleMutationInterruption", () => {
@@ -268,6 +280,56 @@ describe("handleMutationInterruption", () => {
     expect(gate.pendingPrompt).toEqual(prompt);
   });
 
+  it("normalizes natural PPID choices before storing arguments for review and dispatch", () => {
+    const base = live();
+    const skill = {
+      ...base.skills[0]!,
+      fields: [
+        {
+          id: "email", fieldKey: "email", label: "Email", fieldType: "email" as const,
+          required: true, sortOrder: 1, validation: {},
+        },
+        {
+          id: "cara", fieldKey: "cara_memperoleh", label: "Cara Memperoleh", fieldType: "select" as const,
+          required: true, sortOrder: 2, validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
+        },
+        {
+          id: "salinan", fieldKey: "cara_mendapatkan_salinan", label: "Cara Mendapatkan Salinan", fieldType: "select" as const,
+          required: true, sortOrder: 3, validation: { options: ["ambil_langsung", "email", "pos", "kurir"] },
+        },
+      ],
+    };
+    const tool = {
+      ...base.tools[0]!,
+      inputSchema: {
+        type: "object",
+        properties: {
+          email: { type: "string", format: "email" },
+          cara_memperoleh: { type: "string", enum: ["melihat_membaca", "mendengarkan", "salinan"] },
+          cara_mendapatkan_salinan: { type: "string", enum: ["ambil_langsung", "email", "pos", "kurir"] },
+        },
+      },
+    };
+    const result = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: live({ skills: [skill], tools: [tool], documentPolicies: [] }),
+      operation: tool.runtimeName,
+      args: {
+        email: "faishal123@gmail.com",
+        cara_memperoleh: "membaca",
+        cara_mendapatkan_salinan: "email",
+      },
+      linkedDocumentFieldKeys: [],
+    });
+
+    expect(result.decision.kind).toBe("prompt");
+    expect(result.gate.pendingArguments).toMatchObject({
+      email: "faishal123@gmail.com",
+      cara_memperoleh: "melihat_membaca",
+      cara_mendapatkan_salinan: "email",
+    });
+  });
+
   it("shows NIK in the review prompt while retaining the raw arguments", () => {
     const prior = interruptionGate({
       checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
@@ -292,6 +354,42 @@ describe("handleMutationInterruption", () => {
       expect(JSON.stringify(prompt)).toContain("3201234567890001");
     }
     expect(gate.pendingArguments).toEqual({ nik: "3201234567890001", nama: "Budi" });
+  });
+
+  it("adopts the persisted attachment review version before showing review", () => {
+    const prior = interruptionGate({
+      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      consentId: crypto.randomUUID(),
+    });
+    const { gate, decision } = handleMutationInterruption({
+      gate: prior,
+      live: live(),
+      operation: "ppid_submit_request",
+      args: { nik: "3201234567890001", nama: "Budi" },
+      linkedDocumentFieldKeys: ["ktp"],
+      preparedAttachments: [{
+        attachmentId: "att-1",
+        fieldKey: "ktp",
+        operation: "ppid_submit_request",
+        reviewVersion: 1,
+        displayName: "ktp.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 123,
+        checksum: "a".repeat(64),
+        lockedAt: null,
+        lockedChecksum: null,
+        invalidatedAt: null,
+      }],
+    });
+
+    expect(decision.kind).toBe("prompt");
+    expect(gate.reviewVersion).toBe(1);
+    const prompt = (decision as Extract<GateDecision, { kind: "prompt" }>).prompt;
+    expect(prompt.kind).toBe("review");
+    if (prompt.kind === "review") {
+      expect(prompt.reviewVersion).toBe(1);
+      expect(prompt.attachments?.map((attachment) => attachment.id)).toEqual(["att-1"]);
+    }
   });
 
   it("emits a confirmation prompt once review is acknowledged", () => {
@@ -349,6 +447,36 @@ describe("transitionGate (typed turns)", () => {
     expect(result.gate.checklist.consentRecorded).toBe(true);
   });
 
+  it("carries prepared attachments into the chat review prompt after consent", () => {
+    const gate = pendingConsent();
+    const consentId = gate.consentId!;
+    const result = transitionGate({
+      gate,
+      live: live(),
+      turn: { type: "consent", consentId, accepted: true },
+      preparedAttachments: [{
+        attachmentId: "att-1",
+        fieldKey: "ktp",
+        operation: "ppid_submit_request",
+        reviewVersion: 1,
+        displayName: "ktp.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 123,
+        checksum: "a".repeat(64),
+        lockedAt: null,
+        lockedChecksum: null,
+        invalidatedAt: null,
+      }],
+    });
+
+    const prompt = (result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt;
+    expect(prompt.kind).toBe("review");
+    expect(result.gate.reviewVersion).toBe(1);
+    if (prompt.kind === "review") {
+      expect(prompt.attachments?.map((attachment) => attachment.displayName)).toEqual(["ktp.pdf"]);
+    }
+  });
+
   it("consent with a stale consentId is an invalid turn", () => {
     const result = transitionGate({
       gate: pendingConsent(),
@@ -377,7 +505,11 @@ describe("transitionGate (typed turns)", () => {
     });
     const result = transitionGate({ gate, live: live(), turn: { type: "review", accepted: true } });
     expect(result.transition.kind).toBe("prompt");
-    expect((result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("confirmation");
+    const prompt = (result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt;
+    expect(prompt.kind).toBe("confirmation");
+    if (prompt.kind === "confirmation") {
+      expect(prompt.summary).toContain("review ke-1");
+    }
   });
 
   it("review edit rejects-and-resumes with a corrective message and bumps reviewVersion", () => {
