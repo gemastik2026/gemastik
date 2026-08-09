@@ -107,7 +107,7 @@ describe("dispatchMutation", () => {
   it("injects the confirmationId as idempotency key and parses the structured envelope", async () => {
     mockedCall.mockResolvedValue({
       status: "success",
-      result: { structuredContent: { success: true, ticket_number: "T-123" } },
+      result: { structuredContent: { success: true, data: { ticket_number: "T-123" } } },
       retryable: false,
     });
 

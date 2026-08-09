@@ -33,6 +33,10 @@ import {
 import { serializeRunStateWithoutBinary } from "./run-state-sanitizer";
 import type { PreparedAttachment } from "./attachments/repository";
 import { toGovAgentStreamToolName } from "./tool-names";
+import {
+  extractOrderedMutationArguments,
+  type OrderedMutationArguments,
+} from "./ordered-field-extraction";
 import type {
   Citation,
   GateState,
@@ -160,6 +164,90 @@ function shouldRefuseUnreadableAttachmentRead(input: {
     );
 }
 
+async function inferOrderedMutationArguments(input: {
+  live: LiveGovAgent;
+  turn: TurnInput;
+  conversationId: string;
+  loadHistory: (conversationId: string) => Promise<StoredConversationMessage[]>;
+}): Promise<OrderedMutationArguments | null> {
+  if (input.turn.type !== "message") return null;
+  const history = await input.loadHistory(input.conversationId);
+  const texts = [
+    ...history.filter((message) => message.role === "user").map((message) => message.content),
+    input.turn.text,
+  ];
+  for (let index = texts.length - 1; index >= 0; index -= 1) {
+    const result = extractOrderedMutationArguments(input.live, texts[index]!);
+    if (result) return result;
+  }
+  return null;
+}
+
+function documentFieldsForOperation(
+  live: LiveGovAgent,
+  operation: string,
+) {
+  const tool = live.tools.find(
+    (candidate) => candidate.available && candidate.mutation && candidate.runtimeName === operation,
+  );
+  const policies = tool && tool.documentPolicies.length > 0
+    ? tool.documentPolicies
+    : live.documentPolicies.filter((policy) => policy.operation === operation);
+  return policies.flatMap((policy) => policy.documentFields);
+}
+
+function hasAttachmentIntent(text: string, currentTurnAttachmentIds: string[]): boolean {
+  return currentTurnAttachmentIds.length > 0
+    || /\b(?:unggah|diunggah|terunggah|upload|lampiran|dilampirkan|terlampir|gunakan|pakai|kirimkan|sertakan)\b/i.test(text);
+}
+
+function inferAttachmentAssignments(input: {
+  live: LiveGovAgent;
+  operation: string;
+  text: string;
+  currentTurnAttachmentIds: string[];
+  availableAttachments: TurnAttachment[];
+  linkedDocumentFieldKeys: string[];
+  preparedAttachments: PreparedAttachment[];
+}): Array<{ attachmentId: string; fieldKey: string }> {
+  if (!hasAttachmentIntent(input.text, input.currentTurnAttachmentIds)) return [];
+
+  const fields = documentFieldsForOperation(input.live, input.operation);
+  if (fields.length === 0) return [];
+
+  const linkedFields = new Set([
+    ...input.linkedDocumentFieldKeys,
+    ...input.preparedAttachments.map((attachment) => attachment.fieldKey),
+  ]);
+  const assignedIds = new Set<string>();
+  const normalizedText = input.text.toLowerCase();
+  const currentIds = new Set(input.currentTurnAttachmentIds);
+  const attachments = [...new Map(
+    input.availableAttachments.map((attachment) => [attachment.id, attachment]),
+  ).values()]
+    .sort((left, right) => Number(currentIds.has(right.id)) - Number(currentIds.has(left.id)));
+
+  const assignments: Array<{ attachmentId: string; fieldKey: string }> = [];
+  for (const field of fields) {
+    if (linkedFields.has(field.fieldKey)) continue;
+    const explicitlyMentioned = normalizedText.includes(field.fieldKey.toLowerCase())
+      || normalizedText.includes(field.label.toLowerCase());
+    if (!explicitlyMentioned && !field.required) continue;
+
+    const matching = attachments.filter((attachment) =>
+      !assignedIds.has(attachment.id)
+      && field.allowedMimeTypes.some((mime) => mime.toLowerCase() === attachment.detectedMime.toLowerCase()),
+    );
+    if (matching.length !== 1) continue;
+
+    const attachment = matching[0]!;
+    assignedIds.add(attachment.id);
+    assignments.push({ attachmentId: attachment.id, fieldKey: field.fieldKey });
+  }
+
+  return assignments;
+}
+
 export async function runGovAgentTurn(input: {
   gateState: GateState | null;
   runState: string | null;
@@ -197,6 +285,7 @@ export async function runGovAgentTurn(input: {
   let mutationOutcome: TurnBoundary["mutationOutcome"] = "none";
   let serializedRunState: string | null = null;
   let lastFinalOutput: unknown = "";
+  let suppressFinalOutput = false;
 
   const finish = (overrides?: Partial<TurnBoundary>): TurnBoundary => ({
     gateState: gate,
@@ -389,6 +478,76 @@ export async function runGovAgentTurn(input: {
     }
   };
 
+  const applyDeterministicMutationGate = async (input: {
+    inferred: OrderedMutationArguments;
+    text: string;
+    currentTurnAttachmentIds: string[];
+  }): Promise<boolean> => {
+    const linkedBefore = await deps.listLinkedFormAttachments({
+      conversationId,
+      operation: input.inferred.operation,
+    });
+    let prepared = await deps.listPreparedAttachments({
+      conversationId,
+      operation: input.inferred.operation,
+    });
+    const assignments = inferAttachmentAssignments({
+      live,
+      operation: input.inferred.operation,
+      text: input.text,
+      currentTurnAttachmentIds: input.currentTurnAttachmentIds,
+      availableAttachments,
+      linkedDocumentFieldKeys: linkedBefore.map((entry) => entry.fieldKey),
+      preparedAttachments: prepared,
+    });
+
+    if (assignments.length > 0) {
+      try {
+        await deps.prepareAttachments({
+          operation: input.inferred.operation,
+          assignments,
+        });
+      } catch {
+        // The gate below produces the safe, actionable missing-document response.
+      }
+      prepared = await deps.listPreparedAttachments({
+        conversationId,
+        operation: input.inferred.operation,
+      });
+    }
+
+    const linked = await deps.listLinkedFormAttachments({
+      conversationId,
+      operation: input.inferred.operation,
+    });
+    const decision = handleMutationInterruption({
+      gate: gateRef.current,
+      live,
+      operation: input.inferred.operation,
+      args: input.inferred.arguments,
+      linkedDocumentFieldKeys: linked.map((entry) => entry.fieldKey),
+      preparedAttachments: prepared,
+    });
+    gateRef.current = decision.gate;
+    gate = decision.gate;
+
+    if (decision.decision.kind === "reject") {
+      suppressFinalOutput = true;
+      lastFinalOutput = "";
+      messages.push(newMessage("assistant", decision.decision.message));
+      return true;
+    }
+    if (decision.decision.kind === "prompt") {
+      suppressFinalOutput = true;
+      lastFinalOutput = "";
+      emitState(decision.decision.publicState);
+      emitPrompt(decision.decision.prompt);
+      return true;
+    }
+
+    return false;
+  };
+
   try {
     if (!refuseUnreadableAttachmentRead) await built.connect();
     try {
@@ -467,7 +626,29 @@ export async function runGovAgentTurn(input: {
           }
         }
 
-        await resumeWithDecision("approve");
+        if (input.runState === null) {
+          const directOperation = gateRef.current.operation;
+          const directArguments = gateRef.current.pendingArguments;
+          if (!directOperation || !directArguments) throw new SnapshotInvalidError();
+          const dispatchResult = await deps.dispatch({
+            conversationId,
+            live,
+            operation: directOperation,
+            arguments: directArguments,
+            confirmationId: gateRef.current.confirmationId ?? crypto.randomUUID(),
+            reviewVersion: gateRef.current.reviewVersion,
+          });
+          control.mutationOutcome = dispatchResult.outcome;
+          emit({
+            version: 1,
+            type: "tool_status",
+            tool: toGovAgentStreamToolName(submitToolName(directOperation)),
+            status: dispatchResult.outcome === "submitted" ? "succeeded" : "unknown",
+          });
+          lastFinalOutput = dispatchResult.message;
+        } else {
+          await resumeWithDecision("approve");
+        }
       } else if (transition.kind === "reject-and-resume") {
         // Invalidate review on rejection/edit
         if (
@@ -486,10 +667,25 @@ export async function runGovAgentTurn(input: {
         if (input.turn.type === "message") {
           const preservedRunState = input.runState;
           messages.push(newMessage("user", input.turn.text, [], input.turn.attachmentIds));
+          const inferred = !refuseUnreadableAttachmentRead
+            ? await inferOrderedMutationArguments({
+              live,
+              turn: input.turn,
+              conversationId,
+              loadHistory: deps.loadHistory,
+            })
+            : null;
+          const deterministicHandled = inferred
+            ? await applyDeterministicMutationGate({
+              inferred,
+              text: input.turn.text,
+              currentTurnAttachmentIds: input.turn.attachmentIds,
+            })
+            : false;
 
           if (refuseUnreadableAttachmentRead) {
             messages.push(newMessage("assistant", UNREADABLE_ATTACHMENT_MESSAGE));
-          } else if (attachments.length > 0 || availableAttachments.length > 0) {
+          } else if (!deterministicHandled && (attachments.length > 0 || availableAttachments.length > 0)) {
             const preparedInput: PreparedTurnModelInput = await buildTurnModelInput({
               text: input.turn.text,
               conversationId,
@@ -502,7 +698,7 @@ export async function runGovAgentTurn(input: {
             } finally {
               preparedInput.cleanup();
             }
-          } else {
+          } else if (!deterministicHandled) {
             await driveRun(input.turn.text);
           }
 
@@ -542,8 +738,10 @@ export async function runGovAgentTurn(input: {
         terminal = true;
       }
 
-      const assistantText = control.knowledgeAnswer?.text
-        || (typeof lastFinalOutput === "string" ? lastFinalOutput : "");
+      const assistantText = suppressFinalOutput
+        ? ""
+        : control.knowledgeAnswer?.text
+          || (typeof lastFinalOutput === "string" ? lastFinalOutput : "");
 
       const citations: NewSafeMessage["citations"] = [];
 

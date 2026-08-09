@@ -148,6 +148,13 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("tetap dapat dipersiapkan dan dikirim");
   });
 
+  it("continues from prepared attachments into the submission tool", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toMatch(/setelah.*prepare_mcp_attachments.*berhasil.*submit_/is);
+    expect(prompt).toMatch(/jangan.*berhenti.*menunggu|jangan.*membalas.*prosa.*setelah.*prepare/is);
+  });
+
   it("prioritizes direct visual analysis for native-image questions", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toContain("analisis gambar langsung dari input visual");
@@ -174,9 +181,15 @@ describe("compileGovAgentInstructions", () => {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 2,
+              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 2,
               allowedMimeTypes: ["application/pdf"], maxBytesPerFile: 5_000_000,
               maxTotalBytes: 10_000_000, uploadMode: "direct", adapterPolicyRef: null,
+            },
+            {
+              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
+              uploadMode: "direct", adapterPolicyRef: null,
             },
           ],
         },
@@ -185,5 +198,35 @@ describe("compileGovAgentInstructions", () => {
     const prompt = compileGovAgentInstructions(withDocs);
     expect(prompt).toContain("KTP");
     expect(prompt).toContain("application/pdf");
+  });
+
+  it("announces KTP and ToR at the start and protects numbered field mapping", () => {
+    const withDocs = live({
+      documentPolicies: [
+        {
+          operation: "ppid_submit_request",
+          documentFields: [
+            {
+              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 1,
+              allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_000_000,
+              maxTotalBytes: 5_000_000, uploadMode: "direct", adapterPolicyRef: null,
+            },
+            {
+              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
+              uploadMode: "direct", adapterPolicyRef: null,
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = compileGovAgentInstructions(withDocs);
+
+    expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
+    expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
+    expect(prompt).toMatch(/daftar bernomor.*sesuai urutan field/is);
+    expect(prompt).toMatch(/alamat email.*@/i);
+    expect(prompt).toMatch(/email.*bukan.*cara.*mendapatkan salinan/is);
   });
 });

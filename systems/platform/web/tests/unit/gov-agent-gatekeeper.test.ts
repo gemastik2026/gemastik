@@ -109,6 +109,18 @@ describe("validateFieldValues", () => {
       }),
     ).toEqual([]);
   });
+
+  it("validates email fields as email addresses instead of accepting the delivery option", () => {
+    const fields = [
+      {
+        id: "email", fieldKey: "email", label: "Email", fieldType: "email" as const,
+        required: true, sortOrder: 1, validation: {},
+      },
+    ];
+
+    expect(validateFieldValues(fields, { email: "email" }).join(" ")).toMatch(/Email.*format/i);
+    expect(validateFieldValues(fields, { email: "faishal123@gmail.com" })).toEqual([]);
+  });
 });
 
 describe("handleMutationInterruption", () => {
@@ -266,6 +278,56 @@ describe("handleMutationInterruption", () => {
     expect(gate.operation).toBe("ppid_submit_request");
     expect(gate.pendingArguments).toEqual({ nik: "3201234567890001", nama: "Budi" });
     expect(gate.pendingPrompt).toEqual(prompt);
+  });
+
+  it("normalizes natural PPID choices before storing arguments for review and dispatch", () => {
+    const base = live();
+    const skill = {
+      ...base.skills[0]!,
+      fields: [
+        {
+          id: "email", fieldKey: "email", label: "Email", fieldType: "email" as const,
+          required: true, sortOrder: 1, validation: {},
+        },
+        {
+          id: "cara", fieldKey: "cara_memperoleh", label: "Cara Memperoleh", fieldType: "select" as const,
+          required: true, sortOrder: 2, validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
+        },
+        {
+          id: "salinan", fieldKey: "cara_mendapatkan_salinan", label: "Cara Mendapatkan Salinan", fieldType: "select" as const,
+          required: true, sortOrder: 3, validation: { options: ["ambil_langsung", "email", "pos", "kurir"] },
+        },
+      ],
+    };
+    const tool = {
+      ...base.tools[0]!,
+      inputSchema: {
+        type: "object",
+        properties: {
+          email: { type: "string", format: "email" },
+          cara_memperoleh: { type: "string", enum: ["melihat_membaca", "mendengarkan", "salinan"] },
+          cara_mendapatkan_salinan: { type: "string", enum: ["ambil_langsung", "email", "pos", "kurir"] },
+        },
+      },
+    };
+    const result = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: live({ skills: [skill], tools: [tool], documentPolicies: [] }),
+      operation: tool.runtimeName,
+      args: {
+        email: "faishal123@gmail.com",
+        cara_memperoleh: "membaca",
+        cara_mendapatkan_salinan: "email",
+      },
+      linkedDocumentFieldKeys: [],
+    });
+
+    expect(result.decision.kind).toBe("prompt");
+    expect(result.gate.pendingArguments).toMatchObject({
+      email: "faishal123@gmail.com",
+      cara_memperoleh: "melihat_membaca",
+      cara_mendapatkan_salinan: "email",
+    });
   });
 
   it("shows NIK in the review prompt while retaining the raw arguments", () => {

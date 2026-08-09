@@ -558,6 +558,149 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(fourth.messages.some((message) => message.content.includes("T-1"))).toBe(true);
   });
 
+  it("dispatches a deterministic form gate without requiring a model run state", async () => {
+    const confirmationId = crypto.randomUUID();
+    const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }));
+    const boundary = await runTurn({
+      turn: { type: "confirmation", confirmationId, accepted: true },
+      gateState: {
+        ...initialGateState(),
+        checklist: {
+          fieldsComplete: true,
+          consentRecorded: true,
+          reviewAcknowledged: true,
+          confirmationAccepted: false,
+        },
+        operation: "ppid_submit_request",
+        confirmationId,
+        pendingArguments: { nik: "3201234567890001" },
+        pendingPrompt: {
+          kind: "confirmation",
+          confirmationId,
+          operation: "ppid_submit_request",
+          reviewVersion: 0,
+          summary: "Siap dikirim",
+        },
+      },
+      script: [],
+      depsOverrides: { dispatch },
+    });
+
+    expect(boundary.publicState).toBe("completed");
+    expect(boundary.mutationOutcome).toBe("known");
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      operation: "ppid_submit_request",
+      arguments: { nik: "3201234567890001" },
+    }));
+  });
+
+  it("prepares an explicitly uploaded required document before opening the gate", async () => {
+    const attachmentId = "00000000-0000-4000-8000-000000000031";
+    const operation = "ppid_submit_request";
+    const base = live();
+    const documentPolicy = {
+      operation,
+      documentFields: [{
+        fieldKey: "ktp",
+        label: "KTP",
+        required: true,
+        minFiles: 1,
+        maxFiles: 1,
+        allowedMimeTypes: ["image/png"],
+        maxBytesPerFile: 10_000,
+        maxTotalBytes: 10_000,
+        uploadMode: "direct" as const,
+        adapterPolicyRef: null,
+      }],
+    };
+    const configuredLive: LiveGovAgent = {
+      ...base,
+      documentPolicies: [documentPolicy],
+      tools: [{ ...base.tools[0]!, documentPolicies: [documentPolicy] }],
+    };
+    const attachment: TurnAttachment = {
+      id: attachmentId,
+      displayName: "KTP.png",
+      detectedMime: "image/png",
+      byteSize: 1000,
+      checksum: "b".repeat(64),
+      transportReady: true,
+      contextKind: "native_image",
+      contextState: "ready",
+      contextFailureCode: null,
+    };
+    let prepared: Array<{
+      attachmentId: string;
+      fieldKey: string;
+      operation: string;
+      reviewVersion: number;
+      displayName: string;
+      detectedMime: string;
+      byteSize: number;
+      checksum: string;
+      lockedAt: null;
+      lockedChecksum: null;
+      invalidatedAt: null;
+    }> = [];
+    const prepareAttachments = vi.fn(async ({ operation: preparedOperation, assignments }: {
+      operation: string;
+      assignments: Array<{ attachmentId: string; fieldKey: string }>;
+    }) => {
+      prepared = assignments.map((assignment) => ({
+        ...assignment,
+        operation: preparedOperation,
+        reviewVersion: 1,
+        displayName: attachment.displayName,
+        detectedMime: attachment.detectedMime,
+        byteSize: attachment.byteSize,
+        checksum: attachment.checksum,
+        lockedAt: null,
+        lockedChecksum: null,
+        invalidatedAt: null,
+      }));
+      return "Review dibuat.";
+    });
+    const model = new ScriptedModel([]);
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "KTP ini sudah diunggah. Gunakan lampiran PNG untuk field ktp.",
+        attachmentIds: [attachmentId],
+      },
+      live: configuredLive,
+      conversationId: "conv-attachment-preflight",
+      correlationId: "corr-attachment-preflight",
+      signal: new AbortController().signal,
+      attachments: [attachment],
+      availableAttachments: [attachment],
+      deps: {
+        ...deps([]),
+        model,
+        prepareAttachments,
+        listPreparedAttachments: async () => prepared,
+        listLinkedFormAttachments: async () => prepared.map((entry) => ({
+          attachmentId: entry.attachmentId,
+          fieldKey: entry.fieldKey,
+        })),
+        loadHistory: async () => [{
+          id: "form-1",
+          role: "user" as const,
+          content: "1. 3201234567890001",
+        }],
+      },
+    });
+
+    expect(prepareAttachments).toHaveBeenCalledWith({
+      operation,
+      assignments: [{ attachmentId, fieldKey: "ktp" }],
+    });
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.publicState).toBe("awaiting_consent");
+    expect(boundary.gateState.reviewVersion).toBe(1);
+  });
+
   it("locks the prepared review when consent, review, and confirmation are chat replies", async () => {
     const prepared = {
       attachmentId: "00000000-0000-4000-8000-000000000021",

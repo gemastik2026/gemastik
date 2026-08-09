@@ -97,6 +97,107 @@ describe("compileSubmitParameters", () => {
     });
   });
 
+  it("hides document fields that the platform injects after attachment review", () => {
+    const base = live();
+    const configuredTool = {
+      ...base.tools[0]!,
+      runtimeName: "ppid.create_information_request",
+      inputSchema: {
+        type: "object",
+        properties: {
+          nik: { type: "string" },
+          ktp: { type: "object" },
+          tor: { type: "object" },
+        },
+        required: ["nik", "ktp"],
+      },
+      documentPolicies: [
+        {
+          operation: "ppid.create_information_request",
+          documentFields: [
+            {
+              fieldKey: "ktp",
+              label: "KTP",
+              required: true,
+              minFiles: 1,
+              maxFiles: 1,
+              allowedMimeTypes: ["image/png"],
+              maxBytesPerFile: 100,
+              maxTotalBytes: 100,
+              uploadMode: "direct" as const,
+              adapterPolicyRef: null,
+            },
+            {
+              fieldKey: "tor",
+              label: "TOR",
+              required: false,
+              minFiles: 0,
+              maxFiles: 1,
+              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              maxBytesPerFile: 100,
+              maxTotalBytes: 100,
+              uploadMode: "direct" as const,
+              adapterPolicyRef: null,
+            },
+          ],
+        },
+      ],
+    };
+
+    const schema = compileSubmitParameters(
+      { ...base, tools: [configuredTool] },
+      configuredTool,
+    );
+
+    expect(schema.safeParse({ nik: "3201234567890001" }).success).toBe(true);
+    expect(schema.parse({ nik: "3201234567890001" })).toEqual({
+      nik: "3201234567890001",
+    });
+  });
+
+  it("enforces email format and accepts natural select values for the model", () => {
+    const base = live();
+    const skill = {
+      ...base.skills[0]!,
+      fields: [
+        ...base.skills[0]!.fields,
+        {
+          id: "f-email", fieldKey: "email", label: "Email", fieldType: "email" as const,
+          required: true, sortOrder: 2, validation: {},
+        },
+        {
+          id: "f-cara", fieldKey: "cara_memperoleh", label: "Cara Memperoleh", fieldType: "select" as const,
+          required: true, sortOrder: 3, validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
+        },
+      ],
+    };
+    const configuredTool = {
+      ...base.tools[0]!,
+      inputSchema: {
+        type: "object",
+        properties: {
+          nik: { type: "string" },
+          email: { type: "string", format: "email" },
+          cara_memperoleh: { type: "string", enum: ["melihat_membaca", "mendengarkan", "salinan"] },
+        },
+        required: ["nik", "email", "cara_memperoleh"],
+      },
+    };
+    const schema = compileSubmitParameters(
+      { ...base, skills: [skill], tools: [configuredTool] },
+      configuredTool,
+    );
+
+    expect(schema.safeParse({
+      nik: "3201234567890001", email: "email", cara_memperoleh: "membaca",
+    }).success).toBe(false);
+    expect(schema.parse({
+      nik: "3201234567890001", email: "faishal123@gmail.com", cara_memperoleh: "membaca",
+    })).toEqual({
+      nik: "3201234567890001", email: "faishal123@gmail.com", cara_memperoleh: "membaca",
+    });
+  });
+
   it("derives zod types, bounds, enums, and required-ness from the input schema", () => {
     const tool = live().tools[0];
     const schema = compileSubmitParameters(live(), tool);
@@ -187,6 +288,17 @@ describe("buildSubmitTools", () => {
     expect(tools).toHaveLength(1);
     expect(tools[0].name).toBe("submit_ppid_submit_request");
     expect((tools[0] as unknown as { needsApproval: boolean }).needsApproval).toBe(true);
+  });
+
+  it("deduplicates mutation tools that share a runtime name", () => {
+    const base = live();
+    const duplicate = { ...base.tools[0]!, id: "duplicate-tool" };
+    const tools = buildSubmitTools(
+      { ...base, tools: [base.tools[0]!, duplicate, base.tools[1]!] },
+      deps(initialGateState()),
+    );
+
+    expect(tools.map((tool) => tool.name)).toEqual(["submit_ppid_submit_request"]);
   });
 
   it("execute throws when the gate was not cleared (forgery defense)", async () => {

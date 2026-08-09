@@ -102,6 +102,7 @@ describe("buildGovConversationAgent", () => {
     ["bagaimana cara mengajukan keberatan informasi?", true],
     ["apa syarat untuk mengajukan permohonan informasi?", true],
     ["berikan analisis anggaran terbaru", true],
+    ["1. Budi Uji 2. 3201234567890001 3. Jalan Uji 4. Pekerjaan", false],
     ["saya ingin mengajukan permohonan", false],
     ["cek status permohonan saya", false],
     ["halo", false],

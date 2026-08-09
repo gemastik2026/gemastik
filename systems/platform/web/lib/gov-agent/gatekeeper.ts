@@ -40,11 +40,63 @@ type SkillField = Skill["fields"][number];
 
 export const skillForOperation = resolveSkillForOperation;
 
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+const SELECT_ALIASES: Record<string, Record<string, string>> = {
+  cara_memperoleh: {
+    membaca: "melihat_membaca",
+    melihat: "melihat_membaca",
+    lihat: "melihat_membaca",
+    mendengar: "mendengarkan",
+    salin: "salinan",
+  },
+  cara_mendapatkan_salinan: {
+    surat: "pos",
+    "ambil langsung": "ambil_langsung",
+    "diambil langsung": "ambil_langsung",
+  },
+};
+
+function normalizedChoice(value: string): string {
+  return value.trim().toLowerCase().replace(/[\s/-]+/g, "_");
+}
+
+export function selectValueVariants(fieldKey: string, options: string[]): string[] {
+  const variants = new Set(options);
+  for (const option of options) variants.add(option.replaceAll("_", " "));
+  for (const [alias, target] of Object.entries(SELECT_ALIASES[fieldKey] ?? {})) {
+    if (options.includes(target)) variants.add(alias);
+  }
+  return [...variants];
+}
+
+export function normalizeSelectValue(fieldKey: string, value: string, options: string[]): string {
+  const normalized = normalizedChoice(value);
+  const canonical = options.find((option) => normalizedChoice(option) === normalized);
+  if (canonical) return canonical;
+  const aliases = SELECT_ALIASES[fieldKey] ?? {};
+  const target = Object.entries(aliases).find(([alias, targetValue]) =>
+    normalizedChoice(alias) === normalized && options.includes(targetValue),
+  )?.[1];
+  return target ?? value;
+}
+
+export function normalizeFieldValues(fields: SkillField[], args: Record<string, unknown>): Record<string, unknown> {
+  const normalized = { ...args };
+  for (const field of fields) {
+    const value = normalized[field.fieldKey];
+    if (field.fieldType !== "select" || typeof value !== "string" || !field.validation.options) continue;
+    normalized[field.fieldKey] = normalizeSelectValue(field.fieldKey, value, field.validation.options);
+  }
+  return normalized;
+}
+
 /** Validates collected values against the skill's field definitions. */
 export function validateFieldValues(fields: SkillField[], args: Record<string, unknown>): string[] {
   const issues: string[] = [];
+  const normalizedArgs = normalizeFieldValues(fields, args);
   for (const field of fields) {
-    const raw = args[field.fieldKey];
+    const raw = normalizedArgs[field.fieldKey];
     const present = raw !== undefined && raw !== null && String(raw).trim() !== "";
     if (!present) {
       if (field.required) issues.push(`${field.label} (${field.fieldKey}) belum diisi`);
@@ -57,6 +109,8 @@ export function validateFieldValues(fields: SkillField[], args: Record<string, u
     } else if (maxLength !== undefined && value.length > maxLength) {
       issues.push(`${field.label} (${field.fieldKey}) maksimal ${maxLength} karakter`);
     } else if (pattern && !new RegExp(pattern).test(value)) {
+      issues.push(`${field.label} (${field.fieldKey}) formatnya tidak valid`);
+    } else if (field.fieldType === "email" && !EMAIL_PATTERN.test(value)) {
       issues.push(`${field.label} (${field.fieldKey}) formatnya tidak valid`);
     } else if (options && options.length > 0 && !options.includes(value)) {
       issues.push(`${field.label} (${field.fieldKey}) harus salah satu dari: ${options.join(", ")}`);
@@ -185,7 +239,8 @@ export function handleMutationInterruption(input: {
       },
     };
   }
-  const fieldIssues = validateFieldValues(skill.fields, args);
+  const normalizedArgs = normalizeFieldValues(skill.fields, args);
+  const fieldIssues = validateFieldValues(skill.fields, normalizedArgs);
   const missingDocs = missingDocuments(live, operation, linkedDocumentFieldKeys);
   if (fieldIssues.length > 0 || missingDocs.length > 0) {
     const parts: string[] = [];
@@ -205,7 +260,7 @@ export function handleMutationInterruption(input: {
     };
   }
   gate.checklist.fieldsComplete = true;
-  gate.pendingArguments = args;
+  gate.pendingArguments = normalizedArgs;
 
   if (preparedAttachments && preparedAttachments.length > 0) {
     gate.reviewVersion = Math.max(
@@ -215,11 +270,11 @@ export function handleMutationInterruption(input: {
   }
 
   if (!gate.checklist.consentRecorded) {
-    return { gate, decision: consentPrompt(gate, operation, Object.keys(args)) };
+    return { gate, decision: consentPrompt(gate, operation, Object.keys(normalizedArgs)) };
   }
 
   if (!gate.checklist.reviewAcknowledged) {
-    return { gate, decision: reviewPrompt(gate, live, operation, args, preparedAttachments) };
+    return { gate, decision: reviewPrompt(gate, live, operation, normalizedArgs, preparedAttachments) };
   }
 
   if (!gate.checklist.confirmationAccepted) {

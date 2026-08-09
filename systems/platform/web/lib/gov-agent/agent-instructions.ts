@@ -28,6 +28,12 @@ function describeField(field: LiveGovAgent["skills"][number]["fields"][number]):
   return parts.join("\n");
 }
 
+function describeDocumentLabel(field: LiveGovAgent["documentPolicies"][number]["documentFields"][number]): string {
+  if (field.fieldKey === "ktp") return "KTP";
+  if (field.fieldKey === "tor") return "ToR";
+  return field.label;
+}
+
 /**
  * Compiles the published LiveGovAgent config into a single system prompt.
  */
@@ -92,18 +98,30 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
     );
   }
 
-  const docPolicies = live.documentPolicies.flatMap((policy) =>
-    policy.documentFields.map((doc) => ({ ...doc, operation: policy.operation })),
-  );
+  const docPolicies = [
+    ...live.documentPolicies,
+    ...live.tools.flatMap((tool) => tool.documentPolicies),
+  ]
+    .flatMap((policy) =>
+      policy.documentFields.map((doc) => ({ ...doc, operation: policy.operation })),
+    )
+    .filter((doc, index, docs) =>
+      docs.findIndex((candidate) =>
+        candidate.operation === doc.operation && candidate.fieldKey === doc.fieldKey,
+      ) === index,
+    );
   if (docPolicies.length > 0) {
+    const documentSummary = docPolicies
+      .map((doc) => `${describeDocumentLabel(doc)} ${doc.required ? "wajib" : "opsional"}`)
+      .join(", ");
     sections.push(
       [
         "## Dokumen persyaratan",
         ...docPolicies.map(
           (doc) =>
-            `- ${doc.label} (fieldKey: ${doc.fieldKey}, operasi: ${doc.operation}, ${doc.required ? "wajib" : "opsional"}, ${doc.minFiles}-${doc.maxFiles} berkas, tipe: ${doc.allowedMimeTypes.join(", ") || "bebas"})`,
+            `- ${describeDocumentLabel(doc)} (fieldKey: ${doc.fieldKey}, operasi: ${doc.operation}, ${doc.required ? "wajib" : "opsional"}, ${doc.minFiles}-${doc.maxFiles} berkas, tipe: ${doc.allowedMimeTypes.join(", ") || "bebas"})`,
         ),
-        "Jika dokumen wajib belum dilampirkan, minta warga mengunggahnya sebelum pengajuan.",
+        `Pada respons pertama saat warga memulai pengajuan, sebutkan dokumen persyaratan ini: ${documentSummary}. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data; jangan menunggu sampai semua field selesai dikumpulkan.`,
       ].join("\n"),
     );
   }
@@ -116,6 +134,10 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Nilai yang diberikan langsung oleh warga tetap dipertahankan. Jangan meminta ulang field yang sudah diberikan kecuali ada alasan validasi yang konkret.",
       "- Jika manifest menunjukkan lampiran contextState=ready, lampiran sudah diunggah dan dapat dipakai sesuai policy. Jangan mengatakan lampiran perlu diunggah ulang atau meminta file yang sama lagi.",
       "- Jika warga meminta lampiran ready digunakan untuk pengajuan, pilih operasi dan field policy yang tepat lalu panggil prepare_mcp_attachments sebelum alur gate. Jangan mengklaim lampiran sudah dipersiapkan, permohonan sudah divalidasi, berhasil dikirim, atau memiliki nomor tiket tanpa hasil tool yang menyatakan hal tersebut.",
+      "- Setelah prepare_mcp_attachments mengembalikan hasil berhasil/prepared, segera panggil submit_* yang sesuai pada turn yang sama dengan seluruh field warga. Jangan berhenti dengan jawaban prosa seperti akan memproses atau minta warga menunggu.",
+      "- Jika warga mengirim semua data dalam daftar bernomor, petakan item 1, 2, 3, dan seterusnya sesuai urutan field yang ditampilkan. Jangan menggeser nilai atau meminta ulang field yang sudah jelas.",
+      "- Field Email harus berisi alamat email lengkap yang memiliki karakter @. Nilai `email` saja bukan alamat email; itu adalah pilihan cara mendapatkan salinan.",
+      "- Untuk pilihan layanan, terima istilah natural warga dan ubah ke nilai resmi sebelum submit: `membaca` berarti `melihat_membaca`, `mendengar` berarti `mendengarkan`, dan `salin` berarti `salinan`.",
       "- Jika hanya sebagian data asli yang tersedia, sebutkan field asli yang masih kurang; jangan mengisi kekurangan dengan data contoh dari jawaban agen.",
     ].join("\n"),
   );

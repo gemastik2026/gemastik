@@ -46,10 +46,15 @@ function structuredEnvelope(value: unknown): Record<string, unknown> | null {
 }
 
 function safeReference(envelope: Record<string, unknown>): string | null {
-  for (const key of ["ticket_number", "reference", "case_reference"]) {
-    const value = envelope[key];
-    if (typeof value === "string" && value.length > 0 && value.length <= 200) {
-      return value;
+  const candidates = [envelope, asRecord(envelope.data)].filter(
+    (value): value is Record<string, unknown> => value !== null,
+  );
+  for (const candidate of candidates) {
+    for (const key of ["ticket_number", "reference", "case_reference"]) {
+      const value = candidate[key];
+      if (typeof value === "string" && value.length > 0 && value.length <= 200) {
+        return value;
+      }
     }
   }
   return null;
