@@ -41,8 +41,10 @@ EOF
 
   [ "$status" -eq 0 ]
   [[ "$output" == *"https://login.tailscale.com/a/test-login"* ]]
-  ! grep -Eqi 'TS_AUTHKEY|tskey-|CLOUDFLARE|known_hosts|identity' "$output" "$TAILSCALE_BOOTSTRAP_LOG"
-  grep -q 'up -d ai-plane-tunnel' "$TAILSCALE_BOOTSTRAP_LOG"
+  ! grep -Eqi 'TS_AUTHKEY|tskey-|CLOUDFLARE|known_hosts|identity' <<<"$output"
+  ! grep -Eqi 'TS_AUTHKEY|tskey-|CLOUDFLARE|known_hosts|identity' "$TAILSCALE_BOOTSTRAP_LOG"
+  grep -Fx -- "compose -f $TEST_ROOT/compose.yml --env-file $TEST_ROOT/.env up -d ai-plane-tunnel" \
+    "$TAILSCALE_BOOTSTRAP_LOG"
 }
 
 @test "does not remove the state volume when already authenticated" {
