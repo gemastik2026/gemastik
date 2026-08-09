@@ -158,18 +158,6 @@ function shouldRefuseUnreadableAttachmentRead(input: {
     );
 }
 
-function isRetrievalEmptyError(error: unknown): boolean {
-  return (
-    (error instanceof Error && error.message === "RETRIEVAL_EMPTY")
-    || (
-      error !== null
-      && typeof error === "object"
-      && "code" in error
-      && (error as { code?: unknown }).code === "RETRIEVAL_EMPTY"
-    )
-  );
-}
-
 export async function runGovAgentTurn(input: {
   gateState: GateState | null;
   runState: string | null;
@@ -491,34 +479,6 @@ export async function runGovAgentTurn(input: {
             } finally {
               preparedInput.cleanup();
             }
-          } else if (routeToKnowledge) {
-            let retrieved = false;
-            emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "started" });
-            try {
-              const answerInfo = deps.answerInformation ?? answerInformation;
-              const result = await answerInfo({
-                query: input.turn.text,
-                signal,
-                onToken: (delta) => emit({ version: 1, type: "token", delta }),
-                onCitation: (citation) => emit({ version: 1, type: "citation", citation } as never),
-              });
-              if (result.text.trim().length > 0 && result.citations.length > 0) {
-                control.knowledgeAnswer = {
-                  text: result.text,
-                  citations: result.citations,
-                };
-                retrieved = true;
-              }
-              emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "succeeded" });
-            } catch (error) {
-              if (!isRetrievalEmptyError(error)) {
-                emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
-                throw error;
-              }
-              emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "succeeded" });
-            }
-
-            if (!retrieved) await driveRun(input.turn.text);
           } else {
             await driveRun(input.turn.text);
           }

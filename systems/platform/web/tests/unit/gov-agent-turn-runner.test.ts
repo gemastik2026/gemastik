@@ -135,7 +135,7 @@ function runTurn(input: {
 }
 
 describe("runGovAgentTurn — information flow", () => {
-  it("routes information questions through knowledge retrieval and commits its answer", async () => {
+  it("lets the model invoke knowledge retrieval for information questions", async () => {
     const model = new ScriptedModel([
       {
         kind: "tool_call",
@@ -172,7 +172,7 @@ describe("runGovAgentTurn — information flow", () => {
     });
 
     expect(answerInformation).toHaveBeenCalledTimes(1);
-    expect(model.requests).toHaveLength(0);
+    expect(model.requests.length).toBeGreaterThan(1);
     expect(boundary.messages.at(-1)).toMatchObject({
       role: "assistant",
       content: "Jawaban resmi.",
@@ -221,56 +221,6 @@ describe("runGovAgentTurn — information flow", () => {
       role: "assistant",
       content: streamedAnswer,
       citations: [citation],
-    });
-  });
-
-  it("executes knowledge retrieval before the model can answer an information question directly", async () => {
-    const model = new ScriptedModel([
-      { kind: "text", text: "Jawaban langsung tanpa sitasi." },
-    ]);
-    const citation = {
-      sourceId: crypto.randomUUID(),
-      referenceId: "1",
-      title: "FAQ Informasi Publik",
-      location: { type: "file" },
-    };
-    const citedAnswer = "Keberatan dapat diajukan setelah tanggapan tertulis PPID diterima [1].";
-    const answerInformation = vi.fn(async ({ onToken, onCitation }: {
-      onToken: (delta: string) => void;
-      onCitation: (value: typeof citation) => void;
-    }) => {
-      onCitation(citation);
-      onToken(citedAnswer);
-      return { text: citedAnswer, citations: [citation] };
-    });
-
-    const boundary = await runGovAgentTurn({
-      gateState: null,
-      runState: null,
-      turn: {
-        type: "message",
-        text: "kapan saya bisa mengajukan keberatan informasi?",
-        attachmentIds: [],
-      },
-      live: live(),
-      conversationId: "conv-knowledge-direct-route",
-      correlationId: "corr-knowledge-direct-route",
-      signal: new AbortController().signal,
-      attachments: [],
-      deps: { ...deps([]), model, answerInformation },
-    });
-
-    expect(answerInformation).toHaveBeenCalledTimes(1);
-    expect(model.requests).toHaveLength(0);
-    expect(boundary.messages.at(-1)).toMatchObject({
-      role: "assistant",
-      content: citedAnswer,
-      citations: [citation],
-    });
-    expect(boundary.events).toContainEqual({
-      version: 1,
-      type: "citation",
-      citation,
     });
   });
 

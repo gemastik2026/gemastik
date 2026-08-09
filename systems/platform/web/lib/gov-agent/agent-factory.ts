@@ -336,10 +336,21 @@ export function buildGovConversationAgent(input: {
   });
 
   const forcedToolChoice = forceKnowledgeSearch ? "knowledge_search" : undefined;
+  const instructions = compileGovAgentInstructions(live);
+  const agentInstructions = forceKnowledgeSearch
+    ? [
+      instructions,
+      "## ATURAN TURN SAAT INI",
+      "Pertanyaan warga pada turn ini harus dijawab melalui knowledge_search.",
+      "Panggil tool knowledge_search sekarang sebelum menulis teks apa pun.",
+      "Jangan menjawab langsung, meminta data layanan, atau memanggil submit_* terlebih dahulu.",
+      "Setelah hasil tool kembali, gunakan hasilnya dan citation apa adanya.",
+    ].join("\n\n")
+    : instructions;
 
   const agent = new Agent({
     name: "gov-conversation-agent",
-    instructions: compileGovAgentInstructions(live),
+    instructions: agentInstructions,
     model: deps.model ?? GOV_AGENT_MODEL,
     ...(forcedToolChoice ? { modelSettings: { toolChoice: forcedToolChoice } } : {}),
     tools: [...platformTools, ...submitTools] as never,

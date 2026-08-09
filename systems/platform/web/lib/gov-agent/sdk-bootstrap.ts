@@ -98,6 +98,24 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
   });
 }
 
+function nativeToolsFromOpenAi(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.map((tool) => {
+    if (!isRecord(tool) || !isRecord(tool.function)) return tool;
+    const fn = { ...tool.function };
+    delete fn.strict;
+    if (!isRecord(fn.parameters)) {
+      return { ...tool, function: fn };
+    }
+    const parameters = { ...fn.parameters };
+    delete parameters.$schema;
+    return {
+      ...tool,
+      function: { ...fn, parameters },
+    };
+  });
+}
+
 function toolCallsFromNative(value: unknown): Array<JsonRecord> {
   if (!Array.isArray(value)) return [];
   return value.flatMap((candidate, index) => {
@@ -227,6 +245,8 @@ export function createBoundedOllamaFetch(
     for (const key of ["tools", "tool_choice"] as const) {
       if (body[key] !== undefined) nativeBody[key] = body[key];
     }
+    if (body.tools !== undefined) nativeBody.tools = nativeToolsFromOpenAi(body.tools);
+    if (body.tool_choice !== undefined) nativeBody.think = false;
     const nativeFormat = nativeFormatFromOpenAi(body.response_format ?? body.format);
     if (nativeFormat !== undefined) nativeBody.format = nativeFormat;
 
