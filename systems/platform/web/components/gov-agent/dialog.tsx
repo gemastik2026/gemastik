@@ -29,6 +29,7 @@ import {
   readyAttachmentIds as getReadyAttachmentIds,
 } from "./attachment-readiness";
 import { ServiceIcon } from "@/components/icons";
+import type { PromptDescriptor } from "@/lib/gov-agent/contracts";
 import type { GovAgentClientState } from "./reducer";
 import type { ClientAttachment } from "./types";
 
@@ -63,6 +64,50 @@ function toolStatusLabel(tool: string, status: string) {
         ? "Status belum pasti dari"
         : "Gagal menghubungi";
   return `${action} ${readableTool}`;
+}
+
+function readableFieldKey(fieldKey: string): string {
+  return fieldKey
+    .replaceAll("_", " ")
+    .replace(/^[a-z]/, (character) => character.toUpperCase());
+}
+
+function promptToChatMessage(prompt: PromptDescriptor): string {
+  if (prompt.kind === "consent") {
+    return [
+      `Saya sudah menyiapkan data untuk ${prompt.purpose}.`,
+      `Sebelum dikirim, mohon persetujuan Anda untuk data: ${prompt.fields.map(readableFieldKey).join(", ")}.`,
+      'Balas "ya" untuk melanjutkan atau "tidak" untuk membatalkan.',
+    ].join("\n\n");
+  }
+
+  if (prompt.kind === "review") {
+    const attachmentSummary = prompt.attachments?.length
+      ? [
+          "Lampiran yang disiapkan:",
+          ...prompt.attachments.map(
+            (attachment) => `- ${attachment.displayName} untuk ${readableFieldKey(attachment.fieldKey)}`,
+          ),
+        ].join("\n")
+      : null;
+    return [
+      "Berikut ringkasan data pengajuan:",
+      prompt.fields
+        .map((field) => `- ${field.label}: ${field.value}`)
+        .join("\n"),
+      ...(attachmentSummary ? [attachmentSummary] : []),
+      'Balas "ya" jika sudah benar. Jika ada yang perlu diubah, sebutkan fieldnya; balas "tidak" untuk membatalkan.',
+    ].join("\n\n");
+  }
+
+  if (prompt.kind === "confirmation") {
+    return [
+      prompt.summary,
+      'Balas "ya" untuk mengirim ke sistem instansi atau "tidak" untuk membatalkan.',
+    ].join("\n\n");
+  }
+
+  return `Saya perlu meneruskan percakapan ini ke petugas: ${prompt.reason}`;
 }
 
 export function GovAgentDialog({
@@ -322,6 +367,21 @@ export function GovAgentDialog({
                     )}
                   </div>
                 ))}
+                {conversation?.prompt && (
+                  <div data-testid="workflow-prompt">
+                    <Message
+                      message={{
+                        id: "workflow-prompt",
+                        role: "assistant",
+                        content: promptToChatMessage(conversation.prompt),
+                        status: "committed",
+                        citations: [],
+                        attachments: [],
+                      }}
+                      error={null}
+                    />
+                  </div>
+                )}
                 {draftAssistant && (
                   <div key="draft">
                     <Message

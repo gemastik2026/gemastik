@@ -1,4 +1,5 @@
 import type { LiveGovAgent } from "./live-agent";
+import { toGovAgentModelToolName } from "./tool-names";
 import { resolveSkillForOperation } from "./operation-skill-resolver";
 import { submitToolName } from "./skill-tools";
 import { UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
@@ -25,6 +26,12 @@ function describeField(field: LiveGovAgent["skills"][number]["fields"][number]):
   if (options && options.length > 0) rules.push(`pilihan: ${options.join(", ")}`);
   if (rules.length > 0) parts.push(`  validasi: ${rules.join("; ")}`);
   return parts.join("\n");
+}
+
+function describeDocumentLabel(field: LiveGovAgent["documentPolicies"][number]["documentFields"][number]): string {
+  if (field.fieldKey === "ktp") return "KTP";
+  if (field.fieldKey === "tor") return "ToR";
+  return field.label;
 }
 
 /**
@@ -68,21 +75,72 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
     sections.push(`## Layanan yang tersedia\n\n${catalog}`);
   }
 
-  const docPolicies = live.documentPolicies.flatMap((policy) =>
-    policy.documentFields.map((doc) => ({ ...doc, operation: policy.operation })),
+  const readOnlyTools = live.tools.filter(
+    (tool) => tool.available && !tool.mutation,
   );
+  if (readOnlyTools.length > 0) {
+    const statusTools = readOnlyTools.filter((tool) =>
+      /status|lookup/i.test(`${tool.name} ${tool.description}`),
+    );
+    const statusToolNames = statusTools
+      .map((tool) => `\`${toGovAgentModelToolName(tool.name)}\``)
+      .join(", ");
+    sections.push(
+      [
+        "## Tool baca sistem instansi",
+        ...readOnlyTools.map(
+          (tool) => `- \`${toGovAgentModelToolName(tool.name)}\`: ${tool.description || "operasi baca resmi instansi"}`,
+        ),
+        statusToolNames
+          ? `Jika warga meminta cek atau lacak status berdasarkan nomor tiket, gunakan nomor tiket pada parameter ticket_number dan wajib memanggil tool status ${statusToolNames} sebelum menjawab. Jangan mengarahkan warga ke situs lain sebagai pengganti tool.`
+          : "Jika warga meminta cek atau lacak status, wajib memanggil tool baca status yang tersedia sebelum menjawab.",
+      ].join("\n"),
+    );
+  }
+
+  const docPolicies = [
+    ...live.documentPolicies,
+    ...live.tools.flatMap((tool) => tool.documentPolicies),
+  ]
+    .flatMap((policy) =>
+      policy.documentFields.map((doc) => ({ ...doc, operation: policy.operation })),
+    )
+    .filter((doc, index, docs) =>
+      docs.findIndex((candidate) =>
+        candidate.operation === doc.operation && candidate.fieldKey === doc.fieldKey,
+      ) === index,
+    );
   if (docPolicies.length > 0) {
+    const documentSummary = docPolicies
+      .map((doc) => `${describeDocumentLabel(doc)} ${doc.required ? "wajib" : "opsional"}`)
+      .join(", ");
     sections.push(
       [
         "## Dokumen persyaratan",
         ...docPolicies.map(
           (doc) =>
-            `- ${doc.label} (fieldKey: ${doc.fieldKey}, operasi: ${doc.operation}, ${doc.required ? "wajib" : "opsional"}, ${doc.minFiles}-${doc.maxFiles} berkas, tipe: ${doc.allowedMimeTypes.join(", ") || "bebas"})`,
+            `- ${describeDocumentLabel(doc)} (fieldKey: ${doc.fieldKey}, operasi: ${doc.operation}, ${doc.required ? "wajib" : "opsional"}, ${doc.minFiles}-${doc.maxFiles} berkas, tipe: ${doc.allowedMimeTypes.join(", ") || "bebas"})`,
         ),
-        "Jika dokumen wajib belum dilampirkan, minta warga mengunggahnya sebelum pengajuan.",
+        `Pada respons pertama saat warga memulai pengajuan, sebutkan dokumen persyaratan ini: ${documentSummary}. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data; jangan menunggu sampai semua field selesai dikumpulkan.`,
       ].join("\n"),
     );
   }
+
+  sections.push(
+    [
+      "## DATA PROVENANCE DAN KESELAMATAN PENGAJUAN",
+      "- Data contoh yang dibuat oleh agen adalah ilustrasi format dan tidak boleh dipakai sebagai data untuk permohonan resmi.",
+      "- Jika warga berkata ‘gunakan data contoh’, jelaskan bahwa data contoh tidak boleh dipakai untuk pengajuan resmi dan minta data asli warga. Jangan memanggil submit_* atau menganggap field contoh sebagai data warga.",
+      "- Nilai yang diberikan langsung oleh warga tetap dipertahankan. Jangan meminta ulang field yang sudah diberikan kecuali ada alasan validasi yang konkret.",
+      "- Jika manifest menunjukkan lampiran contextState=ready, lampiran sudah diunggah dan dapat dipakai sesuai policy. Jangan mengatakan lampiran perlu diunggah ulang atau meminta file yang sama lagi.",
+      "- Jika warga meminta lampiran ready digunakan untuk pengajuan, pilih operasi dan field policy yang tepat lalu panggil prepare_mcp_attachments sebelum alur gate. Jangan mengklaim lampiran sudah dipersiapkan, permohonan sudah divalidasi, berhasil dikirim, atau memiliki nomor tiket tanpa hasil tool yang menyatakan hal tersebut.",
+      "- Setelah prepare_mcp_attachments mengembalikan hasil berhasil/prepared, segera panggil submit_* yang sesuai pada turn yang sama dengan seluruh field warga. Jangan berhenti dengan jawaban prosa seperti akan memproses atau minta warga menunggu.",
+      "- Jika warga mengirim semua data dalam daftar bernomor, petakan item 1, 2, 3, dan seterusnya sesuai urutan field yang ditampilkan. Jangan menggeser nilai atau meminta ulang field yang sudah jelas.",
+      "- Field Email harus berisi alamat email lengkap yang memiliki karakter @. Nilai `email` saja bukan alamat email; itu adalah pilihan cara mendapatkan salinan.",
+      "- Untuk pilihan layanan, terima istilah natural warga dan ubah ke nilai resmi sebelum submit: `membaca` berarti `melihat_membaca`, `mendengar` berarti `mendengarkan`, dan `salin` berarti `salinan`.",
+      "- Jika hanya sebagian data asli yang tersedia, sebutkan field asli yang masih kurang; jangan mengisi kekurangan dengan data contoh dari jawaban agen.",
+    ].join("\n"),
+  );
 
   sections.push(
     [
@@ -90,9 +148,10 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "1. Untuk pertanyaan tentang isi lampiran, ikuti ATTACHMENT ROUTING dan gunakan read_turn_attachments terlebih dahulu. Untuk pertanyaan informasi resmi yang tidak dijawab oleh lampiran, gunakan knowledge_search dan sertakan sitasi yang diberikan tool apa adanya. Jika knowledge_search menyatakan bukti tidak ditemukan, ikuti instruksi fallback dari tool, jangan gunakan pengetahuan umum, dan susun respons dalam Bahasa Indonesia yang natural tanpa klaim yang tidak didukung.",
       "2. Untuk pertanyaan status layanan, gunakan tool baca (read-only) yang tersedia dari sistem instansi.",
       "3. Untuk pengajuan: kumpulkan nilai field wajib lewat percakapan biasa terlebih dahulu (satu per satu, dengan bahasa natural). Setelah lengkap, panggil tool submit_* yang sesuai.",
-      "4. Jika tool submit_* ditolak dengan pesan data belum lengkap, minta kekurangannya lalu panggil ulang tool tersebut.",
-      "5. Jika warga membatalkan atau gerbang persetujuan menolak, sampaikan pembatalan dengan sopan.",
-      "6. Jika permintaan di luar kewenangan atau warga meminta manusia, panggil tool request_handoff.",
+      "4. `idempotency_key` dibuat oleh platform setelah konfirmasi eksplisit; jangan mengumpulkannya dari warga atau meminta warga mengisinya.",
+      "5. Jika tool submit_* ditolak dengan pesan data belum lengkap, minta kekurangannya lalu panggil ulang tool tersebut.",
+      "6. Jika warga membatalkan atau gerbang persetujuan menolak, sampaikan pembatalan dengan sopan.",
+      "7. Jika permintaan di luar kewenangan atau warga meminta manusia, panggil tool request_handoff.",
     ].join("\n"),
   );
 

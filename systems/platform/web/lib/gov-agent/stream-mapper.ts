@@ -1,6 +1,7 @@
 import type { RunStreamEvent } from "@openai/agents";
 import type { StreamEvent } from "./contracts";
 import { submitToolName } from "./skill-tools";
+import { toGovAgentStreamToolName } from "./tool-names";
 
 function toolNameOf(item: unknown): string | null {
   if (!item || typeof item !== "object") return null;
@@ -34,11 +35,12 @@ export function mapSdkStreamEvent(event: RunStreamEvent): StreamEvent[] {
     };
     const name = toolNameOf(itemEvent.item);
     if (!name || isSubmitTool(name)) return [];
+    const publicName = toGovAgentStreamToolName(name);
     if (itemEvent.name === "tool_called") {
-      return [{ version: 1, type: "tool_status", tool: name, status: "started" }];
+      return [{ version: 1, type: "tool_status", tool: publicName, status: "started" }];
     }
     if (itemEvent.name === "tool_output") {
-      return [{ version: 1, type: "tool_status", tool: name, status: "succeeded" }];
+      return [{ version: 1, type: "tool_status", tool: publicName, status: "succeeded" }];
     }
   }
 

@@ -110,6 +110,52 @@ describe("prepareMcpAttachments", () => {
     });
   });
 
+  it("canonicalizes an MCP tool name before persisting a prepared review", async () => {
+    const repo = makeRepo();
+    const base = makeLive();
+    const qualifiedOperation = "ppid/ppid.create_information_request";
+    const live = {
+      ...base,
+      documentPolicies: [{
+        ...base.documentPolicies[0]!,
+        operation: qualifiedOperation,
+      }],
+      tools: [{
+        id: "tool-1",
+        ownerScope: "institution",
+        connectionId: "connection-1",
+        name: "ppid.create_information_request",
+        runtimeName: qualifiedOperation,
+        description: "",
+        inputSchema: {},
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
+      }],
+    } as LiveGovAgent;
+
+    const result = await prepareMcpAttachments({
+      conversationId: "conv-1",
+      operation: "ppid.create_information_request",
+      assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
+      expectedReviewVersion: 0,
+      attachments: [makeImage("att-1")],
+      live,
+      repository: repo,
+    });
+
+    expect(result.status).toBe("prepared");
+    expect(repo.replaceReview).toHaveBeenCalledWith({
+      conversationId: "conv-1",
+      operation: qualifiedOperation,
+      expectedReviewVersion: 0,
+      assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
+    });
+  });
+
   it("rejects unknown operation without persisting", async () => {
     const repo = makeRepo();
     const live = makeLive();
