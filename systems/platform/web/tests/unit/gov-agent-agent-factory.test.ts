@@ -110,6 +110,9 @@ describe("buildGovConversationAgent", () => {
   it("forces the information tool when the turn is routed as an information query", () => {
     const { built } = harness(true);
     expect(built.agent.modelSettings.toolChoice).toBe("knowledge_search");
+    expect(String(built.agent.instructions)).toContain(
+      "Panggil tool knowledge_search sekarang sebelum menulis teks apa pun.",
+    );
   });
 
   it("builds an agent with platform tools and one MCP client per endpoint", () => {
