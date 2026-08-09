@@ -5,8 +5,11 @@ import YAML from "yaml";
 const compose = YAML.parse(readFileSync(new URL("../compose.yml", import.meta.url), "utf8"));
 const tunnel = compose.services["ai-plane-tunnel"];
 const pinned = /^tailscale\/tailscale:v\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/;
+const expectedImage =
+  "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afc203427218c4d0a06c43fc10a865184063498472a6";
 
 assert.match(tunnel.image, pinned);
+assert.equal(tunnel.image, expectedImage);
 assert.deepEqual(tunnel.ports ?? [], []);
 assert.deepEqual(tunnel.cap_drop, ["ALL"]);
 assert.deepEqual(tunnel.cap_add, ["NET_ADMIN"]);
@@ -44,6 +47,13 @@ const platformServices = Object.keys(compose.services)
   .filter((name) => name.startsWith("platform-") || name === "ai-plane-tunnel")
   .sort();
 assert.deepEqual(platformServices, [
+  "ai-plane-tunnel",
+  "platform-attachment-worker",
+  "platform-knowledge-worker",
+  "platform-scraping-worker",
+  "platform-web",
+]);
+assert.deepEqual(Object.keys(compose.services).sort(), [
   "ai-plane-tunnel",
   "platform-attachment-worker",
   "platform-knowledge-worker",

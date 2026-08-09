@@ -6,9 +6,12 @@ const serverRoot = new URL("../tailscale/server/", import.meta.url);
 const compose = YAML.parse(readFileSync(new URL("compose.yml", serverRoot), "utf8"));
 const server = compose.services.tailscale;
 const pinned = /^tailscale\/tailscale:v\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/;
+const expectedImage =
+  "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afc203427218c4d0a06c43fc10a865184063498472a6";
 
 assert.equal(compose.name, "gemastik-tailscale");
 assert.match(server.image, pinned);
+assert.equal(server.image, expectedImage);
 assert.equal(server.network_mode, "host");
 assert.equal(server.restart, "unless-stopped");
 assert.deepEqual(server.ports ?? [], []);
