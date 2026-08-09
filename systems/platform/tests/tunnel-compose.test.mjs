@@ -14,6 +14,12 @@ assert.deepEqual(tunnel.ports ?? [], []);
 assert.deepEqual(tunnel.cap_drop, ["ALL"]);
 assert.deepEqual(tunnel.cap_add, ["NET_ADMIN"]);
 assert.deepEqual(tunnel.devices, ["/dev/net/tun:/dev/net/tun"]);
+const tunnelCommand = Array.isArray(tunnel.command)
+  ? tunnel.command.join(" ")
+  : String(tunnel.command ?? "");
+assert.match(tunnelCommand, /iptables-nft/);
+assert.match(tunnelCommand, /ip6tables-nft/);
+assert.match(tunnelCommand, /containerboot/);
 assert.deepEqual(tunnel.volumes, ["ai_plane_tailscale_state:/var/lib/tailscale"]);
 assert.equal(tunnel.environment.TS_AUTH_ONCE, "true");
 assert.equal(tunnel.environment.TS_USERSPACE, "false");
@@ -34,6 +40,7 @@ assert.equal(legacyCloudflareService in compose.services, false);
 assert.doesNotMatch(JSON.stringify(compose), forbiddenTransportPattern);
 const health = JSON.stringify(tunnel.healthcheck?.test ?? []);
 assert.match(health, /tailscale ip/);
+assert.match(health, /TS_TAILNET_TARGET_FQDN/);
 assert.match(health, /19621/);
 
 assert.equal(

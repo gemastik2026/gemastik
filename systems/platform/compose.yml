@@ -149,6 +149,13 @@ services:
   ai-plane-tunnel:
     image: "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afac203427218c4d0a06c43fc10a865184063498472a6"
     restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - >-
+        ln -sf /usr/sbin/iptables-nft /usr/sbin/iptables &&
+        ln -sf /usr/sbin/ip6tables-nft /usr/sbin/ip6tables &&
+        exec /usr/local/bin/containerboot
     environment:
       TS_AUTH_ONCE: "true"
       TS_USERSPACE: "false"
@@ -165,7 +172,7 @@ services:
       - ai_plane_tailscale_state:/var/lib/tailscale
     networks: [default]
     healthcheck:
-      test: ["CMD-SHELL", "test -n \"$(tailscale ip -4)\" && wget -q -O /dev/null http://127.0.0.1:19621/health"]
+      test: ["CMD-SHELL", "test -n \"$(tailscale ip -4)\" && wget -q -O /dev/null \"http://$${TS_TAILNET_TARGET_FQDN}:19621/health\""]
       interval: 10s
       timeout: 5s
       retries: 12
