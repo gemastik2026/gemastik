@@ -1,0 +1,20 @@
+name: gemastik-tailscale
+services:
+  tailscale:
+    image: "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afac203427218c4d0a06c43fc10a865184063498472a6"
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TS_AUTH_ONCE: "true"
+      TS_USERSPACE: "true"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_HOSTNAME: gemastik-ai-server
+    volumes:
+      - ./state:/var/lib/tailscale
+      - ./config:/config:ro
+    healthcheck:
+      test: ["CMD-SHELL", "test -n \"$(tailscale ip -4)\" && tailscale status --json >/dev/null"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
