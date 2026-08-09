@@ -252,7 +252,7 @@ ${manifestFor(orderedAttachments)}
 ${readabilityPolicyFor(attachments)}
 
 <attachment_routing_context>
-PRIORITY: read_turn_attachments for facts that may come from a ready attachment before using knowledge_search. The following server metadata helps resolve natural references such as “dokumen ini” or “file ini”. It contains no document contents.
+PRIORITY: read_turn_attachments for facts that may come from a ready attachment before using knowledge_search. JANGAN panggil knowledge_search untuk pertanyaan isi dokumen ketika current_turn_attachment_ids tidak kosong. The following server metadata helps resolve natural references such as “dokumen ini” or “file ini”. It contains no document contents.
 ${attachmentRoutingContext}
 </attachment_routing_context>
 

@@ -301,6 +301,8 @@ describe("buildGovConversationAgent with attachments", () => {
     expect(built.agent.modelSettings.toolChoice).not.toBe("read_turn_attachments");
     expect(String(built.agent.instructions)).toContain("lampiran pada turn saat ini");
     expect(String(built.agent.instructions)).toContain("lampiran siap-baca terbaru");
+    expect(String(built.agent.instructions)).toContain("JANGAN memanggil knowledge_search");
+    expect(String(built.agent.instructions)).toContain("siapa penanggung jawab mata kuliah");
   });
 
   it("teaches each retrieval tool which source has precedence", () => {
