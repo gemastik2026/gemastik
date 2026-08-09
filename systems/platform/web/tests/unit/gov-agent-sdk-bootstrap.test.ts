@@ -118,6 +118,64 @@ describe("createGovAgentProviderOptions", () => {
     ]);
   });
 
+  it("disables native thinking for tool calls so reasoning does not consume the tool-call response", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        model: GENERATION_MODEL,
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{
+            id: "call-1",
+            type: "function",
+            function: { name: "knowledge_search", arguments: { query: "keberatan" } },
+          }],
+        },
+        done_reason: "stop",
+      }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const boundedFetch = createBoundedOllamaFetch(
+      "http://127.0.0.1:11434",
+      fetchImpl,
+    );
+
+    await boundedFetch(
+      "http://127.0.0.1:11434/v1/chat/completions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          model: GENERATION_MODEL,
+          messages: [{ role: "user", content: "kapan mengajukan keberatan?" }],
+          tools: [{
+            type: "function",
+            function: {
+              name: "knowledge_search",
+              description: "Cari sumber resmi.",
+              parameters: {
+                $schema: "http://json-schema.org/draft-07/schema#",
+                type: "object",
+                properties: { query: { type: "string" } },
+                required: ["query"],
+              },
+              strict: true,
+            },
+          }],
+          tool_choice: "knowledge_search",
+          stream: false,
+        }),
+      },
+    );
+
+    const requestBody = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
+    expect(requestBody.think).toBe(false);
+    expect(requestBody.tool_choice).toBe("knowledge_search");
+    expect(requestBody.tools[0].function.strict).toBeUndefined();
+    expect(requestBody.tools[0].function.parameters.$schema).toBeUndefined();
+  });
+
   it("keeps image requests on the OpenAI-compatible vision endpoint", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response("vision-response", { status: 200 }),

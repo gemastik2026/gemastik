@@ -119,6 +119,36 @@ describe("Message component", () => {
       .toHaveAttribute("id", "citation-1");
   });
 
+  it("keeps structured citations when the source markers only appear in a model References section", () => {
+    render(
+      <Message
+        message={{
+          id: "msg-reference-section",
+          role: "assistant",
+          content: [
+            "Keberatan dapat diajukan paling lambat 30 hari kerja.",
+            "",
+            "### Referensi",
+            "",
+            "- [2] bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.md",
+            "- [1] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.md",
+          ].join("\n"),
+          status: "committed",
+          citations: [
+            { referenceId: "1", sourceId: "src-1", title: "FAQ PPID", location: { type: "file" } },
+            { referenceId: "2", sourceId: "src-2", title: "Alur Keberatan", location: { type: "file" } },
+          ],
+        }}
+        error={null}
+      />,
+    );
+
+    expect(screen.getByTestId("message-citations")).toBeInTheDocument();
+    expect(screen.getByText("FAQ PPID")).toBeInTheDocument();
+    expect(screen.getByText("Alur Keberatan")).toBeInTheDocument();
+    expect(screen.queryByText(/bbbbbbbb/)).not.toBeInTheDocument();
+  });
+
   it("links grouped inline markers and shows every citation in the group", () => {
     render(
       <Message
