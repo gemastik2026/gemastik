@@ -350,6 +350,37 @@ describe("buildTurnModelInput", () => {
     result.cleanup();
   });
 
+  it("marks current-turn attachments and the newest ready default for model routing", async () => {
+    const older = {
+      ...makeDoc("00000000-0000-4000-8000-000000000101"),
+      createdAt: "2026-08-08T10:00:00.000Z",
+    };
+    const newest = {
+      ...makeDoc("00000000-0000-4000-8000-000000000102"),
+      displayName: "75 SI408 – Software Testing (1).pdf",
+      createdAt: "2026-08-09T10:00:00.000Z",
+    };
+    const result = await buildTurnModelInput({
+      text: "siapa penanggung jawab mata kuliah ini",
+      conversationId: convId,
+      attachments: [newest],
+      availableAttachments: [newest, older],
+      currentTurnAttachmentIds: [newest.id],
+    });
+
+    const textContent = modelContent(result.input[0]).find(
+      (content: ModelContent) => content.type === "input_text",
+    );
+    expect(textContent.text).toContain("<attachment_routing_context>");
+    expect(textContent.text).toContain(`\"current_turn_attachment_ids\":[\"${newest.id}\"]`);
+    expect(textContent.text).toContain(`\"default_attachment_id\":\"${newest.id}\"`);
+    expect(textContent.text.indexOf(newest.displayName)).toBeLessThan(
+      textContent.text.indexOf(older.displayName),
+    );
+    expect(textContent.text).not.toContain("encrypted/");
+    result.cleanup();
+  });
+
   it("text-only with no attachments still produces valid trusted prompt", async () => {
     const result = await buildTurnModelInput({
       text: "Halo.",

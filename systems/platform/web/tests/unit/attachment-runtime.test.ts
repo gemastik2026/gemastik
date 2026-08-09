@@ -155,6 +155,45 @@ describe("resolveTurnAttachments", () => {
     ]));
   });
 
+  it("orders the active conversation attachment catalog newest first", async () => {
+    const olderId = "00000000-0000-4000-8000-000000000020";
+    const newerId = "00000000-0000-4000-8000-000000000021";
+    const base = (id: string, createdAt: string) => ({
+      id,
+      conversation_id: conversationId,
+      state: "ready",
+      display_name: `${id}.png`,
+      detected_mime: "image/png",
+      byte_size: 100,
+      checksum: "a".repeat(64),
+      object_ref: `encrypted/${conversationId}/${id}`,
+      object_iv: "a".repeat(24),
+      object_authentication_tag: "b".repeat(32),
+      safe_failure_code: null,
+      expires_at: "2099-01-01T00:00:00.000Z",
+      created_at: createdAt,
+    });
+    const conversationQuery = queryFor([{ id: conversationId }]);
+    const attachmentQuery = queryFor([
+      base(olderId, "2026-08-08T10:00:00.000Z"),
+      base(newerId, "2026-08-09T10:00:00.000Z"),
+    ]);
+    const artifactQuery = queryFor([]);
+    supabase.from.mockImplementation((table: string) => {
+      if (table === "agent_conversations") return conversationQuery;
+      if (table === "agent_attachments") return attachmentQuery;
+      if (table === "agent_attachment_artifacts") return artifactQuery;
+      throw new Error(`unexpected table: ${table}`);
+    });
+
+    const result = await resolveConversationAttachments({
+      conversationId,
+      bindingHash: "binding-hash",
+    });
+    expect(result.map((attachment) => attachment.id)).toEqual([newerId, olderId]);
+    expect(result[0]?.createdAt).toBe("2026-08-09T10:00:00.000Z");
+  });
+
   it("blocks only parseable document contexts while MinerU is pending", () => {
     const makeAttachment = (contextKind: "native_image" | "document" | "unavailable", contextState: "pending" | "ready" | "failed" | "unavailable") => ({
       id: attachmentId,
