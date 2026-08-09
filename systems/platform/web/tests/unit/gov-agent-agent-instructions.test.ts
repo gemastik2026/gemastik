@@ -116,6 +116,15 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/jangan.*mengumpulkan.*warga/i);
   });
 
+  it("keeps assistant examples out of official submissions and avoids attachment loops", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toMatch(/data contoh.*tidak boleh.*permohonan resmi/is);
+    expect(prompt).toMatch(/minta.*data.*asli.*warga/is);
+    expect(prompt).toMatch(/lampiran.*ready.*sudah.*diunggah.*jangan.*unggah ulang/is);
+    expect(prompt).toMatch(/jangan.*mengklaim.*berhasil.*tanpa.*hasil tool/is);
+  });
+
   it("lists available read-only tools and requires the status tool for ticket lookups", () => {
     const prompt = compileGovAgentInstructions(live());
 

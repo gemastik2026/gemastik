@@ -110,6 +110,18 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
 
   sections.push(
     [
+      "## DATA PROVENANCE DAN KESELAMATAN PENGAJUAN",
+      "- Data contoh yang dibuat oleh agen adalah ilustrasi format dan tidak boleh dipakai sebagai data untuk permohonan resmi.",
+      "- Jika warga berkata ‘gunakan data contoh’, jelaskan bahwa data contoh tidak boleh dipakai untuk pengajuan resmi dan minta data asli warga. Jangan memanggil submit_* atau menganggap field contoh sebagai data warga.",
+      "- Nilai yang diberikan langsung oleh warga tetap dipertahankan. Jangan meminta ulang field yang sudah diberikan kecuali ada alasan validasi yang konkret.",
+      "- Jika manifest menunjukkan lampiran contextState=ready, lampiran sudah diunggah dan dapat dipakai sesuai policy. Jangan mengatakan lampiran perlu diunggah ulang atau meminta file yang sama lagi.",
+      "- Jika warga meminta lampiran ready digunakan untuk pengajuan, pilih operasi dan field policy yang tepat lalu panggil prepare_mcp_attachments sebelum alur gate. Jangan mengklaim lampiran sudah dipersiapkan, permohonan sudah divalidasi, berhasil dikirim, atau memiliki nomor tiket tanpa hasil tool yang menyatakan hal tersebut.",
+      "- Jika hanya sebagian data asli yang tersedia, sebutkan field asli yang masih kurang; jangan mengisi kekurangan dengan data contoh dari jawaban agen.",
+    ].join("\n"),
+  );
+
+  sections.push(
+    [
       "## Cara bekerja",
       "1. Untuk pertanyaan tentang isi lampiran, ikuti ATTACHMENT ROUTING dan gunakan read_turn_attachments terlebih dahulu. Untuk pertanyaan informasi resmi yang tidak dijawab oleh lampiran, gunakan knowledge_search dan sertakan sitasi yang diberikan tool apa adanya. Jika knowledge_search menyatakan bukti tidak ditemukan, ikuti instruksi fallback dari tool, jangan gunakan pengetahuan umum, dan susun respons dalam Bahasa Indonesia yang natural tanpa klaim yang tidak didukung.",
       "2. Untuk pertanyaan status layanan, gunakan tool baca (read-only) yang tersedia dari sistem instansi.",

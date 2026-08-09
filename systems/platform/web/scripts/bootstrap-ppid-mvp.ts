@@ -118,8 +118,12 @@ const PPID_SKILL_INSTRUCTIONS = [
   "",
   "## Batas keselamatan",
   "",
+  "- Data contoh yang dibuat agen hanya ilustrasi format dan tidak boleh dipakai sebagai data resmi.",
+  "- Jika warga berkata gunakan data contoh, tolak pengajuan resmi dan minta data asli warga; jangan mengubah contoh buatan agen menjadi identitas pemohon.",
+  "- Nilai yang diberikan langsung oleh warga harus dipertahankan dan tidak diminta ulang tanpa alasan validasi yang konkret.",
+  "- Jika manifest menunjukkan lampiran contextState=ready, lampiran sudah diunggah; jangan meminta warga mengunggah ulang.",
   "- Jawab pertanyaan informasi hanya dari hasil resmi ppid.search_public_information atau sumber resmi yang tersedia.",
-  "- Jangan mengarang nomor tiket, status, hasil pencarian, atau keberhasilan pengajuan.",
+  "- Jangan mengarang nomor tiket, status, hasil pencarian, atau keberhasilan pengajuan; jangan klaim berhasil tanpa hasil tool.",
   "- Operasi ppid.create_information_request dan ppid.create_objection hanya boleh dijalankan setelah data lengkap, ringkasan ditinjau, persetujuan diberikan, dan konfirmasi eksplisit diterima melalui gate Gov Agent.",
   "- Jangan mengulang NIK dalam jawaban.",
   "- Jika MCP tidak sehat, gagal autentikasi, terkena rate limit, atau kontraknya gagal, hentikan alur dan tawarkan pesan layanan sementara serta handoff ke PPID.",
@@ -283,6 +287,9 @@ const flowReferences: Record<string, string> = {
     "3. Untuk pengajuan, KTP pada field ktp wajib mengikuti policy MCP; lampiran tor hanya dipakai jika policy MCP mengizinkannya.",
     "4. Tampilkan ringkasan, minta persetujuan, lalu minta konfirmasi eksplisit sebelum submit.",
     "5. Jika hasil submit tidak pasti, jangan mengulang submit; rekonsiliasi dengan idempotency key atau handoff.",
+    "6. Data contoh yang dibuat agen hanya ilustrasi dan tidak boleh dipakai untuk permohonan resmi; minta data asli warga.",
+    "7. Lampiran dengan contextState=ready sudah diunggah; jangan meminta warga mengunggah KTP yang sama lagi.",
+    "8. Jangan klaim berhasil tanpa hasil tool yang menyatakan validasi, persiapan, pengiriman, atau nomor tiket.",
   ].join("\n"),
   "Pelacakan Status Permohonan": [
     "# Alur layanan",
@@ -291,6 +298,9 @@ const flowReferences: Record<string, string> = {
     "2. Jelaskan hanya status yang dikembalikan PPID.",
     "3. Gunakan ppid.reconcile_information_request hanya sebagai operasi baca untuk mengonfirmasi pengajuan idempoten sebelumnya.",
     "4. Jika MCP tidak tersedia, jangan menyimpulkan bahwa permohonan tidak ada.",
+    "5. Data contoh yang dibuat agen hanya ilustrasi dan tidak boleh dipakai sebagai data resmi; minta data asli warga.",
+    "6. Lampiran dengan contextState=ready sudah diunggah; jangan meminta warga mengunggah file yang sama lagi.",
+    "7. Jangan klaim berhasil tanpa hasil tool yang menyatakan status atau rekonsiliasi.",
   ].join("\n"),
   "Pengajuan Keberatan": [
     "# Alur layanan",
@@ -299,6 +309,9 @@ const flowReferences: Record<string, string> = {
     "2. Kumpulkan identitas dan dasar keberatan yang wajib.",
     "3. Tampilkan ringkasan, minta persetujuan, lalu minta konfirmasi eksplisit sebelum ppid.create_objection.",
     "4. Jika hasil pengiriman tidak pasti, jangan retry otomatis; handoff atau rekonsiliasi sesuai instruksi petugas.",
+    "5. Data contoh yang dibuat agen hanya ilustrasi dan tidak boleh dipakai untuk keberatan resmi; minta data asli warga.",
+    "6. Lampiran dengan contextState=ready sudah diunggah; jangan meminta warga mengunggah file yang sama lagi.",
+    "7. Jangan klaim berhasil tanpa hasil tool yang menyatakan validasi atau pengiriman.",
   ].join("\n"),
 };
 
@@ -337,6 +350,11 @@ function dataAndToolReference(name: string) {
     "- Gunakan `read_turn_attachments` untuk memahami lampiran yang ditawarkan warga.",
     "- Cocokkan setiap lampiran dengan policy MCP; gunakan `prepare_mcp_attachments` hanya jika policy MCP mengizinkan pengiriman.",
     "- KTP pada field `ktp` wajib mengikuti policy MCP; lampiran `tor` hanya dipakai jika policy MCP mengizinkannya.",
+    "- Data contoh yang dibuat agen hanya ilustrasi dan tidak boleh dipakai sebagai data resmi; minta data asli warga.",
+    "- Nilai yang diberikan langsung oleh warga tetap dipertahankan; jangan mengisi field yang kosong dengan contoh buatan agen.",
+    "- Lampiran dengan `contextState=ready` sudah diunggah; jangan meminta warga mengunggah file yang sama lagi.",
+    "- Jika warga meminta KTP ready dipakai untuk pengajuan informasi, panggil `prepare_mcp_attachments` dengan operasi dan field policy yang tepat sebelum gate Gov Agent.",
+    "- Jangan klaim validasi, persiapan, pengiriman, atau nomor tiket berhasil tanpa hasil tool.",
   ].join("\n");
 }
 
@@ -360,6 +378,14 @@ export function resolveKnowledgeSourceLookup(input: {
   return input.data?.id ?? null;
 }
 
+export function resolvePpidKnowledgeSpaceLookup(input: {
+  data: { id: string } | null;
+  error: unknown | null;
+}): string | null {
+  if (input.error) throw new Error("PPID knowledge space lookup failed.");
+  return input.data?.id ?? null;
+}
+
 async function ensureKnowledgeSource(
   supabase: ReturnType<typeof createAdminSupabase>,
   institutionId: string,
@@ -376,13 +402,21 @@ async function ensureKnowledgeSource(
 
   const { data: institution } = await supabase.from("institutions").select("slug").eq("id", institutionId).maybeSingle();
   if (!institution?.slug) throw new Error("Bootstrap institution slug is unavailable.");
-  const lookup = await supabase
-    .from("knowledge_sources")
+  const spaceLookup = await supabase
+    .from("knowledge_spaces")
     .select("id")
-    .eq("knowledge_space_id", "global")
-    .eq("title", "PPID Regulasi")
+    .eq("owner_scope", "institution")
+    .eq("institution_id", institutionId)
     .maybeSingle();
-  const existingId = resolveKnowledgeSourceLookup(lookup);
+  const spaceId = resolvePpidKnowledgeSpaceLookup(spaceLookup);
+  const existingId = spaceId === null
+    ? null
+    : resolveKnowledgeSourceLookup(await supabase
+      .from("knowledge_sources")
+      .select("id")
+      .eq("knowledge_space_id", spaceId)
+      .eq("title", "PPID Regulasi")
+      .maybeSingle());
   if (existingId !== null) return existingId;
 
   const result = await createTextSource({

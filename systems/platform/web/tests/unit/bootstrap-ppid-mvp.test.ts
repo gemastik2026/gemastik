@@ -7,6 +7,7 @@ import {
   formatPpidBootstrapReport,
   PPID_ADAPTER_COMPOSE_ENDPOINT,
   readPpidBootstrapConfig,
+  resolvePpidKnowledgeSpaceLookup,
   resolveKnowledgeSourceLookup,
 } from "@/scripts/bootstrap-ppid-mvp";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
@@ -133,6 +134,9 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
     expect(skillMarkdown).toContain("references/data-dan-tool.md");
     expect(skillMarkdown).toContain("ppid.search_public_information");
     expect(skillMarkdown).toContain("ppid.get_service_statistics");
+    expect(skillMarkdown).toMatch(/data contoh.*tidak boleh.*data resmi/is);
+    expect(skillMarkdown).toMatch(/ready.*sudah.*diunggah.*jangan.*unggah ulang/is);
+    expect(skillMarkdown).toMatch(/jangan.*klaim.*berhasil.*tool/is);
     expect(skillMarkdown).not.toContain("read_turn_attachments");
     expect(skillMarkdown).not.toContain("prepare_mcp_attachments");
   }
@@ -204,6 +208,19 @@ it("fails closed on a knowledge-source lookup error without exposing provider de
 it("only treats a successful empty knowledge-source lookup as absent", () => {
   expect(resolveKnowledgeSourceLookup({ data: null, error: null })).toBeNull();
   expect(resolveKnowledgeSourceLookup({ data: { id: "source-1" }, error: null })).toBe("source-1");
+});
+
+it("fails closed when resolving the institution-owned PPID knowledge space", () => {
+  expect(() => resolvePpidKnowledgeSpaceLookup({
+    data: { id: "space-1" },
+    error: null,
+  })).not.toThrow();
+  expect(resolvePpidKnowledgeSpaceLookup({ data: { id: "space-1" }, error: null })).toBe("space-1");
+  expect(resolvePpidKnowledgeSpaceLookup({ data: null, error: null })).toBeNull();
+  expect(() => resolvePpidKnowledgeSpaceLookup({
+    data: null,
+    error: { message: "permission denied: secret database detail" },
+  })).toThrow("PPID knowledge space lookup failed.");
 });
 
 it("reports only safe bootstrap postcondition fields", () => {
