@@ -235,15 +235,30 @@ Share only this Tailscale node. Grant the collaborator's actual email only
 TCP `19621`, `3002`, and `11434`; exclude `22` and add no tag, subnet route,
 exit-node, SSH, or Funnel capability.
 
-On a collaborator checkout:
+On a collaborator checkout, run the commands from the monorepo root:
 
 ```bash
+cd /path/to/gemastik
 cp .env.example .env
 # Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
 # Complete the printed browser login and accept the machine share.
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
-docker compose -f compose.yml --env-file .env up -d --wait
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+
+# Local development: build the development images before starting the client.
+docker compose -f compose.yml -f compose.dev.yml --env-file .env up -d --build --wait
+
+# Open http://localhost:3000 (use localhost, not 127.0.0.1).
+curl -fsS http://localhost:3000/api/health
+curl -fsS http://localhost:8000/api/health
+curl -fsS http://localhost:8001/readyz
+```
+
+For a production deployment, use the production Compose file only with the
+production HTTPS/origin configuration:
+
+```bash
+docker compose -f compose.yml --env-file .env up -d --build --wait
 ```
 
 Missing authentication, a revoked share, or a missing Grant leaves

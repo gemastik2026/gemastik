@@ -97,12 +97,27 @@ into aggregate containers or distributed to collaborators.
 Collaborators authenticate their own local Tailscale identity interactively:
 
 ```bash
+cd /path/to/gemastik
 cp .env.example .env
 # Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
 # Complete the printed browser login and accept the machine share.
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
-docker compose -f compose.yml --env-file .env up -d --wait
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+
+# Local development: rebuild development targets before starting the client.
+docker compose -f compose.yml -f compose.dev.yml --env-file .env up -d --build --wait
+
+# Open http://localhost:3000 (use localhost, not 127.0.0.1).
+curl -fsS http://localhost:3000/api/health
+curl -fsS http://localhost:8000/api/health
+curl -fsS http://localhost:8001/readyz
+```
+
+For production, use the production Compose file only with production HTTPS and
+origin settings:
+
+```bash
+docker compose -f compose.yml --env-file .env up -d --build --wait
 ```
 
 Absent authentication, a revoked share, or a missing Grant leaves

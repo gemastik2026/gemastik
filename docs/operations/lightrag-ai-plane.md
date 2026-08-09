@@ -33,11 +33,14 @@ containers or distributed to collaborators.
 Collaborators set `AI_SERVER_TAILSCALE_FQDN` and authenticate locally:
 
 ```bash
+cd /path/to/gemastik
 cp .env.example .env
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
 # Complete the printed browser login and accept the machine share.
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
-docker compose -f compose.yml --env-file .env up -d --wait
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+
+# Local development: rebuild development targets before starting the client.
+docker compose -f compose.yml -f compose.dev.yml --env-file .env up -d --build --wait
 ```
 
 Missing authentication, revoked sharing, or a missing Grant leaves the

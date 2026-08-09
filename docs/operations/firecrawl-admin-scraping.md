@@ -37,12 +37,15 @@ containers or distributed to collaborators.
 On each collaborator checkout:
 
 ```bash
+cd /path/to/gemastik
 cp .env.example .env
 # Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
 # Complete the printed browser login and accept the machine share.
-scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
-docker compose -f compose.yml --env-file .env up -d --wait
+./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+
+# Local development: rebuild development targets before starting the client.
+docker compose -f compose.yml -f compose.dev.yml --env-file .env up -d --build --wait
 ```
 
 Missing authentication, a revoked share, or a missing Grant leaves
