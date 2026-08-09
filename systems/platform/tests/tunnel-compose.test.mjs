@@ -6,7 +6,7 @@ const compose = YAML.parse(readFileSync(new URL("../compose.yml", import.meta.ur
 const tunnel = compose.services["ai-plane-tunnel"];
 const pinned = /^tailscale\/tailscale:v\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/;
 const expectedImage =
-  "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afc203427218c4d0a06c43fc10a865184063498472a6";
+  "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afac203427218c4d0a06c43fc10a865184063498472a6";
 
 assert.match(tunnel.image, pinned);
 assert.equal(tunnel.image, expectedImage);
