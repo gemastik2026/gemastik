@@ -20,6 +20,15 @@ platform services -> ai-plane-tunnel (Tailscale egress proxy)
                  -> AI-server loopback 9621/3002/11434
 ```
 
+## Current handoff status
+
+Local implementation and repository verification are complete. Live acceptance
+remains pending: the read-only operator status check found no remote
+`~/gemastik-tailscale/compose.yml`, and no remote installation or state-changing
+acceptance action was performed during this code pass. Keep the evidence rows
+below pending until the owner deploys the standalone project and completes the
+collaborator/share checks.
+
 ## Evidence matrix
 
 | Gate | Command or procedure | Expected result | Observed result | UTC timestamp | Redacted evidence path |
