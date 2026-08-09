@@ -154,10 +154,15 @@ describe("dispatchMutation", () => {
     expect(result.outcome).toBe("handoff");
   });
 
-  it("returns handoff outcome when the envelope reports failure", async () => {
+  it("returns recoverable validation feedback when the envelope reports business validation failure", async () => {
     mockedCall.mockResolvedValue({
       status: "success",
-      result: { structuredContent: { success: false, error: "NIK tidak valid" } },
+      result: {
+        structuredContent: {
+          success: false,
+          error: { code: "VALIDATION_ERROR", message: "NIK tidak valid" },
+        },
+      },
       retryable: false,
     });
     const repo = repoWithLocked([
@@ -172,6 +177,29 @@ describe("dispatchMutation", () => {
       arguments: { nik: "3201234567890001" }, confirmationId: "conf-1",
       reviewVersion: 1,
     });
+    expect(result.outcome).toBe("validation_failed");
+    expect(result.message).toContain("NIK tidak valid");
+  });
+
+  it("keeps an unclassified MCP failure on the handoff path", async () => {
+    mockedCall.mockResolvedValue({
+      status: "success",
+      result: { structuredContent: { success: false, error: "Sistem sedang tidak tersedia" } },
+      retryable: false,
+    });
+    const repo = repoWithLocked([
+      { attachmentId: "att-1", fieldKey: "ktp", lockedChecksum: "a".repeat(64), checksum: "a".repeat(64) },
+    ]);
+    const dispatch = createDispatchMutationFn(repo, {
+      loadAttachmentDocuments: loadAttachmentDocumentsOverride([{ bytes: new Uint8Array([1, 2]) }]),
+    });
+
+    const result = await dispatch({
+      conversationId: "conv-1", live: live(), operation: "ppid_submit_request",
+      arguments: { nik: "3201234567890001" }, confirmationId: "conf-1",
+      reviewVersion: 1,
+    });
+
     expect(result.outcome).toBe("handoff");
   });
 
