@@ -3,18 +3,46 @@ import { readFileSync } from "node:fs";
 import YAML from "yaml";
 
 const compose = YAML.parse(readFileSync(new URL("../compose.yml", import.meta.url), "utf8"));
-const cloudflared = compose.services["ai-cloudflare-access"];
 const tunnel = compose.services["ai-plane-tunnel"];
+const pinned = /^tailscale\/tailscale:v\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/;
+const expectedImage =
+  "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afac203427218c4d0a06c43fc10a865184063498472a6";
 
-assert.equal(
-  cloudflared.image,
-  "cloudflare/cloudflared:2026.6.1@sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283",
-);
-assert.deepEqual(cloudflared.ports ?? [], []);
+assert.match(tunnel.image, pinned);
+assert.equal(tunnel.image, expectedImage);
 assert.deepEqual(tunnel.ports ?? [], []);
-assert.match(tunnel.command.join(" "), /19621:127\.0\.0\.1:9621/);
-assert.match(tunnel.command.join(" "), /11434:127\.0\.0\.1:11434/);
-assert.match(tunnel.command.join(" "), /3002:127\.0\.0\.1:3002/);
+assert.deepEqual(tunnel.cap_drop, ["ALL"]);
+assert.deepEqual(tunnel.cap_add, ["NET_ADMIN"]);
+assert.deepEqual(tunnel.devices, ["/dev/net/tun:/dev/net/tun"]);
+const tunnelCommand = Array.isArray(tunnel.command)
+  ? tunnel.command.join(" ")
+  : String(tunnel.command ?? "");
+assert.match(tunnelCommand, /iptables-nft/);
+assert.match(tunnelCommand, /ip6tables-nft/);
+assert.match(tunnelCommand, /containerboot/);
+assert.deepEqual(tunnel.volumes, ["ai_plane_tailscale_state:/var/lib/tailscale"]);
+assert.equal(tunnel.environment.TS_AUTH_ONCE, "true");
+assert.equal(tunnel.environment.TS_USERSPACE, "false");
+assert.equal(
+  tunnel.environment.TS_TAILNET_TARGET_FQDN,
+  "${AI_SERVER_TAILSCALE_FQDN:?AI_SERVER_TAILSCALE_FQDN required}",
+);
+const authKeyName = ["TS", "AUTHKEY"].join("_");
+const legacyCloudflareService = ["ai", "cloudflare-access"].join("-");
+const forbiddenTransportPattern = new RegExp(
+  ["cloud", "flared"].join("") + "|" +
+    ["known", "_hosts"].join("") + "|" +
+    ["/run/", "ai-server"].join(""),
+  "i",
+);
+assert.equal(authKeyName in tunnel.environment, false);
+assert.equal(legacyCloudflareService in compose.services, false);
+assert.doesNotMatch(JSON.stringify(compose), forbiddenTransportPattern);
+const health = JSON.stringify(tunnel.healthcheck?.test ?? []);
+assert.match(health, /tailscale ip/);
+assert.match(health, /TS_TAILNET_TARGET_FQDN/);
+assert.match(health, /19621/);
+
 assert.equal(
   compose.services["platform-web"].environment.LIGHTRAG_ADAPTER_URL,
   "http://ai-plane-tunnel:19621",
@@ -34,6 +62,13 @@ const platformServices = Object.keys(compose.services)
   .filter((name) => name.startsWith("platform-") || name === "ai-plane-tunnel")
   .sort();
 assert.deepEqual(platformServices, [
+  "ai-plane-tunnel",
+  "platform-attachment-worker",
+  "platform-knowledge-worker",
+  "platform-scraping-worker",
+  "platform-web",
+]);
+assert.deepEqual(Object.keys(compose.services).sort(), [
   "ai-plane-tunnel",
   "platform-attachment-worker",
   "platform-knowledge-worker",

@@ -26,7 +26,7 @@ const serverSchema = publicSchema.extend({
   ),
   LIGHTRAG_ADAPTER_URL: z.string().url().refine(
     (value) => new URL(value).hostname === "ai-plane-tunnel",
-    "LIGHTRAG_ADAPTER_URL must use the internal SSH tunnel",
+    "LIGHTRAG_ADAPTER_URL must use the internal Tailscale egress proxy",
   ),
   LIGHTRAG_SERVICE_TOKEN: z.string().min(32),
   LIGHTRAG_SIGNING_SECRET: z.string().refine(
@@ -74,7 +74,7 @@ const scrapingWorkerSchema = serverSchema.extend({
       && url.hostname === "ai-plane-tunnel"
       && url.port === "3002"
       && url.pathname === "/";
-  }, "FIRECRAWL_BASE_URL must use the private AI-plane SSH tunnel"),
+  }, "FIRECRAWL_BASE_URL must use the private Tailscale AI-plane egress proxy"),
   SCRAPING_GLOBAL_CONCURRENCY: z.coerce.number().int().min(1).max(16).default(2),
 });
 

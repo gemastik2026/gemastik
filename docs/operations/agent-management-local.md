@@ -8,7 +8,13 @@ Copy `.env.example` to `.env.local` and replace placeholders with development cr
 
 ## Start and stop the local stack
 
-The operator scripts use the Supabase hosted URL from `.env.local` and start the Next.js app, the knowledge worker, the PPID adapter, and the loopback-only Ollama SSH tunnel together. They do not start, stop, or inspect a local Supabase instance. They record only their own process IDs and logs in `.data/runtime/`.
+The operator-only local-development scripts use the Supabase hosted URL from
+`.env.local` and start the Next.js app, the knowledge worker, the PPID adapter,
+and the loopback-only Ollama helper together. This `fullstack` SSH helper is
+development behavior outside the aggregate Tailscale migration; it is not
+mounted into or distributed with aggregate containers. The scripts do not
+start, stop, or inspect a local Supabase instance. They record only their own
+process IDs and logs in `.data/runtime/`.
 
 Before starting, confirm `NEXT_PUBLIC_SUPABASE_URL` in `.env.local` is the HTTPS URL of the development Supabase project. The scripts never print or modify hosted credentials.
 
@@ -30,7 +36,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\fullstack.ps1 logs worker
 powershell -ExecutionPolicy Bypass -File .\scripts\fullstack.ps1 stop
 ```
 
-Use `restart` after changing a runtime secret or when every local service must be recreated. `logs` without a service prints the latest entries from every application service. The tunnel must expose Ollama only at the configured loopback URL.
+Use `restart` after changing a runtime secret or when every local service must be recreated. `logs` without a service prints the latest entries from every application service. The local helper must expose Ollama only at the configured loopback URL.
 
 The TypeScript reference adapter remains a local contract fixture only. MVP
 acceptance uses the FastAPI MCP Adapter in `/home/faishal/ppid`. Start or verify
@@ -127,7 +133,7 @@ If a local operator has Supabase plugin SQL access but no development database p
 
 ## Failure classification
 
-- `tunnel/ollama/model`: confirm the SSH endpoint and loopback bind, then check `/api/tags`. A missing `gemma4:e2b-it-bf16`, missing `bge-m3`, non-1024 embedding, or remote HTTP exposure is an environment/model failure.
+- `local-ollama/model`: confirm the operator-only development SSH endpoint and loopback bind, then check `/api/tags`. A missing `gemma4:e2b-it-bf16`, missing `bge-m3`, non-1024 embedding, or remote HTTP exposure is an environment/model failure.
 - `worker/retry`: inspect the knowledge job status, lease owner/expiry, attempt count, and sanitized error. Restart the worker only after an expired lease; three attempts are terminal until an explicit reindex.
 - `url-policy`: ingestion rejects credentials in URLs, non-HTTP(S), redirects to private/reserved/link-local addresses, and DNS rebinding. Use a stable public HTTPS test URL; never weaken the policy for a fixture.
 - `MCP unknown`: confirm the adapter is loopback, its Origin allowlist includes the app, the Streamable HTTP session/protocol headers match, and tool discovery returns the expected tools. Timeout or ambiguous mutation results remain `unknown`; retry only with the same idempotency key. Unhealthy MCP connections are excluded from the runtime snapshot.

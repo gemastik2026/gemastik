@@ -65,6 +65,27 @@ describe("platform health service", () => {
     expect(JSON.stringify(health)).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
   });
 
+  it("projects unavailable Tailscale AI health without private metadata", async () => {
+    const service = createPlatformHealthService({
+      authorize: vi.fn(),
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 1 }),
+      checkAi: vi.fn().mockResolvedValue({ status: "tunnel_unavailable", message: "endpoint credential token private" }),
+      checkKnowledge: vi.fn().mockResolvedValue({ lastJobAt: null, counts: {} }),
+      checkMcp: vi.fn().mockResolvedValue({ counts: {} }),
+      checkScraping: vi.fn().mockResolvedValue({
+        firecrawl: { status: "healthy" },
+        scrapingWorker: { status: "healthy", lastHeartbeatAt: "2026-07-19T10:09:00.000Z" },
+        candidateQueue: { status: "healthy", depth: 0 },
+        promotionQueue: { status: "healthy", depth: 0 },
+      }),
+    });
+
+    const serialized = JSON.stringify(await service(actor));
+    expect(serialized).toContain("Tailscale AI");
+    expect(serialized).not.toMatch(/endpoint|credential|token|content|prompt|input|response/i);
+  });
+
   it("reports an old pending job stale despite unrelated recent completed activity", async () => {
     const service = createPlatformHealthService({
       authorize: vi.fn(),
