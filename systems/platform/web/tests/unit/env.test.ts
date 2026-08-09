@@ -48,6 +48,15 @@ describe("serverEnv locked generation model", () => {
     process.env.OLLAMA_MODEL = "qwen3:14b";
     expect(() => serverEnv()).toThrow();
   });
+
+  it("accepts the internal Tailscale egress proxy for LightRAG", () => {
+    expect(serverEnv().LIGHTRAG_ADAPTER_URL).toBe("http://ai-plane-tunnel:19621");
+  });
+
+  it("rejects a public LightRAG endpoint with Tailscale guidance", () => {
+    process.env.LIGHTRAG_ADAPTER_URL = "https://lightrag.example.com";
+    expect(() => serverEnv()).toThrow("LIGHTRAG_ADAPTER_URL must use the internal Tailscale egress proxy");
+  });
 });
 
 describe("serverEnv SKILL_CREATOR_ENABLED feature flag", () => {
@@ -92,7 +101,7 @@ describe("scrapingWorkerEnv FIRECRAWL_BASE_URL validation", () => {
     Object.assign(process.env, originalEnv);
   });
 
-  it("accepts the private AI-plane tunnel endpoint", () => {
+  it("accepts the private Tailscale AI-plane egress proxy", () => {
     expect(scrapingWorkerEnv().FIRECRAWL_BASE_URL).toBe("http://ai-plane-tunnel:3002");
   });
 
@@ -108,7 +117,7 @@ describe("scrapingWorkerEnv FIRECRAWL_BASE_URL validation", () => {
 
   it("rejects a public host", () => {
     process.env.FIRECRAWL_BASE_URL = "https://firecrawl.example.com";
-    expect(() => scrapingWorkerEnv()).toThrow();
+    expect(() => scrapingWorkerEnv()).toThrow("FIRECRAWL_BASE_URL must use the private Tailscale AI-plane egress proxy");
   });
 
   it("rejects a different port", () => {

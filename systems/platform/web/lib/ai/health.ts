@@ -92,7 +92,7 @@ function createOllamaHealthChecker(baseUrl: string, fetchImpl: typeof fetch) {
     if (!portOpen) {
       return {
         status: "tunnel_unavailable",
-        message: `SSH tunnel Ollama tidak tersedia di ${url.hostname}:${port}`,
+        message: `Tailscale AI-plane Ollama tidak tersedia di ${url.hostname}:${port}`,
       };
     }
 
