@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { z } from "zod";
 import {
   submitToolName,
   compileSubmitParameters,
@@ -73,6 +72,31 @@ describe("submitToolName", () => {
 });
 
 describe("compileSubmitParameters", () => {
+  it("hides platform-managed idempotency keys from the model-facing schema", () => {
+    const base = live();
+    const configuredTool = {
+      ...base.tools[0]!,
+      inputSchema: {
+        type: "object",
+        properties: {
+          nik: { type: "string" },
+          idempotency_key: { type: "string" },
+        },
+        required: ["nik", "idempotency_key"],
+      },
+    };
+
+    const schema = compileSubmitParameters(
+      { ...base, tools: [configuredTool] },
+      configuredTool,
+    );
+
+    expect(schema.safeParse({ nik: "3201234567890001" }).success).toBe(true);
+    expect(schema.parse({ nik: "3201234567890001" })).toEqual({
+      nik: "3201234567890001",
+    });
+  });
+
   it("derives zod types, bounds, enums, and required-ness from the input schema", () => {
     const tool = live().tools[0];
     const schema = compileSubmitParameters(live(), tool);

@@ -294,6 +294,42 @@ describe("handleMutationInterruption", () => {
     expect(gate.pendingArguments).toEqual({ nik: "3201234567890001", nama: "Budi" });
   });
 
+  it("adopts the persisted attachment review version before showing review", () => {
+    const prior = interruptionGate({
+      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      consentId: crypto.randomUUID(),
+    });
+    const { gate, decision } = handleMutationInterruption({
+      gate: prior,
+      live: live(),
+      operation: "ppid_submit_request",
+      args: { nik: "3201234567890001", nama: "Budi" },
+      linkedDocumentFieldKeys: ["ktp"],
+      preparedAttachments: [{
+        attachmentId: "att-1",
+        fieldKey: "ktp",
+        operation: "ppid_submit_request",
+        reviewVersion: 1,
+        displayName: "ktp.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 123,
+        checksum: "a".repeat(64),
+        lockedAt: null,
+        lockedChecksum: null,
+        invalidatedAt: null,
+      }],
+    });
+
+    expect(decision.kind).toBe("prompt");
+    expect(gate.reviewVersion).toBe(1);
+    const prompt = (decision as Extract<GateDecision, { kind: "prompt" }>).prompt;
+    expect(prompt.kind).toBe("review");
+    if (prompt.kind === "review") {
+      expect(prompt.reviewVersion).toBe(1);
+      expect(prompt.attachments?.map((attachment) => attachment.id)).toEqual(["att-1"]);
+    }
+  });
+
   it("emits a confirmation prompt once review is acknowledged", () => {
     const prior = interruptionGate({
       checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: false },
@@ -349,6 +385,36 @@ describe("transitionGate (typed turns)", () => {
     expect(result.gate.checklist.consentRecorded).toBe(true);
   });
 
+  it("carries prepared attachments into the chat review prompt after consent", () => {
+    const gate = pendingConsent();
+    const consentId = gate.consentId!;
+    const result = transitionGate({
+      gate,
+      live: live(),
+      turn: { type: "consent", consentId, accepted: true },
+      preparedAttachments: [{
+        attachmentId: "att-1",
+        fieldKey: "ktp",
+        operation: "ppid_submit_request",
+        reviewVersion: 1,
+        displayName: "ktp.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 123,
+        checksum: "a".repeat(64),
+        lockedAt: null,
+        lockedChecksum: null,
+        invalidatedAt: null,
+      }],
+    });
+
+    const prompt = (result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt;
+    expect(prompt.kind).toBe("review");
+    expect(result.gate.reviewVersion).toBe(1);
+    if (prompt.kind === "review") {
+      expect(prompt.attachments?.map((attachment) => attachment.displayName)).toEqual(["ktp.pdf"]);
+    }
+  });
+
   it("consent with a stale consentId is an invalid turn", () => {
     const result = transitionGate({
       gate: pendingConsent(),
@@ -377,7 +443,11 @@ describe("transitionGate (typed turns)", () => {
     });
     const result = transitionGate({ gate, live: live(), turn: { type: "review", accepted: true } });
     expect(result.transition.kind).toBe("prompt");
-    expect((result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("confirmation");
+    const prompt = (result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt;
+    expect(prompt.kind).toBe("confirmation");
+    if (prompt.kind === "confirmation") {
+      expect(prompt.summary).toContain("review ke-1");
+    }
   });
 
   it("review edit rejects-and-resumes with a corrective message and bumps reviewVersion", () => {

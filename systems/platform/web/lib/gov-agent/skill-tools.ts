@@ -63,6 +63,7 @@ export function compileSubmitParameters(
   const shape: Record<string, z.ZodTypeAny> = {};
 
   for (const [key, property] of Object.entries(properties)) {
+    if (key === "idempotency_key" || key === "idempotencyKey") continue;
     const skillField = skill.fields.find((field) => field.fieldKey === key);
     let schema: z.ZodTypeAny;
     switch (property.type) {

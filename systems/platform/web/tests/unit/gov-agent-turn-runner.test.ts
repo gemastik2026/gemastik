@@ -100,6 +100,41 @@ function live(): LiveGovAgent {
   };
 }
 
+function liveWithStatusTool(): LiveGovAgent {
+  const base = live();
+  return {
+    ...base,
+    tools: [
+      ...base.tools,
+      {
+        id: "status-tool",
+        ownerScope: "institution",
+        connectionId: "status-connection",
+        name: "ppid.lookup_status",
+        runtimeName: "ppid/ppid.lookup_status",
+        description: "Cek status permohonan berdasarkan nomor tiket.",
+        inputSchema: {
+          type: "object",
+          properties: { ticket_number: { type: "string" } },
+          required: ["ticket_number"],
+          additionalProperties: false,
+        },
+        mutation: false,
+        requiresConfirmation: false,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
+      },
+    ],
+    mcpEndpoints: [{
+      connectionId: "status-connection",
+      url: "http://ppid-mcp:3001/mcp",
+      headers: {},
+    }],
+  };
+}
+
 function deps(script: ConstructorParameters<typeof ScriptedModel>[0]) {
   return {
     model: new ScriptedModel(script),
@@ -120,6 +155,7 @@ function runTurn(input: {
   gateState?: GateState | null;
   runState?: string | null;
   script: ConstructorParameters<typeof ScriptedModel>[0];
+  depsOverrides?: Partial<ReturnType<typeof deps>>;
 }): Promise<TurnBoundary> {
   return runGovAgentTurn({
     gateState: input.gateState ?? null,
@@ -130,11 +166,62 @@ function runTurn(input: {
     correlationId: "corr-1",
     signal: new AbortController().signal,
     attachments: [],
-    deps: deps(input.script),
+    deps: { ...deps(input.script), ...input.depsOverrides },
   });
 }
 
 describe("runGovAgentTurn — information flow", () => {
+  it("forces the MCP status tool for a status lookup message", async () => {
+    const model = new ScriptedModel([
+      {
+        kind: "tool_call",
+        tool: "ppid_lookup_status",
+        arguments: { ticket_number: "T-1" },
+      },
+      { kind: "text", text: "Status permohonan T-1 sedang diproses." },
+    ]);
+    const server = {
+      name: "status-server",
+      cacheToolsList: false,
+      connect: async () => {},
+      close: async () => {},
+      listTools: async () => [{
+        name: "ppid.lookup_status",
+        description: "Cek status permohonan berdasarkan nomor tiket.",
+        inputSchema: {
+          type: "object" as const,
+          properties: { ticket_number: { type: "string" } },
+          required: ["ticket_number"],
+          additionalProperties: false,
+        },
+      }],
+      callTool: async () => [{ type: "text", text: "Status: diproses" }],
+      invalidateToolsCache: async () => {},
+    };
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "Cek status permohonan dengan nomor tiket T-1",
+        attachmentIds: [],
+      },
+      live: liveWithStatusTool(),
+      conversationId: "conv-status-route",
+      correlationId: "corr-status-route",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([]),
+        model,
+        mcpServerFactory: () => server as never,
+      },
+    });
+
+    expect(model.requests[0]?.modelSettings?.toolChoice).toBe("ppid_lookup_status");
+    expect(boundary.messages.at(-1)?.content).toContain("Status permohonan T-1");
+  });
+
   it("lets the model invoke knowledge retrieval for information questions", async () => {
     const model = new ScriptedModel([
       {
@@ -469,6 +556,76 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(fourth.mutationOutcome).toBe("known");
     expect(fourth.runState).toBeNull();
     expect(fourth.messages.some((message) => message.content.includes("T-1"))).toBe(true);
+  });
+
+  it("locks the prepared review when consent, review, and confirmation are chat replies", async () => {
+    const prepared = {
+      attachmentId: "00000000-0000-4000-8000-000000000021",
+      fieldKey: "ktp",
+      operation: "ppid_submit_request",
+      reviewVersion: 1,
+      displayName: "ktp.pdf",
+      detectedMime: "application/pdf",
+      byteSize: 123,
+      checksum: "a".repeat(64),
+      lockedAt: null,
+      lockedChecksum: null,
+      invalidatedAt: null,
+    };
+    const lockAttachmentReview = vi.fn(async () => {});
+    const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }));
+
+    const first = await runTurn({
+      turn: { type: "message", text: "ajukan", attachmentIds: [] },
+      script: [submitCall],
+      depsOverrides: {
+        listPreparedAttachments: async () => [prepared],
+        lockAttachmentReview,
+        dispatch,
+      },
+    });
+    const second = await runTurn({
+      turn: { type: "message", text: "ya", attachmentIds: [] },
+      gateState: first.gateState,
+      runState: first.runState,
+      script: [],
+      depsOverrides: {
+        listPreparedAttachments: async () => [prepared],
+        lockAttachmentReview,
+        dispatch,
+      },
+    });
+    const third = await runTurn({
+      turn: { type: "message", text: "ya", attachmentIds: [] },
+      gateState: second.gateState,
+      runState: second.runState,
+      script: [],
+      depsOverrides: {
+        listPreparedAttachments: async () => [prepared],
+        lockAttachmentReview,
+        dispatch,
+      },
+    });
+    const fourth = await runTurn({
+      turn: { type: "message", text: "ya", attachmentIds: [] },
+      gateState: third.gateState,
+      runState: third.runState,
+      script: [{ kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
+      depsOverrides: {
+        listPreparedAttachments: async () => [prepared],
+        lockAttachmentReview,
+        dispatch,
+      },
+    });
+
+    expect(third.publicState).toBe("awaiting_confirmation");
+    expect(fourth.publicState).toBe("completed");
+    expect(lockAttachmentReview).toHaveBeenCalledWith({
+      conversationId: "conv-1",
+      operation: "ppid_submit_request",
+      reviewVersion: 1,
+    });
+    expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
   it("consent rejected resumes so the agent cancels politely and completes", async () => {

@@ -3,6 +3,7 @@ import { run } from "@openai/agents";
 import {
   buildGovConversationAgent,
   shouldForceKnowledgeSearch,
+  shouldForceStatusLookup,
   type RunControl,
 } from "@/lib/gov-agent/agent-factory";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
@@ -35,7 +36,7 @@ function live(): LiveGovAgent {
     tools: [
       {
         id: "t1", ownerScope: "institution", connectionId: "conn-1",
-        name: "Lookup", runtimeName: "ppid_lookup_status", description: "",
+        name: "ppid.lookup_status", runtimeName: "ppid/ppid.lookup_status", description: "",
         inputSchema: {}, mutation: false, requiresConfirmation: false,
         accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
       },
@@ -56,7 +57,7 @@ function live(): LiveGovAgent {
   };
 }
 
-function harness(forceKnowledgeSearch = false) {
+function harness(forceKnowledgeSearch = false, forceStatusLookup = false) {
   const events: StreamEvent[] = [];
   const control: RunControl = {
     handoffRequested: null,
@@ -73,6 +74,7 @@ function harness(forceKnowledgeSearch = false) {
     sink: { emit: (event) => events.push(event) },
     control,
     forceKnowledgeSearch,
+    forceStatusLookup,
     deps: {
       answerInformation: async ({ onToken, onCitation }) => {
         onToken("Jawaban ");
@@ -107,11 +109,28 @@ describe("buildGovConversationAgent", () => {
     expect(shouldForceKnowledgeSearch(text)).toBe(expected);
   });
 
+  it.each([
+    ["cek status permohonan dengan nomor tiket T-1", true],
+    ["lacak pengajuan saya", true],
+    ["saya ingin mengajukan permohonan", false],
+    ["apa syarat permohonan informasi?", false],
+  ])("routes %s to status lookup=%s", (text, expected) => {
+    expect(shouldForceStatusLookup(text)).toBe(expected);
+  });
+
   it("forces the information tool when the turn is routed as an information query", () => {
     const { built } = harness(true);
     expect(built.agent.modelSettings.toolChoice).toBe("knowledge_search");
     expect(String(built.agent.instructions)).toContain(
       "Panggil tool knowledge_search sekarang sebelum menulis teks apa pun.",
+    );
+  });
+
+  it("forces the available status tool for a status lookup turn", () => {
+    const { built } = harness(false, true);
+    expect(built.agent.modelSettings.toolChoice).toBe("ppid_lookup_status");
+    expect(String(built.agent.instructions)).toContain(
+      "Panggil tool `ppid_lookup_status` sekarang sebelum menulis teks apa pun.",
     );
   });
 
@@ -125,7 +144,7 @@ describe("buildGovConversationAgent", () => {
     expect(built.mcpServers).toHaveLength(1);
     const fake = built.mcpServers[0] as unknown as { endpoint: { url: string }; allowedTools: string[] };
     expect(fake.endpoint.url).toBe("http://ppid-mcp:3001/mcp");
-    expect(fake.allowedTools).toEqual(["ppid_lookup_status"]);
+    expect(fake.allowedTools).toEqual(["ppid.lookup_status"]);
   });
 
   it("injects knowledge_search result into run control", async () => {

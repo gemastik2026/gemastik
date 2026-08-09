@@ -7,6 +7,7 @@ import {
   type AgentFactoryDeps,
   type RunControl,
   shouldForceKnowledgeSearch,
+  shouldForceStatusLookup,
 } from "./agent-factory";
 import {
   assertExecutionAuthorized,
@@ -31,6 +32,7 @@ import {
 } from "./attachments/routing";
 import { serializeRunStateWithoutBinary } from "./run-state-sanitizer";
 import type { PreparedAttachment } from "./attachments/repository";
+import { toGovAgentStreamToolName } from "./tool-names";
 import type {
   Citation,
   GateState,
@@ -246,6 +248,10 @@ export async function runGovAgentTurn(input: {
     && attachments.length === 0
     && availableAttachments.length === 0
     && shouldForceKnowledgeSearch(input.turn.text);
+  const routeToStatus = input.turn.type === "message"
+    && input.runState === null
+    && attachments.length === 0
+    && shouldForceStatusLookup(input.turn.text);
   const gateRef = { current: gate };
   const built = buildGovConversationAgent({
     live,
@@ -257,6 +263,7 @@ export async function runGovAgentTurn(input: {
     sink: { emit },
     control,
     forceKnowledgeSearch: routeToKnowledge,
+    forceStatusLookup: routeToStatus,
     deps: {
       dispatch: deps.dispatch,
       answerInformation: deps.answerInformation,
@@ -325,7 +332,9 @@ export async function runGovAgentTurn(input: {
         const prepared = await deps.listPreparedAttachments({
           conversationId,
           operation,
-          reviewVersion: gateRef.current.reviewVersion,
+          ...(gateRef.current.reviewVersion > 0
+            ? { reviewVersion: gateRef.current.reviewVersion }
+            : {}),
         });
         const { gate: updated, decision } = handleMutationInterruption({
           gate: gateRef.current,
@@ -337,10 +346,10 @@ export async function runGovAgentTurn(input: {
         });
         gateRef.current = updated;
         if (decision.kind === "reject") {
-          emit({ version: 1, type: "tool_status", tool: interruption.name ?? "", status: "started" });
+          emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(interruption.name ?? "submit"), status: "started" });
           stream.state.reject(interruption, { message: decision.message });
         } else if (decision.kind === "prompt") {
-          emit({ version: 1, type: "tool_status", tool: interruption.name ?? "", status: "started" });
+          emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(interruption.name ?? "submit"), status: "started" });
           emitState(decision.publicState);
           emitPrompt(decision.prompt);
           serializedRunState = serializeRunStateWithoutBinary({ toString: () => stream.state.toString() });
@@ -363,7 +372,7 @@ export async function runGovAgentTurn(input: {
             emit({
               version: 1,
               type: "tool_status",
-              tool: interruption.name ?? "",
+              tool: toGovAgentStreamToolName(interruption.name ?? "submit"),
               status: dispatchResult.outcome === "submitted" ? "succeeded" : "unknown",
             });
             lastFinalOutput = dispatchResult.message;
@@ -383,10 +392,21 @@ export async function runGovAgentTurn(input: {
   try {
     if (!refuseUnreadableAttachmentRead) await built.connect();
     try {
+      let preparedForTransition: PreparedAttachment[] | undefined;
+      if (gateRef.current.pendingPrompt?.kind === "consent" && gateRef.current.operation) {
+        preparedForTransition = await deps.listPreparedAttachments({
+          conversationId,
+          operation: gateRef.current.operation,
+          ...(gateRef.current.reviewVersion > 0
+            ? { reviewVersion: gateRef.current.reviewVersion }
+            : {}),
+        });
+      }
       const { gate: transitioned, transition } = transitionGate({
         gate: gateRef.current,
         live,
         turn: input.turn,
+        preparedAttachments: preparedForTransition,
       });
       gateRef.current = transitioned;
       gate = transitioned;
@@ -409,13 +429,10 @@ export async function runGovAgentTurn(input: {
       if (transition.kind === "approve-and-resume") {
         emitState("executing_tool");
 
-        // Lock review before advancing to confirmation
-        if (
-          input.turn.type === "review"
-          && input.turn.accepted
-          && gateRef.current.pendingPrompt?.kind === "review"
-          && gateRef.current.operation
-        ) {
+        // Chat replies reach this branch only after the confirmation message has
+        // been accepted. Lock the persisted review immediately before dispatch,
+        // regardless of whether the boundary was typed or free-chat.
+        if (gateRef.current.operation && gateRef.current.reviewVersion > 0) {
           try {
             await deps.lockAttachmentReview({
               conversationId,
@@ -428,19 +445,25 @@ export async function runGovAgentTurn(input: {
               conversationId,
               operation: gateRef.current.operation,
             });
+            gateRef.current.checklist.reviewAcknowledged = false;
+            gateRef.current.checklist.confirmationAccepted = false;
+            gateRef.current.pendingPrompt = null;
             const { decision: reloadDecision } = handleMutationInterruption({
               gate: gateRef.current,
               live,
               operation: gateRef.current.operation,
               args: gateRef.current.pendingArguments ?? {},
-              linkedDocumentFieldKeys: [],
+              linkedDocumentFieldKeys: prepared.map((entry) => entry.fieldKey),
               preparedAttachments: prepared,
             });
+            gate = gateRef.current;
             if (reloadDecision.kind === "prompt") {
               emitState(reloadDecision.publicState);
               emitPrompt(reloadDecision.prompt);
+              serializedRunState = input.runState;
               return finish();
             }
+            throw lockError;
           }
         }
 
@@ -499,12 +522,12 @@ export async function runGovAgentTurn(input: {
         emitState("handoff");
         terminal = true;
       } else if (control.mutationOutcome === "submitted") {
-        emit({ version: 1, type: "tool_status", tool: gateRef.current.operation ?? "submit", status: "succeeded" });
+        emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(gateRef.current.operation ?? "submit"), status: "succeeded" });
         emitState("completed");
         terminal = true;
         mutationOutcome = "known";
       } else if (control.mutationOutcome === "handoff") {
-        emit({ version: 1, type: "tool_status", tool: gateRef.current.operation ?? "submit", status: "unknown" });
+        emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(gateRef.current.operation ?? "submit"), status: "unknown" });
         emit({ version: 1, type: "error", code: "MUTATION_UNKNOWN", retryable: false });
         emit({ version: 1, type: "prompt", prompt: { kind: "handoff", reason: "Hasil pengajuan tidak dapat dipastikan; diteruskan ke petugas." } });
         emitState("handoff");

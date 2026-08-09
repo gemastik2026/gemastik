@@ -47,6 +47,28 @@ function live(): LiveGovAgent {
   };
 }
 
+function liveWithoutDocumentPolicy(): LiveGovAgent {
+  const base = live();
+  return {
+    ...base,
+    documentPolicies: [],
+    tools: [{
+      ...base.tools[0]!,
+      name: "ppid.create_objection",
+      runtimeName: "ppid/ppid.create_objection",
+      inputSchema: {
+        type: "object",
+        properties: {
+          nomor_permohonan: { type: "string" },
+          idempotency_key: { type: "string" },
+        },
+        required: ["nomor_permohonan", "idempotency_key"],
+      },
+      documentPolicies: [],
+    }],
+  };
+}
+
 function repoWithLocked(locked: Array<{
   attachmentId: string;
   fieldKey: string;
@@ -165,5 +187,36 @@ describe("dispatchMutation", () => {
       }),
     ).rejects.toThrow("DOCUMENT_REVIEW_NOT_LOCKED");
     expect(mockedCall).not.toHaveBeenCalled();
+  });
+
+  it("dispatches a mutation without documents when no document policy exists", async () => {
+    mockedCall.mockResolvedValue({
+      status: "success",
+      result: { structuredContent: { success: true, ticket_number: "K-123" } },
+      retryable: false,
+    });
+    const repo = repoWithLocked([]);
+    const dispatch = createDispatchMutationFn(repo);
+
+    const result = await dispatch({
+      conversationId: "conv-1",
+      live: liveWithoutDocumentPolicy(),
+      operation: "ppid/ppid.create_objection",
+      arguments: { nomor_permohonan: "005/PPID/VIII/2026" },
+      confirmationId: "conf-1",
+      reviewVersion: 0,
+    });
+
+    expect(result).toEqual({
+      outcome: "submitted",
+      message: "Pengajuan berhasil dikirim ke sistem instansi. Nomor referensi: K-123.",
+    });
+    expect(mockedCall).toHaveBeenCalledWith(expect.objectContaining({
+      qualifiedName: "ppid/ppid.create_objection",
+      input: {
+        nomor_permohonan: "005/PPID/VIII/2026",
+        idempotency_key: "conf-1",
+      },
+    }));
   });
 });

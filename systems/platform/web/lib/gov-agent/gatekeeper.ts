@@ -137,12 +137,13 @@ function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, ar
 
 function confirmationPrompt(gate: GateState, operation: string): GateDecision {
   const confirmationId = crypto.randomUUID();
+  const reviewNumber = Math.max(1, gate.reviewVersion);
   const prompt: PromptDescriptor = {
     kind: "confirmation",
     confirmationId,
     operation,
     reviewVersion: gate.reviewVersion,
-    summary: `Pengajuan ${operation} (review ke-${gate.reviewVersion + 1}) siap dikirim ke sistem instansi.`,
+    summary: `Pengajuan ${operation} (review ke-${reviewNumber}) siap dikirim ke sistem instansi.`,
   };
   gate.confirmationId = confirmationId;
   gate.pendingPrompt = prompt;
@@ -206,6 +207,13 @@ export function handleMutationInterruption(input: {
   gate.checklist.fieldsComplete = true;
   gate.pendingArguments = args;
 
+  if (preparedAttachments && preparedAttachments.length > 0) {
+    gate.reviewVersion = Math.max(
+      gate.reviewVersion,
+      ...preparedAttachments.map((attachment) => attachment.reviewVersion),
+    );
+  }
+
   if (!gate.checklist.consentRecorded) {
     return { gate, decision: consentPrompt(gate, operation, Object.keys(args)) };
   }
@@ -225,8 +233,9 @@ export function transitionGate(input: {
   gate: GateState;
   live: LiveGovAgent;
   turn: TurnInput;
+  preparedAttachments?: PreparedAttachment[];
 }): { gate: GateState; transition: GateDecision } {
-  const { gate, live, turn } = input;
+  const { gate, live, turn, preparedAttachments } = input;
   const pending = gate.pendingPrompt;
 
   if (turn.type === "message") {
@@ -239,7 +248,12 @@ export function transitionGate(input: {
         : null;
     if (answered === null) return { gate, transition: { kind: "none" } };
     if (pending.kind === "consent") {
-      return transitionGate({ gate, live, turn: { type: "consent", consentId: pending.consentId, accepted: answered === "accepted" } });
+      return transitionGate({
+        gate,
+        live,
+        turn: { type: "consent", consentId: pending.consentId, accepted: answered === "accepted" },
+        preparedAttachments,
+      });
     }
     if (pending.kind === "review") {
       return transitionGate({ gate, live, turn: { type: "review", accepted: answered === "accepted" } });
@@ -259,9 +273,21 @@ export function transitionGate(input: {
       return { gate, transition: { kind: "reject-and-resume", message: CANCEL_MESSAGE } };
     }
     gate.checklist.consentRecorded = true;
+    if (preparedAttachments && preparedAttachments.length > 0) {
+      gate.reviewVersion = Math.max(
+        gate.reviewVersion,
+        ...preparedAttachments.map((attachment) => attachment.reviewVersion),
+      );
+    }
     return {
       gate,
-      transition: reviewPrompt(gate, live, gate.operation ?? "", gate.pendingArguments ?? {}, []),
+      transition: reviewPrompt(
+        gate,
+        live,
+        gate.operation ?? "",
+        gate.pendingArguments ?? {},
+        preparedAttachments,
+      ),
     };
   }
 

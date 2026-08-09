@@ -1,4 +1,5 @@
 import type { LiveGovAgent } from "./live-agent";
+import { toGovAgentModelToolName } from "./tool-names";
 import { resolveSkillForOperation } from "./operation-skill-resolver";
 import { submitToolName } from "./skill-tools";
 import { UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
@@ -68,6 +69,29 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
     sections.push(`## Layanan yang tersedia\n\n${catalog}`);
   }
 
+  const readOnlyTools = live.tools.filter(
+    (tool) => tool.available && !tool.mutation,
+  );
+  if (readOnlyTools.length > 0) {
+    const statusTools = readOnlyTools.filter((tool) =>
+      /status|lookup/i.test(`${tool.name} ${tool.description}`),
+    );
+    const statusToolNames = statusTools
+      .map((tool) => `\`${toGovAgentModelToolName(tool.name)}\``)
+      .join(", ");
+    sections.push(
+      [
+        "## Tool baca sistem instansi",
+        ...readOnlyTools.map(
+          (tool) => `- \`${toGovAgentModelToolName(tool.name)}\`: ${tool.description || "operasi baca resmi instansi"}`,
+        ),
+        statusToolNames
+          ? `Jika warga meminta cek atau lacak status berdasarkan nomor tiket, gunakan nomor tiket pada parameter ticket_number dan wajib memanggil tool status ${statusToolNames} sebelum menjawab. Jangan mengarahkan warga ke situs lain sebagai pengganti tool.`
+          : "Jika warga meminta cek atau lacak status, wajib memanggil tool baca status yang tersedia sebelum menjawab.",
+      ].join("\n"),
+    );
+  }
+
   const docPolicies = live.documentPolicies.flatMap((policy) =>
     policy.documentFields.map((doc) => ({ ...doc, operation: policy.operation })),
   );
@@ -90,9 +114,10 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "1. Untuk pertanyaan tentang isi lampiran, ikuti ATTACHMENT ROUTING dan gunakan read_turn_attachments terlebih dahulu. Untuk pertanyaan informasi resmi yang tidak dijawab oleh lampiran, gunakan knowledge_search dan sertakan sitasi yang diberikan tool apa adanya. Jika knowledge_search menyatakan bukti tidak ditemukan, ikuti instruksi fallback dari tool, jangan gunakan pengetahuan umum, dan susun respons dalam Bahasa Indonesia yang natural tanpa klaim yang tidak didukung.",
       "2. Untuk pertanyaan status layanan, gunakan tool baca (read-only) yang tersedia dari sistem instansi.",
       "3. Untuk pengajuan: kumpulkan nilai field wajib lewat percakapan biasa terlebih dahulu (satu per satu, dengan bahasa natural). Setelah lengkap, panggil tool submit_* yang sesuai.",
-      "4. Jika tool submit_* ditolak dengan pesan data belum lengkap, minta kekurangannya lalu panggil ulang tool tersebut.",
-      "5. Jika warga membatalkan atau gerbang persetujuan menolak, sampaikan pembatalan dengan sopan.",
-      "6. Jika permintaan di luar kewenangan atau warga meminta manusia, panggil tool request_handoff.",
+      "4. `idempotency_key` dibuat oleh platform setelah konfirmasi eksplisit; jangan mengumpulkannya dari warga atau meminta warga mengisinya.",
+      "5. Jika tool submit_* ditolak dengan pesan data belum lengkap, minta kekurangannya lalu panggil ulang tool tersebut.",
+      "6. Jika warga membatalkan atau gerbang persetujuan menolak, sampaikan pembatalan dengan sopan.",
+      "7. Jika permintaan di luar kewenangan atau warga meminta manusia, panggil tool request_handoff.",
     ].join("\n"),
   );
 

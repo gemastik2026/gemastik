@@ -280,6 +280,87 @@ describe("Message component", () => {
 describe("GovAgentDialog component", () => {
   const noop = vi.fn();
 
+  it.each([
+    {
+      name: "consent",
+      prompt: {
+        kind: "consent" as const,
+        consentId: "00000000-0000-4000-8000-000000000001",
+        purpose: "Pengumpulan dan pengiriman data untuk layanan PPID",
+        fields: ["nama_lengkap", "email"],
+      },
+      expected: /persetujuan Anda/i,
+    },
+    {
+      name: "review",
+      prompt: {
+        kind: "review" as const,
+        operation: "ppid.create_objection",
+        reviewVersion: 0,
+        fields: [{ fieldKey: "nama_lengkap", label: "Nama Lengkap", value: "Budi E2E" }],
+        attachments: [],
+      },
+      expected: /ringkasan.*Nama Lengkap.*Budi E2E/is,
+    },
+    {
+      name: "confirmation",
+      prompt: {
+        kind: "confirmation" as const,
+        confirmationId: "00000000-0000-4000-8000-000000000002",
+        operation: "ppid.create_objection",
+        reviewVersion: 0,
+        summary: "Pengajuan keberatan siap dikirim.",
+      },
+      expected: /siap dikirim/i,
+    },
+  ])("renders $name gate as an assistant chat message", ({ prompt, expected }) => {
+    render(
+      <GovAgentDialog
+        state={makeState({
+          conversation: makeConversation({ prompt }),
+        })}
+        onClose={noop}
+        onSend={noop}
+      />,
+    );
+
+    expect(screen.getByTestId("workflow-prompt")).toHaveTextContent(expected);
+    expect(screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Kirim pesan" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /setuju|konfirmasi|review/i })).not.toBeInTheDocument();
+  });
+
+  it("renders prepared documents inside the review chat bubble", () => {
+    render(
+      <GovAgentDialog
+        state={makeState({
+          conversation: makeConversation({
+            prompt: {
+              kind: "review",
+              operation: "ppid.create_information_request",
+              reviewVersion: 1,
+              fields: [{ fieldKey: "nama", label: "Nama", value: "Budi E2E" }],
+              attachments: [{
+                id: "attachment-1",
+                displayName: "ktp.pdf",
+                detectedMime: "application/pdf",
+                byteSize: 123,
+                fieldKey: "ktp",
+                eligible: true,
+                reasons: [],
+              }],
+            },
+          }),
+        })}
+        onClose={noop}
+        onSend={noop}
+      />,
+    );
+
+    expect(screen.getByTestId("workflow-prompt")).toHaveTextContent("ktp.pdf");
+    expect(screen.queryByRole("button", { name: /setuju|konfirmasi|review/i })).not.toBeInTheDocument();
+  });
+
   it("renders welcome screen when there are no messages", () => {
     render(
       <GovAgentDialog

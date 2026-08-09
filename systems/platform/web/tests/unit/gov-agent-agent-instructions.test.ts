@@ -37,6 +37,14 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
     knowledge: [{ sourceId: "src-1", revisionId: "rev-1", documentKey: "doc-1" }],
     tools: [
       {
+        id: "t-status", ownerScope: "institution", connectionId: "c1",
+        name: "ppid.lookup_status", runtimeName: "ppid/ppid.lookup_status",
+        description: "Periksa status permohonan berdasarkan nomor tiket.",
+        inputSchema: { properties: { ticket_number: { type: "string" } } },
+        mutation: false, requiresConfirmation: false, accessPolicy: null,
+        documentPolicies: [], available: true, unavailableReason: null,
+      },
+      {
         id: "t1", ownerScope: "institution", connectionId: "c1",
         name: "Submit PPID", runtimeName: "ppid_submit_request", description: "",
         inputSchema: { properties: { nik: { type: "string" }, topik: { type: "string" } } },
@@ -104,6 +112,16 @@ describe("compileGovAgentInstructions", () => {
   it("instructs conversational field collection before calling the submit tool", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toMatch(/kumpulkan nilai field/i);
+    expect(prompt).toMatch(/idempotency_key.*platform/i);
+    expect(prompt).toMatch(/jangan.*mengumpulkan.*warga/i);
+  });
+
+  it("lists available read-only tools and requires the status tool for ticket lookups", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toContain("ppid_lookup_status");
+    expect(prompt).toMatch(/nomor tiket.*ppid_lookup_status/is);
+    expect(prompt).toMatch(/wajib.*memanggil.*sebelum menjawab/is);
   });
 
   it("includes attachment routing guidance", () => {
