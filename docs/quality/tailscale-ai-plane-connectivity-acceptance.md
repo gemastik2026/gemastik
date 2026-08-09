@@ -35,10 +35,12 @@ without removing its named state volume, and reached `healthy` with zero
 restarts. Network smoke checks from a sibling Docker container returned HTTP
 200 through all three application-facing proxy ports, and the proxy exposed no
 TCP 22. The old Cloudflare orphan was stopped without removing its container.
-The full root Compose wait still reports an unrelated `ppid-api` startup
-failure because the local production `CORS_ORIGINS` value uses HTTP; the
-platform web service and Tailscale tunnel are healthy. No login URL, node
-identifier, or state contents are recorded here.
+The first production-only root Compose attempt correctly rejected the local
+HTTP `CORS_ORIGINS` value while `ENVIRONMENT=production`. The client was then
+started with the documented aggregate development override, after which
+`ppid-api` became healthy and `/api/health` returned HTTP 200. Production
+validation remains strict; no login URL, node identifier, or state contents are
+recorded here.
 
 ## Evidence matrix
 
@@ -50,6 +52,7 @@ identifier, or state contents are recorded here.
 | Interactive authentication without Compose credentials | Run `scripts/tailscale-bootstrap` on a clean collaborator checkout; complete browser authentication without recording the URL; rerun the helper | The helper reports retained authenticated state; no repository-distributed authentication credential is used | PASS — browser authentication completed and the named state was retained; no Compose credential was used | 2026-08-09T14:05:05Z | local bootstrap/status checks; redacted |
 | Named-volume persistence | Restart/recreate the aggregate `ai-plane-tunnel` service without removing its named state volume | The local identity reconnects without destructive state removal | PASS — forced recreate returned the same authenticated identity and `healthy` status with zero restarts; the volume was retained | 2026-08-09T14:05:05Z | local Compose/inspect checks; no raw state recorded |
 | No old mounts or host ports | `docker inspect ai-plane-tunnel`; inspect rendered Compose config | No SSH/Cloudflare/known-host mount and no published host port for the egress proxy | PASS — no published ports; only `/dev/net/tun`, `CAP_NET_ADMIN`, and `/var/lib/tailscale` state mount observed | 2026-08-09T14:05:05Z | local inspect/config checks; redacted |
+| PPID API local startup mode | Run the aggregate development override with the local HTTP CORS origins | `ppid-api` starts without weakening production validation and `/api/health` returns 200 | PASS — effective `ENVIRONMENT=development`, `COOKIE_SECURE=false`; container healthy with zero restarts and `/api/health` HTTP 200 | 2026-08-09T14:14:49Z | local Compose/config/health checks; redacted |
 | Health gating | Stop or revoke the Tailscale identity/share, then inspect `docker compose ps ai-plane-tunnel` and dependent services | `ai-plane-tunnel` is unhealthy and dependent application services do not use a public fallback | _Pending live acceptance_ | _Pending_ | _Pending_ |
 | LightRAG smoke URL | Exercise `http://ai-plane-tunnel:19621` with valid and invalid application credentials | Valid signed/tokenized requests work; missing or invalid application credentials fail safely | PASS (network smoke) — sibling Docker container reached the proxy and returned HTTP 200 from `/health`; credential enforcement remains pending | 2026-08-09T14:05:05Z | local curl smoke; no response body recorded |
 | Firecrawl smoke URL | Exercise `http://ai-plane-tunnel:3002` with the existing Firecrawl migration verifier | Fetch, JavaScript marker, blocklist, and tunnel reachability checks pass | PASS (network smoke) — sibling Docker container reached the proxy and returned HTTP 200; full migration verifier remains pending | 2026-08-09T14:05:05Z | local curl smoke; no response body recorded |
