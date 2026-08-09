@@ -252,7 +252,7 @@ ${manifestFor(orderedAttachments)}
 ${readabilityPolicyFor(attachments)}
 
 <attachment_routing_context>
-The following server metadata helps resolve natural references such as “dokumen ini” or “file ini”. It contains no document contents.
+PRIORITY: read_turn_attachments for facts that may come from a ready attachment before using knowledge_search. The following server metadata helps resolve natural references such as “dokumen ini” or “file ini”. It contains no document contents.
 ${attachmentRoutingContext}
 </attachment_routing_context>
 

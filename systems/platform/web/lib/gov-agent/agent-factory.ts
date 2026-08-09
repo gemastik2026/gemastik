@@ -180,7 +180,7 @@ export function buildGovConversationAgent(input: {
   const knowledgeSearch = buildTool({
     name: "knowledge_search",
     description:
-      "Cari jawaban atas pertanyaan informasi dari sumber resmi instansi. Jawaban dan sitasi langsung ditampilkan ke warga.",
+      "Cari jawaban atas pertanyaan informasi dari sumber resmi instansi. Jangan gunakan knowledge_search jika warga bertanya tentang isi lampiran yang tersedia; panggil read_turn_attachments dan pilih lampiran current-turn atau default_attachment_id terbaru. Jawaban dan sitasi langsung ditampilkan ke warga.",
     parameters: z.object({
       query: z.string().min(1).max(2_000),
     }),
@@ -276,7 +276,7 @@ export function buildGovConversationAgent(input: {
           : "[Lampiran belum dapat dibaca saat ini.]";
       },
     });
-    platformTools.push(readAttachments);
+      platformTools.unshift(readAttachments);
 
     const prepareAttachments = buildTool({
       name: "prepare_mcp_attachments",

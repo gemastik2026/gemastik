@@ -372,6 +372,7 @@ describe("buildTurnModelInput", () => {
       (content: ModelContent) => content.type === "input_text",
     );
     expect(textContent.text).toContain("<attachment_routing_context>");
+    expect(textContent.text).toContain("PRIORITY: read_turn_attachments");
     expect(textContent.text).toContain(`\"current_turn_attachment_ids\":[\"${newest.id}\"]`);
     expect(textContent.text).toContain(`\"default_attachment_id\":\"${newest.id}\"`);
     expect(textContent.text.indexOf(newest.displayName)).toBeLessThan(
