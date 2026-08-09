@@ -329,12 +329,19 @@ export class GovAgentServiceImpl implements GovAgentService {
                 repository: this.attachments,
               }).then((result) => {
                 if (result.status === "prepared") {
-                  return `Siapkan lampiran untuk operasi ${input.operation} sukses. Review versi ${result.reviewVersion} dibuat.`;
+                  return {
+                    message: `Siapkan lampiran untuk operasi ${input.operation} sukses. Review versi ${result.reviewVersion} dibuat.`,
+                    reviewVersion: result.reviewVersion,
+                  };
                 }
                 if (result.status === "ambiguous") {
-                  return `Lampiran ambigu. Pilihan field untuk setiap lampiran: ${JSON.stringify(result.choices)}. Tanyakan kepada warga.`;
+                  return {
+                    message: `Lampiran ambigu. Pilihan field untuk setiap lampiran: ${JSON.stringify(result.choices)}. Tanyakan kepada warga.`,
+                  };
                 }
-                return `Gagal menyiapkan lampiran: ${JSON.stringify(result.errors)}`;
+                return {
+                  message: `Gagal menyiapkan lampiran: ${JSON.stringify(result.errors)}`,
+                };
               }),
               loadHistory: async (convId) => this.repo.listCommittedMessages({ conversationId: convId, limit: 50 }),
             },

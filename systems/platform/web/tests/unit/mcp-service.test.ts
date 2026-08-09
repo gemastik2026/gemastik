@@ -132,6 +132,32 @@ describe("callRuntimeMcpTool", () => {
     expect(fixtures.callMcpTool).toHaveBeenCalledWith(expect.objectContaining({ id: connectionId }), "published-tool", {}, false, undefined);
   });
 
+  it("delegates business-invalid runtime arguments to the MCP validator", async () => {
+    fixtures.from.mockImplementation((table: string) => query(table, toolRow({
+      input_schema: {
+        type: "object",
+        properties: { count: { type: "integer" } },
+        required: ["count"],
+      },
+    })));
+
+    const result = await callRuntimeMcpTool({
+      qualifiedName: "pemkab/published-tool",
+      input: { count: "not-an-integer" },
+      mutation: false,
+      confirmed: false,
+    });
+
+    expect(result.status).toBe("success");
+    expect(fixtures.callMcpTool).toHaveBeenCalledWith(
+      expect.objectContaining({ id: connectionId }),
+      "published-tool",
+      { count: "not-an-integer" },
+      false,
+      undefined,
+    );
+  });
+
   it("calls a Platform-owned tool without an institution", async () => {
     fixtures.from.mockImplementation((table: string) => query(table, toolRow({
       mcp_connections: connectionRow({ owner_scope: "platform", institution_id: null, institutions: null }),
