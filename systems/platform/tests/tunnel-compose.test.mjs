@@ -3,18 +3,28 @@ import { readFileSync } from "node:fs";
 import YAML from "yaml";
 
 const compose = YAML.parse(readFileSync(new URL("../compose.yml", import.meta.url), "utf8"));
-const cloudflared = compose.services["ai-cloudflare-access"];
 const tunnel = compose.services["ai-plane-tunnel"];
+const pinned = /^tailscale\/tailscale:v\d+\.\d+\.\d+@sha256:[a-f0-9]{64}$/;
 
-assert.equal(
-  cloudflared.image,
-  "cloudflare/cloudflared:2026.6.1@sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283",
-);
-assert.deepEqual(cloudflared.ports ?? [], []);
+assert.match(tunnel.image, pinned);
 assert.deepEqual(tunnel.ports ?? [], []);
-assert.match(tunnel.command.join(" "), /19621:127\.0\.0\.1:9621/);
-assert.match(tunnel.command.join(" "), /11434:127\.0\.0\.1:11434/);
-assert.match(tunnel.command.join(" "), /3002:127\.0\.0\.1:3002/);
+assert.deepEqual(tunnel.cap_drop, ["ALL"]);
+assert.deepEqual(tunnel.cap_add, ["NET_ADMIN"]);
+assert.deepEqual(tunnel.devices, ["/dev/net/tun:/dev/net/tun"]);
+assert.deepEqual(tunnel.volumes, ["ai_plane_tailscale_state:/var/lib/tailscale"]);
+assert.equal(tunnel.environment.TS_AUTH_ONCE, "true");
+assert.equal(tunnel.environment.TS_USERSPACE, "false");
+assert.equal(
+  tunnel.environment.TS_TAILNET_TARGET_FQDN,
+  "${AI_SERVER_TAILSCALE_FQDN:?AI_SERVER_TAILSCALE_FQDN required}",
+);
+assert.equal("TS_AUTHKEY" in tunnel.environment, false);
+assert.equal("ai-cloudflare-access" in compose.services, false);
+assert.doesNotMatch(JSON.stringify(compose), /cloudflared|known_hosts|\/run\/ai-server/i);
+const health = JSON.stringify(tunnel.healthcheck?.test ?? []);
+assert.match(health, /tailscale ip/);
+assert.match(health, /19621/);
+
 assert.equal(
   compose.services["platform-web"].environment.LIGHTRAG_ADAPTER_URL,
   "http://ai-plane-tunnel:19621",
