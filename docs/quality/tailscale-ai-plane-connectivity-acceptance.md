@@ -25,11 +25,12 @@ platform services -> ai-plane-tunnel (Tailscale egress proxy)
 Local implementation and repository verification are complete. The standalone
 AI-server project was deployed at `2026-08-09T13:36:54Z`; its Tailscale
 container is running and waiting for interactive owner authentication. The
-server listener check observed loopback `9621` and `3002`, no public listeners
-on the checked AI ports, and did not observe loopback `11434`. Live acceptance
-remains pending until authentication, Serve status, Ollama availability, and
-collaborator/share checks are completed. No login URL or state contents are
-recorded here.
+server listener check observed loopback `9621` and `3002`, no public listener
+on those two ports, and Ollama responding on wildcard `*:11434` with no
+loopback `11434` listener. The public Ollama bind is a host-firewall review
+gate. Live acceptance remains pending until authentication, Serve status,
+Ollama exposure review, and collaborator/share checks are completed. No login
+URL or state contents are recorded here.
 
 ## Evidence matrix
 
