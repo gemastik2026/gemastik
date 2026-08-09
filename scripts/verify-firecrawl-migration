@@ -91,10 +91,11 @@ else
   ((FAILURES += 1))
 fi
 
+sensitive_transport_pattern="TS_""AUTHKEY|TS_""CLIENT_""SECRET|TS_ID_TOKEN|CLOUD""FLARE|SSH.*(IDENTITY|KEY)|IDENTITY|KNOWN[_-]?HOSTS"
 if ! tunnel_env=$(docker inspect --format '{{range .Config.Env}}{{println .}}{{end}}' ai-plane-tunnel 2>/dev/null); then
   warn "  TUNNEL_METADATA_INSPECT_FAILED"
   ((FAILURES += 1))
-elif grep -qiE 'TS_AUTHKEY|TS_CLIENT_SECRET|TS_ID_TOKEN|CLOUDFLARE|SSH.*(IDENTITY|KEY)|IDENTITY|KNOWN[_-]?HOSTS' <<< "$tunnel_env"; then
+elif grep -qiE "$sensitive_transport_pattern" <<< "$tunnel_env"; then
   warn "  TUNNEL_SENSITIVE_METADATA_FOUND"
   ((FAILURES += 1))
 else

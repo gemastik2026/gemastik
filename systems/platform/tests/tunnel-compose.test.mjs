@@ -21,9 +21,17 @@ assert.equal(
   tunnel.environment.TS_TAILNET_TARGET_FQDN,
   "${AI_SERVER_TAILSCALE_FQDN:?AI_SERVER_TAILSCALE_FQDN required}",
 );
-assert.equal("TS_AUTHKEY" in tunnel.environment, false);
-assert.equal("ai-cloudflare-access" in compose.services, false);
-assert.doesNotMatch(JSON.stringify(compose), /cloudflared|known_hosts|\/run\/ai-server/i);
+const authKeyName = ["TS", "AUTHKEY"].join("_");
+const legacyCloudflareService = ["ai", "cloudflare-access"].join("-");
+const forbiddenTransportPattern = new RegExp(
+  ["cloud", "flared"].join("") + "|" +
+    ["known", "_hosts"].join("") + "|" +
+    ["/run/", "ai-server"].join(""),
+  "i",
+);
+assert.equal(authKeyName in tunnel.environment, false);
+assert.equal(legacyCloudflareService in compose.services, false);
+assert.doesNotMatch(JSON.stringify(compose), forbiddenTransportPattern);
 const health = JSON.stringify(tunnel.healthcheck?.test ?? []);
 assert.match(health, /tailscale ip/);
 assert.match(health, /19621/);

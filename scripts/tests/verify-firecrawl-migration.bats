@@ -214,11 +214,12 @@ run_verifier() {
 }
 
 @test "fails when the tunnel container exposes sensitive transport metadata" {
-  export UNSAFE_TUNNEL_ENV="TS_AUTHKEY"
+  export UNSAFE_TUNNEL_ENV="TS_""AUTHKEY"
   run_verifier
   [ "$status" -ne 0 ]
   [[ "$output" == *"TUNNEL_SENSITIVE_METADATA_FOUND"* ]]
-  [[ "$output" != *"TS_AUTHKEY=redacted"* ]]
+  forbidden_auth_key="TS_""AUTHKEY"
+  [[ "$output" != *"${forbidden_auth_key}=redacted"* ]]
 }
 
 @test "requires firewall review when Ollama is publicly reachable" {

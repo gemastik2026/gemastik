@@ -69,7 +69,7 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 | `ppid-api` | PPID | 8000 | private network only |
 | `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
 | Creator shell runtime | Platform web | (in-container) | private runtime only |
-| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; tunnel to Platform |
+| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; private Tailscale egress proxy |
 
 ## Migration Ownership
 
@@ -207,12 +207,57 @@ cp systems/ppid/.env.example systems/ppid/.env
 
 Isi nilai sebenarnya pada setiap file `.env`.
 
+## Private AI-plane connectivity
+
+The aggregate platform uses `ai-plane-tunnel` as a private Tailscale egress
+proxy. The application-facing URLs remain unchanged:
+`http://ai-plane-tunnel:19621`, `http://ai-plane-tunnel:3002`, and
+`http://ai-plane-tunnel:11434`.
+
+```text
+platform services -> ai-plane-tunnel (Tailscale egress proxy)
+                 -> shared AI-server Tailscale FQDN
+                 -> private Serve TCP 19621/3002/11434
+                 -> AI-server loopback 9621/3002/11434
+```
+
+The owner prepares the AI server through the existing operator-only SSH
+configuration:
+
+```bash
+scripts/ai-plane-tailscale install
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
+```
+
+Share only this Tailscale node. Grant the collaborator's actual email only
+TCP `19621`, `3002`, and `11434`; exclude `22` and add no tag, subnet route,
+exit-node, SSH, or Funnel capability.
+
+On a collaborator checkout:
+
+```bash
+cp .env.example .env
+# Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+# Complete the printed browser login and accept the machine share.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+docker compose -f compose.yml --env-file .env up -d --wait
+```
+
+Missing authentication, a revoked share, or a missing Grant leaves
+`ai-plane-tunnel` unhealthy. There is no public, Cloudflare, or credential
+fallback. Restarts and recreates may reuse the named state volume; rollback
+must stop the Tailscale service without deleting that volume.
+
 ## Documentation
 
 - [Monorepo Compose Operations](docs/operations/monorepo-compose.md)
 - [PPID Integration Guide](docs/operations/ppid-integration.md)
 - [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
 - [Firecrawl Admin Scraping](docs/operations/firecrawl-admin-scraping.md)
+- [Tailscale AI-plane Connectivity Acceptance](docs/quality/tailscale-ai-plane-connectivity-acceptance.md)
 - [AI Skill Creator Operations](docs/operations/skill-creator.md)
 - [Firecrawl Acceptance Evidence](docs/quality/firecrawl-admin-scraping-acceptance.md)
 - [PPID System](systems/ppid/README.md)
@@ -229,7 +274,7 @@ becomes visible to citizens until the admin explicitly publishes.
 
 - **Platform production** owns `platform-scraping-worker` — the control-plane side that enqueues, leases, and monitors scrape runs. Platform does **not** run Firecrawl itself.
 - **AI plane** owns and operates the five-service Firecrawl module (`systems/ai-plane/compose.firecrawl.yml`): API server, Playwright service, Redis, RabbitMQ, and Postgres. Only the AI-server loopback port 3002 is published.
-- **Aggregate/standalone development** uses the private SSH tunnel (`ai-plane-tunnel`) to reach the AI-server Firecrawl instance.
+- **Aggregate/standalone development** uses the private Tailscale egress proxy (`ai-plane-tunnel`) to reach the AI-server Firecrawl instance.
 - **`systems/platform/scripts/firecrawl-e2e`** is the only local Firecrawl startup script — it starts an isolated Firecrawl stack for E2E tests.
 - **Gov-Agent and existing active knowledge** remain available during Firecrawl outages. The control plane detects Firecrawl unavailability, retries with bounded backoff, and never loses run state stored in Supabase.
 

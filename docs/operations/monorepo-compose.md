@@ -98,12 +98,52 @@ kedua sistem.
 
 ### Firecrawl (AI-plane module)
 
-Firecrawl scraping services run on the AI server, accessible via the private
-SSH tunnel:
+Firecrawl scraping services run on the AI server, accessible through the
+private Tailscale egress proxy. The aggregate service URLs remain
+`http://ai-plane-tunnel:19621`, `http://ai-plane-tunnel:3002`, and
+`http://ai-plane-tunnel:11434`.
+
+```text
+platform services -> ai-plane-tunnel (Tailscale egress proxy)
+                 -> shared AI-server Tailscale FQDN
+                 -> private Serve TCP 19621/3002/11434
+                 -> AI-server loopback 9621/3002/11434
+```
+
+Owner setup and evidence use the operator-only SSH path:
 
 ```bash
-docker compose -f systems/platform/compose.yml \
-  --env-file systems/platform/.env up -d ai-plane-tunnel
+scripts/ai-plane-tailscale install
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
+```
+
+Share only this node and Grant the collaborator's actual email TCP `19621`,
+`3002`, and `11434`. Exclude `22`, tags, subnet routes, exit-node, SSH, and
+Funnel capability. The operator SSH configuration remains outside aggregate
+containers and collaborator checkouts.
+
+Collaborator setup:
+
+```bash
+cp .env.example .env
+# Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+# Complete the printed browser login and accept the machine share.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+docker compose -f compose.yml --env-file .env up -d --wait
+```
+
+Absent authentication, a revoked share, or a missing Grant leaves
+`ai-plane-tunnel` unhealthy; there is no public or Cloudflare fallback. The
+named Tailscale state volume must survive restarts, recreates, and rollback.
+
+Aggregate health/recovery:
+
+```bash
+docker compose -f compose.yml --env-file .env restart ai-plane-tunnel
+docker compose -f compose.yml --env-file .env ps ai-plane-tunnel
 
 # Verify Firecrawl API via tunnel
 curl http://ai-plane-tunnel:3002/

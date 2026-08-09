@@ -2,52 +2,48 @@
 
 ## Architecture
 
+```text
+platform services -> ai-plane-tunnel (Tailscale egress proxy)
+                 -> shared AI-server Tailscale FQDN
+                 -> private Serve TCP 19621/3002/11434
+                 -> AI-server loopback 9621/3002/11434
 ```
-┌─────────────────────────────────────────────┐
-│              Platform (Control Plane)        │
-│  ┌──────────┐  ┌──────────────┐             │
-│  │ platform- │  │ platform-    │             │
-│  │ web       │  │ knowledge-   │             │
-│  │           │  │ worker       │             │
-│  └─────┬─────┘  └──────┬───────┘             │
-│        │               │                      │
-│  ┌─────┴───────────────┴───────┐             │
-│  │  ai-plane-tunnel (SSH)      │             │
-│  │  L 0.0.0.0:19621→127.0.0.1:9621         │
-│  │  L 0.0.0.0:11434→127.0.0.1:11434        │
-│  └─────────────┬─────────────────┘           │
-└────────────────┼─────────────────────────────┘
-                 │ SSH tunnel (encrypted)
-┌────────────────┼─────────────────────────────┐
-│   AI Server (Data Plane)                     │
-│  ┌──────────────┐                            │
-│  │ lightrag-    │  port 9621 (127.0.0.1)     │
-│  │ adapter      │                            │
-│  ├──────────────┤                            │
-│  │ lightrag-    │  port 5432                 │
-│  │ postgres     │                            │
-│  ├──────────────┤                            │
-│  │ mineru-api   │  port 8000                 │
-│  ├──────────────┤                            │
-│  │ ai-inference │  GPU 1, ports 8001, 30000  │
-│  │ (rerank+VLM) │                            │
-│  └──────────────┘                            │
-│                                              │
-│  Host services:                              │
-│  ┌──────────────┐                            │
-│  │ Ollama       │  port 11434 (0.0.0.0)      │
-│  │ (Gemma 4,    │                            │
-│  │  bge-m3)     │                            │
-│  └──────────────┘                            │
-└──────────────────────────────────────────────┘
 
 Ownership boundary:
-- Platform team: platform-web, platform-knowledge-worker,
-  ai-plane-tunnel, ai-cloudflare-access, agent config,
-  workspace keys, conversation data, Gov-Agent UI.
+- Platform team: platform-web, platform-knowledge-worker, ai-plane-tunnel,
+  agent config, workspace keys, conversation data, Gov-Agent UI.
 - AI-plane operator: lightrag-adapter, lightrag-postgres, mineru-api,
-  ai-inference, Ollama host service.
+  ai-inference, Ollama host service, and the standalone Tailscale server
+  project.
+
+The owner deploys and administers the AI server only through operator SSH:
+
+```bash
+scripts/ai-plane-tailscale install
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
 ```
+
+Share only this node. Grant the collaborator's actual email only TCP `19621`,
+`3002`, and `11434`; exclude `22` and add no tag, subnet route, exit-node,
+SSH, or Funnel capability. Operator SSH is not mounted into aggregate
+containers or distributed to collaborators.
+
+Collaborators set `AI_SERVER_TAILSCALE_FQDN` and authenticate locally:
+
+```bash
+cp .env.example .env
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+# Complete the printed browser login and accept the machine share.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+docker compose -f compose.yml --env-file .env up -d --wait
+```
+
+Missing authentication, revoked sharing, or a missing Grant leaves the
+Tailscale egress unhealthy and fails closed. There is no public or Cloudflare
+fallback. Preserve the named state volume during restarts, rollback, and
+recovery.
 
 Network isolation: `storage`, `documents`, and `inference` remain internal
 Compose networks. Only `lightrag-adapter` also joins the dedicated
@@ -176,16 +172,15 @@ scripts/ai-plane-release abandon 0123456789abcdef0123456789abcdef01234567
 scripts/ai-plane-release cleanup
 ```
 
-### Tunnel renewal
+### Tailscale egress lifecycle
 
 ```bash
-# The tunnel is managed by the platform compose stack.
-# To force tunnel restart:
-docker compose -f systems/platform/compose.yml restart ai-plane-tunnel
+# Restart the local egress proxy without deleting its identity state.
+docker compose -f compose.yml --env-file .env restart ai-plane-tunnel
+docker compose -f compose.yml --env-file .env ps ai-plane-tunnel
 
-# Verify tunnel is forwarding:
-docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 19621
-docker compose -f systems/platform/compose.yml exec ai-plane-tunnel nc -z 127.0.0.1 11434
+# Inspect the owner-side Serve configuration through operator SSH.
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
 ```
 
 ### LightRAG manual health check
@@ -196,18 +191,12 @@ ssh ai-server "curl http://127.0.0.1:9621/health"
 ssh ai-server "curl http://127.0.0.1:9621/ready"
 ```
 
-### Connection-bundle import
+### Application credentials
 
-The connection bundle is a JSON file containing:
-- `adapter_url`, `service_token`, `signing_secret`, `workspace_secret`
-
-Import:
-```bash
-# Platform side: set these env vars
-export LIGHTRAG_ADAPTER_URL=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['adapter_url'])")
-export LIGHTRAG_SERVICE_TOKEN=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['service_token'])")
-export LIGHTRAG_SIGNING_SECRET=$(cat bundle.json | python3 -c "import json,sys; print(json.load(sys.stdin)['signing_secret'])")
-```
+The Tailscale transport does not replace LightRAG's application-layer
+credentials. Keep `LIGHTRAG_SERVICE_TOKEN`, `LIGHTRAG_SIGNING_SECRET`, and
+`LIGHTRAG_WORKSPACE_SECRET` in the platform secret store; never put them in a
+Tailscale state directory, Grant, browser URL, or acceptance evidence.
 
 ## Backup
 
@@ -309,7 +298,7 @@ Never logged: document content, NIK, secrets, tokens, raw exception traces.
 
 ### Adapter unavailable
 
-**Condition**: Adapter health check fails for 60 seconds. Tunnel connectivity lost.
+**Condition**: Adapter health check fails for 60 seconds. Tailscale egress connectivity is lost.
 
 **Response**:
 ```bash
@@ -319,7 +308,7 @@ docker compose ps lightrag-adapter
 docker compose logs --tail=50 lightrag-adapter
 # Restart if needed
 docker compose restart lightrag-adapter
-# Check tunnel
+# Check the Tailscale egress proxy
 docker compose -f systems/platform/compose.yml ps ai-plane-tunnel
 ```
 

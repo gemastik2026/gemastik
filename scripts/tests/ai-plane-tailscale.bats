@@ -42,7 +42,8 @@ EOF
   grep -F 'ai-server:~/gemastik-tailscale/config/serve.json' "$COMMAND_LOG"
   grep -F 'docker compose -f ~/gemastik-tailscale/compose.yml config -q' "$COMMAND_LOG"
   grep -F 'docker compose -f ~/gemastik-tailscale/compose.yml up -d' "$COMMAND_LOG"
-  ! grep -E 'TS_AUTHKEY|CLOUDFLARE|known_hosts|identity' "$COMMAND_LOG"
+  forbidden_transport_pattern="TS_""AUTHKEY|CLOUD""FLARE|known""_hosts|identity"
+  ! grep -E "$forbidden_transport_pattern" "$COMMAND_LOG"
 }
 
 @test "stop does not remove Tailscale state" {

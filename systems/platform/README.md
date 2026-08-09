@@ -28,7 +28,7 @@ and cannot restore lost ephemeral workspaces.
 |---|---|---|---|
 | Web app | Next.js | 3000 |
 | Knowledge worker | Node.js | Profile: `worker` |
-| Scraping worker | Node.js | Profile: `worker` — connects to AI-plane Firecrawl via tunnel |
+| Scraping worker | Node.js | Profile: `worker` — connects to AI-plane Firecrawl via Tailscale egress |
 
 ## Architecture
 
@@ -57,10 +57,12 @@ Platform does **not** host Firecrawl services. The five-service Firecrawl module
 `firecrawl-postgres`) runs on the AI server and is owned by the AI-plane operator.
 
 Platform runs only `platform-scraping-worker` (worker profile), which connects to
-the AI-plane Firecrawl API via the private SSH tunnel (`ai-plane-tunnel`:
+the AI-plane Firecrawl API via the private Tailscale egress proxy
+(`ai-plane-tunnel`):
 
 - Service URL: `http://ai-plane-tunnel:3002`
-- direct outbound mode (no egress proxy)
+- private Tailscale egress mode; no public or Cloudflare fallback
+- Firecrawl target fetches retain direct outbound mode (no egress proxy)
 - Loopback-only port 3002 exposed on the AI server
 
 Scrape Jobs are the only user-facing execution aggregate. There are no reusable
@@ -70,9 +72,42 @@ permanently purged after accepted results are indexed (or immediately after Map
 discovery persistence); failed/cancelled jobs retain them for one-click Retry.
 Reviewed and indexed content becomes a Knowledge Item that exposes only
 Publish/Unpublish. Browser traffic stays on authenticated same-origin Next.js
-routes; Firecrawl, tunnel, Storage, and LightRAG settings are server-owned.
+routes; Firecrawl, Tailscale egress, Storage, and LightRAG settings are
+server-owned.
 See [Firecrawl Admin Scraping](../../docs/operations/firecrawl-admin-scraping.md)
 for operations and cutover runbook sections.
+
+### AI-plane owner and collaborator setup
+
+The owner deploys the host-networked AI-server Tailscale project through the
+operator-only `ssh ai-server` configuration:
+
+```bash
+scripts/ai-plane-tailscale install
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
+```
+
+Share only this node. Grant the collaborator's actual email only TCP `19621`,
+`3002`, and `11434`; exclude `22` and add no tag, subnet route, exit-node,
+SSH, or Funnel capability. The operator SSH configuration is never mounted
+into aggregate containers or distributed to collaborators.
+
+Collaborators authenticate their own local Tailscale identity interactively:
+
+```bash
+cp .env.example .env
+# Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+# Complete the printed browser login and accept the machine share.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+docker compose -f compose.yml --env-file .env up -d --wait
+```
+
+Absent authentication, a revoked share, or a missing Grant leaves
+`ai-plane-tunnel` unhealthy and fails closed. Restart/recreate may reuse the
+named state volume; rollback must preserve it and must not run `down -v`.
 
 ### Local E2E
 
@@ -125,7 +160,7 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 |---|---|
 | Platform web | `http://localhost:3000` |
 | Web health | `http://localhost:3000/api/health` |
-| Firecrawl API (via tunnel) | `http://ai-plane-tunnel:3002` |
+| Firecrawl API (via Tailscale egress) | `http://ai-plane-tunnel:3002` |
 
 ## Environment
 

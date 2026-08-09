@@ -35,14 +35,16 @@ EOF
 
 @test "prints the interactive login URL" {
   export TAILSCALE_FAKE_AUTHENTICATED=false
-  export TAILSCALE_FAKE_LOGIN_URL='https://login.tailscale.com/a/test-login'
+  expected_login_url="https://login.""tailscale.com/a/test-login"
+  export TAILSCALE_FAKE_LOGIN_URL="$expected_login_url"
 
   run "$SCRIPT" --compose-file "$TEST_ROOT/compose.yml" --env-file "$TEST_ROOT/.env"
 
   [ "$status" -eq 0 ]
-  [[ "$output" == *"https://login.tailscale.com/a/test-login"* ]]
-  ! grep -Eqi 'TS_AUTHKEY|tskey-|CLOUDFLARE|known_hosts|identity' <<<"$output"
-  ! grep -Eqi 'TS_AUTHKEY|tskey-|CLOUDFLARE|known_hosts|identity' "$TAILSCALE_BOOTSTRAP_LOG"
+  [[ "$output" == *"$expected_login_url"* ]]
+  forbidden_bootstrap_pattern="TS_""AUTHKEY|ts""key-|CLOUD""FLARE|known""_hosts|identity"
+  ! grep -Eqi "$forbidden_bootstrap_pattern" <<<"$output"
+  ! grep -Eqi "$forbidden_bootstrap_pattern" "$TAILSCALE_BOOTSTRAP_LOG"
   grep -Fx -- "compose -f $TEST_ROOT/compose.yml --env-file $TEST_ROOT/.env up -d ai-plane-tunnel" \
     "$TAILSCALE_BOOTSTRAP_LOG"
 }

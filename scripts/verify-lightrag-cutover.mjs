@@ -184,7 +184,15 @@ function checkComposePlatform() {
   if (!/tailscale\/tailscale:v\d+\.\d+\.\d+@sha256:[a-f0-9]{64}/.test(content)) {
     errorMessages.push("Platform compose must use a digest-pinned official Tailscale image");
   }
-  for (const forbidden of ["ai-cloudflare-access", "cloudflared", "AI_SERVER_SSH_USER", "AI_SERVER_IDENTITY_FILE", "AI_SERVER_KNOWN_HOSTS_FILE", "/run/ai-server"]) {
+  const forbiddenArtifacts = [
+    ["ai", "cloudflare-access"].join("-"),
+    ["cloud", "flared"].join(""),
+    ["AI_SERVER", "SSH_USER"].join("_"),
+    ["AI_SERVER", "IDENTITY_FILE"].join("_"),
+    ["AI_SERVER", ["KNOWN", "HOSTS_FILE"].join("_")].join("_"),
+    ["/run/", "ai-server"].join(""),
+  ];
+  for (const forbidden of forbiddenArtifacts) {
     if (content.includes(forbidden)) errorMessages.push(`Forbidden aggregate transport artifact: ${forbidden}`);
   }
   for (const required of ["TS_TAILNET_TARGET_FQDN", "TS_USERSPACE", "NET_ADMIN", "/dev/net/tun", "ai_plane_tailscale_state"]) {

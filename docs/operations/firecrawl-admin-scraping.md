@@ -6,16 +6,48 @@
 |---|---|---|
 | `platform-scraping-worker` | Platform production | `systems/platform/compose.yml` (worker profile) |
 | Firecrawl module (5 services) | AI-plane operator | `systems/ai-plane/compose.firecrawl.yml` |
-| AI-plane tunnel (`ai-plane-tunnel`) | Platform production | `systems/platform/compose.yml` |
+| AI-plane Tailscale egress (`ai-plane-tunnel`) | Platform production | `systems/platform/compose.yml` |
 | E2E test stack | Development | `systems/platform/compose.firecrawl-e2e.yml` |
 
 **Platform production** owns the control-plane side: worker process, Supabase
-state, scheduler, candidate/revision lifecycle, and the SSH tunnel that forwards
-`ai-plane-tunnel:3002` to the AI server.
+state, scheduler, candidate/revision lifecycle, and the private Tailscale egress
+proxy that forwards `ai-plane-tunnel:3002` to the AI server.
 
 **AI-plane operator** owns the Firecrawl data plane: five Docker services running
 on the AI server, digest-pinned images, persistent Postgres volume, and all
 internal networking. Only loopback port 3002 is published on the AI server.
+
+## 1.1 Owner and collaborator connectivity
+
+The owner deploys the standalone AI-server Tailscale project through the
+operator-only SSH configuration:
+
+```bash
+scripts/ai-plane-tailscale install
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
+ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
+```
+
+Share only this node. Grant the collaborator's actual email only TCP `19621`,
+`3002`, and `11434`; exclude `22` and add no tag, subnet route, exit-node,
+SSH, or Funnel capability. Operator SSH is never mounted into aggregate
+containers or distributed to collaborators.
+
+On each collaborator checkout:
+
+```bash
+cp .env.example .env
+# Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+# Complete the printed browser login and accept the machine share.
+scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+docker compose -f compose.yml --env-file .env up -d --wait
+```
+
+Missing authentication, a revoked share, or a missing Grant leaves
+`ai-plane-tunnel` unhealthy with no public or Cloudflare fallback. Restart and
+rollback must preserve the named Tailscale state volume.
 
 ## 2. Digest Upgrade Workflow
 
@@ -308,16 +340,15 @@ NUQ tables (queued/active counts verified zero before first smoke request).
 
 ## 12. Recovery Procedures
 
-### Tunnel loss
+### Tailscale egress loss
 
 ```bash
-# Restart tunnel
-docker compose -f systems/platform/compose.yml restart ai-plane-tunnel
+# Restart the egress proxy without deleting its identity state.
+docker compose -f compose.yml --env-file .env restart ai-plane-tunnel
+docker compose -f compose.yml --env-file .env ps ai-plane-tunnel
 
-# Verify forwarding
-docker compose -f systems/platform/compose.yml exec ai-plane-tunnel \
-  nc -z 127.0.0.1 19621
-# Expected: exit 0
+# Verify application traffic through the unchanged internal URL.
+curl -f http://ai-plane-tunnel:3002/ || echo "API unreachable"
 ```
 
 ### Firecrawl API unhealthy
