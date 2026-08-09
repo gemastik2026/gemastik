@@ -110,7 +110,7 @@ describe("prepareMcpAttachments", () => {
     });
   });
 
-  it("canonicalizes an MCP tool name before persisting a prepared review", async () => {
+  it("rejects a non-canonical operation instead of rewriting it", async () => {
     const repo = makeRepo();
     const base = makeLive();
     const qualifiedOperation = "ppid/ppid.create_information_request";
@@ -147,13 +147,8 @@ describe("prepareMcpAttachments", () => {
       repository: repo,
     });
 
-    expect(result.status).toBe("prepared");
-    expect(repo.replaceReview).toHaveBeenCalledWith({
-      conversationId: "conv-1",
-      operation: qualifiedOperation,
-      expectedReviewVersion: 0,
-      assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
-    });
+    expect(result.status).toBe("invalid");
+    expect(repo.replaceReview).not.toHaveBeenCalled();
   });
 
   it("rejects unknown operation without persisting", async () => {

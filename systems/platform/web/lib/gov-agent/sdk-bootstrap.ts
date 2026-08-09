@@ -36,6 +36,23 @@ function hasImageInput(messages: unknown): boolean {
   });
 }
 
+function hasNullableMessageContent(messages: unknown): boolean {
+  if (!Array.isArray(messages)) return false;
+  return messages.some(
+    (message) => isRecord(message) && (message.content === null || message.content === undefined),
+  );
+}
+
+function normalizeNullableMessageContent(messages: unknown): unknown {
+  if (!Array.isArray(messages)) return messages;
+  return messages.map((message) => {
+    if (!isRecord(message) || (message.content !== null && message.content !== undefined)) {
+      return message;
+    }
+    return { ...message, content: "" };
+  });
+}
+
 function parseRequestBody(init: RequestInit | undefined): JsonRecord | null {
   if (typeof init?.body !== "string") return null;
   try {
@@ -212,12 +229,18 @@ export function createBoundedOllamaFetch(
   return async (input, init) => {
     const url = requestUrl(input);
     const body = parseRequestBody(init);
-    if (
-      !url.endsWith("/v1/chat/completions")
-      || !body
-      || hasImageInput(body.messages)
-    ) {
+    if (!url.endsWith("/v1/chat/completions") || !body) {
       return fetchImpl(input, init);
+    }
+    if (hasImageInput(body.messages)) {
+      if (!hasNullableMessageContent(body.messages)) return fetchImpl(input, init);
+      return fetchImpl(input, {
+        ...init,
+        body: JSON.stringify({
+          ...body,
+          messages: normalizeNullableMessageContent(body.messages),
+        }),
+      });
     }
 
     const options: JsonRecord = {
@@ -265,7 +288,6 @@ export function createBoundedOllamaFetch(
     } catch {
       nativeBodyResponse = { error: nativeText || "Ollama returned an invalid response" };
     }
-
     if (!nativeResponse.ok) {
       return new Response(JSON.stringify({
         error: typeof nativeBodyResponse.error === "string"

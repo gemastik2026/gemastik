@@ -129,6 +129,33 @@ describe("callMcpTool", () => {
     expect(result).toEqual({ status: "error", error: "MCP tool rejected the request", retryable: false });
   });
 
+  it("returns bounded validation feedback for a recoverable MCP rejection", async () => {
+    connect.mockResolvedValueOnce(undefined);
+    const callTool = vi.fn().mockResolvedValueOnce({
+      isError: true,
+      content: [{
+        type: "text",
+        text: "Validation error: cara_memperoleh must be one of melihat_membaca, mendengarkan, salinan",
+      }],
+    });
+    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+
+    const result = await callMcpToolForServerParsing(
+      connection({ referenceAdapter: true }),
+      "create_test_application",
+      { cara_memperoleh: "membaca" },
+      true,
+      "a0a1d098-2b7b-4ddc-88d3-1a06a581fa2a",
+    );
+
+    expect(result).toMatchObject({
+      status: "error",
+      error: "MCP validation failed",
+      validationFeedback: "Validation error: cara_memperoleh must be one of melihat_membaca, mendengarkan, salinan",
+      retryable: true,
+    });
+  });
+
   it("keeps a structured response available only to a server-side parser", async () => {
     connect.mockResolvedValue(undefined);
     const rawResponse = {

@@ -7,7 +7,7 @@ import type { AttachmentRepository } from "./attachments/repository";
 import type { LiveGovAgent } from "./live-agent";
 
 export type MutationDispatchResult = {
-  outcome: "submitted" | "handoff";
+  outcome: "submitted" | "validation_failed" | "handoff";
   message: string;
 };
 
@@ -58,6 +58,30 @@ function safeReference(envelope: Record<string, unknown>): string | null {
     }
   }
   return null;
+}
+
+function validationFeedback(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const feedback = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, 500);
+  if (!feedback) return null;
+  return /validation|validasi|invalid|tidak valid|parameter|argument|argumen|required|wajib|schema|format|enum|field/i.test(feedback)
+    ? feedback
+    : null;
+}
+
+function envelopeValidationFeedback(envelope: Record<string, unknown>): string | null {
+  const error = asRecord(envelope.error);
+  if (error) {
+    const code = typeof error.code === "string" ? error.code : "";
+    const message = validationFeedback(error.message);
+    if (message && /validation|valid|invalid|parameter|argument|schema|field|format|enum/i.test(code + message)) {
+      return message;
+    }
+    return /validation|invalid|parameter|argument|schema|field|format|enum/i.test(code)
+      ? validationFeedback(error.message) ?? code.slice(0, 500)
+      : null;
+  }
+  return validationFeedback(envelope.error);
 }
 
 function encodeDocumentForSchema(input: {
@@ -175,6 +199,13 @@ export function createDispatchMutationFn(
         idempotencyKey: input.confirmationId,
       });
 
+      if (result.status === "error" && result.validationFeedback) {
+        return {
+          outcome: "validation_failed",
+          message:
+            `MCP_VALIDATION_ERROR: ${result.validationFeedback}. Perbaiki argumen berdasarkan umpan balik ini lalu coba kirim ulang; jangan nyatakan pengajuan berhasil.`,
+        };
+      }
       if (result.status === "unknown") {
         return {
           outcome: "handoff",
@@ -192,6 +223,14 @@ export function createDispatchMutationFn(
 
       const envelope = structuredEnvelope(result.result);
       if (!envelope || envelope.success !== true) {
+        const feedback = envelope ? envelopeValidationFeedback(envelope) : null;
+        if (feedback) {
+          return {
+            outcome: "validation_failed",
+            message:
+              `MCP_VALIDATION_ERROR: ${feedback}. Perbaiki argumen berdasarkan umpan balik ini lalu coba kirim ulang; jangan nyatakan pengajuan berhasil.`,
+          };
+        }
         return {
           outcome: "handoff",
           message:

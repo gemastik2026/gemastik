@@ -153,20 +153,38 @@ describe("compileGovAgentInstructions", () => {
 
     expect(prompt).toMatch(/setelah.*prepare_mcp_attachments.*berhasil.*submit_/is);
     expect(prompt).toMatch(/jangan.*berhenti.*menunggu|jangan.*membalas.*prosa.*setelah.*prepare/is);
+    expect(prompt).toMatch(/panggil submit_.*gerbang.*belum.*persetujuan|submit_.*membuka.*gerbang/is);
   });
 
-  it("prioritizes direct visual analysis for native-image questions", () => {
+  it("treats tool results as completed actions instead of future promises", () => {
     const prompt = compileGovAgentInstructions(live());
-    expect(prompt).toContain("analisis gambar langsung dari input visual");
+
+    expect(prompt).toMatch(/baca hasil tool terakhir/i);
+    expect(prompt).toMatch(/jangan.*mengatakan.*akan memanggil.*tool.*sudah.*dipanggil/is);
+  });
+
+  it("ends with a provider-neutral tool execution discipline", () => {
+    const prompt = compileGovAgentInstructions(live());
+    const discipline = prompt.lastIndexOf("## DISIPLIN EKSEKUSI TOOL");
+
+    expect(discipline).toBeGreaterThan(prompt.lastIndexOf("## ATTACHMENT ROUTING"));
+    expect(prompt.slice(discipline)).toMatch(/aksi tool.*hanya.*tool call/i);
+    expect(prompt.slice(discipline)).toMatch(/jangan.*saya akan memanggil.*mohon tunggu/is);
+    expect(prompt.slice(discipline)).toMatch(/argumen.*tersedia.*panggil tool.*tanpa prosa/is);
+  });
+
+  it("prioritizes the explicit attachment reader for native-image questions", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toMatch(/panggil read_turn_attachments terlebih dahulu lalu analisis gambar/i);
     expect(prompt).toContain("Jangan gunakan knowledge_search sebagai pengganti analisis visual");
     expect(prompt).toContain("Jangan menyatakan informasi tidak dapat diverifikasi");
   });
 
-  it("turns generic image capability questions into direct visual analysis", () => {
+  it("routes generic image capability questions through the attachment reader", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toMatch(/bisakah.*membaca.*gambar/i);
     expect(prompt).toMatch(/jangan.*disclaimer.*kemampuan/i);
-    expect(prompt).toMatch(/langsung.*jelaskan.*terlihat/i);
+    expect(prompt).toMatch(/read_turn_attachments.*jelaskan.*terlihat/i);
   });
 
   it("says upload alone does not send a file", () => {
@@ -181,12 +199,12 @@ describe("compileGovAgentInstructions", () => {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 2,
+              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 2,
               allowedMimeTypes: ["application/pdf"], maxBytesPerFile: 5_000_000,
               maxTotalBytes: 10_000_000, uploadMode: "direct", adapterPolicyRef: null,
             },
             {
-              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
               allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
               maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
               uploadMode: "direct", adapterPolicyRef: null,
@@ -200,19 +218,19 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("application/pdf");
   });
 
-  it("announces KTP and ToR at the start and protects numbered field mapping", () => {
+  it("announces configured documents and formats at the start without hard-coded field aliases", () => {
     const withDocs = live({
       documentPolicies: [
         {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 1,
+              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 1,
               allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_000_000,
               maxTotalBytes: 5_000_000, uploadMode: "direct", adapterPolicyRef: null,
             },
             {
-              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
               allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
               maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
               uploadMode: "direct", adapterPolicyRef: null,
@@ -225,8 +243,13 @@ describe("compileGovAgentInstructions", () => {
 
     expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
     expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
-    expect(prompt).toMatch(/daftar bernomor.*sesuai urutan field/is);
-    expect(prompt).toMatch(/alamat email.*@/i);
-    expect(prompt).toMatch(/email.*bukan.*cara.*mendapatkan salinan/is);
+    expect(prompt).toMatch(/format kebijakan.*image\/png.*application\/vnd/i);
+    expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
+    expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
+    expect(prompt).toMatch(/MCP_VALIDATION_ERROR|umpan balik.*validasi/is);
+    expect(prompt).toMatch(/makna.*natural|bahasa natural|ambigu/is);
+    expect(prompt).toMatch(/jangan menyamakan prosa.*hasil tool.*validasi/is);
+    expect(prompt).not.toContain("membaca` berarti `melihat_membaca");
+    expect(prompt).not.toContain("Field Email harus");
   });
 });
