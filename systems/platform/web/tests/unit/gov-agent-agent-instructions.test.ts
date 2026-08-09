@@ -37,6 +37,14 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
     knowledge: [{ sourceId: "src-1", revisionId: "rev-1", documentKey: "doc-1" }],
     tools: [
       {
+        id: "t-status", ownerScope: "institution", connectionId: "c1",
+        name: "ppid.lookup_status", runtimeName: "ppid/ppid.lookup_status",
+        description: "Periksa status permohonan berdasarkan nomor tiket.",
+        inputSchema: { properties: { ticket_number: { type: "string" } } },
+        mutation: false, requiresConfirmation: false, accessPolicy: null,
+        documentPolicies: [], available: true, unavailableReason: null,
+      },
+      {
         id: "t1", ownerScope: "institution", connectionId: "c1",
         name: "Submit PPID", runtimeName: "ppid_submit_request", description: "",
         inputSchema: { properties: { nik: { type: "string" }, topik: { type: "string" } } },
@@ -104,6 +112,25 @@ describe("compileGovAgentInstructions", () => {
   it("instructs conversational field collection before calling the submit tool", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toMatch(/kumpulkan nilai field/i);
+    expect(prompt).toMatch(/idempotency_key.*platform/i);
+    expect(prompt).toMatch(/jangan.*mengumpulkan.*warga/i);
+  });
+
+  it("keeps assistant examples out of official submissions and avoids attachment loops", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toMatch(/data contoh.*tidak boleh.*permohonan resmi/is);
+    expect(prompt).toMatch(/minta.*data.*asli.*warga/is);
+    expect(prompt).toMatch(/lampiran.*ready.*sudah.*diunggah.*jangan.*unggah ulang/is);
+    expect(prompt).toMatch(/jangan.*mengklaim.*berhasil.*tanpa.*hasil tool/is);
+  });
+
+  it("lists available read-only tools and requires the status tool for ticket lookups", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toContain("ppid_lookup_status");
+    expect(prompt).toMatch(/nomor tiket.*ppid_lookup_status/is);
+    expect(prompt).toMatch(/wajib.*memanggil.*sebelum menjawab/is);
   });
 
   it("includes attachment routing guidance", () => {
@@ -119,6 +146,13 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("unavailable");
     expect(prompt).toContain("Maaf, saya tidak bisa membaca file format tersebut.");
     expect(prompt).toContain("tetap dapat dipersiapkan dan dikirim");
+  });
+
+  it("continues from prepared attachments into the submission tool", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toMatch(/setelah.*prepare_mcp_attachments.*berhasil.*submit_/is);
+    expect(prompt).toMatch(/jangan.*berhenti.*menunggu|jangan.*membalas.*prosa.*setelah.*prepare/is);
   });
 
   it("prioritizes direct visual analysis for native-image questions", () => {
@@ -147,9 +181,15 @@ describe("compileGovAgentInstructions", () => {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 2,
+              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 2,
               allowedMimeTypes: ["application/pdf"], maxBytesPerFile: 5_000_000,
               maxTotalBytes: 10_000_000, uploadMode: "direct", adapterPolicyRef: null,
+            },
+            {
+              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
+              uploadMode: "direct", adapterPolicyRef: null,
             },
           ],
         },
@@ -158,5 +198,35 @@ describe("compileGovAgentInstructions", () => {
     const prompt = compileGovAgentInstructions(withDocs);
     expect(prompt).toContain("KTP");
     expect(prompt).toContain("application/pdf");
+  });
+
+  it("announces KTP and ToR at the start and protects numbered field mapping", () => {
+    const withDocs = live({
+      documentPolicies: [
+        {
+          operation: "ppid_submit_request",
+          documentFields: [
+            {
+              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 1,
+              allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_000_000,
+              maxTotalBytes: 5_000_000, uploadMode: "direct", adapterPolicyRef: null,
+            },
+            {
+              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+              maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
+              uploadMode: "direct", adapterPolicyRef: null,
+            },
+          ],
+        },
+      ],
+    });
+    const prompt = compileGovAgentInstructions(withDocs);
+
+    expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
+    expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
+    expect(prompt).toMatch(/daftar bernomor.*sesuai urutan field/is);
+    expect(prompt).toMatch(/alamat email.*@/i);
+    expect(prompt).toMatch(/email.*bukan.*cara.*mendapatkan salinan/is);
   });
 });

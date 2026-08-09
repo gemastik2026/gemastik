@@ -30,6 +30,18 @@ describe("mapSdkStreamEvent", () => {
     ]);
   });
 
+  it("sanitizes qualified MCP names before emitting public tool status", () => {
+    const events = mapSdkStreamEvent({
+      type: "run_item_stream_event",
+      name: "tool_called",
+      item: { type: "tool_call_item", rawItem: { name: "ppid/ppid.lookup_status" } },
+    } as never);
+
+    expect(events).toEqual([
+      { version: 1, type: "tool_status", tool: "ppid_ppid_lookup_status", status: "started" },
+    ]);
+  });
+
   it("maps tool_call_output items to tool_status succeeded", () => {
     const events = mapSdkStreamEvent({
       type: "run_item_stream_event",
