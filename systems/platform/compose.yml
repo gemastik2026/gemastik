@@ -146,62 +146,33 @@ services:
     networks:
       - default
 
-  ai-cloudflare-access:
-    image: "cloudflare/cloudflared:2026.6.1@sha256:6d91c121b803126f7a5344005d17a9324788fc09d305b6e2560ec6040a7ae283"
-    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
-    restart: unless-stopped
-    command:
-      - access
-      - tcp
-      - --hostname
-      - "${AI_SERVER_HOSTNAME:-ssh-ai.ebruar.my.id}"
-      - --url
-      - 0.0.0.0:2222
-    security_opt: ["no-new-privileges:true"]
-    cap_drop: ["ALL"]
-    read_only: true
-    tmpfs: ["/tmp:size=32m"]
-    volumes:
-      - "${AI_SERVER_CLOUDFLARE_ACCESS_DIR:-/tmp}:/home/nonroot/.cloudflared"
-    pids_limit: 64
-    mem_limit: 128m
-    healthcheck:
-      test: ["CMD", "cloudflared", "--version"]
-      interval: 30s
-      timeout: 3s
-      retries: 3
-
   ai-plane-tunnel:
-    build:
-      context: tunnel
-    user: "${PLATFORM_UID:-1000}:${PLATFORM_GID:-1000}"
+    image: "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afac203427218c4d0a06c43fc10a865184063498472a6"
     restart: unless-stopped
-    depends_on:
-      ai-cloudflare-access: { condition: service_healthy }
     environment:
-      AI_SERVER_SSH_USER: ${AI_SERVER_SSH_USER:-root}
-      AI_SERVER_HOSTNAME: ${AI_SERVER_HOSTNAME:-ssh-ai.ebruar.my.id}
-    command:
-      - -L
-      - 0.0.0.0:19621:127.0.0.1:9621
-      - -L
-      - 0.0.0.0:11434:127.0.0.1:11434
-      - -L
-      - 0.0.0.0:3002:127.0.0.1:3002
-    volumes:
-      - "${AI_SERVER_IDENTITY_FILE:-/dev/null}:/run/ai-server/identity:ro"
-      - "${AI_SERVER_KNOWN_HOSTS_FILE:-/dev/null}:/run/ai-server/known_hosts:ro"
-    security_opt: ["no-new-privileges:true"]
+      TS_AUTH_ONCE: "true"
+      TS_USERSPACE: "false"
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_TAILNET_TARGET_FQDN: ${AI_SERVER_TAILSCALE_FQDN:?AI_SERVER_TAILSCALE_FQDN required}
+      TS_ACCEPT_DNS: "true"
+      TS_HOSTNAME: ${TS_LOCAL_HOSTNAME:-gemastik-platform-tunnel}
     cap_drop: ["ALL"]
-    read_only: true
-    tmpfs: ["/tmp:size=16m"]
-    pids_limit: 64
-    mem_limit: 128m
+    cap_add: ["NET_ADMIN"]
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    security_opt: ["no-new-privileges:true"]
+    volumes:
+      - ai_plane_tailscale_state:/var/lib/tailscale
+    networks: [default]
     healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "19621"]
+      test: ["CMD-SHELL", "test -n \"$(tailscale ip -4)\" && wget -q -O /dev/null http://127.0.0.1:19621/health"]
       interval: 10s
-      timeout: 3s
+      timeout: 5s
       retries: 12
+
+volumes:
+  ai_plane_tailscale_state:
+    name: ${AI_PLANE_TAILSCALE_STATE_VOLUME:-gemastik_ai_plane_tailscale_state}
 
 networks:
   default:
