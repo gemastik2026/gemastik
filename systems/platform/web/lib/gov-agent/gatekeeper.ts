@@ -4,6 +4,7 @@ import type { GateState, PromptDescriptor, TurnInput } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 import type { PreparedAttachment } from "./attachments/repository";
 import { resolveSkillForOperation } from "./operation-skill-resolver";
+import { fingerprintArguments } from "./argument-fingerprint";
 
 /** Deterministic free-chat answers, moved verbatim from the old workflow.ts. */
 const AFFIRMATIVE_RE = /^(?:ya|iya|y|setuju|oke|ok|lanjut|benar|sudah benar|data sudah benar|konfirmasi|kirim|kirimkan)(?:\s.*)?$/i;
@@ -57,6 +58,7 @@ export function initialGateState(): GateState {
     reviewVersion: 0,
     operation: null,
     pendingArguments: null,
+    validationFingerprint: null,
   };
 }
 
@@ -88,20 +90,12 @@ function missingDocuments(
   return missing;
 }
 
-function consentPrompt(gate: GateState, operation: string, fields: string[]): GateDecision {
-  const consentId = crypto.randomUUID();
-  const prompt: PromptDescriptor = {
-    kind: "consent",
-    consentId,
-    purpose: `Pengumpulan dan pengiriman data untuk layanan ${operation}`,
-    fields,
-  };
-  gate.consentId = consentId;
-  gate.pendingPrompt = prompt;
-  return { kind: "prompt", prompt, publicState: "awaiting_consent" };
-}
-
-function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, args: Record<string, unknown>, preparedAttachments?: PreparedAttachment[]): GateDecision {
+function reviewSummary(
+  live: LiveGovAgent,
+  operation: string,
+  args: Record<string, unknown>,
+  preparedAttachments?: PreparedAttachment[],
+) {
   const skill = resolveSkillForOperation(live, operation);
   const order = new Map((skill?.fields ?? []).map((field, index) => [field.fieldKey, index]));
   const labelOf = (key: string) =>
@@ -113,12 +107,7 @@ function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, ar
       label: labelOf(fieldKey),
       value: String(args[fieldKey] ?? ""),
     }));
-  const prompt: PromptDescriptor = {
-    kind: "review",
-    operation,
-    reviewVersion: gate.reviewVersion,
-    fields,
-    attachments: (preparedAttachments ?? []).map((pa) => ({
+  const attachments = (preparedAttachments ?? []).map((pa) => ({
       id: pa.attachmentId,
       displayName: pa.displayName,
       detectedMime: pa.detectedMime,
@@ -126,10 +115,30 @@ function reviewPrompt(gate: GateState, live: LiveGovAgent, operation: string, ar
       fieldKey: pa.fieldKey,
       eligible: pa.lockedAt === null || pa.invalidatedAt !== null,
       reasons: [],
-    })),
+    }));
+  return { fields, attachments };
+}
+
+function reviewConsentPrompt(
+  gate: GateState,
+  live: LiveGovAgent,
+  operation: string,
+  args: Record<string, unknown>,
+  preparedAttachments?: PreparedAttachment[],
+): GateDecision {
+  const consentId = crypto.randomUUID();
+  const summary = reviewSummary(live, operation, args, preparedAttachments);
+  const prompt: PromptDescriptor = {
+    kind: "review_consent",
+    consentId,
+    operation,
+    reviewVersion: gate.reviewVersion,
+    ...summary,
   };
+  gate.consentId = consentId;
+  gate.confirmationId = null;
   gate.pendingPrompt = prompt;
-  return { kind: "prompt", prompt, publicState: "awaiting_review" };
+  return { kind: "prompt", prompt, publicState: "awaiting_consent" };
 }
 
 function confirmationPrompt(gate: GateState, operation: string): GateDecision {
@@ -157,8 +166,17 @@ export function handleMutationInterruption(input: {
   args: Record<string, unknown>;
   linkedDocumentFieldKeys: string[];
   preparedAttachments?: PreparedAttachment[];
+  validationFingerprint?: string;
 }): { gate: GateState; decision: GateDecision } {
-  const { gate, live, operation, args, linkedDocumentFieldKeys, preparedAttachments } = input;
+  const {
+    gate,
+    live,
+    operation,
+    args,
+    linkedDocumentFieldKeys,
+    preparedAttachments,
+    validationFingerprint,
+  } = input;
 
   if (gate.operation !== null && gate.operation !== operation) {
     const fresh = initialGateState();
@@ -167,6 +185,7 @@ export function handleMutationInterruption(input: {
     gate.confirmationId = null;
     gate.reviewVersion = 0;
     gate.pendingPrompt = null;
+    gate.validationFingerprint = null;
   }
   gate.operation = operation;
 
@@ -196,15 +215,21 @@ export function handleMutationInterruption(input: {
 
   const argumentsChanged = gate.pendingArguments !== null
     && !sameJsonValue(gate.pendingArguments, args);
-  if (argumentsChanged && gate.checklist.consentRecorded) {
+  if (argumentsChanged) {
+    gate.checklist.consentRecorded = false;
     gate.checklist.reviewAcknowledged = false;
     gate.checklist.confirmationAccepted = false;
     gate.pendingPrompt = null;
+    gate.consentId = null;
     gate.confirmationId = null;
     gate.reviewVersion += 1;
+    gate.validationFingerprint = null;
   }
   gate.checklist.fieldsComplete = true;
   gate.pendingArguments = args;
+  if (validationFingerprint !== undefined) {
+    gate.validationFingerprint = validationFingerprint;
+  }
 
   if (preparedAttachments && preparedAttachments.length > 0) {
     gate.reviewVersion = Math.max(
@@ -213,16 +238,17 @@ export function handleMutationInterruption(input: {
     );
   }
 
-  if (!gate.checklist.consentRecorded) {
-    return { gate, decision: consentPrompt(gate, operation, Object.keys(args)) };
-  }
-
-  if (!gate.checklist.reviewAcknowledged) {
-    return { gate, decision: reviewPrompt(gate, live, operation, args, preparedAttachments) };
+  if (!gate.checklist.consentRecorded || !gate.checklist.reviewAcknowledged) {
+    return { gate, decision: reviewConsentPrompt(gate, live, operation, args, preparedAttachments) };
   }
 
   if (!gate.checklist.confirmationAccepted) {
-    return { gate, decision: confirmationPrompt(gate, operation) };
+    // The review summary is the single consent boundary for new snapshots.
+    // This branch also repairs compatible snapshots that recorded consent and
+    // review but predate the single-consent flow.
+    gate.checklist.confirmationAccepted = true;
+    gate.pendingPrompt = null;
+    return { gate, decision: { kind: "approve-and-resume" } };
   }
 
   return { gate, decision: { kind: "approve-and-resume" } };
@@ -246,7 +272,7 @@ export function transitionGate(input: {
         ? "rejected"
         : null;
     if (answered === null) return { gate, transition: { kind: "none" } };
-    if (pending.kind === "consent") {
+    if (pending.kind === "review_consent" || pending.kind === "consent") {
       return transitionGate({
         gate,
         live,
@@ -264,13 +290,24 @@ export function transitionGate(input: {
   }
 
   if (turn.type === "consent") {
-    if (pending?.kind !== "consent" || pending.consentId !== turn.consentId) {
+    if (
+      (pending?.kind !== "review_consent" && pending?.kind !== "consent")
+      || pending.consentId !== turn.consentId
+    ) {
       return { gate, transition: { kind: "invalid-turn", prompt: pending } };
     }
     gate.pendingPrompt = null;
     if (!turn.accepted) {
       return { gate, transition: { kind: "reject-and-resume", message: CANCEL_MESSAGE } };
     }
+    if (pending.kind === "review_consent") {
+      gate.checklist.consentRecorded = true;
+      gate.checklist.reviewAcknowledged = true;
+      gate.checklist.confirmationAccepted = true;
+      gate.confirmationId = null;
+      return { gate, transition: { kind: "approve-and-resume" } };
+    }
+
     gate.checklist.consentRecorded = true;
     if (preparedAttachments && preparedAttachments.length > 0) {
       gate.reviewVersion = Math.max(
@@ -280,7 +317,7 @@ export function transitionGate(input: {
     }
     return {
       gate,
-      transition: reviewPrompt(
+      transition: reviewConsentPrompt(
         gate,
         live,
         gate.operation ?? "",
@@ -338,10 +375,18 @@ export function assertExecutionAuthorized(
     checklist.consentRecorded &&
     checklist.reviewAcknowledged &&
     checklist.confirmationAccepted;
-  if (!complete || gate.operation !== operation || !gate.pendingArguments) {
+  if (
+    !complete
+    || gate.operation !== operation
+    || !gate.pendingArguments
+    || gate.validationFingerprint === null
+  ) {
     throw new Error("GATE_NOT_CLEARED");
   }
   if (!sameJsonValue(gate.pendingArguments, args)) {
     throw new Error("GATE_ARGUMENT_MISMATCH");
+  }
+  if (gate.validationFingerprint !== fingerprintArguments(args)) {
+    throw new Error("GATE_VALIDATION_MISMATCH");
   }
 }

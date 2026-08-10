@@ -151,6 +151,22 @@ describe("PpidClient", () => {
       expect(capturedUrl).toContain("/integration/v1/objections");
     });
 
+    it("validate objection uses /integration/v1/objections/validate", async () => {
+      let capturedUrl: string | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
+        capturedUrl = url as string;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () => JSON.stringify({ valid: true, missing_fields: [] }),
+        });
+      }));
+
+      await client.validateObjection(validObjection, signal);
+      expect(capturedUrl).toContain("/integration/v1/objections/validate");
+    });
+
     it("lookup uses /integration/v1/information-requests/lookup", async () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {

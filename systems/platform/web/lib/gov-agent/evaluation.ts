@@ -105,6 +105,10 @@ export async function runEphemeralGovAgentCase(input: {
       dispatch: provided.dispatch ?? (() => {
         throw new EvaluationMutationDeniedError(EVALUATION_MUTATION_DENIED);
       }),
+      validateSubmission: provided.validateSubmission ?? (async () => ({
+        status: "unavailable" as const,
+        message: "Mutation validation is disabled during evaluation.",
+      })),
       answerInformation: provided.answerInformation,
       mcpServerFactory: provided.mcpServerFactory,
       ...noopAttachments(),

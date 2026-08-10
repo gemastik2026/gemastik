@@ -56,6 +56,13 @@ function normalizeAttachmentRequirements(value: unknown) {
   return Object.keys(output).length > 0 ? output : undefined;
 }
 
+function normalizeValidationTool(value: unknown): string | undefined {
+  return typeof value === "string"
+    && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value)
+    ? value
+    : undefined;
+}
+
 function errorMessage(error: unknown) { void error; return "MCP request failed"; }
 
 function looksLikeValidationFeedback(value: string): boolean {
@@ -69,10 +76,45 @@ function boundedValidationFeedback(value: unknown): string | undefined {
   return feedback && looksLikeValidationFeedback(feedback) ? feedback : undefined;
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function stringList(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === "string").slice(0, 20)
+    : [];
+}
+
+function validationFeedbackFromStructured(value: unknown): string | undefined {
+  const envelope = asRecord(value);
+  if (!envelope) return undefined;
+  const data = asRecord(envelope.data);
+  const error = asRecord(envelope.error);
+  const details = asRecord(error?.details);
+  const fields = stringList(data?.missing_fields ?? details?.fields);
+  const issues = stringList(data?.issues ?? details?.issues);
+  const feedback = [
+    ...issues,
+    ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : []),
+  ].join("; ");
+  if (feedback) return boundedValidationFeedback(`MCP validation: ${feedback}`);
+  if (error) {
+    const code = typeof error.code === "string" ? error.code : "";
+    const message = typeof error.message === "string" ? error.message : "";
+    return boundedValidationFeedback(`${code}: ${message}`);
+  }
+  return undefined;
+}
+
 function validationFeedbackFromToolResult(result: unknown): string | undefined {
   if (!result || typeof result !== "object" || !Array.isArray((result as { content?: unknown }).content)) {
     return undefined;
   }
+  const structured = validationFeedbackFromStructured((result as { structuredContent?: unknown }).structuredContent);
+  if (structured) return structured;
   const text = (result as { content: unknown[] }).content
     .map((item) => item && typeof item === "object" && (item as { type?: unknown }).type === "text"
       && typeof (item as { text?: unknown }).text === "string"
@@ -80,6 +122,13 @@ function validationFeedbackFromToolResult(result: unknown): string | undefined {
       : null)
     .filter((item): item is string => item !== null)
     .join(" ");
+  try {
+    const parsed = JSON.parse(text) as unknown;
+    const structuredText = validationFeedbackFromStructured(parsed);
+    if (structuredText) return structuredText;
+  } catch {
+    // Fall back to bounded text for servers that do not return JSON content.
+  }
   return boundedValidationFeedback(text);
 }
 
@@ -138,6 +187,10 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
     const documentPolicy =
       meta?.["gov.gemastik/documentPolicy"]
       ?? annotations?.["gov.gemastik/documentPolicy"];
+    const validationTool = normalizeValidationTool(
+      meta?.["gov.gemastik/validationTool"]
+      ?? annotations?.["gov.gemastik/validationTool"],
+    );
     const safeMetadata = sanitizeTrace({
       annotations: tool.annotations,
       execution: tool.execution,
@@ -151,6 +204,7 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
       inputSchema: tool.inputSchema,
       capabilityMetadata: {
         ...safeMetadata,
+        ...(validationTool ? { validationTool } : {}),
         ...(attachmentRequirements ? { attachmentRequirements } : {}),
       },
     };
@@ -196,6 +250,13 @@ export async function callMcpTool(connection: McpConnectionSecret, name: string,
  * response before returning it across a trust boundary. Do not forward result
  * values from this function to a client, trace, or persistence layer.
  */
-export function callMcpToolForServerParsing(connection: McpConnectionSecret, name: string, input: unknown, mutation: boolean, idempotencyKey?: string): Promise<McpCallResult> {
-  return invokeMcpTool(connection, name, input, mutation, idempotencyKey);
+export function callMcpToolForServerParsing(
+  connection: McpConnectionSecret,
+  name: string,
+  input: unknown,
+  mutation: boolean,
+  idempotencyKey?: string,
+  signal?: AbortSignal,
+): Promise<McpCallResult> {
+  return invokeMcpTool(connection, name, input, mutation, idempotencyKey, signal);
 }

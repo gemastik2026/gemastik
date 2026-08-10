@@ -70,13 +70,14 @@ function mockContracts(): PpidContractValidators {
 describe("ppid-mcp-v2 contract manifest", () => {
   const contract = loadContract();
 
-  it("has exactly 7 tool names", () => {
+  it("has exactly 8 tool names", () => {
     const tools = contract.tools as Array<{ name: string }>;
-    expect(tools).toHaveLength(7);
+    expect(tools).toHaveLength(8);
     const names = tools.map((t) => t.name);
     expect(names).toContain("ppid.validate_information_request");
     expect(names).toContain("ppid.create_information_request");
     expect(names).toContain("ppid.create_objection");
+    expect(names).toContain("ppid.validate_objection");
     expect(names).toContain("ppid.lookup_status");
     expect(names).toContain("ppid.search_public_information");
     expect(names).toContain("ppid.get_service_statistics");
@@ -211,6 +212,16 @@ describe("server-to-manifest metadata alignment", () => {
       kasus_posisi: "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
       idempotency_key: "550e8400-e29b-41d4-a716-446655440000",
     },
+    "ppid.validate_objection": {
+      nomor_permohonan: "PPID-001",
+      nama_lengkap: "John Doe",
+      email: "john@example.com",
+      alamat: "Jl. Test No. 1 Jakarta",
+      no_telpon: "081234567890",
+      jenis_keberatan: "Tidak ditanggapinya permintaan informasi",
+      alasan_keberatan: "Permohonan informasi tidak ditanggapi dalam 10 hari kerja",
+      kasus_posisi: "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
+    },
     "ppid.lookup_status": { ticket_number: "PPID-001" },
     "ppid.search_public_information": { search: "anggaran", page: 1, page_size: 10 },
     "ppid.get_service_statistics": {},
@@ -221,6 +232,7 @@ describe("server-to-manifest metadata alignment", () => {
     "ppid.validate_information_request": { nik: "123" },
     "ppid.create_information_request": { nik: "123" },
     "ppid.create_objection": { nomor_permohonan: "" },
+    "ppid.validate_objection": { nomor_permohonan: "" },
     "ppid.lookup_status": { nik: "123" },
     "ppid.search_public_information": { page_size: 100 },
     "ppid.get_service_statistics": { unexpected: true },

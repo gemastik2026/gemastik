@@ -11,6 +11,7 @@ import { createHash } from "node:crypto";
 function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
   return {
     validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [] }),
+    validateObjection: vi.fn().mockResolvedValue({ valid: true, missing_fields: [] }),
     create: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
     createWithDocuments: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
     createObjection: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "001/KBR/VII/2026" }),
@@ -55,7 +56,7 @@ function mockContracts(): PpidContractValidators {
 }
 
 describe("createPpidMcpServer", () => {
-  it("creates a server with all seven PPID v2 tools", async () => {
+  it("creates a server with all eight PPID v2 tools", async () => {
     const client = mockClient();
     const contracts = mockContracts();
     const server = createPpidMcpServer(client, contracts);
@@ -74,6 +75,7 @@ describe("createPpidMcpServer", () => {
         "ppid.reconcile_information_request",
         "ppid.search_public_information",
         "ppid.validate_information_request",
+        "ppid.validate_objection",
       ]);
       expect(Object.fromEntries(
         listed.tools.map((tool) => [tool.name, tool.description]),
@@ -81,11 +83,13 @@ describe("createPpidMcpServer", () => {
         "ppid.validate_information_request": "Panggil tool ini segera ketika field draf tersedia; jangan membalas bahwa validasi akan dilakukan. Tool memvalidasi draf tanpa mengirimkannya. Jika hasil valid=true, validasi sudah selesai: lanjutkan ke persiapan lampiran dan gate pengajuan sesuai skill.",
         "ppid.create_information_request": "Kirim permohonan informasi atas nama warga",
         "ppid.create_objection": "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
+        "ppid.validate_objection": "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
         "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",
         "ppid.search_public_information": "Cari arsip publik permohonan informasi PPID yang telah selesai",
         "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",
         "ppid.reconcile_information_request": "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
       });
+      expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
     } finally {
       await mcpClient.close();
       await server.close();
@@ -134,6 +138,115 @@ describe("createPpidMcpServer", () => {
         }),
         expect.any(AbortSignal),
       );
+      expect(client.validate).toHaveBeenCalledWith(
+        expect.objectContaining({ nik: "1234567890123456" }),
+        expect.any(AbortSignal),
+      );
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("validates partial information drafts in MCP before the draft is complete", async () => {
+    const client = mockClient();
+    const server = createPpidMcpServer(client, mockContracts());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
+    try {
+      await server.connect(serverTransport);
+      await mcpClient.connect(clientTransport);
+      const result = await mcpClient.callTool({
+        name: "ppid.validate_information_request",
+        arguments: { nama_lengkap: "Budi Santoso" },
+      });
+      const envelope = result.structuredContent as { data: { valid: boolean; missing_fields: string[] } };
+      expect(envelope.data.valid).toBe(false);
+      expect(envelope.data.missing_fields).toContain("nik");
+      expect(client.validate).not.toHaveBeenCalled();
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("blocks an invalid information mutation before create", async () => {
+    const client = mockClient({
+      validate: vi.fn().mockResolvedValue({
+        valid: false,
+        missing_fields: ["email"],
+        issues: ["email: Alamat email tidak valid"],
+      }),
+    });
+    const server = createPpidMcpServer(client, mockContracts());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
+    const ktpBytes = Buffer.from("%PDF-1.4\nKTP test fixture\n%%EOF");
+    try {
+      await server.connect(serverTransport);
+      await mcpClient.connect(clientTransport);
+      const result = await mcpClient.callTool({
+        name: "ppid.create_information_request",
+        arguments: {
+          nama_lengkap: "Test",
+          nik: "1234567890123456",
+          alamat: "Jl. Test",
+          pekerjaan: "Test",
+          no_telpon: "081234567890",
+          email: "test@test.com",
+          rincian_informasi: "Test info",
+          tujuan_penggunaan: "Test purpose",
+          cara_memperoleh: "salinan",
+          cara_mendapatkan_salinan: "email",
+          idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+          ktp: {
+            data: ktpBytes.toString("base64"),
+            sha256: createHash("sha256").update(ktpBytes).digest("hex"),
+            filename: "ktp.pdf",
+            mime_type: "application/pdf",
+          },
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(client.validate).toHaveBeenCalledTimes(1);
+      expect(client.createWithDocuments).not.toHaveBeenCalled();
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("runs objection validation before create and blocks invalid mutations", async () => {
+    const client = mockClient({
+      validateObjection: vi.fn().mockResolvedValue({
+        valid: false,
+        missing_fields: ["nomor_permohonan"],
+        issues: ["Permohonan tidak ditemukan"],
+      }),
+    });
+    const server = createPpidMcpServer(client, mockContracts());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
+    try {
+      await server.connect(serverTransport);
+      await mcpClient.connect(clientTransport);
+      const result = await mcpClient.callTool({
+        name: "ppid.create_objection",
+        arguments: {
+          nomor_permohonan: "PPID-001",
+          nama_lengkap: "Budi Santoso",
+          email: "budi@example.com",
+          alamat: "Jalan Merdeka Nomor 1",
+          no_telpon: "081234567890",
+          jenis_keberatan: "Tidak ditanggapinya permintaan informasi",
+          alasan_keberatan: "Permintaan belum memperoleh tanggapan yang diperlukan.",
+          kasus_posisi: "Permohonan telah diajukan dan belum menerima tindak lanjut.",
+          idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(client.validateObjection).toHaveBeenCalledTimes(1);
+      expect(client.createObjection).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
