@@ -54,7 +54,7 @@ async function callTool(client: Client, name: string, args: Record<string, unkno
   if (!text) throw new Error(`Tool ${name} returned no text envelope`);
   return JSON.parse(text) as {
     success: boolean;
-    data?: Record<string, unknown>;
+    data?: unknown;
     error?: { code: string; message: string; retryable: boolean };
   };
 }
@@ -72,7 +72,7 @@ describe("real PPID API integration", () => {
     await realApi?.close();
   });
 
-  it("discovers 7 tools over HTTP transport with Bearer auth", async () => {
+  it("discovers 8 tools over HTTP transport with Bearer auth", async () => {
     const ppidClient = new PpidClient({
       baseUrl: realApi.baseUrl,
       token: realApi.token,
@@ -104,7 +104,7 @@ describe("real PPID API integration", () => {
     }
   }, 15_000);
 
-  it("executes all 7 tools through a cross-plane flow over HTTP", async () => {
+  it("executes the PPID request and objection flow through HTTP", async () => {
     const ppidClient = new PpidClient({
       baseUrl: realApi.baseUrl,
       token: realApi.token,
@@ -194,11 +194,40 @@ describe("real PPID API integration", () => {
 
       await wait(100);
 
-      await callTool(client, "ppid.create_objection", {
+      const objectionInput = {
         ...objectionDraft,
         nomor_permohonan: ticketNumber,
+      };
+
+      const objectionValidation = await callTool(client, "ppid.validate_objection", objectionInput);
+      const objectionValidationText = JSON.stringify(objectionValidation);
+      allTexts.push(objectionValidationText);
+      expect(objectionValidation.success).toBe(true);
+      expect((objectionValidation.data as Record<string, unknown> | undefined)?.valid).toBe(true);
+
+      const objection = await callTool(client, "ppid.create_objection", {
+        ...objectionInput,
         idempotency_key: objectionKey,
       });
+      const objectionText = JSON.stringify(objection);
+      allTexts.push(objectionText);
+      expect(objection.success).toBe(true);
+      expect((objection.data as Record<string, unknown> | undefined)?.status).toBe("submitted");
+
+      const objectionTicketNumber = String(
+        (objection.data as Record<string, unknown> | undefined)?.ticket_number ?? "",
+      );
+      expect(objectionTicketNumber).toMatch(/^\d{3}\/KBR\/[IVXLCDM]+\/\d{4}$/);
+
+      const objectionLookup = await callTool(client, "ppid.lookup_status", {
+        ticket_number: objectionTicketNumber,
+      });
+      const objectionLookupText = JSON.stringify(objectionLookup);
+      allTexts.push(objectionLookupText);
+      expect(objectionLookup.success).toBe(true);
+      const objectionRows = objectionLookup.data as Array<Record<string, unknown>>;
+      expect(objectionRows[0]?.record_type).toBe("objection");
+      expect(objectionRows[0]?.parent_ticket_number).toBe(ticketNumber);
 
       await wait(100);
 
