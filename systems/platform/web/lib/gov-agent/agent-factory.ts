@@ -404,8 +404,9 @@ export function buildGovConversationAgent(input: {
     instructions: agentInstructions,
     model: deps.model ?? GOV_AGENT_MODEL,
     modelSettings: {
+      temperature: 0,
       parallelToolCalls: false,
-      ...(forcedToolChoice ? { toolChoice: forcedToolChoice } : {}),
+      toolChoice: forcedToolChoice ?? "auto",
     },
     tools: [...platformTools, ...submitTools] as never,
     mcpServers,

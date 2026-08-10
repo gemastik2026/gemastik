@@ -118,6 +118,13 @@ describe("buildGovConversationAgent", () => {
     expect(built.agent.modelSettings.parallelToolCalls).toBe(false);
   });
 
+  it("keeps ordinary tool selection agentic while using stable decoding", () => {
+    const { built } = harness();
+
+    expect(built.agent.modelSettings.toolChoice).toBe("auto");
+    expect(built.agent.modelSettings.temperature).toBe(0);
+  });
+
   it.each([
     ["jelaskan alur permohonan informasi", true],
     ["apa persyaratan dokumen PPID?", true],

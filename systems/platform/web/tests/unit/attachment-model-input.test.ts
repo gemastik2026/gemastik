@@ -85,7 +85,10 @@ vi.mock("@/lib/env", () => ({
 }));
 
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
-import { buildTurnModelInput } from "@/lib/gov-agent/attachments/runtime";
+import {
+  buildTurnModelInput,
+  readTurnAttachmentArtifacts,
+} from "@/lib/gov-agent/attachments/runtime";
 
 function makeImage(id: string, overrides: Partial<TurnAttachment> = {}): TurnAttachment {
   return {
@@ -117,27 +120,40 @@ function makeDoc(id: string, overrides: Partial<TurnAttachment> = {}): TurnAttac
 }
 
 describe("buildTurnModelInput", () => {
-  it("delimits trusted metadata and emits native image content", async () => {
+  it("keeps an operational identity image metadata-only until the agent chooses to read it", async () => {
+    const identityImage = makeImage(enc1.id, { displayName: "KTP.png" });
+    const result = await buildTurnModelInput({
+      text: "Gunakan dokumen ini sebagai KTP untuk pengajuan saya.",
+      conversationId: convId,
+      attachments: [identityImage],
+      availableAttachments: [identityImage],
+      currentTurnAttachmentIds: [identityImage.id],
+    });
+
+    const content = modelContent(result.input[0]);
+    expect(content.some((entry) => entry.type === "input_image")).toBe(false);
+    expect(content.find((entry) => entry.type === "input_text")?.text).toContain("KTP.png");
+    result.cleanup();
+  });
+
+  it("delimits trusted metadata without eagerly loading native image content", async () => {
     const result = await buildTurnModelInput({
       text: "Tolong jelaskan gambar ini.",
       conversationId: convId,
       attachments: [makeImage(enc1.id)],
     });
 
-    expect(result.input).toEqual([
-      {
-        type: "message",
-        role: "user",
-        content: [
-          { type: "input_text", text: expect.stringContaining("<trusted_attachment_manifest>") },
-          { type: "input_image", image: expect.stringMatching(/^data:image\/png;base64,/), detail: "auto" },
-        ],
-      },
-    ]);
+    const content = modelContent(result.input[0]);
+    expect(content).toHaveLength(1);
+    expect(content[0]).toMatchObject({
+      type: "input_text",
+      text: expect.stringContaining("<trusted_attachment_manifest>"),
+    });
+    expect(content[0]?.text).toContain("image/png");
     result.cleanup();
   });
 
-  it("turns a generic image capability question into an explicit visual task", async () => {
+  it("keeps a generic image question intact for agentic reader-tool selection", async () => {
     const result = await buildTurnModelInput({
       text: "bisakah anda baca gambar ini?",
       conversationId: convId,
@@ -147,12 +163,13 @@ describe("buildTurnModelInput", () => {
     const textContent = modelContent(result.input[0]).find(
       (content: ModelContent) => content.type === "input_text",
     );
-    expect(textContent.text).toContain("Lakukan pembacaan gambar terlampir sekarang");
-    expect(textContent.text).toContain("Jangan menjawab tentang kemampuan");
+    expect(textContent.text).toContain("bisakah anda baca gambar ini?");
+    expect(textContent.text).not.toContain("<visual_task>");
+    expect(textContent.text).toContain(enc1.id);
     result.cleanup();
   });
 
-  it("limits native images to at most four", async () => {
+  it("exposes all safe image metadata without loading image bytes", async () => {
     const result = await buildTurnModelInput({
       text: "Lihat banyak gambar.",
       conversationId: convId,
@@ -165,14 +182,16 @@ describe("buildTurnModelInput", () => {
       ],
     });
 
-    const inputImages = modelContent(result.input[0]).filter(
-      (c: ModelContent) => c.type === "input_image",
-    );
-    expect(inputImages).toHaveLength(4);
+    const content = modelContent(result.input[0]);
+    expect(content.filter((entry) => entry.type === "input_image")).toHaveLength(0);
+    const text = content.find((entry) => entry.type === "input_text")?.text;
+    for (const id of [enc1.id, enc2.id, enc3.id, enc4.id, enc5.id]) {
+      expect(text).toContain(id);
+    }
     result.cleanup();
   });
 
-  it("rejects images exceeding 10 MiB", async () => {
+  it("keeps oversized images metadata-only in the initial model input", async () => {
     const result = await buildTurnModelInput({
       text: "Gambar besar.",
       conversationId: convId,
@@ -185,6 +204,7 @@ describe("buildTurnModelInput", () => {
       (c: ModelContent) => c.type === "input_image",
     );
     expect(hasImage).toBe(false);
+    expect(modelContent(result.input[0])[0]?.text).toContain(encLarge.id);
     result.cleanup();
   });
 
@@ -242,62 +262,60 @@ describe("buildTurnModelInput", () => {
     result.cleanup();
   });
 
-  it("uses server-detected MIME in data URL", async () => {
+  it("uses server-detected MIME in metadata without creating a data URL", async () => {
     const result = await buildTurnModelInput({
       text: "Lihat gambar.",
       conversationId: convId,
       attachments: [makeImage(enc1.id)],
     });
 
-    const imageContent = modelContent(result.input[0]).find(
-      (c: ModelContent) => c.type === "input_image",
-    );
-    expect(imageContent.image).toMatch(/^data:image\/png;base64,/);
+    const content = modelContent(result.input[0]);
+    expect(content.find((entry) => entry.type === "input_text")?.text).toContain("image/png");
+    expect(content.some((entry) => entry.image?.startsWith("data:"))).toBe(false);
     result.cleanup();
   });
 
-  it("rejects cross-conversation attachment IDs", async () => {
+  it("rejects cross-conversation attachment IDs at the explicit read boundary", async () => {
     await expect(
-      buildTurnModelInput({
-        text: "Lihat gambar orang lain.",
+      readTurnAttachmentArtifacts({
         conversationId: "00000000-0000-4000-8000-999999999999",
+        attachmentIds: [enc1.id],
         attachments: [makeImage(enc1.id)],
       }),
     ).rejects.toMatchObject({ code: "ATTACHMENT_INTEGRITY_FAILED" });
   });
 
-  it("rejects checksum mismatch", async () => {
+  it("rejects checksum mismatch at the explicit read boundary", async () => {
     await expect(
-      buildTurnModelInput({
-        text: "Lihat.",
+      readTurnAttachmentArtifacts({
         conversationId: convId,
+        attachmentIds: [enc1.id],
         attachments: [makeImage(enc1.id, { checksum: "a".repeat(64) })],
       }),
     ).rejects.toMatchObject({ code: "ATTACHMENT_INTEGRITY_FAILED" });
   });
 
-  it("rejects byte-size mismatch", async () => {
+  it("rejects byte-size mismatch at the explicit read boundary", async () => {
     await expect(
-      buildTurnModelInput({
-        text: "Lihat.",
+      readTurnAttachmentArtifacts({
         conversationId: convId,
+        attachmentIds: [enc1.id],
         attachments: [makeImage(enc1.id, { byteSize: 99999 })],
       }),
     ).rejects.toMatchObject({ code: "ATTACHMENT_INTEGRITY_FAILED" });
   });
 
-  it("cleanup clears image buffers and data URLs", async () => {
+  it("cleanup remains idempotent for metadata-only input", async () => {
     const result = await buildTurnModelInput({
       text: "Lihat.",
       conversationId: convId,
       attachments: [makeImage(enc1.id)],
     });
     result.cleanup();
+    result.cleanup();
 
-    const imageContent = modelContent(result.input[0]).find(
-      (c: ModelContent) => c.type === "input_image",
-    );
-    expect(imageContent.image).toBeUndefined();
+    expect(modelContent(result.input[0])).toHaveLength(1);
+    expect(modelContent(result.input[0]).some((entry) => entry.type === "input_image")).toBe(false);
   });
 
   it("manifest contains only safe metadata fields", async () => {

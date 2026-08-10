@@ -144,7 +144,7 @@ function registerPpidTools(
     "ppid.validate_information_request",
     {
       title: "Validate Information Request",
-      description: "Validasi draf permohonan informasi tanpa mengirimkannya",
+      description: "Panggil tool ini segera ketika field draf tersedia; jangan membalas bahwa validasi akan dilakukan. Tool memvalidasi draf tanpa mengirimkannya. Jika hasil valid=true, validasi sudah selesai: lanjutkan ke persiapan lampiran dan gate pengajuan sesuai skill.",
       inputSchema: draftSchema.shape,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },

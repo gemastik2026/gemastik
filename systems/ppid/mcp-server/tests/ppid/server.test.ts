@@ -78,7 +78,7 @@ describe("createPpidMcpServer", () => {
       expect(Object.fromEntries(
         listed.tools.map((tool) => [tool.name, tool.description]),
       )).toEqual({
-        "ppid.validate_information_request": "Validasi draf permohonan informasi tanpa mengirimkannya",
+        "ppid.validate_information_request": "Panggil tool ini segera ketika field draf tersedia; jangan membalas bahwa validasi akan dilakukan. Tool memvalidasi draf tanpa mengirimkannya. Jika hasil valid=true, validasi sudah selesai: lanjutkan ke persiapan lampiran dan gate pengajuan sesuai skill.",
         "ppid.create_information_request": "Kirim permohonan informasi atas nama warga",
         "ppid.create_objection": "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
         "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",

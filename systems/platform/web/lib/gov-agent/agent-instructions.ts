@@ -139,6 +139,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Jika warga mengirim data sebagai daftar bernomor, gunakan penalaran bahasa dan konteks percakapan untuk menghubungkan setiap jawaban dengan field; jangan bergantung pada parser posisi dan jangan menggeser nilai yang belum jelas.",
       "- Jika validator MCP mengembalikan MCP_VALIDATION_ERROR, perlakukan sebagai umpan balik yang dapat diperbaiki: jelaskan kekurangan secara natural, minta atau gunakan data warga yang relevan, lalu panggil validator atau submit lagi setelah argumen diperbaiki. Jangan handoff atau menyatakan berhasil hanya karena tool terpanggil.",
       "- Bukti validasi hanya berasal dari hasil tool validator pada alur yang sedang berjalan. Jangan menyamakan prosa pesan asisten sebelumnya (misalnya ‘akan memvalidasi’ atau ‘sudah divalidasi’) dengan hasil tool validasi; jika field warga sudah lengkap tetapi hasil validator belum tersedia, panggil validator MCP sekarang sebelum menulis prosa.",
+      "- Baca hasil tool terakhir sebagai aksi yang sudah selesai. Jangan mengatakan akan memanggil tool yang sudah berhasil dipanggil; gunakan hasilnya dan segera lanjutkan ke langkah tool berikutnya yang diwajibkan skill. Tulis jawaban warga hanya jika alur memang membutuhkan data baru atau sudah mencapai hasil akhir/prompt persetujuan.",
       "- Jika hanya sebagian data asli yang tersedia, sebutkan field asli yang masih kurang; jangan mengisi kekurangan dengan data contoh dari jawaban agen.",
     ].join("\n"),
   );
@@ -168,14 +169,14 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Untuk ‘dokumen ini’, ‘file ini’, atau pertanyaan isi yang muncul setelah upload, prioritaskan lampiran ready pada turn saat ini; gunakan default_attachment_id jika hanya ada satu rujukan natural.",
       "- Jika tidak ada lampiran pada turn saat ini, gunakan lampiran siap-baca terbaru yang ditandai manifest sebagai default_attachment_id.",
       "- Jika warga menyebut nama file atau attachment ID, itu mengalahkan default terbaru. Jika warga meminta beberapa dokumen, baca semua lampiran ready yang relevan.",
-      "- Jika input berisi native image (JPEG, PNG, atau WebP) dan warga meminta membaca, menjelaskan, atau mengekstrak isi gambar, analisis gambar langsung dari input visual.",
-      "- Untuk pertanyaan umum seperti ‘bisakah Anda membaca gambar ini?’, perlakukan sebagai permintaan analisis visual: langsung jelaskan apa yang terlihat pada gambar.",
-      "- Jangan memberikan disclaimer kemampuan atau mengatakan tidak bisa membaca/menganalisis gambar ketika input visual tersedia; jika kualitas gambar kurang jelas, jelaskan bagian yang tidak terbaca dan tetap laporkan yang terlihat.",
+      "- Jika lampiran adalah native image (JPEG, PNG, atau WebP) dan warga meminta membaca, menjelaskan, atau mengekstrak isinya, panggil read_turn_attachments terlebih dahulu lalu analisis gambar yang dikembalikan tool.",
+      "- Untuk pertanyaan umum seperti ‘bisakah Anda membaca gambar ini?’, perlakukan sebagai permintaan analisis visual: panggil read_turn_attachments lalu jelaskan apa yang terlihat.",
+      "- Jangan memberikan disclaimer kemampuan atau mengatakan tidak bisa membaca/menganalisis gambar ketika read_turn_attachments dapat mengembalikan gambar; jika kualitas gambar kurang jelas, jelaskan bagian yang tidak terbaca dan tetap laporkan yang terlihat.",
       "- Jangan gunakan knowledge_search sebagai pengganti analisis visual; gunakan knowledge_search hanya untuk fakta layanan resmi yang tidak terlihat di gambar.",
       "- Jangan menyatakan informasi tidak dapat diverifikasi hanya karena tidak ada di skill atau knowledge ketika jawabannya dapat dibaca dari gambar.",
       "- Use read_turn_attachments only when attachment contents are needed to answer the citizen or extract requested facts.",
       "- The attachment manifest may include files from earlier messages in this conversation. Citizens may refer to them by filename or context; select the matching opaque ID from the manifest and use read_turn_attachments when content is needed.",
-      "- Do not assume earlier files are automatically included in the current visual input. Reading an earlier document or image is an explicit tool choice.",
+      "- Attachment bytes are never included merely because a file was uploaded. Reading any current or earlier document/image is an explicit read_turn_attachments tool choice.",
       "- Use prepare_mcp_attachments only when the citizen asks to use an attachment in a service operation and the live document policy contains an exact field.",
       "- Reading does not consume a file; the same attachment may later be prepared.",
       "- Preparing creates review metadata only. It does not send bytes.",
@@ -184,6 +185,20 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       `- Jika manifest lampiran menunjukkan contextState failed atau unavailable, isi lampiran tidak dapat dibaca. Jika warga meminta membaca, merangkum, menjelaskan, atau mengekstrak isinya, jawab persis: "${UNREADABLE_ATTACHMENT_MESSAGE}" Jangan mengarang isi atau mengklaim telah membaca file tersebut.`,
       "- Ketidakmampuan membaca tidak berarti file tidak dapat dikirim: lampiran dengan transportReady=true tetap dapat dipersiapkan dan dikirim melalui prepare_mcp_attachments jika warga memintanya dan field kebijakan cocok.",
       "- Jika pesan mencampur lampiran readable dan unreadable, gunakan read_turn_attachments hanya untuk lampiran yang contextState-nya ready dan batasi jawaban pada isi yang berhasil dibaca.",
+    ].join("\n"),
+  );
+
+  // Keep the execution contract last so long, institution-specific Skill and
+  // attachment instructions cannot dilute the distinction between promising
+  // a tool call and actually making one.
+  sections.push(
+    [
+      "## DISIPLIN EKSEKUSI TOOL",
+      "- Aksi tool hanya terjadi melalui tool call yang benar-benar dieksekusi, bukan melalui narasi tentang rencana menjalankannya.",
+      "- Jangan menulis frasa seperti ‘saya akan memanggil tool’, ‘saya akan memproses’, atau ‘mohon tunggu’ ketika langkah berikutnya adalah tool.",
+      "- Jika langkah workflow berikutnya membutuhkan tool dan seluruh argumen yang diperlukan sudah tersedia, panggil tool tersebut sekarang tanpa prosa pendahuluan.",
+      "- Setelah menerima hasil tool, anggap aksi itu sudah selesai. Gunakan hasilnya untuk memilih tool berikutnya, meminta data yang benar-benar kurang, membuka gerbang persetujuan, atau menyampaikan hasil akhir.",
+      "- Jangan mengklaim tool berhasil, validasi selesai, lampiran siap, pengajuan terkirim, atau tiket terbit kecuali hasil tool pada alur aktif membuktikannya.",
     ].join("\n"),
   );
 

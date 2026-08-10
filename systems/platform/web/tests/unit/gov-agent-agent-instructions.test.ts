@@ -156,18 +156,35 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/panggil submit_.*gerbang.*belum.*persetujuan|submit_.*membuka.*gerbang/is);
   });
 
-  it("prioritizes direct visual analysis for native-image questions", () => {
+  it("treats tool results as completed actions instead of future promises", () => {
     const prompt = compileGovAgentInstructions(live());
-    expect(prompt).toContain("analisis gambar langsung dari input visual");
+
+    expect(prompt).toMatch(/baca hasil tool terakhir/i);
+    expect(prompt).toMatch(/jangan.*mengatakan.*akan memanggil.*tool.*sudah.*dipanggil/is);
+  });
+
+  it("ends with a provider-neutral tool execution discipline", () => {
+    const prompt = compileGovAgentInstructions(live());
+    const discipline = prompt.lastIndexOf("## DISIPLIN EKSEKUSI TOOL");
+
+    expect(discipline).toBeGreaterThan(prompt.lastIndexOf("## ATTACHMENT ROUTING"));
+    expect(prompt.slice(discipline)).toMatch(/aksi tool.*hanya.*tool call/i);
+    expect(prompt.slice(discipline)).toMatch(/jangan.*saya akan memanggil.*mohon tunggu/is);
+    expect(prompt.slice(discipline)).toMatch(/argumen.*tersedia.*panggil tool.*tanpa prosa/is);
+  });
+
+  it("prioritizes the explicit attachment reader for native-image questions", () => {
+    const prompt = compileGovAgentInstructions(live());
+    expect(prompt).toMatch(/panggil read_turn_attachments terlebih dahulu lalu analisis gambar/i);
     expect(prompt).toContain("Jangan gunakan knowledge_search sebagai pengganti analisis visual");
     expect(prompt).toContain("Jangan menyatakan informasi tidak dapat diverifikasi");
   });
 
-  it("turns generic image capability questions into direct visual analysis", () => {
+  it("routes generic image capability questions through the attachment reader", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toMatch(/bisakah.*membaca.*gambar/i);
     expect(prompt).toMatch(/jangan.*disclaimer.*kemampuan/i);
-    expect(prompt).toMatch(/langsung.*jelaskan.*terlihat/i);
+    expect(prompt).toMatch(/read_turn_attachments.*jelaskan.*terlihat/i);
   });
 
   it("says upload alone does not send a file", () => {

@@ -128,6 +128,8 @@ const PPID_SKILL_INSTRUCTIONS = [
   "- Operasi ppid.create_information_request dan ppid.create_objection hanya boleh dijalankan setelah data lengkap, ringkasan ditinjau, persetujuan diberikan, dan konfirmasi eksplisit diterima melalui gate Gov Agent.",
   "- Jangan mengulang NIK dalam jawaban.",
   "- Jika validator MCP mengembalikan feedback validasi, gunakan feedback tersebut untuk memperbaiki draft dari data warga lalu panggil validator lagi sampai valid; jangan menganggap pemanggilan tool sebagai keberhasilan.",
+  "- Aksi tool hanya terjadi melalui tool call aktual. Ketika field draf sudah tersedia, panggil validator MCP sekarang tanpa prosa seperti akan memvalidasi, akan memproses, atau meminta warga menunggu.",
+  "- Perlakukan hasil tool terakhir sebagai aksi yang sudah selesai. Jangan mengulang prosa bahwa tool akan dipanggil; setelah validasi berhasil, lanjutkan langsung ke persiapan lampiran dan submit_* untuk membuka gate.",
   "- Jika MCP tidak sehat, gagal autentikasi, terkena rate limit, atau kontraknya gagal, hentikan alur dan tawarkan pesan layanan sementara serta handoff ke PPID. Jangan retry mutasi ketika hasilnya tidak pasti.",
 ].join("\n");
 

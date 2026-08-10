@@ -47,7 +47,6 @@ export type AttachmentImageResult = {
   mimeType: string;
 };
 
-const MAX_NATIVE_IMAGES = 4;
 const MAX_NATIVE_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_ARTIFACT_BYTES = 2 * 1024 * 1024;
 const MAX_ARTIFACT_CHARS_PER_ATTACHMENT = 20_000;
@@ -55,8 +54,6 @@ const MAX_ARTIFACT_CHARS_TOTAL = 80_000;
 const HEX_IV = /^[a-f0-9]{24}$/;
 const HEX_TAG = /^[a-f0-9]{32}$/;
 const HEX_CHECKSUM = /^[a-f0-9]{64}$/;
-const GENERIC_VISUAL_CAPABILITY_QUESTION =
-  /\b(?:bisakah|bisa(?:kah)?|dapatkah|mampukah|can you|are you able to)\b[\s\S]{0,140}\b(?:baca|membaca|lihat|melihat|analisis|menganalisis|read|analy[sz]e)\b[\s\S]{0,140}\b(?:gambar|foto|image|picture)\b/i;
 
 function attachmentError(code: string): Error & { code: string } {
   return Object.assign(new Error(code), { code });
@@ -259,15 +256,6 @@ ${attachmentRoutingContext}
 <citizen_message>
 ${text}
 </citizen_message>`;
-}
-
-function visualTaskText(text: string, hasNativeImage: boolean): string {
-  if (!hasNativeImage || !GENERIC_VISUAL_CAPABILITY_QUESTION.test(text)) return text;
-  return `${text}
-
-<visual_task>
-Lakukan pembacaan gambar terlampir sekarang. Jangan menjawab tentang kemampuan atau ketersediaan alat. Jelaskan apa yang benar-benar terlihat pada gambar; jika kurang jelas, sebutkan bagian yang tidak terbaca.
-</visual_task>`;
 }
 
 function throwIfIntegrityMismatch(
@@ -613,113 +601,27 @@ export async function buildTurnModelInput(input: {
   availableAttachments?: TurnAttachment[];
   currentTurnAttachmentIds?: string[];
 }): Promise<PreparedTurnModelInput> {
-  const imageAttachments = input.attachments
-    .filter((attachment) =>
-      attachment.transportReady
-      && attachment.contextKind === "native_image"
-      && attachment.contextState === "ready"
-      && NATIVE_IMAGE_MIMES.has(attachment.detectedMime)
-      && attachment.byteSize <= MAX_NATIVE_IMAGE_BYTES,
-    )
-    .slice(0, MAX_NATIVE_IMAGES);
-  const imageIds = imageAttachments.map((attachment) => attachment.id);
-  const supabase = createAdminSupabase();
-  const imageBuffers: Uint8Array[] = [];
-  const imageContent: Array<Record<string, unknown>> = [];
-  const key = attachmentKey();
-  try {
-    let rows: OriginalAttachmentRow[] = [];
-    if (imageIds.length > 0) {
-      const result = await supabase
-        .from("agent_attachments")
-        .select(
-          "id,conversation_id,detected_mime,byte_size,checksum,object_ref,object_iv,object_authentication_tag",
-        )
-        .eq("conversation_id", input.conversationId)
-        .in("id", imageIds);
-      if (result.error || !result.data || result.data.length !== imageIds.length) {
-        throw attachmentError("ATTACHMENT_SCOPE_VIOLATION");
-      }
-      rows = result.data as unknown as OriginalAttachmentRow[];
-    }
-    const byId = new Map(rows.map((row) => [row.id, row]));
-    for (const attachment of imageAttachments) {
-      const row = byId.get(attachment.id);
-      if (
-        !row
-        || row.conversation_id !== input.conversationId
-        || row.detected_mime !== attachment.detectedMime
-        || !NATIVE_IMAGE_MIMES.has(row.detected_mime)
-        || row.byte_size !== attachment.byteSize
-        || row.checksum !== attachment.checksum
-        || !validOriginalRow(row)
-        || !row.object_ref.startsWith(`encrypted/${input.conversationId}/${attachment.id}`)
-      ) {
-        throw attachmentError("ATTACHMENT_INTEGRITY_FAILED");
-      }
-      const download = await supabase.storage.from("attachments").download(row.object_ref);
-      if (download.error || !download.data) throw attachmentError("ATTACHMENT_DOWNLOAD_FAILED");
-      const ciphertext = new Uint8Array(await download.data.arrayBuffer());
-      let bytes: Uint8Array | null = null;
-      try {
-        bytes = decryptAttachmentObject(
-          {
-            ciphertext,
-            iv: Buffer.from(row.object_iv, "hex"),
-            authenticationTag: Buffer.from(row.object_authentication_tag, "hex"),
-          },
-          key,
-          { conversationId: input.conversationId, attachmentId: attachment.id, purpose: "original" },
-        );
-        // integrity is checked against the server manifest before exposing bytes
-        throwIfIntegrityMismatch(bytes, row);
-        if (bytes.byteLength > MAX_NATIVE_IMAGE_BYTES) throw attachmentError("ATTACHMENT_IMAGE_TOO_LARGE");
-        imageBuffers.push(bytes);
-        imageContent.push({
-          type: "input_image",
-          image: safeDataUrl(attachment.detectedMime, bytes),
-          detail: "auto",
-        });
-        bytes = null;
-      } finally {
-        ciphertext.fill(0);
-        bytes?.fill(0);
-      }
-    }
-  } catch (error) {
-    for (const bytes of imageBuffers) bytes.fill(0);
-    key.fill(0);
-    throw error;
-  }
-  key.fill(0);
-
-  const content = [
-    {
-      type: "input_text",
-      text: trustedPrompt(
-        visualTaskText(input.text, imageAttachments.length > 0),
-        input.availableAttachments ?? input.attachments,
-        input.currentTurnAttachmentIds,
-      ),
-    },
-    ...imageContent,
-  ] as unknown;
+  // A newly uploaded image may be an operational document (for example an
+  // identity document) whose pixels are irrelevant to the citizen's request.
+  // Keep every attachment metadata-only here. The model can agentically call
+  // read_turn_attachments when the citizen actually asks about file content;
+  // that tool performs the scoped integrity checks before returning any bytes.
+  const content = [{
+    type: "input_text",
+    text: trustedPrompt(
+      input.text,
+      input.availableAttachments ?? input.attachments,
+      input.currentTurnAttachmentIds,
+    ),
+  }] as unknown;
   const prepared: AgentInputItem[] = [{
     type: "message",
     role: "user",
     content,
   } as unknown as AgentInputItem];
-  let cleaned = false;
   return {
     input: prepared,
-    cleanup() {
-      if (cleaned) return;
-      cleaned = true;
-      for (const bytes of imageBuffers) bytes.fill(0);
-      imageBuffers.length = 0;
-      for (const item of imageContent) delete item.image;
-      imageContent.length = 0;
-    },
+    cleanup() {},
   };
 }
 
