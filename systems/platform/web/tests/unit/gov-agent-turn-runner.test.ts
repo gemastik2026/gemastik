@@ -535,27 +535,10 @@ describe("runGovAgentTurn — submission journey", () => {
       turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
       gateState: first.gateState,
       runState: first.runState,
-      script: [],
-      depsOverrides: { prepareAttachments, dispatch },
-    });
-    const reviewed = await runTurn({
-      turn: { type: "review", accepted: true },
-      gateState: consented.gateState,
-      runState: consented.runState,
-      script: [],
-      depsOverrides: { prepareAttachments, dispatch },
-    });
-    const completed = await runTurn({
-      turn: {
-        type: "confirmation",
-        confirmationId: reviewed.gateState.confirmationId!,
-        accepted: true,
-      },
-      gateState: reviewed.gateState,
-      runState: reviewed.runState,
       script: [{ kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
       depsOverrides: { prepareAttachments, dispatch },
     });
+    const completed = consented;
 
     expect(completed.publicState).toBe("completed");
     expect(completed.mutationOutcome).toBe("known");
@@ -571,52 +554,28 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(boundary.publicState).toBe("awaiting_consent");
     expect(boundary.terminal).toBe(false);
     expect(boundary.runState).not.toBeNull();
-    expect(boundary.gateState.pendingPrompt?.kind).toBe("consent");
+    expect(boundary.gateState.pendingPrompt?.kind).toBe("review_consent");
     expect(boundary.gateState.operation).toBe("ppid_submit_request");
-    expect(boundary.events.some((event) => event.type === "prompt" && event.prompt.kind === "consent")).toBe(true);
+    expect(boundary.events.some((event) => event.type === "prompt" && event.prompt.kind === "review_consent")).toBe(true);
   });
 
-  it("consent accepted advances to a review prompt without a model call", async () => {
+  it("one summary consent resumes the run without a second prompt", async () => {
     const first = await runTurn({
       turn: { type: "message", text: "ajukan", attachmentIds: [] },
-      script: [submitCall],
+      script: [submitCall, { kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
     });
     const consentId = first.gateState.consentId!;
     const second = await runTurn({
       turn: { type: "consent", consentId, accepted: true },
       gateState: first.gateState,
       runState: first.runState,
-      script: [],
-    });
-    expect(second.publicState).toBe("awaiting_review");
-    expect(second.gateState.pendingPrompt?.kind).toBe("review");
-    expect(second.runState).toBe(first.runState);
-  });
-
-  it("review then confirmation accepted resumes the run and dispatches", async () => {
-    const first = await runTurn({
-      turn: { type: "message", text: "ajukan", attachmentIds: [] },
-      script: [submitCall, { kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
-    });
-    const second = await runTurn({
-      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
-      gateState: first.gateState, runState: first.runState, script: [],
-    });
-    const third = await runTurn({
-      turn: { type: "review", accepted: true },
-      gateState: second.gateState, runState: second.runState, script: [],
-    });
-    expect(third.publicState).toBe("awaiting_confirmation");
-    const fourth = await runTurn({
-      turn: { type: "confirmation", confirmationId: third.gateState.confirmationId!, accepted: true },
-      gateState: third.gateState, runState: third.runState,
       script: [{ kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
     });
-    expect(fourth.publicState).toBe("completed");
-    expect(fourth.terminal).toBe(true);
-    expect(fourth.mutationOutcome).toBe("known");
-    expect(fourth.runState).toBeNull();
-    expect(fourth.messages.some((message) => message.content.includes("T-1"))).toBe(true);
+    expect(second.publicState).toBe("completed");
+    expect(second.terminal).toBe(true);
+    expect(second.mutationOutcome).toBe("known");
+    expect(second.runState).toBeNull();
+    expect(second.messages.some((message) => message.content.includes("T-1"))).toBe(true);
   });
 
   it("feeds MCP validation back to the model and re-gates corrected arguments", async () => {
@@ -629,42 +588,26 @@ describe("runGovAgentTurn — submission journey", () => {
       script: [submitCall],
       depsOverrides: { model },
     });
-    const second = await runTurn({
-      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
-      gateState: first.gateState,
-      runState: first.runState,
-      script: [],
-      depsOverrides: { model },
-    });
-    const third = await runTurn({
-      turn: { type: "review", accepted: true },
-      gateState: second.gateState,
-      runState: second.runState,
-      script: [],
-      depsOverrides: { model },
-    });
     const dispatch = vi.fn()
       .mockResolvedValueOnce({
         outcome: "validation_failed" as const,
         message: "MCP_VALIDATION_ERROR: NIK harus berisi 16 digit.",
       })
       .mockResolvedValue({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" });
-    const reviewVersionBeforeRetry = third.gateState.reviewVersion;
-    const fourth = await runTurn({
-      turn: { type: "confirmation", confirmationId: third.gateState.confirmationId!, accepted: true },
-      gateState: third.gateState,
-      runState: third.runState,
+    const second = await runTurn({
+      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
+      gateState: first.gateState,
+      runState: first.runState,
       script: [],
       depsOverrides: { dispatch, model },
     });
 
     expect(dispatch).toHaveBeenCalledTimes(1);
-    expect(fourth.publicState).toBe("awaiting_review");
-    expect(fourth.gateState.pendingArguments).toEqual({ nik: "3201234567890002" });
-    expect(fourth.gateState.reviewVersion).toBe(reviewVersionBeforeRetry + 1);
-    expect(fourth.gateState.checklist.consentRecorded).toBe(true);
-    expect(fourth.gateState.checklist.reviewAcknowledged).toBe(false);
-    expect(fourth.runState).not.toBeNull();
+    expect(second.publicState).toBe("awaiting_consent");
+    expect(second.gateState.pendingArguments).toEqual({ nik: "3201234567890002" });
+    expect(second.gateState.checklist.consentRecorded).toBe(false);
+    expect(second.gateState.checklist.reviewAcknowledged).toBe(false);
+    expect(second.runState).not.toBeNull();
   });
 
   it("rejects a legacy deterministic gate without a model run state", async () => {
@@ -703,7 +646,7 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(dispatch).not.toHaveBeenCalled();
   });
 
-  it("locks the prepared review when consent, review, and confirmation are chat replies", async () => {
+  it("locks the prepared review after the single consent chat reply", async () => {
     const prepared = {
       attachmentId: "00000000-0000-4000-8000-000000000021",
       fieldKey: "ktp",
@@ -733,28 +676,6 @@ describe("runGovAgentTurn — submission journey", () => {
       turn: { type: "message", text: "ya", attachmentIds: [] },
       gateState: first.gateState,
       runState: first.runState,
-      script: [],
-      depsOverrides: {
-        listPreparedAttachments: async () => [prepared],
-        lockAttachmentReview,
-        dispatch,
-      },
-    });
-    const third = await runTurn({
-      turn: { type: "message", text: "ya", attachmentIds: [] },
-      gateState: second.gateState,
-      runState: second.runState,
-      script: [],
-      depsOverrides: {
-        listPreparedAttachments: async () => [prepared],
-        lockAttachmentReview,
-        dispatch,
-      },
-    });
-    const fourth = await runTurn({
-      turn: { type: "message", text: "ya", attachmentIds: [] },
-      gateState: third.gateState,
-      runState: third.runState,
       script: [{ kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
       depsOverrides: {
         listPreparedAttachments: async () => [prepared],
@@ -762,9 +683,7 @@ describe("runGovAgentTurn — submission journey", () => {
         dispatch,
       },
     });
-
-    expect(third.publicState).toBe("awaiting_confirmation");
-    expect(fourth.publicState).toBe("completed");
+    expect(second.publicState).toBe("completed");
     expect(lockAttachmentReview).toHaveBeenCalledWith({
       conversationId: "conv-1",
       operation: "ppid_submit_request",
@@ -788,23 +707,18 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(second.mutationOutcome).toBe("none");
   });
 
-  it("review edit rejects, resumes, and re-gates the corrected tool call with an bumped reviewVersion", async () => {
+  it("summary rejection resumes and completes without dispatch", async () => {
     const first = await runTurn({
       turn: { type: "message", text: "ajukan", attachmentIds: [] },
       script: [submitCall],
     });
-    const consented = await runTurn({
-      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
-      gateState: first.gateState, runState: first.runState, script: [],
+    const rejected = await runTurn({
+      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: false },
+      gateState: first.gateState, runState: first.runState,
+      script: [{ kind: "text", text: "Baik, pengajuan dibatalkan." }],
     });
-    const edited = await runTurn({
-      turn: { type: "review", accepted: false, editField: "nik" },
-      gateState: consented.gateState, runState: consented.runState,
-      script: [submitCall, submitCall],
-    });
-    expect(edited.publicState).toBe("awaiting_review");
-    expect(edited.gateState.reviewVersion).toBe(1);
-    expect(edited.gateState.checklist.consentRecorded).toBe(true);
+    expect(rejected.publicState).toBe("completed");
+    expect(rejected.mutationOutcome).toBe("none");
   });
 
   it("keeps business-invalid values for MCP validation instead of rejecting in the gate", async () => {
