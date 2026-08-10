@@ -1,6 +1,6 @@
 import "server-only";
 
-import type { GovAgentRepository, ConversationRecord } from "./repository";
+import type { GovAgentRepository, ConversationRecord, PersistedTurn } from "./repository";
 import { loadLiveGovAgent, resolveConfiguredLiveGovAgent } from "./live-agent";
 import type { LiveGovAgent } from "./live-agent";
 import { sessionExpiry } from "./session";
@@ -221,7 +221,7 @@ export class GovAgentServiceImpl implements GovAgentService {
   private async handleExistingTurn(
     conversationId: string,
     bindingHash: string,
-    turn: { status: string; finalState: string | null; finalVersion: number | null; messageId: string | null },
+    turn: PersistedTurn,
   ): Promise<ReadableStream<Uint8Array>> {
     if (turn.status === "completed" && turn.finalState && turn.finalVersion !== null) {
       const snapshotVersion = turn.finalVersion;
@@ -248,6 +248,11 @@ export class GovAgentServiceImpl implements GovAgentService {
           controller.close();
         },
       });
+    }
+
+    if (turn.status === "failed") {
+      const replay = persistedFailureStream(conversationId, turn);
+      if (replay) return replay;
     }
 
     return mutationUnknownStream();
@@ -595,6 +600,51 @@ function mutationUnknownStream(): ReadableStream<Uint8Array> {
         messageId: null,
         finalState: "failed",
         snapshotVersion: 0,
+      }));
+      controller.close();
+    },
+  });
+}
+
+const PERSISTED_ERROR_RETRYABILITY: Partial<Record<SafeStreamErrorCode, boolean>> = {
+  VERSION_CONFLICT: true,
+  OLLAMA_UNAVAILABLE: true,
+  RETRIEVAL_EMPTY: false,
+  MCP_UNAVAILABLE: true,
+  SCOPE_VIOLATION: false,
+  SNAPSHOT_INVALID: false,
+  ATTACHMENT_CONTEXT_NOT_READY: false,
+  INTERNAL_ERROR: true,
+};
+
+function persistedFailureStream(
+  conversationId: string,
+  turn: PersistedTurn,
+): ReadableStream<Uint8Array> | null {
+  const code = turn.safeErrorCode as SafeStreamErrorCode | null;
+  if (
+    !code
+    || !Object.prototype.hasOwnProperty.call(PERSISTED_ERROR_RETRYABILITY, code)
+    || code === "MUTATION_UNKNOWN"
+  ) {
+    return null;
+  }
+
+  const snapshotVersion = turn.finalVersion ?? 0;
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controller.enqueue(encodeStreamEvent({
+        version: 1,
+        type: "error",
+        code,
+        retryable: PERSISTED_ERROR_RETRYABILITY[code] ?? false,
+      }));
+      controller.enqueue(encodeStreamEvent({
+        version: 1,
+        type: "done",
+        messageId: null,
+        finalState: "failed",
+        snapshotVersion,
       }));
       controller.close();
     },

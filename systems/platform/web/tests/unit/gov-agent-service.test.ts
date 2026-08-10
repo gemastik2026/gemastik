@@ -287,6 +287,66 @@ describe("GovAgentServiceImpl", () => {
       expect(events[1]).toMatchObject({ type: "done" });
     });
 
+    it("replays a persisted pre-mutation internal failure as retryable", async () => {
+      const repo = makeRepo();
+      repo.beginTurn = vi.fn().mockResolvedValue({
+        kind: "existing",
+        turn: {
+          id: uuid(2), conversationId: uuid(1),
+          idempotencyKey: uuid(10), status: "failed",
+          finalState: "failed", finalVersion: 3,
+          messageId: null, safeErrorCode: "INTERNAL_ERROR",
+        },
+      });
+      const service = new GovAgentServiceImpl(repo);
+      const stream = await service.runTurn({
+        conversationId: uuid(1), bindingHash: "hash-1",
+        request: makeRequest(), correlationId: uuid(20),
+        signal: new AbortController().signal,
+      });
+      const events = await collectStream(stream);
+      expect(events).toHaveLength(2);
+      expect(events[0]).toMatchObject({
+        type: "error",
+        code: "INTERNAL_ERROR",
+        retryable: true,
+      });
+      expect(events[1]).toMatchObject({
+        type: "done",
+        finalState: "failed",
+        snapshotVersion: 3,
+      });
+    });
+
+    it.each(["OLLAMA_UNAVAILABLE", "MCP_UNAVAILABLE"] as const)(
+      "replays a persisted %s dependency failure as retryable",
+      async (safeErrorCode) => {
+        const repo = makeRepo();
+        repo.beginTurn = vi.fn().mockResolvedValue({
+          kind: "existing",
+          turn: {
+            id: uuid(2), conversationId: uuid(1),
+            idempotencyKey: uuid(10), status: "failed",
+            finalState: "failed", finalVersion: 4,
+            messageId: null, safeErrorCode,
+          },
+        });
+        const service = new GovAgentServiceImpl(repo);
+        const stream = await service.runTurn({
+          conversationId: uuid(1), bindingHash: "hash-1",
+          request: makeRequest(), correlationId: uuid(20),
+          signal: new AbortController().signal,
+        });
+        const events = await collectStream(stream);
+        expect(events[0]).toMatchObject({
+          type: "error",
+          code: safeErrorCode,
+          retryable: true,
+        });
+        expect(events[1]).toMatchObject({ snapshotVersion: 4 });
+      },
+    );
+
     it("streams MUTATION_UNKNOWN for idempotency_conflict", async () => {
       const repo = makeRepo();
       repo.beginTurn = vi.fn().mockResolvedValue({
