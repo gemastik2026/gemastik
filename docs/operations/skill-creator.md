@@ -39,7 +39,9 @@ page-bound session workspace and promotes a checkpoint only after a successful
    process, file-size, open-file, and CPU-time ceilings; `taskset` applies the
    two-core affinity ceiling. A missing or failing helper disables shell
    execution rather than running without limits.
-6. Confirm `OLLAMA_BASE_URL` and `OLLAMA_MODEL` point to an available model.
+6. Confirm `OLLAMA_BASE_URL` points at the allowlisted local Ollama endpoint and
+   `OLLAMA_MODEL=gemma4:26b` is available. The Creator has no fallback model;
+   keep the feature flag disabled if the dependency is unavailable.
 
 ## Bootstrap and forced workflow revision checks
 

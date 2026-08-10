@@ -8,9 +8,13 @@
 - `mutation-dispatch.ts` \u2014 idempotent MCP mutation dispatch (no vault)
 
 ## Setup
-1. OLLAMA_BASE_URL must point at allowlisted local Ollama host
-2. OLLAMA_MODEL/GENERATION_MODEL must be pulled in Ollama
-3. GOV_AGENT_VAULT_KEY no longer exists \u2014 remove from deployment secret stores
+1. OLLAMA_BASE_URL must point at an allowlisted local Ollama host.
+2. OLLAMA_MODEL is locked to `gemma4:26b`; confirm that tag is available in Ollama.
+3. Text-only SDK requests are bounded through native `/api/chat` with `num_ctx=32768`
+   and `num_predict=4096`; image requests stay on `/v1/chat/completions`.
+4. The runtime has no model fallback. A missing model or unavailable Ollama must
+   surface the existing dependency failure path.
+5. GOV_AGENT_VAULT_KEY no longer exists \u2014 remove it from deployment secret stores.
 
 ## Migration
 Apply supabase/migrations/20260729120000_agents_sdk_cutover.sql (npx supabase db push --linked)
