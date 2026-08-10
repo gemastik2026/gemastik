@@ -15,6 +15,7 @@ const BASE = {
   reviewVersion: 0,
   operation: null,
   pendingArguments: null,
+  validationFingerprint: null,
 } as const;
 
 describe("gateStateSchema", () => {

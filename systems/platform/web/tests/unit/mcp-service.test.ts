@@ -81,7 +81,8 @@ vi.mock("@/lib/mcp/crypto", () => ({
   fromPostgresBytea: vi.fn((value: string) => Buffer.from(value.slice(2), "hex")),
 }));
 
-import { callRuntimeMcpTool, callWorkspaceTool, testTool } from "@/lib/mcp/service";
+import { callRuntimeMcpTool, callWorkspaceTool, testTool, validateRuntimeMcpTool } from "@/lib/mcp/service";
+import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 
 describe("callWorkspaceTool", () => {
   beforeEach(() => {
@@ -219,5 +220,75 @@ describe("callRuntimeMcpTool", () => {
 
   it("is not affected by the admin test path", async () => {
     expect(typeof testTool).toBe("function");
+  });
+
+  it("returns invalid feedback from the MCP validator without treating it as a mutation", async () => {
+    fixtures.callMcpToolForServerParsing.mockResolvedValue({
+      status: "success",
+      retryable: false,
+      result: {
+        structuredContent: {
+          success: true,
+          data: {
+            valid: false,
+            missing_fields: ["email"],
+            issues: ["email: Alamat email tidak valid"],
+          },
+        },
+      },
+    });
+
+    const validation = await validateRuntimeMcpTool({
+      qualifiedName: "pemkab/published-validator",
+      arguments: { email: "bukan-email" },
+    });
+
+    expect(validation).toEqual({
+      status: "invalid",
+      message: "MCP_VALIDATION_ERROR: email: Alamat email tidak valid; field: email",
+    });
+    expect(fixtures.callMcpToolForServerParsing).toHaveBeenCalledWith(
+      expect.objectContaining({ id: connectionId }),
+      "published-tool",
+      { email: "bukan-email" },
+      false,
+      undefined,
+    );
+  });
+
+  it("maps a validator transport error with feedback to a recoverable invalid result", async () => {
+    fixtures.callMcpToolForServerParsing.mockResolvedValue({
+      status: "error",
+      error: "MCP validation failed",
+      validationFeedback: "MCP validation: field: email",
+      retryable: true,
+    });
+
+    await expect(validateRuntimeMcpTool({
+      qualifiedName: "pemkab/published-validator",
+      arguments: { email: "bukan-email" },
+    })).resolves.toEqual({
+      status: "invalid",
+      message: "MCP_VALIDATION_ERROR: MCP validation: field: email",
+    });
+  });
+
+  it("returns a deterministic fingerprint only after valid MCP feedback", async () => {
+    fixtures.callMcpToolForServerParsing.mockResolvedValue({
+      status: "success",
+      retryable: false,
+      result: {
+        structuredContent: { success: true, data: { valid: true, missing_fields: [] } },
+      },
+    });
+
+    const argumentsValue = { nama: "Budi", nik: "1234567890123456" };
+    await expect(validateRuntimeMcpTool({
+      qualifiedName: "pemkab/published-validator",
+      arguments: argumentsValue,
+    })).resolves.toEqual({
+      status: "valid",
+      fingerprint: fingerprintArguments(argumentsValue),
+    });
   });
 });

@@ -9,8 +9,8 @@ const contracts = createContractValidators({
 
 describe("PpidContractValidators", () => {
   it("loads cross-plane MCP and private Integration contracts from separate owners", () => {
-    expect(contracts.toolNames()).toHaveLength(7);
-    expect(contracts.operationIds()).toHaveLength(7);
+    expect(contracts.toolNames()).toHaveLength(8);
+    expect(contracts.operationIds()).toHaveLength(8);
   });
 
   it("rejects an undeclared upstream field without exposing its value", () => {

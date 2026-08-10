@@ -200,5 +200,6 @@ export const gateStateSchema = z.object({
   reviewVersion: z.number().int().nonnegative(),
   operation: z.string().max(200).nullable(),
   pendingArguments: z.record(z.string(), z.unknown()).nullable(),
+  validationFingerprint: z.string().regex(/^[a-f0-9]{64}$/).nullable().default(null),
 }).strict();
 export type GateState = z.infer<typeof gateStateSchema>;

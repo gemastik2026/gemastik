@@ -36,10 +36,10 @@ def _get_integration_routes() -> list[APIRoute]:
     return out
 
 
-def test_contract_has_seven_operations() -> None:
+def test_contract_has_eight_operations() -> None:
     contract = _load_contract()
     ops = contract["operations"]
-    assert len(ops) == 7, f"Expected 7 operations, got {len(ops)}"
+    assert len(ops) == 8, f"Expected 8 operations, got {len(ops)}"
 
 
 def test_contract_operation_paths_and_methods() -> None:
@@ -60,6 +60,10 @@ def test_contract_operation_paths_and_methods() -> None:
     assert ops["createObjection"]["method"] == "POST"
     assert ops["createObjection"]["path"] == "/integration/v1/objections"
     assert ops["createObjection"]["headers"]["Idempotency-Key"]["required"] is True
+
+    assert "validateObjection" in ops
+    assert ops["validateObjection"]["method"] == "POST"
+    assert ops["validateObjection"]["path"] == "/integration/v1/objections/validate"
 
     assert "lookupInformationRequestStatus" in ops
     assert ops["lookupInformationRequestStatus"]["method"] == "POST"

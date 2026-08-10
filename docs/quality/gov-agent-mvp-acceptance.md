@@ -9,7 +9,7 @@
 | AC-05 | Runtime tidak membuat klaim tanpa evidence | Gov-Agent runtime | `RT-RAG-02`, `E2E-NO-EVIDENCE-01` | `gov_local,hosted,worker,e2e` | not_run |
 | AC-06 | Knowledge instansi lain tidak bocor | Gov-Agent retrieval | `SEC-RAG-01` | `gov_local,hosted` | not_run |
 | AC-07 | Data dikumpulkan dan divalidasi bertahap | Gov-Agent runtime/UI | `RT-FIELD-01`, `UI-FIELD-01` | `gov_local,e2e` | not_run |
-| AC-08 | Review dan konfirmasi mendahului pengajuan | Gov-Agent runtime/UI | `RT-CONFIRM-01`, `UI-CONFIRM-01` | `gov_local,e2e` | not_run |
+| AC-08 | Validasi MCP dan satu consent pada review ringkasan mendahului pengajuan | Gov-Agent runtime/UI | `RT-CONFIRM-01`, `UI-CONFIRM-01` | `gov_local,e2e` | not_run |
 | AC-09 | Permohonan dibuat melalui MCP sistem PPID nyata | PPID adapter | `MCP-CREATE-01`, `INT-CREATE-01` | `ppid_local,adapter,e2e` | not_run |
 | AC-10 | Nomor permohonan berasal dari respons PPID | Cross-repository | `INT-TICKET-01`, `E2E-PPID-02` | `ppid_local,adapter,e2e` | not_run |
 | AC-11 | Status terbaru diambil melalui MCP | Cross-repository | `MCP-STATUS-01`, `INT-STATUS-01`, `E2E-PPID-01` | `ppid_local,adapter,e2e` | not_run |
@@ -23,8 +23,8 @@
 | AC-18 | Data lampiran tidak bocor ke observabilitas | Gov-Agent observability | `SEC-OBS-02` | `gov_local,hosted` | not_run |
 | AC-19 | Semua format lampiran didukung dan terdeteksi | Gov-Agent attachment | `SEC-OBS-03`, `RT-ATTACH-01` | `gov_local,hosted` | not_run |
 | AC-20 | Lampiran kedaluwarsa dibersihkan otomatis | Gov-Agent cleanup | `SEC-ISO-02`, `PURGE-01` | `gov_local,hosted,worker` | not_run |
-| AC-21 | Review prompt menampilkan operasi dan versi review | Gov-Agent runtime/UI | `RT-CONFIRM-02`, `UI-CONFIRM-02`, `E2E-CONFIRM-01` | `gov_local,e2e` | not_run |
-| AC-22 | Konfirmasi menyertakan operasi dan versi review | Gov-Agent runtime | `RT-CONFIRM-03`, `INT-CONFIRM-01` | `gov_local` | not_run |
+| AC-21 | Review summary prompt menampilkan operasi dan versi review | Gov-Agent runtime/UI | `RT-CONFIRM-02`, `UI-CONFIRM-02`, `E2E-CONFIRM-01` | `gov_local,e2e` | not_run |
+| AC-22 | Consent review summary menyertakan operasi dan versi review | Gov-Agent runtime | `RT-CONFIRM-03`, `INT-CONFIRM-01` | `gov_local` | not_run |
 | AC-23 | Mutasi ditangani server-side tanpa browser message | Gov-Agent runtime | `RT-MUTATION-01`, `RT-MUTATION-02` | `gov_local,hosted` | not_run |
 | AC-24 | MCP dispatcher dipanggil dengan pinned version | PPID adapter | `RT-DISPATCH-01`, `INT-DISPATCH-01` | `ppid_local,adapter` | not_run |
 | AC-25 | Submitted links tercatat pada sukses, handoff pada unknown | Cross-repository | `RT-DISPATCH-02`, `INT-DISPATCH-02` | `ppid_local,adapter` | not_run |

@@ -7,7 +7,7 @@
     {
       "name": "ppid.validate_information_request",
       "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
-      "inputSchema": { "$ref": "#/$defs/draft" },
+      "inputSchema": { "$ref": "#/$defs/partialDraft" },
       "outputSchema": { "$ref": "#/$defs/validationEnvelope" }
     },
     {
@@ -19,6 +19,7 @@
         "openWorldHint": false
       },
       "_meta": {
+        "gov.gemastik/validationTool": "ppid.validate_information_request",
         "gov.gemastik/documentPolicy": {
           "ktp": { "required": true, "format": ["pdf", "jpeg", "png"], "maxBytes": 5242880 },
           "tor": { "required": false, "format": ["pdf", "docx"], "maxBytes": 10485760 }
@@ -28,8 +29,15 @@
       "outputSchema": { "$ref": "#/$defs/createEnvelope" }
     },
     {
+      "name": "ppid.validate_objection",
+      "annotations": { "readOnlyHint": true, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "inputSchema": { "$ref": "#/$defs/partialObjectionDraft" },
+      "outputSchema": { "$ref": "#/$defs/validationEnvelope" }
+    },
+    {
       "name": "ppid.create_objection",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
+      "_meta": { "gov.gemastik/validationTool": "ppid.validate_objection" },
       "inputSchema": { "$ref": "#/$defs/createObjectionInput" },
       "outputSchema": { "$ref": "#/$defs/createEnvelope" }
     },
@@ -76,6 +84,22 @@
         "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] }
       }
     },
+    "partialDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nama_lengkap": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+        "alamat": { "type": "string", "minLength": 1, "maxLength": 5000 },
+        "pekerjaan": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "no_telpon": { "type": "string", "pattern": "^[0-9]{8,15}$" },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "rincian_informasi": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "tujuan_penggunaan": { "type": "string", "minLength": 1, "maxLength": 20000 },
+        "cara_memperoleh": { "enum": ["melihat_membaca", "mendengarkan", "salinan"] },
+        "cara_mendapatkan_salinan": { "enum": ["ambil_langsung", "email", "pos", "kurir"] }
+      }
+    },
     "lookup": {
       "oneOf": [
         {
@@ -104,7 +128,8 @@
       "required": ["valid", "missing_fields"],
       "properties": {
         "valid": { "type": "boolean" },
-        "missing_fields": { "type": "array", "maxItems": 10, "items": { "type": "string" } }
+        "missing_fields": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 100 } },
+        "issues": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 240 } }
       }
     },
     "safeStatus": {
@@ -185,6 +210,30 @@
         "alasan_keberatan": { "type": "string", "minLength": 10, "maxLength": 20000 },
         "kasus_posisi": { "type": "string", "minLength": 10, "maxLength": 20000 },
         "idempotency_key": { "type": "string", "format": "uuid" }
+      }
+    },
+    "partialObjectionDraft": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "nomor_permohonan": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nama_lengkap": { "type": "string", "minLength": 2, "maxLength": 255 },
+        "email": { "type": "string", "format": "email", "maxLength": 255 },
+        "alamat": { "type": "string", "minLength": 5, "maxLength": 5000 },
+        "no_telpon": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "jenis_keberatan": {
+          "enum": [
+            "Penolakan atas permintaan informasi berdasarkan alasan pengecualian",
+            "Tidak disediakannya informasi berkala",
+            "Tidak ditanggapinya permintaan informasi",
+            "Permintaan informasi ditanggapi tidak sebagaimana yang diminta",
+            "Tidak dipenuhinya permintaan informasi",
+            "Pengenaan biaya yang tidak wajar",
+            "Penyampaian informasi yang melebihi waktu yang diatur"
+          ]
+        },
+        "alasan_keberatan": { "type": "string", "minLength": 10, "maxLength": 20000 },
+        "kasus_posisi": { "type": "string", "minLength": 10, "maxLength": 20000 }
       }
     },
     "emptyInput": {
@@ -292,7 +341,16 @@
           ]
         },
         "message": { "type": "string", "maxLength": 500 },
-        "retryable": { "type": "boolean" }
+        "retryable": { "type": "boolean" },
+        "details": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["fields", "issues"],
+          "properties": {
+            "fields": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 100 } },
+            "issues": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 240 } }
+          }
+        }
       }
     },
     "validationEnvelope": {

@@ -58,6 +58,7 @@ class ValidationResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
     valid: bool
     missing_fields: list[str]
+    issues: list[str] = Field(default_factory=list)
 
 
 class StatusIdentifier(BaseModel):
@@ -131,7 +132,7 @@ class InformationRequestService:
             if value not in allowed:
                 missing.append(field_name)
 
-        return ValidationResult(valid=len(missing) == 0, missing_fields=missing)
+        return ValidationResult(valid=len(missing) == 0, missing_fields=missing, issues=missing)
 
     @staticmethod
     def create(session: Session, command: CreateInformationRequestCommand) -> PermohonanInformasi:

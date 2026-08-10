@@ -97,7 +97,7 @@ describe("real PPID API integration", () => {
       await client.connect(transport);
       await client.ping();
       const tools = (await client.listTools()).tools;
-      expect(tools).toHaveLength(7);
+      expect(tools).toHaveLength(8);
     } finally {
       await client.close();
       await runtime.close();

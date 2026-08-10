@@ -105,12 +105,13 @@ Detail integrasi: [PPID Integration Guide](../docs/operations/ppid-integration.m
 
 ## MCP Tools
 
-PPID menyediakan 7 MCP tool melalui `ppid-mcp-server`:
+PPID menyediakan 8 MCP tool melalui `ppid-mcp-server`:
 
 | MCP tool | Integration API |
 |---|---|
 | `ppid.validate_information_request` | `POST /integration/v1/information-requests/validate` |
 | `ppid.create_information_request` | `POST /integration/v1/information-requests` |
+| `ppid.validate_objection` | `POST /integration/v1/objections/validate` |
 | `ppid.create_objection` | `POST /integration/v1/objections` |
 | `ppid.lookup_status` | `POST /integration/v1/information-requests/lookup` |
 | `ppid.search_public_information` | `POST /integration/v1/public-information/search` |
@@ -135,6 +136,7 @@ Kontrak MCP: `contracts/ppid-mcp-v2.json`
 |---|---|
 | POST | `/integration/v1/information-requests/validate` |
 | POST | `/integration/v1/information-requests` |
+| POST | `/integration/v1/objections/validate` |
 | POST | `/integration/v1/objections` |
 | POST | `/integration/v1/information-requests/lookup` |
 | POST | `/integration/v1/public-information/search` |

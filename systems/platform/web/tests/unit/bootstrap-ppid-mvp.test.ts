@@ -84,6 +84,7 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
       name: "Pengajuan Keberatan",
       tools: [
         { name: "ppid.lookup_status", mutation: false, requiresConfirmation: false },
+        { name: "ppid.validate_objection", mutation: false, requiresConfirmation: false },
         { name: "ppid.create_objection", mutation: true, requiresConfirmation: true },
       ],
       requiredFields: [
@@ -436,7 +437,7 @@ describe("syncPpidAdapterConnection", () => {
     }),
     discoverConnectionTools: vi.fn().mockResolvedValue({
       revision: 4,
-      toolCount: options.toolCount ?? 7,
+      toolCount: options.toolCount ?? 8,
     }),
     loadActiveTools: vi.fn().mockResolvedValue(
       options.activeTools ?? PPID_ADAPTER_TOOL_NAMES.map((name) => ({ id: crypto.randomUUID(), name })),
@@ -479,7 +480,7 @@ describe("syncPpidAdapterConnection", () => {
         checkedAt: new Date().toISOString(),
         metadata: {},
       }),
-      discoverConnectionTools: vi.fn().mockResolvedValue({ revision: 4, toolCount: 7 }),
+      discoverConnectionTools: vi.fn().mockResolvedValue({ revision: 4, toolCount: 8 }),
       loadActiveTools: vi.fn().mockResolvedValue([
         ...PPID_ADAPTER_TOOL_NAMES.map((name) => ({ id: discoveredIds[name], name })),
       ]),
@@ -506,11 +507,11 @@ describe("syncPpidAdapterConnection", () => {
     });
   });
 
-  it.each([6, 8])("rejects discovery count %i", async (toolCount) => {
+  it.each([7, 9])("rejects discovery count %i", async (toolCount) => {
     const ports = makePorts({ toolCount });
 
     await expect(syncPpidAdapterConnection(syncInput(), ports)).rejects.toThrow(
-      `PPID Adapter discovery returned ${toolCount} tools, expected 7`,
+      `PPID Adapter discovery returned ${toolCount} tools, expected 8`,
     );
     expect(ports.loadActiveTools).not.toHaveBeenCalled();
   });
@@ -522,7 +523,7 @@ describe("syncPpidAdapterConnection", () => {
     const ports = makePorts({ activeTools });
 
     await expect(syncPpidAdapterConnection(syncInput(), ports)).rejects.toThrow(
-      "PPID Adapter discovery catalog is not the expected seven-tool catalog.",
+      "PPID Adapter discovery catalog is not the expected eight-tool catalog.",
     );
   });
 
@@ -534,7 +535,7 @@ describe("syncPpidAdapterConnection", () => {
     const ports = makePorts({ activeTools });
 
     await expect(syncPpidAdapterConnection(syncInput(), ports)).rejects.toThrow(
-      "PPID Adapter discovery catalog is not the expected seven-tool catalog.",
+      "PPID Adapter discovery catalog is not the expected eight-tool catalog.",
     );
   });
 
@@ -546,7 +547,7 @@ describe("syncPpidAdapterConnection", () => {
     const ports = makePorts({ activeTools });
 
     await expect(syncPpidAdapterConnection(syncInput(), ports)).rejects.toThrow(
-      "PPID Adapter discovery catalog is not the expected seven-tool catalog.",
+      "PPID Adapter discovery catalog is not the expected eight-tool catalog.",
     );
   });
 
@@ -598,7 +599,7 @@ describe("syncPpidAdapterConnection", () => {
         const validator = (options as { validateTools?: (tools: typeof invalidDiscoveredTools) => void } | undefined)
           ?.validateTools;
         validator?.(invalidDiscoveredTools);
-        return Promise.resolve({ revision: 4, toolCount: 7 });
+        return Promise.resolve({ revision: 4, toolCount: 8 });
       }),
     };
 

@@ -61,6 +61,7 @@ def test_validate_valid_draft(client: TestClient) -> None:
     assert result["status_code"] == 200
     assert result["json"]["valid"] is True
     assert result["json"]["missing_fields"] == []
+    assert result["json"]["issues"] == []
 
 
 def test_validate_invalid_draft(client: TestClient) -> None:
@@ -69,6 +70,20 @@ def test_validate_invalid_draft(client: TestClient) -> None:
     assert result["status_code"] == 200
     assert result["json"]["valid"] is False
     assert "email" in result["json"]["missing_fields"]
+
+
+def test_validate_objection_checks_parent_without_writing(client: TestClient) -> None:
+    result = _integration_post(
+        client,
+        "/objections/validate",
+        {
+            **OBJECTION_DRAFT,
+            "nomor_permohonan": "PPID-NOT-FOUND",
+        },
+    )
+    assert result["status_code"] == 200
+    assert result["json"]["valid"] is False
+    assert result["json"]["issues"]
 
 
 def test_lookup_by_ticket_and_nik(client: TestClient) -> None:

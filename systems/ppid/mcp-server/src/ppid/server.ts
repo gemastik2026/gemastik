@@ -4,12 +4,13 @@ import type {
   CreateObjectionInput,
   InformationRequestDraft,
   LookupInput,
+  ObjectionDraft,
   PpidClient,
   PublicInformationSearchInput,
   ReconcileInput,
 } from "./client.js";
 import { projectSafeStatus, assertSafeOutput } from "./projection.js";
-import { PpidError, SAFE_ERROR_MESSAGES } from "./errors.js";
+import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors.js";
 import type { PpidContractValidators } from "./contracts.js";
 import { z } from "zod";
 
@@ -73,6 +74,136 @@ const objectionDraftSchema = z.object({
   kasus_posisi: z.string().min(10).max(20000),
 });
 
+const partialDraftSchema = draftSchema.strict().partial();
+const partialObjectionDraftSchema = objectionDraftSchema.strict().partial();
+const draftFields = Object.keys(draftSchema.shape);
+const objectionDraftFields = Object.keys(objectionDraftSchema.shape);
+
+function validationIssues(error: z.ZodError): { fields: string[]; issues: string[] } {
+  const fields: string[] = [];
+  const issues: string[] = [];
+  for (const issue of error.issues.slice(0, 20)) {
+    const field = issue.path.length > 0 ? issue.path.join(".") : "draft";
+    if (!fields.includes(field)) fields.push(field);
+    issues.push(`${field}: ${issue.message}`.slice(0, 240));
+  }
+  return { fields, issues };
+}
+
+function localPartialValidation(
+  input: unknown,
+  schema: {
+    safeParse(value: unknown):
+      | { success: true; data: unknown }
+      | { success: false; error: z.ZodError };
+  },
+  requiredFields: string[],
+): { valid: boolean; missing_fields: string[]; issues?: string[] } {
+  const parsed = schema.safeParse(input);
+  const record = input && typeof input === "object" && !Array.isArray(input)
+    ? input as Record<string, unknown>
+    : {};
+  const missingFields = requiredFields.filter((field) => !(field in record));
+  const issues = parsed.success ? { fields: [], issues: [] } : validationIssues(parsed.error);
+  const missing = [...new Set([...missingFields, ...issues.fields])].slice(0, 20);
+  return {
+    valid: parsed.success && missing.length === 0,
+    missing_fields: missing,
+    ...(issues.issues.length > 0 || missingFields.length > 0
+      ? { issues: [
+        ...issues.issues,
+        ...(missingFields.length > 0 ? [`Field wajib belum tersedia: ${missingFields.join(", ")}`] : []),
+      ].slice(0, 20) }
+      : {}),
+  };
+}
+
+function validationDetails(output: { missing_fields: string[]; issues?: string[] }): ValidationDetails {
+  return {
+    fields: output.missing_fields.slice(0, 20),
+    issues: (output.issues ?? []).slice(0, 20),
+  };
+}
+
+function invalidValidationError(output: { missing_fields: string[]; issues?: string[] }): PpidError {
+  return new PpidError(
+    "INVALID_INPUT",
+    SAFE_ERROR_MESSAGES.INVALID_INPUT,
+    false,
+    validationDetails(output),
+  );
+}
+
+const validationOutputSchema = {
+  success: z.literal(true),
+  data: z.object({
+    valid: z.boolean(),
+    missing_fields: z.array(z.string()).max(20),
+    issues: z.array(z.string()).max(20).optional(),
+  }),
+};
+
+const createOutputSchema = {
+  success: z.literal(true),
+  data: z.object({
+    status: z.enum(["submitted", "duplicate", "unknown"]),
+    ticket_number: z.string().min(1).max(50),
+  }),
+};
+
+const safeStatusOutputItemSchema = z.object({
+  record_type: z.enum(["information_request", "objection"]),
+  ticket_number: z.string(),
+  parent_ticket_number: z.string().nullable(),
+  rincian_informasi: z.string(),
+  objection_type: z.string().nullable(),
+  objection_reason: z.string().nullable(),
+  status: z.string(),
+  created_at: z.string(),
+  processed_at: z.string().nullable(),
+  admin_response: z.string().nullable(),
+  rejection_reason: z.string().nullable(),
+});
+
+const statusOutputSchema = {
+  success: z.literal(true),
+  data: z.array(safeStatusOutputItemSchema),
+};
+
+const publicInformationOutputSchema = {
+  success: z.literal(true),
+  data: z.object({
+    items: z.array(z.object({
+      ticket_number: z.string(),
+      rincian_informasi: z.string(),
+      status: z.enum(["approved", "rejected"]),
+      created_at: z.string(),
+      processed_at: z.string(),
+    })),
+    total: z.number().int().nonnegative(),
+    page: z.number().int().positive(),
+    page_size: z.number().int().positive(),
+    years: z.array(z.number().int()),
+  }),
+};
+
+const statisticsOutputSchema = {
+  success: z.literal(true),
+  data: z.object({
+    information_requests: z.object({
+      total: z.number().int().nonnegative(),
+      pending: z.number().int().nonnegative(),
+      approved: z.number().int().nonnegative(),
+      rejected: z.number().int().nonnegative(),
+    }),
+    objections: z.object({
+      total: z.number().int().nonnegative(),
+      pending: z.number().int().nonnegative(),
+      responded: z.number().int().nonnegative(),
+    }),
+  }),
+};
+
 const publicInformationSearchSchema = z.object({
   search: z.string().max(500).optional(),
   decision: z.enum(["all", "approved", "rejected"]).default("all"),
@@ -127,6 +258,7 @@ function errorResult(contracts: PpidContractValidators, toolName: string, error:
       code: error.code,
       message: SAFE_ERROR_MESSAGES[error.code],
       retryable: error.retryable,
+      ...(error.validation ? { details: error.validation } : {}),
     },
   }, true);
 }
@@ -145,11 +277,16 @@ function registerPpidTools(
     {
       title: "Validate Information Request",
       description: "Panggil tool ini segera ketika field draf tersedia; jangan membalas bahwa validasi akan dilakukan. Tool memvalidasi draf tanpa mengirimkannya. Jika hasil valid=true, validasi sudah selesai: lanjutkan ke persiapan lampiran dan gate pengajuan sesuai skill.",
-      inputSchema: draftSchema.shape,
+      inputSchema: partialDraftSchema.shape,
+      outputSchema: validationOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (input, { signal }) => {
       try {
+        const local = localPartialValidation(input, partialDraftSchema, draftFields);
+        if (!local.valid) {
+          return result(contracts, "ppid.validate_information_request", { success: true, data: local });
+        }
         const data = await client.validate(input as InformationRequestDraft, signal ?? new AbortController().signal);
         return result(contracts, "ppid.validate_information_request", { success: true, data: toRecord(data) });
       } catch (err) {
@@ -171,6 +308,7 @@ function registerPpidTools(
         ktp: documentAttachmentSchema,
         tor: documentAttachmentSchema.optional(),
       }).shape,
+      outputSchema: createOutputSchema,
       annotations: {
         readOnlyHint: false,
         destructiveHint: false,
@@ -178,11 +316,17 @@ function registerPpidTools(
         openWorldHint: false,
       },
       _meta: {
+        "gov.gemastik/validationTool": "ppid.validate_information_request",
         "gov.gemastik/documentPolicy": informationRequestDocumentPolicy,
       },
     },
     async (input, { signal }) => {
       try {
+        const validation = await client.validate(
+          Object.fromEntries(Object.entries(input).filter(([key]) => !["idempotency_key", "ktp", "tor"].includes(key))) as unknown as InformationRequestDraft,
+          signal ?? new AbortController().signal,
+        );
+        if (!validation.valid) throw invalidValidationError(validation);
         const data = await client.createWithDocuments(
           input as CreateWithDocumentsInput,
           signal ?? new AbortController().signal,
@@ -198,15 +342,48 @@ function registerPpidTools(
   );
 
   server.registerTool(
+    "ppid.validate_objection",
+    {
+      title: "Validate Information Objection",
+      description: "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
+      inputSchema: partialObjectionDraftSchema.shape,
+      outputSchema: validationOutputSchema,
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    },
+    async (input, { signal }) => {
+      try {
+        const local = localPartialValidation(input, partialObjectionDraftSchema, objectionDraftFields);
+        if (!local.valid) {
+          return result(contracts, "ppid.validate_objection", { success: true, data: local });
+        }
+        const data = await client.validateObjection(input as ObjectionDraft, signal ?? new AbortController().signal);
+        return result(contracts, "ppid.validate_objection", { success: true, data: toRecord(data) });
+      } catch (err) {
+        if (err instanceof PpidError) {
+          return errorResult(contracts, "ppid.validate_objection", err);
+        }
+        throw err;
+      }
+    },
+  );
+
+  server.registerTool(
     "ppid.create_objection",
     {
       title: "Create Information Objection",
       description: "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
       inputSchema: objectionDraftSchema.extend({ idempotency_key: z.string().uuid() }).shape,
+      outputSchema: createOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: { "gov.gemastik/validationTool": "ppid.validate_objection" },
     },
     async (input, { signal }) => {
       try {
+        const validation = await client.validateObjection(
+          Object.fromEntries(Object.entries(input).filter(([key]) => key !== "idempotency_key")) as unknown as ObjectionDraft,
+          signal ?? new AbortController().signal,
+        );
+        if (!validation.valid) throw invalidValidationError(validation);
         const data = await client.createObjection(input as CreateObjectionInput, signal ?? new AbortController().signal);
         return result(contracts, "ppid.create_objection", { success: true, data: toRecord(data) });
       } catch (err) {
@@ -224,6 +401,7 @@ function registerPpidTools(
       title: "Look Up Status",
       description: "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",
       inputSchema: lookupInputSchema,
+      outputSchema: statusOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (input, { signal }) => {
@@ -246,6 +424,7 @@ function registerPpidTools(
       title: "Search Public Information",
       description: "Cari arsip publik permohonan informasi PPID yang telah selesai",
       inputSchema: publicInformationSearchSchema.shape,
+      outputSchema: publicInformationOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (input, { signal }) => {
@@ -267,6 +446,7 @@ function registerPpidTools(
       title: "Get PPID Service Statistics",
       description: "Tampilkan statistik agregat permohonan dan keberatan",
       inputSchema: {},
+      outputSchema: statisticsOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (_input, { signal }) => {
@@ -288,6 +468,7 @@ function registerPpidTools(
       title: "Reconcile Information Request",
       description: "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
       inputSchema: reconcileInputSchema.shape,
+      outputSchema: statusOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (input, { signal }) => {

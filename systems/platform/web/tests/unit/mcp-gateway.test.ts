@@ -79,6 +79,7 @@ describe("callMcpTool", () => {
             },
           },
           _meta: {
+            "gov.gemastik/validationTool": "ppid.validate_information_request",
             "gov.gemastik/documentPolicy": {
               ktp: {
                 required: true,
@@ -102,6 +103,7 @@ describe("callMcpTool", () => {
     const tools = await discoverTools(connection());
 
     expect(tools[0]?.capabilityMetadata).toMatchObject({
+      validationTool: "ppid.validate_information_request",
       attachmentRequirements: {
         ktp: {
           required: true,
@@ -152,6 +154,43 @@ describe("callMcpTool", () => {
       status: "error",
       error: "MCP validation failed",
       validationFeedback: "Validation error: cara_memperoleh must be one of melihat_membaca, mendengarkan, salinan",
+      retryable: true,
+    });
+  });
+
+  it("extracts bounded field feedback from a structured MCP error", async () => {
+    connect.mockResolvedValueOnce(undefined);
+    const callTool = vi.fn().mockResolvedValueOnce({
+      isError: true,
+      content: [{
+        type: "text",
+        text: JSON.stringify({
+          success: false,
+          error: {
+            code: "INVALID_INPUT",
+            message: "Request input is invalid",
+            details: {
+              fields: ["email"],
+              issues: ["email: Alamat email tidak valid"],
+            },
+          },
+        }),
+      }],
+    });
+    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+
+    const result = await callMcpToolForServerParsing(
+      connection(),
+      "ppid.create_test_application",
+      { email: "bukan-email" },
+      true,
+      "a0a1d098-2b7b-4ddc-88d3-1a06a581fa2a",
+    );
+
+    expect(result).toMatchObject({
+      status: "error",
+      error: "MCP validation failed",
+      validationFeedback: "MCP validation: email: Alamat email tidak valid; field: email",
       retryable: true,
     });
   });

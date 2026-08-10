@@ -108,6 +108,14 @@ class ObjectionDraft(BaseModel):
         return value
 
 
+class ObjectionValidationResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    valid: bool
+    missing_fields: list[str]
+    issues: list[str] = Field(default_factory=list)
+
+
 class CreateObjectionCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
@@ -116,6 +124,45 @@ class CreateObjectionCommand(BaseModel):
 
 
 class ObjectionService:
+    @staticmethod
+    def validate(
+        session: Session,
+        draft: ObjectionDraft,
+    ) -> ObjectionValidationResult:
+        request = session.exec(
+            select(PermohonanInformasi).where(
+                PermohonanInformasi.ticket_number == draft.nomor_permohonan
+            )
+        ).first()
+        normalized_name = " ".join(draft.nama_lengkap.split()).casefold()
+        identity_matches = (
+            request is not None
+            and " ".join(request.nama_lengkap.split()).casefold() == normalized_name
+            and request.email.strip().casefold() == draft.email.casefold()
+        )
+        if not identity_matches:
+            issue = "Permohonan tidak ditemukan atau data pengaju tidak sesuai"
+            return ObjectionValidationResult(
+                valid=False,
+                missing_fields=["nomor_permohonan"],
+                issues=[issue],
+            )
+
+        existing = session.exec(
+            select(KeberatanInformasi.id).where(
+                KeberatanInformasi.permohonan_id == request.id
+            )
+        ).first()
+        if existing is not None:
+            issue = "Keberatan untuk permohonan ini sudah terdaftar"
+            return ObjectionValidationResult(
+                valid=False,
+                missing_fields=["nomor_permohonan"],
+                issues=[issue],
+            )
+
+        return ObjectionValidationResult(valid=True, missing_fields=[])
+
     @staticmethod
     def create(
         session: Session,

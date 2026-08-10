@@ -18,6 +18,7 @@ export interface InformationRequestDraft {
 export interface ValidateOutput {
   valid: boolean;
   missing_fields: string[];
+  issues?: string[];
 }
 
 export interface CreateInput extends InformationRequestDraft {
@@ -125,6 +126,7 @@ export interface ServiceStatisticsOutput {
 
 const OPERATIONS = {
   validate: ["validateInformationRequest", "/integration/v1/information-requests/validate", false],
+  validateObjection: ["validateObjection", "/integration/v1/objections/validate", false],
   create: ["createInformationRequest", "/integration/v1/information-requests", true],
   createObjection: ["createObjection", "/integration/v1/objections", true],
   lookup: ["lookupInformationRequestStatus", "/integration/v1/information-requests/lookup", false],
@@ -335,6 +337,10 @@ export class PpidClient {
 
   async validate(input: InformationRequestDraft, signal: AbortSignal): Promise<ValidateOutput> {
     return this.#request("validate", input, signal) as Promise<ValidateOutput>;
+  }
+
+  async validateObjection(input: ObjectionDraft, signal: AbortSignal): Promise<ValidateOutput> {
+    return this.#request("validateObjection", input, signal) as Promise<ValidateOutput>;
   }
 
   async create(input: CreateInput, signal: AbortSignal): Promise<CreateOutput> {

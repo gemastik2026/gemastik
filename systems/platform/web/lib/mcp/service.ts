@@ -29,6 +29,7 @@ import type {
   McpDiscoveredTool,
   McpHealth,
 } from "./types";
+import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 
 export type { McpConnectionDetail, McpConnectionListItem } from "./types";
 
@@ -521,7 +522,87 @@ type RuntimeToolInput = {
   mutation: boolean;
   confirmed: boolean;
   idempotencyKey?: string;
+  signal?: AbortSignal;
 };
+
+export type RuntimeSubmissionValidation =
+  | { status: "valid"; fingerprint: string }
+  | { status: "invalid"; message: string }
+  | { status: "unavailable"; message: string };
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function structuredEnvelope(value: unknown): Record<string, unknown> | null {
+  const record = asRecord(value);
+  if (!record) return null;
+  const structured = asRecord(record.structuredContent);
+  if (structured) return structured;
+  const content = Array.isArray(record.content) ? record.content : [];
+  for (const item of content) {
+    const block = asRecord(item);
+    if (block?.type !== "text" || typeof block.text !== "string") continue;
+    try {
+      const parsed = JSON.parse(block.text) as unknown;
+      const envelope = asRecord(parsed);
+      if (envelope) return envelope;
+    } catch {
+      // Continue looking for a structured text fallback.
+    }
+  }
+  return null;
+}
+
+function boundedValidationMessage(data: Record<string, unknown>): string {
+  const fields = Array.isArray(data.missing_fields)
+    ? data.missing_fields.filter((field): field is string => typeof field === "string").slice(0, 20)
+    : [];
+  const issues = Array.isArray(data.issues)
+    ? data.issues.filter((issue): issue is string => typeof issue === "string").slice(0, 20)
+    : [];
+  const detail = [...issues, ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : [])]
+    .join("; ")
+    .replace(/[\u0000-\u001f\u007f]/g, " ")
+    .trim()
+    .slice(0, 500);
+  return detail
+    ? `MCP_VALIDATION_ERROR: ${detail}`
+    : "MCP_VALIDATION_ERROR: data belum memenuhi validasi layanan instansi.";
+}
+
+export async function validateRuntimeMcpTool(input: {
+  qualifiedName: string;
+  arguments: Record<string, unknown>;
+  signal?: AbortSignal;
+}): Promise<RuntimeSubmissionValidation> {
+  const result = await callRuntimeMcpToolForServerParsing({
+    qualifiedName: input.qualifiedName,
+    input: input.arguments,
+    mutation: false,
+    confirmed: false,
+    signal: input.signal,
+  });
+  if (result.status === "error") {
+    return result.validationFeedback
+      ? { status: "invalid", message: `MCP_VALIDATION_ERROR: ${result.validationFeedback}`.slice(0, 600) }
+      : { status: "unavailable", message: "Validator MCP tidak tersedia; pengajuan belum dikirim." };
+  }
+  if (result.status !== "success") {
+    return { status: "unavailable", message: "Validator MCP tidak tersedia; pengajuan belum dikirim." };
+  }
+  const envelope = structuredEnvelope(result.result);
+  const data = asRecord(envelope?.data);
+  if (envelope?.success !== true || !data || typeof data.valid !== "boolean") {
+    return { status: "unavailable", message: "Respons validator MCP tidak dapat diverifikasi; pengajuan belum dikirim." };
+  }
+  if (!data.valid) {
+    return { status: "invalid", message: boundedValidationMessage(data) };
+  }
+  return { status: "valid", fingerprint: fingerprintArguments(input.arguments) };
+}
 
 function connectedInstitutionStatus(
   connection: ToolRow["mcp_connections"],
@@ -609,13 +690,16 @@ async function executeRuntimeTool(
     idempotencyKey: input.idempotencyKey,
   });
 
-  return invoke(
+  const invokeInput = [
     secret(connection),
     tool!.name,
     input.input,
     discoveredMutation,
     input.idempotencyKey,
-  );
+  ] as const;
+  return input.signal
+    ? invoke(...invokeInput, input.signal)
+    : invoke(...invokeInput);
 }
 
 export function callRuntimeMcpTool(input: RuntimeToolInput): Promise<McpCallResult> {
@@ -674,6 +758,7 @@ export function createProductionPpidAdapterSyncPorts(
 export const PPID_ADAPTER_TOOL_NAMES = [
   "ppid.validate_information_request",
   "ppid.create_information_request",
+  "ppid.validate_objection",
   "ppid.create_objection",
   "ppid.lookup_status",
   "ppid.search_public_information",
@@ -690,7 +775,7 @@ export function assertPpidAdapterToolNames(
   const names = tools.map((tool) => tool.name).sort();
   const expected = [...PPID_ADAPTER_TOOL_NAMES].sort();
   if (names.length !== expected.length || names.some((name, index) => name !== expected[index])) {
-    throw new Error("PPID Adapter discovery catalog is not the expected seven-tool catalog.");
+    throw new Error("PPID Adapter discovery catalog is not the expected eight-tool catalog.");
   }
 }
 
@@ -746,8 +831,8 @@ export async function syncPpidAdapterConnection(
   } catch {
     throw new Error("PPID Adapter discovery failed.");
   }
-  if (discovery.toolCount !== 7) {
-    throw new Error(`PPID Adapter discovery returned ${discovery.toolCount} tools, expected 7`);
+  if (discovery.toolCount !== PPID_ADAPTER_TOOL_NAMES.length) {
+    throw new Error(`PPID Adapter discovery returned ${discovery.toolCount} tools, expected ${PPID_ADAPTER_TOOL_NAMES.length}`);
   }
 
   let activeTools: Array<{ id: string; name: string }>;

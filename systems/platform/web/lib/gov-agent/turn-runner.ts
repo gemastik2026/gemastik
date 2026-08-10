@@ -74,6 +74,15 @@ export type TurnRunnerDeps = {
   model?: Model;
   session?: Session;
   dispatch: DispatchMutationFn;
+  validateSubmission: (input: {
+    operation: string;
+    arguments: Record<string, unknown>;
+    signal: AbortSignal;
+  }) => Promise<
+    | { status: "valid"; fingerprint: string }
+    | { status: "invalid"; message: string }
+    | { status: "unavailable"; message: string }
+  >;
   answerInformation?: typeof answerInformation;
   mcpServerFactory?: AgentFactoryDeps["mcpServerFactory"];
   listLinkedFormAttachments: (input: {
@@ -330,6 +339,21 @@ export async function runGovAgentTurn(input: {
         const args = parseApprovalArguments(
           (interruption as { arguments?: unknown }).arguments,
         );
+        const validation = await deps.validateSubmission({
+          operation,
+          arguments: args,
+          signal,
+        });
+        if (validation.status !== "valid") {
+          stream.state.reject(interruption, { message: validation.message });
+          stream = await run(built.agent, stream.state, { stream: true, session });
+          for await (const sdkEvent of stream) {
+            for (const mapped of mapSdkStreamEvent(sdkEvent)) emit(mapped);
+          }
+          await stream.completed;
+          lastFinalOutput = stream.finalOutput;
+          continue;
+        }
         const linked = await deps.listLinkedFormAttachments({ conversationId, operation });
         const prepared = await deps.listPreparedAttachments({
           conversationId,
@@ -345,6 +369,7 @@ export async function runGovAgentTurn(input: {
           args,
           linkedDocumentFieldKeys: linked.map((entry) => entry.fieldKey),
           preparedAttachments: prepared,
+          validationFingerprint: validation.fingerprint,
         });
         gateRef.current = updated;
         if (decision.kind === "reject") {
@@ -441,6 +466,7 @@ export async function runGovAgentTurn(input: {
             gateRef.current.checklist.confirmationAccepted = false;
             gateRef.current.consentId = null;
             gateRef.current.pendingPrompt = null;
+            gateRef.current.validationFingerprint = null;
             const { decision: reloadDecision } = handleMutationInterruption({
               gate: gateRef.current,
               live,
@@ -463,7 +489,7 @@ export async function runGovAgentTurn(input: {
         if (input.runState === null) throw new SnapshotInvalidError();
         await resumeWithDecision("approve");
       } else if (transition.kind === "reject-and-resume") {
-        // Invalidate review on rejection/edit
+        // Invalidate review on rejection/edit.
         if (
           gateRef.current.operation
           && gateRef.current.reviewVersion > 0

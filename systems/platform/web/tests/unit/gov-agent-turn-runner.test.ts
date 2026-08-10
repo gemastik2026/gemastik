@@ -20,6 +20,7 @@ vi.mock("@/lib/env", () => ({
 
 import { runGovAgentTurn, type TurnBoundary } from "@/lib/gov-agent/turn-runner";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
+import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 import {
@@ -139,6 +140,10 @@ function deps(script: ConstructorParameters<typeof ScriptedModel>[0]) {
   return {
     model: new ScriptedModel(script),
     dispatch: async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }),
+    validateSubmission: async ({ arguments: args }: { arguments: Record<string, unknown> }) => ({
+      status: "valid" as const,
+      fingerprint: fingerprintArguments(args),
+    }),
     answerInformation: async () => ({ text: "Jawaban resmi.", citations: [] }),
     listLinkedFormAttachments: async () => [] as Array<{ attachmentId: string; fieldKey: string }>,
     listPreparedAttachments: async () => [],
@@ -557,6 +562,30 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(boundary.gateState.pendingPrompt?.kind).toBe("review_consent");
     expect(boundary.gateState.operation).toBe("ppid_submit_request");
     expect(boundary.events.some((event) => event.type === "prompt" && event.prompt.kind === "review_consent")).toBe(true);
+  });
+
+  it("rejects an MCP-invalid submission before showing consent or dispatching", async () => {
+    const validateSubmission = vi.fn(async () => ({
+      status: "invalid" as const,
+      message: "MCP_VALIDATION_ERROR: email tidak valid.",
+    }));
+    const dispatch = vi.fn(async () => ({
+      outcome: "submitted" as const,
+      message: "Terkirim. Nomor: T-1",
+    }));
+    const boundary = await runTurn({
+      turn: { type: "message", text: "ajukan", attachmentIds: [] },
+      script: [submitCall, { kind: "text", text: "Data perlu diperbaiki." }],
+      depsOverrides: { validateSubmission, dispatch },
+    });
+
+    expect(validateSubmission).toHaveBeenCalledWith(expect.objectContaining({
+      operation: "ppid_submit_request",
+      arguments: { nik: "3201234567890001" },
+    }));
+    expect(dispatch).not.toHaveBeenCalled();
+    expect(boundary.events.some((event) => event.type === "prompt")).toBe(false);
+    expect(boundary.publicState).toBe("active");
   });
 
   it("one summary consent resumes the run without a second prompt", async () => {

@@ -16,6 +16,13 @@
       "responseSchema": { "$ref": "#/$defs/validation" }
     },
     {
+      "operationId": "validateObjection",
+      "method": "POST",
+      "path": "/integration/v1/objections/validate",
+      "requestSchema": { "$ref": "#/$defs/objectionDraft" },
+      "responseSchema": { "$ref": "#/$defs/validation" }
+    },
+    {
       "operationId": "createInformationRequest",
       "method": "POST",
       "path": "/integration/v1/information-requests",
@@ -150,7 +157,8 @@
       "required": ["valid", "missing_fields"],
       "properties": {
         "valid": { "type": "boolean" },
-        "missing_fields": { "type": "array", "maxItems": 10, "items": { "type": "string" } }
+        "missing_fields": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 100 } },
+        "issues": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 240 } }
       }
     },
     "createResult": {

@@ -4,6 +4,7 @@ import type { GateState, PromptDescriptor, TurnInput } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 import type { PreparedAttachment } from "./attachments/repository";
 import { resolveSkillForOperation } from "./operation-skill-resolver";
+import { fingerprintArguments } from "./argument-fingerprint";
 
 /** Deterministic free-chat answers, moved verbatim from the old workflow.ts. */
 const AFFIRMATIVE_RE = /^(?:ya|iya|y|setuju|oke|ok|lanjut|benar|sudah benar|data sudah benar|konfirmasi|kirim|kirimkan)(?:\s.*)?$/i;
@@ -57,6 +58,7 @@ export function initialGateState(): GateState {
     reviewVersion: 0,
     operation: null,
     pendingArguments: null,
+    validationFingerprint: null,
   };
 }
 
@@ -139,27 +141,6 @@ function reviewConsentPrompt(
   return { kind: "prompt", prompt, publicState: "awaiting_consent" };
 }
 
-/**
- * Legacy review prompt retained so persisted pre-single-consent snapshots can
- * still be completed without changing their wire shape.
- */
-function reviewPrompt(
-  gate: GateState,
-  live: LiveGovAgent,
-  operation: string,
-  args: Record<string, unknown>,
-  preparedAttachments?: PreparedAttachment[],
-): GateDecision {
-  const prompt: PromptDescriptor = {
-    kind: "review",
-    operation,
-    reviewVersion: gate.reviewVersion,
-    ...reviewSummary(live, operation, args, preparedAttachments),
-  };
-  gate.pendingPrompt = prompt;
-  return { kind: "prompt", prompt, publicState: "awaiting_review" };
-}
-
 function confirmationPrompt(gate: GateState, operation: string): GateDecision {
   const confirmationId = crypto.randomUUID();
   const reviewNumber = Math.max(1, gate.reviewVersion);
@@ -185,8 +166,17 @@ export function handleMutationInterruption(input: {
   args: Record<string, unknown>;
   linkedDocumentFieldKeys: string[];
   preparedAttachments?: PreparedAttachment[];
+  validationFingerprint?: string;
 }): { gate: GateState; decision: GateDecision } {
-  const { gate, live, operation, args, linkedDocumentFieldKeys, preparedAttachments } = input;
+  const {
+    gate,
+    live,
+    operation,
+    args,
+    linkedDocumentFieldKeys,
+    preparedAttachments,
+    validationFingerprint,
+  } = input;
 
   if (gate.operation !== null && gate.operation !== operation) {
     const fresh = initialGateState();
@@ -195,6 +185,7 @@ export function handleMutationInterruption(input: {
     gate.confirmationId = null;
     gate.reviewVersion = 0;
     gate.pendingPrompt = null;
+    gate.validationFingerprint = null;
   }
   gate.operation = operation;
 
@@ -232,9 +223,13 @@ export function handleMutationInterruption(input: {
     gate.consentId = null;
     gate.confirmationId = null;
     gate.reviewVersion += 1;
+    gate.validationFingerprint = null;
   }
   gate.checklist.fieldsComplete = true;
   gate.pendingArguments = args;
+  if (validationFingerprint !== undefined) {
+    gate.validationFingerprint = validationFingerprint;
+  }
 
   if (preparedAttachments && preparedAttachments.length > 0) {
     gate.reviewVersion = Math.max(
@@ -380,10 +375,18 @@ export function assertExecutionAuthorized(
     checklist.consentRecorded &&
     checklist.reviewAcknowledged &&
     checklist.confirmationAccepted;
-  if (!complete || gate.operation !== operation || !gate.pendingArguments) {
+  if (
+    !complete
+    || gate.operation !== operation
+    || !gate.pendingArguments
+    || gate.validationFingerprint === null
+  ) {
     throw new Error("GATE_NOT_CLEARED");
   }
   if (!sameJsonValue(gate.pendingArguments, args)) {
     throw new Error("GATE_ARGUMENT_MISMATCH");
+  }
+  if (gate.validationFingerprint !== fingerprintArguments(args)) {
+    throw new Error("GATE_VALIDATION_MISMATCH");
   }
 }

@@ -3,7 +3,9 @@
 ## Architecture
 - `turn-runner.ts` \u2014 per-turn orchestration with maxTurns: 10
 - `agent-factory.ts` \u2014 one SDK Agent per turn with knowledge_search, MCP clients
-- `gatekeeper.ts` \u2014 deterministic mutation gates (consent \u2192 review \u2192 confirmation)
+- `gatekeeper.ts` \u2014 deterministic mutation gate with one review-summary consent
+- MCP validator tools \u2014 compiler-loop validation for every new/changed draft field and
+  a final preflight fingerprint before any mutation
 - `conversation-session.ts` \u2014 SDK Session over agent_messages
 - `mutation-dispatch.ts` \u2014 idempotent MCP mutation dispatch (no vault)
 
