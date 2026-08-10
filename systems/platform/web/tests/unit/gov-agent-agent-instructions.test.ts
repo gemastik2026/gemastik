@@ -181,12 +181,12 @@ describe("compileGovAgentInstructions", () => {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 2,
+              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 2,
               allowedMimeTypes: ["application/pdf"], maxBytesPerFile: 5_000_000,
               maxTotalBytes: 10_000_000, uploadMode: "direct", adapterPolicyRef: null,
             },
             {
-              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
               allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
               maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
               uploadMode: "direct", adapterPolicyRef: null,
@@ -200,19 +200,19 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("application/pdf");
   });
 
-  it("announces KTP and ToR at the start and protects numbered field mapping", () => {
+  it("announces configured documents and formats at the start without hard-coded field aliases", () => {
     const withDocs = live({
       documentPolicies: [
         {
           operation: "ppid_submit_request",
           documentFields: [
             {
-              fieldKey: "ktp", label: "ktp", required: true, minFiles: 1, maxFiles: 1,
+              fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 1,
               allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_000_000,
               maxTotalBytes: 5_000_000, uploadMode: "direct", adapterPolicyRef: null,
             },
             {
-              fieldKey: "tor", label: "tor", required: false, minFiles: 0, maxFiles: 1,
+              fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
               allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
               maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
               uploadMode: "direct", adapterPolicyRef: null,
@@ -225,8 +225,11 @@ describe("compileGovAgentInstructions", () => {
 
     expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
     expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
-    expect(prompt).toMatch(/daftar bernomor.*sesuai urutan field/is);
-    expect(prompt).toMatch(/alamat email.*@/i);
-    expect(prompt).toMatch(/email.*bukan.*cara.*mendapatkan salinan/is);
+    expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
+    expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
+    expect(prompt).toMatch(/MCP_VALIDATION_ERROR|umpan balik.*validasi/is);
+    expect(prompt).toMatch(/makna.*natural|bahasa natural|ambigu/is);
+    expect(prompt).not.toContain("membaca` berarti `melihat_membaca");
+    expect(prompt).not.toContain("Field Email harus");
   });
 });

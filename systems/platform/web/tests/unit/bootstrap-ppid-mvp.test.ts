@@ -131,6 +131,8 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
 
   for (const pkg of result.packages) {
     const skillMarkdown = pkg.files.find((file) => file.path === "SKILL.md")?.text ?? "";
+    const flowReference = pkg.files.find((file) => file.path === "references/alur-layanan.md")?.text ?? "";
+    const dataReference = pkg.files.find((file) => file.path === "references/data-dan-tool.md")?.text ?? "";
     expect(skillMarkdown).toContain("references/alur-layanan.md");
     expect(skillMarkdown).toContain("references/data-dan-tool.md");
     expect(skillMarkdown).toContain("ppid.search_public_information");
@@ -138,6 +140,12 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
     expect(skillMarkdown).toMatch(/data contoh.*tidak boleh.*data resmi/is);
     expect(skillMarkdown).toMatch(/ready.*sudah.*diunggah.*jangan.*unggah ulang/is);
     expect(skillMarkdown).toMatch(/jangan.*klaim.*berhasil.*tool/is);
+    if (pkg.name === "Permohonan Informasi Publik") {
+      expect(flowReference).toMatch(/validasi.*sebelum.*(lampiran|gate|pengajuan)/is);
+      expect(flowReference).toMatch(/umpan balik|coba lagi|retry/i);
+      expect(dataReference).toMatch(/validator.*MCP|MCP.*validasi/i);
+      expect(dataReference).toMatch(/perbaiki.*coba|coba.*ulang|umpan balik/i);
+    }
     expect(skillMarkdown).not.toContain("read_turn_attachments");
     expect(skillMarkdown).not.toContain("prepare_mcp_attachments");
   }
