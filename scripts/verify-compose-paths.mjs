@@ -44,22 +44,26 @@ if (config.services?.["platform-web"]) {
       failures.push(`platform-web: missing required environment variable: ${variable}`);
     }
   }
-  if (platformEnvironment.OLLAMA_MODEL !== "gemma4:e2b-it-bf16") {
-    failures.push(
-      `platform-web: OLLAMA_MODEL must be gemma4:e2b-it-bf16, found: ${platformEnvironment.OLLAMA_MODEL ?? "<missing>"}`,
-    );
-  }
 }
 
-if (
-  config.services?.["platform-knowledge-worker"]
-  && config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL !== "gemma4:e2b-it-bf16"
-) {
-  failures.push(
-    `platform-knowledge-worker: OLLAMA_MODEL must be gemma4:e2b-it-bf16, found: ${
-      config.services["platform-knowledge-worker"].environment?.OLLAMA_MODEL ?? "<missing>"
-    }`,
-  );
+const PLATFORM_GENERATION_MODEL = "gemma4:26b";
+const platformModelServices = [
+  "platform-web",
+  "platform-knowledge-worker",
+  "platform-attachment-worker",
+  "platform-scraping-worker",
+];
+
+for (const serviceName of platformModelServices) {
+  const service = config.services?.[serviceName];
+  if (!service) continue;
+  const model = service.environment?.OLLAMA_MODEL;
+  if (model !== PLATFORM_GENERATION_MODEL) {
+    failures.push(
+      serviceName + ": OLLAMA_MODEL must be " + PLATFORM_GENERATION_MODEL
+        + ", found: " + (model ?? "<missing>"),
+    );
+  }
 }
 
 if (development && config.services?.["ppid-web"]) {
