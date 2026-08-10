@@ -68,7 +68,7 @@ describe("AI gateway locked generation model", () => {
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:11434/api/generate");
     expect(JSON.parse(String(init.body))).toMatchObject({
-      model: "gemma4:e2b-it-bf16",
+      model: "gemma4:26b",
       prompt: "Jawab berdasarkan sumber resmi.",
       stream: false,
     });
@@ -116,7 +116,10 @@ describe("AI gateway tool turns", () => {
 
     const [url, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(url).toBe("http://127.0.0.1:11434/api/chat");
-    expect(JSON.parse(String(init.body))).toEqual({
+    const requestBody = JSON.parse(String(init.body));
+    expect(requestBody.model).toBe("gemma4:26b");
+    expect(requestBody.model).toBe(GENERATION_MODEL);
+    expect(requestBody).toEqual({
       model: GENERATION_MODEL,
       messages: toolTurnRequest.messages,
       tools: [{

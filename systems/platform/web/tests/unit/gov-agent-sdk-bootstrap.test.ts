@@ -59,7 +59,9 @@ describe("createGovAgentProviderOptions", () => {
     const [url, init] = fetchImpl.mock.calls[0];
     expect(String(url)).toBe("http://127.0.0.1:11434/api/chat");
     const requestBody = JSON.parse(String(init?.body));
+    expect(requestBody.model).toBe("gemma4:26b");
     expect(requestBody.options.num_ctx).toBe(32768);
+    expect(requestBody.options.num_predict).toBe(4096);
     expect(requestBody.stream).toBe(false);
 
     const responseBody = await response.json();
@@ -209,6 +211,7 @@ describe("createGovAgentProviderOptions", () => {
       "http://127.0.0.1:11434/v1/chat/completions",
       requestInit,
     );
+    expect(JSON.parse(String(fetchImpl.mock.calls[0][1]?.body)).model).toBe("gemma4:26b");
   });
 
   it("replaces null assistant content before a vision follow-up reaches Ollama", async () => {

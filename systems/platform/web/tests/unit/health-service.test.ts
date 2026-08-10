@@ -17,7 +17,7 @@ describe("platform health service", () => {
       authorize,
       now: () => new Date("2026-07-19T10:10:00.000Z"),
       checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 12, endpoint: "secret" }),
-      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: ["gemma4:e2b-it-bf16"], prompt: "private" }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: ["gemma4:26b"], prompt: "private" }),
       checkKnowledge: vi.fn().mockResolvedValue({
         lastJobAt: "2026-07-19T10:00:00.000Z",
         counts: { pending: 2, failed: 1 },

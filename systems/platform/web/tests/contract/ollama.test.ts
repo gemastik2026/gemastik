@@ -15,7 +15,7 @@ contract("Ollama contract", () => {
       method: "POST",
       headers: { "content-type": "application/json", authorization: "Bearer ollama" },
       body: JSON.stringify({
-        model: "gemma4:e2b-it-bf16",
+        model: "gemma4:26b",
         messages: [{ role: "user", content: "Jawab hanya: ok" }],
         stream: false,
       }),
