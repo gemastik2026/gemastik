@@ -502,6 +502,67 @@ describe("runGovAgentTurn — information flow", () => {
 describe("runGovAgentTurn — submission journey", () => {
   const submitCall = { kind: "tool_call", tool: "submit_ppid_submit_request", arguments: { nik: "3201234567890001" } } as const;
 
+  it("keeps defensive attachment preparation available before approval without calling it", async () => {
+    const attachmentId = crypto.randomUUID();
+    const prepareAttachments = vi.fn(async () => "unexpected preparation");
+    const dispatch = vi.fn(async () => ({
+      outcome: "submitted" as const,
+      message: "Terkirim. Nomor: T-1",
+    }));
+    const first = await runTurn({
+      turn: { type: "message", text: "Data permohonan saya lengkap, silakan ajukan", attachmentIds: [] },
+      script: [
+        {
+          kind: "tool_call",
+          tool: "prepare_mcp_attachments",
+          arguments: {
+            operation: "ppid_submit_request",
+            assignments: [{ attachmentId, fieldKey: "ktp" }],
+          },
+        },
+        submitCall,
+      ],
+      depsOverrides: { prepareAttachments, dispatch },
+    });
+
+    expect(first.publicState).toBe("awaiting_consent");
+    expect(first.mutationOutcome).toBe("none");
+    expect(first.events.some((event) => event.type === "error")).toBe(false);
+    expect(prepareAttachments).not.toHaveBeenCalled();
+    expect(dispatch).not.toHaveBeenCalled();
+
+    const consented = await runTurn({
+      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
+      gateState: first.gateState,
+      runState: first.runState,
+      script: [],
+      depsOverrides: { prepareAttachments, dispatch },
+    });
+    const reviewed = await runTurn({
+      turn: { type: "review", accepted: true },
+      gateState: consented.gateState,
+      runState: consented.runState,
+      script: [],
+      depsOverrides: { prepareAttachments, dispatch },
+    });
+    const completed = await runTurn({
+      turn: {
+        type: "confirmation",
+        confirmationId: reviewed.gateState.confirmationId!,
+        accepted: true,
+      },
+      gateState: reviewed.gateState,
+      runState: reviewed.runState,
+      script: [{ kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
+      depsOverrides: { prepareAttachments, dispatch },
+    });
+
+    expect(completed.publicState).toBe("completed");
+    expect(completed.mutationOutcome).toBe("known");
+    expect(completed.messages.some((message) => message.content.includes("T-1"))).toBe(true);
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
   it("interrupts on the submit tool and ends the turn with a consent prompt", async () => {
     const boundary = await runTurn({
       turn: { type: "message", text: "nik saya 3201234567890001, tolong ajukan", attachmentIds: [] },
