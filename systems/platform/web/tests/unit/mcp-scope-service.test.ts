@@ -364,7 +364,7 @@ describe("owner-aware MCP service", () => {
     await expect(discoverConnectionTools(
       { management: platformManagement, connectionId: betaConnectionId },
       { validateTools: assertPpidAdapterToolNames },
-    )).rejects.toThrow("PPID Adapter discovery catalog is not the expected seven-tool catalog.");
+    )).rejects.toThrow("PPID Adapter discovery catalog is not the expected eight-tool catalog.");
     expect(mocks.rpc).not.toHaveBeenCalledWith("replace_mcp_discovery", expect.anything());
   });
 

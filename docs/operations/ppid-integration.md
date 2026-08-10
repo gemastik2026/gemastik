@@ -6,12 +6,13 @@ lain dengan izin).
 
 ## Integration API Overview
 
-PPID menyediakan 7 endpoint integrasi:
+PPID menyediakan 8 endpoint integrasi:
 
 | Method | Path | Purpose |
 |---|---|---|
 | POST | `/integration/v1/information-requests/validate` | Validasi draft permohonan |
 | POST | `/integration/v1/information-requests` | Buat permohonan baru |
+| POST | `/integration/v1/objections/validate` | Validasi draft keberatan |
 | POST | `/integration/v1/objections` | Buat keberatan atas permohonan |
 | POST | `/integration/v1/information-requests/lookup` | Cari status permohonan |
 | POST | `/integration/v1/public-information/search` | Cari arsip informasi publik |
@@ -45,6 +46,7 @@ Platform web
 |---|---|
 | `ppid.validate_information_request` | `POST /integration/v1/information-requests/validate` |
 | `ppid.create_information_request` | `POST /integration/v1/information-requests` |
+| `ppid.validate_objection` | `POST /integration/v1/objections/validate` |
 | `ppid.create_objection` | `POST /integration/v1/objections` |
 | `ppid.lookup_status` | `POST /integration/v1/information-requests/lookup` |
 | `ppid.search_public_information` | `POST /integration/v1/public-information/search` |
@@ -151,16 +153,16 @@ terlampaui, API mengembalikan HTTP 429 dengan header `Retry-After`.
 Semua body request integration API dibatasi maksimal 65536 bytes (64 KB)
 sesuai kontrak.
 
-## Confirmed Form Workflow
+## Validated Single-Consent Form Workflow
 
 Sejak Task 17, mutasi form ditangani secara server-side tanpa bergantung pada
 browser message (`__mutation_success__`/`__mutation_unknown__`).
 
 ### Flow
 
-1. User mengisi field → review prompt (menampilkan `operation` dan `reviewVersion`)
-2. User review → confirmation prompt (menyertakan `operation` dan `reviewVersion`)
-3. User konfirmasi → service memanggil `confirmAndDispatch` callback yang:
+1. Setiap field baru atau perubahan field dikirim ke tool validator MCP yang bersifat read-only. Validator dapat mengembalikan field yang masih kurang atau feedback yang harus diperbaiki.
+2. Setelah draft lengkap dan valid, agent menampilkan satu review summary prompt (menampilkan `operation` dan `reviewVersion`).
+3. User menyetujui ringkasan → service memanggil `confirmAndDispatch` callback yang:
    a. Load attachment review links dari `agent_attachment_links`
    b. Lock review via `lock_attachment_review`
    c. Dispatch tiap attachment melalui MCP dispatcher
@@ -176,8 +178,9 @@ disimpan di snapshot (`reviewVersion`) dan ditampilkan di prompt.
 ### Operation
 
 Operation name berasal dari `documentPolicies[].operation` pada
-published agent version snapshot. Operation ditampilkan di review dan
-confirmation prompts, dan dikirim ke dispatcher.
+published agent version snapshot. Operation ditampilkan di review summary dan
+dikirim ke dispatcher setelah satu persetujuan. Sebelum setiap mutasi, MCP
+memvalidasi ulang payload yang sama; jika tidak valid, mutasi tidak dijalankan.
 
 ## Contract Location
 

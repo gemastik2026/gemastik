@@ -54,6 +54,7 @@ export type LiveGovAgent = {
     requiresConfirmation: boolean;
     accessPolicy: OperationAccessPolicy | null;
     documentPolicies: OperationDocumentPolicy[];
+    validationTool?: string | null;
     available: boolean;
     unavailableReason: string | null;
   }>;
@@ -129,6 +130,18 @@ function discoveredDocumentPolicy(
     });
   }
   return documentFields.length > 0 ? { operation, documentFields } : null;
+}
+
+function discoveredValidationTool(capabilityMetadata: unknown): string | null {
+  if (
+    !capabilityMetadata
+    || typeof capabilityMetadata !== "object"
+    || Array.isArray(capabilityMetadata)
+  ) return null;
+  const value = (capabilityMetadata as Record<string, unknown>).validationTool;
+  return typeof value === "string" && /^[a-zA-Z0-9_.:-]{1,120}$/.test(value)
+    ? value
+    : null;
 }
 
 function adminClient() {
@@ -442,6 +455,9 @@ function mergeRuntimeResources(
           : discoveredPolicy
             ? [discoveredPolicy]
             : [],
+        validationTool: mutation
+          ? discoveredValidationTool(t.capability_metadata)
+          : null,
         available: t.is_active && connectionHealthy,
         unavailableReason: !t.is_active
           ? "Tool is inactive"

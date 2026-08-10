@@ -6,6 +6,7 @@ import {
   type SubmitToolDeps,
 } from "@/lib/gov-agent/skill-tools";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
+import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 import type { GateState } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
@@ -311,6 +312,7 @@ describe("buildSubmitTools", () => {
     gate.checklist = { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true };
     gate.operation = "ppid.submit request";
     gate.pendingArguments = { nik: "3201234567890001", topik: "a" };
+    gate.validationFingerprint = fingerprintArguments(gate.pendingArguments);
     const tools = buildSubmitTools(live(), deps(gate));
     const result = await tools[0].execute({ nik: "3201234567890001", topik: "a" } as never, undefined as never);
     expect(result).toBe("Terkirim. Nomor tiket: T-1");
@@ -321,6 +323,7 @@ describe("buildSubmitTools", () => {
     gate.checklist = { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true };
     gate.operation = "ppid.submit request";
     gate.pendingArguments = { nik: "bukan-NIK", topik: "bahasa warga" };
+    gate.validationFingerprint = fingerprintArguments(gate.pendingArguments);
     const dispatch = vi.fn(async (input: { arguments: Record<string, unknown> }) => ({
       outcome: "submitted" as const,
       message: JSON.stringify(input.arguments),
