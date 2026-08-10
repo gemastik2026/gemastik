@@ -38,7 +38,7 @@ export type RunControl = {
     text: string;
     citations: Citation[];
   } | null;
-  mutationOutcome: "submitted" | "handoff" | null;
+  mutationOutcome: "submitted" | "validation_failed" | "handoff" | null;
 };
 
 export type McpEndpointConfig = LiveGovAgent["mcpEndpoints"][number];

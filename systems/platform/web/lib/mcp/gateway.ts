@@ -12,6 +12,8 @@ import type { McpCallResult, McpConnectionSecret, McpDiscoveredTool, McpHealth }
 const HEALTH_TIMEOUT_MS = 10_000;
 const CALL_TIMEOUT_MS = 30_000;
 const DOCUMENT_FORMATS = new Set(["pdf", "jpeg", "jpg", "png", "docx", "txt"]);
+const MCP_INVALID_PARAMS = -32_602;
+const VALIDATION_FEEDBACK_MAX = 500;
 
 function normalizeAttachmentRequirements(value: unknown) {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
@@ -55,6 +57,36 @@ function normalizeAttachmentRequirements(value: unknown) {
 }
 
 function errorMessage(error: unknown) { void error; return "MCP request failed"; }
+
+function looksLikeValidationFeedback(value: string): boolean {
+  return /validation|validasi|invalid|tidak valid|parameter|argument|argumen|required|wajib|schema|format|enum|field/i.test(value);
+}
+
+function boundedValidationFeedback(value: unknown): string | undefined {
+  const sanitized = sanitizeTrace(value);
+  if (typeof sanitized !== "string") return undefined;
+  const feedback = sanitized.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, VALIDATION_FEEDBACK_MAX);
+  return feedback && looksLikeValidationFeedback(feedback) ? feedback : undefined;
+}
+
+function validationFeedbackFromToolResult(result: unknown): string | undefined {
+  if (!result || typeof result !== "object" || !Array.isArray((result as { content?: unknown }).content)) {
+    return undefined;
+  }
+  const text = (result as { content: unknown[] }).content
+    .map((item) => item && typeof item === "object" && (item as { type?: unknown }).type === "text"
+      && typeof (item as { text?: unknown }).text === "string"
+      ? (item as { text: string }).text
+      : null)
+    .filter((item): item is string => item !== null)
+    .join(" ");
+  return boundedValidationFeedback(text);
+}
+
+function validationFeedbackFromError(error: unknown): string | undefined {
+  if (!(error instanceof McpError) || error.code !== MCP_INVALID_PARAMS) return undefined;
+  return boundedValidationFeedback(error.message);
+}
 async function withClient<T>(connection: McpConnectionSecret, timeout: number, signal: AbortSignal | undefined, work: (client: Client) => Promise<T>): Promise<T> {
   signal?.throwIfAborted();
   const prepared = await prepareMcpEndpoint(connection.endpoint, mcpEndpointOptions(connection.referenceAdapter, timeout));
@@ -133,10 +165,19 @@ async function invokeMcpTool(connection: McpConnectionSecret, name: string, inpu
       dispatched = true;
       return client.callTool({ name, arguments: (input && typeof input === "object" && !Array.isArray(input) ? input : {}) as Record<string, unknown>, _meta: idempotencyKey ? { idempotencyKey } : undefined }, undefined, { timeout: CALL_TIMEOUT_MS, maxTotalTimeout: CALL_TIMEOUT_MS, ...(signal ? { signal } : {}) });
     });
-    if (result.isError) return { status: "error", error: "MCP tool rejected the request", retryable: false };
+    if (result.isError) {
+      const validationFeedback = validationFeedbackFromToolResult(result);
+      return validationFeedback
+        ? { status: "error", error: "MCP validation failed", validationFeedback, retryable: true }
+        : { status: "error", error: "MCP tool rejected the request", retryable: false };
+    }
     return { status: "success", result, retryable: false };
   } catch (error) {
     if (signal?.aborted) return { status: "error", error: "MCP request cancelled", retryable: !mutation && !dispatched };
+    const validationFeedback = validationFeedbackFromError(error);
+    if (validationFeedback) {
+      return { status: "error", error: "MCP validation failed", validationFeedback, retryable: true };
+    }
     if (error instanceof McpError) return { status: "error", error: "MCP tool rejected the request", retryable: false };
     if (mutation && dispatched) return { status: "unknown", retryable: false, verificationHint: "Verify the external system before attempting another mutation." };
     return { status: "error", error: errorMessage(error), retryable: !mutation && !dispatched };

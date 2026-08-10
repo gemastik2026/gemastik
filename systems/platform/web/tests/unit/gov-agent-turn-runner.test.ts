@@ -558,6 +558,54 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(fourth.messages.some((message) => message.content.includes("T-1"))).toBe(true);
   });
 
+  it("feeds MCP validation back to the model and re-gates corrected arguments", async () => {
+    const model = new ScriptedModel([
+      submitCall,
+      { kind: "tool_call", tool: "submit_ppid_submit_request", arguments: { nik: "3201234567890002" } },
+    ]);
+    const first = await runTurn({
+      turn: { type: "message", text: "ajukan", attachmentIds: [] },
+      script: [submitCall],
+      depsOverrides: { model },
+    });
+    const second = await runTurn({
+      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
+      gateState: first.gateState,
+      runState: first.runState,
+      script: [],
+      depsOverrides: { model },
+    });
+    const third = await runTurn({
+      turn: { type: "review", accepted: true },
+      gateState: second.gateState,
+      runState: second.runState,
+      script: [],
+      depsOverrides: { model },
+    });
+    const dispatch = vi.fn()
+      .mockResolvedValueOnce({
+        outcome: "validation_failed" as const,
+        message: "MCP_VALIDATION_ERROR: NIK harus berisi 16 digit.",
+      })
+      .mockResolvedValue({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" });
+    const reviewVersionBeforeRetry = third.gateState.reviewVersion;
+    const fourth = await runTurn({
+      turn: { type: "confirmation", confirmationId: third.gateState.confirmationId!, accepted: true },
+      gateState: third.gateState,
+      runState: third.runState,
+      script: [],
+      depsOverrides: { dispatch, model },
+    });
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(fourth.publicState).toBe("awaiting_review");
+    expect(fourth.gateState.pendingArguments).toEqual({ nik: "3201234567890002" });
+    expect(fourth.gateState.reviewVersion).toBe(reviewVersionBeforeRetry + 1);
+    expect(fourth.gateState.checklist.consentRecorded).toBe(true);
+    expect(fourth.gateState.checklist.reviewAcknowledged).toBe(false);
+    expect(fourth.runState).not.toBeNull();
+  });
+
   it("rejects a legacy deterministic gate without a model run state", async () => {
     const confirmationId = crypto.randomUUID();
     const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }));
@@ -698,17 +746,16 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(edited.gateState.checklist.consentRecorded).toBe(true);
   });
 
-  it("fields-missing rejection resumes immediately so the agent asks for the rest", async () => {
+  it("keeps business-invalid values for MCP validation instead of rejecting in the gate", async () => {
     const boundary = await runTurn({
       turn: { type: "message", text: "ajukan dong", attachmentIds: [] },
       script: [
         { kind: "tool_call", tool: "submit_ppid_submit_request", arguments: { nik: "123" } },
-        { kind: "text", text: "Boleh NIK 16 digitnya?" },
       ],
     });
-    expect(boundary.publicState).toBe("active");
+    expect(boundary.publicState).toBe("awaiting_consent");
     expect(boundary.terminal).toBe(false);
-    expect(boundary.messages.find((message) => message.role === "assistant")?.content).toContain("NIK");
+    expect(boundary.gateState.pendingArguments).toEqual({ nik: "123" });
   });
 });
 

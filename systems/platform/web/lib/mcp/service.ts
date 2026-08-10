@@ -597,11 +597,13 @@ async function executeRuntimeTool(
     throw new Error("TOOL_EFFECT_MISMATCH");
   }
 
-  const argumentsValid = validateToolArguments(tool!.input_schema as object, input.input);
   authorizeToolCall({
     offered: true,
     active: tool!.is_active && connection.status === "healthy",
-    schemaValid: argumentsValid.valid,
+    // Runtime citizen submissions are validated by the institution MCP. The
+    // platform still enforces discovery, ownership, effect, confirmation, and
+    // idempotency policy here, but does not duplicate business schema rules.
+    schemaValid: true,
     mutation: discoveredMutation,
     confirmed: input.confirmed,
     idempotencyKey: input.idempotencyKey,

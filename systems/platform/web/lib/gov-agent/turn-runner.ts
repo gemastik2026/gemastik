@@ -10,7 +10,6 @@ import {
   shouldForceStatusLookup,
 } from "./agent-factory";
 import {
-  assertExecutionAuthorized,
   handleMutationInterruption,
   initialGateState,
   transitionGate,
@@ -357,27 +356,12 @@ export async function runGovAgentTurn(input: {
         } else if (decision.kind === "approve-and-resume") {
           emitState("executing_tool");
           stream.state.approve(interruption);
-          const checkedArgs = gateRef.current.pendingArguments;
-          if (operation && checkedArgs) {
-            assertExecutionAuthorized(gateRef.current, operation, checkedArgs);
-            const dispatchResult = await deps.dispatch({
-              conversationId,
-              live,
-              operation,
-              arguments: checkedArgs,
-              confirmationId: gateRef.current.confirmationId ?? crypto.randomUUID(),
-              reviewVersion: gateRef.current.reviewVersion,
-            });
-            control.mutationOutcome = dispatchResult.outcome;
-            emit({
-              version: 1,
-              type: "tool_status",
-              tool: toGovAgentStreamToolName(interruption.name ?? "submit"),
-              status: dispatchResult.outcome === "submitted" ? "succeeded" : "unknown",
-            });
-            lastFinalOutput = dispatchResult.message;
-          }
-          return;
+          // The approved interruption is resumed through the SDK so the
+          // submit tool's execute function dispatches the MCP call and returns
+          // its result to the model. A validation_failed result is therefore a
+          // normal tool turn: the model can correct the arguments and emit a
+          // fresh submit call, while the safety gate will re-review changed
+          // arguments before the next mutation.
         }
       }
       stream = await run(built.agent, stream.state, { stream: true, session });

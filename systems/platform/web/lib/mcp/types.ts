@@ -11,7 +11,15 @@ export type { ManagementActorContext, ResourceOwnerFilter, ResourceOwnerSummary 
 export type EncryptedCredential = { ciphertext: Buffer; iv: Buffer; tag: Buffer };
 export type McpHealth = { status: "healthy" | "unhealthy"; checkedAt: string; metadata: Record<string, unknown> };
 export type McpDiscoveredTool = { name: string; description: string; inputSchema: object; capabilityMetadata: Record<string, unknown> };
-export type McpCallResult = { status: "success" | "error" | "unknown"; result?: unknown; error?: string; retryable: boolean; verificationHint?: string };
+export type McpCallResult = {
+  status: "success" | "error" | "unknown";
+  result?: unknown;
+  error?: string;
+  /** Bounded, non-secret feedback from the MCP validator for agent retry. */
+  validationFeedback?: string;
+  retryable: boolean;
+  verificationHint?: string;
+};
 export type McpConnectionSecret = {
   id: string; ownerScope: ResourceOwnerScope; institutionId: string | null; endpoint: string; referenceAdapter: boolean; authType: "none" | "bearer_token";
   encryptedCredential: Buffer | null; credentialIv: Buffer | null; credentialTag: Buffer | null;
