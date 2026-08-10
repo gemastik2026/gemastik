@@ -20,7 +20,6 @@ import {
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
 import { buildSubmitTools } from "./skill-tools";
 import { toGovAgentModelToolName, toGovAgentStreamToolName } from "./tool-names";
-import { looksLikeOrderedFieldInput } from "./ordered-field-extraction";
 import type { DispatchMutationFn } from "./mutation-dispatch";
 import type { Citation, GateState, StreamEvent } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
@@ -95,7 +94,6 @@ const STATUS_LOOKUP_REQUEST_PATTERN =
 export function shouldForceKnowledgeSearch(text: string): boolean {
   const normalized = text.trim();
   if (!normalized) return false;
-  if (looksLikeOrderedFieldInput(normalized)) return false;
 
   const asksForInformation = INFORMATION_REQUEST_PATTERN.test(normalized);
   const asksHowTo = INFORMATION_QUESTION_PATTERN.test(normalized)
