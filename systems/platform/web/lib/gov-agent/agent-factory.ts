@@ -153,6 +153,24 @@ function buildTool<TParams extends z.ZodTypeAny>(opts: {
   } as never), { execute: opts.execute }) as never;
 }
 
+function attachmentCapabilityInstructions(availableAttachments: TurnAttachment[]): string {
+  if (availableAttachments.length === 0) {
+    return [
+      "## KEMAMPUAN LAMPIRAN TURN INI",
+      "Turn ini tidak memiliki katalog lampiran yang tersedia.",
+      "Tool read_turn_attachments dan prepare_mcp_attachments tetap tersedia sebagai kemampuan defensif platform, tetapi jangan memanggilnya pada turn ini.",
+      "Jangan mengarang ID lampiran atau mengklaim ada lampiran. Jika alur membutuhkan dokumen, minta warga mengunggah dokumen yang dipersyaratkan.",
+    ].join("\n");
+  }
+
+  return [
+    "## KATALOG LAMPIRAN TURN INI",
+    `Manifest lampiran tersedia untuk turn ini (${availableAttachments.length} berkas).`,
+    "Gunakan manifest server sebagai sumber kebenaran untuk memilih ID lampiran; jangan mengarang ID, nama file, status, atau izin format.",
+    "Gunakan prepare_mcp_attachments hanya jika warga meminta lampiran dipakai dan field dokumen pada policy live cocok secara persis.",
+  ].join("\n");
+}
+
 /**
  * Builds one SDK Agent for a single citizen turn. MCP clients connect when
  * the turn starts (connect()) and close when the turn's stream finishes
@@ -238,101 +256,111 @@ export function buildGovConversationAgent(input: {
   });
   platformTools.push(requestHandoff);
 
-  if (availableAttachments.length > 0) {
-    const attachmentOperationIds = [...new Set([
-      ...live.documentPolicies.map((policy) => policy.operation),
-      ...live.tools.flatMap((tool) => tool.documentPolicies.map((policy) => policy.operation)),
-    ])].sort();
-    const attachmentOperationGuidance = attachmentOperationIds.length > 0
-      ? ` Nilai operation harus persis salah satu identifier operasi dari policy live berikut: ${attachmentOperationIds.join(", ")}. Gunakan identifier operasi tersebut, bukan nama tool submit_ yang terlihat oleh model.`
-      : " Nilai operation harus persis identifier operasi yang tercantum pada policy live.";
-    const readAttachments = buildTool({
-      name: "read_turn_attachments",
-      description:
-        "Baca isi lampiran dengan contextState=ready ketika warga bertanya tentang isinya. Untuk rujukan natural seperti ‘dokumen ini’ atau pertanyaan segera setelah upload, pilih lampiran ready pada turn saat ini; jika tidak ada, pilih default_attachment_id terbaru dari manifest. Jika warga menyebut nama file atau ID, pilih yang cocok. Jangan gunakan untuk lampiran contextState=failed atau unavailable.",
-      parameters: z.object({
-        query: z.string().min(1).max(2_000),
-        attachmentIds: z.array(z.string().uuid()).min(1).max(10),
-      }),
-      execute: async ({ query, attachmentIds }) => {
-        const requestedIds = attachmentIds as string[];
-        const unreadableIds = requestedIds.filter((id) => {
-          const attachment = availableAttachmentById.get(id);
-          return attachment !== undefined && isUnreadableAttachmentContext(attachment.contextState);
+  const attachmentOperationIds = [...new Set([
+    ...live.documentPolicies.map((policy) => policy.operation),
+    ...live.tools.flatMap((tool) => tool.documentPolicies.map((policy) => policy.operation)),
+  ])].sort();
+  const attachmentOperationGuidance = attachmentOperationIds.length > 0
+    ? ` Nilai operation harus persis salah satu identifier operasi dari policy live berikut: ${attachmentOperationIds.join(", ")}. Gunakan identifier operasi tersebut, bukan nama tool submit_ yang terlihat oleh model.`
+    : " Nilai operation harus persis identifier operasi yang tercantum pada policy live.";
+  const readAttachments = buildTool({
+    name: "read_turn_attachments",
+    description:
+      "Baca isi lampiran dengan contextState=ready ketika warga bertanya tentang isinya. Untuk rujukan natural seperti ‘dokumen ini’ atau pertanyaan segera setelah upload, pilih lampiran ready pada turn saat ini; jika tidak ada, pilih default_attachment_id terbaru dari manifest. Jika warga menyebut nama file atau ID, pilih yang cocok. Jangan gunakan untuk lampiran contextState=failed atau unavailable.",
+    parameters: z.object({
+      query: z.string().min(1).max(2_000),
+      attachmentIds: z.array(z.string().uuid()).min(1).max(10),
+    }),
+    execute: async ({ query, attachmentIds }) => {
+      const requestedIds = attachmentIds as string[];
+      if (requestedIds.some((id) => !availableAttachmentById.has(id))) {
+        return "[Tidak ada lampiran yang tersedia pada percakapan ini. Minta warga mengunggah lampiran yang diperlukan.]";
+      }
+
+      const unreadableIds = requestedIds.filter((id) => {
+        const attachment = availableAttachmentById.get(id);
+        return attachment !== undefined && isUnreadableAttachmentContext(attachment.contextState);
+      });
+      const readableIds = requestedIds.filter((id) => !unreadableIds.includes(id));
+
+      if (readableIds.length === 0 && unreadableIds.length > 0) {
+        return UNREADABLE_ATTACHMENT_MESSAGE;
+      }
+
+      if (deps.readAttachments) {
+        const result = await deps.readAttachments({
+          query: query as string,
+          attachmentIds: readableIds,
         });
-        const readableIds = requestedIds.filter((id) => !unreadableIds.includes(id));
-
-        if (readableIds.length === 0 && unreadableIds.length > 0) {
-          return UNREADABLE_ATTACHMENT_MESSAGE;
+        control.attachmentAnswer = { text: result.text, citations: result.citations };
+        for (const citation of result.citations) {
+          sink.emit({ version: 1, type: "citation", citation } as never);
         }
+        const imageOutputs = (result.images ?? []).map((image) => ({
+          type: "image",
+          image: image.dataUrl,
+          detail: "auto",
+        }));
+        const answerText = [
+          ...(unreadableIds.length > 0 ? [UNREADABLE_ATTACHMENT_MESSAGE] : []),
+          result.text,
+        ].filter(Boolean).join("\n\n");
+        if (imageOutputs.length === 0) return answerText;
+        return [
+          ...(answerText ? [{ type: "text", text: answerText }] : []),
+          ...imageOutputs,
+        ];
+      }
+      return unreadableIds.length > 0
+        ? UNREADABLE_ATTACHMENT_MESSAGE
+        : "[Lampiran belum dapat dibaca saat ini.]";
+    },
+  });
+  platformTools.unshift(readAttachments);
 
-        if (deps.readAttachments) {
-          const result = await deps.readAttachments({
-            query: query as string,
-            attachmentIds: readableIds,
-          });
-          control.attachmentAnswer = { text: result.text, citations: result.citations };
-          for (const citation of result.citations) {
-            sink.emit({ version: 1, type: "citation", citation } as never);
-          }
-          const imageOutputs = (result.images ?? []).map((image) => ({
-            type: "image",
-            image: image.dataUrl,
-            detail: "auto",
-          }));
-          const answerText = [
-            ...(unreadableIds.length > 0 ? [UNREADABLE_ATTACHMENT_MESSAGE] : []),
-            result.text,
-          ].filter(Boolean).join("\n\n");
-          if (imageOutputs.length === 0) return answerText;
-          return [
-            ...(answerText ? [{ type: "text", text: answerText }] : []),
-            ...imageOutputs,
-          ];
-        }
-        return unreadableIds.length > 0
-          ? UNREADABLE_ATTACHMENT_MESSAGE
-          : "[Lampiran belum dapat dibaca saat ini.]";
-      },
-    });
-      platformTools.unshift(readAttachments);
+  const prepareAttachments = buildTool({
+    name: "prepare_mcp_attachments",
+    description:
+      `Siapkan lampiran warga untuk digunakan dalam operasi layanan. Buat metadata review sebelum pengajuan.${attachmentOperationGuidance} Jika referensi skill menyediakan validator MCP, panggil validator tersebut sebelum atau segera setelah persiapan dan jangan menganggap persiapan sebagai validasi atau keberhasilan pengajuan. Gunakan hanya ketika warga meminta lampiran dipakai dalam pengajuan dan dokumen kebijakan memiliki field yang cocok.`,
+    parameters: z.object({
+      operation: z.string().min(1).max(200).describe(
+        `Identifier operasi canonical dari policy live.${attachmentOperationGuidance}`,
+      ),
+      assignments: z.array(
+        z.object({
+          attachmentId: z.string().uuid(),
+          fieldKey: z.string().min(1).max(200),
+        }).strict(),
+      ).min(1).max(10),
+    }).strict(),
+    execute: async ({ operation, assignments }) => {
+      const normalizedAssignments = assignments as Array<{ attachmentId: string; fieldKey: string }>;
+      if (
+        availableAttachments.length === 0
+        || normalizedAssignments.some(({ attachmentId }) => !availableAttachmentById.has(attachmentId))
+      ) {
+        return "[Lampiran belum tersedia untuk disiapkan. Minta warga mengunggah lampiran yang diperlukan terlebih dahulu.]";
+      }
 
-    const prepareAttachments = buildTool({
-      name: "prepare_mcp_attachments",
-      description:
-        `Siapkan lampiran warga untuk digunakan dalam operasi layanan. Buat metadata review sebelum pengajuan.${attachmentOperationGuidance} Jika referensi skill menyediakan validator MCP, panggil validator tersebut sebelum atau segera setelah persiapan dan jangan menganggap persiapan sebagai validasi atau keberhasilan pengajuan. Gunakan hanya ketika warga meminta lampiran dipakai dalam pengajuan dan dokumen kebijakan memiliki field yang cocok.`,
-      parameters: z.object({
-        operation: z.string().min(1).max(200).describe(
-          `Identifier operasi canonical dari policy live.${attachmentOperationGuidance}`,
-        ),
-        assignments: z.array(
-          z.object({
-            attachmentId: z.string().uuid(),
-            fieldKey: z.string().min(1).max(200),
-          }).strict(),
-        ).min(1).max(10),
-      }).strict(),
-      execute: async ({ operation, assignments }) => {
-        if (deps.prepareAttachments) {
-          const result = await deps.prepareAttachments({
-            operation: operation as string,
-            assignments: assignments as Array<{ attachmentId: string; fieldKey: string }>,
-          });
-          if (typeof result === "string") return result;
-          if (
-            typeof result.reviewVersion === "number"
-            && Number.isInteger(result.reviewVersion)
-            && result.reviewVersion >= 0
-          ) {
-            gate.current.reviewVersion = result.reviewVersion;
-          }
-          return result.message;
+      if (deps.prepareAttachments) {
+        const result = await deps.prepareAttachments({
+          operation: operation as string,
+          assignments: normalizedAssignments,
+        });
+        if (typeof result === "string") return result;
+        if (
+          typeof result.reviewVersion === "number"
+          && Number.isInteger(result.reviewVersion)
+          && result.reviewVersion >= 0
+        ) {
+          gate.current.reviewVersion = result.reviewVersion;
         }
-        return "[Lampiran belum dapat disiapkan saat ini. Minta warga mencoba lagi.]";
-      },
-    });
-    platformTools.push(prepareAttachments);
-  }
+        return result.message;
+      }
+      return "[Lampiran belum dapat disiapkan saat ini. Minta warga mencoba lagi.]";
+    },
+  });
+  platformTools.push(prepareAttachments);
 
   const submitTools = buildSubmitTools(live, {
     conversationId,
@@ -378,7 +406,10 @@ export function buildGovConversationAgent(input: {
     : statusTool
       ? toGovAgentModelToolName(statusTool.name)
       : undefined;
-  const instructions = compileGovAgentInstructions(live);
+  const instructions = [
+    compileGovAgentInstructions(live),
+    attachmentCapabilityInstructions(availableAttachments),
+  ].join("\n\n");
   const agentInstructions = forceKnowledgeSearch
     ? [
       instructions,

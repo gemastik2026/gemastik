@@ -141,7 +141,7 @@ export function GovAgentDialog({
   const readyAttachmentIds = getReadyAttachmentIds(attachments);
   const hasBlockingAttachment = attachments.some(isAttachmentBlockingSend);
   const canSend =
-    (draft.trim().length > 0 || readyAttachmentIds.length > 0) &&
+    draft.trim().length > 0 &&
     state.status !== "streaming" &&
     !hasBlockingAttachment;
 
@@ -175,9 +175,8 @@ export function GovAgentDialog({
 
   function submitDraft() {
     if (!canSend) return;
-    const message =
-      draft.trim() ||
-      "Tolong baca dan jelaskan dokumen yang saya lampirkan.";
+    const message = draft.trim();
+    if (!message) return;
     onSend(message, readyAttachmentIds);
     setDraft("");
   }
