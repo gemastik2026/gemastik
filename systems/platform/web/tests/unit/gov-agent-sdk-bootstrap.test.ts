@@ -211,6 +211,46 @@ describe("createGovAgentProviderOptions", () => {
     );
   });
 
+  it("replaces null assistant content before a vision follow-up reaches Ollama", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response("vision-response", { status: 200 }),
+    );
+    const boundedFetch = createBoundedOllamaFetch(
+      "http://127.0.0.1:11434",
+      fetchImpl,
+    );
+
+    await boundedFetch(
+      "http://127.0.0.1:11434/v1/chat/completions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          model: GENERATION_MODEL,
+          messages: [
+            {
+              role: "user",
+              content: [{ type: "image_url", image_url: { url: "data:image/png;base64,abc" } }],
+            },
+            {
+              role: "assistant",
+              content: null,
+              tool_calls: [{
+                id: "call-1",
+                type: "function",
+                function: { name: "search", arguments: "{\"query\":\"audit\"}" },
+              }],
+            },
+          ],
+          stream: false,
+        }),
+      },
+    );
+
+    const requestBody = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
+    expect(requestBody.messages[1].content).toBe("");
+    expect(requestBody.messages[0].content[0].type).toBe("image_url");
+  });
+
   it("converts native streaming tool output into one valid OpenAI stream", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({

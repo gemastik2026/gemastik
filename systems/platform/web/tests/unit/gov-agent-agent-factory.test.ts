@@ -96,6 +96,28 @@ function harness(forceKnowledgeSearch = false, forceStatusLookup = false) {
 }
 
 describe("buildGovConversationAgent", () => {
+  it("serializes side-effectful tool calls instead of allowing parallel mutations", () => {
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+      },
+    });
+
+    expect(built.agent.modelSettings.parallelToolCalls).toBe(false);
+  });
+
   it.each([
     ["jelaskan alur permohonan informasi", true],
     ["apa persyaratan dokumen PPID?", true],
@@ -285,6 +307,9 @@ describe("buildGovConversationAgent with attachments", () => {
     const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
     expect(toolNames).toContain("read_turn_attachments");
     expect(toolNames).toContain("prepare_mcp_attachments");
+    const prepareTool = (built.agent.tools as Array<{ name: string; description?: string }>)
+      .find((tool) => tool.name === "prepare_mcp_attachments");
+    expect(prepareTool?.description).toMatch(/validator MCP.*sebelum|sebelum.*validator MCP/is);
   });
 
   it("keeps both retrieval tools available without forcing attachment selection", () => {
@@ -629,6 +654,49 @@ describe("buildGovConversationAgent with attachments", () => {
       assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
     });
     expect(result).toBe("OK");
+  });
+
+  it("persists the review version returned by attachment preparation", async () => {
+    const gate = { current: initialGateState() };
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-1",
+      gate,
+      attachments: [{
+        id: "att-1",
+        displayName: "foto.png",
+        detectedMime: "image/png",
+        byteSize: 1000,
+        checksum: "a".repeat(64),
+        transportReady: true,
+        contextKind: "native_image",
+        contextState: "ready",
+        contextFailureCode: null,
+      }],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        prepareAttachments: async () => ({ message: "OK", reviewVersion: 3 }),
+      },
+    });
+
+    const tool = (built.agent.tools as unknown as Array<{
+      name: string;
+      execute: (args: Record<string, unknown>) => Promise<string>;
+    }>).find((candidate) => candidate.name === "prepare_mcp_attachments")!;
+    await tool.execute({
+      operation: "ppid.create_information_request",
+      assignments: [{ attachmentId: "att-1", fieldKey: "ktp" }],
+    });
+
+    expect(gate.current.reviewVersion).toBe(3);
   });
 
   it("read tool stores answer in attachmentAnswer control field", async () => {

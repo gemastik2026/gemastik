@@ -198,7 +198,7 @@ describe("compileSubmitParameters", () => {
     });
   });
 
-  it("keeps primitive transport types without enforcing business bounds or requiredness", () => {
+  it("keeps fields optional without enforcing business bounds or requiredness", () => {
     const tool = live().tools[0];
     const schema = compileSubmitParameters(live(), tool);
     expect(schema.safeParse({ nik: "3201234567890001", topik: "a" }).success).toBe(true);

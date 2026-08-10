@@ -327,6 +327,29 @@ describe("handleMutationInterruption", () => {
     expect(gate.reviewVersion).toBe(3);
   });
 
+  it("does not reopen the review when persisted argument object keys are reordered", () => {
+    const prior = interruptionGate({
+      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true },
+      consentId: crypto.randomUUID(),
+      confirmationId: crypto.randomUUID(),
+      operation: "ppid_submit_request",
+      pendingArguments: { nik: "3201234567890001", nama: "Budi" },
+      reviewVersion: 1,
+    });
+    const { gate, decision } = handleMutationInterruption({
+      gate: prior,
+      live: live(),
+      operation: "ppid_submit_request",
+      args: { nama: "Budi", nik: "3201234567890001" },
+      linkedDocumentFieldKeys: ["ktp"],
+    });
+
+    expect(decision.kind).toBe("approve-and-resume");
+    expect(gate.reviewVersion).toBe(1);
+    expect(gate.checklist.reviewAcknowledged).toBe(true);
+    expect(gate.checklist.confirmationAccepted).toBe(true);
+  });
+
   it("shows NIK in the review prompt while retaining the raw arguments", () => {
     const prior = interruptionGate({
       checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },

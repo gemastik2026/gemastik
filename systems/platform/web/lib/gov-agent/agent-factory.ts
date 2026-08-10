@@ -66,7 +66,10 @@ export type AgentFactoryDeps = {
       attachmentId: string;
       fieldKey: string;
     }>;
-  }) => Promise<string>;
+  }) => Promise<string | {
+    message: string;
+    reviewVersion?: number;
+  }>;
 };
 
 export type BuiltGovConversationAgent = {
@@ -236,6 +239,13 @@ export function buildGovConversationAgent(input: {
   platformTools.push(requestHandoff);
 
   if (availableAttachments.length > 0) {
+    const attachmentOperationIds = [...new Set([
+      ...live.documentPolicies.map((policy) => policy.operation),
+      ...live.tools.flatMap((tool) => tool.documentPolicies.map((policy) => policy.operation)),
+    ])].sort();
+    const attachmentOperationGuidance = attachmentOperationIds.length > 0
+      ? ` Nilai operation harus persis salah satu identifier operasi dari policy live berikut: ${attachmentOperationIds.join(", ")}. Gunakan identifier operasi tersebut, bukan nama tool submit_ yang terlihat oleh model.`
+      : " Nilai operation harus persis identifier operasi yang tercantum pada policy live.";
     const readAttachments = buildTool({
       name: "read_turn_attachments",
       description:
@@ -290,9 +300,11 @@ export function buildGovConversationAgent(input: {
     const prepareAttachments = buildTool({
       name: "prepare_mcp_attachments",
       description:
-        "Siapkan lampiran warga untuk digunakan dalam operasi layanan. Buat metadata review sebelum pengajuan. Gunakan hanya ketika warga meminta lampiran dipakai dalam pengajuan dan dokumen kebijakan memiliki field yang cocok.",
+        `Siapkan lampiran warga untuk digunakan dalam operasi layanan. Buat metadata review sebelum pengajuan.${attachmentOperationGuidance} Jika referensi skill menyediakan validator MCP, panggil validator tersebut sebelum atau segera setelah persiapan dan jangan menganggap persiapan sebagai validasi atau keberhasilan pengajuan. Gunakan hanya ketika warga meminta lampiran dipakai dalam pengajuan dan dokumen kebijakan memiliki field yang cocok.`,
       parameters: z.object({
-        operation: z.string().min(1).max(200),
+        operation: z.string().min(1).max(200).describe(
+          `Identifier operasi canonical dari policy live.${attachmentOperationGuidance}`,
+        ),
         assignments: z.array(
           z.object({
             attachmentId: z.string().uuid(),
@@ -302,10 +314,19 @@ export function buildGovConversationAgent(input: {
       }).strict(),
       execute: async ({ operation, assignments }) => {
         if (deps.prepareAttachments) {
-          return deps.prepareAttachments({
+          const result = await deps.prepareAttachments({
             operation: operation as string,
             assignments: assignments as Array<{ attachmentId: string; fieldKey: string }>,
           });
+          if (typeof result === "string") return result;
+          if (
+            typeof result.reviewVersion === "number"
+            && Number.isInteger(result.reviewVersion)
+            && result.reviewVersion >= 0
+          ) {
+            gate.current.reviewVersion = result.reviewVersion;
+          }
+          return result.message;
         }
         return "[Lampiran belum dapat disiapkan saat ini. Minta warga mencoba lagi.]";
       },
@@ -382,7 +403,10 @@ export function buildGovConversationAgent(input: {
     name: "gov-conversation-agent",
     instructions: agentInstructions,
     model: deps.model ?? GOV_AGENT_MODEL,
-    ...(forcedToolChoice ? { modelSettings: { toolChoice: forcedToolChoice } } : {}),
+    modelSettings: {
+      parallelToolCalls: false,
+      ...(forcedToolChoice ? { toolChoice: forcedToolChoice } : {}),
+    },
     tools: [...platformTools, ...submitTools] as never,
     mcpServers,
     mcpConfig: {

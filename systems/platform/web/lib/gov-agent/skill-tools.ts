@@ -73,6 +73,8 @@ export function compileSubmitParameters(
       || key === "idempotencyKey"
       || managedFieldKeys.has(key)
     ) continue;
+    // Keep only primitive transport typing here. The MCP server owns
+    // requiredness, enum, format, bounds, and all other business validation.
     shape[key] = transportSchemaFor(property).optional();
   }
   return z.object(shape);

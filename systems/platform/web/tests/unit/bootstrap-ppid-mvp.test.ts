@@ -143,6 +143,7 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
     if (pkg.name === "Permohonan Informasi Publik") {
       expect(flowReference).toMatch(/validasi.*sebelum.*(lampiran|gate|pengajuan)/is);
       expect(flowReference).toMatch(/umpan balik|coba lagi|retry/i);
+      expect(flowReference).toMatch(/submit.*gate|gate.*submit/i);
       expect(dataReference).toMatch(/validator.*MCP|MCP.*validasi/i);
       expect(dataReference).toMatch(/perbaiki.*coba|coba.*ulang|umpan balik/i);
     }

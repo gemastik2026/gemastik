@@ -114,7 +114,10 @@ export type TurnRunnerDeps = {
       attachmentId: string;
       fieldKey: string;
     }>;
-  }) => Promise<string>;
+  }) => Promise<string | {
+    message: string;
+    reviewVersion?: number;
+  }>;
   loadHistory: (conversationId: string) => Promise<StoredConversationMessage[]>;
 };
 

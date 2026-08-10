@@ -153,6 +153,7 @@ describe("compileGovAgentInstructions", () => {
 
     expect(prompt).toMatch(/setelah.*prepare_mcp_attachments.*berhasil.*submit_/is);
     expect(prompt).toMatch(/jangan.*berhenti.*menunggu|jangan.*membalas.*prosa.*setelah.*prepare/is);
+    expect(prompt).toMatch(/panggil submit_.*gerbang.*belum.*persetujuan|submit_.*membuka.*gerbang/is);
   });
 
   it("prioritizes direct visual analysis for native-image questions", () => {
@@ -225,10 +226,12 @@ describe("compileGovAgentInstructions", () => {
 
     expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
     expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
+    expect(prompt).toMatch(/format kebijakan.*image\/png.*application\/vnd/i);
     expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
     expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
     expect(prompt).toMatch(/MCP_VALIDATION_ERROR|umpan balik.*validasi/is);
     expect(prompt).toMatch(/makna.*natural|bahasa natural|ambigu/is);
+    expect(prompt).toMatch(/jangan menyamakan prosa.*hasil tool.*validasi/is);
     expect(prompt).not.toContain("membaca` berarti `melihat_membaca");
     expect(prompt).not.toContain("Field Email harus");
   });

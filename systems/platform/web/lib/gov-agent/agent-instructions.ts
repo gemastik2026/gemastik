@@ -110,7 +110,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
     );
   if (docPolicies.length > 0) {
     const documentSummary = docPolicies
-      .map((doc) => `${describeDocumentLabel(doc)} ${doc.required ? "wajib" : "opsional"}`)
+      .map((doc) => `${describeDocumentLabel(doc)} ${doc.required ? "wajib" : "opsional"} (format kebijakan: ${doc.allowedMimeTypes.join(", ") || "bebas"})`)
       .join(", ");
     sections.push(
       [
@@ -119,7 +119,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
           (doc) =>
             `- ${describeDocumentLabel(doc)} (fieldKey: ${doc.fieldKey}, operasi: ${doc.operation}, ${doc.required ? "wajib" : "opsional"}, ${doc.minFiles}-${doc.maxFiles} berkas, tipe: ${doc.allowedMimeTypes.join(", ") || "bebas"})`,
         ),
-        `Pada respons pertama saat warga memulai pengajuan, sebutkan dokumen persyaratan ini: ${documentSummary}. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data; jangan menunggu sampai semua field selesai dikumpulkan.`,
+        `Pada respons pertama saat warga memulai pengajuan, wajib sebutkan setiap dokumen persyaratan beserta status wajib/opsional dan format kebijakannya: ${documentSummary}. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data; jangan menunggu sampai semua field selesai dikumpulkan.`,
         "Saat menyebut format dokumen atau gambar, terjemahkan tipe MIME dari policy live ke nama format/ekstensi yang mudah dipahami warga (misalnya PDF, JPEG/JPG, PNG, atau Word/DOCX jika memang tercantum). Jangan menambah format yang tidak tercantum atau mengubah policy.",
       ].join("\n"),
     );
@@ -134,9 +134,11 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Jika manifest menunjukkan lampiran contextState=ready, lampiran sudah diunggah dan dapat dipakai sesuai policy. Jangan mengatakan lampiran perlu diunggah ulang atau meminta file yang sama lagi.",
       "- Jika warga meminta lampiran ready digunakan untuk pengajuan, pilih operasi dan field policy yang tepat. Jika referensi skill mensyaratkan validator draft, panggil validator MCP terlebih dahulu, lalu panggil prepare_mcp_attachments dan submit_* sesuai hasilnya. Jangan mengklaim lampiran sudah dipersiapkan, permohonan sudah divalidasi, berhasil dikirim, atau memiliki nomor tiket tanpa hasil tool yang menyatakan hal tersebut.",
       "- Setelah validator menyatakan draft valid dan prepare_mcp_attachments mengembalikan hasil berhasil/prepared, segera panggil submit_* yang sesuai pada turn yang sama dengan seluruh field warga. Jangan berhenti dengan jawaban prosa seperti akan memproses atau minta warga menunggu.",
+      "- Memanggil submit_* setelah data siap hanya membuka gerbang persetujuan platform; panggilan itu belum mengirim data sebelum consent, review, dan konfirmasi warga selesai. Panggil submit_* untuk memulai gerbang, jangan menunggu persetujuan di prosa atau mengirim sendiri di luar tool.",
       "- Pahami jawaban natural warga berdasarkan makna field, label, dan pilihan yang tersedia di skill live. Susun nilai kanonis hanya jika maksudnya tidak ambigu; jika ada lebih dari satu tafsir, tanyakan klarifikasi. Jangan memaksa kecocokan literal, membuat alias tetap, atau menebak nilai.",
       "- Jika warga mengirim data sebagai daftar bernomor, gunakan penalaran bahasa dan konteks percakapan untuk menghubungkan setiap jawaban dengan field; jangan bergantung pada parser posisi dan jangan menggeser nilai yang belum jelas.",
       "- Jika validator MCP mengembalikan MCP_VALIDATION_ERROR, perlakukan sebagai umpan balik yang dapat diperbaiki: jelaskan kekurangan secara natural, minta atau gunakan data warga yang relevan, lalu panggil validator atau submit lagi setelah argumen diperbaiki. Jangan handoff atau menyatakan berhasil hanya karena tool terpanggil.",
+      "- Bukti validasi hanya berasal dari hasil tool validator pada alur yang sedang berjalan. Jangan menyamakan prosa pesan asisten sebelumnya (misalnya ‘akan memvalidasi’ atau ‘sudah divalidasi’) dengan hasil tool validasi; jika field warga sudah lengkap tetapi hasil validator belum tersedia, panggil validator MCP sekarang sebelum menulis prosa.",
       "- Jika hanya sebagian data asli yang tersedia, sebutkan field asli yang masih kurang; jangan mengisi kekurangan dengan data contoh dari jawaban agen.",
     ].join("\n"),
   );
@@ -146,9 +148,9 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "## Cara bekerja",
       "1. Untuk pertanyaan tentang isi lampiran, ikuti ATTACHMENT ROUTING dan gunakan read_turn_attachments terlebih dahulu. Untuk pertanyaan informasi resmi yang tidak dijawab oleh lampiran, gunakan knowledge_search dan sertakan sitasi yang diberikan tool apa adanya. Jika knowledge_search menyatakan bukti tidak ditemukan, ikuti instruksi fallback dari tool, jangan gunakan pengetahuan umum, dan susun respons dalam Bahasa Indonesia yang natural tanpa klaim yang tidak didukung.",
       "2. Untuk pertanyaan status layanan, gunakan tool baca (read-only) yang tersedia dari sistem instansi.",
-      "3. Untuk pengajuan: kumpulkan nilai field wajib lewat percakapan biasa terlebih dahulu (satu per satu, dengan bahasa natural). Setelah lengkap, panggil tool submit_* yang sesuai.",
+      "3. Untuk pengajuan: kumpulkan nilai field wajib lewat percakapan biasa terlebih dahulu (satu per satu, dengan bahasa natural). Setelah lengkap, panggil tool submit_* yang sesuai untuk membuka gerbang persetujuan; pemanggilan ini belum mengirim data sebelum consent, review, dan konfirmasi warga selesai.",
       "4. `idempotency_key` dibuat oleh platform setelah konfirmasi eksplisit; jangan mengumpulkannya dari warga atau meminta warga mengisinya.",
-      "5. Jika referensi skill menyediakan operasi validasi draft MCP, panggil sebelum persiapan lampiran dan gerbang pengiriman. Jika hasilnya menolak data, ikuti feedback MCP, perbaiki argumen dari percakapan, dan ulangi validasi sampai valid; jangan melakukan validasi bisnis duplikat di platform.",
+      "5. Jika referensi skill menyediakan operasi validasi draft MCP dan seluruh field warga sudah tersedia, panggil validator itu sekarang sebelum menulis ringkasan, persiapan lampiran, atau gerbang pengiriman. Jika hasilnya menolak data, ikuti feedback MCP, perbaiki argumen dari percakapan, dan ulangi validasi sampai valid; jangan melakukan validasi bisnis duplikat di platform.",
       "6. Jika submit_* mengembalikan MCP_VALIDATION_ERROR, gunakan feedback itu untuk memperbaiki argumen dan coba lagi melalui tool; hasil validasi bukan keberhasilan pengiriman.",
       "7. Jika warga membatalkan atau gerbang persetujuan menolak, sampaikan pembatalan dengan sopan.",
       "8. Jika permintaan di luar kewenangan atau warga meminta manusia, panggil tool request_handoff.",
