@@ -32,6 +32,7 @@ from app.services.objections import (
     ObjectionDraft,
     ObjectionNotFoundError,
     ObjectionService,
+    ObjectionValidationResult,
 )
 from app.services.reporting import ReportingService
 
@@ -206,6 +207,18 @@ def validate_draft(draft: InformationRequestDraft) -> ValidationResult:
 
 
 @router.post(
+    "/objections/validate",
+    response_model=ObjectionValidationResult,
+    dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
+)
+def validate_objection(
+    draft: ObjectionDraft,
+    session: Annotated[Session, Depends(get_db)],
+) -> ObjectionValidationResult:
+    return ObjectionService.validate(session, draft)
+
+
+@router.post(
     "/information-requests/lookup",
     response_model=list[IntegrationStatusRead],
     dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
@@ -304,6 +317,10 @@ async def create_request(
         ktp_upload = None
         tor_upload = None
 
+    validation = InformationRequestService.validate(draft)
+    if not validation.valid:
+        raise HTTPException(status_code=422, detail=validation.model_dump())
+
     request_hash = compute_request_hash(draft.model_dump())
 
     existing = session.exec(
@@ -395,6 +412,14 @@ def create_objection(
             status_code=500,
             detail="Duplicate idempotency record missing objection",
         )
+
+    validation = ObjectionService.validate(session, draft)
+    if not validation.valid:
+        if any("tidak ditemukan" in issue.lower() for issue in validation.issues):
+            raise HTTPException(status_code=404, detail=validation.issues[0])
+        if any("sudah terdaftar" in issue.lower() for issue in validation.issues):
+            raise HTTPException(status_code=409, detail=validation.issues[0])
+        raise HTTPException(status_code=422, detail=validation.model_dump())
 
     try:
         result = ObjectionService.create(

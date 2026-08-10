@@ -57,6 +57,26 @@ export type Citation = z.infer<typeof citationSchema>;
 
 export const promptDescriptorSchema = z.discriminatedUnion("kind", [
   z.object({
+    kind: z.literal("review_consent"),
+    consentId: z.uuid(),
+    operation: z.string().min(1).max(200),
+    reviewVersion: z.number().int().nonnegative(),
+    fields: z.array(z.object({
+      fieldKey: z.string(),
+      label: z.string(),
+      value: z.string(),
+    }).strict()).min(1),
+    attachments: z.array(z.object({
+      id: z.string(),
+      displayName: z.string(),
+      detectedMime: z.string().nullable(),
+      byteSize: z.number().int().nonnegative(),
+      fieldKey: z.string(),
+      eligible: z.boolean(),
+      reasons: z.array(z.string()),
+    }).strict()).optional(),
+  }).strict(),
+  z.object({
     kind: z.literal("consent"),
     consentId: z.uuid(),
     purpose: z.string().min(1).max(500),
@@ -180,5 +200,6 @@ export const gateStateSchema = z.object({
   reviewVersion: z.number().int().nonnegative(),
   operation: z.string().max(200).nullable(),
   pendingArguments: z.record(z.string(), z.unknown()).nullable(),
+  validationFingerprint: z.string().regex(/^[a-f0-9]{64}$/).nullable().default(null),
 }).strict();
 export type GateState = z.infer<typeof gateStateSchema>;

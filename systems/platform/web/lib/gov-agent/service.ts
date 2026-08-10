@@ -23,6 +23,7 @@ import { createDispatchMutationFn } from "./mutation-dispatch";
 import { initialGateState } from "./gatekeeper";
 import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
 import { AttachmentRepositoryImpl } from "./attachments/repository";
+import { validateRuntimeMcpTool } from "@/lib/mcp/service";
 
 function hexFromBuffer(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -315,6 +316,35 @@ export class GovAgentServiceImpl implements GovAgentService {
             availableAttachments,
             deps: {
               dispatch: createDispatchMutationFn(this.attachments),
+              validateSubmission: async ({ operation, arguments: args, signal }) => {
+                const mutationTool = live.tools.find(
+                  (tool) => tool.available && tool.mutation && tool.runtimeName === operation,
+                );
+                if (!mutationTool?.validationTool) {
+                  return {
+                    status: "unavailable" as const,
+                    message: "Validator MCP untuk operasi ini belum tersedia; pengajuan belum dikirim.",
+                  };
+                }
+                const validator = live.tools.find(
+                  (tool) =>
+                    tool.available
+                    && !tool.mutation
+                    && tool.connectionId === mutationTool.connectionId
+                    && (tool.runtimeName === mutationTool.validationTool || tool.name === mutationTool.validationTool),
+                );
+                if (!validator) {
+                  return {
+                    status: "unavailable" as const,
+                    message: "Validator MCP untuk operasi ini tidak aktif; pengajuan belum dikirim.",
+                  };
+                }
+                return validateRuntimeMcpTool({
+                  qualifiedName: validator.runtimeName,
+                  arguments: args,
+                  signal,
+                });
+              },
               listLinkedFormAttachments: (input) => this.attachments.listLinkedFormAttachments(input),
               listPreparedAttachments: (input) => this.attachments.listPreparedAttachments(input),
               lockAttachmentReview: (input) => this.attachments.lockReview(input),

@@ -73,6 +73,25 @@ function readableFieldKey(fieldKey: string): string {
 }
 
 function promptToChatMessage(prompt: PromptDescriptor): string {
+  if (prompt.kind === "review_consent") {
+    const attachmentSummary = prompt.attachments?.length
+      ? [
+          "Lampiran yang disiapkan:",
+          ...prompt.attachments.map(
+            (attachment) => `- ${attachment.displayName} untuk ${readableFieldKey(attachment.fieldKey)}`,
+          ),
+        ].join("\n")
+      : null;
+    return [
+      "Berikut ringkasan data pengajuan:",
+      prompt.fields
+        .map((field) => `- ${field.label}: ${field.value}`)
+        .join("\n"),
+      ...(attachmentSummary ? [attachmentSummary] : []),
+      'Balas "ya" jika sudah benar untuk menyetujui dan langsung mengirim data. Balas "tidak" untuk membatalkan.',
+    ].join("\n\n");
+  }
+
   if (prompt.kind === "consent") {
     return [
       `Saya sudah menyiapkan data untuk ${prompt.purpose}.`,

@@ -69,10 +69,25 @@ function validationFeedback(value: unknown): string | null {
     : null;
 }
 
+function validationDetailsFeedback(value: unknown): string | null {
+  const details = asRecord(value);
+  if (!details) return null;
+  const fields = Array.isArray(details.fields)
+    ? details.fields.filter((field): field is string => typeof field === "string").slice(0, 20)
+    : [];
+  const issues = Array.isArray(details.issues)
+    ? details.issues.filter((issue): issue is string => typeof issue === "string").slice(0, 20)
+    : [];
+  const feedback = [...issues, ...(fields.length > 0 ? [`field: ${fields.join(", ")}`] : [])].join("; ");
+  return validationFeedback(`MCP validation: ${feedback}`);
+}
+
 function envelopeValidationFeedback(envelope: Record<string, unknown>): string | null {
   const error = asRecord(envelope.error);
   if (error) {
     const code = typeof error.code === "string" ? error.code : "";
+    const details = validationDetailsFeedback(error.details);
+    if (details) return details;
     const message = validationFeedback(error.message);
     if (message && /validation|valid|invalid|parameter|argument|schema|field|format|enum/i.test(code + message)) {
       return message;

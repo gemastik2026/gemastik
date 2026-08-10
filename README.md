@@ -150,7 +150,7 @@ docker compose -f compose.yml -f compose.dev.yml --env-file .env exec \
 ```
 
 The command updates an existing `PPID Adapter`, invalidates stale discovery/mappings,
-checks health, discovers all seven tools at a new revision, rebuilds mappings, runs
+checks health, discovers all eight tools at a new revision, rebuilds mappings, runs
 required scenarios, and republishes.
 
 ### Deployed PPID endpoint

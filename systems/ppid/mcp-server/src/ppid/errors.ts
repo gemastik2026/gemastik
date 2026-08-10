@@ -9,6 +9,11 @@ export type ErrorCode =
   | "RECONCILIATION_INCONSISTENT"
   | "UPSTREAM_CONTRACT_INVALID";
 
+export type ValidationDetails = {
+  fields: string[];
+  issues: string[];
+};
+
 export const SAFE_ERROR_MESSAGES: Record<ErrorCode, string> = {
   INVALID_INPUT: "Request input is invalid",
   AUTHENTICATION_FAILED: "Upstream authentication failed",
@@ -26,6 +31,7 @@ export class PpidError extends Error {
     public readonly code: ErrorCode,
     message: string,
     public readonly retryable: boolean,
+    public readonly validation?: ValidationDetails,
   ) {
     super(message);
     this.name = "PpidError";
