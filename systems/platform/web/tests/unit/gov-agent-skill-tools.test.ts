@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   submitToolName,
   compileSubmitParameters,
@@ -155,7 +155,7 @@ describe("compileSubmitParameters", () => {
     });
   });
 
-  it("enforces email format and accepts natural select values for the model", () => {
+  it("leaves email and enum validation to MCP", () => {
     const base = live();
     const skill = {
       ...base.skills[0]!,
@@ -189,34 +189,32 @@ describe("compileSubmitParameters", () => {
     );
 
     expect(schema.safeParse({
-      nik: "3201234567890001", email: "email", cara_memperoleh: "membaca",
-    }).success).toBe(false);
+      nik: "3201234567890001", email: "email", cara_memperoleh: "baca",
+    }).success).toBe(true);
     expect(schema.parse({
-      nik: "3201234567890001", email: "faishal123@gmail.com", cara_memperoleh: "membaca",
+      nik: "3201234567890001", email: "email", cara_memperoleh: "baca",
     })).toEqual({
-      nik: "3201234567890001", email: "faishal123@gmail.com", cara_memperoleh: "membaca",
+      nik: "3201234567890001", email: "email", cara_memperoleh: "baca",
     });
   });
 
-  it("derives zod types, bounds, enums, and required-ness from the input schema", () => {
+  it("keeps primitive transport types without enforcing business bounds or requiredness", () => {
     const tool = live().tools[0];
     const schema = compileSubmitParameters(live(), tool);
     expect(schema.safeParse({ nik: "3201234567890001", topik: "a" }).success).toBe(true);
-    expect(schema.safeParse({ nik: "123", topik: "a" }).success).toBe(false);
-    expect(schema.safeParse({ nik: "3201234567890001", topik: "zzz" }).success).toBe(false);
-    expect(schema.safeParse({ nik: "3201234567890001", topik: "a", prioritas: 9 }).success).toBe(false);
+    expect(schema.safeParse({ nik: "123", topik: "zzz" }).success).toBe(true);
+    expect(schema.safeParse({ nik: "3201234567890001", topik: "a", prioritas: 9 }).success).toBe(true);
     expect(schema.safeParse({ nik: "3201234567890001", topik: "a", setuju: true }).success).toBe(true);
     expect(schema.safeParse({ nik: "3201234567890001", topik: "a" }).success).toBe(true);
   });
 
-  it("skill field validation tightens schema validation", () => {
+  it("does not apply skill field validation to runtime arguments", () => {
     const tool = live().tools[0];
     const schema = compileSubmitParameters(live(), tool);
-    // input schema allows any 16-char string, skill pattern requires digits only
-    expect(schema.safeParse({ nik: "abcdefabcdefabcd", topik: "a" }).success).toBe(false);
+    expect(schema.safeParse({ nik: "abcdefabcdefabcd", topik: "a" }).success).toBe(true);
   });
 
-  it("uses the strongest-overlap skill for mutation field validation", () => {
+  it("uses the strongest-overlap skill only to identify the operation", () => {
     const base = live();
     const baseSkill = base.skills[0]!;
     const narrowSkill = {
@@ -261,7 +259,7 @@ describe("compileSubmitParameters", () => {
     const schema = compileSubmitParameters(configured, configuredTool);
 
     expect(schema.safeParse({ nik: "SECOND", topik: "a" }).success).toBe(true);
-    expect(schema.safeParse({ nik: "FIRST", topik: "a" }).success).toBe(false);
+    expect(schema.safeParse({ nik: "FIRST", topik: "a" }).success).toBe(true);
   });
 
   it("fails closed when a mutation has no matching skill", () => {
@@ -316,5 +314,25 @@ describe("buildSubmitTools", () => {
     const tools = buildSubmitTools(live(), deps(gate));
     const result = await tools[0].execute({ nik: "3201234567890001", topik: "a" } as never, undefined as never);
     expect(result).toBe("Terkirim. Nomor tiket: T-1");
+  });
+
+  it("forwards raw business arguments to MCP without normalization", async () => {
+    const gate = initialGateState();
+    gate.checklist = { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true };
+    gate.operation = "ppid.submit request";
+    gate.pendingArguments = { nik: "bukan-NIK", topik: "bahasa warga" };
+    const dispatch = vi.fn(async (input: { arguments: Record<string, unknown> }) => ({
+      outcome: "submitted" as const,
+      message: JSON.stringify(input.arguments),
+    }));
+    const tools = buildSubmitTools(live(), {
+      ...deps(gate),
+      dispatch,
+    });
+    const result = await tools[0].execute({ nik: "bukan-NIK", topik: "bahasa warga" } as never, undefined as never);
+    expect(result).toContain("bukan-NIK");
+    expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({
+      arguments: { nik: "bukan-NIK", topik: "bahasa warga" },
+    }));
   });
 });

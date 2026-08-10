@@ -3,7 +3,6 @@ import {
   initialGateState,
   handleMutationInterruption,
   transitionGate,
-  validateFieldValues,
   skillForOperation,
   type GateDecision,
 } from "@/lib/gov-agent/gatekeeper";
@@ -90,38 +89,6 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
 function interruptionGate(overrides: Partial<GateState> = {}): GateState {
   return { ...initialGateState(), ...overrides };
 }
-
-describe("validateFieldValues", () => {
-  it("returns issues for missing and invalid required fields", () => {
-    const issues = validateFieldValues(live().skills[0].fields, {
-      nik: "123",
-    });
-    expect(issues).toHaveLength(2);
-    expect(issues.join(" ")).toContain("NIK");
-    expect(issues.join(" ")).toContain("Nama Lengkap");
-  });
-
-  it("returns no issues when all required fields are valid", () => {
-    expect(
-      validateFieldValues(live().skills[0].fields, {
-        nik: "3201234567890001",
-        nama: "Budi",
-      }),
-    ).toEqual([]);
-  });
-
-  it("validates email fields as email addresses instead of accepting the delivery option", () => {
-    const fields = [
-      {
-        id: "email", fieldKey: "email", label: "Email", fieldType: "email" as const,
-        required: true, sortOrder: 1, validation: {},
-      },
-    ];
-
-    expect(validateFieldValues(fields, { email: "email" }).join(" ")).toMatch(/Email.*format/i);
-    expect(validateFieldValues(fields, { email: "faishal123@gmail.com" })).toEqual([]);
-  });
-});
 
 describe("handleMutationInterruption", () => {
   it("returns no skill for a mutation with zero schema overlap", () => {
@@ -237,7 +204,7 @@ describe("handleMutationInterruption", () => {
     expect((result.decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("consent");
   });
 
-  it("rejects with the missing field list when fields are incomplete", () => {
+  it("keeps incomplete business arguments for MCP validation", () => {
     const { gate, decision } = handleMutationInterruption({
       gate: interruptionGate(),
       live: live(),
@@ -245,9 +212,10 @@ describe("handleMutationInterruption", () => {
       args: { nik: "3201234567890001" },
       linkedDocumentFieldKeys: ["ktp"],
     });
-    expect(decision.kind).toBe("reject");
-    expect((decision as Extract<GateDecision, { kind: "reject" }>).message).toContain("Nama Lengkap");
-    expect(gate.checklist.fieldsComplete).toBe(false);
+    expect(decision.kind).toBe("prompt");
+    expect((decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("consent");
+    expect(gate.checklist.fieldsComplete).toBe(true);
+    expect(gate.pendingArguments).toEqual({ nik: "3201234567890001" });
   });
 
   it("rejects when a required document is not linked", () => {
@@ -280,7 +248,7 @@ describe("handleMutationInterruption", () => {
     expect(gate.pendingPrompt).toEqual(prompt);
   });
 
-  it("normalizes natural PPID choices before storing arguments for review and dispatch", () => {
+  it("keeps natural values unchanged until MCP validates them", () => {
     const base = live();
     const skill = {
       ...base.skills[0]!,
@@ -325,9 +293,38 @@ describe("handleMutationInterruption", () => {
     expect(result.decision.kind).toBe("prompt");
     expect(result.gate.pendingArguments).toMatchObject({
       email: "faishal123@gmail.com",
-      cara_memperoleh: "melihat_membaca",
+      cara_memperoleh: "membaca",
       cara_mendapatkan_salinan: "email",
     });
+  });
+
+  it("invalidates review and confirmation when MCP retry changes arguments", () => {
+    const prior = interruptionGate({
+      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true },
+      consentId: crypto.randomUUID(),
+      confirmationId: crypto.randomUUID(),
+      operation: "ppid_submit_request",
+      pendingArguments: { nik: "3201234567890001", nama: "Budi" },
+      reviewVersion: 2,
+    });
+    const { gate, decision } = handleMutationInterruption({
+      gate: prior,
+      live: live(),
+      operation: "ppid_submit_request",
+      args: { nik: "3201234567890001", nama: "Budi Santoso" },
+      linkedDocumentFieldKeys: ["ktp"],
+    });
+
+    expect(decision.kind).toBe("prompt");
+    expect((decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("review");
+    expect(gate.checklist).toEqual({
+      fieldsComplete: true,
+      consentRecorded: true,
+      reviewAcknowledged: false,
+      confirmationAccepted: false,
+    });
+    expect(gate.confirmationId).toBeNull();
+    expect(gate.reviewVersion).toBe(3);
   });
 
   it("shows NIK in the review prompt while retaining the raw arguments", () => {
