@@ -77,7 +77,11 @@ function hasLockedModel(models: string[], required: string) {
   return models.some((model) => normalizeModelName(model) === required);
 }
 
-function createOllamaHealthChecker(baseUrl: string, fetchImpl: typeof fetch) {
+function createOllamaHealthChecker(
+  baseUrl: string,
+  fetchImpl: typeof fetch,
+  portProbe: (host: string, port: number) => Promise<boolean>,
+) {
   const normalizedBaseUrl = baseUrl.replace(/\/$/, "");
   const url = new URL(normalizedBaseUrl);
   const port = url.port ? Number(url.port) : 80;
@@ -85,7 +89,7 @@ function createOllamaHealthChecker(baseUrl: string, fetchImpl: typeof fetch) {
   return async function checkOllama(): Promise<AiHealth | null> {
     let portOpen = false;
     try {
-      portOpen = await probeLoopbackPort(url.hostname, port);
+      portOpen = await portProbe(url.hostname, port);
     } catch {
       portOpen = false;
     }
@@ -162,7 +166,7 @@ export function createAiHealthChecker({
     agentId: RESERVED_AGENT_ID,
   }),
 }: CreateAiHealthCheckerOptions) {
-  const checkOllama = createOllamaHealthChecker(baseUrl, fetchImpl);
+  const checkOllama = createOllamaHealthChecker(baseUrl, fetchImpl, portProbe);
   const checkLightrag = createLightragHealthChecker(lightragClient, workspaceKey);
 
   return async function getAiHealth(): Promise<AiHealth> {
