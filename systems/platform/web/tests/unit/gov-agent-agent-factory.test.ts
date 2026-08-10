@@ -268,12 +268,90 @@ describe("buildGovConversationAgent", () => {
     expect(events.some((event) => event.type === "error")).toBe(false);
   });
 
-  it("no attachments means neither attachment tool is exposed", () => {
+  it("keeps attachment tools registered when the turn has no attachments", () => {
     const { built } = harness();
     const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
-    expect(toolNames).not.toContain("read_turn_attachments");
-    expect(toolNames).not.toContain("prepare_mcp_attachments");
+    expect(toolNames).toContain("read_turn_attachments");
+    expect(toolNames).toContain("prepare_mcp_attachments");
     expect(toolNames).not.toContain("suggest_attachment_fields");
+  });
+
+  it("does not call the attachment reader when the turn has no attachment catalog", async () => {
+    const readAttachments = vi.fn().mockResolvedValue({ text: "tidak boleh dipakai", citations: [] });
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-no-attachments-read",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        readAttachments,
+      },
+    });
+
+    const tool = (built.agent.tools as Array<{
+      name: string;
+      execute: (args: Record<string, unknown>) => Promise<unknown>;
+    }>).find((candidate) => candidate.name === "read_turn_attachments")!;
+
+    await expect(tool.execute({
+      query: "Baca dokumen",
+      attachmentIds: ["00000000-0000-4000-8000-000000000099"],
+    })).resolves.toMatch(/lampiran.*tersedia|unggah.*lampiran/i);
+    expect(readAttachments).not.toHaveBeenCalled();
+  });
+
+  it("does not call attachment preparation when the turn has no attachment catalog", async () => {
+    const prepareAttachments = vi.fn().mockResolvedValue("tidak boleh dipakai");
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-no-attachments-prepare",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        prepareAttachments,
+      },
+    });
+
+    const tool = (built.agent.tools as Array<{
+      name: string;
+      execute: (args: Record<string, unknown>) => Promise<unknown>;
+    }>).find((candidate) => candidate.name === "prepare_mcp_attachments")!;
+
+    await expect(tool.execute({
+      operation: "ppid.create_information_request",
+      assignments: [{
+        attachmentId: "00000000-0000-4000-8000-000000000099",
+        fieldKey: "ktp",
+      }],
+    })).resolves.toMatch(/lampiran.*tersedia|unggah.*lampiran/i);
+    expect(prepareAttachments).not.toHaveBeenCalled();
+  });
+
+  it("tells the model when attachment tools have no catalog to work with", () => {
+    const { built } = harness();
+    const instructions = String(built.agent.instructions);
+
+    expect(instructions).toMatch(/turn ini.*tidak memiliki.*lampiran|tidak ada.*lampiran.*turn ini/is);
+    expect(instructions).toMatch(/jangan.*memanggil.*prepare_mcp_attachments/is);
+    expect(instructions).toMatch(/jangan.*mengarang.*(?:id|lampiran)/is);
   });
 });
 
@@ -356,6 +434,7 @@ describe("buildGovConversationAgent with attachments", () => {
     expect(built.agent.modelSettings.toolChoice).not.toBe("read_turn_attachments");
     expect(String(built.agent.instructions)).toContain("lampiran pada turn saat ini");
     expect(String(built.agent.instructions)).toContain("lampiran siap-baca terbaru");
+    expect(String(built.agent.instructions)).toMatch(/manifest lampiran.*tersedia|katalog lampiran.*tersedia/is);
     expect(String(built.agent.instructions)).toContain("JANGAN memanggil knowledge_search");
     expect(String(built.agent.instructions)).toContain("siapa penanggung jawab mata kuliah");
   });

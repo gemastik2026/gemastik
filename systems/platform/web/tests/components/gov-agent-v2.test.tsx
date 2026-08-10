@@ -518,7 +518,7 @@ describe("GovAgentDialog component", () => {
     );
   });
 
-  it("can send a ready document through the ordinary composer without typed text", async () => {
+  it("does not send a ready document without an explicit instruction", async () => {
     const user = userEvent.setup();
     const onSend = vi.fn();
     render(
@@ -546,11 +546,48 @@ describe("GovAgentDialog component", () => {
       />,
     );
 
+    const sendButton = screen.getByRole("button", { name: "Kirim pesan" });
+    expect(sendButton).toBeDisabled();
+    await user.click(sendButton);
+
+    expect(onSend).not.toHaveBeenCalled();
+  });
+
+  it("sends explicit text with a ready document", async () => {
+    const user = userEvent.setup();
+    const onSend = vi.fn();
+    render(
+      <GovAgentDialog
+        state={makeState({ conversation: makeConversation() })}
+        onClose={noop}
+        onSend={onSend}
+        attachments={[
+          {
+            clientId: "client-2",
+            file: new File(["document"], "dokumen.pdf", {
+              type: "application/pdf",
+            }),
+            uploadStatus: "ready",
+            contextStatus: "ready",
+            progress: 100,
+            attachmentId: "00000000-0000-4000-8000-000000000100",
+            uploadUrl: null,
+            idempotencyKey: "00000000-0000-4000-8000-000000000101",
+            error: null,
+          },
+        ]}
+      />,
+    );
+
+    await user.type(
+      screen.getByRole("textbox", { name: "Ketik pertanyaan Anda" }),
+      "  Ringkas dokumen ini  ",
+    );
     await user.click(screen.getByRole("button", { name: "Kirim pesan" }));
 
     expect(onSend).toHaveBeenCalledWith(
-      "Tolong baca dan jelaskan dokumen yang saya lampirkan.",
-      ["00000000-0000-4000-8000-000000000099"],
+      "Ringkas dokumen ini",
+      ["00000000-0000-4000-8000-000000000100"],
     );
   });
 });
