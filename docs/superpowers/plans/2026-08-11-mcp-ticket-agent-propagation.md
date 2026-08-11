@@ -305,4 +305,3 @@ git commit -m "docs: record ticket propagation verification"
 ```
 
 Do not create a commit when no documentation update is needed.
-
