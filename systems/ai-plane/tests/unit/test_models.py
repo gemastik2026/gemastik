@@ -16,25 +16,25 @@ def test_model_profile_assigns_all_roles() -> None:
     profile = model_profile()
     assert profile == {
         "extract": {
-            "model": "gemma4:e4b-it-qat",
+            "model": "gemma4:26b",
             "thinking": False,
             "num_ctx": 8192,
             "max_output": 768,
         },
         "query": {
-            "model": "gemma4:e2b-it-bf16",
+            "model": "gemma4:26b",
             "thinking": True,
             "num_ctx": 32768,
             "max_output": 4096,
         },
         "keyword": {
-            "model": "gemma4:e2b-it-bf16",
+            "model": "gemma4:26b",
             "thinking": False,
             "num_ctx": 8192,
             "max_output": 512,
         },
         "vlm": {
-            "model": "gemma4:e4b-it-qat",
+            "model": "gemma4:26b",
             "thinking": False,
             "num_ctx": 8192,
             "max_output": 1024,
@@ -94,7 +94,7 @@ async def test_ollama_role_owns_the_host_argument(monkeypatch: pytest.MonkeyPatc
 
     monkeypatch.setattr(models, "_ollama_model_if_cache", fake_model)
     role = ollama_role(
-        model="gemma4:e4b-it-qat",
+        model="gemma4:26b",
         host="http://internal",
         thinking=False,
         timeout=1,

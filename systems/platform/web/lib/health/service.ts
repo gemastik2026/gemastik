@@ -8,7 +8,13 @@ import { checkFirecrawlHealth } from "@/lib/firecrawl/health";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import type { PlatformHealth, PlatformHealthSummary, ScrapingHealth, SubsystemHealth } from "./types";
 
-type KnowledgeCheck = { lastJobAt: string | null; oldestPendingActivityAt?: string | null; counts: Record<string, number> };
+type KnowledgeCheck = {
+  lastJobAt: string | null;
+  oldestPendingActivityAt?: string | null;
+  expiredProcessingCount?: number;
+  latestFailedAt?: string | null;
+  counts: Record<string, number>;
+};
 type McpCheck = { counts: Record<string, number> };
 type HealthDependencies = {
   authorize: (actor: VerifiedActor) => unknown;
@@ -56,8 +62,13 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
     const knowledgeValue = knowledge.status === "fulfilled" ? knowledge.value : null;
     const pending = knowledgeValue?.counts.pending ?? 0;
     const pendingActivity = knowledgeValue?.oldestPendingActivityAt ?? knowledgeValue?.lastJobAt;
-    const stale = pending > 0 && (!pendingActivity
-      || checkedAt.getTime() - new Date(pendingActivity).getTime() >= 5 * 60_000);
+    const pendingAge = pendingActivity ? checkedAt.getTime() - new Date(pendingActivity).getTime() : null;
+    const stale = (pending > 0 && (pendingAge === null || pendingAge >= 5 * 60_000))
+      || (knowledgeValue?.expiredProcessingCount ?? 0) > 0;
+    const failedAge = knowledgeValue?.latestFailedAt
+      ? checkedAt.getTime() - new Date(knowledgeValue.latestFailedAt).getTime()
+      : null;
+    const recentlyFailed = failedAge !== null && failedAge >= 0 && failedAge < 5 * 60_000;
     const mcpCounts = mcp.status === "fulfilled" ? { ...mcp.value.counts } : {};
 
     return {
@@ -69,7 +80,7 @@ export function createPlatformHealthService(dependencies: HealthDependencies) {
         ? projectAiHealth(ai.value)
         : { status: "ollama_unavailable", message: "Pemeriksaan AI gagal." },
       knowledgeWorker: knowledgeValue
-        ? { status: stale ? "stale" : (knowledgeValue.counts.failed ?? 0) > 0 ? "failing" : "healthy", lastJobAt: knowledgeValue.lastJobAt, counts: { ...knowledgeValue.counts } }
+        ? { status: stale ? "stale" : recentlyFailed ? "failing" : "healthy", lastJobAt: knowledgeValue.lastJobAt, counts: { ...knowledgeValue.counts } }
         : { status: "failing", lastJobAt: null, counts: {} },
       mcp: {
         status: mcp.status === "rejected" ? "unknown" : (mcpCounts.unhealthy ?? 0) > 0 ? "degraded" : Object.keys(mcpCounts).length ? "healthy" : "unknown",
@@ -90,11 +101,14 @@ async function defaultSupabaseCheck() {
 }
 
 async function defaultKnowledgeCheck(): Promise<KnowledgeCheck> {
-  const { data, error } = await createAdminSupabase().from("knowledge_jobs").select("status,created_at,available_at,started_at,completed_at");
+  const { data, error } = await createAdminSupabase().from("knowledge_jobs").select("status,created_at,available_at,started_at,completed_at,lease_expires_at");
   if (error) throw error;
   const counts: Record<string, number> = {};
   let latest: string | null = null;
   let oldestPendingActivityAt: string | null = null;
+  let expiredProcessingCount = 0;
+  let latestFailedAt: string | null = null;
+  const now = Date.now();
   for (const job of data) {
     counts[job.status] = (counts[job.status] ?? 0) + 1;
     const timestamp = job.completed_at ?? job.started_at ?? job.created_at;
@@ -103,8 +117,12 @@ async function defaultKnowledgeCheck(): Promise<KnowledgeCheck> {
       const pendingActivity = job.started_at ?? job.available_at ?? job.created_at;
       if (!oldestPendingActivityAt || pendingActivity < oldestPendingActivityAt) oldestPendingActivityAt = pendingActivity;
     }
+    if (job.status === "processing" && (!job.lease_expires_at || new Date(job.lease_expires_at).getTime() <= now)) {
+      expiredProcessingCount += 1;
+    }
+    if (job.status === "failed" && (!latestFailedAt || timestamp > latestFailedAt)) latestFailedAt = timestamp;
   }
-  return { lastJobAt: latest, oldestPendingActivityAt, counts };
+  return { lastJobAt: latest, oldestPendingActivityAt, expiredProcessingCount, latestFailedAt, counts };
 }
 
 async function safeCount(table: string, filter?: Record<string, unknown>): Promise<number> {

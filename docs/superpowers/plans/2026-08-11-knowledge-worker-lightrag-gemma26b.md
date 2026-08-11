@@ -49,6 +49,7 @@ npm test -- --run tests/unit/knowledge-job-lifecycle-migration.test.ts
 
 - Modify `systems/platform/web/tests/unit/health-service.test.ts`.
 - Modify `systems/platform/web/lib/health/service.ts`.
+- Modify `systems/platform/web/components/admin/health-cards.tsx`.
 
 - [ ] Add a regression fixture with an old completed job and an old failed job but no pending work or expired processing lease; assert `knowledgeWorker.status === "healthy"`.
 - [ ] Add a regression fixture with a recent failed job and no active backlog; assert `knowledgeWorker.status === "failing"` and retain the failure count.
@@ -72,6 +73,7 @@ npm test -- --run tests/unit/health-service.test.ts
 **Files:**
 
 - Modify `systems/ai-plane/app/config.py`.
+- Modify `systems/ai-plane/app/contracts.py`.
 - Modify `systems/ai-plane/app/dependencies.py`.
 - Modify `systems/ai-plane/app/main.py`.
 - Modify `systems/ai-plane/app/visual_description.py`.
@@ -80,7 +82,12 @@ npm test -- --run tests/unit/health-service.test.ts
 - Modify `systems/ai-plane/tests/unit/test_dependencies.py`.
 - Modify `systems/ai-plane/tests/unit/test_models.py`.
 - Modify `systems/ai-plane/tests/unit/test_visual_description.py`.
+- Modify `systems/ai-plane/tests/contract/test_api.py`.
+- Modify `systems/ai-plane/tests/security/test_log_redaction.py`.
+- Modify `systems/ai-plane/tests/release/test_release_scripts.bats`.
+- Modify `contracts/lightrag-adapter-v1.openapi.yaml`.
 - Modify `docs/operations/lightrag-ai-plane.md`.
+- Modify `docs/operations/agent-management-local.md`.
 
 - [ ] Update the unit-test expectations and fake Ollama tag payloads to require `gemma4:26b` for extract, query, keyword, and VLM roles, including the observed digest and size; keep the `bge-m3` and reranker expectations unchanged.
 - [ ] Run the focused AI-plane tests and record the expected failures against the old profile.

@@ -149,10 +149,10 @@ class StorageInfo(StrictModel):
 
 
 class ModelsInfo(StrictModel):
-    extract: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
-    query: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
-    keyword: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
-    vlm: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
+    extract: Literal["gemma4:26b"] = "gemma4:26b"
+    query: Literal["gemma4:26b"] = "gemma4:26b"
+    keyword: Literal["gemma4:26b"] = "gemma4:26b"
+    vlm: Literal["gemma4:26b"] = "gemma4:26b"
     reranker: Literal["BAAI/bge-reranker-v2-m3"] = "BAAI/bge-reranker-v2-m3"
 
 

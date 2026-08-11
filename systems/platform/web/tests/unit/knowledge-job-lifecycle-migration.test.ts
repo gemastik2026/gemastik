@@ -44,6 +44,13 @@ function ownerScopedWorkerSql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function expiredLeaseRecoverySql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) => name.endsWith("_recover_expired_knowledge_jobs.sql"));
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("knowledge job lifecycle migration", () => {
   it("keeps an active source ready when a replacement revision is claimed", () => {
     const sql = lifecycleGuardSql();
@@ -115,6 +122,20 @@ describe("knowledge job lifecycle migration", () => {
     expect(sql).not.toContain("private.platform_knowledge_space_id()");
     expect(sql).toContain("create or replace function public.complete_knowledge_isolated_index");
     expect(sql).toContain("knowledge_space_id = v_job.knowledge_space_id");
+  });
+
+  it("reclaims processing jobs after their lease expires without dropping owner scope", () => {
+    const sql = expiredLeaseRecoverySql();
+    expect(sql).toContain("create or replace function public.claim_knowledge_job");
+    expect(sql).toContain("job.status = 'pending'");
+    expect(sql).toContain("job.status = 'processing'");
+    expect(sql).toContain("job.lease_expires_at is null or job.lease_expires_at <= now()");
+    expect(sql).toContain("for update of source skip locked");
+    expect(sql).toContain("space.owner_scope = 'platform'");
+    expect(sql).toContain("institution.status = 'active'");
+    expect(sql).toContain("candidate.status not in ('pending', 'processing')");
+    expect(sql).toContain("candidate.status = 'processing'");
+    expect(sql).toContain("candidate.lease_expires_at > now()");
   });
 
   it("creates a reparse draft without reusing a published revision", () => {

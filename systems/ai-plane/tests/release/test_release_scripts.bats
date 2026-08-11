@@ -310,8 +310,7 @@ skip_unless_git() {
     grep -q "$service" "$runbook" || { echo "missing service: $service"; return 1; }
   done
   grep -q "bge-m3" "$runbook" || { echo "missing model: bge-m3"; return 1; }
-  grep -q "gemma4:e2b-it-bf16" "$runbook" || { echo "missing model: gemma4:e2b-it-bf16"; return 1; }
-  grep -q "gemma4:e4b-it-qat" "$runbook" || { echo "missing model: gemma4:e4b-it-qat"; return 1; }
+  grep -q "gemma4:26b" "$runbook" || { echo "missing model: gemma4:26b"; return 1; }
 }
 
 @test "runbook no forbidden operations in run blocks" {

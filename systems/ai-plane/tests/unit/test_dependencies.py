@@ -25,8 +25,7 @@ pytest_plugins = ["tests.helpers"]
 
 MODEL_TAGS_RESPONSE = {
     "models": [
-        {"name": "gemma4:e4b-it-qat", "digest": "ee665637121887cf3befff38abbb1be4ee117c7db867d97a67e29049ecd7e15f"},
-        {"name": "gemma4:e2b-it-bf16", "digest": "850bc7fea32ff39701f2d2ea1feaf3909a348d54a183db6dc0f1c969afb4b6c7"},
+        {"name": "gemma4:26b", "digest": "5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251"},
         {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
     ]
 }
@@ -133,8 +132,7 @@ async def test_probe_ollama_digest_mismatch(mock_http, test_settings):
     def _bad_digest(*args: object, **kwargs: object):
         return _ok_response(json_data={
             "models": [
-                {"name": "gemma4:e4b-it-qat", "digest": "bad_digest"},
-                {"name": "gemma4:e2b-it-bf16", "digest": "850bc7fea32ff39701f2d2ea1feaf3909a348d54a183db6dc0f1c969afb4b6c7"},
+                {"name": "gemma4:26b", "digest": "bad_digest"},
                 {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
             ]
         })
@@ -262,8 +260,7 @@ def test_readiness_digest_mismatch(runtime_client, test_settings):
     def _bad_digest(*args: object, **kwargs: object):
         return _ok_response(json_data={
             "models": [
-                {"name": "gemma4:e4b-it-qat", "digest": "bad_digest"},
-                {"name": "gemma4:e2b-it-bf16", "digest": "850bc7fea32ff39701f2d2ea1feaf3909a348d54a183db6dc0f1c969afb4b6c7"},
+                {"name": "gemma4:26b", "digest": "bad_digest"},
                 {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
             ]
         })
@@ -290,14 +287,14 @@ def test_workspace_fingerprint():
 async def test_stage_timer_logs_safe_dimensions(caplog):
     caplog.set_level(logging.INFO)
     workspace_key = "a" * 64
-    async with stage_timer("query", workspace_key, model="gemma4:e2b-it-bf16", queue_depth=2):
+    async with stage_timer("query", workspace_key, model="gemma4:26b", queue_depth=2):
         pass
     assert len(caplog.records) == 1
     msg = caplog.records[0].getMessage()
     assert "stage=query" in msg
     assert "duration_ms=" in msg
     assert "outcome=ok" in msg
-    assert "model=gemma4:e2b-it-bf16" in msg
+    assert "model=gemma4:26b" in msg
     assert "workspace_hash=" in msg
     assert "queue_depth=2" in msg
     assert workspace_key not in caplog.text

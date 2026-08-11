@@ -26,7 +26,7 @@ def test_log_filter_removes_stage_timer_dimensions() -> None:
         logging.INFO,
         __file__,
         1,
-        "stage=query duration_ms=123 outcome=ok model=gemma4:e2b-it-bf16 "
+        "stage=query duration_ms=123 outcome=ok model=gemma4:26b "
         "prompt=test-prompt document=test-doc image=test-image "
         "embedding=test-embed workspace_key=test-key "
         "authorization=Bearer-token signing=test-signing",

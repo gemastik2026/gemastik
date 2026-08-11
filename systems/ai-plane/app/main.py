@@ -92,7 +92,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             available_model_digests = {
                 item["name"]: item["digest"] for item in model_response.json()["models"]
             }
-            for required in ("gemma4:e4b-it-qat", "gemma4:e2b-it-bf16", "bge-m3"):
+            for required in ("gemma4:26b", "bge-m3"):
                 resolved = required if ":" in required else f"{required}:latest"
                 digest = available_model_digests.get(required) or available_model_digests.get(resolved)
                 if digest is not None:
