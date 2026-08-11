@@ -9,6 +9,7 @@ import type { LiveGovAgent } from "./live-agent";
 export type MutationDispatchResult = {
   outcome: "submitted" | "validation_failed" | "handoff";
   message: string;
+  ticketNumber?: string;
 };
 
 export type DispatchMutationFn = (input: {
@@ -52,8 +53,14 @@ function safeReference(envelope: Record<string, unknown>): string | null {
   for (const candidate of candidates) {
     for (const key of ["ticket_number", "reference", "case_reference"]) {
       const value = candidate[key];
-      if (typeof value === "string" && value.length > 0 && value.length <= 200) {
-        return value;
+      if (typeof value !== "string") continue;
+      const normalized = value.trim();
+      if (
+        normalized.length > 0
+        && normalized.length <= 200
+        && !/[\u0000-\u001f\u007f]/.test(normalized)
+      ) {
+        return normalized;
       }
     }
   }
@@ -256,11 +263,17 @@ export function createDispatchMutationFn(
       }
 
       const reference = safeReference(envelope);
+      if (!reference) {
+        return {
+          outcome: "handoff",
+          message:
+            "Sistem instansi mengembalikan hasil tanpa nomor tiket. Status pengajuan belum dapat dipastikan dan percakapan diteruskan ke petugas.",
+        };
+      }
       return {
         outcome: "submitted",
-        message: reference
-          ? `Pengajuan berhasil dikirim ke sistem instansi. Nomor referensi: ${reference}.`
-          : "Pengajuan berhasil dikirim ke sistem instansi.",
+        ticketNumber: reference,
+        message: `Pengajuan berhasil dikirim ke sistem instansi. Nomor tiket: ${reference}.`,
       };
     } finally {
       for (const document of documents) {
