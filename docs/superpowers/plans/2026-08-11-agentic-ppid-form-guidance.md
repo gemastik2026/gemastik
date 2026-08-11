@@ -32,7 +32,7 @@
 
 - [ ] **Step 1: Add a failing test for agentic full-form guidance**
 
-Add a test beside the existing field-catalog tests. Use a `LiveGovAgent` fixture with fields whose `sortOrder` is intentionally out of array order and whose metadata covers at least `text`, `textarea`, `email`, `phone`, and `select`. Assert that the compiled prompt:
+Add a test beside the existing field-catalog tests. Use a `LiveGovAgent` fixture with fields whose `sortOrder` is intentionally out of array order and whose metadata covers multiple field types, including `text` and `select`. Assert that the compiled prompt:
 
 ```ts
 it("guides the agent to show a complete live form with type and rules", () => {
@@ -204,11 +204,11 @@ Use this helper while building each skill section, not as one global list. A ski
 
 - [ ] **Step 4: Render policy format, file count, and maximum size**
 
-Add a private document-description helper that reads only `OperationDocumentPolicy` fields:
+Add a private document-description helper that reads only `LiveGovAgent["documentPolicies"]` fields:
 
 ```ts
 function describeDocumentRequirement(
-  document: OperationDocumentPolicy["documentFields"][number],
+  document: LiveGovAgent["documentPolicies"][number]["documentFields"][number],
 ): string {
   const totalLimit = document.maxTotalBytes !== document.maxBytesPerFile
     ? `, maksimal total ${formatBytes(document.maxTotalBytes)}`
