@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 
 const pagePath = path.join(
   process.cwd(),
-  "app/(management)/workspace/[institutionSlug]/agent/[agentId]/page.tsx",
+  "app/(management)/workspace/[institutionSlug]/skills/page.tsx",
 );
 
 describe("institution Skills page", () => {

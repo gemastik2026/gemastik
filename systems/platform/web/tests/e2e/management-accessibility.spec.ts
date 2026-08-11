@@ -57,15 +57,8 @@ test.describe("Skill Creator accessibility E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/creator-axe-${fixture.tag}`;
-      await page.goto(`${base}/agent`);
-      const agentId = page.url().split("/").at(-1)!;
-      await page.getByLabel("Nama agent").fill(`Creator Axe Agent ${fixture.tag}`);
-      await page.getByLabel("Deskripsi").fill("Agent untuk uji aksesibilitas Creator.");
-      await page.getByLabel("Instruksi agent").fill("Jawab dari skill.");
-      await page.getByLabel("Pesan fallback").fill("Tidak dapat menjawab.");
-      await page.getByRole("button", { name: "Simpan draft" }).click();
 
-      await page.goto(`${base}/agent/${agentId}/skills/new`);
+      await page.goto(`${base}/skills/new`);
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
       await page.waitForLoadState("networkidle");
       const scan = await new AxeBuilder({ page }).analyze();
