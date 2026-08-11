@@ -159,6 +159,18 @@ function newMessage(
   };
 }
 
+function finalMutationMessage(
+  result: RunControl["mutationResult"],
+  modelText: string,
+): string {
+  if (!result) return modelText;
+  if (result.outcome === "handoff") return result.message;
+  if (result.outcome === "submitted" && result.ticketNumber) {
+    return modelText.includes(result.ticketNumber) ? modelText : result.message;
+  }
+  return modelText;
+}
+
 function shouldRefuseUnreadableAttachmentRead(input: {
   turn: TurnInput;
   attachments: TurnAttachment[];
@@ -249,6 +261,7 @@ export async function runGovAgentTurn(input: {
     knowledgeAnswer: null,
     attachmentAnswer: null,
     mutationOutcome: null,
+    mutationResult: null,
   };
   const refuseUnreadableAttachmentRead = shouldRefuseUnreadableAttachmentRead({
     turn: input.turn,
@@ -565,8 +578,9 @@ export async function runGovAgentTurn(input: {
         terminal = true;
       }
 
+      const modelText = typeof lastFinalOutput === "string" ? lastFinalOutput : "";
       const assistantText = control.knowledgeAnswer?.text
-        || (typeof lastFinalOutput === "string" ? lastFinalOutput : "");
+        || finalMutationMessage(control.mutationResult, modelText);
 
       const citations: NewSafeMessage["citations"] = [];
 

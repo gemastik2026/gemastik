@@ -607,6 +607,54 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(second.messages.some((message) => message.content.includes("T-1"))).toBe(true);
   });
 
+  it("keeps the MCP ticket when the model omits it from final prose", async () => {
+    const first = await runTurn({
+      turn: { type: "message", text: "ajukan", attachmentIds: [] },
+      script: [submitCall],
+    });
+
+    const second = await runTurn({
+      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
+      gateState: first.gateState,
+      runState: first.runState,
+      script: [{ kind: "text", text: "Permohonan berhasil diproses." }],
+      depsOverrides: {
+        dispatch: vi.fn(async () => ({
+          outcome: "submitted" as const,
+          ticketNumber: "T-1",
+          message: "Pengajuan berhasil dikirim ke sistem instansi. Nomor tiket: T-1.",
+        })),
+      },
+    });
+
+    expect(second.publicState).toBe("completed");
+    expect(second.messages.at(-1)?.content).toContain("T-1");
+  });
+
+  it("uses the handoff result instead of model success prose", async () => {
+    const first = await runTurn({
+      turn: { type: "message", text: "ajukan", attachmentIds: [] },
+      script: [submitCall],
+    });
+
+    const second = await runTurn({
+      turn: { type: "consent", consentId: first.gateState.consentId!, accepted: true },
+      gateState: first.gateState,
+      runState: first.runState,
+      script: [{ kind: "text", text: "Pengajuan berhasil dikirim." }],
+      depsOverrides: {
+        dispatch: vi.fn(async () => ({
+          outcome: "handoff" as const,
+          message: "Nomor tiket belum tersedia; diteruskan ke petugas.",
+        })),
+      },
+    });
+
+    expect(second.publicState).toBe("handoff");
+    expect(second.messages.at(-1)?.content).toContain("Nomor tiket belum tersedia");
+    expect(second.messages.at(-1)?.content).not.toContain("Pengajuan berhasil dikirim");
+  });
+
   it("feeds MCP validation back to the model and re-gates corrected arguments", async () => {
     const model = new ScriptedModel([
       submitCall,
