@@ -31,7 +31,7 @@ describe("Supabase proxy authentication", () => {
     getClaimsMock.mockResolvedValue({ data: null, error: new Error("missing session") });
 
     const response = await updateSession(
-      new NextRequest("http://localhost:3000/workspace/ppid/agent"),
+      new NextRequest("http://localhost:3000/workspace/ppid/skills"),
     );
 
     expect(response.status).toBe(307);
@@ -45,7 +45,7 @@ describe("Supabase proxy authentication", () => {
     });
 
     const response = await updateSession(
-      new NextRequest("http://localhost:3000/workspace/ppid/agent"),
+      new NextRequest("http://localhost:3000/workspace/ppid/skills"),
     );
 
     expect(response.status).toBe(200);

@@ -4,7 +4,6 @@ import { createSupabaseSkillRepository } from "./repository";
 import { createSkillLifecycleService } from "./service";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import type { SkillMutationContext } from "@/lib/resources/scope";
-import { scopeBasePath } from "@/lib/resources/scope";
 
 export type AuthorizedSkillActions = {
   context: SkillMutationContext;
@@ -13,14 +12,14 @@ export type AuthorizedSkillActions = {
 
 /** Revalidation paths for a Skill mutation: the Platform collection (and
  * detail) plus, for an institution-owned skill, the actual owner's workspace
- * and the agent page that lists its skills. */
+ * and its Skills portal. */
 function paths(auth: AuthorizedSkillActions, skillId: string): string[] {
   const portalPaths = resourceRevalidationPaths({
     domain: "skills",
     scope: auth.context.targetScope,
     resourceId: skillId,
   });
-  return [...new Set([...portalPaths, `${auth.basePath}/agent`, auth.basePath])];
+  return [...new Set([...portalPaths, `${auth.basePath}/skills`, auth.basePath])];
 }
 
 export async function publishSkill(

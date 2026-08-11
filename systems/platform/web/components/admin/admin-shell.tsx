@@ -37,7 +37,7 @@ function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationI
   const base = `/workspace/${slug}`;
   return [
     { label: "Ringkasan", href: base, icon: Home },
-    { label: "Skills", href: `${base}/agent`, icon: Bot },
+    { label: "Skills", href: `${base}/skills`, icon: Bot },
     { label: "Knowledge", href: `${base}/knowledge`, icon: Database },
     { label: "Integrasi MCP", href: `${base}/mcp`, icon: PlugZap },
     { label: "Audit", href: `${base}/audit`, icon: ScrollText },

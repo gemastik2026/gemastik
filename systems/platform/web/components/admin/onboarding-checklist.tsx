@@ -8,7 +8,7 @@ export function OnboardingChecklist({ institutionSlug, items }: { institutionSlu
   const completed = items.filter((item) => item.complete).length;
   return (
     <Card>
-      <CardHeader><CardTitle>Kesiapan workspace</CardTitle><CardDescription>Lengkapi seluruh bagian sebelum agent dipublikasikan.</CardDescription></CardHeader>
+      <CardHeader><CardTitle>Kesiapan workspace</CardTitle><CardDescription>Lengkapi seluruh bagian sebelum operasi dipublikasikan.</CardDescription></CardHeader>
       <CardContent className="flex flex-col gap-4">
         <p role="status">{completed} dari {items.length} selesai</p>
         <ul className="flex flex-col gap-3">

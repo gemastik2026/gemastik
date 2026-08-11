@@ -23,16 +23,15 @@ import {
   publishSkillAction,
   saveCreatorSessionAction,
   validateCreatorSessionAction,
-} from "../actions";
+} from "../studio-actions";
 
 export default async function EditSkillPage({
   params,
 }: {
-  params: Promise<{ institutionSlug: string; agentId: string; skillId: string }>;
+  params: Promise<{ institutionSlug: string; skillId: string }>;
 }) {
-  const { institutionSlug, agentId, skillId } = await params;
+  const { institutionSlug, skillId } = await params;
   const management = await requireInstitutionManagementContext(institutionSlug);
-  if (agentId !== GLOBAL_AGENT_ID) notFound();
 
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
   const creatorScope: CreatorRunRequest["scope"] = { kind: "workspace", institutionSlug };
@@ -55,7 +54,7 @@ export default async function EditSkillPage({
 
   const state = toStudioState(loaded);
   const packageRevisionId = loaded.packageRevisionId;
-  const basePath = `/workspace/${institutionSlug}/agent/${agentId}`;
+  const basePath = `/workspace/${institutionSlug}/skills`;
 
   if (creatorEnabled) {
     serverEnv();
@@ -66,15 +65,15 @@ export default async function EditSkillPage({
     return (
       <SkillCreatorWorkspace
         initialStudioState={state}
-        agentId={agentId}
+        agentId={GLOBAL_AGENT_ID}
         creatorAvailability={creatorAvailability}
         scope={creatorScope}
         baselineRevisionId={packageRevisionId}
         basePath={basePath}
         onSave={saveSkillStudioAction.bind(null, institutionSlug)}
         onSaveCreator={saveCreatorSessionAction.bind(null, institutionSlug)}
-        onPublish={publishSkillAction.bind(null, institutionSlug, GLOBAL_AGENT_ID)}
-        onReload={loadLatestSkillStudioAction.bind(null, institutionSlug, agentId, skillId)}
+        onPublish={publishSkillAction.bind(null, institutionSlug)}
+        onReload={loadLatestSkillStudioAction.bind(null, institutionSlug, skillId)}
         onInspect={inspectSkillUploadStudioAction.bind(null, institutionSlug)}
         onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
         onValidateCreator={validateCreatorSessionAction.bind(null, institutionSlug)}
@@ -101,7 +100,7 @@ export default async function EditSkillPage({
       <SkillStudio
         initialState={state}
         onSave={saveSkillStudioAction.bind(null, institutionSlug)}
-        onReload={loadLatestSkillStudioAction.bind(null, institutionSlug, agentId, skillId)}
+        onReload={loadLatestSkillStudioAction.bind(null, institutionSlug, skillId)}
         onInspect={inspectSkillUploadStudioAction.bind(null, institutionSlug)}
         onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
         basePath={basePath}

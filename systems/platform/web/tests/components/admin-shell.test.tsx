@@ -43,14 +43,17 @@ describe("AdminShell", () => {
   });
 
   it("omits Versi from the workspace navigation", () => {
-    navigation.pathname = "/workspace/ppid/agent";
+    navigation.pathname = "/workspace/ppid/skills";
     render(<AdminShell
       scope="workspace"
       actor={{ name: "Admin", email: "admin@example.go.id" }}
       institution={{ slug: "ppid", name: "PPID", logoUrl: "https://cdn.example.go.id/ppid.png" }}
-    ><h1>Agent</h1></AdminShell>);
+    ><h1>Skills</h1></AdminShell>);
     expect(screen.queryByRole("link", { name: "Versi" })).not.toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Sandbox" })).not.toBeInTheDocument();
+    const skillsLinks = screen.getAllByRole("link", { name: "Skills" });
+    expect(skillsLinks[0]).toHaveAttribute("href", "/workspace/ppid/skills");
+    expect(screen.queryByRole("link", { name: "Agent" })).not.toBeInTheDocument();
     expect(screen.getByRole("img", { name: "Logo PPID" })).toHaveAttribute("src", "https://cdn.example.go.id/ppid.png");
   });
 
