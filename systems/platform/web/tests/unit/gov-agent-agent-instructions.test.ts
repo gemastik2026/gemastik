@@ -125,6 +125,19 @@ describe("compileGovAgentInstructions", () => {
     );
   });
 
+  it("keeps technical schema details internal and guides a citizen-friendly form", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toContain("Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.");
+    expect(prompt).toContain("Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.");
+    expect(prompt).toContain("Tampilkan nama isian, jenis isian, apakah wajib, dan aturan pengisian yang mudah dipahami.");
+    expect(prompt).toContain("Setiap baris form harus memiliki empat keterangan: nama isian, jenis isian dalam bahasa sederhana, wajib/opsional, dan aturan pengisian.");
+    expect(prompt).toContain("Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.");
+    expect(prompt).toContain("Terjemahkan tipe isian live ke istilah yang dipahami warga tanpa mengubah maknanya.");
+    expect(prompt).toContain("fieldKey: nik");
+    expect(prompt).toContain("pola ^[0-9]{16}$");
+  });
+
   it("assigns an overlapping mutation tool to the skill with the strongest schema overlap", () => {
     const base = live();
     const baseSkill = base.skills[0]!;
@@ -287,6 +300,8 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/ToR.*maksimal 10 MiB/is);
     expect(prompt).toMatch(/format kebijakan.*image\/png.*application\/vnd/i);
     expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
+    expect(prompt).toContain("Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.");
+    expect(prompt).toContain("Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku.");
     expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
     expect(prompt).toMatch(/MCP_VALIDATION_ERROR|umpan balik.*validasi/is);
     expect(prompt).toMatch(/makna.*natural|bahasa natural|ambigu/is);

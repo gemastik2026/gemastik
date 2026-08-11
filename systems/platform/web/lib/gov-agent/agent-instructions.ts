@@ -121,18 +121,24 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
           skill.fields.length > 0
             ? [
               "Form lengkap layanan (tampilkan dalam respons chat ketika warga meminta bantuan mengisi, membuat, atau mengajukan layanan ini):",
-              "Tampilkan seluruh baris field beserta label, fieldKey, tipe, status wajib/opsional, dan rules yang tersedia. Setelah form ditampilkan, tetap gunakan penalaran kontekstual untuk mengumpulkan atau mengklarifikasi data tanpa memaksa urutan pertanyaan.",
-              `Field yang harus dikumpulkan:\n${sortedFields(skill).map(describeField).join("\n")}`,
+              "Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.",
+              "Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.",
+              "Tampilkan nama isian, jenis isian, apakah wajib, dan aturan pengisian yang mudah dipahami. Tampilkan seluruh baris, tetapi tetap gunakan penalaran kontekstual untuk mengumpulkan atau mengklarifikasi data tanpa memaksa urutan pertanyaan.",
+              "Setiap baris form harus memiliki empat keterangan: nama isian, jenis isian dalam bahasa sederhana, wajib/opsional, dan aturan pengisian.",
+              "Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.",
+              "Terjemahkan tipe isian live ke istilah yang dipahami warga tanpa mengubah maknanya. Pertahankan batas minimum/maksimum, pilihan, dan format; ubah aturan teknis menjadi petunjuk singkat tanpa menyalin kode regex.",
+              `Data teknis internal untuk pemetaan (jangan ditampilkan mentah kepada warga):\n${sortedFields(skill).map(describeField).join("\n")}`,
             ].join("\n")
             : null,
           documentFields.length > 0
             ? [
-              "Dokumen persyaratan untuk operasi ini:",
+              "Dokumen persyaratan untuk operasi ini (data teknis internal):",
               documentFields.map(describeDocumentRequirement).join("\n"),
-              "Pada respons pertama saat warga memulai pengajuan, wajib sebutkan setiap dokumen di atas beserta status wajib/opsional, format kebijakannya, jumlah, dan batas ukurannya; minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data.",
+              "Pada respons pertama saat warga memulai pengajuan, sebutkan setiap dokumen di atas dengan bahasa sederhana: apakah wajib atau opsional, jumlah berkas, format file, dan batas ukuran. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data.",
               `Format kebijakan dokumen untuk operasi ini: ${documentFields.map((document) => document.allowedMimeTypes.join(", ") || "bebas").join(", ")}.`,
-              "Saat warga meminta bantuan pengajuan, jelaskan status wajib/opsional, jumlah, format, dan maksimal ukuran dokumen ini berdasarkan policy aktif. Jangan menyebut persyaratan dokumen dari operasi lain.",
-              "Saat menyebut format dokumen atau gambar, terjemahkan tipe MIME dari policy live ke nama format/ekstensi yang mudah dipahami warga (misalnya PDF, JPEG/JPG, PNG, atau Word/DOCX jika memang tercantum). Jangan menambah format yang tidak tercantum atau mengubah policy.",
+              "Saat warga meminta bantuan pengajuan, jelaskan status wajib/opsional, jumlah, format, dan maksimal ukuran dokumen ini berdasarkan aturan layanan yang sedang berlaku. Jangan menyebut persyaratan dokumen dari operasi lain.",
+              "Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.",
+              "Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku. Jangan menambah format yang tidak tercantum atau mengubah aturan.",
             ].join("\n")
             : null,
         ];
