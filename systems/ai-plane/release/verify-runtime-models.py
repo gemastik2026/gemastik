@@ -67,8 +67,8 @@ def verify_bge_reranker(model_dir: Path, expected_revision: str) -> None:
             fail(f"reranker missing required file: {f}")
 
 
-def verify(root: Path, ollama_url: str) -> None:
-    release = root / "current" / "systems" / "ai-plane"
+def verify(root: Path, ollama_url: str, release_dir: Path | None = None) -> None:
+    release = release_dir or root / "current" / "systems" / "ai-plane"
     lock = json.loads((release / "models.lock.json").read_text())
 
     verify_ollama(lock, ollama_url)
@@ -89,9 +89,18 @@ def main() -> int:
         "--ollama-url",
         default="http://127.0.0.1:11434/api/tags",
     )
+    parser.add_argument(
+        "--release-dir",
+        type=Path,
+        help="release directory whose models.lock.json should be verified",
+    )
     args = parser.parse_args()
     try:
-        verify(args.root.resolve(), args.ollama_url)
+        verify(
+            args.root.resolve(),
+            args.ollama_url,
+            release_dir=args.release_dir.resolve() if args.release_dir else None,
+        )
     except Exception as error:
         print(f"runtime model verification failed: {error}", file=sys.stderr)
         return 1
