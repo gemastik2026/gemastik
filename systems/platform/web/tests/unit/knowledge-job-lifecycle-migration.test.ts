@@ -51,6 +51,13 @@ function expiredLeaseRecoverySql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function ineligibleLeaseRetirementSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.readdirSync(directory).find((name) => name.endsWith("_retire_ineligible_expired_knowledge_jobs.sql"));
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("knowledge job lifecycle migration", () => {
   it("keeps an active source ready when a replacement revision is claimed", () => {
     const sql = lifecycleGuardSql();
@@ -136,6 +143,15 @@ describe("knowledge job lifecycle migration", () => {
     expect(sql).toContain("candidate.status not in ('pending', 'processing')");
     expect(sql).toContain("candidate.status = 'processing'");
     expect(sql).toContain("candidate.lease_expires_at > now()");
+  });
+
+  it("retires expired jobs that became ineligible during source deactivation", () => {
+    const sql = ineligibleLeaseRetirementSql();
+    expect(sql).toContain("status = 'superseded'");
+    expect(sql).toContain("source.is_active = false");
+    expect(sql).toContain("source.serving_state = 'pending_deactivation'");
+    expect(sql).toContain("lease_expires_at <= now()");
+    expect(sql).toContain("superseded_at = coalesce");
   });
 
   it("creates a reparse draft without reusing a published revision", () => {
