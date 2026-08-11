@@ -28,6 +28,58 @@ function describeField(field: LiveGovAgent["skills"][number]["fields"][number]):
   return parts.join("\n");
 }
 
+function sortedFields(skill: LiveGovAgent["skills"][number]) {
+  return [...skill.fields].sort(
+    (left, right) => left.sortOrder - right.sortOrder || left.fieldKey.localeCompare(right.fieldKey),
+  );
+}
+
+function formatBytes(bytes: number): string {
+  const units = ["B", "KiB", "MiB", "GiB"] as const;
+  let value = bytes;
+  let unitIndex = 0;
+  while (value >= 1024 && unitIndex < units.length - 1) {
+    value /= 1024;
+    unitIndex += 1;
+  }
+  const rounded = Number(value.toFixed(2));
+  return `${rounded} ${units[unitIndex]}`;
+}
+
+type LiveDocumentField = LiveGovAgent["documentPolicies"][number]["documentFields"][number] & {
+  operation: string;
+};
+
+function documentFieldsForMutation(
+  live: LiveGovAgent,
+  mutationTool: LiveGovAgent["tools"][number],
+): LiveDocumentField[] {
+  const policies = mutationTool.documentPolicies.length > 0
+    ? mutationTool.documentPolicies
+    : live.documentPolicies.filter((policy) => policy.operation === mutationTool.runtimeName);
+
+  return policies
+    .flatMap((policy) => policy.documentFields.map((document) => ({
+      ...document,
+      operation: policy.operation,
+    })))
+    .filter((document, index, documents) =>
+      documents.findIndex((candidate) =>
+        candidate.operation === document.operation && candidate.fieldKey === document.fieldKey,
+      ) === index,
+    );
+}
+
+function describeDocumentRequirement(document: LiveDocumentField): string {
+  const totalLimit = document.maxTotalBytes !== document.maxBytesPerFile
+    ? `, maksimal total ${formatBytes(document.maxTotalBytes)}`
+    : "";
+  return [
+    `- ${describeDocumentLabel(document)} (fieldKey: ${document.fieldKey}, ${document.required ? "wajib" : "opsional"})`,
+    `  jumlah: ${document.minFiles}-${document.maxFiles} berkas; format policy: ${document.allowedMimeTypes.join(", ") || "bebas"}; maksimal ${formatBytes(document.maxBytesPerFile)} per berkas${totalLimit}`,
+  ].join("\n");
+}
+
 function describeDocumentLabel(field: LiveGovAgent["documentPolicies"][number]["documentFields"][number]): string {
   return field.label.trim() || field.fieldKey;
 }
@@ -56,6 +108,9 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
         const operation = live.tools
           .filter((tool) => tool.available && tool.mutation)
           .find((tool) => resolveSkillForOperation(live, tool.runtimeName) === skill);
+        const documentFields = operation
+          ? documentFieldsForMutation(live, operation)
+          : [];
         const lines = [
           `### ${skill.name}`,
           skill.description,
@@ -64,7 +119,21 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
             ? `Tool pengajuan: ${submitToolName(operation.runtimeName)} (memerlukan validasi MCP dan satu persetujuan warga pada ringkasan data).`
             : null,
           skill.fields.length > 0
-            ? `Field yang harus dikumpulkan:\n${skill.fields.map(describeField).join("\n")}`
+            ? [
+              "Form lengkap layanan (tampilkan dalam respons chat ketika warga meminta bantuan mengisi, membuat, atau mengajukan layanan ini):",
+              "Tampilkan seluruh baris field beserta label, fieldKey, tipe, status wajib/opsional, dan rules yang tersedia. Setelah form ditampilkan, tetap gunakan penalaran kontekstual untuk mengumpulkan atau mengklarifikasi data tanpa memaksa urutan pertanyaan.",
+              `Field yang harus dikumpulkan:\n${sortedFields(skill).map(describeField).join("\n")}`,
+            ].join("\n")
+            : null,
+          documentFields.length > 0
+            ? [
+              "Dokumen persyaratan untuk operasi ini:",
+              documentFields.map(describeDocumentRequirement).join("\n"),
+              "Pada respons pertama saat warga memulai pengajuan, wajib sebutkan setiap dokumen di atas beserta status wajib/opsional, format kebijakannya, jumlah, dan batas ukurannya; minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data.",
+              `Format kebijakan dokumen untuk operasi ini: ${documentFields.map((document) => document.allowedMimeTypes.join(", ") || "bebas").join(", ")}.`,
+              "Saat warga meminta bantuan pengajuan, jelaskan status wajib/opsional, jumlah, format, dan maksimal ukuran dokumen ini berdasarkan policy aktif. Jangan menyebut persyaratan dokumen dari operasi lain.",
+              "Saat menyebut format dokumen atau gambar, terjemahkan tipe MIME dari policy live ke nama format/ekstensi yang mudah dipahami warga (misalnya PDF, JPEG/JPG, PNG, atau Word/DOCX jika memang tercantum). Jangan menambah format yang tidak tercantum atau mengubah policy.",
+            ].join("\n")
             : null,
         ];
         return lines.filter(Boolean).join("\n");
@@ -92,35 +161,6 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
         statusToolNames
           ? `Jika warga meminta cek atau lacak status berdasarkan nomor tiket, gunakan nomor tiket pada parameter ticket_number dan wajib memanggil tool status ${statusToolNames} sebelum menjawab. Jangan mengarahkan warga ke situs lain sebagai pengganti tool.`
           : "Jika warga meminta cek atau lacak status, wajib memanggil tool baca status yang tersedia sebelum menjawab.",
-      ].join("\n"),
-    );
-  }
-
-  const docPolicies = [
-    ...live.documentPolicies,
-    ...live.tools.flatMap((tool) => tool.documentPolicies),
-  ]
-    .flatMap((policy) =>
-      policy.documentFields.map((doc) => ({ ...doc, operation: policy.operation })),
-    )
-    .filter((doc, index, docs) =>
-      docs.findIndex((candidate) =>
-        candidate.operation === doc.operation && candidate.fieldKey === doc.fieldKey,
-      ) === index,
-    );
-  if (docPolicies.length > 0) {
-    const documentSummary = docPolicies
-      .map((doc) => `${describeDocumentLabel(doc)} ${doc.required ? "wajib" : "opsional"} (format kebijakan: ${doc.allowedMimeTypes.join(", ") || "bebas"})`)
-      .join(", ");
-    sections.push(
-      [
-        "## Dokumen persyaratan",
-        ...docPolicies.map(
-          (doc) =>
-            `- ${describeDocumentLabel(doc)} (fieldKey: ${doc.fieldKey}, operasi: ${doc.operation}, ${doc.required ? "wajib" : "opsional"}, ${doc.minFiles}-${doc.maxFiles} berkas, tipe: ${doc.allowedMimeTypes.join(", ") || "bebas"})`,
-        ),
-        `Pada respons pertama saat warga memulai pengajuan, wajib sebutkan setiap dokumen persyaratan beserta status wajib/opsional dan format kebijakannya: ${documentSummary}. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data; jangan menunggu sampai semua field selesai dikumpulkan.`,
-        "Saat menyebut format dokumen atau gambar, terjemahkan tipe MIME dari policy live ke nama format/ekstensi yang mudah dipahami warga (misalnya PDF, JPEG/JPG, PNG, atau Word/DOCX jika memang tercantum). Jangan menambah format yang tidak tercantum atau mengubah policy.",
       ].join("\n"),
     );
   }

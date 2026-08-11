@@ -266,13 +266,13 @@ describe("compileGovAgentInstructions", () => {
           documentFields: [
             {
               fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 1,
-              allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_000_000,
-              maxTotalBytes: 5_000_000, uploadMode: "direct", adapterPolicyRef: null,
+              allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_242_880,
+              maxTotalBytes: 5_242_880, uploadMode: "direct", adapterPolicyRef: null,
             },
             {
               fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
               allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-              maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
+              maxBytesPerFile: 10_485_760, maxTotalBytes: 10_485_760,
               uploadMode: "direct", adapterPolicyRef: null,
             },
           ],
@@ -283,6 +283,8 @@ describe("compileGovAgentInstructions", () => {
 
     expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
     expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
+    expect(prompt).toMatch(/KTP.*maksimal 5 MiB/is);
+    expect(prompt).toMatch(/ToR.*maksimal 10 MiB/is);
     expect(prompt).toMatch(/format kebijakan.*image\/png.*application\/vnd/i);
     expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
     expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
