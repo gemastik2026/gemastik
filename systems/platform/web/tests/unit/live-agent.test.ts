@@ -261,6 +261,32 @@ describe("loadLiveGovAgent", () => {
     expect(agent.tools.every((tool) => tool.available)).toBe(true);
   });
 
+  it("infers a matching validator when mutation metadata omits it", async () => {
+    const validator = toolRow("validate-information", "institution", activeInstitutionId);
+    validator.name = "ppid.validate_information_request";
+    validator.qualified_name = "ppid/ppid.validate_information_request";
+
+    const mutation = toolRow("create-information", "institution", activeInstitutionId);
+    mutation.name = "ppid.create_information_request";
+    mutation.qualified_name = "ppid/ppid.create_information_request";
+    mutation.capability_metadata = {
+      annotations: { readOnlyHint: false },
+    };
+
+    install(baseTables({
+      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+      mcp_tools: [
+        emptyBuilder(),
+        healthyToolsBuilder([validator, mutation]),
+      ],
+    }));
+
+    const agent = await loadLiveGovAgent();
+    const createTool = agent.tools.find((tool) => tool.name === mutation.name);
+
+    expect(createTool?.validationTool).toBe(validator.qualified_name);
+  });
+
   it("loads serving knowledge only from eligible owner spaces", async () => {
     install(baseTables({
       institutions: listBuilder([

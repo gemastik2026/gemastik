@@ -64,6 +64,7 @@ function harness(forceKnowledgeSearch = false, forceStatusLookup = false) {
     knowledgeAnswer: null,
     attachmentAnswer: null,
     mutationOutcome: null,
+    mutationResult: null,
   };
   const built = buildGovConversationAgent({
     live: live(),
@@ -109,6 +110,7 @@ describe("buildGovConversationAgent", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -194,6 +196,7 @@ describe("buildGovConversationAgent", () => {
       knowledgeAnswer: null,
       attachmentAnswer: null,
       mutationOutcome: null,
+      mutationResult: null,
     };
     const built = buildGovConversationAgent({
       live: live(),
@@ -230,6 +233,7 @@ describe("buildGovConversationAgent", () => {
       knowledgeAnswer: null,
       attachmentAnswer: null,
       mutationOutcome: null,
+      mutationResult: null,
     };
     const retrievalError = Object.assign(new Error("RETRIEVAL_EMPTY"), {
       code: "RETRIEVAL_EMPTY",
@@ -290,6 +294,7 @@ describe("buildGovConversationAgent", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -323,6 +328,7 @@ describe("buildGovConversationAgent", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -381,6 +387,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -421,6 +428,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -463,6 +471,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -511,6 +520,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -539,6 +549,7 @@ describe("buildGovConversationAgent with attachments", () => {
       knowledgeAnswer: null,
       attachmentAnswer: null,
       mutationOutcome: null,
+      mutationResult: null,
     };
     const built = buildGovConversationAgent({
       live: live(),
@@ -606,6 +617,7 @@ describe("buildGovConversationAgent with attachments", () => {
           knowledgeAnswer: null,
           attachmentAnswer: null,
           mutationOutcome: null,
+          mutationResult: null,
         },
         deps: {
           dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -669,6 +681,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -699,6 +712,7 @@ describe("buildGovConversationAgent with attachments", () => {
       knowledgeAnswer: null,
       attachmentAnswer: null,
       mutationOutcome: null,
+      mutationResult: null,
     };
     const built = buildGovConversationAgent({
       live: live(),
@@ -766,6 +780,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -792,6 +807,7 @@ describe("buildGovConversationAgent with attachments", () => {
       knowledgeAnswer: null,
       attachmentAnswer: null,
       mutationOutcome: null,
+      mutationResult: null,
     };
     const built = buildGovConversationAgent({
       live: live(),
@@ -856,6 +872,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),
@@ -905,6 +922,7 @@ describe("buildGovConversationAgent with attachments", () => {
         knowledgeAnswer: null,
         attachmentAnswer: null,
         mutationOutcome: null,
+        mutationResult: null,
       },
       deps: {
         dispatch: async () => ({ outcome: "submitted", message: "ok" }),

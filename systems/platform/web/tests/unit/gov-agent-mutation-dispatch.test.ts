@@ -128,6 +128,10 @@ describe("dispatchMutation", () => {
     });
 
     expect(result.outcome).toBe("submitted");
+    expect(result).toMatchObject({
+      outcome: "submitted",
+      ticketNumber: "T-123",
+    });
     expect(result.message).toContain("T-123");
     const call = mockedCall.mock.calls[0][0];
     expect(call.mutation).toBe(true);
@@ -237,7 +241,8 @@ describe("dispatchMutation", () => {
 
     expect(result).toEqual({
       outcome: "submitted",
-      message: "Pengajuan berhasil dikirim ke sistem instansi. Nomor referensi: K-123.",
+      ticketNumber: "K-123",
+      message: "Pengajuan berhasil dikirim ke sistem instansi. Nomor tiket: K-123.",
     });
     expect(mockedCall).toHaveBeenCalledWith(expect.objectContaining({
       qualifiedName: "ppid/ppid.create_objection",
@@ -246,5 +251,36 @@ describe("dispatchMutation", () => {
         idempotency_key: "conf-1",
       },
     }));
+  });
+
+  it("hands off when MCP success has no usable ticket number", async () => {
+    mockedCall.mockResolvedValue({
+      status: "success",
+      result: { structuredContent: { success: true, data: {} } },
+      retryable: false,
+    });
+
+    const dispatch = createDispatchMutationFn(repoWithLocked([
+      {
+        attachmentId: "att-1",
+        fieldKey: "ktp",
+        lockedChecksum: "a".repeat(64),
+        checksum: "a".repeat(64),
+      },
+    ]), {
+      loadAttachmentDocuments: loadAttachmentDocumentsOverride([{ bytes: new Uint8Array([1, 2]) }]),
+    });
+
+    const result = await dispatch({
+      conversationId: "conv-1",
+      live: live(),
+      operation: "ppid_submit_request",
+      arguments: { nik: "3201234567890001" },
+      confirmationId: "conf-1",
+      reviewVersion: 1,
+    });
+
+    expect(result.outcome).toBe("handoff");
+    expect(result.message).not.toContain("Nomor tiket:");
   });
 });
