@@ -144,6 +144,31 @@ function discoveredValidationTool(capabilityMetadata: unknown): string | null {
     : null;
 }
 
+function inferValidationTool(
+  mutationTool: LiveGovAgent["tools"][number],
+  tools: LiveGovAgent["tools"],
+): string | null {
+  const separator = mutationTool.runtimeName.lastIndexOf("/");
+  const namespace = separator >= 0
+    ? mutationTool.runtimeName.slice(0, separator + 1)
+    : "";
+  const localName = mutationTool.runtimeName.slice(separator + 1);
+  const marker = ".create_";
+  const markerIndex = localName.indexOf(marker);
+  if (markerIndex < 0) return null;
+
+  const validatorLocalName = `${localName.slice(0, markerIndex)}.validate_${localName.slice(markerIndex + marker.length)}`;
+  const candidates = new Set([
+    `${namespace}${validatorLocalName}`,
+    validatorLocalName,
+  ]);
+  return tools.find((tool) =>
+    tool.available
+    && !tool.mutation
+    && (candidates.has(tool.runtimeName) || candidates.has(tool.name))
+  )?.runtimeName ?? null;
+}
+
 function adminClient() {
   const env = serverEnv();
   return createClient<Database>(env.NEXT_PUBLIC_SUPABASE_URL, env.SUPABASE_SECRET_KEY, {
@@ -414,7 +439,7 @@ function mergeRuntimeResources(
     fieldsBySkill.set(row.skill_id, existing);
   }
 
-  const tools: LiveGovAgent["tools"] = toolRows
+  const discoveredTools: LiveGovAgent["tools"] = toolRows
     .flatMap((t) => {
       const connection = t.mcp_connections;
       if (!connection) return [];
@@ -466,6 +491,12 @@ function mergeRuntimeResources(
             : "MCP connection is not healthy",
       };
     });
+
+  const tools: LiveGovAgent["tools"] = discoveredTools.map((tool) => {
+    if (!tool.mutation || tool.validationTool) return tool;
+    const validationTool = inferValidationTool(tool, discoveredTools);
+    return validationTool ? { ...tool, validationTool } : tool;
+  });
 
   const endpointByConnection = new Map<string, { url: string; headers: Record<string, string> }>();
   for (const t of toolRows) {
