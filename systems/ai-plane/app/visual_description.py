@@ -19,7 +19,7 @@ class OllamaVisualDescriptionClient:
         self,
         endpoint: str,
         *,
-        model: str = "gemma4:e4b-it-qat",
+        model: str = "gemma4:26b",
         timeout_seconds: float = 300,
         transport: httpx.AsyncBaseTransport | None = None,
     ) -> None:

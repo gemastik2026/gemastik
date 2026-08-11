@@ -133,7 +133,7 @@ If a local operator has Supabase plugin SQL access but no development database p
 
 ## Failure classification
 
-- `local-ollama/model`: confirm the operator-only development SSH endpoint and loopback bind, then check `/api/tags`. A missing `gemma4:26b` for platform Gov Agent/Skill Creator, a missing `gemma4:e2b-it-bf16` for the independent LightRAG query/keyword roles, a missing `bge-m3`, a non-1024 embedding, or remote HTTP exposure is an environment/model failure.
+- `local-ollama/model`: confirm the operator-only development SSH endpoint and loopback bind, then check `/api/tags`. A missing `gemma4:26b` for platform Gov Agent/Skill Creator and all LightRAG generation roles, a missing `bge-m3`, a non-1024 embedding, or remote HTTP exposure is an environment/model failure.
 - `worker/retry`: inspect the knowledge job status, lease owner/expiry, attempt count, and sanitized error. Restart the worker only after an expired lease; three attempts are terminal until an explicit reindex.
 - `url-policy`: ingestion rejects credentials in URLs, non-HTTP(S), redirects to private/reserved/link-local addresses, and DNS rebinding. Use a stable public HTTPS test URL; never weaken the policy for a fixture.
 - `MCP unknown`: confirm the adapter is loopback, its Origin allowlist includes the app, the Streamable HTTP session/protocol headers match, and tool discovery returns the expected tools. Timeout or ambiguous mutation results remain `unknown`; retry only with the same idempotency key. Unhealthy MCP connections are excluded from the runtime snapshot.

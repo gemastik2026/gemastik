@@ -19,10 +19,10 @@ def test_profile_is_immutable_and_local(monkeypatch: pytest.MonkeyPatch) -> None
     for name, value in valid_env().items():
         monkeypatch.setenv(name, value)
     settings = Settings()
-    assert settings.extract_model == "gemma4:e4b-it-qat"
-    assert settings.query_model == "gemma4:e2b-it-bf16"
-    assert settings.keyword_model == "gemma4:e2b-it-bf16"
-    assert settings.vlm_model == "gemma4:e4b-it-qat"
+    assert settings.extract_model == "gemma4:26b"
+    assert settings.query_model == "gemma4:26b"
+    assert settings.keyword_model == "gemma4:26b"
+    assert settings.vlm_model == "gemma4:26b"
     assert settings.embedding_model == "bge-m3"
     assert settings.embedding_dimensions == 1024
     assert settings.query_mode == "mix"
@@ -45,25 +45,25 @@ def test_profile_is_immutable_and_local(monkeypatch: pytest.MonkeyPatch) -> None
 def test_role_options_and_active_profile_are_exact() -> None:
     assert ROLE_PROFILE == {
         "extract": {
-            "model": "gemma4:e4b-it-qat",
+            "model": "gemma4:26b",
             "thinking": False,
             "num_ctx": 8192,
             "max_output": 768,
         },
         "query": {
-            "model": "gemma4:e2b-it-bf16",
+            "model": "gemma4:26b",
             "thinking": True,
             "num_ctx": 32768,
             "max_output": 4096,
         },
         "keyword": {
-            "model": "gemma4:e2b-it-bf16",
+            "model": "gemma4:26b",
             "thinking": False,
             "num_ctx": 8192,
             "max_output": 512,
         },
         "vlm": {
-            "model": "gemma4:e4b-it-qat",
+            "model": "gemma4:26b",
             "thinking": False,
             "num_ctx": 8192,
             "max_output": 1024,
