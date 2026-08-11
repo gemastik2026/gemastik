@@ -600,10 +600,10 @@ components:
           additionalProperties: false
           required: [extract, query, keyword, vlm, reranker]
           properties:
-            extract: { const: "gemma4:e4b-it-qat" }
-            query: { const: "gemma4:e2b-it-bf16" }
-            keyword: { const: "gemma4:e2b-it-bf16" }
-            vlm: { const: "gemma4:e4b-it-qat" }
+            extract: { const: "gemma4:26b" }
+            query: { const: "gemma4:26b" }
+            keyword: { const: "gemma4:26b" }
+            vlm: { const: "gemma4:26b" }
             reranker: { const: "BAAI/bge-reranker-v2-m3" }
         embedding:
           type: object

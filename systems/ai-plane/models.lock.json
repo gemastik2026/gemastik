@@ -37,13 +37,9 @@
       "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
       "size": 1157672605
     },
-    "gemma4:e4b-it-qat": {
-      "digest": "ee665637121887cf3befff38abbb1be4ee117c7db867d97a67e29049ecd7e15f",
-      "size": 6146501801
-    },
-    "gemma4:e2b-it-bf16": {
-      "digest": "850bc7fea32ff39701f2d2ea1feaf3909a348d54a183db6dc0f1c969afb4b6c7",
-      "size": 10294853563
+    "gemma4:26b": {
+      "digest": "5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251",
+      "size": 17987581215
     }
   },
   "mineru": {
@@ -59,26 +55,26 @@
   "runtimeProfile": {
     "roles": {
       "extract": {
-        "model": "gemma4:e4b-it-qat",
+        "model": "gemma4:26b",
         "thinking": false,
         "contextTokens": 8192,
         "maxOutputTokens": 768,
         "concurrency": 1
       },
       "query": {
-        "model": "gemma4:e2b-it-bf16",
+        "model": "gemma4:26b",
         "thinking": true,
         "contextTokens": 32768,
         "maxOutputTokens": 4096
       },
       "keyword": {
-        "model": "gemma4:e2b-it-bf16",
+        "model": "gemma4:26b",
         "thinking": false,
         "contextTokens": 8192,
         "maxOutputTokens": 512
       },
       "vlm": {
-        "model": "gemma4:e4b-it-qat",
+        "model": "gemma4:26b",
         "thinking": false,
         "contextTokens": 8192,
         "maxOutputTokens": 1024,

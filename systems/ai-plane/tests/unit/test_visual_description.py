@@ -30,7 +30,7 @@ async def test_visual_description_client_sends_image_to_ollama() -> None:
     assert observed["url"] == "http://host.docker.internal:11434/api/chat"
     payload = observed["payload"]
     assert isinstance(payload, dict)
-    assert payload["model"] == "gemma4:e4b-it-qat"
+    assert payload["model"] == "gemma4:26b"
     assert payload["stream"] is False
     assert payload["think"] is False
     assert payload["messages"][0]["images"] == [base64.b64encode(b"png-bytes").decode()]

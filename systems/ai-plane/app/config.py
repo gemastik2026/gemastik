@@ -12,25 +12,25 @@ MODELS_LOCK_PATH = Path(__file__).resolve().parent.parent / "models.lock.json"
 MODELS_LOCK_SHA256 = hashlib.sha256(MODELS_LOCK_PATH.read_bytes()).hexdigest()
 ROLE_PROFILE = {
     "extract": {
-        "model": "gemma4:e4b-it-qat",
+        "model": "gemma4:26b",
         "thinking": False,
         "num_ctx": 8192,
         "max_output": 768,
     },
     "query": {
-        "model": "gemma4:e2b-it-bf16",
+        "model": "gemma4:26b",
         "thinking": True,
         "num_ctx": 32768,
         "max_output": 4096,
     },
     "keyword": {
-        "model": "gemma4:e2b-it-bf16",
+        "model": "gemma4:26b",
         "thinking": False,
         "num_ctx": 8192,
         "max_output": 512,
     },
     "vlm": {
-        "model": "gemma4:e4b-it-qat",
+        "model": "gemma4:26b",
         "thinking": False,
         "num_ctx": 8192,
         "max_output": 1024,
@@ -68,10 +68,10 @@ class Settings(BaseSettings):
     postgres_database: str = Field(default="lightrag", alias="POSTGRES_DATABASE")
     postgres_max_connections: int = Field(default=20, ge=8, le=40)
 
-    extract_model: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
-    query_model: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
-    keyword_model: Literal["gemma4:e2b-it-bf16"] = "gemma4:e2b-it-bf16"
-    vlm_model: Literal["gemma4:e4b-it-qat"] = "gemma4:e4b-it-qat"
+    extract_model: Literal["gemma4:26b"] = "gemma4:26b"
+    query_model: Literal["gemma4:26b"] = "gemma4:26b"
+    keyword_model: Literal["gemma4:26b"] = "gemma4:26b"
+    vlm_model: Literal["gemma4:26b"] = "gemma4:26b"
     embedding_model: Literal["bge-m3"] = "bge-m3"
     embedding_dimensions: Literal[1024] = 1024
     embedding_prefix_policy: Literal["none"] = "none"
