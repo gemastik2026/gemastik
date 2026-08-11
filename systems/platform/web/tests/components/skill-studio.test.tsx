@@ -45,7 +45,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
         revisionId="revision-id"
         previewKey="Permohonan Informasi Publik"
       />,
@@ -62,7 +62,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -78,7 +78,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -96,7 +96,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -118,7 +118,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -143,7 +143,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={onValidate}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -161,7 +161,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -180,7 +180,7 @@ describe("SkillStudio unified editor", () => {
         onReload={onReload}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -202,7 +202,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
       />,
     );
 
@@ -222,7 +222,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
         initialMcpConnections={[]}
         onRefreshMcpReference={vi.fn()}
         mcpReferenceError="Gagal memuat referensi MCP."
@@ -249,7 +249,7 @@ describe("SkillStudio unified editor", () => {
         onReload={vi.fn()}
         onInspect={vi.fn()}
         onValidate={vi.fn()}
-        basePath="/workspace/test/agent/123"
+        basePath="/workspace/test/skills"
         initialMcpConnections={[]}
         onRefreshMcpReference={vi.fn()}
       />,

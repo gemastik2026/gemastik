@@ -19,16 +19,15 @@ import {
   publishSkillAction,
   saveCreatorSessionAction,
   validateCreatorSessionAction,
-} from "../actions";
+} from "../studio-actions";
 
 export default async function NewSkillPage({
   params,
 }: {
-  params: Promise<{ institutionSlug: string; agentId: string }>;
+  params: Promise<{ institutionSlug: string }>;
 }) {
-  const { institutionSlug, agentId } = await params;
+  const { institutionSlug } = await params;
   const management = await requireInstitutionManagementContext(institutionSlug);
-  if (agentId !== GLOBAL_AGENT_ID) notFound();
 
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
   const creatorScope: CreatorRunRequest["scope"] = { kind: "workspace", institutionSlug };
@@ -43,7 +42,7 @@ export default async function NewSkillPage({
 
   const [initialState, mcpConnections, mcpError] = await Promise.all([
     Promise.resolve(createInitialSkillStudioState({
-      agentId,
+      agentId: GLOBAL_AGENT_ID,
       lockVersion: agentContext.lockVersion,
     })),
     queryMcpReference(management).then(
@@ -52,7 +51,7 @@ export default async function NewSkillPage({
     ),
   ]).then(([state, [connections, error]]) => [state, connections, error] as const);
 
-  const basePath = `/workspace/${institutionSlug}/agent/${agentId}`;
+  const basePath = `/workspace/${institutionSlug}/skills`;
 
   if (creatorEnabled) {
     serverEnv();
@@ -63,15 +62,15 @@ export default async function NewSkillPage({
     return (
       <SkillCreatorWorkspace
         initialStudioState={initialState}
-        agentId={agentId}
+        agentId={GLOBAL_AGENT_ID}
         creatorAvailability={creatorAvailability}
         scope={creatorScope}
         baselineRevisionId={null}
         basePath={basePath}
         onSave={saveSkillStudioAction.bind(null, institutionSlug)}
         onSaveCreator={saveCreatorSessionAction.bind(null, institutionSlug)}
-        onPublish={publishSkillAction.bind(null, institutionSlug, GLOBAL_AGENT_ID)}
-        onReload={loadNewSkillStudioAction.bind(null, institutionSlug, agentId)}
+        onPublish={publishSkillAction.bind(null, institutionSlug)}
+        onReload={loadNewSkillStudioAction.bind(null, institutionSlug)}
         onInspect={inspectSkillUploadStudioAction.bind(null, institutionSlug)}
         onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
         onValidateCreator={validateCreatorSessionAction.bind(null, institutionSlug)}
@@ -85,7 +84,7 @@ export default async function NewSkillPage({
   }
 
   const onSave = saveSkillStudioAction.bind(null, institutionSlug);
-  const onReload = loadNewSkillStudioAction.bind(null, institutionSlug, agentId);
+  const onReload = loadNewSkillStudioAction.bind(null, institutionSlug);
   return (
     <SkillStudio
       initialState={initialState}

@@ -9,6 +9,7 @@ vi.mock("@/lib/supabase/admin", () => ({
 }));
 
 import { buildWorkspaceOverview, getWorkspaceOverview } from "@/lib/workspace/overview";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 const base = {
   institutionName: "PPID Bojonegoro",
@@ -49,6 +50,24 @@ describe("adaptive workspace overview", () => {
     expect(view.skillCounts).toEqual({ published: 1, unpublished: 1, archived: 1 });
   });
 
+  it("does not require retired Agent identity fields for a ready global workspace", () => {
+    const view = buildWorkspaceOverview({
+      ...base,
+      agents: [{
+        id: "00000000-0000-4000-8000-000000000001",
+        name: "Agen Bojonegoro",
+        identityComplete: false,
+        activeSkillCount: 1,
+      }],
+      skills: [{ publication_status: "published", archived_at: null }],
+      knowledge: [{ status: "ready" as const }],
+      connections: [{ status: "healthy" as const }],
+    });
+
+    expect(view.blockers).toEqual([]);
+    expect(view.nextAction).toBeNull();
+  });
+
   it("aggregates skill lifecycle states across all agents", () => {
     const view = buildWorkspaceOverview({
       ...base,
@@ -72,8 +91,8 @@ describe("adaptive workspace overview", () => {
   it("never invents percentages and deep-links the earliest real blocker", () => {
     const view = buildWorkspaceOverview({ ...base, agents: [] });
     expect(view.progress).toEqual({ completed: 1, total: 3 });
-    expect(view.nextAction).toEqual({ label: "Periksa Agent & Skill", href: "/workspace/ppid-bojonegoro/agent" });
-    expect(view.blockers[0]?.label).toBe("Invariant agent workspace bermasalah");
+    expect(view.nextAction).toEqual({ label: "Periksa Skills", href: "/workspace/ppid-bojonegoro/skills" });
+    expect(view.blockers[0]).toEqual({ label: "Invariant workspace belum siap", href: "/workspace/ppid-bojonegoro/skills" });
     expect(JSON.stringify(view)).not.toContain("sandbox");
     expect(JSON.stringify(view)).not.toContain("Skenario");
     expect(JSON.stringify(view)).not.toContain("percent");
@@ -152,5 +171,21 @@ describe("workspace overview data loading", () => {
     expect(calls).toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "space-ppid" });
     expect(calls).not.toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "global" });
     expect(calls.some(({ table }) => table === "agent_test_scenarios" || table === "sandbox_runs")).toBe(false);
+  });
+
+  it("loads readiness from the singleton global Agent", async () => {
+    const calls: OverviewQueryCall[] = [];
+    createAdminSupabaseMock.mockReturnValue({
+      from: (table: string) => overviewQueryBuilder(table, calls),
+    });
+
+    await getWorkspaceOverview({
+      institutionId: "institution-ppid",
+      institutionName: "PPID",
+      institutionSlug: "ppid",
+    });
+
+    expect(calls).toContainEqual({ table: "agents", column: "id", value: GLOBAL_AGENT_ID });
+    expect(calls).toContainEqual({ table: "agents", column: "institution_id", value: null });
   });
 });
