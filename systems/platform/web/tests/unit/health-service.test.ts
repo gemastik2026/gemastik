@@ -109,6 +109,75 @@ describe("platform health service", () => {
     expect((await service(actor)).knowledgeWorker.status).toBe("stale");
   });
 
+  it("does not mark the worker unhealthy for historical failures", async () => {
+    const service = createPlatformHealthService({
+      authorize: vi.fn(),
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 1 }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: [] }),
+      checkKnowledge: vi.fn().mockResolvedValue({
+        lastJobAt: "2026-07-19T10:09:00.000Z",
+        latestFailedAt: "2026-07-18T10:09:00.000Z",
+        counts: { completed: 47, failed: 20 },
+      }),
+      checkMcp: vi.fn().mockResolvedValue({ counts: { healthy: 1 } }),
+      checkScraping: vi.fn().mockResolvedValue({
+        firecrawl: { status: "healthy" },
+        scrapingWorker: { status: "healthy", lastHeartbeatAt: "2026-07-19T10:09:00.000Z" },
+        candidateQueue: { status: "healthy", depth: 0 },
+        promotionQueue: { status: "healthy", depth: 0 },
+      }),
+    });
+
+    expect((await service(actor)).knowledgeWorker.status).toBe("healthy");
+  });
+
+  it("marks the worker failing for a recent failed job", async () => {
+    const service = createPlatformHealthService({
+      authorize: vi.fn(),
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 1 }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: [] }),
+      checkKnowledge: vi.fn().mockResolvedValue({
+        lastJobAt: "2026-07-19T10:09:00.000Z",
+        latestFailedAt: "2026-07-19T10:08:00.000Z",
+        counts: { completed: 47, failed: 1 },
+      }),
+      checkMcp: vi.fn().mockResolvedValue({ counts: { healthy: 1 } }),
+      checkScraping: vi.fn().mockResolvedValue({
+        firecrawl: { status: "healthy" },
+        scrapingWorker: { status: "healthy", lastHeartbeatAt: "2026-07-19T10:09:00.000Z" },
+        candidateQueue: { status: "healthy", depth: 0 },
+        promotionQueue: { status: "healthy", depth: 0 },
+      }),
+    });
+
+    expect((await service(actor)).knowledgeWorker.status).toBe("failing");
+  });
+
+  it("marks the worker stale when a processing lease has expired", async () => {
+    const service = createPlatformHealthService({
+      authorize: vi.fn(),
+      now: () => new Date("2026-07-19T10:10:00.000Z"),
+      checkSupabase: vi.fn().mockResolvedValue({ latencyMs: 1 }),
+      checkAi: vi.fn().mockResolvedValue({ status: "healthy", models: [] }),
+      checkKnowledge: vi.fn().mockResolvedValue({
+        lastJobAt: "2026-07-19T10:00:00.000Z",
+        expiredProcessingCount: 1,
+        counts: { processing: 1 },
+      }),
+      checkMcp: vi.fn().mockResolvedValue({ counts: { healthy: 1 } }),
+      checkScraping: vi.fn().mockResolvedValue({
+        firecrawl: { status: "healthy" },
+        scrapingWorker: { status: "healthy", lastHeartbeatAt: "2026-07-19T10:09:00.000Z" },
+        candidateQueue: { status: "healthy", depth: 0 },
+        promotionQueue: { status: "healthy", depth: 0 },
+      }),
+    });
+
+    expect((await service(actor)).knowledgeWorker.status).toBe("stale");
+  });
+
   it("reports degraded (not unhealthy) when only Firecrawl is unavailable", async () => {
     const service = createPlatformHealthService({
       authorize: vi.fn(),

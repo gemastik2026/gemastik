@@ -144,7 +144,8 @@ fi
 
 if [[ -n "$release_dir" ]]; then
   python3 "$release_dir/systems/ai-plane/release/verify-runtime-models.py" \
-    --root "${AI_PLANE_HOME:-}" 2>/dev/null \
+    --root "${AI_PLANE_HOME:-}" \
+    --release-dir "$release_dir/systems/ai-plane" 2>/dev/null \
     || die "runtime model verification failed"
   pass "Runtime model verification passed"
 fi
