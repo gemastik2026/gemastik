@@ -85,7 +85,7 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("Pastikan NIK valid.");
   });
 
-  it("guides the agent to show a complete live form with type and rules", () => {
+  it("guides the agent to show a complete live form with rules and internal schema", () => {
     const base = live();
     const skill = {
       ...base.skills[0]!,
@@ -113,6 +113,7 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/bantuan.*mengisi|membuat|mengajukan/is);
     expect(prompt).toMatch(/form lengkap|seluruh field/is);
     expect(prompt).toContain("fieldKey: full_name");
+    expect(prompt).toContain("- Full Name * (fieldKey: full_name");
     expect(prompt).toContain("tipe: text");
     expect(prompt).toContain("min 2 karakter");
     expect(prompt).toContain("maks 100 karakter");
@@ -130,10 +131,13 @@ describe("compileGovAgentInstructions", () => {
 
     expect(prompt).toContain("Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.");
     expect(prompt).toContain("Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.");
-    expect(prompt).toContain("Tampilkan nama isian, jenis isian, apakah wajib, dan aturan pengisian yang mudah dipahami.");
-    expect(prompt).toContain("Setiap baris form harus memiliki empat keterangan: nama isian, jenis isian dalam bahasa sederhana, wajib/opsional, dan aturan pengisian.");
+    expect(prompt).toContain("Tampilkan nama isian dan aturan pengisian yang mudah dipahami.");
+    expect(prompt).toContain("Jangan menampilkan jenis/tipe isian sebagai kolom atau keterangan kepada warga.");
+    expect(prompt).toContain("Gunakan tanda bintang (*) pada nama isian yang wajib diisi.");
+    expect(prompt).toContain("Jangan menulis kata wajib atau opsional pada setiap baris.");
+    expect(prompt).toContain("Jangan pernah menyalin kata 'wajib' atau 'opsional' dari data internal ke jawaban warga.");
+    expect(prompt).toContain("Status hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain pada baris.");
     expect(prompt).toContain("Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.");
-    expect(prompt).toContain("Terjemahkan tipe isian live ke istilah yang dipahami warga tanpa mengubah maknanya.");
     expect(prompt).toContain("fieldKey: nik");
     expect(prompt).toContain("pola ^[0-9]{16}$");
   });
@@ -295,13 +299,19 @@ describe("compileGovAgentInstructions", () => {
     const prompt = compileGovAgentInstructions(withDocs);
 
     expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
-    expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
+    expect(prompt).toContain("- KTP * (fieldKey: ktp");
+    expect(prompt).toContain("- ToR (fieldKey: tor");
     expect(prompt).toMatch(/KTP.*maksimal 5 MiB/is);
     expect(prompt).toMatch(/ToR.*maksimal 10 MiB/is);
     expect(prompt).toMatch(/format kebijakan.*image\/png.*application\/vnd/i);
     expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
     expect(prompt).toContain("Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.");
     expect(prompt).toContain("Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku.");
+    expect(prompt).toContain("Gunakan tanda bintang (*) pada nama dokumen yang wajib.");
+    expect(prompt).toContain("Jangan menulis kata wajib atau opsional pada baris dokumen.");
+    expect(prompt).toContain("Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).");
+    expect(prompt).toContain("Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.");
+    expect(prompt).toContain("Jangan melewatkan dokumen tanpa bintang; tetap sebutkan nama, format, dan batas ukurannya.");
     expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
     expect(prompt).toMatch(/MCP_VALIDATION_ERROR|umpan balik.*validasi/is);
     expect(prompt).toMatch(/makna.*natural|bahasa natural|ambigu/is);

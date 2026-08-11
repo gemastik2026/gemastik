@@ -16,7 +16,7 @@ export const NO_EVIDENCE_FALLBACK_PROMPT = [
 
 function describeField(field: LiveGovAgent["skills"][number]["fields"][number]): string {
   const parts: string[] = [
-    `- ${field.label} (fieldKey: ${field.fieldKey}, tipe: ${field.fieldType}, ${field.required ? "wajib" : "opsional"})`,
+    `- ${field.label}${field.required ? " *" : ""} (fieldKey: ${field.fieldKey}, tipe: ${field.fieldType})`,
   ];
   const { minLength, maxLength, pattern, options } = field.validation;
   const rules: string[] = [];
@@ -75,7 +75,7 @@ function describeDocumentRequirement(document: LiveDocumentField): string {
     ? `, maksimal total ${formatBytes(document.maxTotalBytes)}`
     : "";
   return [
-    `- ${describeDocumentLabel(document)} (fieldKey: ${document.fieldKey}, ${document.required ? "wajib" : "opsional"})`,
+    `- ${describeDocumentLabel(document)}${document.required ? " *" : ""} (fieldKey: ${document.fieldKey})`,
     `  jumlah: ${document.minFiles}-${document.maxFiles} berkas; format policy: ${document.allowedMimeTypes.join(", ") || "bebas"}; maksimal ${formatBytes(document.maxBytesPerFile)} per berkas${totalLimit}`,
   ].join("\n");
 }
@@ -123,10 +123,13 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
               "Form lengkap layanan (tampilkan dalam respons chat ketika warga meminta bantuan mengisi, membuat, atau mengajukan layanan ini):",
               "Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.",
               "Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.",
-              "Tampilkan nama isian, jenis isian, apakah wajib, dan aturan pengisian yang mudah dipahami. Tampilkan seluruh baris, tetapi tetap gunakan penalaran kontekstual untuk mengumpulkan atau mengklarifikasi data tanpa memaksa urutan pertanyaan.",
-              "Setiap baris form harus memiliki empat keterangan: nama isian, jenis isian dalam bahasa sederhana, wajib/opsional, dan aturan pengisian.",
+              "Tampilkan nama isian dan aturan pengisian yang mudah dipahami. Tampilkan seluruh baris, tetapi tetap gunakan penalaran kontekstual untuk mengumpulkan atau mengklarifikasi data tanpa memaksa urutan pertanyaan.",
+              "Jangan menampilkan jenis/tipe isian sebagai kolom atau keterangan kepada warga.",
+              "Gunakan tanda bintang (*) pada nama isian yang wajib diisi. Jangan menulis kata wajib atau opsional pada setiap baris.",
+              "Jangan pernah menyalin kata 'wajib' atau 'opsional' dari data internal ke jawaban warga.",
+              "Status hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain pada baris.",
               "Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.",
-              "Terjemahkan tipe isian live ke istilah yang dipahami warga tanpa mengubah maknanya. Pertahankan batas minimum/maksimum, pilihan, dan format; ubah aturan teknis menjadi petunjuk singkat tanpa menyalin kode regex.",
+              "Pertahankan batas minimum/maksimum, pilihan, dan format dari data live; ubah aturan teknis menjadi petunjuk singkat tanpa menyalin kode regex.",
               `Data teknis internal untuk pemetaan (jangan ditampilkan mentah kepada warga):\n${sortedFields(skill).map(describeField).join("\n")}`,
             ].join("\n")
             : null,
@@ -134,10 +137,15 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
             ? [
               "Dokumen persyaratan untuk operasi ini (data teknis internal):",
               documentFields.map(describeDocumentRequirement).join("\n"),
-              "Pada respons pertama saat warga memulai pengajuan, sebutkan setiap dokumen di atas dengan bahasa sederhana: apakah wajib atau opsional, jumlah berkas, format file, dan batas ukuran. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data.",
+              "Pada respons pertama saat warga memulai pengajuan, sebutkan setiap dokumen di atas dengan bahasa sederhana. Beri tanda bintang (*) pada nama dokumen yang diwajibkan, lalu jelaskan jumlah berkas, format file, dan batas ukuran. Minta warga mengunggah dokumen yang diperlukan sejak awal, sebelum atau bersamaan dengan pengisian data.",
+              "Jangan melewatkan dokumen tanpa bintang; tetap sebutkan nama, format, dan batas ukurannya.",
               `Format kebijakan dokumen untuk operasi ini: ${documentFields.map((document) => document.allowedMimeTypes.join(", ") || "bebas").join(", ")}.`,
-              "Saat warga meminta bantuan pengajuan, jelaskan status wajib/opsional, jumlah, format, dan maksimal ukuran dokumen ini berdasarkan aturan layanan yang sedang berlaku. Jangan menyebut persyaratan dokumen dari operasi lain.",
+              "Saat warga meminta bantuan pengajuan, gunakan tanda bintang pada dokumen yang diwajibkan dan jelaskan jumlah, format, serta maksimal ukuran berdasarkan aturan layanan yang sedang berlaku. Jangan menyebut persyaratan dokumen dari operasi lain.",
               "Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.",
+              "Gunakan tanda bintang (*) pada nama dokumen yang wajib.",
+              "Jangan menulis kata wajib atau opsional pada baris dokumen.",
+              "Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).",
+              "Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.",
               "Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku. Jangan menambah format yang tidak tercantum atau mengubah aturan.",
             ].join("\n")
             : null,
