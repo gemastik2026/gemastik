@@ -85,6 +85,46 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("Pastikan NIK valid.");
   });
 
+  it("guides the agent to show a complete live form with type and rules", () => {
+    const base = live();
+    const skill = {
+      ...base.skills[0]!,
+      fields: [
+        {
+          ...base.skills[0]!.fields[1]!,
+          fieldKey: "delivery_method",
+          label: "Delivery Method",
+          fieldType: "select" as const,
+          sortOrder: 2,
+          validation: { options: ["email", "post"] },
+        },
+        {
+          ...base.skills[0]!.fields[0]!,
+          fieldKey: "full_name",
+          label: "Full Name",
+          fieldType: "text" as const,
+          sortOrder: 1,
+          validation: { minLength: 2, maxLength: 100, pattern: "^[A-Za-z ]+$" },
+        },
+      ],
+    };
+    const prompt = compileGovAgentInstructions(live({ skills: [skill] }));
+
+    expect(prompt).toMatch(/bantuan.*mengisi|membuat|mengajukan/is);
+    expect(prompt).toMatch(/form lengkap|seluruh field/is);
+    expect(prompt).toContain("fieldKey: full_name");
+    expect(prompt).toContain("tipe: text");
+    expect(prompt).toContain("min 2 karakter");
+    expect(prompt).toContain("maks 100 karakter");
+    expect(prompt).toContain("pola ^[A-Za-z ]+$");
+    expect(prompt).toContain("fieldKey: delivery_method");
+    expect(prompt).toContain("tipe: select");
+    expect(prompt).toContain("pilihan: email, post");
+    expect(prompt.indexOf("fieldKey: full_name")).toBeLessThan(
+      prompt.indexOf("fieldKey: delivery_method"),
+    );
+  });
+
   it("assigns an overlapping mutation tool to the skill with the strongest schema overlap", () => {
     const base = live();
     const baseSkill = base.skills[0]!;
@@ -251,5 +291,54 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/jangan menyamakan prosa.*hasil tool.*validasi/is);
     expect(prompt).not.toContain("membaca` berarti `melihat_membaca");
     expect(prompt).not.toContain("Field Email harus");
+  });
+
+  it("renders active document formats and limits only for the matching operation", () => {
+    const base = live();
+    const policy = {
+      operation: "ppid_submit_request",
+      documentFields: [{
+        fieldKey: "identity_attachment",
+        label: "Identity Attachment",
+        required: true,
+        minFiles: 1,
+        maxFiles: 1,
+        allowedMimeTypes: ["application/pdf", "image/png"],
+        maxBytesPerFile: 5_242_880,
+        maxTotalBytes: 5_242_880,
+        uploadMode: "direct" as const,
+        adapterPolicyRef: null,
+      }],
+    };
+    const requestPrompt = compileGovAgentInstructions(live({
+      documentPolicies: [policy],
+    }));
+
+    const objectionSkill = {
+      ...base.skills[0]!,
+      id: "objection-skill",
+      name: "Objection Skill",
+      fields: [base.skills[0]!.fields[1]!],
+    };
+    const objectionTool = {
+      ...base.tools.find((tool) => tool.mutation)!,
+      id: "objection-submit",
+      name: "Objection Submit",
+      runtimeName: "objection_submit",
+      inputSchema: { properties: { topik: { type: "string" } } },
+      documentPolicies: [],
+    };
+    const objectionPrompt = compileGovAgentInstructions(live({
+      skills: [objectionSkill],
+      tools: [objectionTool],
+      documentPolicies: [policy],
+    }));
+
+    expect(requestPrompt).toMatch(/Identity Attachment.*wajib/is);
+    expect(requestPrompt).toMatch(/maks.*5 MiB/is);
+    expect(requestPrompt).toContain("application/pdf");
+    expect(requestPrompt).toContain("image/png");
+    expect(objectionPrompt).not.toContain("Identity Attachment");
+    expect(objectionPrompt).not.toMatch(/maks.*5 MiB/is);
   });
 });
