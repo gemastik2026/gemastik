@@ -85,6 +85,63 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("Pastikan NIK valid.");
   });
 
+  it("guides the agent to show a complete live form with rules and internal schema", () => {
+    const base = live();
+    const skill = {
+      ...base.skills[0]!,
+      fields: [
+        {
+          ...base.skills[0]!.fields[1]!,
+          fieldKey: "delivery_method",
+          label: "Delivery Method",
+          fieldType: "select" as const,
+          sortOrder: 2,
+          validation: { options: ["email", "post"] },
+        },
+        {
+          ...base.skills[0]!.fields[0]!,
+          fieldKey: "full_name",
+          label: "Full Name",
+          fieldType: "text" as const,
+          sortOrder: 1,
+          validation: { minLength: 2, maxLength: 100, pattern: "^[A-Za-z ]+$" },
+        },
+      ],
+    };
+    const prompt = compileGovAgentInstructions(live({ skills: [skill] }));
+
+    expect(prompt).toMatch(/bantuan.*mengisi|membuat|mengajukan/is);
+    expect(prompt).toMatch(/form lengkap|seluruh field/is);
+    expect(prompt).toContain("fieldKey: full_name");
+    expect(prompt).toContain("- Full Name * (fieldKey: full_name");
+    expect(prompt).toContain("tipe: text");
+    expect(prompt).toContain("min 2 karakter");
+    expect(prompt).toContain("maks 100 karakter");
+    expect(prompt).toContain("pola ^[A-Za-z ]+$");
+    expect(prompt).toContain("fieldKey: delivery_method");
+    expect(prompt).toContain("tipe: select");
+    expect(prompt).toContain("pilihan: email, post");
+    expect(prompt.indexOf("fieldKey: full_name")).toBeLessThan(
+      prompt.indexOf("fieldKey: delivery_method"),
+    );
+  });
+
+  it("keeps technical schema details internal and guides a citizen-friendly form", () => {
+    const prompt = compileGovAgentInstructions(live());
+
+    expect(prompt).toContain("Gunakan data teknis berikut hanya untuk memahami dan memetakan jawaban warga.");
+    expect(prompt).toContain("Saat menampilkan form kepada warga, gunakan bahasa sehari-hari yang mudah dipahami.");
+    expect(prompt).toContain("Tampilkan nama isian dan aturan pengisian yang mudah dipahami.");
+    expect(prompt).toContain("Jangan menampilkan jenis/tipe isian sebagai kolom atau keterangan kepada warga.");
+    expect(prompt).toContain("Gunakan tanda bintang (*) pada nama isian yang wajib diisi.");
+    expect(prompt).toContain("Jangan menulis kata wajib atau opsional pada setiap baris.");
+    expect(prompt).toContain("Jangan pernah menyalin kata 'wajib' atau 'opsional' dari data internal ke jawaban warga.");
+    expect(prompt).toContain("Status hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain pada baris.");
+    expect(prompt).toContain("Jangan menampilkan fieldKey, kode tipe, regex, atau nama internal kepada warga.");
+    expect(prompt).toContain("fieldKey: nik");
+    expect(prompt).toContain("pola ^[0-9]{16}$");
+  });
+
   it("assigns an overlapping mutation tool to the skill with the strongest schema overlap", () => {
     const base = live();
     const baseSkill = base.skills[0]!;
@@ -226,13 +283,13 @@ describe("compileGovAgentInstructions", () => {
           documentFields: [
             {
               fieldKey: "ktp", label: "KTP", required: true, minFiles: 1, maxFiles: 1,
-              allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_000_000,
-              maxTotalBytes: 5_000_000, uploadMode: "direct", adapterPolicyRef: null,
+              allowedMimeTypes: ["image/png"], maxBytesPerFile: 5_242_880,
+              maxTotalBytes: 5_242_880, uploadMode: "direct", adapterPolicyRef: null,
             },
             {
               fieldKey: "tor", label: "ToR", required: false, minFiles: 0, maxFiles: 1,
               allowedMimeTypes: ["application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
-              maxBytesPerFile: 5_000_000, maxTotalBytes: 5_000_000,
+              maxBytesPerFile: 10_485_760, maxTotalBytes: 10_485_760,
               uploadMode: "direct", adapterPolicyRef: null,
             },
           ],
@@ -242,14 +299,73 @@ describe("compileGovAgentInstructions", () => {
     const prompt = compileGovAgentInstructions(withDocs);
 
     expect(prompt).toMatch(/respons pertama.*pengajuan.*dokumen/is);
-    expect(prompt).toMatch(/KTP.*wajib.*ToR.*opsional/is);
+    expect(prompt).toContain("- KTP * (fieldKey: ktp");
+    expect(prompt).toContain("- ToR (fieldKey: tor");
+    expect(prompt).toMatch(/KTP.*maksimal 5 MiB/is);
+    expect(prompt).toMatch(/ToR.*maksimal 10 MiB/is);
     expect(prompt).toMatch(/format kebijakan.*image\/png.*application\/vnd/i);
     expect(prompt).toMatch(/format.*nama.*umum|format.*mudah dipahami|MIME.*format/is);
+    expect(prompt).toContain("Jangan menyebut MIME, policy, fieldKey, atau nama internal kepada warga.");
+    expect(prompt).toContain("Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku.");
+    expect(prompt).toContain("Gunakan tanda bintang (*) pada nama dokumen yang wajib.");
+    expect(prompt).toContain("Jangan menulis kata wajib atau opsional pada baris dokumen.");
+    expect(prompt).toContain("Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).");
+    expect(prompt).toContain("Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.");
+    expect(prompt).toContain("Jangan melewatkan dokumen tanpa bintang; tetap sebutkan nama, format, dan batas ukurannya.");
     expect(prompt).toMatch(/validasi.*MCP|validator.*MCP/is);
     expect(prompt).toMatch(/MCP_VALIDATION_ERROR|umpan balik.*validasi/is);
     expect(prompt).toMatch(/makna.*natural|bahasa natural|ambigu/is);
     expect(prompt).toMatch(/jangan menyamakan prosa.*hasil tool.*validasi/is);
     expect(prompt).not.toContain("membaca` berarti `melihat_membaca");
     expect(prompt).not.toContain("Field Email harus");
+  });
+
+  it("renders active document formats and limits only for the matching operation", () => {
+    const base = live();
+    const policy = {
+      operation: "ppid_submit_request",
+      documentFields: [{
+        fieldKey: "identity_attachment",
+        label: "Identity Attachment",
+        required: true,
+        minFiles: 1,
+        maxFiles: 1,
+        allowedMimeTypes: ["application/pdf", "image/png"],
+        maxBytesPerFile: 5_242_880,
+        maxTotalBytes: 5_242_880,
+        uploadMode: "direct" as const,
+        adapterPolicyRef: null,
+      }],
+    };
+    const requestPrompt = compileGovAgentInstructions(live({
+      documentPolicies: [policy],
+    }));
+
+    const objectionSkill = {
+      ...base.skills[0]!,
+      id: "objection-skill",
+      name: "Objection Skill",
+      fields: [base.skills[0]!.fields[1]!],
+    };
+    const objectionTool = {
+      ...base.tools.find((tool) => tool.mutation)!,
+      id: "objection-submit",
+      name: "Objection Submit",
+      runtimeName: "objection_submit",
+      inputSchema: { properties: { topik: { type: "string" } } },
+      documentPolicies: [],
+    };
+    const objectionPrompt = compileGovAgentInstructions(live({
+      skills: [objectionSkill],
+      tools: [objectionTool],
+      documentPolicies: [policy],
+    }));
+
+    expect(requestPrompt).toMatch(/Identity Attachment.*wajib/is);
+    expect(requestPrompt).toMatch(/maks.*5 MiB/is);
+    expect(requestPrompt).toContain("application/pdf");
+    expect(requestPrompt).toContain("image/png");
+    expect(objectionPrompt).not.toContain("Identity Attachment");
+    expect(objectionPrompt).not.toMatch(/maks.*5 MiB/is);
   });
 });
