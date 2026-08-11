@@ -20,7 +20,7 @@ import {
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
 import { buildSubmitTools } from "./skill-tools";
 import { toGovAgentModelToolName, toGovAgentStreamToolName } from "./tool-names";
-import type { DispatchMutationFn } from "./mutation-dispatch";
+import type { DispatchMutationFn, MutationDispatchResult } from "./mutation-dispatch";
 import type { Citation, GateState, StreamEvent } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 
@@ -39,6 +39,7 @@ export type RunControl = {
     citations: Citation[];
   } | null;
   mutationOutcome: "submitted" | "validation_failed" | "handoff" | null;
+  mutationResult: MutationDispatchResult | null;
 };
 
 export type McpEndpointConfig = LiveGovAgent["mcpEndpoints"][number];
@@ -368,6 +369,7 @@ export function buildGovConversationAgent(input: {
     dispatch: async (dispatchInput) => {
       const result = await deps.dispatch(dispatchInput);
       control.mutationOutcome = result.outcome;
+      control.mutationResult = result;
       return result;
     },
   }).map((st) =>
