@@ -41,7 +41,9 @@ function spaceScope(space: KnowledgeSpace): ResourceScope {
  * workspace collection/detail. */
 async function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string) {
   let scope: ResourceScope = trusted.management.kind === "platform_admin"
-    ? { kind: "platform" }
+    ? trusted.contextInstitutionId && trusted.contextInstitutionSlug
+      ? { kind: "institution", institutionId: trusted.contextInstitutionId, institutionSlug: trusted.contextInstitutionSlug }
+      : { kind: "platform" }
     : trusted.management.scope;
   if (sourceId) {
     try {

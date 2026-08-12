@@ -42,7 +42,9 @@ async function defaultCount(
     const supabase = createAdminSupabase();
     let query = supabase.from(table as never).select("id", { count: "exact", head: true });
     for (const [column, value] of Object.entries(filters)) {
-      query = query.eq(column as never, value as never);
+      query = value === null
+        ? query.is(column as never, null)
+        : query.eq(column as never, value as never);
     }
     const result = await query;
     if (result.error) return null;
