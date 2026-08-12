@@ -276,6 +276,35 @@ describe("getKnowledgeItemDetail", () => {
     expect(view.preview).toEqual({ mediaType: "text/plain", text: "Isi dokumen." });
   });
 
+  it("makes a terminal Unpublish failure retryable instead of leaving the action stuck", async () => {
+    mockSupabase({
+      knowledge_sources: baseSourceRow({
+        active_revision_id: revisionId,
+        publication_action: "unpublish",
+        publication_failure_code: null,
+      }),
+      knowledge_spaces: spaceRow,
+      institutions: institutionRow,
+      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
+      knowledge_indexed_documents: { artifact_media_type: "text/plain", artifact_checksum: "cafe1234" },
+      web_scrape_item_revisions: null,
+      knowledge_publication_jobs: {
+        status: "failed",
+        failure_code: "DEPENDENCY_UNAVAILABLE",
+        failure_summary: "LightRAG tidak tersedia.",
+      },
+    });
+
+    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+
+    expect(view).toMatchObject({
+      publicationState: "published",
+      availableAction: "unpublish",
+      pendingAction: null,
+      publicationFailure: { code: "DEPENDENCY_UNAVAILABLE", summary: "LightRAG tidak tersedia." },
+    });
+  });
+
   it("loads enriched Markdown from the indexed artifact for a file item", async () => {
     const enriched = "# Hasil visual\n\n> Visual: diagram alur PPID dari kiri ke kanan.";
     const { download } = mockSupabase({
