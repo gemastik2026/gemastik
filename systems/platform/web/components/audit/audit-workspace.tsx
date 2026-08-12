@@ -4,12 +4,14 @@ import { AuditFilters } from "@/components/audit/audit-filters";
 import { CursorPagination } from "@/components/admin/cursor-pagination";
 import { PageState } from "@/components/admin/page-state";
 import { hrefWithQuery } from "@/lib/management/query";
-import type { AuditListItem } from "@/lib/audit/service";
+import type { AuditListItem, AuditOwnerOption } from "@/lib/audit/service";
 
-type FilterValues = Partial<Record<"actor" | "action" | "object" | "result" | "start" | "end", string>>;
+type FilterValues = Partial<Record<"actor" | "action" | "object" | "result" | "owner" | "start" | "end", string>>;
 
 export function AuditWorkspace({
-  institutionSlug,
+  scope = "workspace",
+  institutionSlug: _institutionSlug,
+  ownerOptions,
   filters,
   events,
   previousCursor,
@@ -17,7 +19,9 @@ export function AuditWorkspace({
   pathname,
   current,
 }: {
-  institutionSlug: string;
+  scope?: "platform" | "workspace";
+  institutionSlug?: string;
+  ownerOptions?: AuditOwnerOption[];
   filters: FilterValues;
   events: AuditListItem[];
   previousCursor: string | null;
@@ -25,17 +29,23 @@ export function AuditWorkspace({
   pathname: string;
   current: Record<string, string | undefined>;
 }) {
+  const showOwner = scope === "platform";
+  const ownerLabels = Object.fromEntries([
+    ["owner:platform", "Platform"],
+    ...(ownerOptions ?? []).map((option) => [`owner:${option.value}`, option.label]),
+  ]);
   return <div className="flex flex-col gap-6">
-    <AuditFilters values={filters} />
+    <AuditFilters values={filters} ownerOptions={showOwner ? ownerOptions ?? [] : undefined} />
     <AuditActiveFilters
       pathname={pathname}
       values={filters}
+      valueLabels={showOwner ? ownerLabels : undefined}
       current={new URLSearchParams(
         Object.entries(current).filter(([, v]) => v !== undefined) as [string, string][],
       )}
     />
     {events.length > 0
-      ? <AuditTable events={events} />
+      ? <AuditTable events={events} showOwner={showOwner} />
       : <PageState
           kind={Object.values(filters).some((v) => v !== undefined && v !== "") ? "filtered-empty" : "empty"}
           title={
