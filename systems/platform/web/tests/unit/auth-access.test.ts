@@ -113,6 +113,24 @@ describe("authorization", () => {
     }, "ppid-bojonegoro")).toThrow("membership inactive");
   });
 
+  it("rejects an account with more than one active institution membership", () => {
+    const ambiguous = {
+      ...admin,
+      memberships: [
+        ...admin.memberships,
+        {
+          ...admin.memberships[0],
+          institutionId: "00000000-0000-4000-8000-000000000011",
+          institutionSlug: "pemkab-bojonegoro",
+          institutionName: "Pemkab Bojonegoro",
+        },
+      ],
+    };
+
+    expect(() => authorizeWorkspace(ambiguous, "ppid-bojonegoro"))
+      .toThrow("single active institution membership required");
+  });
+
   it("does not treat platform role as tenant membership", () => {
     const platform = { ...admin, globalRole: "platform_admin" as const, memberships: [] };
     expect(authorizePlatform(platform).id).toBe(platform.id);
