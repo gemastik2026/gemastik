@@ -25,8 +25,6 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
     <section aria-label="Ringkasan status" className="management-card-grid md:grid-cols-2 xl:grid-cols-3">
       <CountCard title="Knowledge" icon={Database} values={[["Siap", view.knowledgeCounts.ready], ["Diproses", view.knowledgeCounts.processing], ["Gagal", view.knowledgeCounts.failed]]} />
       <CountCard title="MCP" icon={PlugZap} values={[["Sehat", view.connectionCounts.healthy], ["Terdegradasi", view.connectionCounts.degraded], ["Tidak pasti", view.connectionCounts.unknown]]} />
-    </section>
-    <section aria-label="Ringkasan status" className="management-card-grid md:grid-cols-2 xl:grid-cols-3">
       <CountCard title="Skill" icon={Bot} values={[["Dipublikasikan", view.skillCounts.published], ["Tidak dipublikasi", view.skillCounts.unpublished], ["Diarsipkan", view.skillCounts.archived]]} />
     </section>
     <section aria-labelledby="activity-title" className="management-frame"><h2 id="activity-title" className="text-xl">Aktivitas terbaru</h2><ol className="mt-4 grid gap-3">{view.activity.map((event) => <li key={event.id} className="rounded-[20px] border border-border p-4"><div className="flex flex-wrap items-center gap-2"><strong>{event.action}</strong><StatusBadge status={event.result} /></div><p className="text-sm text-muted-foreground">{event.objectType} · <time dateTime={event.createdAt}>{dateTimeFormatter.format(new Date(event.createdAt))}</time></p></li>)}</ol></section>

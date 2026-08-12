@@ -19,5 +19,10 @@ describe("WorkspaceOverview", () => {
     expect(screen.queryByText("Agent", { selector: '[data-slot="card-title"]' })).not.toBeInTheDocument();
     expect(screen.getByText("Knowledge", { selector: '[data-slot="card-title"]' })).toBeInTheDocument();
     expect(screen.getByText("Skill", { selector: '[data-slot="card-title"]' })).toBeInTheDocument();
+
+    const statusGroups = screen.getAllByRole("region", { name: "Ringkasan status" });
+    expect(statusGroups).toHaveLength(1);
+    expect(statusGroups[0]).toHaveClass("xl:grid-cols-3");
+    expect(statusGroups[0].querySelectorAll('[data-slot="card"]')).toHaveLength(3);
   });
 });
