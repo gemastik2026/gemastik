@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detail";
@@ -193,5 +193,20 @@ describe("KnowledgeItemDetail", () => {
     })} />);
     expect(screen.getByRole("button", { name: "Unpublish" })).toBeDisabled();
     expect(screen.getByText("Penarikan publikasi sedang diproses…")).toBeInTheDocument();
+  });
+
+  it("refreshes while a publication is pending so the completed job can re-enable the action", () => {
+    vi.useFakeTimers();
+    try {
+      render(<KnowledgeItemDetail institutionSlug="acme" item={base({
+        pendingAction: "publish",
+      })} />);
+
+      expect(refresh).not.toHaveBeenCalled();
+      act(() => { vi.advanceTimersByTime(2_000); });
+      expect(refresh).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

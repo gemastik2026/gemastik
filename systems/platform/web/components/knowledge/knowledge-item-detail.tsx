@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,7 @@ import { createWorkspaceKnowledgeRouteContext, type KnowledgeRouteContext } from
 const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
 
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+const PUBLICATION_REFRESH_INTERVAL_MS = 2_000;
 
 function toSafeError(caught: unknown): SafeApiError {
   if (caught && typeof caught === "object" && "code" in caught && "message" in caught) {
@@ -40,6 +41,12 @@ export function KnowledgeItemDetail({ institutionSlug, routeContext, item }: {
   const action = item.publicationState === "published" ? "unpublish" : "publish";
 
   const resolvedContext = routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
+
+  useEffect(() => {
+    if (item.pendingAction === null) return undefined;
+    const refreshInterval = window.setInterval(() => router.refresh(), PUBLICATION_REFRESH_INTERVAL_MS);
+    return () => window.clearInterval(refreshInterval);
+  }, [item.pendingAction, router]);
 
   async function requestPublication(requested: KnowledgePublicationAction) {
     try {
