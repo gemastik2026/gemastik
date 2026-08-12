@@ -259,7 +259,7 @@ Expected: PASS, with workspace markup unchanged unless `scope="platform"` is sup
 - `AdminShell`’s Platform navigation includes `{ label: "Audit", href: "/platform/audit", icon: ScrollText }`; its active-route matching marks only this route active.
 - Platform breadcrumbs special-case `audit` to `{ href: "/platform/audit", label: "Audit" }` rather than treating it as an institution detail segment.
 
-- [ ] **Step 1: Add failing route/navigation assertions.** Extend `tests/components/admin-shell.test.tsx` with `navigation.pathname = "/platform/audit"`, assert the Audit link has `href="/platform/audit"` and `aria-current="page"`, and assert the workspace shell has no Audit link. Add a route contract test in `tests/unit/platform-audit-route.test.ts` that reads the page file and asserts it imports `requirePlatformAdmin`, `listPlatformAuditEvents`, and `AuditWorkspace` with `scope="platform"`.
+- [ ] **Step 1: Add failing route/navigation assertions.** Extend `tests/components/admin-shell.test.tsx` with `navigation.pathname = "/platform/audit"`, assert the Platform Audit link has `href="/platform/audit"` and `aria-current="page"`, then render a workspace audit pathname and assert its existing Audit link remains `/workspace/ppid/audit` while no `/platform/audit` link appears. Add a route contract test in `tests/unit/platform-audit-route.test.ts` that reads the page file and asserts it imports `requirePlatformAdmin`, `listPlatformAuditEvents`, and `AuditWorkspace` with `scope="platform"`.
 
 - [ ] **Step 2: Run the focused tests and verify the red state.**
 
