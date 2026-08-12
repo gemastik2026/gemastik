@@ -588,7 +588,7 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
     ? "/platform/knowledge"
     : `/workspace/${context.contextInstitutionSlug}/knowledge`;
 
-  const [{ data: revision, error: revisionError }, { data: indexedDoc }, { data: webResult }, { data: failureJob }] = await Promise.all([
+  const [{ data: revision, error: revisionError }, { data: indexedDoc }, { data: webResult }, { data: publicationJob }] = await Promise.all([
     supabase.from("knowledge_source_revisions")
       .select("content_checksum,created_at").eq("id", row.indexed_revision_id).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("knowledge_indexed_documents")
@@ -597,8 +597,8 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
       .select("id,job_id,canonical_url,final_url,markdown_excerpt,media_type")
       .eq("promoted_revision_id", row.indexed_revision_id).eq("knowledge_source_id", sourceId).eq("knowledge_space_id", space.id).maybeSingle(),
     supabase.from("knowledge_publication_jobs")
-      .select("failure_code,failure_summary").eq("source_id", sourceId).eq("knowledge_space_id", space.id)
-      .eq("status", "failed").order("completed_at", { ascending: false }).limit(1).maybeSingle(),
+      .select("status,failure_code,failure_summary").eq("source_id", sourceId).eq("knowledge_space_id", space.id)
+      .order("created_at", { ascending: false }).limit(1).maybeSingle(),
   ]);
   if (revisionError) throw new Error("Item pengetahuan tidak dapat dimuat.");
 
@@ -613,9 +613,16 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
     ?? (indexedDoc?.artifact_checksum as string | null)
     ?? "";
   const activeRevisionId = (row.active_revision_id as string | null) ?? null;
-  const failureCode = (row.publication_failure_code as string | null) ?? null;
-  const failureSummary = failureJob && typeof failureJob === "object"
-    ? String((failureJob as Record<string, unknown>).failure_summary ?? "")
+  const publicationJobRecord = publicationJob && typeof publicationJob === "object"
+    ? publicationJob as Record<string, unknown>
+    : null;
+  const publicationJobFailed = publicationJobRecord?.status === "failed";
+  const failureCode = (row.publication_failure_code as string | null)
+    ?? (publicationJobFailed && typeof publicationJobRecord?.failure_code === "string"
+      ? publicationJobRecord.failure_code
+      : null);
+  const failureSummary = publicationJobRecord
+    ? String(publicationJobRecord.failure_summary ?? "")
     : "";
 
   return {
@@ -623,7 +630,7 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
     title: row.title,
     kind: row.kind,
     publicationState: activeRevisionId ? "published" : "unpublished",
-    pendingAction: row.publication_action ?? null,
+    pendingAction: publicationJobFailed ? null : row.publication_action ?? null,
     indexedRevisionId: row.indexed_revision_id,
     activeRevisionId,
     updatedAt: row.updated_at,
