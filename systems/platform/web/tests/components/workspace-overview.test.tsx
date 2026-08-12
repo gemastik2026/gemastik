@@ -16,6 +16,7 @@ describe("WorkspaceOverview", () => {
       activity: [],
     }} />);
 
+    expect(screen.getAllByTestId("summary-metric-card")).toHaveLength(3);
     expect(screen.queryByText("Agent", { selector: '[data-slot="card-title"]' })).not.toBeInTheDocument();
     expect(screen.getByText("Knowledge", { selector: '[data-slot="card-title"]' })).toBeInTheDocument();
     expect(screen.getByText("Skill", { selector: '[data-slot="card-title"]' })).toBeInTheDocument();
@@ -24,5 +25,7 @@ describe("WorkspaceOverview", () => {
     expect(statusGroups).toHaveLength(1);
     expect(statusGroups[0]).toHaveClass("xl:grid-cols-3");
     expect(statusGroups[0].querySelectorAll('[data-slot="card"]')).toHaveLength(3);
+    expect(screen.getByRole("heading", { name: "Aktivitas terbaru" })).toBeInTheDocument();
+    expect(screen.queryByText("Pemilik: PPID")).not.toBeInTheDocument();
   });
 });

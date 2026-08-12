@@ -27,6 +27,7 @@ describe("Platform dashboard service", () => {
     const dashboard = createPlatformDashboardService({
       authorize: vi.fn(),
       now: () => new Date("2026-08-12T10:00:00.000Z"),
+      loadActivity: async () => [],
       count: async (table, filters = {}) => {
         const suffix = filters.status === "active"
           ? ":active"
@@ -48,7 +49,55 @@ describe("Platform dashboard service", () => {
       skills: { total: 8, published: 6 },
       knowledge: { total: 11, serving: 9 },
       mcp: { total: 4, healthy: 3, attention: 1 },
+      activity: { status: "loaded", items: [] },
       generatedAt: "2026-08-12T10:00:00.000Z",
+    });
+  });
+
+  it("returns latest cross-owner activity with Platform and institution owner labels", async () => {
+    const dashboard = createPlatformDashboardService({
+      authorize: vi.fn(),
+      count: async () => 0,
+      now: () => new Date("2026-08-12T10:00:00.000Z"),
+      loadActivity: async () => [
+        {
+          id: 2,
+          action: "platform.updated",
+          objectType: "platform",
+          result: "success",
+          createdAt: "2026-08-12T09:00:00.000Z",
+          ownerLabel: "Platform",
+        },
+        {
+          id: 1,
+          action: "knowledge.published",
+          objectType: "knowledge_source",
+          result: "success",
+          createdAt: "2026-08-12T08:00:00.000Z",
+          ownerLabel: "PPID A",
+        },
+      ],
+    });
+
+    await expect(dashboard(actor)).resolves.toMatchObject({
+      activity: {
+        status: "loaded",
+        items: [{ ownerLabel: "Platform" }, { ownerLabel: "PPID A" }],
+      },
+    });
+  });
+
+  it("keeps metrics available when the Platform activity query is unavailable", async () => {
+    const dashboard = createPlatformDashboardService({
+      authorize: vi.fn(),
+      count: async () => 1,
+      now: () => new Date(),
+      loadActivity: async () => null,
+    });
+
+    await expect(dashboard(actor)).resolves.toMatchObject({
+      institutions: { total: 1 },
+      activity: { status: "unavailable" },
     });
   });
 
@@ -59,6 +108,7 @@ describe("Platform dashboard service", () => {
       authorize,
       now: () => new Date(),
       count,
+      loadActivity: vi.fn(),
     });
     await expect(dashboard(actor)).rejects.toThrow("forbidden");
     expect(count).not.toHaveBeenCalled();
