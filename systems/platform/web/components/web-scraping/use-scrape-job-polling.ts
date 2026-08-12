@@ -22,8 +22,10 @@ export function useScrapeJobPolling(input: {
   institutionSlug: string;
   jobId: string | null;
   initial: ScrapeJobDetailView | null;
+  apiBasePath?: string;
 }): VisibilityPollingResult<ScrapeJobDetailView> {
-  const { institutionSlug, jobId, initial } = input;
+  const { institutionSlug, jobId, initial, apiBasePath } = input;
+  const basePath = apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`;
   const jobIdRef = useRef(jobId);
   useEffect(() => {
     jobIdRef.current = jobId;
@@ -45,12 +47,12 @@ export function useScrapeJobPolling(input: {
       const currentJobId = jobIdRef.current;
       if (currentJobId === null) throw new Error("No job to poll.");
       const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(currentJobId)}`,
+        `${basePath}/${encodeURIComponent(currentJobId)}`,
         { signal, cache: "no-store" },
       );
       if (!response.ok) throw await readSafeApiError(response);
       return await response.json() as ScrapeJobDetailView;
-    }, [institutionSlug]),
+    }, [basePath]),
     fingerprint: useCallback((value) => fingerprint(value), []),
     delaysMs: POLL_DELAYS_MS,
   });

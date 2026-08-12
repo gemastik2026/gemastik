@@ -1,3 +1,4 @@
+import { addSourceAction } from "./actions";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
 import { CursorPagination } from "@/components/admin/cursor-pagination";
 import { PageHeader } from "@/components/admin/page-header";
@@ -5,6 +6,8 @@ import { PageState } from "@/components/admin/page-state";
 import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
 import { KnowledgeIntakeQueue } from "@/components/knowledge/knowledge-intake-queue";
 import { KnowledgeItemCollection } from "@/components/knowledge/knowledge-item-collection";
+import { AddSourceSurface } from "@/components/knowledge/add-source-surface";
+import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 import { createPlatformKnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
 import { requirePlatformAdmin } from "@/lib/auth/access";
 import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
@@ -81,6 +84,15 @@ export default async function PlatformKnowledgePage({ searchParams }: {
       <PageHeader
         title="Knowledge"
         description="Kelola sumber pengetahuan milik Platform dan institusi sesuai pemilik aktualnya."
+        action={<AddSourceSurface
+          onSubmit={addSourceAction}
+          ownerOptions={[
+            { value: "platform", label: "Platform" },
+            ...ownerOptions
+              .filter((option) => option.institutionStatus === "active")
+              .map((option): PlatformOwnerOption => ({ value: option.institutionId!, label: `${option.institutionName ?? option.institutionSlug} · Aktif` })),
+          ]}
+        />}
       />
       <KnowledgeIntakeQueue routeContext={routeContext} items={intake} />
       <CollectionToolbar

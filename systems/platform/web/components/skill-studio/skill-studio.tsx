@@ -5,6 +5,8 @@ import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { skillStudioReducer } from "@/lib/skills/editor-state";
 import type { SkillStudioState, SkillWorkingFile, SkillValidationResult } from "@/lib/skills/types";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
+import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
+import { PlatformOwnerSelect } from "@/components/admin/platform-owner-select";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { StudioHeader } from "./studio-header";
 import {
@@ -30,6 +32,7 @@ export function SkillStudio({
   onRefreshMcpReference,
   mcpReferenceError = null,
   previewKey,
+  ownerOptions = [],
 }: {
   initialState: SkillStudioState;
   onSave: (state: SkillStudioState) => Promise<ManagementActionResult<SkillSaveData>>;
@@ -48,6 +51,7 @@ export function SkillStudio({
   onRefreshMcpReference?: () => void;
   mcpReferenceError?: string | null;
   previewKey?: PpidSkillPreviewKey | null;
+  ownerOptions?: PlatformOwnerOption[];
 }) {
   const [state, dispatch] = useReducer(skillStudioReducer, initialState);
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
@@ -110,6 +114,12 @@ export function SkillStudio({
   const editorContent = (
     <div className="flex flex-col gap-4">
       <StudioHeader basePath={basePath} />
+
+      {state.skillId === null && ownerOptions.length ? <PlatformOwnerSelect
+        value={state.ownerRequest ?? { kind: "platform" }}
+        options={ownerOptions}
+        onChange={(ownerRequest) => dispatch({ type: "SET_OWNER_REQUEST", ownerRequest })}
+      /> : null}
 
       <SkillEditorSurface
         state={state}

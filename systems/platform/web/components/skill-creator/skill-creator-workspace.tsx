@@ -9,6 +9,8 @@ import type { McpReferenceProps, SkillSaveData, SkillStudioConflict, SkillStudio
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import type { CreatorMode, CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import type { SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
+import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
+import { PlatformOwnerSelect } from "@/components/admin/platform-owner-select";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { createInitialSkillCreatorState, skillCreatorReducer } from "./reducer";
 import type { SkillCreatorAction, SkillCreatorState } from "./reducer";
@@ -42,6 +44,7 @@ export type SkillCreatorWorkspaceProps = {
     sessionId: string,
     expectedWorkspaceVersion: number,
     expectedLockVersion: number,
+    ownerRequest?: SkillStudioState["ownerRequest"],
   ): Promise<ManagementActionResult<SkillSaveData & { workspaceVersion: number }>>;
   onPublish(
     skillId: string,
@@ -55,6 +58,7 @@ export type SkillCreatorWorkspaceProps = {
     expectedWorkspaceVersion: number,
   ): Promise<ManagementActionResult<SkillValidationResult>>;
   mcpReference: McpReferenceProps;
+  ownerOptions?: PlatformOwnerOption[];
 };
 
 export function SkillCreatorWorkspace({
@@ -72,6 +76,7 @@ export function SkillCreatorWorkspace({
   onValidate,
   onValidateCreator,
   mcpReference,
+  ownerOptions = [],
 }: SkillCreatorWorkspaceProps) {
   const [state, dispatch] = useReducer(
     skillCreatorReducer,
@@ -94,6 +99,7 @@ export function SkillCreatorWorkspace({
           ...initial.studio,
           publicationStatus: initialStudioState.publicationStatus,
           lockVersion: initialStudioState.lockVersion,
+          ownerRequest: initialStudioState.ownerRequest,
         },
       };
     },
@@ -308,7 +314,7 @@ export function SkillCreatorWorkspace({
     setOutcome(null);
     const currentState = stateRef.current;
     const result = currentState.sessionId !== null && currentState.studio.lockVersion !== null
-      ? await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion)
+      ? await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion, currentState.studio.ownerRequest)
       : await onSave(current);
     if (result.status === "success") {
       if (currentState.sessionId !== null) {
@@ -516,6 +522,12 @@ export function SkillCreatorWorkspace({
         onPublish={publish}
         onOpenEditor={handleOpenEditor}
       />
+
+      {state.targetSkillId === null && state.studio.skillId === null && ownerOptions.length ? <PlatformOwnerSelect
+        value={state.studio.ownerRequest ?? { kind: "platform" }}
+        options={ownerOptions}
+        onChange={(ownerRequest) => dispatch({ type: "STUDIO_ACTION", action: { type: "SET_OWNER_REQUEST", ownerRequest } })}
+      /> : null}
 
       {creatorAvailability.status === "unavailable" ? (
         <Alert variant="destructive">

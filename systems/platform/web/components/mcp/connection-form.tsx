@@ -8,6 +8,8 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectGroup, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
+import { PlatformOwnerSelect, type PlatformOwnerOption } from "@/components/admin/platform-owner-select";
+import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
 export type ConnectionFormInput = {
   id?: string;
@@ -16,9 +18,10 @@ export type ConnectionFormInput = {
   authType: "none" | "bearer_token";
   bearerToken?: string;
   referenceAdapter: boolean;
+  owner?: PlatformOwnerRequest;
 };
 
-export type EditableConnection = Omit<ConnectionFormInput, "bearerToken"> & {
+export type EditableConnection = Omit<ConnectionFormInput, "bearerToken" | "owner"> & {
   id: string;
   credentialStored: boolean;
 };
@@ -28,11 +31,13 @@ const authItems = [
   { label: "bearer_token", value: "bearer_token" },
 ] as const;
 
-export function ConnectionForm({ connection, onSubmit, allowReferenceAdapter = false }: {
+export function ConnectionForm({ connection, onSubmit, allowReferenceAdapter = false, ownerOptions = [] }: {
   connection?: EditableConnection;
   onSubmit: (input: ConnectionFormInput) => Promise<unknown> | unknown;
   allowReferenceAdapter?: boolean;
+  ownerOptions?: PlatformOwnerOption[];
 }) {
+  const [owner, setOwner] = useState<PlatformOwnerRequest>({ kind: "platform" });
   const [authType, setAuthType] = useState<ConnectionFormInput["authType"]>(connection?.authType ?? "none");
   const [referenceAdapter, setReferenceAdapter] = useState(connection?.referenceAdapter ?? false);
   const [error, setError] = useState("");
@@ -59,6 +64,7 @@ export function ConnectionForm({ connection, onSubmit, allowReferenceAdapter = f
       endpoint,
       authType,
       referenceAdapter: allowReferenceAdapter ? referenceAdapter : false,
+      ...(!connection && ownerOptions.length ? { owner } : {}),
       ...(token ? { bearerToken: token } : {}),
     };
     setError("");
@@ -73,6 +79,7 @@ export function ConnectionForm({ connection, onSubmit, allowReferenceAdapter = f
   }
 
   return <FieldGroup>
+    {!connection && ownerOptions.length ? <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} /> : null}
     <Field>
       <FieldLabel htmlFor="mcp-name">Nama koneksi</FieldLabel>
       <Input id="mcp-name" ref={nameRef} defaultValue={connection?.name} required />

@@ -11,6 +11,7 @@ import { SkillPackageError } from "@/lib/skills/errors";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { platformScope, type SkillMutationContext } from "@/lib/resources/scope";
+import { resolvePlatformOwnerTarget } from "@/lib/resources/owner-target";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import type { ResourceScope } from "@/lib/resources/scope";
 import { getSkillCollection, getSkillTarget } from "@/lib/skills/queries";
@@ -82,6 +83,7 @@ export async function saveCreatorSessionAction(
   sessionId: string,
   expectedWorkspaceVersion: number,
   expectedLockVersion: number,
+  ownerRequest?: SkillStudioState["ownerRequest"],
 ): Promise<ManagementActionResult<CreatorSessionSaveData>> {
   const management = await requirePlatformManagementContext();
   if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1 ||
@@ -109,7 +111,7 @@ export async function saveCreatorSessionAction(
             management,
             skillId: checkpoint.info.target.skillId,
           })).targetScope
-        : management.createScope;
+        : await resolvePlatformOwnerTarget(await requirePlatformAdmin(), ownerRequest ?? { kind: "platform" });
       const result = await service.commit({
         management,
         targetScope,
@@ -177,6 +179,7 @@ export async function validateCreatorSessionAction(
 
 export async function saveSkillAction(
   state: SkillEditorState,
+  ownerRequest?: SkillStudioState["ownerRequest"],
 ): Promise<ManagementActionResult<{ skillId: string; packageId: string; revisionId: string; lockVersion: number; rootChecksum: string }>> {
   const management = await requirePlatformManagementContext();
 
@@ -208,7 +211,7 @@ export async function saveSkillAction(
 
   const targetScope = parsed.data.skillId
     ? (await getSkillTarget({ management, skillId: parsed.data.skillId })).targetScope
-    : management.createScope;
+    : await resolvePlatformOwnerTarget(await requirePlatformAdmin(), ownerRequest ?? { kind: "platform" });
   const result = await service.commit({
     management,
     targetScope,
@@ -258,7 +261,7 @@ export async function saveSkillStudioAction(
     validation: { status: "valid", errors: [], warnings: [] },
     dirty: false,
   };
-  const result = await saveSkillAction(editorState);
+  const result = await saveSkillAction(editorState, state.ownerRequest);
   if (result.status === "success") {
     return managementSuccess(result.message, {
       lockVersion: result.data.lockVersion,

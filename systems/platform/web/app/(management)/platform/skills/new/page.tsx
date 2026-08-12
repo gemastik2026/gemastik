@@ -7,6 +7,8 @@ import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import { serverEnv } from "@/lib/env";
 import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
+import * as skillQueries from "@/lib/skills/queries";
+import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import {
   saveSkillStudioAction,
@@ -25,7 +27,7 @@ export default async function NewPlatformSkillPage() {
   const management = await requirePlatformManagementContext();
   const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
 
-  const [initialState, mcpConnections, mcpError] = await Promise.all([
+  const [initialState, mcpConnections, mcpError, ownerOptions] = await Promise.all([
     Promise.resolve(createInitialSkillStudioState({
       agentId: GLOBAL_AGENT_ID,
       lockVersion: 1,
@@ -34,7 +36,16 @@ export default async function NewPlatformSkillPage() {
       (c): [McpReferenceConnection[], null] => [c, null],
       (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
     ),
-  ]).then(([state, [connections, error]]) => [state, connections, error] as const);
+    typeof skillQueries.getSkillOwnerFilterOptions === "function"
+      ? skillQueries.getSkillOwnerFilterOptions(management)
+      : Promise.resolve([]),
+  ]).then(([state, [connections, error], owners]) => [state, connections, error, owners] as const);
+  const platformOwnerOptions: PlatformOwnerOption[] = [
+    { value: "platform", label: "Platform" },
+    ...ownerOptions
+      .filter((owner) => owner.institutionStatus === "active")
+      .map((owner) => ({ value: owner.institutionId!, label: `${owner.institutionName ?? owner.institutionSlug} · Aktif` })),
+  ];
 
   if (creatorEnabled) {
     serverEnv();
@@ -62,6 +73,7 @@ export default async function NewPlatformSkillPage() {
           onRefresh: loadMcpReferenceAction,
           error: mcpError,
         }}
+        ownerOptions={platformOwnerOptions}
       />
     );
   }
@@ -77,6 +89,7 @@ export default async function NewPlatformSkillPage() {
       initialMcpConnections={mcpConnections}
       onRefreshMcpReference={loadMcpReferenceAction}
       mcpReferenceError={mcpError}
+      ownerOptions={platformOwnerOptions}
     />
   );
 }
