@@ -2,6 +2,7 @@ import "server-only";
 
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 type OverviewAgent = {
   id: string;
@@ -47,7 +48,7 @@ function countBy<T extends string>(values: T[]) {
 
 export function buildWorkspaceOverview(input: OverviewInput): WorkspaceOverviewViewModel {
   const base = `/workspace/${input.institutionSlug}`;
-  const unconfiguredAgent = input.agents.find((agent) => !agent.identityComplete || agent.activeSkillCount === 0);
+  const unconfiguredAgent = input.agents.find((agent) => agent.activeSkillCount === 0);
   const configured = input.agents.length > 0 && !unconfiguredAgent;
   const knowledgeReady = input.knowledge.some((source) => source.status === "ready");
   const mcpHealthy = input.connections.length > 0 && input.connections.every((connection) => connection.status === "healthy");
@@ -108,7 +109,7 @@ export async function getWorkspaceOverview({
 
   const knowledgeSpaceId = knowledgeSpace?.id ?? null;
   const [agentsResult, skillsResult, knowledgeResult, connectionsResult, activityResult] = await Promise.all([
-    supabase.from("agents").select("id,name,description,instructions,fallback_message,updated_at").eq("institution_id", institutionId).order("updated_at", { ascending: false }),
+    supabase.from("agents").select("id,name,description,instructions,fallback_message,updated_at").eq("id", GLOBAL_AGENT_ID).is("institution_id", null),
     supabase.from("skills").select("id,agent_id,publication_status,archived_at").eq("institution_id", institutionId),
     knowledgeSpaceId
       ? supabase.from("knowledge_sources").select("status").eq("knowledge_space_id", knowledgeSpaceId).eq("is_active", true)
