@@ -240,15 +240,17 @@ export function applyInstitutionScope<T>(
     : scoped.is("institution_id", null)) as unknown as T;
 }
 
-function managementRpcArgs(management: ManagementActorContext) {
-  return management.kind === "platform_admin"
-    ? {
+function managementRpcArgs(management: ManagementActorContext, targetScope?: ResourceScope) {
+  if (management.kind === "platform_admin") {
+    const target = targetScope?.kind === "institution" ? targetScope : null;
+    return {
         p_actor_id: management.actorId,
         p_portal: "platform",
-        p_context_institution_id: null,
-        p_context_institution_slug: null,
-      }
-    : {
+        p_context_institution_id: target?.institutionId ?? null,
+        p_context_institution_slug: target?.institutionSlug ?? null,
+      };
+  }
+  return {
         p_actor_id: management.actorId,
         p_portal: "workspace",
         p_context_institution_id: management.scope.institutionId,
@@ -704,7 +706,7 @@ export function createSupabaseSkillRepository(
       if (!manifest) throw new Error("Manifest Skill tidak ditemukan.");
 
       const scopedArgs = {
-        ...managementRpcArgs(ctx.management),
+        ...managementRpcArgs(ctx.management, ctx.targetScope),
         p_agent_id: ctx.agentId,
         p_skill_id: input.skillId,
         p_expected_lock_version: input.expectedLockVersion,

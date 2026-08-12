@@ -27,6 +27,8 @@ import type { PlaygroundResponseState, SafeApiError } from "./playground-respons
 import { ScrapeRequestForm } from "./scrape-request-form";
 import type { ScrapeRequestDraft } from "./scrape-request-form";
 import { useScrapeJobPolling } from "./use-scrape-job-polling";
+import { PlatformOwnerSelect, type PlatformOwnerOption } from "@/components/admin/platform-owner-select";
+import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
 export type { PlaygroundResponseState, SafeApiError } from "./playground-response";
 
@@ -342,9 +344,13 @@ function OperationRequestPanel({
 export function FirecrawlPlayground({
   institutionSlug,
   onJobCreated,
+  apiBasePath,
+  ownerOptions = [],
 }: {
   institutionSlug: string;
   onJobCreated?: (job: ScrapeJobDetailView) => void;
+  apiBasePath?: string;
+  ownerOptions?: PlatformOwnerOption[];
 }) {
   const [operation, setOperation] = useState<Operation>("scrape");
   const [drafts, setDrafts] = useState<Drafts>(makeDrafts);
@@ -358,8 +364,9 @@ export function FirecrawlPlayground({
   const [jobId, setJobId] = useState<string | null>(null);
   const [initialJob, setInitialJob] = useState<ScrapeJobDetailView | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
+  const [owner, setOwner] = useState<PlatformOwnerRequest>({ kind: "platform" });
 
-  const polling = useScrapeJobPolling({ institutionSlug, jobId, initial: initialJob });
+  const polling = useScrapeJobPolling({ institutionSlug, jobId, initial: initialJob, apiBasePath });
   const job = polling.data;
 
   const responseState: PlaygroundResponseState = phase === "submitting"
@@ -403,7 +410,7 @@ export function FirecrawlPlayground({
     setSubmitError(null);
     try {
       const response = await fetch(
-        `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`,
+        apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`,
         {
           method: "POST",
           headers: {
@@ -411,7 +418,7 @@ export function FirecrawlPlayground({
             Origin: window.location.origin,
             "Idempotency-Key": globalThis.crypto.randomUUID(),
           },
-          body: JSON.stringify(draft),
+          body: JSON.stringify(ownerOptions.length ? { ...draft, owner } : draft),
         },
       );
       if (!response.ok) {
@@ -448,6 +455,7 @@ export function FirecrawlPlayground({
           <CardDescription>Choose Scrape, Crawl, or Map for a public URL.</CardDescription>
         </CardHeader>
         <CardContent>
+          {ownerOptions.length ? <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} /> : null}
           <OperationRequestPanel
             operation={operation}
             drafts={drafts}
@@ -461,7 +469,7 @@ export function FirecrawlPlayground({
           />
         </CardContent>
       </Card>
-      <PlaygroundResponse state={responseState} institutionSlug={institutionSlug} />
+      <PlaygroundResponse state={responseState} institutionSlug={institutionSlug} apiBasePath={apiBasePath} />
     </div>
   );
 }

@@ -6,9 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/components/ui/sheet";
 import { AddSourceForm, type AddSourceInput } from "@/components/knowledge/add-source-form";
+import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 
-export function AddSourceSurface({ onSubmit }: {
+export function AddSourceSurface({ onSubmit, ownerOptions = [] }: {
   onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
+  ownerOptions?: PlatformOwnerOption[];
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
   if (desktop) {
@@ -16,7 +18,7 @@ export function AddSourceSurface({ onSubmit }: {
       <DialogTrigger render={<Button><Plus aria-hidden="true" />Tambah sumber</Button>} />
       <DialogContent>
         <DialogHeader><DialogTitle>Tambahkan sumber</DialogTitle></DialogHeader>
-        <AddSourceForm onSubmit={onSubmit} />
+        <AddSourceForm onSubmit={onSubmit} ownerOptions={ownerOptions} />
       </DialogContent>
     </Dialog>;
   }
@@ -24,7 +26,7 @@ export function AddSourceSurface({ onSubmit }: {
     <SheetTrigger render={<Button><Plus aria-hidden="true" />Tambah sumber</Button>} />
     <SheetContent side="bottom">
       <SheetHeader><SheetTitle>Tambahkan sumber</SheetTitle></SheetHeader>
-      <AddSourceForm onSubmit={onSubmit} />
+      <AddSourceForm onSubmit={onSubmit} ownerOptions={ownerOptions} />
     </SheetContent>
   </Sheet>;
 }

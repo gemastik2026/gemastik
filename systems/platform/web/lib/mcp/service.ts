@@ -30,6 +30,7 @@ import type {
   McpHealth,
 } from "./types";
 import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
+import type { ResourceScope } from "@/lib/resources/scope";
 
 export type { McpConnectionDetail, McpConnectionListItem } from "./types";
 
@@ -141,12 +142,16 @@ function assertTrustedManagement(management: ManagementActorContext): void {
   }
 }
 
-function managementCreateContext(management: ManagementActorContext) {
+function managementCreateContext(
+  management: ManagementActorContext,
+  targetScope?: ResourceScope,
+) {
   if (management.kind === "platform_admin") {
+    const target = targetScope?.kind === "institution" ? targetScope : null;
     return {
       p_portal: "platform",
-      p_context_institution_id: null,
-      p_context_institution_slug: null,
+      p_context_institution_id: target?.institutionId ?? null,
+      p_context_institution_slug: target?.institutionSlug ?? null,
     };
   }
   return {
@@ -338,6 +343,7 @@ export async function getMcpConnectionDetail({
 
 export async function saveConnection(ctx: McpAdminContext & {
   name: string; endpoint: string; authType: "none" | "bearer_token"; bearerToken?: string; referenceAdapter: boolean; id?: string;
+  targetScope?: ResourceScope;
 }): Promise<{ id: string }> {
   assertTrustedManagement(ctx.management);
   const endpoint = await validateMcpEndpoint(ctx.endpoint, mcpEndpointOptions(ctx.referenceAdapter));
@@ -398,7 +404,7 @@ export async function saveConnection(ctx: McpAdminContext & {
 
   const { data, error } = await callRpc<string>(supabase, "create_mcp_connection", {
     p_actor_id: ctx.management.actorId,
-    ...managementCreateContext(ctx.management),
+    ...managementCreateContext(ctx.management, ctx.targetScope),
     p_name: ctx.name.trim(),
     p_endpoint: endpoint.toString(),
     p_reference_adapter: ctx.referenceAdapter,

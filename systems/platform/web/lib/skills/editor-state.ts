@@ -9,6 +9,7 @@ export type SkillStudioAction =
   | { type: "UPDATE_FILE"; path: string; text: string }
   | { type: "SET_VALIDATION"; validation: SkillStudioState["validation"] }
   | { type: "SET_DIRTY"; dirty: boolean }
+  | { type: "SET_OWNER_REQUEST"; ownerRequest: SkillStudioState["ownerRequest"] }
   | { type: "LOAD_STATE"; state: SkillStudioState };
 
 export function skillStudioReducer(
@@ -34,6 +35,9 @@ export function skillStudioReducer(
 
     case "SET_DIRTY":
       return { ...state, dirty: action.dirty };
+
+    case "SET_OWNER_REQUEST":
+      return { ...state, ownerRequest: action.ownerRequest, dirty: true };
 
     case "LOAD_STATE":
       return action.state;
@@ -69,6 +73,7 @@ export function createInitialSkillStudioState(input: {
     selectedPath: "SKILL.md",
     validation: null,
     dirty: false,
+    ownerRequest: { kind: "platform" },
   };
 }
 

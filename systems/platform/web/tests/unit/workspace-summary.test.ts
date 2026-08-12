@@ -142,6 +142,8 @@ function overviewQueryBuilder(table: string, calls: OverviewQueryCall[]) {
       ? legacyGlobalFilter
         ? { data: null, error: { code: "22P02", message: "invalid input syntax for type uuid: 'global'" } }
         : { data: [{ status: "ready" }], error: null }
+      : table === "audit_events"
+        ? { data: [{ id: 1, action: "agent.updated", object_type: "agent", result: "success", created_at: "2026-07-22T03:00:00.000Z" }], error: null }
       : { data: [], error: null };
     return Promise.resolve(result).then(resolve, reject);
   }) as OverviewQueryBuilder["then"];
@@ -187,5 +189,28 @@ describe("workspace overview data loading", () => {
 
     expect(calls).toContainEqual({ table: "agents", column: "id", value: GLOBAL_AGENT_ID });
     expect(calls).toContainEqual({ table: "agents", column: "institution_id", value: null });
+  });
+
+  it("normalizes summary activity without carrying audit metadata", async () => {
+    const calls: OverviewQueryCall[] = [];
+    createAdminSupabaseMock.mockReturnValue({
+      from: (table: string) => overviewQueryBuilder(table, calls),
+    });
+
+    const view = await getWorkspaceOverview({
+      institutionId: "institution-ppid",
+      institutionName: "PPID",
+      institutionSlug: "ppid",
+    });
+
+    expect(view.activity[0]).toEqual({
+      id: 1,
+      action: "agent.updated",
+      objectType: "agent",
+      result: "success",
+      createdAt: "2026-07-22T03:00:00.000Z",
+    });
+    expect(JSON.stringify(view.activity)).not.toContain("status");
+    expect(calls).toContainEqual({ table: "audit_events", column: "institution_id", value: "institution-ppid" });
   });
 });

@@ -112,9 +112,9 @@ function availableTabs(result: ScrapeResultSummary): ResponseTab[] {
   return tabs;
 }
 
-function artifactHref(institutionSlug: string, jobId: string, resultId: string, kind: ResultArtifactKind): string {
+function artifactHref(apiBasePath: string, jobId: string, resultId: string, kind: ResultArtifactKind): string {
   const query = new URLSearchParams({ resultId, artifact: kind });
-  return `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs/${encodeURIComponent(jobId)}?${query}`;
+  return `${apiBasePath}/${encodeURIComponent(jobId)}?${query}`;
 }
 
 async function copyText(text: string): Promise<boolean> {
@@ -271,11 +271,11 @@ function MetadataList({ metadata }: { metadata: ScrapeResultDetail["metadata"] }
 function ResultTabs({
   result,
   job,
-  institutionSlug,
+  apiBasePath,
 }: {
   result: ScrapeResultSummary;
   job: ScrapeJobDetailView;
-  institutionSlug: string;
+  apiBasePath: string;
 }) {
   const tabs = availableTabs(result);
   const [activeTab, setActiveTab] = useState<ResponseTab>(tabs[0] ?? "preview");
@@ -285,7 +285,7 @@ function ResultTabs({
     setActiveTab(tabs[0] ?? "preview");
   }, [result.id]);
 
-  const href = (kind: ResultArtifactKind) => artifactHref(institutionSlug, job.id, result.id, kind);
+  const href = (kind: ResultArtifactKind) => artifactHref(apiBasePath, job.id, result.id, kind);
   const jsonTabActive = activeTab === "links" || activeTab === "images" || activeTab === "metadata";
   const { detail: jsonDetail, failed: jsonFailed } = useJsonDetail(jsonTabActive ? href("json") : null);
 
@@ -361,11 +361,11 @@ function CountsGrid({ job }: { job: ScrapeJobDetailView }) {
 function JobView({
   job,
   selectedResultId,
-  institutionSlug,
+  apiBasePath,
 }: {
   job: ScrapeJobDetailView;
   selectedResultId: string | null;
-  institutionSlug: string;
+  apiBasePath: string;
 }) {
   const results = job.results.items;
   const [selectedId, setSelectedId] = useState<string | null>(
@@ -420,7 +420,7 @@ function JobView({
               );
             })}
           </div>
-          {selected ? <ResultTabs result={selected} job={job} institutionSlug={institutionSlug} /> : null}
+          {selected ? <ResultTabs result={selected} job={job} apiBasePath={apiBasePath} /> : null}
         </div>
       )}
     </div>
@@ -442,10 +442,13 @@ function ResponseCard({ children }: { children: React.ReactNode }) {
 export function PlaygroundResponse({
   state,
   institutionSlug,
+  apiBasePath,
 }: {
   state: PlaygroundResponseState;
   institutionSlug: string;
+  apiBasePath?: string;
 }) {
+  const resolvedApiBasePath = apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`;
   if (state.kind === "idle") {
     return (
       <ResponseCard>
@@ -488,7 +491,7 @@ export function PlaygroundResponse({
   }
   return (
     <ResponseCard>
-      <JobView job={state.job} selectedResultId={state.selectedResultId} institutionSlug={institutionSlug} />
+      <JobView job={state.job} selectedResultId={state.selectedResultId} apiBasePath={resolvedApiBasePath} />
     </ResponseCard>
   );
 }

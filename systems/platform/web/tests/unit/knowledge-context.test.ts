@@ -13,6 +13,7 @@ import {
   knowledgeOwnerPrefix,
   knowledgeStoragePath,
   loadKnowledgeSpaceForResource,
+  createPlatformKnowledgeContextForTarget,
   type KnowledgeSpace,
 } from "@/lib/knowledge/context";
 
@@ -293,6 +294,30 @@ describe("ensureKnowledgeSpaceForCreate", () => {
     }));
     expect(space.ownerScope).toBe("platform");
     expect(space.id).toBe(PLATFORM_SPACE_ID);
+  });
+
+  it("carries a trusted Platform institution target into create context", async () => {
+    const context = createPlatformKnowledgeContextForTarget(platformAdmin, {
+      kind: "institution",
+      institutionId: INSTITUTION_ID,
+      institutionSlug: "dinas-kominfo",
+    });
+
+    expect(context).toMatchObject({
+      portal: "platform",
+      contextInstitutionId: INSTITUTION_ID,
+      contextInstitutionSlug: "dinas-kominfo",
+    });
+    const space = await ensureKnowledgeSpaceForCreate(context, fakeSupabase({
+      spaces: [{ id: INSTITUTION_SPACE_ID, owner_scope: "institution", institution_id: INSTITUTION_ID }],
+      institutions: [{
+        id: INSTITUTION_ID,
+        slug: "dinas-kominfo",
+        name: "Dinas Kominfo",
+        status: "active",
+      }],
+    }));
+    expect(space).toEqual(institutionSpace);
   });
 
   it("creates an institution Space once and reuses it", async () => {

@@ -1,6 +1,7 @@
 import { PageHeader } from "@/components/admin/page-header";
 import { PageState } from "@/components/admin/page-state";
 import { ConnectionForm } from "@/components/mcp/connection-form";
+import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 import { McpCollection } from "@/components/mcp/mcp-collection";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -27,7 +28,16 @@ export default async function PlatformMcpConnectionsPage({ searchParams }: {
     <DialogTrigger render={<Button />}>Tambah koneksi</DialogTrigger>
     <DialogContent>
       <DialogHeader><DialogTitle>Tambah koneksi MCP</DialogTitle><DialogDescription>Daftarkan endpoint MCP dan simpan kredensial secara write-only.</DialogDescription></DialogHeader>
-      <ConnectionForm allowReferenceAdapter={process.env.NODE_ENV === "development"} onSubmit={saveConnectionAction} />
+      <ConnectionForm
+        allowReferenceAdapter={process.env.NODE_ENV === "development"}
+        ownerOptions={[
+          { value: "platform", label: "Platform" },
+          ...ownerOptions
+            .filter((option) => option.owner.institutionStatus === "active")
+            .map((option): PlatformOwnerOption => ({ value: option.owner.institutionId!, label: `${option.owner.institutionName ?? option.owner.institutionSlug} · Aktif` })),
+        ]}
+        onSubmit={saveConnectionAction}
+      />
     </DialogContent>
   </Dialog>;
   return <div className="flex flex-col gap-6">

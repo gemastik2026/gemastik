@@ -22,7 +22,7 @@ describe("AdminShell", () => {
     expect(navLinks[0]).toHaveAttribute("aria-current", "page");
     const instansiLinks = screen.getAllByRole("link", { name: "Instansi" });
     expect(instansiLinks[0]).not.toHaveAttribute("aria-current");
-    expect(screen.queryByRole("link", { name: "Knowledge" })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Knowledge" })).toHaveAttribute("href", "/platform/knowledge");
     expect(document.querySelector(".management-institution-mark--platform")).toBeInTheDocument();
   });
 
