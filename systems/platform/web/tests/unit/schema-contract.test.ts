@@ -56,6 +56,15 @@ function removeManagementSandboxSql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function singleActiveInstitutionMembershipSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.existsSync(directory)
+    ? fs.readdirSync(directory).find((name) => name.endsWith("_single_active_institution_membership.sql"))
+    : undefined;
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("platform schema", () => {
   it("defines every required domain table with tenant columns", () => {
     const sql = foundationSql();
@@ -155,6 +164,14 @@ describe("platform schema", () => {
     expect(sql).toContain("action = 'institution.created'");
     expect(sql).toContain("result = 'failure'");
     expect(sql).toContain("object_type = 'institution'");
+  });
+
+  it("enforces one active institution membership per account", () => {
+    const sql = singleActiveInstitutionMembershipSql();
+    expect(sql).toContain("create unique index if not exists institution_members_one_active_user_idx");
+    expect(sql).toContain("row_number() over");
+    expect(sql).toContain("create or replace function public.accept_invitation");
+    expect(sql).toContain("account already assigned to an active institution");
   });
 });
 
