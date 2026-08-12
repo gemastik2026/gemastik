@@ -26,6 +26,31 @@ describe("AdminShell", () => {
     expect(document.querySelector(".management-institution-mark--platform")).toBeInTheDocument();
   });
 
+  it("exposes Platform audit and preserves the workspace audit destination", () => {
+    navigation.pathname = "/platform/audit";
+    const { unmount } = render(<AdminShell
+      scope="platform"
+      actor={{ name: "Admin Platform", email: "platform@example.go.id" }}
+    ><h1>Audit</h1></AdminShell>);
+    const platformAudit = screen.getAllByRole("link", { name: "Audit" }).find((link) => link.getAttribute("href") === "/platform/audit");
+    expect(platformAudit).toBeDefined();
+    expect(platformAudit).toHaveAttribute("href", "/platform/audit");
+    expect(platformAudit).toHaveAttribute("aria-current", "page");
+    unmount();
+
+    navigation.pathname = "/workspace/ppid/audit";
+    render(<AdminShell
+      scope="workspace"
+      actor={{ name: "Admin", email: "admin@example.go.id" }}
+      institution={{ slug: "ppid", name: "PPID" }}
+    ><h1>Audit</h1></AdminShell>);
+    const workspaceAudit = screen.getAllByRole("link", { name: "Audit" }).find((link) => link.getAttribute("href") === "/workspace/ppid/audit");
+    expect(workspaceAudit).toBeDefined();
+    expect(workspaceAudit).toHaveAttribute("href", "/workspace/ppid/audit");
+    expect(screen.getAllByRole("link", { name: "Audit" }).some((link) => link.getAttribute("href") === "/platform/audit")).toBe(false);
+    navigation.pathname = "/platform/health";
+  });
+
   it("shows breadcrumbs, help, account, logout, and a skip link", async () => {
     const user = userEvent.setup();
     render(<AdminShell

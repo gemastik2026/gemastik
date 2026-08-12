@@ -1,13 +1,16 @@
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
+import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
+import type { AuditOwnerOption } from "@/lib/audit/service";
 
-type Values = Partial<Record<"actor" | "action" | "object" | "result" | "start" | "end", string>>;
+type Values = Partial<Record<"actor" | "action" | "object" | "result" | "start" | "end" | "owner", string>>;
 
-export function AuditFilters({ values = {} }: { values?: Values }) {
+export function AuditFilters({ values = {}, ownerOptions }: { values?: Values; ownerOptions?: AuditOwnerOption[] }) {
   return (
     <form method="get">
       <FieldGroup className="grid gap-4 md:grid-cols-3">
+        {ownerOptions ? <ResourceOwnerFilter owner={values.owner} ownerOptions={ownerOptions} label="Pemilik aktivitas" allLabel="Semua pemilik" alwaysShow /> : null}
         {[{ name: "actor", label: "Aktor" }, { name: "action", label: "Aksi" }, { name: "object", label: "Objek" }, { name: "result", label: "Hasil" }].map(({ name, label }) => (
           <Field key={name}><FieldLabel htmlFor={`audit-${name}`}>{label}</FieldLabel><Input id={`audit-${name}`} name={name} defaultValue={values[name as keyof Values]} /></Field>
         ))}
