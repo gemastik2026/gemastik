@@ -61,7 +61,7 @@ export function createSkillRevisionService(repository: SkillRepository) {
     async commit(input: CommitInput): Promise<SkillCommitResult> {
       const scope = input.skillId === null
         ? (input.management.kind === "platform_admin"
-            ? input.management.createScope
+            ? input.targetScope
             : input.management.scope)
         : input.targetScope;
       const agentId = input.agentId;
@@ -319,7 +319,7 @@ export function createSkillLifecycleService(repository: SkillRepository) {
     return {
       management: ctx.management,
       targetScope: ctx.management.kind === "platform_admin"
-        ? ctx.management.createScope
+        ? ctx.targetScope
         : ctx.management.scope,
       agentId: GLOBAL_AGENT_ID,
     };
@@ -490,7 +490,14 @@ export function createSkillLifecycleService(repository: SkillRepository) {
         }
       }
 
-      return service.create(creationContext(ctx), {
+      // Duplication from the Platform console keeps the established behavior:
+      // the new copy is a Platform-owned resource even when the source was
+      // an institution resource. The source is still loaded from its actual
+      // resolved owner above.
+      const duplicateContext = ctx.management.kind === "platform_admin"
+        ? { ...ctx, targetScope: ctx.management.createScope }
+        : ctx;
+      return service.create(creationContext(duplicateContext), {
         agentId: ctx.agentId,
         name: params.name,
         description: studio.projection.description,

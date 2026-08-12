@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   createInitialSkillStudioState: vi.fn(),
   queryMcpReference: vi.fn(),
   getSkillTarget: vi.fn(),
+  getSkillOwnerFilterOptions: vi.fn(),
   loadCreatorPageBootstrap: vi.fn(),
   loadCreatorAvailability: vi.fn(),
   saveSkillStudioAction: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock("@/lib/skills/mcp-reference", () => ({
 
 vi.mock("@/lib/skills/queries", () => ({
   getSkillTarget: mocks.getSkillTarget,
+  getSkillOwnerFilterOptions: mocks.getSkillOwnerFilterOptions,
 }));
 
 vi.mock("@/lib/skill-creator/workflow", () => ({
@@ -235,6 +237,7 @@ beforeEach(() => {
     },
     targetScope: { kind: "institution", institutionId: INSTITUTION_ID, institutionSlug: SLUG },
   });
+  mocks.getSkillOwnerFilterOptions.mockResolvedValue([]);
   mocks.serverEnv.mockReturnValue({ SKILL_CREATOR_ENABLED: true });
   process.env.SKILL_CREATOR_ENABLED = "true";
   mocks.queryMcpReference.mockResolvedValue([]);

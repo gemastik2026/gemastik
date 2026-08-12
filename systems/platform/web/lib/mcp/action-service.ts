@@ -4,6 +4,7 @@ import type { McpCollectionPage, McpCollectionQuery } from "./queries";
 import { getMcpConnectionPage } from "./queries";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import { resourceScopeFromOwner } from "@/lib/resources/scope";
+import type { ResourceScope } from "@/lib/resources/scope";
 import {
   getMcpConnectionDetail,
   saveConnection as saveConnectionSvc,
@@ -62,7 +63,7 @@ export async function getDetail(
 }
 
 export async function saveConnection(
-  ctx: McpAdminContext,
+  ctx: McpAdminContext & { targetScope?: ResourceScope },
   input: {
     name: string;
     endpoint: string;
@@ -70,6 +71,7 @@ export async function saveConnection(
     bearerToken?: string;
     referenceAdapter: boolean;
     id?: string;
+    targetScope?: ResourceScope;
   },
 ): Promise<{ id: string }> {
   try {

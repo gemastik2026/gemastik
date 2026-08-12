@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth/access";
-import { createPlatformKnowledgeContext, loadKnowledgeSpaceForResource, type KnowledgeAuthorizationContext, type KnowledgeSpace } from "@/lib/knowledge/context";
+import { createPlatformKnowledgeContext, createPlatformKnowledgeContextForTarget, loadKnowledgeSpaceForResource, type KnowledgeAuthorizationContext, type KnowledgeSpace } from "@/lib/knowledge/context";
 import { createFileBatch } from "@/lib/knowledge/batches";
 import { createFileSource, createTextSource } from "@/lib/knowledge/service";
 import {
@@ -16,9 +16,15 @@ import {
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import type { ResourceScope } from "@/lib/resources/scope";
 import type { AddSourceInput } from "@/components/knowledge/add-source-form";
+import { resolvePlatformOwnerTarget } from "@/lib/resources/owner-target";
 
-async function context() {
-  return createPlatformKnowledgeContext(await requirePlatformAdmin());
+async function context(owner?: AddSourceInput["owner"]) {
+  const actor = await requirePlatformAdmin();
+  if (!owner || owner.kind === "platform") {
+    return createPlatformKnowledgeContext(actor);
+  }
+  const target = await resolvePlatformOwnerTarget(actor, owner ?? { kind: "platform" });
+  return createPlatformKnowledgeContextForTarget(actor, target);
 }
 
 function spaceScope(space: KnowledgeSpace): ResourceScope {
@@ -35,7 +41,9 @@ function spaceScope(space: KnowledgeSpace): ResourceScope {
  * workspace collection/detail. */
 async function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string) {
   let scope: ResourceScope = trusted.management.kind === "platform_admin"
-    ? { kind: "platform" }
+    ? trusted.contextInstitutionId && trusted.contextInstitutionSlug
+      ? { kind: "institution", institutionId: trusted.contextInstitutionId, institutionSlug: trusted.contextInstitutionSlug }
+      : { kind: "platform" }
     : trusted.management.scope;
   if (sourceId) {
     try {
@@ -50,17 +58,18 @@ async function refresh(trusted: KnowledgeAuthorizationContext, sourceId?: string
 }
 
 export async function addSourceAction(input: AddSourceInput) {
-  const trusted = await context();
-  if (input.kind === "file") {
-    if (input.files.length === 1) {
-      await createFileSource({ context: trusted, title: input.title, file: input.files[0]! });
+  const trusted = await context(input.owner);
+  const { owner: _owner, ...source } = input;
+  if (source.kind === "file") {
+    if (source.files.length === 1) {
+      await createFileSource({ context: trusted, title: source.title, file: source.files[0]! });
     } else {
-      const batch = await createFileBatch({ context: trusted, files: input.files });
+      const batch = await createFileBatch({ context: trusted, files: source.files });
       await refresh(trusted);
       return batch;
     }
   } else {
-    await createTextSource({ context: trusted, title: input.title, text: input.text });
+    await createTextSource({ context: trusted, title: source.title, text: source.text });
   }
   await refresh(trusted);
 }

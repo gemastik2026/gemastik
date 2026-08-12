@@ -1,8 +1,8 @@
 import "server-only";
 
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { sanitizeAuditMetadata } from "@/lib/audit/sanitize";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import type { SummaryActivityItem } from "@/lib/management/summary";
 
 type OverviewAgent = {
   id: string;
@@ -24,7 +24,6 @@ type OverviewInput = {
     objectType: string;
     result: string;
     createdAt: string;
-    metadata: Record<string, unknown>;
   }>;
 };
 
@@ -37,7 +36,7 @@ export type WorkspaceOverviewViewModel = {
   skillCounts: { published: number; unpublished: number; archived: number };
   knowledgeCounts: { ready: number; processing: number; failed: number };
   connectionCounts: { healthy: number; degraded: number; unknown: number };
-  activity: OverviewInput["activity"];
+  activity: Array<Omit<SummaryActivityItem, "ownerLabel">>;
 };
 
 function countBy<T extends string>(values: T[]) {
@@ -115,7 +114,7 @@ export async function getWorkspaceOverview({
       ? supabase.from("knowledge_sources").select("status").eq("knowledge_space_id", knowledgeSpaceId).eq("is_active", true)
       : Promise.resolve({ data: [], error: null }),
     supabase.from("mcp_connections").select("status").eq("institution_id", institutionId),
-    supabase.from("audit_events").select("id,action,object_type,result,created_at,metadata").eq("institution_id", institutionId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(8),
+    supabase.from("audit_events").select("id,action,object_type,result,created_at").eq("institution_id", institutionId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(8),
   ]);
   const failure = [agentsResult, skillsResult, knowledgeResult, connectionsResult, activityResult]
     .find((result) => result.error)?.error;
@@ -146,7 +145,6 @@ export async function getWorkspaceOverview({
       objectType: event.object_type,
       result: event.result,
       createdAt: event.created_at,
-      metadata: sanitizeAuditMetadata((event.metadata ?? {}) as Record<string, unknown>),
     })),
   });
 }

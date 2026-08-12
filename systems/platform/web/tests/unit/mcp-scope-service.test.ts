@@ -276,6 +276,25 @@ describe("owner-aware MCP service", () => {
     }));
   });
 
+  it("passes a trusted Platform institution target for a cross-owner create", async () => {
+    mocks.rpc.mockResolvedValueOnce({ data: alphaConnectionId, error: null });
+
+    await saveConnection({
+      management: platformManagement,
+      targetScope: { kind: "institution", institutionId: alphaId, institutionSlug: "alpha" },
+      name: "Alpha Search from Platform",
+      endpoint: "https://alpha.example.test/mcp",
+      authType: "none",
+      referenceAdapter: false,
+    });
+
+    expect(mocks.rpc).toHaveBeenCalledWith("create_mcp_connection", expect.objectContaining({
+      p_portal: "platform",
+      p_context_institution_id: alphaId,
+      p_context_institution_slug: "alpha",
+    }));
+  });
+
   it("resolves the actual owner before a Platform cross-owner update", async () => {
     mocks.rpc.mockResolvedValueOnce({ data: betaConnectionId, error: null });
 

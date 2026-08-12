@@ -18,22 +18,26 @@ import {
   validateKnowledgeBatch,
 } from "@/lib/knowledge/schema";
 import type { KnowledgeBatchResult } from "@/lib/knowledge/types";
+import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
+import { PlatformOwnerSelect, type PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 
 export type AddSourceInput =
-  | { kind: "file"; title: string; files: File[] }
-  | { kind: "text"; title: string; text: string };
+  | { kind: "file"; title: string; files: File[]; owner?: PlatformOwnerRequest }
+  | { kind: "text"; title: string; text: string; owner?: PlatformOwnerRequest };
 
-export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete }: {
+export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete, ownerOptions = [] }: {
   onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
   status?: VisibleStatus;
   allowDelete?: boolean;
   onDelete?: () => Promise<unknown> | unknown;
+  ownerOptions?: PlatformOwnerOption[];
 }) {
   const [kind, setKind] = useState<AddSourceInput["kind"]>("file");
   const [error, setError] = useState("");
   const [perFileErrors, setPerFileErrors] = useState<Array<{ name: string; error: string }>>([]);
   const [result, setResult] = useState<KnowledgeBatchResult | null>(null);
   const [pending, startTransition] = useTransition();
+  const [owner, setOwner] = useState<PlatformOwnerRequest>({ kind: "platform" });
   const title = useRef<HTMLInputElement>(null);
   const file = useRef<HTMLInputElement>(null);
   const text = useRef<HTMLTextAreaElement>(null);
@@ -65,12 +69,12 @@ export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete 
         setError(validation.error);
         setPerFileErrors(validation.errors ?? []);
       } else {
-        payload = { kind, title: currentTitle, files: selectedFiles };
+        payload = { kind, title: currentTitle, files: selectedFiles, ...(ownerOptions.length ? { owner } : {}) };
       }
     } else if (kind === "text") {
       const parsed = textSourceSchema.safeParse({ title: currentTitle, text: text.current?.value ?? "" });
       if (!parsed.success) setError(parsed.error.issues[0]?.message ?? "Isi sumber tidak valid.");
-      else payload = { kind, ...parsed.data, text: sanitizePastedText(parsed.data.text) };
+      else payload = { kind, ...parsed.data, text: sanitizePastedText(parsed.data.text), ...(ownerOptions.length ? { owner } : {}) };
     }
     if (!payload) return;
     setError("");
@@ -113,6 +117,7 @@ export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete 
         <TabsContent value="text" className="space-y-2"><Label htmlFor="knowledge-text">Isi sumber</Label><Textarea id="knowledge-text" ref={text} rows={8} /></TabsContent>
       </div>
     </Tabs>
+    {ownerOptions.length ? <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} /> : null}
     {(perFileErrors.length > 0 || error) && <div role="alert" className="space-y-1 text-sm text-destructive">
       {perFileErrors.map((item) => <p key={item.name}>{item.name}: {item.error}</p>)}
       {error && <p>{error}</p>}
