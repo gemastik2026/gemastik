@@ -7,6 +7,7 @@ import {
   createPlatformManagementContext,
   type ManagementActorContext,
 } from "@/lib/resources/management-context";
+import type { ResourceScope } from "@/lib/resources/scope";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sourceIdSchema } from "./schema";
 import type { KnowledgeRouteDescriptor } from "./types";
@@ -71,15 +72,27 @@ function assertTrustedKnowledgeContext(
 
 export function createPlatformKnowledgeContext(
   actor: VerifiedActor,
+  targetScope: ResourceScope = { kind: "platform" },
 ): KnowledgeAuthorizationContext {
   const management = createPlatformManagementContext(actor);
+  const target = targetScope.kind === "institution" ? targetScope : null;
   return trustedKnowledgeContext({
     actorId: management.actorId,
     portal: "platform",
     management,
-    contextInstitutionId: null,
-    contextInstitutionSlug: null,
+    contextInstitutionId: target?.institutionId ?? null,
+    contextInstitutionSlug: target?.institutionSlug ?? null,
   });
+}
+
+/** Creates a Platform context whose target was resolved by the server-only
+ * owner-target resolver. Keeping this named adapter makes cross-owner creates
+ * explicit at every route boundary. */
+export function createPlatformKnowledgeContextForTarget(
+  actor: VerifiedActor,
+  targetScope: ResourceScope,
+): KnowledgeAuthorizationContext {
+  return createPlatformKnowledgeContext(actor, targetScope);
 }
 
 export function createWorkspaceKnowledgeContext(
@@ -255,12 +268,17 @@ export async function findKnowledgeSpaceForScope(
 ): Promise<KnowledgeSpace | null> {
   assertTrustedKnowledgeContext(context);
   if (context.management.kind === "platform_admin") {
-    const { data, error } = await supabase
+    const query = supabase
       .from("knowledge_spaces")
-      .select("id,owner_scope,institution_id")
-      .eq("owner_scope", "platform")
-      .is("institution_id", null)
-      .maybeSingle();
+      .select("id,owner_scope,institution_id");
+    const scopedQuery = context.contextInstitutionId
+      ? query
+        .eq("owner_scope", "institution")
+        .eq("institution_id", context.contextInstitutionId)
+      : query
+        .eq("owner_scope", "platform")
+        .is("institution_id", null);
+    const { data, error } = await scopedQuery.maybeSingle();
     if (error) throw new Error("Ruang pengetahuan tidak dapat dimuat.");
     if (!data) return null;
     return mapSpaceRow(supabase, data as SpaceRow);
@@ -286,9 +304,26 @@ export async function ensureKnowledgeSpaceForCreate(
 ): Promise<KnowledgeSpace> {
   assertTrustedKnowledgeContext(context);
   if (context.management.kind === "platform_admin") {
-    const platform = await findKnowledgeSpaceForScope(context, supabase);
-    if (!platform) throw new Error("PLATFORM_KNOWLEDGE_SPACE_NOT_FOUND");
-    return platform;
+    const existing = await findKnowledgeSpaceForScope(context, supabase);
+    if (existing) return existing;
+
+    if (!context.contextInstitutionId) {
+      throw new Error("PLATFORM_KNOWLEDGE_SPACE_NOT_FOUND");
+    }
+
+    const { data: created, error } = await supabase
+      .from("knowledge_spaces")
+      .insert({ owner_scope: "institution", institution_id: context.contextInstitutionId })
+      .select("id,owner_scope,institution_id")
+      .single();
+    if (error || !created) {
+      if (error?.code === "23505") {
+        const loaded = await findKnowledgeSpaceForScope(context, supabase);
+        if (loaded) return loaded;
+      }
+      throw new Error("Ruang pengetahuan tidak dapat dibuat.");
+    }
+    return mapSpaceRow(supabase, created as SpaceRow);
   }
 
   const existing = await findKnowledgeSpaceForScope(context, supabase);
