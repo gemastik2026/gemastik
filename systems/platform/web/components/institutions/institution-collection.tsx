@@ -47,7 +47,7 @@ export function InstitutionCollection({
     if (merged.status) params.set("status", merged.status);
     if (merged.cursor) params.set("cursor", merged.cursor);
     const qs = params.toString();
-    return qs ? `?${qs}` : "/platform";
+    return qs ? `?${qs}` : "/platform/institutions";
   }
 
   const previousHref = query.cursor ? buildHref({ cursor: undefined }) : null;

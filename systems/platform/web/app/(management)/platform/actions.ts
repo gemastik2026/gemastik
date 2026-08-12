@@ -54,6 +54,7 @@ export async function createInstitution(formData: FormData): Promise<ActionResul
       slug: formValue(formData, "slug"),
     }, actor);
     revalidatePath("/platform");
+    revalidatePath("/platform/institutions");
     return { ok: true };
   } catch (error) {
     return { ok: false, error: safeError(error) };
@@ -66,6 +67,7 @@ export async function setInstitutionStatus(formData: FormData): Promise<ActionRe
     const institutionId = idInput.parse(formValue(formData, "institutionId"));
     await service().setStatus(institutionId, formValue(formData, "status"), actor);
     revalidatePath("/platform");
+    revalidatePath("/platform/institutions");
     revalidatePath(`/platform/institutions/${institutionId}`);
     return { ok: true };
   } catch (error) {
@@ -121,6 +123,7 @@ export async function updateInstitutionLogo(formData: FormData): Promise<ActionR
     }).catch(() => undefined);
 
     revalidatePath("/platform");
+    revalidatePath("/platform/institutions");
     revalidatePath(`/platform/institutions/${institution.id}`);
     revalidatePath(`/workspace/${institution.slug}`, "layout");
     return { ok: true };
