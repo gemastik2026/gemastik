@@ -9,7 +9,6 @@ import {
 } from "lucide-react";
 import { AccountMenu } from "@/components/admin/account-menu";
 import { ManagementBreadcrumbs } from "@/components/admin/breadcrumbs";
-import { WorkspaceSwitcher, type WorkspaceOption } from "@/components/admin/workspace-switcher";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
@@ -18,12 +17,12 @@ import {
   SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar";
 
+type WorkspaceOption = { slug: string; name: string; logoUrl?: string };
 type NavigationItem = { label: string; href: string; icon: ComponentType<{ className?: string } & { "aria-hidden"?: boolean | "true" }> };
 type AdminShellProps = {
   scope: "platform" | "workspace";
   actor: { name: string; email: string };
   institution?: WorkspaceOption;
-  workspaces?: WorkspaceOption[];
   children: ReactNode;
 };
 
@@ -57,7 +56,7 @@ function ShellLink({ item, active }: { item: NavigationItem; active: boolean }) 
   </SidebarMenuItem>;
 }
 
-export function AdminShell({ scope, actor, institution, workspaces = [], children }: AdminShellProps) {
+export function AdminShell({ scope, actor, institution, children }: AdminShellProps) {
   if (scope === "workspace" && !institution) throw new Error("Metadata instansi wajib untuk workspace.");
   const pathname = usePathname();
   const items = navigation(scope, institution?.slug);
@@ -77,7 +76,6 @@ export function AdminShell({ scope, actor, institution, workspaces = [], childre
             </span>
             <span className="min-w-0"><strong className="block truncate">Gov-Agent</strong><span className="block truncate text-xs text-muted-foreground">{scope === "platform" ? "Platform" : institution!.name}</span></span>
           </Link>
-          {scope === "workspace" ? <WorkspaceSwitcher currentSlug={institution!.slug} workspaces={workspaces} /> : null}
         </SidebarHeader>
         <SidebarContent>
           <SidebarGroup>

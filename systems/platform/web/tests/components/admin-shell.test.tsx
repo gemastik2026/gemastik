@@ -88,28 +88,15 @@ describe("AdminShell", () => {
     expect(screen.getAllByRole("navigation", { name: "Navigasi Knowledge" })).toHaveLength(1);
   });
 
-  it("shows a workspace switcher only for multiple active memberships", () => {
+  it("does not render an institution selector in the workspace shell", () => {
     navigation.pathname = "/workspace/ppid/knowledge";
-    const workspaces = [
-      { slug: "ppid", name: "PPID Kabupaten Bojonegoro" },
-      { slug: "dinkes", name: "Dinas Kesehatan" },
-    ];
-    const { rerender } = render(<AdminShell
+    render(<AdminShell
       scope="workspace"
       actor={{ name: "Admin", email: "admin@example.go.id" }}
-      institution={workspaces[0]}
-      workspaces={workspaces}
-    ><h1>Knowledge</h1></AdminShell>);
-    expect(screen.getByRole("combobox", { name: "Pilih workspace" })).toBeInTheDocument();
-    const navLinks = screen.getAllByRole("link", { name: "Knowledge" });
-    expect(navLinks[0]).toHaveAttribute("aria-current", "page");
-
-    rerender(<AdminShell
-      scope="workspace"
-      actor={{ name: "Admin", email: "admin@example.go.id" }}
-      institution={workspaces[0]}
-      workspaces={[workspaces[0]]}
+      institution={{ slug: "ppid", name: "PPID Kabupaten Bojonegoro" }}
     ><h1>Knowledge</h1></AdminShell>);
     expect(screen.queryByRole("combobox", { name: "Pilih workspace" })).not.toBeInTheDocument();
+    const navLinks = screen.getAllByRole("link", { name: "Knowledge" });
+    expect(navLinks[0]).toHaveAttribute("aria-current", "page");
   });
 });
