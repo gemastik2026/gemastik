@@ -6,16 +6,15 @@ import { getSkillTarget } from "@/lib/skills/queries";
 
 export async function GET(
   _request: Request,
-  { params }: { params: Promise<{ institutionSlug: string; agentId: string; skillId: string }> },
+  { params }: { params: Promise<{ institutionSlug: string; skillId: string }> },
 ) {
-  const { institutionSlug, agentId, skillId } = await params;
+  const { institutionSlug, skillId } = await params;
   const management = await requireInstitutionManagementContext(institutionSlug);
 
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
 
   try {
-    if (agentId !== GLOBAL_AGENT_ID) throw new Error("RESOURCE_NOT_FOUND");
     const target = await getSkillTarget({ management, skillId });
     const result = await service.downloadArchive({
       scope: target.targetScope,

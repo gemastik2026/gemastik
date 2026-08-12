@@ -150,8 +150,8 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       await expect(page).toHaveURL(new RegExp(`/workspace/regression-${fixture.tag}$`));
-      await page.goto(`/workspace/regression-${fixture.tag}/agent`);
-      await expect(page.getByRole("button", { name: "Simpan draft" })).toBeVisible();
+      await page.goto(`/workspace/regression-${fixture.tag}/skills`);
+      await expect(page.getByRole("heading", { name: "Skills" })).toBeVisible();
     });
   });
 
@@ -166,10 +166,8 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       });
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
-      await page.goto(`/workspace/isolation-${fixture.tag}/agent`);
-      await expect(page.getByLabel("Nama agent")).toBeVisible();
-      await page.getByLabel("Nama agent").fill(`Isolation Agent ${fixture.tag}`);
-      await page.getByRole("button", { name: "Simpan draft" }).click();
+      await page.goto(`/workspace/isolation-${fixture.tag}/skills`);
+      await expect(page.getByRole("heading", { name: "Skills" })).toBeVisible();
       await page.context().clearCookies();
       await login(page, fixture.emails.platform);
       await page.goto("/platform");
@@ -197,8 +195,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
 
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
-      await page.goto(`/workspace/owner-filter-${fixture.tag}/agent`);
-      await page.goto(`/workspace/owner-filter-${fixture.tag}/agent/${fixture.platformAgentId ?? "00000000-0000-4000-8000-000000000001"}`);
+      await page.goto(`/workspace/owner-filter-${fixture.tag}/skills`);
       await expect(page.getByLabel("Pemilik")).toHaveCount(0);
     });
   });

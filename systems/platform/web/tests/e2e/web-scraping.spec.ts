@@ -157,7 +157,7 @@ test.describe("workspace web scraping configuration wizard", () => {
     "Requires explicit confirmed development Supabase and RUN_PLATFORM_E2E=true",
   );
 
-  test("creates all four configurations with the workspace agent", async ({
+  test("creates all four configurations for the workspace", async ({
     page,
   }, testInfo) => {
     await withPlatformFixture(async (fixture) => {
@@ -168,9 +168,8 @@ test.describe("workspace web scraping configuration wizard", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
 
-      await page.goto(`${base}/agent`);
-      await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
-      await expect(page.getByRole("button", { name: "Buat agent" })).toHaveCount(0);
+      await page.goto(`${base}/skills`);
+      await expect(page.getByRole("heading", { name: "Skills" })).toBeVisible();
 
       for (const [index, input] of cases.entries()) {
         await fillConfiguration(page, base, input);

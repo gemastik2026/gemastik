@@ -48,12 +48,12 @@ describe("management query contract", () => {
   });
 
   it("preserves filters while resetting or replacing the cursor", () => {
-    expect(hrefWithQuery("/workspace/instansi/agent", {
+    expect(hrefWithQuery("/workspace/instansi/skills", {
       search: "layanan",
       status: "draft",
       cursor: "old",
     }, { status: "published", cursor: null })).toBe(
-      "/workspace/instansi/agent?search=layanan&status=published",
+      "/workspace/instansi/skills?search=layanan&status=published",
     );
   });
 

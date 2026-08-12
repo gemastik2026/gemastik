@@ -173,18 +173,6 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
   await fixture.bridgeInvitation(invitation.data.id, input.email);
 }
 
-async function configureWorkspaceAgent(page: Page, base: string, fixture: PlatformFixture) {
-  await page.goto(`${base}/agent`);
-  await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
-  const agentId = page.url().split("/").at(-1)!;
-  await page.getByLabel("Nama agent").fill(`Creator E2E ${fixture.tag}`);
-  await page.getByLabel("Deskripsi").fill("Creator session shell E2E.");
-  await page.getByLabel("Instruksi agent").fill("Jawab dari skill.");
-  await page.getByLabel("Pesan fallback").fill("Tidak dapat menjawab.");
-  await page.getByRole("button", { name: "Simpan draft" }).click();
-  return agentId;
-}
-
 test.describe("Skill Creator session-shell E2E", () => {
   test("platform create uses one session for collaborative multi-turn shell authoring, save, and publish", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
@@ -231,8 +219,7 @@ test.describe("Skill Creator session-shell E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/${slug}`;
-      const agentId = await configureWorkspaceAgent(page, base, fixture);
-      await page.goto(`${base}/agent/${agentId}/skills/new`);
+      await page.goto(`${base}/skills/new`);
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
       await sendCollaborative(page);
       await expectCreatorCardsInOrder(page);

@@ -352,8 +352,8 @@ describe("Agent Skill Studio source contract", () => {
   it("provides the Skill Studio pages", () => {
     const root = process.cwd();
     for (const file of [
-      "app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/new/page.tsx",
-      "app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/[skillId]/page.tsx",
+      "app/(management)/workspace/[institutionSlug]/skills/new/page.tsx",
+      "app/(management)/workspace/[institutionSlug]/skills/[skillId]/page.tsx",
       "components/skill-studio/skill-studio.tsx",
       "lib/skills/exporter.ts",
       "lib/skills/archive.ts",
@@ -364,6 +364,7 @@ describe("Agent Skill Studio source contract", () => {
     ]) {
       expect(fs.existsSync(path.join(root, file)), file).toBe(true);
     }
+    expect(fs.existsSync(path.join(root, "app/(management)/workspace/[institutionSlug]/agent"))).toBe(false);
   });
 
   it("has a cleanup:skills npm script", () => {

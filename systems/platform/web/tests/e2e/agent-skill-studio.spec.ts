@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
+import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import {
   login, platformE2EEnabled, withPlatformFixture,
   createSkillArchive, rpcCall, type PlatformFixture,
@@ -40,20 +41,7 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
   return institution.data.id;
 }
 
-async function configureWorkspaceAgent(page: Page, fixture: PlatformFixture, base: string) {
-  await page.goto(`${base}/agent`);
-  await expect(page).toHaveURL(/\/agent\/[0-9a-f-]{36}$/i);
-  await expect(page.getByRole("button", { name: "Buat agent" })).toHaveCount(0);
-  const agentId = page.url().split("/").at(-1)!;
-  await page.getByLabel("Nama agent").fill(`Agent Studio ${fixture.tag}`);
-  await page.getByLabel("Deskripsi").fill("Agent untuk test Skill Studio.");
-  await page.getByLabel("Instruksi agent").fill("Jawab dari skill.");
-  await page.getByLabel("Pesan fallback").fill("Tidak dapat menjawab.");
-  await page.getByRole("button", { name: "Simpan draft" }).click();
-  return agentId;
-}
-
-test.describe("Agent Skill Studio E2E", () => {
+test.describe("Workspace Skills Studio E2E", () => {
   test("desktop creates manual skill, persists via commit_skill_revision", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
@@ -66,9 +54,8 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/studio-${fixture.tag}`;
-      const agentId = await configureWorkspaceAgent(page, fixture, base);
 
-      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+      await page.goto(`${base}/skills/new?mode=manual`);
       await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
       await page.getByLabel("Edit SKILL.md").fill(`---\nname: skill-manual-${fixture.tag}\ndescription: Manual test.\n---\nInstruksi manual.`);
       await page.getByRole("button", { name: "Simpan skill" }).click();
@@ -92,14 +79,13 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/import-${fixture.tag}`;
-      const agentId = await configureWorkspaceAgent(page, fixture, base);
 
       const tempDir = await mkdtemp(path.join(tmpdir(), `skill-import-${fixture.tag}-`));
       try {
         const skillMdPath = path.join(tempDir, "SKILL.md");
         await writeFile(skillMdPath, `---\nname: imported-skill\ndescription: Imported.\n---\nBody.`);
 
-        await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+        await page.goto(`${base}/skills/new?mode=manual`);
         await page.getByLabel("Pilih file paket skill").setInputFiles(skillMdPath);
         await expect(page.getByText("Pratinjau Impor")).toBeVisible({ timeout: 10_000 });
         await page.getByRole("button", { name: "Terapkan hasil impor" }).click();
@@ -112,7 +98,7 @@ test.describe("Agent Skill Studio E2E", () => {
         const archivePath = path.join(tempDir, `archive-${fixture.tag}.skill`);
         await writeFile(archivePath, archive);
 
-        await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+        await page.goto(`${base}/skills/new?mode=manual`);
         await page.getByLabel("Pilih file paket skill").setInputFiles(archivePath);
         await expect(page.getByText("Pratinjau Impor")).toBeVisible({ timeout: 10_000 });
         await expect(page.getByText("companion.txt")).toBeVisible();
@@ -131,7 +117,7 @@ test.describe("Agent Skill Studio E2E", () => {
           await wf(traversalPath, Buffer.concat(chunks));
         } catch { }
 
-        await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+        await page.goto(`${base}/skills/new?mode=manual`);
         const fileChooserPromise = page.waitForEvent("filechooser");
         await page.getByLabel("Pilih file paket skill").click();
         const fileChooser = await fileChooserPromise;
@@ -155,9 +141,8 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/conflict-${fixture.tag}`;
-      const agentId = await configureWorkspaceAgent(page, fixture, base);
 
-      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+      await page.goto(`${base}/skills/new?mode=manual`);
       await page.getByRole("button", { name: "Simpan skill" }).click();
       await expect(page.getByRole("status")).toHaveText("Tersimpan", { timeout: 15_000 });
 
@@ -188,12 +173,9 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/lifecycle-${fixture.tag}`;
-      await page.goto(`${base}/agent`);
-      const agentId = page.url().split("/").at(-1)!;
-      await configureWorkspaceAgent(page, fixture, base);
 
       const result = await fixture.commitSkillRevision(
-        agentId, fixture.institutionIds[0], fixture.userIds[1],
+        GLOBAL_AGENT_ID, institutionId, fixture.userIds[1],
         { name: `lifecycle-skill-${fixture.tag}`, description: "Lifecycle test." },
       );
       expect(result.skill_id).toBeTruthy();
@@ -211,7 +193,7 @@ test.describe("Agent Skill Studio E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await createInstitutionAndInvite(page, fixture, {
+      const institutionId = await createInstitutionAndInvite(page, fixture, {
         name: `HardDel Tenant ${fixture.tag}`,
         slug: `harddel-${fixture.tag}`,
         email: fixture.emails.tenantA,
@@ -219,12 +201,9 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/harddel-${fixture.tag}`;
-      await page.goto(`${base}/agent`);
-      const agentId = page.url().split("/").at(-1)!;
-      await configureWorkspaceAgent(page, fixture, base);
 
       const result = await fixture.commitSkillRevision(
-        agentId, fixture.institutionIds[0], fixture.userIds[1],
+        GLOBAL_AGENT_ID, institutionId, fixture.userIds[1],
         { name: `harddel-skill-${fixture.tag}`, description: "Hard delete test." },
       );
 
@@ -258,11 +237,8 @@ test.describe("Agent Skill Studio E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/mcref-${fixture.tag}`;
-      await page.goto(`${base}/agent`);
-      const agentId = page.url().split("/").at(-1)!;
-      await configureWorkspaceAgent(page, fixture, base);
 
-      await page.goto(`${base}/agent/${agentId}/skills/new?mode=manual`);
+      await page.goto(`${base}/skills/new?mode=manual`);
       await expect(page.getByText("Referensi MCP")).toBeVisible();
     });
   });

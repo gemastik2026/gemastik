@@ -53,15 +53,15 @@ export function buildWorkspaceOverview(input: OverviewInput): WorkspaceOverviewV
   const mcpHealthy = input.connections.length > 0 && input.connections.every((connection) => connection.status === "healthy");
   const prerequisites = [configured, knowledgeReady, mcpHealthy];
   const blockers = [
-    ...(!input.agents.length ? [{ label: "Invariant agent workspace bermasalah", href: `${base}/agent` }] : []),
-    ...(unconfiguredAgent ? [{ label: `${unconfiguredAgent.name} belum lengkap`, href: `${base}/agent/${unconfiguredAgent.id}` }] : []),
+    ...(!input.agents.length ? [{ label: "Invariant workspace belum siap", href: `${base}/skills` }] : []),
+    ...(unconfiguredAgent ? [{ label: "Lengkapi Skills", href: `${base}/skills` }] : []),
     ...(!knowledgeReady ? [{ label: "Belum ada knowledge siap", href: `${base}/knowledge` }] : []),
     ...(!mcpHealthy ? [{ label: "Koneksi MCP belum seluruhnya sehat", href: `${base}/mcp` }] : []),
   ];
   const nextAction = !input.agents.length
-    ? { label: "Periksa Agent & Skill", href: `${base}/agent` }
+    ? { label: "Periksa Skills", href: `${base}/skills` }
     : unconfiguredAgent
-      ? { label: `Lengkapi ${unconfiguredAgent.name}`, href: `${base}/agent/${unconfiguredAgent.id}` }
+      ? { label: `Lengkapi Skills`, href: `${base}/skills` }
       : !knowledgeReady
         ? { label: "Tambahkan knowledge resmi", href: `${base}/knowledge` }
         : !mcpHealthy

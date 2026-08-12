@@ -43,7 +43,7 @@ import {
 import {
   saveCreatorSessionAction as saveInstitutionCreatorSessionAction,
   validateCreatorSessionAction as validateInstitutionCreatorSessionAction,
-} from "@/app/(management)/workspace/[institutionSlug]/agent/[agentId]/skills/actions";
+} from "@/app/(management)/workspace/[institutionSlug]/skills/studio-actions";
 
 const actor = { id: "00000000-0000-4000-8000-000000000001" };
 const sessionId = "creator-session-test-0001";

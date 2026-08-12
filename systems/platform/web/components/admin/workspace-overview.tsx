@@ -23,7 +23,6 @@ export function WorkspaceOverview({ view }: { view: WorkspaceOverviewViewModel }
       {view.blockers.length ? <div className="rounded-[20px] border border-border p-4"><strong>Perlu tindakan</strong><ul className="mt-2 grid gap-2">{view.blockers.map((blocker) => <li key={blocker.href}><Link className="text-primary hover:underline" href={blocker.href}>{blocker.label}</Link></li>)}</ul></div> : <StatusBadge status="healthy" />}
     </section>}
     <section aria-label="Ringkasan status" className="management-card-grid md:grid-cols-2 xl:grid-cols-3">
-      <CountCard title="Agent" icon={Bot} values={[["Live", 1]]} />
       <CountCard title="Knowledge" icon={Database} values={[["Siap", view.knowledgeCounts.ready], ["Diproses", view.knowledgeCounts.processing], ["Gagal", view.knowledgeCounts.failed]]} />
       <CountCard title="MCP" icon={PlugZap} values={[["Sehat", view.connectionCounts.healthy], ["Terdegradasi", view.connectionCounts.degraded], ["Tidak pasti", view.connectionCounts.unknown]]} />
     </section>

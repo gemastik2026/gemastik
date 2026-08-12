@@ -56,7 +56,7 @@ const sampleItems = [
   unpublished({ id: `${baseId}06`, name: "Draf Skill", description: "Skill dalam pengembangan" }),
 ];
 
-const agentBase = "/workspace/test/agent/00000000-0000-4000-8000-000000000011";
+const agentBase = "/workspace/test/skills";
 
 async function openMenu(name: string) {
   const user = userEvent.setup();
@@ -138,11 +138,11 @@ describe("SkillCollection", () => {
     expect(options).toEqual(["Semua", "Platform", "PPID Kota · Aktif", "Arsip Daerah · Tidak aktif"]);
   });
 
-  it("does not render an owner filter without owner options (workspace/agent portals)", () => {
+  it("does not render an owner filter without owner options (workspace Skills portal)", () => {
     render(
       <SkillCollection
         items={sampleItems}
-        skillsBasePath="/workspace/dinas/agent"
+        skillsBasePath="/workspace/dinas/skills"
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}

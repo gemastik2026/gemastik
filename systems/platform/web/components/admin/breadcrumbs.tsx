@@ -17,7 +17,6 @@ const routeLabels: Record<string, string> = {
   health: "Kesehatan",
   institutions: "Instansi",
   workspace: "Workspace",
-  agent: "Skills",
   knowledge: "Knowledge",
   jobs: "Jobs",
   "web-scraping": "Scrape Jobs",
