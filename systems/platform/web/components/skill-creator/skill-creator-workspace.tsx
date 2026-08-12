@@ -314,7 +314,9 @@ export function SkillCreatorWorkspace({
     setOutcome(null);
     const currentState = stateRef.current;
     const result = currentState.sessionId !== null && currentState.studio.lockVersion !== null
-      ? await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion, currentState.studio.ownerRequest)
+      ? currentState.studio.ownerRequest
+        ? await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion, currentState.studio.ownerRequest)
+        : await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion)
       : await onSave(current);
     if (result.status === "success") {
       if (currentState.sessionId !== null) {
