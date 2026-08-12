@@ -59,6 +59,9 @@ export function ManagementBreadcrumbs({ institution }: { institution?: { slug: s
             if (segment === "mcp") {
               return { href: "/platform/mcp", label: routeLabels[segment] ?? decodeURIComponent(segment) };
             }
+            if (segment === "audit") {
+              return { href: "/platform/audit", label: routeLabels[segment] ?? decodeURIComponent(segment) };
+            }
             return {
               href: `/platform/institutions/${segment}`,
               label: routeLabels[segment] ?? decodeURIComponent(segment),
