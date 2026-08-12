@@ -1,6 +1,7 @@
 export const SKILL_ENTRYPOINT = "SKILL.md" as const;
 
 import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
+import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
 
 export type {
   ManagementActorContext,
@@ -96,6 +97,7 @@ export type SkillStudioState = {
   selectedPath: string;
   validation: SkillValidationResult | null;
   dirty: boolean;
+  ownerRequest?: PlatformOwnerRequest;
 };
 
 export type SkillCommitSuccess = {

@@ -11,6 +11,8 @@ import {
 import { parseResourceOwnerFilter } from "@/lib/resources/management-context";
 import { createPlatformKnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
 import { ScrapeJobCollection } from "@/components/web-scraping/scrape-job-collection";
+import { FirecrawlPlayground } from "@/components/web-scraping/firecrawl-playground";
+import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 
 export default async function PlatformScrapeJobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const [actor, raw] = await Promise.all([requirePlatformAdmin(), searchParams]);
@@ -26,8 +28,15 @@ export default async function PlatformScrapeJobsPage({ searchParams }: { searchP
   const ownerFilterValue = ownerFilter.kind === "all"
     ? undefined
     : ownerFilter.kind === "platform" ? "platform" : ownerFilter.institutionId;
+  const platformOwnerOptions: PlatformOwnerOption[] = [
+    { value: "platform", label: "Platform" },
+    ...ownerOptions
+      .filter((option) => option.institutionStatus === "active")
+      .map((option) => ({ value: option.institutionId!, label: `${option.institutionName ?? option.institutionSlug} · Aktif` })),
+  ];
   return <div className="flex flex-col gap-6">
     <PageHeader title="Scrape Jobs" description="Pekerjaan scraping milik Platform dan institusi yang dapat dipromosikan menjadi Knowledge." />
+    <FirecrawlPlayground institutionSlug="" apiBasePath="/api/platform/scrape-jobs" ownerOptions={platformOwnerOptions} />
     {page.items.length
       ? <ScrapeJobCollection
           routeContext={routeContext}

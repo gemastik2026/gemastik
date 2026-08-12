@@ -29,8 +29,10 @@ type AdminShellProps = {
 
 function navigation(scope: AdminShellProps["scope"], slug?: string): NavigationItem[] {
   if (scope === "platform") return [
-    { label: "Instansi", href: "/platform", icon: Landmark },
+    { label: "Ringkasan", href: "/platform", icon: Home },
+    { label: "Instansi", href: "/platform/institutions", icon: Landmark },
     { label: "Skills", href: "/platform/skills", icon: Bot },
+    { label: "Knowledge", href: "/platform/knowledge", icon: Database },
     { label: "Integrasi MCP", href: "/platform/mcp", icon: PlugZap },
     { label: "Kesehatan", href: "/platform/health", icon: HeartPulse },
   ];

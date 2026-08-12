@@ -9,6 +9,7 @@ import {
 test.describe("management accessibility", () => {
   const routes = [
     "/platform",
+    "/platform/institutions",
     "/platform/health",
     "/platform/skills",
     "/platform/audit",
@@ -212,7 +213,7 @@ test.describe("Skill Creator accessibility E2E", () => {
 });
 
 async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, input: { name: string; slug: string; email: string }) {
-  await page.goto("/platform");
+  await page.goto("/platform/institutions");
   await page.getByRole("button", { name: "Buat instansi" }).click();
   await page.getByLabel("Nama instansi").fill(input.name);
   await page.getByLabel("Slug").fill(input.slug);

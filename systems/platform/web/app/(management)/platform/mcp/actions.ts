@@ -3,7 +3,9 @@
 import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
-import { requirePlatformManagementContext } from "@/lib/auth/access";
+import { requirePlatformAdmin, requirePlatformManagementContext } from "@/lib/auth/access";
+import { createPlatformManagementContext } from "@/lib/resources/management-context";
+import { resolvePlatformOwnerTarget } from "@/lib/resources/owner-target";
 import {
   saveConnection,
   checkConnection,
@@ -23,6 +25,10 @@ const connectionSchema = z.object({
   authType: z.enum(["none", "bearer_token"]),
   bearerToken: z.string().trim().min(1).max(8192).optional(),
   referenceAdapter: z.boolean(),
+  owner: z.discriminatedUnion("kind", [
+    z.object({ kind: z.literal("platform") }),
+    z.object({ kind: z.literal("institution"), institutionId: uuid }),
+  ]).optional(),
 });
 const testInputSchema = z.object({
   toolId: uuid,
@@ -35,9 +41,12 @@ function refresh(connectionId?: string) {
 }
 
 export async function saveConnectionAction(input: ConnectionFormInput) {
-  const management = await requirePlatformManagementContext();
+  const actor = await requirePlatformAdmin();
+  const management = createPlatformManagementContext(actor);
   const parsed = connectionSchema.parse(input);
-  const result = await saveConnection({ management }, parsed);
+  const targetScope = await resolvePlatformOwnerTarget(actor, parsed.owner ?? { kind: "platform" });
+  const { owner: _owner, ...connection } = parsed;
+  const result = await saveConnection({ management, targetScope }, connection);
   refresh(result.id);
   return result;
 }
