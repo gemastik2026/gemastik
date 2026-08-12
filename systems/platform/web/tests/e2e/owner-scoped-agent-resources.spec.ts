@@ -138,7 +138,7 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
       await page.goto("/platform");
-      await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Ringkasan platform" })).toBeVisible();
     });
   });
 

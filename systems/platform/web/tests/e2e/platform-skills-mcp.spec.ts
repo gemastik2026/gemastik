@@ -9,7 +9,7 @@ test.skip(!platformE2EEnabled() || !platformScopeEnabled(),
   "Requires RUN_PLATFORM_E2E=true, confirmed Supabase, and RUN_PLATFORM_SCOPE_TESTS=true");
 
 async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, input: { name: string; slug: string; email: string }) {
-  await page.goto("/platform");
+  await page.goto("/platform/institutions");
   await page.getByRole("button", { name: "Buat instansi" }).click();
   await page.getByLabel("Nama instansi").fill(input.name);
   await page.getByLabel("Slug").fill(input.slug);
@@ -37,7 +37,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
       await page.goto("/platform");
-      await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Ringkasan platform" })).toBeVisible();
 
       const skill = await fixture.createPlatformSkill({ name: `e2e-platform-skill-${fixture.tag}`, published: false });
       expect(skill.skillId).toBeTruthy();
@@ -171,7 +171,7 @@ test.describe("Platform Admin skills and MCP scope E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.platform);
       await page.goto("/platform");
-      await expect(page.getByRole("heading", { name: "Platform" })).toBeVisible();
+      await expect(page.getByRole("heading", { name: "Ringkasan platform" })).toBeVisible();
     });
   });
 

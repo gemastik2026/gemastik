@@ -103,7 +103,7 @@ async function createInstitutionAndMembership(
   const name = `Review Tenant ${fixture.tag}`;
   const slug = `review-${fixture.tag}`;
   await login(page, fixture.emails.platform);
-  await page.goto("/platform");
+  await page.goto("/platform/institutions");
   await page.getByRole("button", { name: "Buat instansi" }).click();
   await page.getByLabel("Nama instansi").fill(name);
   await page.getByLabel("Slug").fill(slug);
