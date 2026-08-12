@@ -21,6 +21,12 @@ export function authorizeWorkspace(
   slug: string,
 ): VerifiedMembership {
   if (actor.disabled) throw new Error("profile disabled");
+  const activeMemberships = actor.memberships.filter(
+    (item) => item.membershipStatus === "active",
+  );
+  if (activeMemberships.length > 1) {
+    throw new Error("single active institution membership required");
+  }
   const membership = actor.memberships.find(
     (item) => item.institutionSlug === slug,
   );
