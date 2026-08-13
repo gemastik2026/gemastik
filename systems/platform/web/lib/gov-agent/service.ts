@@ -45,6 +45,9 @@ function mapAttachmentOrInternalError(error: unknown): {
   if (rawCode === "ATTACHMENT_SCOPE_VIOLATION" || rawCode === "ATTACHMENT_NOT_READY") {
     return { code: "SCOPE_VIOLATION", retryable: false };
   }
+  if (rawCode === "MCP_UNAVAILABLE") {
+    return { code: "MCP_UNAVAILABLE", retryable: true };
+  }
   return { code: "INTERNAL_ERROR", retryable: true };
 }
 

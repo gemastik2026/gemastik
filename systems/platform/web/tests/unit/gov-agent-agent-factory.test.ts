@@ -179,6 +179,37 @@ describe("buildGovConversationAgent", () => {
     expect(fake.allowedTools).toEqual(["ppid.lookup_status"]);
   });
 
+  it("classifies MCP startup failures as a retryable dependency error", async () => {
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-mcp-startup-failure",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+        mutationResult: null,
+      },
+      deps: {
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        mcpServerFactory: () => ({
+          connect: async () => {
+            throw new Error("MCP endpoint DNS lookup failed");
+          },
+          close: async () => {},
+        }) as never,
+      },
+    });
+
+    await expect(built.connect()).rejects.toMatchObject({
+      code: "MCP_UNAVAILABLE",
+    });
+  });
+
   it("injects knowledge_search result into run control", async () => {
     const { built, control } = harness();
     const tool = ((built.agent.tools as unknown) as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<string> }>)
