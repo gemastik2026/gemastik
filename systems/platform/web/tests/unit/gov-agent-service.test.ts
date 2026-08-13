@@ -603,5 +603,36 @@ describe("GovAgentServiceImpl", () => {
         expect.objectContaining({ status: "failed" }),
       );
     });
+
+    it("preserves MCP dependency failures as retryable MCP errors", async () => {
+      const repo = makeRepo();
+      repo.beginTurn = vi.fn().mockResolvedValue({
+        kind: "started",
+        turnId: uuid(2),
+        conversation: { id: uuid(1), institutionId: "inst-1", agentId: "agent-1",
+          publicState: "routing", version: 0, expiresAt: "" },
+      });
+      repo.loadSnapshot = vi.fn().mockResolvedValue(null);
+
+      vi.mocked(runGovAgentTurn).mockRejectedValue(Object.assign(
+        new Error("MCP endpoint DNS lookup failed"),
+        { code: "MCP_UNAVAILABLE" },
+      ));
+
+      const service = new GovAgentServiceImpl(repo);
+      const stream = await service.runTurn({
+        conversationId: uuid(1), bindingHash: "hash-1",
+        request: makeRequest(), correlationId: uuid(20),
+        signal: new AbortController().signal,
+      });
+      const events = await collectStream(stream);
+
+      expect(events).toContainEqual(expect.objectContaining({
+        type: "error", code: "MCP_UNAVAILABLE", retryable: true,
+      }));
+      expect(repo.finishTurn).toHaveBeenCalledWith(expect.objectContaining({
+        status: "failed", safeErrorCode: "MCP_UNAVAILABLE",
+      }));
+    });
   });
 });
