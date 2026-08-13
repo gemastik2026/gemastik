@@ -80,6 +80,15 @@ export type BuiltGovConversationAgent = {
   close(): Promise<void>;
 };
 
+function mcpUnavailableError(cause: unknown): Error & { code: "MCP_UNAVAILABLE" } {
+  const error = Object.assign(new Error("MCP_UNAVAILABLE"), {
+    code: "MCP_UNAVAILABLE" as const,
+    cause,
+  });
+  error.name = "McpUnavailableError";
+  return error;
+}
+
 const INFORMATION_REQUEST_PATTERN =
   /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|informasi|alur|prosedur|syarat|persyaratan|ketentuan|regulasi|kontak|alamat|jam|tarif|biaya|layanan|permohonan informasi|analisis|anggaran|terbaru)\b/i;
 const INFORMATION_QUESTION_PATTERN =
@@ -457,7 +466,11 @@ export function buildGovConversationAgent(input: {
     agent,
     mcpServers,
     connect: async () => {
-      await Promise.all(mcpServers.map((server) => server.connect()));
+      try {
+        await Promise.all(mcpServers.map((server) => server.connect()));
+      } catch (error) {
+        throw mcpUnavailableError(error);
+      }
     },
     close: async () => {
       await Promise.allSettled(mcpServers.map((server) => server.close()));
