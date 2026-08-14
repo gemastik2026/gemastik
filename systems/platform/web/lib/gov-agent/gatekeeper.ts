@@ -76,6 +76,23 @@ function documentFieldsFor(live: LiveGovAgent, operation: string) {
   return policies.flatMap((policy) => policy.documentFields);
 }
 
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === "object" && !Array.isArray(value)
+    ? value as Record<string, unknown>
+    : null;
+}
+
+function reviewValue(value: unknown): string {
+  if (value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
 function missingDocuments(
   live: LiveGovAgent,
   operation: string,
@@ -100,12 +117,23 @@ function reviewSummary(
   const order = new Map((skill?.fields ?? []).map((field, index) => [field.fieldKey, index]));
   const labelOf = (key: string) =>
     skill?.fields.find((field) => field.fieldKey === key)?.label ?? key;
-  const fields = Object.keys(args)
+  const tool = live.tools.find((candidate) => candidate.runtimeName === operation);
+  const inputProperties = asRecord(tool?.inputSchema.properties) ?? {};
+  const payloadSchema = asRecord(inputProperties.payload);
+  const nestedPayload = payloadSchema?.type === "object" ? asRecord(args.payload) : null;
+  const businessArgs: Record<string, unknown> = nestedPayload
+    ? { ...nestedPayload }
+    : Object.fromEntries(
+      Object.entries(args).filter(([key]) =>
+        key !== "documents" && key !== "idempotency_key" && key !== "idempotencyKey",
+      ),
+    );
+  const fields = Object.keys(businessArgs)
     .sort((a, b) => (order.get(a) ?? 999) - (order.get(b) ?? 999))
     .map((fieldKey) => ({
       fieldKey,
       label: labelOf(fieldKey),
-      value: String(args[fieldKey] ?? ""),
+      value: reviewValue(businessArgs[fieldKey]),
     }));
   const attachments = (preparedAttachments ?? []).map((pa) => ({
       id: pa.attachmentId,

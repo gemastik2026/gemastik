@@ -80,6 +80,8 @@ describe("callMcpTool", () => {
           },
           _meta: {
             "gov.gemastik/validationTool": "ppid.validate_information_request",
+            "gov.gemastik/serviceCode": "information_request",
+            "gov.gemastik/operationRole": "submission",
             "gov.gemastik/documentPolicy": {
               ktp: {
                 required: true,
@@ -104,6 +106,8 @@ describe("callMcpTool", () => {
 
     expect(tools[0]?.capabilityMetadata).toMatchObject({
       validationTool: "ppid.validate_information_request",
+      serviceCode: "information_request",
+      operationRole: "submission",
       attachmentRequirements: {
         ktp: {
           required: true,

@@ -11,6 +11,14 @@ export type SkillFieldDraft = {
   validation: { minLength?: number; maxLength?: number; pattern?: string; options?: string[] };
 };
 
+export type SkillRuntimeMetadata = {
+  serviceCode?: string;
+  requirementsTool?: string;
+  validationTool?: string;
+  submissionTool?: string;
+  statusTool?: string;
+};
+
 export type SkillDraft = {
   id: string;
   name: string;
@@ -24,6 +32,7 @@ export type SkillDraft = {
   intentExamples?: string[];
   outputSchema?: Record<string, unknown>;
   humanHandoff?: { enabled: boolean; reason: string };
+  runtimeMetadata?: SkillRuntimeMetadata;
   packageRevisionId: string;
 };
 

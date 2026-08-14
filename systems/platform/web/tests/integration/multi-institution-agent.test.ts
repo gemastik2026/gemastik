@@ -28,6 +28,8 @@ describe("multi-institution agent wiring", () => {
     expect(dukcapilNames.some((name) => dpmptspNames.includes(name))).toBe(false);
     expect(dukcapil.skills.flatMap((skill) => skill.tools).every((tool) => tool.toolId.startsWith("dukcapil-tool-"))).toBe(true);
     expect(dpmptsp.skills.flatMap((skill) => skill.tools).every((tool) => tool.toolId.startsWith("dpmptsp-tool-"))).toBe(true);
+    expect(dukcapil.skills.every((skill) => skill.runtimeMetadata?.submissionTool?.startsWith("dukcapil.submit_"))).toBe(true);
+    expect(dpmptsp.skills.every((skill) => skill.runtimeMetadata?.submissionTool?.startsWith("dpmptsp.submit_"))).toBe(true);
   });
 
   it("requires one confirmation for each unchanged mutation and masks a status projection", () => {

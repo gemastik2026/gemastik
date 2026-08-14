@@ -39,6 +39,13 @@ describe("institution MVP bootstrap", () => {
     expect(result.skills.map((skill) => skill.name)).toEqual(["Akta Kelahiran", "KTP Elektronik", "Pindah Domisili"]);
     expect(result.skills.every((skill) => skill.knowledge[0]?.sourceId === "44444444-4444-4444-8444-444444444444")).toBe(true);
     expect(result.skills.flatMap((skill) => skill.tools).some((tool) => tool.toolId === "tool-5" && tool.mutation)).toBe(true);
+    expect(result.skills[0]?.runtimeMetadata).toEqual({
+      serviceCode: "birth_certificate",
+      requirementsTool: "dukcapil.get_requirements",
+      validationTool: "dukcapil.validate_birth_certificate",
+      submissionTool: "dukcapil.submit_birth_certificate",
+      statusTool: "dukcapil.get_application_status",
+    });
     expect(result.packages.every((pack) => pack.files.some((file) => file.path === "references/data-dan-tool.md"))).toBe(true);
   });
 
@@ -62,11 +69,13 @@ describe("institution MVP bootstrap", () => {
         name: skill.name,
         packageRevisionId: skill.packageRevisionId,
         institutionId: dukcapil.agent.institutionId,
+        runtimeMetadata: skill.runtimeMetadata,
       })),
       ...dpmptsp.skills.map((skill) => ({
         name: skill.name,
         packageRevisionId: skill.packageRevisionId,
         institutionId: dpmptsp.agent.institutionId,
+        runtimeMetadata: skill.runtimeMetadata,
       })),
     ];
     const tools = Object.keys(dukcapil.mcpConnection.toolsByName).map((name) => ({

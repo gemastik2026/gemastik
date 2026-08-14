@@ -25,6 +25,7 @@ function live(): LiveGovAgent {
             validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
           },
         ],
+        runtimeMetadata: { submissionTool: "ppid.submit request" },
         packageRevisionId: "r1",
       },
     ],
@@ -68,7 +69,10 @@ function deps(gate: GateState): SubmitToolDeps {
 
 describe("submitToolName", () => {
   it("sanitizes to the SDK charset", () => {
-    expect(submitToolName("ppid.submit request")).toBe("submit_ppid_submit_request");
+    expect(submitToolName("ppid.submit request")).toBe("ppid_submit_request");
+    expect(submitToolName("dukcapil/dukcapil.submit_birth_certificate")).toBe(
+      "dukcapil_submit_birth_certificate",
+    );
   });
 });
 
@@ -88,7 +92,11 @@ describe("compileSubmitParameters", () => {
     };
 
     const schema = compileSubmitParameters(
-      { ...base, tools: [configuredTool] },
+      {
+        ...base,
+        skills: [{ ...base.skills[0]!, runtimeMetadata: { submissionTool: configuredTool.runtimeName } }],
+        tools: [configuredTool],
+      },
       configuredTool,
     );
 
@@ -146,7 +154,11 @@ describe("compileSubmitParameters", () => {
     };
 
     const schema = compileSubmitParameters(
-      { ...base, tools: [configuredTool] },
+      {
+        ...base,
+        skills: [{ ...base.skills[0]!, runtimeMetadata: { submissionTool: configuredTool.runtimeName } }],
+        tools: [configuredTool],
+      },
       configuredTool,
     );
 
@@ -215,7 +227,53 @@ describe("compileSubmitParameters", () => {
     expect(schema.safeParse({ nik: "abcdefabcdefabcd", topik: "a" }).success).toBe(true);
   });
 
-  it("uses the strongest-overlap skill only to identify the operation", () => {
+  it("hides schema-managed document arrays for nested institution contracts", () => {
+    const base = live();
+    const configuredTool = {
+      ...base.tools[0]!,
+      name: "dukcapil.submit_birth_certificate",
+      runtimeName: "dukcapil/dukcapil.submit_birth_certificate",
+      inputSchema: {
+        type: "object",
+        properties: {
+          payload: { type: "object", additionalProperties: true },
+          documents: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                field_key: { type: "string" },
+                filename: { type: "string" },
+                mime_type: { type: "string" },
+                size_bytes: { type: "integer" },
+              },
+            },
+          },
+          idempotency_key: { type: "string" },
+        },
+        required: ["idempotency_key"],
+      },
+    };
+    const configured = {
+      ...base,
+      skills: [{
+        ...base.skills[0]!,
+        runtimeMetadata: { submissionTool: configuredTool.runtimeName },
+      }],
+      tools: [configuredTool],
+    };
+
+    const schema = compileSubmitParameters(configured, configuredTool);
+
+    expect(schema.shape.payload.isOptional()).toBe(true);
+    expect(schema.shape.payload.isNullable()).toBe(true);
+    expect(schema.parse({
+      payload: { nik: "3201234567890001" },
+      documents: [{ field_key: "birth_statement", filename: "fake.pdf" }],
+    })).toEqual({ payload: { nik: "3201234567890001" } });
+  });
+
+  it("uses the explicit submission binding only to identify the operation", () => {
     const base = live();
     const baseSkill = base.skills[0]!;
     const narrowSkill = {
@@ -285,8 +343,10 @@ describe("buildSubmitTools", () => {
   it("emits one submit tool per available mutation tool and never a read-only one", () => {
     const tools = buildSubmitTools(live(), deps(initialGateState()));
     expect(tools).toHaveLength(1);
-    expect(tools[0].name).toBe("submit_ppid_submit_request");
+    expect(tools[0].name).toBe("ppid_submit_request");
     expect((tools[0] as unknown as { needsApproval: boolean }).needsApproval).toBe(true);
+    expect(tools[0].description).toMatch(/gerbang persetujuan platform/i);
+    expect(tools[0].description).toMatch(/jangan menulis ringkasan/i);
   });
 
   it("deduplicates mutation tools that share a runtime name", () => {
@@ -297,7 +357,7 @@ describe("buildSubmitTools", () => {
       deps(initialGateState()),
     );
 
-    expect(tools.map((tool) => tool.name)).toEqual(["submit_ppid_submit_request"]);
+    expect(tools.map((tool) => tool.name)).toEqual(["ppid_submit_request"]);
   });
 
   it("execute throws when the gate was not cleared (forgery defense)", async () => {
