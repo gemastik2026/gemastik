@@ -15,6 +15,7 @@ class Settings:
     cookie_secure: bool = os.getenv("DPMPTSP_COOKIE_SECURE", "false").lower() == "true"
     cookie_samesite: str = os.getenv("DPMPTSP_COOKIE_SAMESITE", "lax").lower()
     cookie_domain: str | None = os.getenv("DPMPTSP_COOKIE_DOMAIN") or None
+    document_storage_dir: str = os.getenv("DPMPTSP_DOCUMENT_STORAGE_DIR", "./documents")
     admin_origins: tuple[str, ...] = tuple(
         origin.strip() for origin in os.getenv("DPMPTSP_ADMIN_ORIGINS", "http://localhost:5176").split(",") if origin.strip()
     )

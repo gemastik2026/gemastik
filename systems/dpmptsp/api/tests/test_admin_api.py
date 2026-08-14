@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .test_integration import valid_research_request
+from .test_integration import request_with_document_content, valid_research_request
 
 
 def login(client):
@@ -13,11 +13,11 @@ def login(client):
     return response.json()
 
 
-def create_application(client, integration_headers, key="admin-dpmptsp-1"):
+def create_application(client, integration_headers, key="admin-dpmptsp-1", request=None):
     return client.post(
         "/integration/v1/research_clearance",
         headers={**integration_headers, "Idempotency-Key": key},
-        json=valid_research_request(),
+        json=request or valid_research_request(),
     ).json()
 
 
@@ -71,3 +71,27 @@ def test_admin_decision_records_actor_and_rejects_stale_transition(client, integ
         json={"status": "approved", "reason": "Tidak boleh berubah"},
     )
     assert stale.status_code == 409
+
+
+def test_admin_can_download_stored_document_but_not_without_session(client, integration_headers):
+    request, raw_by_filename = request_with_document_content()
+    created = create_application(client, integration_headers, "admin-dpmptsp-download", request)
+    document_filename = "surat-penelitian.pdf"
+
+    detail_without_session = client.get(f"/api/admin/applications/{created['ticket_number']}")
+    assert detail_without_session.status_code == 401
+
+    login(client)
+    detail = client.get(f"/api/admin/applications/{created['ticket_number']}")
+    document = next(item for item in detail.json()["documents"] if item["filename"] == document_filename)
+    assert document["document_id"]
+    assert "data" not in document
+    assert "storage_key" not in document
+
+    downloaded = client.get(
+        f"/api/admin/applications/{created['ticket_number']}/documents/{document['document_id']}"
+    )
+    assert downloaded.status_code == 200
+    assert downloaded.content == raw_by_filename[document_filename]
+    assert downloaded.headers["content-type"] == "application/pdf"
+    assert client.get(f"/api/admin/applications/{created['ticket_number']}/documents/not-a-document").status_code == 404
