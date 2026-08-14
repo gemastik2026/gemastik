@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
@@ -28,8 +29,36 @@ class StatusRequest(BaseModel):
     verification_code: str = Field(min_length=1, max_length=80)
 
 
-class OfficerDecision(BaseModel):
+class LoginRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(min_length=1, max_length=100)
+    password: str = Field(min_length=1, max_length=72)
+
+
+class AdminRead(BaseModel):
+    id: str
+    username: str
+
+
+class AdminDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["under_review", "approved", "rejected"]
     reason: str = Field(min_length=3, max_length=1000)
+
+
+class AdminApplicationListItem(BaseModel):
+    ticket_number: str
+    service_code: str
+    applicant: str
+    status: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class AdminApplicationPage(BaseModel):
+    items: list[AdminApplicationListItem]
+    total: int
+    page: int
+    page_size: int
