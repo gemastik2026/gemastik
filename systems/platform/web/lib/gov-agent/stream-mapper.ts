@@ -1,6 +1,5 @@
 import type { RunStreamEvent } from "@openai/agents";
 import type { StreamEvent } from "./contracts";
-import { submitToolName } from "./skill-tools";
 import { toGovAgentStreamToolName } from "./tool-names";
 
 function toolNameOf(item: unknown): string | null {
@@ -11,11 +10,15 @@ function toolNameOf(item: unknown): string | null {
   return typeof name === "string" ? name : null;
 }
 
-function isSubmitTool(name: string): boolean {
-  return name.startsWith(submitToolName(""));
+function isSubmitTool(name: string, submitToolNames?: ReadonlySet<string>): boolean {
+  if (submitToolNames) return submitToolNames.has(name);
+  return name.startsWith("submit_");
 }
 
-export function mapSdkStreamEvent(event: RunStreamEvent): StreamEvent[] {
+export function mapSdkStreamEvent(
+  event: RunStreamEvent,
+  options: { submitToolNames?: ReadonlySet<string> } = {},
+): StreamEvent[] {
   if (event.type === "raw_model_stream_event") {
     const data = event.data as { type?: string; delta?: unknown };
     if (
@@ -34,7 +37,7 @@ export function mapSdkStreamEvent(event: RunStreamEvent): StreamEvent[] {
       item?: unknown;
     };
     const name = toolNameOf(itemEvent.item);
-    if (!name || isSubmitTool(name)) return [];
+    if (!name || isSubmitTool(name, options.submitToolNames)) return [];
     const publicName = toGovAgentStreamToolName(name);
     if (itemEvent.name === "tool_called") {
       return [{ version: 1, type: "tool_status", tool: publicName, status: "started" }];

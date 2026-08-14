@@ -57,7 +57,7 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
     try { return envelope(await client.validate(service.code, input as InstitutionDraft, signalOrNew(signal))); } catch (error) { return errorEnvelope(error); }
   });
   server.registerTool(submitName, { title: `Ajukan ${service.name}`, description: `Kirim pengajuan ${service.name} setelah validasi berhasil.`, inputSchema: submitSchema.shape, outputSchema: genericOutputSchema, annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false }, _meta: { "gov.gemastik/validationTool": validateName, "gov.gemastik/documentPolicy": service.documentPolicy, "gov.gemastik/serviceCode": service.code, "gov.gemastik/operationRole": "submission" } }, async (input, { signal }) => {
-    try { const draft = input as InstitutionDraft & { idempotency_key: string }; const validation = await client.validate(service.code, draft, signalOrNew(signal)); if (!validation.valid) throw invalidValidation(validation); return envelope(await client.submit(service.code, draft, draft.idempotency_key, signalOrNew(signal))); } catch (error) { return errorEnvelope(error); }
+    try { const { idempotency_key, ...draft } = input as InstitutionDraft & { idempotency_key: string }; const validation = await client.validate(service.code, draft, signalOrNew(signal)); if (!validation.valid) throw invalidValidation(validation); return envelope(await client.submit(service.code, draft, idempotency_key, signalOrNew(signal))); } catch (error) { return errorEnvelope(error); }
   });
 }
 

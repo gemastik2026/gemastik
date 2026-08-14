@@ -174,7 +174,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
               ? `- Validator draf: ${modelToolReference(validationTool)}. Setiap data baru atau perubahan field harus divalidasi dengan tool ini menggunakan draf terbaru, termasuk draf parsial.`
               : "- Validator live tidak tersedia pada runtime ini; jangan mengarang validator pengganti.",
             submissionTool
-              ? `- Pengiriman: \`${submitToolName(submissionTool.runtimeName)}\`. Panggil hanya setelah validator bound menyatakan draf valid dan dokumen yang dipersyaratkan siap.`
+              ? `- Pengiriman: \`${submitToolName(submissionTool.runtimeName)}\`. Setelah validator bound menyatakan draf valid dan prepare_mcp_attachments berhasil, panggil tool ini sebagai aksi berikutnya. Jangan menulis ringkasan atau pertanyaan persetujuan sendiri; pemanggilan tool ini membuka gerbang persetujuan platform.`
               : "- Tool pengiriman live tidak tersedia pada runtime ini; jangan mengklaim pengajuan dapat dikirim.",
             statusTool
               ? `- Status: ${modelToolReference(statusTool)}. Gunakan tool ini untuk melacak tiket layanan ini.`
@@ -188,7 +188,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
           skill.instructions ? `Panduan skill: ${skill.instructions}` : null,
           capability,
           operation
-            ? `Tool pengajuan: ${submitToolName(operation.runtimeName)} (memerlukan validasi MCP dan satu persetujuan warga pada ringkasan data).`
+            ? `Tool pengajuan: ${submitToolName(operation.runtimeName)} (setelah validator dan prepare berhasil, panggil tool ini; platform yang membuat satu ringkasan dan meminta persetujuan warga).`
             : null,
           skill.fields.length > 0
             ? [
@@ -261,7 +261,9 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Jika warga meminta lampiran ready digunakan untuk pengajuan, pilih operasi dan field policy yang tepat. Jika referensi skill mensyaratkan validator draft, panggil validator MCP terlebih dahulu, lalu panggil prepare_mcp_attachments dan submit_* sesuai hasilnya. Jangan mengklaim lampiran sudah dipersiapkan, permohonan sudah divalidasi, berhasil dikirim, atau memiliki nomor tiket tanpa hasil tool yang menyatakan hal tersebut.",
       "- Setiap kali warga memberi field baru atau mengubah field, panggil validator MCP operasi terkait dengan draft terbaru, termasuk ketika draft masih parsial. Jika validator belum valid, segera gunakan field yang kurang atau feedback konkret untuk melanjutkan percakapan; jangan menunggu sampai akhir untuk pertama kali memvalidasi.",
       "- Setelah validator menyatakan draft valid dan prepare_mcp_attachments mengembalikan hasil berhasil/prepared, segera panggil submit_* yang sesuai pada turn yang sama dengan seluruh field warga. Jangan berhenti dengan jawaban prosa seperti akan memproses atau minta warga menunggu.",
-      "- Memanggil submit_* setelah data siap memicu satu gerbang persetujuan berupa ringkasan lengkap. Setelah warga menyetujui ringkasan itu, platform langsung mengirim melalui MCP dan mengulang perbaikan berdasarkan feedback sampai status pengiriman berhasil atau status eksternal tidak dapat dipastikan. Jangan meminta consent, review, atau konfirmasi kedua.",
+      "- Aturan aksi berurutan: hasil validator valid + hasil prepare berhasil berarti aksi assistant berikutnya HARUS berupa tool call submit_* yang tepat, tanpa token prosa pendahuluan. Jika kamu mulai menyusun ringkasan atau pertanyaan ‘apakah setuju’, berhenti dan panggil submit_*; ringkasan persetujuan hanya boleh dibuat oleh platform dari hasil interruption tool.",
+      "- Memanggil submit_* setelah data siap memicu satu gerbang persetujuan berupa ringkasan lengkap. Setelah warga menyetujui ringkasan itu, platform langsung mengirim melalui MCP dan mengulang perbaikan berdasarkan feedback sampai status pengiriman berhasil atau status eksternal tidak dapat dipastikan. Jangan meminta consent, review, atau konfirmasi kedua di dalam respons model.",
+      "- Untuk hasil MCP berbentuk envelope, success=true hanya berarti panggilan tool berhasil; baca data.valid. data.valid=true berarti draf valid dan tidak perlu memanggil validator yang sama lagi. data.valid=false berarti ikuti missing_fields, missing_documents, dan issues lalu perbaiki draf.",
       "- Pahami jawaban natural warga berdasarkan makna field, label, dan pilihan yang tersedia di skill live. Susun nilai kanonis hanya jika maksudnya tidak ambigu; jika ada lebih dari satu tafsir, tanyakan klarifikasi. Jangan memaksa kecocokan literal, membuat alias tetap, atau menebak nilai.",
       "- Jika warga mengirim data sebagai daftar bernomor, gunakan penalaran bahasa dan konteks percakapan untuk menghubungkan setiap jawaban dengan field; jangan bergantung pada parser posisi dan jangan menggeser nilai yang belum jelas.",
       "- Jika validator MCP mengembalikan MCP_VALIDATION_ERROR, perlakukan sebagai umpan balik yang dapat diperbaiki: jelaskan kekurangan secara natural, minta atau gunakan data warga yang relevan, lalu panggil validator atau submit lagi setelah argumen diperbaiki. Jangan handoff atau menyatakan berhasil hanya karena tool terpanggil.",
@@ -325,6 +327,8 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       "- Jangan menulis frasa seperti ‘saya akan memanggil tool’, ‘saya akan memproses’, atau ‘mohon tunggu’ ketika langkah berikutnya adalah tool.",
       "- Jika langkah workflow berikutnya membutuhkan tool dan seluruh argumen yang diperlukan sudah tersedia, panggil tool tersebut sekarang tanpa prosa pendahuluan.",
       "- Setelah menerima hasil tool, anggap aksi itu sudah selesai. Gunakan hasilnya untuk memilih tool berikutnya, meminta data yang benar-benar kurang, membuka gerbang persetujuan, atau menyampaikan hasil akhir.",
+      "- Ringkasan pengajuan dan pertanyaan persetujuan bukan keluaran prosa yang boleh dibuat model. Keduanya hanya muncul sebagai hasil platform setelah tool submit_* benar-benar dipanggil. Jangan mensimulasikan gerbang dengan kalimat ‘apakah Anda setuju?’.",
+      "- Bila hasil validator valid dan prepare_mcp_attachments berhasil, jangan mengakhiri turn dengan teks; panggil exact submit_* tool yang terikat pada Skill aktif sekarang.",
       "- Jangan mengklaim tool berhasil, validasi selesai, lampiran siap, pengajuan terkirim, atau tiket terbit kecuali hasil tool pada alur aktif membuktikannya.",
     ].join("\n"),
   );

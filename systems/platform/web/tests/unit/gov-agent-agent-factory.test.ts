@@ -30,6 +30,13 @@ function live(): LiveGovAgent {
         sortOrder: 1,
         validation: {},
       }],
+      runtimeMetadata: {
+        serviceCode: "request",
+        requirementsTool: "ppid.get_requirements",
+        validationTool: "ppid.validate_request",
+        submissionTool: "ppid.submit_request",
+        statusTool: "ppid.lookup_status",
+      },
       packageRevisionId: "revision-1",
     }],
     knowledge: [],
@@ -42,7 +49,7 @@ function live(): LiveGovAgent {
       },
       {
         id: "t2", ownerScope: "institution", connectionId: "conn-1",
-        name: "Submit", runtimeName: "ppid_submit_request", description: "",
+        name: "ppid.submit_request", runtimeName: "ppid.submit_request", description: "",
         inputSchema: {
           type: "object",
           properties: { request: { type: "string" } },
@@ -172,11 +179,32 @@ describe("buildGovConversationAgent", () => {
     const toolNames = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
     expect(toolNames).toContain("knowledge_search");
     expect(toolNames).toContain("request_handoff");
-    expect(toolNames).toContain("submit_ppid_submit_request");
+    expect(toolNames).toContain("ppid_submit_request");
     expect(built.mcpServers).toHaveLength(1);
     const fake = built.mcpServers[0] as unknown as { endpoint: { url: string }; allowedTools: string[] };
     expect(fake.endpoint.url).toBe("http://ppid-mcp:3001/mcp");
     expect(fake.allowedTools).toEqual(["ppid.lookup_status"]);
+  });
+
+  it("does not cache a raw MCP tool list before the allow-list is applied", () => {
+    const built = buildGovConversationAgent({
+      live: live(),
+      conversationId: "conv-mcp-cache",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+        mutationResult: null,
+      },
+      deps: { dispatch: async () => ({ outcome: "submitted", message: "ok" }) },
+    });
+
+    expect((built.mcpServers[0] as unknown as { cacheToolsList: boolean }).cacheToolsList).toBe(false);
   });
 
   it("classifies MCP startup failures as a retryable dependency error", async () => {

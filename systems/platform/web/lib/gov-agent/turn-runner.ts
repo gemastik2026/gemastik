@@ -77,6 +77,7 @@ export type TurnRunnerDeps = {
   validateSubmission: (input: {
     operation: string;
     arguments: Record<string, unknown>;
+    preparedAttachments: PreparedAttachment[];
     signal: AbortSignal;
   }) => Promise<
     | { status: "valid"; fingerprint: string }
@@ -277,6 +278,11 @@ export async function runGovAgentTurn(input: {
     && attachments.length === 0
     && shouldForceStatusLookup(input.turn.text);
   const gateRef = { current: gate };
+  const submitToolNames = new Set(
+    live.tools
+      .filter((tool) => tool.available && tool.mutation)
+      .map((tool) => submitToolName(tool.runtimeName)),
+  );
   const built = buildGovConversationAgent({
     live,
     conversationId,
@@ -332,7 +338,7 @@ export async function runGovAgentTurn(input: {
       ...(typeof runInput === "string" ? { maxTurns: MAX_TURNS_PER_CITIZEN_TURN } : {}),
     });
     for await (const sdkEvent of stream) {
-      for (const mapped of mapSdkStreamEvent(sdkEvent)) emit(mapped);
+      for (const mapped of mapSdkStreamEvent(sdkEvent, { submitToolNames })) emit(mapped);
     }
     await stream.completed;
     lastFinalOutput = stream.finalOutput;
@@ -352,22 +358,6 @@ export async function runGovAgentTurn(input: {
         const args = parseApprovalArguments(
           (interruption as { arguments?: unknown }).arguments,
         );
-        const validation = await deps.validateSubmission({
-          operation,
-          arguments: args,
-          signal,
-        });
-        if (validation.status !== "valid") {
-          stream.state.reject(interruption, { message: validation.message });
-          stream = await run(built.agent, stream.state, { stream: true, session });
-          for await (const sdkEvent of stream) {
-            for (const mapped of mapSdkStreamEvent(sdkEvent)) emit(mapped);
-          }
-          await stream.completed;
-          lastFinalOutput = stream.finalOutput;
-          continue;
-        }
-        const linked = await deps.listLinkedFormAttachments({ conversationId, operation });
         const prepared = await deps.listPreparedAttachments({
           conversationId,
           operation,
@@ -375,6 +365,23 @@ export async function runGovAgentTurn(input: {
             ? { reviewVersion: gateRef.current.reviewVersion }
             : {}),
         });
+        const validation = await deps.validateSubmission({
+          operation,
+          arguments: args,
+          preparedAttachments: prepared,
+          signal,
+        });
+        if (validation.status !== "valid") {
+          stream.state.reject(interruption, { message: validation.message });
+          stream = await run(built.agent, stream.state, { stream: true, session });
+          for await (const sdkEvent of stream) {
+            for (const mapped of mapSdkStreamEvent(sdkEvent, { submitToolNames })) emit(mapped);
+          }
+          await stream.completed;
+          lastFinalOutput = stream.finalOutput;
+          continue;
+        }
+        const linked = await deps.listLinkedFormAttachments({ conversationId, operation });
         const { gate: updated, decision } = handleMutationInterruption({
           gate: gateRef.current,
           live,
@@ -396,6 +403,13 @@ export async function runGovAgentTurn(input: {
           return;
         } else if (decision.kind === "approve-and-resume") {
           emitState("executing_tool");
+          if (gateRef.current.operation && gateRef.current.reviewVersion > 0) {
+            await deps.lockAttachmentReview({
+              conversationId,
+              operation: gateRef.current.operation,
+              reviewVersion: gateRef.current.reviewVersion,
+            });
+          }
           stream.state.approve(interruption);
           // The approved interruption is resumed through the SDK so the
           // submit tool's execute function dispatches the MCP call and returns
@@ -407,7 +421,7 @@ export async function runGovAgentTurn(input: {
       }
       stream = await run(built.agent, stream.state, { stream: true, session });
       for await (const sdkEvent of stream) {
-        for (const mapped of mapSdkStreamEvent(sdkEvent)) emit(mapped);
+        for (const mapped of mapSdkStreamEvent(sdkEvent, { submitToolNames })) emit(mapped);
       }
       await stream.completed;
       lastFinalOutput = stream.finalOutput;

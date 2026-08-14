@@ -4,7 +4,10 @@ vi.mock("@/lib/mcp/service", () => ({
   callRuntimeMcpToolForServerParsing: vi.fn(),
 }));
 
-import { createDispatchMutationFn } from "@/lib/gov-agent/mutation-dispatch";
+import {
+  buildValidationArguments,
+  createDispatchMutationFn,
+} from "@/lib/gov-agent/mutation-dispatch";
 import { callRuntimeMcpToolForServerParsing } from "@/lib/mcp/service";
 import type { AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
@@ -154,6 +157,37 @@ function loadAttachmentDocumentsOverride(docs: Array<{ bytes: Uint8Array }>) {
 }
 
 describe("dispatchMutation", () => {
+  it("adds prepared document metadata to the validator draft from the live schema", () => {
+    const result = buildValidationArguments({
+      live: institutionLive(),
+      operation: "dukcapil/dukcapil.submit_birth_certificate",
+      arguments: { payload: { full_name: "Sari" } },
+      preparedAttachments: [{
+        attachmentId: "att-1",
+        fieldKey: "birth_statement",
+        operation: "dukcapil/dukcapil.submit_birth_certificate",
+        reviewVersion: 1,
+        displayName: "birth.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 329,
+        checksum: "a".repeat(64),
+        lockedAt: null,
+        lockedChecksum: null,
+        invalidatedAt: null,
+      }],
+    });
+
+    expect(result).toEqual({
+      payload: { full_name: "Sari" },
+      documents: [{
+        field_key: "birth_statement",
+        filename: "birth.pdf",
+        mime_type: "application/pdf",
+        size_bytes: 329,
+      }],
+    });
+  });
+
   it("injects the confirmationId as idempotency key and parses the structured envelope", async () => {
     mockedCall.mockResolvedValue({
       status: "success",

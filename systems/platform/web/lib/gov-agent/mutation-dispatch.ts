@@ -3,7 +3,7 @@ import "server-only";
 import { Buffer } from "node:buffer";
 import { callRuntimeMcpToolForServerParsing } from "@/lib/mcp/service";
 import { loadAttachmentDocuments } from "./attachments/runtime";
-import type { AttachmentRepository } from "./attachments/repository";
+import type { AttachmentRepository, PreparedAttachment } from "./attachments/repository";
 import type { LiveGovAgent } from "./live-agent";
 
 export type MutationDispatchResult = {
@@ -153,6 +153,61 @@ function documentArraySchema(properties: Record<string, unknown>): {
     }
   }
   return null;
+}
+
+/**
+ * Adds only the metadata needed by an institution validator for documents that
+ * the platform has already prepared. The model-facing submit wrapper omits
+ * managed document fields; this reconstructs the validator draft from the
+ * discovered MCP schema and the persisted review, without interpreting any
+ * business field or service name.
+ */
+export function buildValidationArguments(input: {
+  live: LiveGovAgent;
+  operation: string;
+  arguments: Record<string, unknown>;
+  preparedAttachments: PreparedAttachment[];
+}): Record<string, unknown> {
+  const tool = input.live.tools.find(
+    (candidate) =>
+      candidate.available
+      && candidate.mutation
+      && candidate.runtimeName === input.operation,
+  );
+  if (!tool || input.preparedAttachments.length === 0) {
+    return { ...input.arguments };
+  }
+
+  const properties = (tool.inputSchema as { properties?: Record<string, unknown> }).properties ?? {};
+  const managedDocumentArray = documentArraySchema(properties);
+  if (!managedDocumentArray) return { ...input.arguments };
+
+  const existing = Array.isArray(input.arguments[managedDocumentArray.key])
+    ? input.arguments[managedDocumentArray.key] as unknown[]
+    : [];
+  const preparedFieldKeys = new Set(
+    input.preparedAttachments.map((attachment) => attachment.fieldKey),
+  );
+  const citizenEntries = existing.filter((entry): entry is Record<string, unknown> => {
+    const record = asRecord(entry);
+    return record !== null && !preparedFieldKeys.has(
+      typeof record.field_key === "string" ? record.field_key : "",
+    );
+  });
+  const preparedEntries = input.preparedAttachments.map((attachment) => {
+    const itemProperties = asRecord(managedDocumentArray.schema.properties) ?? {};
+    const entry: Record<string, unknown> = {};
+    if ("field_key" in itemProperties) entry.field_key = attachment.fieldKey;
+    if ("filename" in itemProperties) entry.filename = attachment.displayName;
+    if ("mime_type" in itemProperties) entry.mime_type = attachment.detectedMime;
+    if ("size_bytes" in itemProperties) entry.size_bytes = attachment.byteSize;
+    return entry;
+  });
+
+  return {
+    ...input.arguments,
+    [managedDocumentArray.key]: [...citizenEntries, ...preparedEntries],
+  };
 }
 
 function encodeDocumentArrayEntry(input: {

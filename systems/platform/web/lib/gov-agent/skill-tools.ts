@@ -7,10 +7,16 @@ import type { LiveGovAgent } from "./live-agent";
 import type { DispatchMutationFn } from "./mutation-dispatch";
 import { resolveSkillForOperation } from "./operation-skill-resolver";
 
-/** Sanitizes an operation runtime name into the SDK tool charset [a-zA-Z0-9_-]. */
+/**
+ * Sanitizes the operation segment into the SDK tool charset
+ * [a-zA-Z0-9_-]. The public wrapper intentionally uses the same normalized
+ * identity that MCP exposes for the operation; the wrapper still owns the
+ * approval gate and never exposes the raw mutation server directly.
+ */
 export function submitToolName(operation: string): string {
-  const sanitized = operation.replace(/[^a-zA-Z0-9_-]/g, "_");
-  return `submit_${sanitized}`;
+  const operationName = operation.slice(operation.lastIndexOf("/") + 1);
+  const sanitized = operationName.replace(/[^a-zA-Z0-9_-]/g, "_");
+  return sanitized;
 }
 
 type JsonSchema = {
@@ -27,7 +33,20 @@ type JsonSchema = {
   required?: string[];
 };
 
-function transportSchemaFor(property: JsonSchema): z.ZodTypeAny {
+function fieldTransportSchema(field: LiveGovAgent["skills"][number]["fields"][number]): z.ZodTypeAny {
+  if (field.fieldType === "number") return z.number();
+  if (field.fieldType === "boolean") return z.boolean();
+  return z.string();
+}
+
+function nullableOptional(schema: z.ZodTypeAny): z.ZodTypeAny {
+  return schema.nullable().optional();
+}
+
+function transportSchemaFor(
+  property: JsonSchema,
+  payloadSkill?: LiveGovAgent["skills"][number],
+): z.ZodTypeAny {
   switch (property.type) {
     case "integer":
     case "number":
@@ -36,8 +55,20 @@ function transportSchemaFor(property: JsonSchema): z.ZodTypeAny {
       return z.boolean();
     case "array":
       return z.array(z.unknown());
-    case "object":
-      return z.record(z.string(), z.unknown());
+    case "object": {
+      const staticProperties = property.properties ?? {};
+      const shape: Record<string, z.ZodTypeAny> = {};
+      if (Object.keys(staticProperties).length > 0) {
+        for (const [key, nestedProperty] of Object.entries(staticProperties)) {
+          shape[key] = nullableOptional(transportSchemaFor(nestedProperty));
+        }
+      } else if (payloadSkill) {
+        for (const field of payloadSkill.fields) {
+          shape[field.fieldKey] = nullableOptional(fieldTransportSchema(field));
+        }
+      }
+      return z.object(shape);
+    }
     default:
       return z.string();
   }
@@ -98,7 +129,12 @@ export function compileSubmitParameters(
     ) continue;
     // Keep only primitive transport typing here. The MCP server owns
     // requiredness, enum, format, bounds, and all other business validation.
-    shape[key] = transportSchemaFor(property).optional();
+    // OpenAI strict tool schemas require every object property to be required;
+    // nullable keeps the transport permissive without imposing MCP business
+    // requiredness on the model-facing wrapper.
+    shape[key] = nullableOptional(
+      transportSchemaFor(property, key === "payload" ? skill : undefined),
+    );
   }
   return z.object(shape);
 }
@@ -119,7 +155,7 @@ export type SubmitTool = {
 };
 
 /**
- * Emits one submit_<operation> function tool per available mutation tool.
+ * Emits one model-facing function tool per available mutation operation.
  * needsApproval is unconditionally true; execute re-validates the GateState
  * server-side (defense in depth) before dispatching the MCP mutation.
  */
@@ -142,9 +178,12 @@ export function buildSubmitTools(
       const operation = mutationTool.runtimeName;
       return [{
         name: submitToolName(operation),
-        description:
-          mutationTool.description ||
-          `Kirim pengajuan ${operation} ke sistem instansi. Hanya panggil setelah semua field wajib terkumpul.`,
+        description: [
+          mutationTool.description || `Siapkan pengajuan ${operation} untuk dikirim ke sistem instansi.`,
+          "Ini adalah tool workflow untuk membuka gerbang persetujuan platform, bukan instruksi untuk menulis ringkasan secara manual.",
+          "Panggil segera setelah validator bound menyatakan draf valid dan prepare_mcp_attachments berhasil.",
+          "Jangan menulis ringkasan pengajuan atau pertanyaan persetujuan di prosa; pemanggilan tool ini yang membuat platform menampilkan ringkasan dan meminta persetujuan warga.",
+        ].join(" "),
         parameters,
         needsApproval: true,
         execute: async (args) => {

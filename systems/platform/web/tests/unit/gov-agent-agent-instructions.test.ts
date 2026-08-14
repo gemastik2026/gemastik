@@ -82,11 +82,13 @@ describe("compileGovAgentInstructions", () => {
   it("renders the skill catalog with field validation and the submit tool name", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toContain("Permohonan Informasi");
-    expect(prompt).toContain("submit_ppid_submit_request");
+    expect(prompt).toContain("ppid_submit_request");
     expect(prompt).toContain("NIK");
     expect(prompt).toContain("^[0-9]{16}$");
     expect(prompt).toContain("anggaran, kepegawaian");
     expect(prompt).toContain("Pastikan NIK valid.");
+    expect(prompt).toMatch(/hasil validator valid.*prepare.*submit_/is);
+    expect(prompt).toMatch(/jangan.*ringkasan.*persetujuan.*sendiri/is);
   });
 
   it("guides the agent to show a complete live form with rules and internal schema", () => {
@@ -171,8 +173,8 @@ describe("compileGovAgentInstructions", () => {
     const narrowSection = prompt.slice(narrowStart, broadStart);
     const broadSection = prompt.slice(broadStart);
 
-    expect(narrowSection).not.toContain("submit_ppid_submit_request");
-    expect(broadSection).toContain("submit_ppid_submit_request");
+    expect(narrowSection).not.toContain("ppid_submit_request");
+    expect(broadSection).toContain("ppid_submit_request");
   });
 
   it("scopes requirements, validation, submission, status, and documents to each bound Skill", () => {
@@ -267,7 +269,7 @@ describe("compileGovAgentInstructions", () => {
 
     expect(birthSection).toContain("dukcapil_get_requirements");
     expect(birthSection).toContain("dukcapil_validate_birth_certificate");
-    expect(birthSection).toContain("submit_dukcapil_dukcapil_submit_birth_certificate");
+    expect(birthSection).toContain("dukcapil_submit_birth_certificate");
     expect(birthSection).toContain("dukcapil_get_application_status");
     expect(birthSection).toContain("Surat Pernyataan Kelahiran");
     expect(birthSection).not.toContain("research_letter");
@@ -276,7 +278,7 @@ describe("compileGovAgentInstructions", () => {
 
     expect(researchSection).toContain("dpmptsp_get_requirements");
     expect(researchSection).toContain("dpmptsp_validate_research_clearance");
-    expect(researchSection).toContain("submit_dpmptsp_dpmptsp_submit_research_clearance");
+    expect(researchSection).toContain("dpmptsp_submit_research_clearance");
     expect(researchSection).toContain("dpmptsp_get_application_status");
     expect(researchSection).toContain("Surat pengantar penelitian");
     expect(researchSection).toContain("Proposal kegiatan");

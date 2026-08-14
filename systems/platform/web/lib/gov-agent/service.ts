@@ -19,11 +19,15 @@ import {
   resolveTurnAttachments,
 } from "./attachments/runtime";
 import { readTurnAttachments, prepareMcpAttachments } from "./attachments/orchestration";
-import { createDispatchMutationFn } from "./mutation-dispatch";
+import {
+  buildValidationArguments,
+  createDispatchMutationFn,
+} from "./mutation-dispatch";
 import { initialGateState } from "./gatekeeper";
 import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
 import { AttachmentRepositoryImpl } from "./attachments/repository";
 import { validateRuntimeMcpTool } from "@/lib/mcp/service";
+import { fingerprintArguments } from "./argument-fingerprint";
 
 function hexFromBuffer(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -319,7 +323,7 @@ export class GovAgentServiceImpl implements GovAgentService {
             availableAttachments,
             deps: {
               dispatch: createDispatchMutationFn(this.attachments),
-              validateSubmission: async ({ operation, arguments: args, signal }) => {
+              validateSubmission: async ({ operation, arguments: args, preparedAttachments, signal }) => {
                 const mutationTool = live.tools.find(
                   (tool) => tool.available && tool.mutation && tool.runtimeName === operation,
                 );
@@ -342,11 +346,19 @@ export class GovAgentServiceImpl implements GovAgentService {
                     message: "Validator MCP untuk operasi ini tidak aktif; pengajuan belum dikirim.",
                   };
                 }
-                return validateRuntimeMcpTool({
+                const validation = await validateRuntimeMcpTool({
                   qualifiedName: validator.runtimeName,
-                  arguments: args,
+                  arguments: buildValidationArguments({
+                    live,
+                    operation,
+                    arguments: args,
+                    preparedAttachments,
+                  }),
                   signal,
                 });
+                return validation.status === "valid"
+                  ? { ...validation, fingerprint: fingerprintArguments(args) }
+                  : validation;
               },
               listLinkedFormAttachments: (input) => this.attachments.listLinkedFormAttachments(input),
               listPreparedAttachments: (input) => this.attachments.listPreparedAttachments(input),

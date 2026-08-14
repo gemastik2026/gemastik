@@ -130,7 +130,10 @@ function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: stri
   return new MCPServerStreamableHttp({
     url: endpoint.url,
     name,
-    cacheToolsList: true,
+    // The SDK applies the static allow-list only while resolving tools for an
+    // agent run. Caching the raw MCP list here can leak mutation tools that
+    // must stay behind the platform submit wrapper and approval gate.
+    cacheToolsList: false,
     toolFilter: createMCPToolStaticFilter({ allowed: allowedTools }),
     requestInit: { headers: endpoint.headers },
   });

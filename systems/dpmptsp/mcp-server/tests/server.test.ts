@@ -127,10 +127,21 @@ describe("DPMPTSP MCP contract", () => {
       });
       expect(result.isError).not.toBe(true);
       expect(client.validate).toHaveBeenCalledWith("research_clearance", expect.objectContaining({ payload: expect.any(Object) }), expect.any(AbortSignal));
+      expect(client.validate).not.toHaveBeenCalledWith(
+        "research_clearance",
+        expect.objectContaining({ idempotency_key: expect.any(String) }),
+        expect.any(AbortSignal),
+      );
       expect(client.submit).toHaveBeenCalledWith(
         "research_clearance",
         expect.objectContaining({ payload: expect.any(Object), documents: expect.any(Array) }),
         "123e4567-e89b-12d3-a456-426614174000",
+        expect.any(AbortSignal),
+      );
+      expect(client.submit).not.toHaveBeenCalledWith(
+        "research_clearance",
+        expect.objectContaining({ idempotency_key: expect.any(String) }),
+        expect.any(String),
         expect.any(AbortSignal),
       );
       expect((result.structuredContent as { data: { ticket_number: string } }).data.ticket_number).toBe("DPM-2026-0001");
