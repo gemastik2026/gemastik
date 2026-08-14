@@ -9,6 +9,25 @@ afterEach(() => {
 });
 
 describe("Dukcapil institution API authentication", () => {
+  it("uses the authenticated integration catalog paths", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify([{ code: "birth_certificate" }]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ code: "birth_certificate" }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new InstitutionApiClient({ baseUrl: "http://dukcapil.test", token });
+    await client.listServices(signal());
+    await client.getRequirements("birth_certificate", signal());
+
+    expect(fetchMock.mock.calls[0]?.[0]).toBe("http://dukcapil.test/integration/v1/services");
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("http://dukcapil.test/integration/v1/services/birth_certificate/requirements");
+    for (const [, request] of fetchMock.mock.calls as Array<[string, RequestInit]>) {
+      const headers = new Headers(request.headers);
+      expect(headers.get("X-Integration-Token")).toBe(token);
+      expect(headers.get("Authorization")).toBeNull();
+    }
+  });
+
   it("sends the integration token using the upstream header contract", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ status: "submitted", ticket_number: "DUK-2026-0001" }), {
