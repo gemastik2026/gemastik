@@ -109,6 +109,7 @@ function institutionLive(): LiveGovAgent {
               properties: {
                 field_key: { type: "string" }, filename: { type: "string" },
                 mime_type: { type: "string" }, size_bytes: { type: "integer" },
+                data: { type: "string" }, sha256: { type: "string" },
               },
             },
           },
@@ -369,6 +370,8 @@ describe("dispatchMutation", () => {
           filename: "doc.pdf",
           mime_type: "application/pdf",
           size_bytes: 2,
+          data: "AQI=",
+          sha256: "a".repeat(64),
         }],
         idempotency_key: "conf-1",
       },

@@ -127,7 +127,7 @@ describe("Dukcapil MCP contract", () => {
         name: "dukcapil.submit_e_ktp",
         arguments: {
           payload: { nik: "1234567890123456", nama_lengkap: "Budi Santoso" },
-          documents: [{ field_key: "kk", filename: "kk.pdf", mime_type: "application/pdf", size_bytes: 1024 }],
+          documents: [{ field_key: "kk", filename: "kk.pdf", mime_type: "application/pdf", size_bytes: 2, data: "AQI=", sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222" }],
           idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
         },
       });
@@ -140,7 +140,10 @@ describe("Dukcapil MCP contract", () => {
       );
       expect(client.submit).toHaveBeenCalledWith(
         "e_ktp",
-        expect.objectContaining({ payload: expect.any(Object), documents: expect.any(Array) }),
+        expect.objectContaining({
+          payload: expect.any(Object),
+          documents: [expect.objectContaining({ data: "AQI=", sha256: expect.any(String) })],
+        }),
         "123e4567-e89b-12d3-a456-426614174000",
         expect.any(AbortSignal),
       );
@@ -151,6 +154,26 @@ describe("Dukcapil MCP contract", () => {
         expect.any(AbortSignal),
       );
       expect((result.structuredContent as { data: { ticket_number: string } }).data.ticket_number).toBe("DUK-2026-0001");
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("rejects submit documents without content before calling the institution API", async () => {
+    const client = mockClient();
+    const { server, mcpClient } = await connected(client);
+    try {
+      const result = await mcpClient.callTool({
+        name: "dukcapil.submit_e_ktp",
+        arguments: {
+          payload: { nik: "1234567890123456", nama_lengkap: "Budi Santoso" },
+          documents: [{ field_key: "kk", filename: "kk.pdf", mime_type: "application/pdf", size_bytes: 3 }],
+          idempotency_key: "223e4567-e89b-12d3-a456-426614174000",
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(client.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
