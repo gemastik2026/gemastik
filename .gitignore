@@ -21,6 +21,8 @@ next-env.d.ts
 # Python virtual environments
 .venv/
 systems/ppid/api/.venv/
+__pycache__/
+*.pyc
 
 # Build output
 dist/
