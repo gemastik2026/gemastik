@@ -42,8 +42,8 @@ export class InstitutionApiClient implements InstitutionClient {
     return new InstitutionMcpError("TEMPORARY_FAILURE", "Layanan instansi sedang tidak tersedia", true);
   }
   ready(signal: AbortSignal) { return this.#request<{ status: string }>({ method: "GET", path: "/api/health", signal }).then((data) => data.status === "ok"); }
-  listServices(signal: AbortSignal) { return this.#request<unknown[]>({ method: "GET", path: "/api/services", signal }); }
-  getRequirements(serviceCode: string, signal: AbortSignal) { return this.#request<unknown>({ method: "GET", path: `/api/services/${encodeURIComponent(serviceCode)}/requirements`, signal }); }
+  listServices(signal: AbortSignal) { return this.#request<unknown[]>({ method: "GET", path: "/integration/v1/services", signal }); }
+  getRequirements(serviceCode: string, signal: AbortSignal) { return this.#request<unknown>({ method: "GET", path: `/integration/v1/services/${encodeURIComponent(serviceCode)}/requirements`, signal }); }
   validate(serviceCode: string, draft: InstitutionDraft, signal: AbortSignal) { return this.#request<InstitutionValidation>({ method: "POST", path: `/integration/v1/${encodeURIComponent(serviceCode)}/validate`, body: draft, signal }); }
   submit(serviceCode: string, draft: InstitutionDraft, idempotencyKey: string, signal: AbortSignal) { return this.#request<InstitutionSubmission>({ method: "POST", path: `/integration/v1/${encodeURIComponent(serviceCode)}`, body: draft, idempotencyKey, signal, mutation: true }); }
   status(input: { ticket_number: string; verification_code: string }, signal: AbortSignal) { return this.#request<InstitutionStatus>({ method: "POST", path: "/integration/v1/status", body: input, signal }); }
