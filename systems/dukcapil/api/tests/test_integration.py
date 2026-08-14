@@ -77,3 +77,20 @@ def test_officer_can_review_and_decide_application(client, integration_headers, 
     assert review.status_code == 200
     assert approve.status_code == 200
     assert approve.json()["status"] == "approved"
+
+
+def test_public_portal_can_submit_and_track_without_private_integration_token(client):
+    created = client.post(
+        "/api/public/applications/birth_certificate",
+        headers={"Idempotency-Key": "77777777-7777-4777-8777-777777777777"},
+        json=valid_birth_request(),
+    )
+    assert created.status_code == 200
+    body = created.json()
+    tracked = client.post(
+        "/api/public/status",
+        json={"ticket_number": body["ticket_number"], "verification_code": body["verification_code"]},
+    )
+    assert tracked.status_code == 200
+    assert tracked.json()["ticket_number"] == body["ticket_number"]
+    assert "nik" not in tracked.text
