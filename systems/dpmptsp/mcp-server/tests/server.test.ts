@@ -1,0 +1,137 @@
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { describe, expect, it, vi } from "vitest";
+import {
+  DPMPTSP_CONFIG,
+  createInstitutionMcpServer,
+  type InstitutionClient,
+} from "../src/institution/server.js";
+
+function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClient {
+  return {
+    ready: vi.fn().mockResolvedValue(true),
+    listServices: vi.fn().mockResolvedValue([
+      { code: "research_clearance", name: "Rekomendasi Penelitian" },
+      { code: "advertisement_permit", name: "Izin Reklame" },
+      { code: "health_worker_permit", name: "Izin Tenaga Kesehatan" },
+    ]),
+    getRequirements: vi.fn().mockResolvedValue({ service_code: "research_clearance", fields: [], documents: [] }),
+    validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
+    submit: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "DPM-2026-0001" }),
+    status: vi.fn().mockResolvedValue({
+      ticket_number: "DPM-2026-0001",
+      service_code: "research_clearance",
+      status: "under_review",
+      submitted_at: "2026-08-14T00:00:00Z",
+      updated_at: "2026-08-14T00:00:00Z",
+      verification_code: "654321",
+    }),
+    ...overrides,
+  };
+}
+
+async function connected(client: InstitutionClient) {
+  const server = createInstitutionMcpServer(client, DPMPTSP_CONFIG);
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const mcpClient = new Client({ name: "dpmptsp-server-test", version: "1.0.0" });
+  await server.connect(serverTransport);
+  await mcpClient.connect(clientTransport);
+  return { server, mcpClient };
+}
+
+describe("DPMPTSP MCP contract", () => {
+  it("publishes the nine qualified tools with schemas and metadata", async () => {
+    const { server, mcpClient } = await connected(mockClient());
+    try {
+      const listed = await mcpClient.listTools();
+      expect(listed.tools.map((tool) => tool.name).sort()).toEqual([
+        "dpmptsp.get_application_status",
+        "dpmptsp.get_requirements",
+        "dpmptsp.list_services",
+        "dpmptsp.submit_advertisement_permit",
+        "dpmptsp.submit_health_worker_permit",
+        "dpmptsp.submit_research_clearance",
+        "dpmptsp.validate_advertisement_permit",
+        "dpmptsp.validate_health_worker_permit",
+        "dpmptsp.validate_research_clearance",
+      ]);
+      expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
+      const submit = listed.tools.find((tool) => tool.name === "dpmptsp.submit_health_worker_permit");
+      expect(submit?.annotations?.readOnlyHint).toBe(false);
+      expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe("dpmptsp.validate_health_worker_permit");
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("delegates catalog, requirements, and status reads to the institution API", async () => {
+    const client = mockClient();
+    const { server, mcpClient } = await connected(client);
+    try {
+      const services = await mcpClient.callTool({ name: "dpmptsp.list_services", arguments: {} });
+      expect((services.structuredContent as { data: unknown[] }).data).toHaveLength(3);
+      await mcpClient.callTool({ name: "dpmptsp.get_requirements", arguments: { service_code: "research_clearance" } });
+      await mcpClient.callTool({
+        name: "dpmptsp.get_application_status",
+        arguments: { ticket_number: "DPM-2026-0001", verification_code: "654321" },
+      });
+      expect(client.listServices).toHaveBeenCalledTimes(1);
+      expect(client.getRequirements).toHaveBeenCalledWith("research_clearance", expect.any(AbortSignal));
+      expect(client.status).toHaveBeenCalledWith({ ticket_number: "DPM-2026-0001", verification_code: "654321" }, expect.any(AbortSignal));
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("always validates before submitting and blocks an invalid mutation", async () => {
+    const client = mockClient({
+      validate: vi.fn().mockResolvedValue({ valid: false, missing_fields: ["nomor_izin"], missing_documents: [], issues: [] }),
+    });
+    const { server, mcpClient } = await connected(client);
+    try {
+      const result = await mcpClient.callTool({
+        name: "dpmptsp.submit_advertisement_permit",
+        arguments: {
+          payload: { lokasi: "Jl. Pemuda" },
+          documents: [],
+          idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(client.validate).toHaveBeenCalledTimes(1);
+      expect(client.submit).not.toHaveBeenCalled();
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("submits only after successful validation and passes idempotency", async () => {
+    const client = mockClient();
+    const { server, mcpClient } = await connected(client);
+    try {
+      const result = await mcpClient.callTool({
+        name: "dpmptsp.submit_research_clearance",
+        arguments: {
+          payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
+          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 2048 }],
+          idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+        },
+      });
+      expect(result.isError).not.toBe(true);
+      expect(client.validate).toHaveBeenCalledWith("research_clearance", expect.objectContaining({ payload: expect.any(Object) }), expect.any(AbortSignal));
+      expect(client.submit).toHaveBeenCalledWith(
+        "research_clearance",
+        expect.objectContaining({ payload: expect.any(Object), documents: expect.any(Array) }),
+        "123e4567-e89b-12d3-a456-426614174000",
+        expect.any(AbortSignal),
+      );
+      expect((result.structuredContent as { data: { ticket_number: string } }).data.ticket_number).toBe("DPM-2026-0001");
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+});

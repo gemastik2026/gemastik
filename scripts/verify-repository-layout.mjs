@@ -69,7 +69,7 @@ export function verifyRepositoryLayout(root) {
   const tracked = execFileSync("git", ["ls-files"], { cwd: root, encoding: "utf8" }).split("\n");
   const realEnvironments = tracked.filter((file) => /(^|\/)\.env($|\.)/.test(file) && !file.endsWith(".example"));
   if (realEnvironments.length) failures.push(`tracked environment files: ${realEnvironments.join(", ")}`);
-  for (const environmentFile of [".env", "systems/platform/.env", "systems/ppid/.env"]) {
+  for (const environmentFile of [".env", "systems/platform/.env", "systems/ppid/.env", "systems/dukcapil/.env", "systems/dpmptsp/.env"]) {
     try {
       execFileSync("git", ["check-ignore", "--quiet", environmentFile], { cwd: root });
     } catch {
