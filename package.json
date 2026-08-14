@@ -5,7 +5,11 @@
   "workspaces": [
     "systems/platform/web",
     "systems/ppid/mcp-server",
-    "systems/ppid/web"
+    "systems/ppid/web",
+    "systems/dukcapil/mcp-server",
+    "systems/dukcapil/web",
+    "systems/dpmptsp/mcp-server",
+    "systems/dpmptsp/web"
   ],
   "scripts": {
     "dev": "docker compose -f compose.yml -f compose.dev.yml --env-file .env up --build",

@@ -1,0 +1,16 @@
+{
+  "version": "1.0.0",
+  "institution": "dukcapil",
+  "services": ["birth_certificate", "e_ktp", "migration"],
+  "toolNames": [
+    "dukcapil.list_services",
+    "dukcapil.get_requirements",
+    "dukcapil.get_application_status",
+    "dukcapil.validate_birth_certificate",
+    "dukcapil.submit_birth_certificate",
+    "dukcapil.validate_e_ktp",
+    "dukcapil.submit_e_ktp",
+    "dukcapil.validate_migration",
+    "dukcapil.submit_migration"
+  ]
+}
