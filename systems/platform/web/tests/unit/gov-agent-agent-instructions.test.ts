@@ -31,6 +31,10 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
             validation: { options: ["anggaran", "kepegawaian"] },
           },
         ],
+        runtimeMetadata: {
+          serviceCode: "information_request",
+          submissionTool: "ppid_submit_request",
+        },
         packageRevisionId: "rev-1",
       },
     ],
@@ -142,7 +146,7 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toContain("pola ^[0-9]{16}$");
   });
 
-  it("assigns an overlapping mutation tool to the skill with the strongest schema overlap", () => {
+  it("renders a mutation tool only for the Skill with an explicit submission binding", () => {
     const base = live();
     const baseSkill = base.skills[0]!;
     const narrowSkill = {
@@ -150,11 +154,16 @@ describe("compileGovAgentInstructions", () => {
       id: "narrow-skill",
       name: "Layanan Satu Field",
       fields: [baseSkill.fields[0]!],
+      runtimeMetadata: undefined,
     };
     const broadSkill = {
       ...baseSkill,
       id: "broad-skill",
       name: "Layanan Dua Field",
+      runtimeMetadata: {
+        serviceCode: "information_request",
+        submissionTool: "ppid_submit_request",
+      },
     };
     const prompt = compileGovAgentInstructions(live({ skills: [narrowSkill, broadSkill] }));
     const narrowStart = prompt.indexOf("### Layanan Satu Field");
@@ -164,6 +173,115 @@ describe("compileGovAgentInstructions", () => {
 
     expect(narrowSection).not.toContain("submit_ppid_submit_request");
     expect(broadSection).toContain("submit_ppid_submit_request");
+  });
+
+  it("scopes requirements, validation, submission, status, and documents to each bound Skill", () => {
+    const base = live();
+    const birthSkill = {
+      ...base.skills[0]!,
+      id: "birth-skill",
+      name: "Akta Kelahiran",
+      description: "Pengajuan akta kelahiran.",
+      runtimeMetadata: {
+        serviceCode: "birth_certificate",
+        requirementsTool: "dukcapil/dukcapil.get_requirements",
+        validationTool: "dukcapil/dukcapil.validate_birth_certificate",
+        submissionTool: "dukcapil/dukcapil.submit_birth_certificate",
+        statusTool: "dukcapil/dukcapil.get_application_status",
+      },
+    };
+    const researchSkill = {
+      ...base.skills[0]!,
+      id: "research-skill",
+      name: "Rekomendasi Penelitian",
+      description: "Pengajuan rekomendasi penelitian.",
+      runtimeMetadata: {
+        serviceCode: "research_clearance",
+        requirementsTool: "dpmptsp/dpmptsp.get_requirements",
+        validationTool: "dpmptsp/dpmptsp.validate_research_clearance",
+        submissionTool: "dpmptsp/dpmptsp.submit_research_clearance",
+        statusTool: "dpmptsp/dpmptsp.get_application_status",
+      },
+    };
+    const birthSubmit = "dukcapil/dukcapil.submit_birth_certificate";
+    const researchSubmit = "dpmptsp/dpmptsp.submit_research_clearance";
+    const tools = [
+      { name: "dukcapil.get_requirements", runtimeName: "dukcapil/dukcapil.get_requirements", mutation: false },
+      { name: "dukcapil.validate_birth_certificate", runtimeName: "dukcapil/dukcapil.validate_birth_certificate", mutation: false },
+      { name: "dukcapil.submit_birth_certificate", runtimeName: birthSubmit, mutation: true },
+      { name: "dukcapil.get_application_status", runtimeName: "dukcapil/dukcapil.get_application_status", mutation: false },
+      { name: "dpmptsp.get_requirements", runtimeName: "dpmptsp/dpmptsp.get_requirements", mutation: false },
+      { name: "dpmptsp.validate_research_clearance", runtimeName: "dpmptsp/dpmptsp.validate_research_clearance", mutation: false },
+      { name: "dpmptsp.submit_research_clearance", runtimeName: researchSubmit, mutation: true },
+      { name: "dpmptsp.get_application_status", runtimeName: "dpmptsp/dpmptsp.get_application_status", mutation: false },
+    ].map((tool, index) => ({
+      id: `tool-${index}`,
+      ownerScope: "institution" as const,
+      connectionId: "institution-connection",
+      description: tool.name,
+      inputSchema: { properties: {} },
+      requiresConfirmation: tool.mutation,
+      accessPolicy: null,
+      documentPolicies: [],
+      validationTool: null,
+      available: true,
+      unavailableReason: null,
+      ...tool,
+    }));
+    const prompt = compileGovAgentInstructions(live({
+      skills: [birthSkill, researchSkill],
+      tools,
+      documentPolicies: [
+        {
+          operation: birthSubmit,
+          documentFields: [{
+            fieldKey: "birth_statement", label: "Surat Pernyataan Kelahiran", required: true,
+            minFiles: 1, maxFiles: 1, allowedMimeTypes: ["application/pdf"],
+            maxBytesPerFile: 5_242_880, maxTotalBytes: 5_242_880,
+            uploadMode: "direct", adapterPolicyRef: null,
+          }],
+        },
+        {
+          operation: researchSubmit,
+          documentFields: [
+            {
+              fieldKey: "research_letter", label: "Surat pengantar penelitian", required: true,
+              minFiles: 1, maxFiles: 1, allowedMimeTypes: ["application/pdf"],
+              maxBytesPerFile: 5_242_880, maxTotalBytes: 5_242_880,
+              uploadMode: "direct", adapterPolicyRef: null,
+            },
+            {
+              fieldKey: "proposal", label: "Proposal kegiatan", required: true,
+              minFiles: 1, maxFiles: 1, allowedMimeTypes: ["application/pdf"],
+              maxBytesPerFile: 10_485_760, maxTotalBytes: 10_485_760,
+              uploadMode: "direct", adapterPolicyRef: null,
+            },
+          ],
+        },
+      ],
+    }));
+    const birthStart = prompt.indexOf("### Akta Kelahiran");
+    const researchStart = prompt.indexOf("### Rekomendasi Penelitian");
+    const birthSection = prompt.slice(birthStart, researchStart);
+    const researchSection = prompt.slice(researchStart);
+
+    expect(birthSection).toContain("dukcapil_get_requirements");
+    expect(birthSection).toContain("dukcapil_validate_birth_certificate");
+    expect(birthSection).toContain("submit_dukcapil_dukcapil_submit_birth_certificate");
+    expect(birthSection).toContain("dukcapil_get_application_status");
+    expect(birthSection).toContain("Surat Pernyataan Kelahiran");
+    expect(birthSection).not.toContain("research_letter");
+    expect(birthSection).not.toContain("Proposal kegiatan");
+    expect(birthSection).toMatch(/dukcapil_get_requirements.*sebelum.*persyaratan/is);
+
+    expect(researchSection).toContain("dpmptsp_get_requirements");
+    expect(researchSection).toContain("dpmptsp_validate_research_clearance");
+    expect(researchSection).toContain("submit_dpmptsp_dpmptsp_submit_research_clearance");
+    expect(researchSection).toContain("dpmptsp_get_application_status");
+    expect(researchSection).toContain("Surat pengantar penelitian");
+    expect(researchSection).toContain("Proposal kegiatan");
+    expect(researchSection).not.toContain("Surat Pernyataan Kelahiran");
+    expect(researchSection).toMatch(/jangan.*tool.*persyaratan.*Skill.*lain/is);
   });
 
   it("instructs conversational field collection before calling the submit tool", () => {

@@ -1,6 +1,5 @@
 import type { LiveGovAgent } from "./live-agent";
 import { toGovAgentModelToolName } from "./tool-names";
-import { resolveSkillForOperation } from "./operation-skill-resolver";
 import { submitToolName } from "./skill-tools";
 import { UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
 
@@ -32,6 +31,41 @@ function sortedFields(skill: LiveGovAgent["skills"][number]) {
   return [...skill.fields].sort(
     (left, right) => left.sortOrder - right.sortOrder || left.fieldKey.localeCompare(right.fieldKey),
   );
+}
+
+function operationAliases(value: string): Set<string> {
+  const aliases = new Set([value]);
+  const separator = value.lastIndexOf("/");
+  if (separator >= 0 && separator < value.length - 1) {
+    aliases.add(value.slice(separator + 1));
+  }
+  return aliases;
+}
+
+/**
+ * Finds a live tool only through the explicit runtime binding stored on the
+ * Skill. Schema overlap, labels, and the citizen's wording are deliberately
+ * not routing inputs here.
+ */
+function toolForBinding(
+  live: LiveGovAgent,
+  binding: string | undefined,
+  predicate: (tool: LiveGovAgent["tools"][number]) => boolean = () => true,
+) {
+  if (!binding) return undefined;
+  const bindingAliases = operationAliases(binding);
+  return live.tools.find((tool) => {
+    if (!tool.available || !predicate(tool)) return false;
+    const toolAliases = new Set([
+      ...operationAliases(tool.name),
+      ...operationAliases(tool.runtimeName),
+    ]);
+    return [...bindingAliases].some((alias) => toolAliases.has(alias));
+  });
+}
+
+function modelToolReference(tool: LiveGovAgent["tools"][number]): string {
+  return `\`${toGovAgentModelToolName(tool.name)}\``;
 }
 
 function formatBytes(bytes: number): string {
@@ -105,16 +139,54 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
   if (live.skills.length > 0) {
     const catalog = live.skills
       .map((skill) => {
-        const operation = live.tools
-          .filter((tool) => tool.available && tool.mutation)
-          .find((tool) => resolveSkillForOperation(live, tool.runtimeName) === skill);
+        const runtimeMetadata = skill.runtimeMetadata;
+        const requirementsTool = toolForBinding(
+          live,
+          runtimeMetadata?.requirementsTool,
+          (tool) => !tool.mutation,
+        );
+        const validationTool = toolForBinding(
+          live,
+          runtimeMetadata?.validationTool,
+          (tool) => !tool.mutation,
+        );
+        const submissionTool = toolForBinding(
+          live,
+          runtimeMetadata?.submissionTool,
+          (tool) => tool.mutation,
+        );
+        const statusTool = toolForBinding(
+          live,
+          runtimeMetadata?.statusTool,
+          (tool) => !tool.mutation,
+        );
+        const operation = submissionTool;
         const documentFields = operation
           ? documentFieldsForMutation(live, operation)
           : [];
+        const capability = runtimeMetadata
+          ? [
+            "Capability layanan ini (binding eksplisit dari Skill live; gunakan hanya capability berikut untuk layanan ini):",
+            requirementsTool
+              ? `- Persyaratan live: ${modelToolReference(requirementsTool)}. Panggil tool ini sebelum menjelaskan atau meminta persyaratan; gunakan service_code \"${runtimeMetadata.serviceCode ?? ""}\" bila diminta, lalu ikuti hasil live terbaru.`
+              : "- Tool persyaratan live tidak tersedia pada runtime ini; jangan menggantinya dengan tool dari Skill atau instansi lain.",
+            validationTool
+              ? `- Validator draf: ${modelToolReference(validationTool)}. Setiap data baru atau perubahan field harus divalidasi dengan tool ini menggunakan draf terbaru, termasuk draf parsial.`
+              : "- Validator live tidak tersedia pada runtime ini; jangan mengarang validator pengganti.",
+            submissionTool
+              ? `- Pengiriman: \`${submitToolName(submissionTool.runtimeName)}\`. Panggil hanya setelah validator bound menyatakan draf valid dan dokumen yang dipersyaratkan siap.`
+              : "- Tool pengiriman live tidak tersedia pada runtime ini; jangan mengklaim pengajuan dapat dikirim.",
+            statusTool
+              ? `- Status: ${modelToolReference(statusTool)}. Gunakan tool ini untuk melacak tiket layanan ini.`
+              : "- Tool status bound tidak tersedia pada runtime ini; jangan menggantinya dengan status tool dari layanan lain.",
+            "Jangan mengambil field, dokumen, aturan, atau tool dari Skill/instansi lain. Jangan menggunakan tool persyaratan dari Skill lain. Jika hasil tool persyaratan berbeda dari katalog statis, ikuti hasil live untuk operasi ini dan jangan menebak kekurangannya.",
+          ].join("\n")
+          : null;
         const lines = [
           `### ${skill.name}`,
           skill.description,
           skill.instructions ? `Panduan skill: ${skill.instructions}` : null,
+          capability,
           operation
             ? `Tool pengajuan: ${submitToolName(operation.runtimeName)} (memerlukan validasi MCP dan satu persetujuan warga pada ringkasan data).`
             : null,

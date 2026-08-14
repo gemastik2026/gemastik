@@ -135,6 +135,44 @@ function encodeDocumentForSchema(input: {
   };
 }
 
+function documentArraySchema(properties: Record<string, unknown>): {
+  key: string;
+  schema: Record<string, unknown>;
+} | null {
+  for (const [key, rawSchema] of Object.entries(properties)) {
+    const schema = asRecord(rawSchema);
+    const items = asRecord(schema?.items);
+    const itemProperties = asRecord(items?.properties);
+    if (
+      schema?.type === "array"
+      && items?.type === "object"
+      && itemProperties
+      && ["field_key", "filename", "mime_type", "size_bytes"].every((field) => field in itemProperties)
+    ) {
+      return { key, schema: items };
+    }
+  }
+  return null;
+}
+
+function encodeDocumentArrayEntry(input: {
+  schema: Record<string, unknown>;
+  fieldKey: string;
+  document: { bytes: Uint8Array; checksum: string; displayName: string; detectedMime: string; byteSize: number };
+}): Record<string, unknown> {
+  const properties = asRecord(input.schema.properties) ?? {};
+  const entry: Record<string, unknown> = {};
+  if ("field_key" in properties) entry.field_key = input.fieldKey;
+  if ("filename" in properties) entry.filename = input.document.displayName;
+  if ("mime_type" in properties) entry.mime_type = input.document.detectedMime;
+  if ("size_bytes" in properties) entry.size_bytes = input.document.byteSize;
+  if ("data" in properties && "sha256" in properties) {
+    Object.assign(entry, encodeDocumentForSchema({ schema: input.schema, document: input.document }));
+  }
+  if (Object.keys(entry).length === 0) throw new Error("MCP_DOCUMENT_SCHEMA_UNSUPPORTED");
+  return entry;
+}
+
 export function createDispatchMutationFn(
   repository: AttachmentRepository,
   overrides?: {
@@ -200,17 +238,41 @@ export function createDispatchMutationFn(
       if ("idempotency_key" in properties) args.idempotency_key = input.confirmationId;
       if ("idempotencyKey" in properties) args.idempotencyKey = input.confirmationId;
 
+      const managedDocumentArray = documentArraySchema(properties);
+      const documentArrayEntries: Array<Record<string, unknown>> = [];
+
       for (const prepared of locked) {
         const document = documents.find((doc) => doc.id === prepared.attachmentId);
         if (!document) continue;
-        const fieldSchema = asRecord(
-          (properties as Record<string, unknown>)[prepared.fieldKey],
-        ) ?? {};
+        const directFieldSchema = asRecord(properties[prepared.fieldKey]);
+        if (directFieldSchema) {
+          args[prepared.fieldKey] = encodeDocumentForSchema({
+            schema: directFieldSchema,
+            document,
+          });
+        } else if (managedDocumentArray) {
+          documentArrayEntries.push(encodeDocumentArrayEntry({
+            schema: managedDocumentArray.schema,
+            fieldKey: prepared.fieldKey,
+            document,
+          }));
+        } else {
+          throw new Error("MCP_DOCUMENT_SCHEMA_UNSUPPORTED");
+        }
+      }
 
-        args[prepared.fieldKey] = encodeDocumentForSchema({
-          schema: fieldSchema,
-          document,
+      if (managedDocumentArray) {
+        const existing: unknown[] = Array.isArray(args[managedDocumentArray.key])
+          ? args[managedDocumentArray.key] as unknown[]
+          : [];
+        const preparedFieldKeys = new Set(locked.map((prepared) => prepared.fieldKey));
+        const citizenEntries = existing.filter((entry): entry is Record<string, unknown> => {
+          const record = asRecord(entry);
+          return record !== null && !preparedFieldKeys.has(
+            typeof record.field_key === "string" ? record.field_key : "",
+          );
         });
+        args[managedDocumentArray.key] = [...citizenEntries, ...documentArrayEntries];
       }
 
       const result = await callRuntimeMcpToolForServerParsing({

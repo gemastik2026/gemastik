@@ -23,6 +23,7 @@ type JsonSchema = {
   minimum?: number;
   maximum?: number;
   properties?: Record<string, JsonSchema>;
+  items?: JsonSchema;
   required?: string[];
 };
 
@@ -52,6 +53,28 @@ function platformManagedFieldKeys(
   return new Set(policies.flatMap((policy) => policy.documentFields.map((field) => field.fieldKey)));
 }
 
+function isDocumentArraySchema(property: JsonSchema): boolean {
+  if (property.type !== "array" || !property.items || property.items.type !== "object") {
+    return false;
+  }
+  const itemProperties = property.items.properties ?? {};
+  return ["field_key", "filename", "mime_type", "size_bytes"].every(
+    (key) => key in itemProperties,
+  );
+}
+
+function platformManagedInputKeys(
+  live: LiveGovAgent,
+  mutationTool: LiveGovAgent["tools"][number],
+): Set<string> {
+  const managed = platformManagedFieldKeys(live, mutationTool);
+  const properties = ((mutationTool.inputSchema as JsonSchema).properties ?? {});
+  for (const [key, property] of Object.entries(properties)) {
+    if (isDocumentArraySchema(property)) managed.add(key);
+  }
+  return managed;
+}
+
 /**
  * Compiles the operation's JSON input schema into a transport-only zod object
  * schema. Business validation belongs to the MCP server that owns the tool.
@@ -64,7 +87,7 @@ export function compileSubmitParameters(
   const skill = resolveSkillForOperation(live, mutationTool.runtimeName);
   if (!skill) throw new Error("MUTATION_SKILL_NOT_FOUND");
   const properties = inputSchema.properties ?? {};
-  const managedFieldKeys = platformManagedFieldKeys(live, mutationTool);
+  const managedFieldKeys = platformManagedInputKeys(live, mutationTool);
   const shape: Record<string, z.ZodTypeAny> = {};
 
   for (const [key, property] of Object.entries(properties)) {

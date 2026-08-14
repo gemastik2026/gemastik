@@ -382,6 +382,50 @@ describe("handleMutationInterruption", () => {
     expect(gate.pendingArguments).toEqual({ nik: "3201234567890001", nama: "Budi" });
   });
 
+  it("flattens the nested institution payload in the review without stringifying it as an object", () => {
+    const base = live();
+    const nestedTool = {
+      ...base.tools[0]!,
+      name: "dukcapil.submit_birth_certificate",
+      runtimeName: "dukcapil/dukcapil.submit_birth_certificate",
+      inputSchema: {
+        type: "object",
+        properties: {
+          payload: { type: "object", additionalProperties: true },
+          documents: { type: "array", items: { type: "object" } },
+          idempotency_key: { type: "string" },
+        },
+      },
+    };
+    const nestedSkill = {
+      ...base.skills[0]!,
+      runtimeMetadata: { submissionTool: nestedTool.runtimeName },
+    };
+    const { gate, decision } = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: live({
+        skills: [nestedSkill],
+        tools: [nestedTool],
+        documentPolicies: [],
+      }),
+      operation: nestedTool.runtimeName,
+      args: { payload: { nik: "3201234567890001", nama: "Budi" } },
+      linkedDocumentFieldKeys: [],
+    });
+
+    expect(decision.kind).toBe("prompt");
+    const prompt = (decision as Extract<GateDecision, { kind: "prompt" }>).prompt;
+    expect(prompt.kind).toBe("review_consent");
+    if (prompt.kind === "review_consent") {
+      expect(prompt.fields).toEqual([
+        { fieldKey: "nik", label: "NIK", value: "3201234567890001" },
+        { fieldKey: "nama", label: "Nama Lengkap", value: "Budi" },
+      ]);
+      expect(JSON.stringify(prompt)).not.toContain("[object Object]");
+    }
+    expect(gate.pendingArguments).toEqual({ payload: { nik: "3201234567890001", nama: "Budi" } });
+  });
+
   it("adopts the persisted attachment review version before showing review", () => {
     const prior = interruptionGate({
       checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
