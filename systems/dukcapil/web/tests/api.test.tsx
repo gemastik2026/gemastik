@@ -1,57 +1,32 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decideApplication, listOfficerApplications, submitApplication } from "../src/api";
+import { decideApplication, listApplications, login } from "../src/api";
 
-describe("Dukcapil API client", () => {
+describe("Dukcapil admin API client", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("retains JSON headers when a request adds an idempotency header", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ticket_number: "DKP-2026-TEST", verification_code: "test-code" }),
-    });
+  it("uses the HttpOnly session cookie and sends no officer or integration token", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: true, status: 200, json: async () => ({ items: [], total: 0, page: 1, page_size: 25 }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    await submitApplication("e_ktp", {
-      payload: { full_name: "Budi Santoso" },
-      documents: [],
-    });
+    await listApplications({ page: 1, pageSize: 25 });
 
     const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(request.headers).toEqual(expect.objectContaining({
-      Accept: "application/json",
-      "Content-Type": "application/json",
-      "Idempotency-Key": expect.any(String),
-    }));
+    expect(request.credentials).toBe("include");
+    expect(JSON.stringify(request.headers)).not.toContain("Officer");
+    expect(JSON.stringify(request.headers)).not.toContain("Integration");
   });
 
-  it("sends the officer token in the header required by the API", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => [],
-    });
+  it("sends login and decision mutations with same-origin credentials", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ id: "admin-1", username: "petugas" }) })
+      .mockResolvedValueOnce({ ok: true, status: 200, json: async () => ({ ticket_number: "DKP-2026-TEST" }) });
     vi.stubGlobal("fetch", fetchMock);
 
-    await listOfficerApplications("officer-secret");
+    await login("petugas", "rahasia");
+    await decideApplication("DKP-2026-TEST", "approved", "Berkas lengkap");
 
-    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(request.headers).toEqual(expect.objectContaining({
-      "X-Officer-Token": "officer-secret",
-    }));
-    expect(request.headers).not.toHaveProperty("Authorization");
-  });
-
-  it("sends the officer token when recording a decision", async () => {
-    const fetchMock = vi.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({ ticket_number: "DKP-2026-TEST" }),
-    });
-    vi.stubGlobal("fetch", fetchMock);
-
-    await decideApplication("officer-secret", "DKP-2026-TEST", "approved", "Berkas lengkap");
-
-    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
-    expect(request.headers).toEqual(expect.objectContaining({
-      "X-Officer-Token": "officer-secret",
-    }));
+    expect((fetchMock.mock.calls[0]?.[1] as RequestInit).credentials).toBe("include");
+    expect((fetchMock.mock.calls[1]?.[1] as RequestInit).credentials).toBe("include");
+    expect(JSON.stringify(fetchMock.mock.calls[1]?.[1])).not.toContain("X-Officer-Token");
   });
 });
