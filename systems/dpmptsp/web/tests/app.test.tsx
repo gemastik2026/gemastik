@@ -37,7 +37,7 @@ describe("DPMPTSP admin workspace", () => {
   it("opens a reason dialog from an authenticated application detail", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation((input: string) => {
       if (input.endsWith("/api/auth/me")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ id: "admin-1", username: "petugas" }) });
-      if (input.includes("/api/admin/applications/")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ ticket_number: "DPM-2026-ABCD", service_code: "research_clearance", applicant: "K***", status: "under_review", payload: { project_title: "Pemetaan" }, documents: [], events: [] }) });
+      if (input.includes("/api/admin/applications/")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ ticket_number: "DPM-2026-ABCD", service_code: "research_clearance", applicant: "K***", status: "under_review", payload: { project_title: "Pemetaan" }, documents: [{ field_key: "research_letter", document_id: "doc-1", filename: "surat-rekomendasi.pdf", mime_type: "application/pdf", size_bytes: 2048 }], events: [] }) });
       if (input.endsWith("/api/admin/dashboard/summary")) return Promise.resolve({ ok: true, status: 200, json: async () => ({ total: 1, queued: 0, under_review: 1, approved: 0, rejected: 0 }) });
       return Promise.resolve({ ok: true, status: 200, json: async () => ({ items: [{ ticket_number: "DPM-2026-ABCD", service_code: "research_clearance", applicant: "K***", status: "under_review", created_at: "2026-08-14T00:00:00Z", updated_at: "2026-08-14T00:00:00Z" }], total: 1, page: 1, page_size: 25 }) });
     }));
@@ -45,6 +45,7 @@ describe("DPMPTSP admin workspace", () => {
     await screen.findByText("DPM-2026-ABCD");
     fireEvent.click(screen.getByRole("button", { name: /buka detail dpm-2026-abcd/i }));
     expect(await screen.findByRole("heading", { name: /detail pengajuan/i })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /unduh surat-rekomendasi.pdf/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: /tinjau pengajuan|catat keputusan/i }));
     expect(screen.getByRole("dialog")).toBeInTheDocument();
   });

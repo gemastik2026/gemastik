@@ -121,7 +121,7 @@ describe("DPMPTSP MCP contract", () => {
         name: "dpmptsp.submit_research_clearance",
         arguments: {
           payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
-          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 3, data: "AQI=", sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222" }],
+          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 2, data: "AQI=", sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222" }],
           idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
         },
       });
