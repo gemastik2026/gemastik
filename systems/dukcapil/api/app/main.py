@@ -4,13 +4,16 @@ import hashlib
 import json
 import secrets
 from datetime import datetime, timezone
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
 from sqlmodel import Session, select
 
 from .config import settings
 from .db import build_engine, init_db
+from .documents import DocumentInputError, document_path, persist_documents, remove_persisted_documents
 from .domain import SERVICE_CATALOG, service_definition, validate_draft
 from .models import AdminUser, Application, ApplicationEvent, now_utc
 from .schemas import AdminApplicationPage, AdminDecision, AdminRead, DraftRequest, LoginRequest, StatusRequest
@@ -60,7 +63,10 @@ def _safe_application(application: Application, events: list[ApplicationEvent], 
     if detail:
         result["payload"] = payload
         result["documents"] = [
-            {key: document.get(key) for key in ("field_key", "filename", "mime_type", "size_bytes")}
+            {
+                **{key: document.get(key) for key in ("field_key", "filename", "mime_type", "size_bytes")},
+                **({"document_id": document["document_id"]} if document.get("document_id") else {}),
+            }
             for document in json.loads(application.documents_json)
         ]
         if admin is not None:
@@ -102,11 +108,21 @@ def _create_application(request: Request, service_code: str, body: DraftRequest)
             idempotency_key=idempotency_key,
             verification_code=verification_code,
             payload_json=json.dumps(body.payload, sort_keys=True),
-            documents_json=json.dumps([document.model_dump(mode="json") for document in body.documents], sort_keys=True),
+            documents_json="[]",
         )
-        session.add(application)
-        session.add(ApplicationEvent(application_id=application.id, status="submitted", reason="Pengajuan diterima"))
-        session.commit()
+        stored_documents: list[dict[str, object]] = []
+        try:
+            stored_documents = persist_documents(request.app.state.document_storage_dir, application.id, body.documents)
+            application.documents_json = json.dumps(stored_documents, sort_keys=True)
+            session.add(application)
+            session.add(ApplicationEvent(application_id=application.id, status="submitted", reason="Pengajuan diterima"))
+            session.commit()
+        except DocumentInputError as error:
+            remove_persisted_documents(request.app.state.document_storage_dir, stored_documents)
+            raise HTTPException(status_code=422, detail="Berkas tidak valid") from error
+        except Exception:
+            remove_persisted_documents(request.app.state.document_storage_dir, stored_documents)
+            raise
         return {"status": "submitted", "ticket_number": ticket, "verification_code": verification_code}
 
 
@@ -122,6 +138,7 @@ def create_app(
     cookie_secure: bool | None = None,
     cookie_samesite: str | None = None,
     cookie_domain: str | None = None,
+    document_storage_dir: str | None = None,
 ) -> FastAPI:
     app = FastAPI(title="Sistem Dukcapil Bojonegoro", version="0.2.0")
     app.add_middleware(
@@ -141,6 +158,8 @@ def create_app(
     app.state.cookie_secure = settings.cookie_secure if cookie_secure is None else cookie_secure
     app.state.cookie_samesite = cookie_samesite or settings.cookie_samesite
     app.state.cookie_domain = cookie_domain if cookie_domain is not None else settings.cookie_domain
+    app.state.document_storage_dir = Path(document_storage_dir or settings.document_storage_dir)
+    app.state.document_storage_dir.mkdir(parents=True, exist_ok=True)
     app.state.login_rate_limit_per_minute = settings.login_rate_limit_per_minute
     app.state.login_attempts = {}
     init_db(app.state.engine)
@@ -264,6 +283,27 @@ def create_app(
                 raise HTTPException(status_code=404, detail="Permohonan tidak ditemukan")
             events = session.exec(select(ApplicationEvent).where(ApplicationEvent.application_id == application.id).order_by(ApplicationEvent.created_at)).all()
             return _safe_application(application, list(events), detail=True, admin=admin)
+
+    @app.get("/api/admin/applications/{ticket_number}/documents/{document_id}", dependencies=[Depends(get_current_admin)])
+    def admin_application_document(request: Request, ticket_number: str, document_id: str) -> FileResponse:
+        with Session(request.app.state.engine) as session:
+            application = session.exec(select(Application).where(Application.ticket_number == ticket_number.strip().upper())).first()
+            if application is None:
+                raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
+            document = next(
+                (candidate for candidate in json.loads(application.documents_json) if candidate.get("document_id") == document_id),
+                None,
+            )
+            if document is None:
+                raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
+            path = document_path(request.app.state.document_storage_dir, document)
+            if path is None or not path.is_file():
+                raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
+            return FileResponse(
+                path,
+                media_type=str(document.get("mime_type", "application/octet-stream")),
+                filename=str(document.get("filename", "lampiran")),
+            )
 
     @app.post("/api/admin/applications/{ticket_number}/decision", dependencies=[Depends(require_trusted_origin)])
     def admin_decision(

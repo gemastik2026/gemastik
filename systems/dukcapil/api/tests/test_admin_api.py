@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from .test_integration import valid_birth_request
+from .test_integration import request_with_document_content, valid_birth_request
 
 
 def login(client):
@@ -13,11 +13,11 @@ def login(client):
     return response.json()
 
 
-def create_application(client, integration_headers, key="admin-dukcapil-1"):
+def create_application(client, integration_headers, key="admin-dukcapil-1", request=None):
     return client.post(
         "/integration/v1/birth_certificate",
         headers={**integration_headers, "Idempotency-Key": key},
-        json=valid_birth_request(),
+        json=request or valid_birth_request(),
     ).json()
 
 
@@ -94,3 +94,27 @@ def test_admin_decision_requires_reason_and_trusted_origin(client, integration_h
         json={"status": "under_review", "reason": "Berkas diperiksa"},
     )
     assert foreign.status_code == 403
+
+
+def test_admin_can_download_stored_document_but_not_without_session(client, integration_headers):
+    request, raw_by_filename = request_with_document_content()
+    created = create_application(client, integration_headers, "admin-dukcapil-download", request)
+    document_filename = "surat-lahir.pdf"
+
+    detail_without_session = client.get(f"/api/admin/applications/{created['ticket_number']}")
+    assert detail_without_session.status_code == 401
+
+    login(client)
+    detail = client.get(f"/api/admin/applications/{created['ticket_number']}")
+    document = next(item for item in detail.json()["documents"] if item["filename"] == document_filename)
+    assert document["document_id"]
+    assert "data" not in document
+    assert "storage_key" not in document
+
+    downloaded = client.get(
+        f"/api/admin/applications/{created['ticket_number']}/documents/{document['document_id']}"
+    )
+    assert downloaded.status_code == 200
+    assert downloaded.content == raw_by_filename[document_filename]
+    assert downloaded.headers["content-type"] == "application/pdf"
+    assert client.get(f"/api/admin/applications/{created['ticket_number']}/documents/not-a-document").status_code == 404
