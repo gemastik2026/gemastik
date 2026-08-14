@@ -4,7 +4,10 @@ vi.mock("@/lib/mcp/service", () => ({
   callRuntimeMcpToolForServerParsing: vi.fn(),
 }));
 
-import { createDispatchMutationFn } from "@/lib/gov-agent/mutation-dispatch";
+import {
+  buildValidationArguments,
+  createDispatchMutationFn,
+} from "@/lib/gov-agent/mutation-dispatch";
 import { callRuntimeMcpToolForServerParsing } from "@/lib/mcp/service";
 import type { AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
@@ -69,6 +72,56 @@ function liveWithoutDocumentPolicy(): LiveGovAgent {
   };
 }
 
+function institutionLive(): LiveGovAgent {
+  const base = live();
+  const operation = "dukcapil/dukcapil.submit_birth_certificate";
+  return {
+    ...base,
+    documentPolicies: [{
+      operation,
+      documentFields: [{
+        fieldKey: "birth_statement", label: "Surat keterangan lahir", required: true,
+        minFiles: 1, maxFiles: 1, allowedMimeTypes: ["application/pdf"],
+        maxBytesPerFile: 5_242_880, maxTotalBytes: 5_242_880,
+        uploadMode: "direct", adapterPolicyRef: null,
+      }],
+    }],
+    skills: [{
+      id: "birth-skill", name: "Akta Kelahiran", description: "", instructions: "",
+      fields: [{
+        id: "full-name", fieldKey: "full_name", label: "Nama lengkap", fieldType: "text",
+        required: true, sortOrder: 1, validation: {},
+      }],
+      runtimeMetadata: { submissionTool: operation },
+      packageRevisionId: "rev-1",
+    }],
+    tools: [{
+      id: "birth-submit", ownerScope: "institution", connectionId: "c1",
+      name: "dukcapil.submit_birth_certificate", runtimeName: operation, description: "",
+      inputSchema: {
+        type: "object",
+        properties: {
+          payload: { type: "object", additionalProperties: true },
+          documents: {
+            type: "array",
+            items: {
+              type: "object",
+              properties: {
+                field_key: { type: "string" }, filename: { type: "string" },
+                mime_type: { type: "string" }, size_bytes: { type: "integer" },
+              },
+            },
+          },
+          idempotency_key: { type: "string" },
+        },
+        required: ["payload", "documents", "idempotency_key"],
+      },
+      mutation: true, requiresConfirmation: true, accessPolicy: null,
+      documentPolicies: [], available: true, unavailableReason: null,
+    }],
+  };
+}
+
 function repoWithLocked(locked: Array<{
   attachmentId: string;
   fieldKey: string;
@@ -104,6 +157,37 @@ function loadAttachmentDocumentsOverride(docs: Array<{ bytes: Uint8Array }>) {
 }
 
 describe("dispatchMutation", () => {
+  it("adds prepared document metadata to the validator draft from the live schema", () => {
+    const result = buildValidationArguments({
+      live: institutionLive(),
+      operation: "dukcapil/dukcapil.submit_birth_certificate",
+      arguments: { payload: { full_name: "Sari" } },
+      preparedAttachments: [{
+        attachmentId: "att-1",
+        fieldKey: "birth_statement",
+        operation: "dukcapil/dukcapil.submit_birth_certificate",
+        reviewVersion: 1,
+        displayName: "birth.pdf",
+        detectedMime: "application/pdf",
+        byteSize: 329,
+        checksum: "a".repeat(64),
+        lockedAt: null,
+        lockedChecksum: null,
+        invalidatedAt: null,
+      }],
+    });
+
+    expect(result).toEqual({
+      payload: { full_name: "Sari" },
+      documents: [{
+        field_key: "birth_statement",
+        filename: "birth.pdf",
+        mime_type: "application/pdf",
+        size_bytes: 329,
+      }],
+    });
+  });
+
   it("injects the confirmationId as idempotency key and parses the structured envelope", async () => {
     mockedCall.mockResolvedValue({
       status: "success",
@@ -251,6 +335,45 @@ describe("dispatchMutation", () => {
         idempotency_key: "conf-1",
       },
     }));
+  });
+
+  it("maps prepared attachments into a schema-discovered institution document array", async () => {
+    mockedCall.mockResolvedValue({
+      status: "success",
+      result: { structuredContent: { success: true, data: { ticket_number: "DUK-123" } } },
+      retryable: false,
+    });
+    const repo = repoWithLocked([
+      { attachmentId: "att-1", fieldKey: "birth_statement", lockedChecksum: "a".repeat(64), checksum: "a".repeat(64) },
+    ]);
+    const dispatch = createDispatchMutationFn(repo, {
+      loadAttachmentDocuments: loadAttachmentDocumentsOverride([{ bytes: new Uint8Array([1, 2]) }]),
+    });
+
+    const result = await dispatch({
+      conversationId: "conv-1",
+      live: institutionLive(),
+      operation: "dukcapil/dukcapil.submit_birth_certificate",
+      arguments: { payload: { full_name: "Sari" } },
+      confirmationId: "conf-1",
+      reviewVersion: 1,
+    });
+
+    expect(result).toMatchObject({ outcome: "submitted", ticketNumber: "DUK-123" });
+    expect(mockedCall).toHaveBeenCalledWith(expect.objectContaining({
+      qualifiedName: "dukcapil/dukcapil.submit_birth_certificate",
+      input: {
+        payload: { full_name: "Sari" },
+        documents: [{
+          field_key: "birth_statement",
+          filename: "doc.pdf",
+          mime_type: "application/pdf",
+          size_bytes: 2,
+        }],
+        idempotency_key: "conf-1",
+      },
+    }));
+    expect((mockedCall.mock.calls[0]?.[0].input as Record<string, unknown>).birth_statement).toBeUndefined();
   });
 
   it("hands off when MCP success has no usable ticket number", async () => {

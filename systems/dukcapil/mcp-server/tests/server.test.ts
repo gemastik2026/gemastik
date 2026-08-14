@@ -60,6 +60,11 @@ describe("Dukcapil MCP contract", () => {
       expect(submit?.annotations?.readOnlyHint).toBe(false);
       expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe("dukcapil.validate_birth_certificate");
       expect(submit?._meta?.["gov.gemastik/documentPolicy"]).toBeDefined();
+      expect(submit?._meta?.["gov.gemastik/serviceCode"]).toBe("birth_certificate");
+      expect(submit?._meta?.["gov.gemastik/operationRole"]).toBe("submission");
+      const validate = listed.tools.find((tool) => tool.name === "dukcapil.validate_birth_certificate");
+      expect(validate?._meta?.["gov.gemastik/serviceCode"]).toBe("birth_certificate");
+      expect(validate?._meta?.["gov.gemastik/operationRole"]).toBe("validation");
     } finally {
       await mcpClient.close();
       await server.close();
@@ -128,10 +133,21 @@ describe("Dukcapil MCP contract", () => {
       });
       expect(result.isError).not.toBe(true);
       expect(client.validate).toHaveBeenCalledWith("e_ktp", expect.objectContaining({ payload: expect.any(Object) }), expect.any(AbortSignal));
+      expect(client.validate).not.toHaveBeenCalledWith(
+        "e_ktp",
+        expect.objectContaining({ idempotency_key: expect.any(String) }),
+        expect.any(AbortSignal),
+      );
       expect(client.submit).toHaveBeenCalledWith(
         "e_ktp",
         expect.objectContaining({ payload: expect.any(Object), documents: expect.any(Array) }),
         "00000000-0000-4000-8000-000000000096",
+        expect.any(AbortSignal),
+      );
+      expect(client.submit).not.toHaveBeenCalledWith(
+        "e_ktp",
+        expect.objectContaining({ idempotency_key: expect.any(String) }),
+        expect.any(String),
         expect.any(AbortSignal),
       );
       expect((result.structuredContent as { data: { ticket_number: string } }).data.ticket_number).toBe("DUK-2026-0001");

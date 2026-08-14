@@ -110,6 +110,13 @@ export function buildInstitutionMvpBootstrap(input: InstitutionBootstrapInput): 
     return {
       id: randomUUID(), name: service.name, description: service.description, instructions: instructions(definition, service), active: true, sortOrder: index + 1,
       fields: service.fields.map(skillField), knowledge: [{ sourceId: input.sourceId, required: true }], tools: serviceToolNames.map((name) => toolDraft(input.toolsByName, name)),
+      runtimeMetadata: {
+        serviceCode: service.code,
+        requirementsTool: `${input.slug}.get_requirements`,
+        validationTool: `${input.slug}.validate_${service.code}`,
+        submissionTool: `${input.slug}.submit_${service.code}`,
+        statusTool: `${input.slug}.get_application_status`,
+      },
       intentExamples: [`Saya ingin mengurus ${service.name.toLowerCase()}`, `Bantu cek syarat ${service.name.toLowerCase()}`], humanHandoff: { enabled: true, reason: `Alur ${service.name} memerlukan petugas` }, packageRevisionId: randomUUID(),
     };
   });
@@ -123,12 +130,29 @@ export function buildInstitutionMvpBootstrap(input: InstitutionBootstrapInput): 
   };
 }
 
-export function assertInstitutionLivePostcondition(input: { slug: Slug; institutionId: string; live: { skills: Array<{ name: string; packageRevisionId?: string | null; institutionId?: string | null }>; tools: Array<{ name: string; connectionId: string; available: boolean }> }; connectionId: string; toolsByName: Record<string, string> }) {
+export function assertInstitutionLivePostcondition(input: { slug: Slug; institutionId: string; live: { skills: Array<{ name: string; packageRevisionId?: string | null; institutionId?: string | null; runtimeMetadata?: { serviceCode?: string; requirementsTool?: string; validationTool?: string; submissionTool?: string; statusTool?: string } }>; tools: Array<{ name: string; connectionId: string; available: boolean }> }; connectionId: string; toolsByName: Record<string, string> }) {
   const definition = getInstitutionBootstrapDefinition(input.slug);
   const expectedSkillNames = definition.services.map((service) => service.name).sort();
   const institutionSkills = input.live.skills.filter((skill) => skill.institutionId === input.institutionId);
   const actualSkillNames = institutionSkills.map((skill) => skill.name).sort();
-  if (JSON.stringify(actualSkillNames) !== JSON.stringify(expectedSkillNames) || institutionSkills.some((skill) => !skill.packageRevisionId)) throw new Error(`${input.slug} live Skill postcondition failed.`);
+  const bindingsReady = institutionSkills.every((skill) => {
+    const service = definition.services.find((candidate) => candidate.name === skill.name);
+    const metadata = skill.runtimeMetadata;
+    if (!service || !metadata) return false;
+    const expectedTools = {
+      requirementsTool: `${input.slug}.get_requirements`,
+      validationTool: `${input.slug}.validate_${service.code}`,
+      submissionTool: `${input.slug}.submit_${service.code}`,
+      statusTool: `${input.slug}.get_application_status`,
+    };
+    return metadata.serviceCode === service.code
+      && metadata.requirementsTool === expectedTools.requirementsTool
+      && metadata.validationTool === expectedTools.validationTool
+      && metadata.submissionTool === expectedTools.submissionTool
+      && metadata.statusTool === expectedTools.statusTool
+      && Object.values(expectedTools).every((toolName) => input.toolsByName[toolName] !== undefined);
+  });
+  if (JSON.stringify(actualSkillNames) !== JSON.stringify(expectedSkillNames) || institutionSkills.some((skill) => !skill.packageRevisionId) || !bindingsReady) throw new Error(`${input.slug} live Skill postcondition failed.`);
   const adapterTools = input.live.tools.filter((tool) => tool.connectionId === input.connectionId);
   if (adapterTools.length !== definition.toolNames.length || adapterTools.some((tool) => !tool.available || input.toolsByName[tool.name] === undefined)) throw new Error(`${input.slug} live MCP tool postcondition failed.`);
 }
@@ -246,6 +270,12 @@ async function ensurePublishedInstitutionSkills(input: {
     }
     const published = await lifecycle.publish(context, skillId, lockVersion);
     if (published.status !== "success") throw new Error(`Skill publication failed: ${published.message}`);
+    const { error: metadataError } = await input.supabase
+      .from("skills")
+      .update({ runtime_metadata: (skill.runtimeMetadata ?? {}) as Json })
+      .eq("institution_id", input.institutionId)
+      .eq("id", skillId);
+    if (metadataError) throw new Error(`Skill runtime metadata update failed: ${metadataError.message}`);
   }
 }
 
