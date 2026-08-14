@@ -40,6 +40,40 @@ def _safe_application(application: Application, events: list[ApplicationEvent]) 
     }
 
 
+def _lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
+    with Session(request.app.state.engine) as session:
+        application = session.exec(select(Application).where(Application.ticket_number == body.ticket_number.strip().upper())).first()
+        if application is None or not secrets.compare_digest(application.verification_code, body.verification_code):
+            raise HTTPException(status_code=404, detail="Permohonan tidak ditemukan")
+        events = session.exec(select(ApplicationEvent).where(ApplicationEvent.application_id == application.id).order_by(ApplicationEvent.created_at)).all()
+        return _safe_application(application, list(events))
+
+
+def _create_application(request: Request, service_code: str, body: DraftRequest) -> dict[str, object]:
+    if service_definition(service_code) is None:
+        raise HTTPException(status_code=404, detail="Layanan tidak ditemukan")
+    idempotency_key = request.headers.get("Idempotency-Key", "").strip()
+    if not idempotency_key or len(idempotency_key) > 100:
+        raise HTTPException(status_code=400, detail="Idempotency-Key wajib diisi")
+    request_hash = _request_hash(service_code, body)
+    with Session(request.app.state.engine) as session:
+        existing = session.exec(select(Application).where(Application.idempotency_key == idempotency_key)).first()
+        if existing:
+            if existing.request_hash != request_hash:
+                raise HTTPException(status_code=409, detail="Idempotency-Key sudah dipakai untuk payload lain")
+            return {"status": "duplicate", "ticket_number": existing.ticket_number, "verification_code": existing.verification_code}
+        validation = validate_draft(service_code, body.payload, [document.model_dump() for document in body.documents])
+        if not validation["valid"]:
+            raise HTTPException(status_code=422, detail=validation)
+        ticket = f"DPM-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
+        verification_code = secrets.token_urlsafe(20)
+        application = Application(ticket_number=ticket, service_code=service_code, request_hash=request_hash, idempotency_key=idempotency_key, verification_code=verification_code, payload_json=json.dumps(body.payload, sort_keys=True), documents_json=json.dumps([document.model_dump(mode="json") for document in body.documents], sort_keys=True))
+        session.add(application)
+        session.add(ApplicationEvent(application_id=application.id, status="submitted", reason="Pengajuan diterima"))
+        session.commit()
+        return {"status": "submitted", "ticket_number": ticket, "verification_code": verification_code}
+
+
 def create_app(*, engine=None, integration_token: str | None = None, officer_token: str | None = None) -> FastAPI:
     app = FastAPI(title="Sistem DPMPTSP Bojonegoro", version="0.1.0")
     app.add_middleware(
@@ -74,45 +108,19 @@ def create_app(*, engine=None, integration_token: str | None = None, officer_tok
 
     @app.post("/integration/v1/status", dependencies=[Depends(require_integration_token)])
     def lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
-        with Session(request.app.state.engine) as session:
-            application = session.exec(select(Application).where(Application.ticket_number == body.ticket_number.strip().upper())).first()
-            if application is None or not secrets.compare_digest(application.verification_code, body.verification_code):
-                raise HTTPException(status_code=404, detail="Permohonan tidak ditemukan")
-            events = session.exec(select(ApplicationEvent).where(ApplicationEvent.application_id == application.id).order_by(ApplicationEvent.created_at)).all()
-            return _safe_application(application, list(events))
+        return _lookup_status(request, body)
+
+    @app.post("/api/public/status")
+    def public_lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
+        return _lookup_status(request, body)
 
     @app.post("/integration/v1/{service_code}", dependencies=[Depends(require_integration_token)])
     def submit(service_code: str, request: Request, body: DraftRequest) -> dict[str, object]:
-        if service_definition(service_code) is None:
-            raise HTTPException(status_code=404, detail="Layanan tidak ditemukan")
-        idempotency_key = request.headers.get("Idempotency-Key", "").strip()
-        if not idempotency_key or len(idempotency_key) > 100:
-            raise HTTPException(status_code=400, detail="Idempotency-Key wajib diisi")
-        request_hash = _request_hash(service_code, body)
-        with Session(request.app.state.engine) as session:
-            existing = session.exec(select(Application).where(Application.idempotency_key == idempotency_key)).first()
-            if existing:
-                if existing.request_hash != request_hash:
-                    raise HTTPException(status_code=409, detail="Idempotency-Key sudah dipakai untuk payload lain")
-                return {"status": "duplicate", "ticket_number": existing.ticket_number, "verification_code": existing.verification_code}
-            validation = validate_draft(service_code, body.payload, [document.model_dump() for document in body.documents])
-            if not validation["valid"]:
-                raise HTTPException(status_code=422, detail=validation)
-            ticket = f"DPM-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
-            verification_code = secrets.token_urlsafe(20)
-            application = Application(
-                ticket_number=ticket,
-                service_code=service_code,
-                request_hash=request_hash,
-                idempotency_key=idempotency_key,
-                verification_code=verification_code,
-                payload_json=json.dumps(body.payload, sort_keys=True),
-                documents_json=json.dumps([document.model_dump(mode="json") for document in body.documents], sort_keys=True),
-            )
-            session.add(application)
-            session.add(ApplicationEvent(application_id=application.id, status="submitted", reason="Pengajuan diterima"))
-            session.commit()
-            return {"status": "submitted", "ticket_number": ticket, "verification_code": verification_code}
+        return _create_application(request, service_code, body)
+
+    @app.post("/api/public/applications/{service_code}")
+    def public_submit(service_code: str, request: Request, body: DraftRequest) -> dict[str, object]:
+        return _create_application(request, service_code, body)
 
     @app.get("/api/officer/applications", dependencies=[Depends(require_officer_token)])
     def officer_applications(request: Request, status_filter: str | None = None) -> list[dict[str, object]]:

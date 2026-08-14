@@ -69,3 +69,20 @@ def test_officer_can_reject_with_reason(client, integration_headers, officer_hea
 
     assert rejected.status_code == 200
     assert rejected.json()["status"] == "rejected"
+
+
+def test_public_portal_can_submit_and_track_without_private_integration_token(client):
+    created = client.post(
+        "/api/public/applications/research_clearance",
+        headers={"Idempotency-Key": "88888888-8888-4888-8888-888888888888"},
+        json=valid_research_request(),
+    )
+    assert created.status_code == 200
+    body = created.json()
+    tracked = client.post(
+        "/api/public/status",
+        json={"ticket_number": body["ticket_number"], "verification_code": body["verification_code"]},
+    )
+    assert tracked.status_code == 200
+    assert tracked.json()["ticket_number"] == body["ticket_number"]
+    assert "project_title" not in tracked.text
