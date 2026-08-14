@@ -24,7 +24,7 @@
     "up:ppid": "docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env up -d --build",
     "up:dukcapil": "docker compose -f systems/dukcapil/compose.yml --env-file systems/dukcapil/.env up -d --build",
     "up:dpmptsp": "docker compose -f systems/dpmptsp/compose.yml --env-file systems/dpmptsp/.env up -d --build",
-    "build": "docker compose -f compose.yml build",
+    "build": "docker compose -f compose.yml --env-file ${COMPOSE_ENV_FILE:-.env.example} build",
     "lint": "npm run lint --workspaces --if-present",
     "typecheck": "npm run typecheck --workspaces --if-present",
     "test:node": "npm run test --workspaces --if-present",
