@@ -9,7 +9,7 @@ export class InstitutionApiClient implements InstitutionClient {
   readonly #token: string;
   readonly #requestTimeoutMs: number;
   constructor(config: { baseUrl: string; token: string; requestTimeoutMs?: number }) { this.#baseUrl = config.baseUrl.replace(/\/$/, ""); this.#token = config.token; this.#requestTimeoutMs = config.requestTimeoutMs ?? 30_000; }
-  #headers(extra?: Record<string, string>) { return { Authorization: `Bearer ${this.#token}`, "Content-Type": "application/json", Accept: "application/json", ...extra }; }
+  #headers(extra?: Record<string, string>) { return { "X-Integration-Token": this.#token, "Content-Type": "application/json", Accept: "application/json", ...extra }; }
   async #request<T>({ method, path, body, idempotencyKey, signal, mutation = false }: RequestOptions): Promise<T> {
     const bodyText = body === undefined ? undefined : JSON.stringify(body);
     if (bodyText && Buffer.byteLength(bodyText) > MAX_BODY_BYTES) throw new InstitutionMcpError("INVALID_INPUT", "Request input is invalid", false);

@@ -5,7 +5,7 @@ import { serverEnv } from "@/lib/env";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { Database } from "@/lib/supabase/database.types";
 import type { OperationAccessPolicy } from "@/lib/runtime/access-policy";
-import type { OperationDocumentPolicy } from "@/lib/agents/types";
+import type { OperationDocumentPolicy, SkillRuntimeMetadata } from "@/lib/agents/types";
 import { decryptCredential, credentialKeyFromEnv, fromPostgresBytea } from "@/lib/mcp/crypto";
 
 export type LiveGovAgent = {
@@ -34,6 +34,7 @@ export type LiveGovAgent = {
       sortOrder: number;
       validation: { minLength?: number; maxLength?: number; pattern?: string; options?: string[] };
     }>;
+    runtimeMetadata?: SkillRuntimeMetadata;
     packageRevisionId: string;
   }>;
   knowledge: Array<{
@@ -55,6 +56,8 @@ export type LiveGovAgent = {
     accessPolicy: OperationAccessPolicy | null;
     documentPolicies: OperationDocumentPolicy[];
     validationTool?: string | null;
+    serviceCode?: string;
+    operationRole?: "requirements" | "validation" | "submission" | "status";
     available: boolean;
     unavailableReason: string | null;
   }>;
@@ -144,29 +147,46 @@ function discoveredValidationTool(capabilityMetadata: unknown): string | null {
     : null;
 }
 
-function inferValidationTool(
-  mutationTool: LiveGovAgent["tools"][number],
-  tools: LiveGovAgent["tools"],
-): string | null {
-  const separator = mutationTool.runtimeName.lastIndexOf("/");
-  const namespace = separator >= 0
-    ? mutationTool.runtimeName.slice(0, separator + 1)
-    : "";
-  const localName = mutationTool.runtimeName.slice(separator + 1);
-  const marker = ".create_";
-  const markerIndex = localName.indexOf(marker);
-  if (markerIndex < 0) return null;
+function discoveredOperationCapability(
+  capabilityMetadata: unknown,
+): Pick<LiveGovAgent["tools"][number], "serviceCode" | "operationRole"> {
+  if (
+    !capabilityMetadata
+    || typeof capabilityMetadata !== "object"
+    || Array.isArray(capabilityMetadata)
+  ) return {};
+  const metadata = capabilityMetadata as Record<string, unknown>;
+  const serviceCode = typeof metadata.serviceCode === "string"
+    && /^[a-z][a-z0-9_:-]{0,79}$/.test(metadata.serviceCode)
+    ? metadata.serviceCode
+    : undefined;
+  const operationRole = metadata.operationRole === "requirements"
+    || metadata.operationRole === "validation"
+    || metadata.operationRole === "submission"
+    || metadata.operationRole === "status"
+    ? metadata.operationRole
+    : undefined;
+  return {
+    ...(serviceCode ? { serviceCode } : {}),
+    ...(operationRole ? { operationRole } : {}),
+  };
+}
 
-  const validatorLocalName = `${localName.slice(0, markerIndex)}.validate_${localName.slice(markerIndex + marker.length)}`;
-  const candidates = new Set([
-    `${namespace}${validatorLocalName}`,
-    validatorLocalName,
-  ]);
-  return tools.find((tool) =>
-    tool.available
-    && !tool.mutation
-    && (candidates.has(tool.runtimeName) || candidates.has(tool.name))
-  )?.runtimeName ?? null;
+function skillRuntimeMetadata(value: unknown): SkillRuntimeMetadata | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const metadata = value as Record<string, unknown>;
+  const stringValue = (key: string, pattern: RegExp) =>
+    typeof metadata[key] === "string" && pattern.test(metadata[key] as string)
+      ? metadata[key] as string
+      : undefined;
+  const result: SkillRuntimeMetadata = {
+    serviceCode: stringValue("serviceCode", /^[a-z][a-z0-9_:-]{0,79}$/),
+    requirementsTool: stringValue("requirementsTool", /^[a-zA-Z0-9_.:/-]{1,200}$/),
+    validationTool: stringValue("validationTool", /^[a-zA-Z0-9_.:/-]{1,200}$/),
+    submissionTool: stringValue("submissionTool", /^[a-zA-Z0-9_.:/-]{1,200}$/),
+    statusTool: stringValue("statusTool", /^[a-zA-Z0-9_.:/-]{1,200}$/),
+  };
+  return Object.values(result).some((entry) => entry !== undefined) ? result : undefined;
 }
 
 function adminClient() {
@@ -193,6 +213,7 @@ type SkillRow = {
   description: string | null;
   instructions: string | null;
   package_revision_id: string | null;
+  runtime_metadata: unknown;
 };
 type KnowledgeRow = {
   source_id: string;
@@ -325,7 +346,7 @@ async function loadRuntimeResources(
 
   const skillsPromise = asLoosePromise<SkillRow[]>(loose
     .from("skills")
-    .select("id, owner_scope, institution_id, name, description, instructions, package_revision_id")
+    .select("id, owner_scope, institution_id, name, description, instructions, package_revision_id, runtime_metadata")
     .eq("agent_id", GLOBAL_AGENT_ID)
     .eq("publication_status", "published")
     .is("archived_at", null)
@@ -457,6 +478,7 @@ function mergeRuntimeResources(
       // annotation may run without the confirmation boundary.
       const mutation = annotations.readOnlyHint !== true;
       const connectionHealthy = t.mcp_connections?.status === "healthy";
+      const capability = discoveredOperationCapability(t.capability_metadata);
 
       const storedDocumentPolicies = documentPoliciesByTool.get(t.id) ?? [];
       const discoveredPolicy = discoveredDocumentPolicy(
@@ -483,6 +505,7 @@ function mergeRuntimeResources(
         validationTool: mutation
           ? discoveredValidationTool(t.capability_metadata)
           : null,
+        ...capability,
         available: t.is_active && connectionHealthy,
         unavailableReason: !t.is_active
           ? "Tool is inactive"
@@ -492,11 +515,7 @@ function mergeRuntimeResources(
       };
     });
 
-  const tools: LiveGovAgent["tools"] = discoveredTools.map((tool) => {
-    if (!tool.mutation || tool.validationTool) return tool;
-    const validationTool = inferValidationTool(tool, discoveredTools);
-    return validationTool ? { ...tool, validationTool } : tool;
-  });
+  const tools: LiveGovAgent["tools"] = discoveredTools;
 
   const endpointByConnection = new Map<string, { url: string; headers: Record<string, string> }>();
   for (const t of toolRows) {
@@ -541,6 +560,7 @@ function mergeRuntimeResources(
         description: s.description ?? "",
         instructions: s.instructions ?? "",
         fields: fieldsBySkill.get(s.id) ?? [],
+        runtimeMetadata: skillRuntimeMetadata(s.runtime_metadata),
         packageRevisionId: s.package_revision_id ?? "",
       })),
     knowledge: knowledgeRows.map((k) => ({

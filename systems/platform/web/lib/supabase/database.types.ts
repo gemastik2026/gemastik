@@ -2420,6 +2420,7 @@ export type Database = {
           package_revision_id: string
           package_root_checksum: string | null
           publication_status: Database["public"]["Enums"]["skill_publication_status"]
+          runtime_metadata: Json
           sort_order: number
           system_role: string | null
           updated_at: string
@@ -2439,6 +2440,7 @@ export type Database = {
           package_revision_id: string
           package_root_checksum?: string | null
           publication_status: Database["public"]["Enums"]["skill_publication_status"]
+          runtime_metadata?: Json
           sort_order?: number
           system_role?: string | null
           updated_at?: string
@@ -2458,6 +2460,7 @@ export type Database = {
           package_revision_id?: string
           package_root_checksum?: string | null
           publication_status?: Database["public"]["Enums"]["skill_publication_status"]
+          runtime_metadata?: Json
           sort_order?: number
           system_role?: string | null
           updated_at?: string

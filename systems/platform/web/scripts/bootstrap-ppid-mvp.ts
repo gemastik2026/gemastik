@@ -207,6 +207,10 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
         "Bantu saya meminta data PPID",
       ],
       humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
+      runtimeMetadata: {
+        validationTool: "ppid.validate_information_request",
+        submissionTool: "ppid.create_information_request",
+      },
       packageRevisionId: randomUUID(),
     },
     {
@@ -226,6 +230,9 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
         "Cek tiket PPID saya",
       ],
       humanHandoff: { enabled: true, reason: "Permohonan tidak ditemukan" },
+      runtimeMetadata: {
+        statusTool: "ppid.lookup_status",
+      },
       packageRevisionId: randomUUID(),
     },
     {
@@ -247,6 +254,11 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       ],
       knowledge: [{ sourceId, required: true }],
       tools: toolsForSkill(input.toolsByName, "Pengajuan Keberatan"),
+      runtimeMetadata: {
+        validationTool: "ppid.validate_objection",
+        submissionTool: "ppid.create_objection",
+        statusTool: "ppid.lookup_status",
+      },
       intentExamples: ["Saya ingin mengajukan keberatan", "Ajukan keberatan atas permohonan saya"],
       humanHandoff: { enabled: true, reason: "Keberatan gagal diproses" },
       packageRevisionId: randomUUID(),
@@ -577,6 +589,14 @@ async function ensurePublishedSkills(input: {
     const published = await lifecycle.publish(context, skillId, lockVersion);
     if (published.status !== "success") {
       throw new Error(`Skill publication failed: ${published.message}`);
+    }
+    const { error: metadataError } = await input.supabase
+      .from("skills")
+      .update({ runtime_metadata: (skill.runtimeMetadata ?? {}) as Json })
+      .eq("institution_id", institutionId)
+      .eq("id", skillId);
+    if (metadataError) {
+      throw new Error(`PPID runtime metadata update failed: ${metadataError.message}`);
     }
     publishedSkillIds.push(skillId);
   }

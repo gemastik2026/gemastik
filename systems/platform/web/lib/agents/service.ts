@@ -193,7 +193,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       .maybeSingle()
     : Promise.resolve({ data: null, error: null });
   const skillsPromise = agentId
-    ? supabase.from("skills").select("id,name,description,instructions,package_revision_id").eq("agent_id", agentId).eq("institution_id", targetInstitutionId).order("name")
+    ? supabase.from("skills").select("id,name,description,instructions,package_revision_id,runtime_metadata").eq("agent_id", agentId).eq("institution_id", targetInstitutionId).order("name")
     : Promise.resolve({ data: [], error: null });
   const fieldsPromise = agentId
     ? supabase.from("skill_fields").select("id,skill_id,field_key,label,field_type,is_required,sort_order,validation").eq("institution_id", targetInstitutionId).order("sort_order")
@@ -227,7 +227,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
     fallbackMessage: agentResult.data.fallback_message,
     lockVersion: agentResult.data.lock_version,
   };
-  const savedSkills = (skillsResult.data as unknown as Array<{ id: string; name: string; description: string | null; instructions: string | null; sort_order: number | null; package_revision_id: string | null }>).map((skill) => ({
+  const savedSkills = (skillsResult.data as unknown as Array<{ id: string; name: string; description: string | null; instructions: string | null; sort_order: number | null; package_revision_id: string | null; runtime_metadata: unknown }>).map((skill) => ({
       id: skill.id,
       name: skill.name,
       description: skill.description ?? "",
@@ -237,6 +237,7 @@ export async function getAgentEditorData(institutionId: string, agentId?: string
       fields: (fieldsBySkill.get(skill.id) ?? []).map((field) => ({ id: field.id, fieldKey: field.field_key, label: field.label, fieldType: field.field_type, required: field.is_required, sortOrder: field.sort_order, validation: field.validation })),
       knowledge: [],
       tools: [],
+      ...(skill.runtime_metadata && typeof skill.runtime_metadata === "object" && !Array.isArray(skill.runtime_metadata) ? { runtimeMetadata: skill.runtime_metadata } : {}),
       packageRevisionId: skill.package_revision_id ?? null,
     }));
   const draft = agentDraftSchema.parse(savedSkills.length ? {

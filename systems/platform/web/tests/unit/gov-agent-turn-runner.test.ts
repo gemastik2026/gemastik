@@ -84,6 +84,7 @@ function live(): LiveGovAgent {
             required: true, sortOrder: 1, validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
           },
         ],
+        runtimeMetadata: { submissionTool: "ppid_submit_request" },
         packageRevisionId: "r1",
       },
     ],
@@ -505,7 +506,7 @@ describe("runGovAgentTurn — information flow", () => {
 });
 
 describe("runGovAgentTurn — submission journey", () => {
-  const submitCall = { kind: "tool_call", tool: "submit_ppid_submit_request", arguments: { nik: "3201234567890001" } } as const;
+  const submitCall = { kind: "tool_call", tool: "ppid_submit_request", arguments: { nik: "3201234567890001" } } as const;
 
   it("keeps defensive attachment preparation available before approval without calling it", async () => {
     const attachmentId = crypto.randomUUID();
@@ -658,7 +659,7 @@ describe("runGovAgentTurn — submission journey", () => {
   it("feeds MCP validation back to the model and re-gates corrected arguments", async () => {
     const model = new ScriptedModel([
       submitCall,
-      { kind: "tool_call", tool: "submit_ppid_submit_request", arguments: { nik: "3201234567890002" } },
+      { kind: "tool_call", tool: "ppid_submit_request", arguments: { nik: "3201234567890002" } },
     ]);
     const first = await runTurn({
       turn: { type: "message", text: "ajukan", attachmentIds: [] },
@@ -769,6 +770,58 @@ describe("runGovAgentTurn — submission journey", () => {
     expect(dispatch).toHaveBeenCalledTimes(1);
   });
 
+  it("locks a newly prepared review when an already-consented turn auto-approves", async () => {
+    const prepared = {
+      attachmentId: "00000000-0000-4000-8000-000000000022",
+      fieldKey: "ktp",
+      operation: "ppid_submit_request",
+      reviewVersion: 1,
+      displayName: "ktp.pdf",
+      detectedMime: "application/pdf",
+      byteSize: 123,
+      checksum: "a".repeat(64),
+      lockedAt: null,
+      lockedChecksum: null,
+      invalidatedAt: null,
+    };
+    const lockAttachmentReview = vi.fn(async () => {});
+    const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim. Nomor: T-1" }));
+    const initiallyPending = await runTurn({
+      turn: { type: "message", text: "ajukan", attachmentIds: [] },
+      script: [submitCall],
+      depsOverrides: { listPreparedAttachments: async () => [prepared] },
+    });
+    const alreadyConsented = {
+      ...initiallyPending.gateState,
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: true,
+        confirmationAccepted: true,
+      },
+      pendingPrompt: null,
+    };
+
+    const completed = await runTurn({
+      turn: { type: "message", text: "ajukan lagi", attachmentIds: [] },
+      gateState: alreadyConsented,
+      script: [submitCall, { kind: "text", text: "Pengajuan terkirim. Nomor: T-1" }],
+      depsOverrides: {
+        listPreparedAttachments: async () => [prepared],
+        lockAttachmentReview,
+        dispatch,
+      },
+    });
+
+    expect(completed.publicState).toBe("completed");
+    expect(lockAttachmentReview).toHaveBeenCalledWith({
+      conversationId: "conv-1",
+      operation: "ppid_submit_request",
+      reviewVersion: 1,
+    });
+    expect(dispatch).toHaveBeenCalledTimes(1);
+  });
+
   it("consent rejected resumes so the agent cancels politely and completes", async () => {
     const first = await runTurn({
       turn: { type: "message", text: "ajukan", attachmentIds: [] },
@@ -802,7 +855,7 @@ describe("runGovAgentTurn — submission journey", () => {
     const boundary = await runTurn({
       turn: { type: "message", text: "ajukan dong", attachmentIds: [] },
       script: [
-        { kind: "tool_call", tool: "submit_ppid_submit_request", arguments: { nik: "123" } },
+        { kind: "tool_call", tool: "ppid_submit_request", arguments: { nik: "123" } },
       ],
     });
     expect(boundary.publicState).toBe("awaiting_consent");
@@ -976,7 +1029,7 @@ describe("runEphemeralGovAgentCase — read-only evaluation isolation", () => {
     const dispatch = vi.fn(async () => ({ outcome: "submitted" as const, message: "Terkirim." }));
     const submitCall = {
       kind: "tool_call" as const,
-      tool: "submit_ppid_submit_request",
+      tool: "ppid_submit_request",
       arguments: { nik: "3201234567890001" },
     };
 
