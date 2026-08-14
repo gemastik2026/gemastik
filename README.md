@@ -1,8 +1,9 @@
 # Gemastik — Platform Pemerintahan & PPID Monorepo
 
-Monorepo yang menyatukan Platform Layanan Publik berbasis AI (Gov-Agent) dan
-portal layanan PPID, Dukcapil, serta DPMPTSP Kabupaten Bojonegoro dalam satu
-workspace dengan kontrak integrasi yang diverifikasi.
+Monorepo yang menyatukan Platform Layanan Publik berbasis AI (Gov-Agent),
+portal layanan PPID, serta workspace admin internal Dukcapil dan DPMPTSP
+Kabupaten Bojonegoro dalam satu workspace dengan kontrak integrasi yang
+diverifikasi.
 
 ## Arsitektur
 
@@ -25,7 +26,9 @@ Platform web
 
 Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 (aggregate) melalui Compose. Dukcapil dan DPMPTSP mengikuti pola yang sama dan
-memiliki API, database, portal, serta MCP server masing-masing.
+memiliki API, database, workspace admin, serta MCP server masing-masing. Kanal
+warga untuk dua instansi tersebut hanya MCP; web instansi tidak memuat portal
+publik.
 
 ## Prasyarat
 
@@ -60,8 +63,8 @@ memiliki API, database, portal, serta MCP server masing-masing.
 | PPID MCP server | `@gemastik/ppid-mcp-server` | `systems/ppid/mcp-server/` |
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
 | PPID API | (Python) | `systems/ppid/api/` |
-| Dukcapil API/MCP/portal | (Python/Node/React) | `systems/dukcapil/` |
-| DPMPTSP API/MCP/portal | (Python/Node/React) | `systems/dpmptsp/` |
+| Dukcapil API/MCP/admin workspace | (Python/Node/React) | `systems/dukcapil/` |
+| DPMPTSP API/MCP/admin workspace | (Python/Node/React) | `systems/dpmptsp/` |
 | AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
 
 ## Service Ownership
@@ -73,10 +76,10 @@ memiliki API, database, portal, serta MCP server masing-masing.
 | `ppid-web` | PPID | 8080 | PPID TLS ingress |
 | `ppid-api` | PPID | 8000 | private network only |
 | `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
-| `dukcapil-web` | Dukcapil | 8080 | Dukcapil ingress |
+| `dukcapil-web` | Dukcapil admin workspace | 8080 | admin ingress only |
 | `dukcapil-api` | Dukcapil | 8000 | private network only |
 | `dukcapil-mcp-server` | Dukcapil | 8101 | Dukcapil ingress `/mcp`; host port only in development |
-| `dpmptsp-web` | DPMPTSP | 8080 | DPMPTSP ingress |
+| `dpmptsp-web` | DPMPTSP admin workspace | 8080 | admin ingress only |
 | `dpmptsp-api` | DPMPTSP | 8000 | private network only |
 | `dpmptsp-mcp-server` | DPMPTSP | 8201 | DPMPTSP ingress `/mcp`; host port only in development |
 | Creator shell runtime | Platform web | (in-container) | private runtime only |
