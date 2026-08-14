@@ -21,12 +21,16 @@ next-env.d.ts
 # Python virtual environments
 .venv/
 systems/ppid/api/.venv/
+__pycache__/
+*.pyc
 
 # Build output
 dist/
 
 # Temporary test fixture directories
 tmp-verify-test-*/
+systems/dukcapil/api/*.db
+systems/dpmptsp/api/*.db
 
 # Standalone nested repo at root
 /ppid/
