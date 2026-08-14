@@ -17,6 +17,7 @@
     "bootstrap:platform-admin": "tsx --env-file-if-exists=.env.local scripts/bootstrap-platform-admin.ts",
     "bootstrap:accounts": "tsx --env-file-if-exists=.env.local scripts/bootstrap-accounts.ts",
     "bootstrap:ppid-mvp": "tsx --env-file-if-exists=../../../.env --env-file-if-exists=.env.local --conditions=react-server scripts/bootstrap-ppid-mvp.ts",
+    "bootstrap:institution-mvp": "tsx --env-file-if-exists=../../../.env --env-file-if-exists=.env.local --conditions=react-server scripts/bootstrap-institution-mvp.ts",
     "worker:knowledge": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/knowledge-worker.ts",
     "worker:attachments": "tsx --env-file-if-exists=.env.local --conditions=react-server worker/attachment-worker.ts",
     "retention:gov-agent": "tsx --env-file-if-exists=.env.local scripts/purge-gov-agent.ts",

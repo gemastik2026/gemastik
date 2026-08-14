@@ -42,9 +42,10 @@ export async function prepareMcpEndpoint(raw: string, options: McpEndpointOption
     options.nodeEnv === "development"
     && options.allowAggregateDevelopment === true
     && endpoint.protocol === "http:"
-    && endpoint.hostname === "ppid-mcp-server"
-    && endpoint.port === "8001"
-    && endpoint.pathname === "/mcp";
+    && endpoint.pathname === "/mcp"
+    && ((endpoint.hostname === "ppid-mcp-server" && endpoint.port === "8001")
+      || (endpoint.hostname === "dukcapil-mcp-server" && endpoint.port === "8101")
+      || (endpoint.hostname === "dpmptsp-mcp-server" && endpoint.port === "8201"));
   if (!devReference && !aggregateDevelopment && endpoint.protocol !== "https:") return fail("MCP_LOOPBACK_FORBIDDEN", "Only HTTPS MCP endpoints are allowed");
   if (!devReference && !aggregateDevelopment && endpoint.port) return fail("MCP_PORT_FORBIDDEN", "MCP endpoint port is not allowed");
   if (!devReference && (endpoint.hostname === "127.0.0.1" || endpoint.hostname === "localhost")) return fail("MCP_LOOPBACK_FORBIDDEN", "Loopback MCP endpoint is not allowed");

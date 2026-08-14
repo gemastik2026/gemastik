@@ -1,8 +1,8 @@
 # Gemastik — Platform Pemerintahan & PPID Monorepo
 
-Monorepo yang menyatukan Platform Layanan Publik berbasis AI (Gov-Agent) dan Portal
-PPID Kabupaten Bojonegoro dalam satu workspace dengan kontrak integrasi yang
-diverifikasi.
+Monorepo yang menyatukan Platform Layanan Publik berbasis AI (Gov-Agent) dan
+portal layanan PPID, Dukcapil, serta DPMPTSP Kabupaten Bojonegoro dalam satu
+workspace dengan kontrak integrasi yang diverifikasi.
 
 ## Arsitektur
 
@@ -24,7 +24,8 @@ Platform web
 - PPID MCP unavailability does not mean a record or request does not exist.
 
 Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
-(aggregate) melalui Compose.
+(aggregate) melalui Compose. Dukcapil dan DPMPTSP mengikuti pola yang sama dan
+memiliki API, database, portal, serta MCP server masing-masing.
 
 ## Prasyarat
 
@@ -39,6 +40,8 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 | `npm run dev` | Aggregate development stack |
 | `npm run dev:platform` | Platform only |
 | `npm run dev:ppid` | PPID only |
+| `npm run dev:dukcapil` | Dukcapil only |
+| `npm run dev:dpmptsp` | DPMPTSP only |
 | `npm run up` | Aggregate production |
 | `npm run up:platform` | Platform production |
 | `npm run up:ppid` | PPID production |
@@ -57,6 +60,8 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 | PPID MCP server | `@gemastik/ppid-mcp-server` | `systems/ppid/mcp-server/` |
 | PPID web portal | `@gemastik/ppid-web` | `systems/ppid/web/` |
 | PPID API | (Python) | `systems/ppid/api/` |
+| Dukcapil API/MCP/portal | (Python/Node/React) | `systems/dukcapil/` |
+| DPMPTSP API/MCP/portal | (Python/Node/React) | `systems/dpmptsp/` |
 | AI-plane Firecrawl module | (Docker) | `systems/ai-plane/compose.firecrawl.yml` |
 
 ## Service Ownership
@@ -68,6 +73,12 @@ Platform dan PPID dapat dijalankan secara terpisah (standalone) atau bersamaan
 | `ppid-web` | PPID | 8080 | PPID TLS ingress |
 | `ppid-api` | PPID | 8000 | private network only |
 | `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
+| `dukcapil-web` | Dukcapil | 8080 | Dukcapil ingress |
+| `dukcapil-api` | Dukcapil | 8000 | private network only |
+| `dukcapil-mcp-server` | Dukcapil | 8101 | Dukcapil ingress `/mcp`; host port only in development |
+| `dpmptsp-web` | DPMPTSP | 8080 | DPMPTSP ingress |
+| `dpmptsp-api` | DPMPTSP | 8000 | private network only |
+| `dpmptsp-mcp-server` | DPMPTSP | 8201 | DPMPTSP ingress `/mcp`; host port only in development |
 | Creator shell runtime | Platform web | (in-container) | private runtime only |
 | Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; private Tailscale egress proxy |
 
@@ -85,13 +96,17 @@ docker compose -f systems/ppid/compose.yml -f systems/ppid/compose.migrate.yml \
 
 ## Security Boundary
 
-Platform holds one credential per institution: the MCP token. No database
+Platform holds one encrypted MCP credential per institution. No database
 credential, no Integration API token, no upload storage access.
 
 PPID holds every other credential including the Integration API token, database
 credentials, encryption keys, and upload storage. The `ppid-mcp-server` receives
 only the Integration API token (to call `ppid-api`) and never receives database
 credentials.
+
+Dukcapil and DPMPTSP apply the same boundary: their MCP server receives only
+their institution Integration API token, while the Platform stores only the
+institution MCP bearer credential.
 
 PPID database objects live in the dedicated `ppid` schema of the shared
 Supabase project, separate from Platform tables in `public`. The `ppid_app`
@@ -153,6 +168,24 @@ The command updates an existing `PPID Adapter`, invalidates stale discovery/mapp
 checks health, discovers all eight tools at a new revision, rebuilds mappings, runs
 required scenarios, and republishes.
 
+### Dukcapil or DPMPTSP bootstrap
+
+The institution bootstrap discovers the nine qualified tools from the selected
+institution MCP, verifies the catalog, and only then publishes three
+institution-scoped Skills. It never accepts database or Integration API
+credentials from the Platform.
+
+```bash
+npm run bootstrap:institution-mvp --workspace @gemastik/platform-web -- \
+  dukcapil systems/dukcapil/README.md
+npm run bootstrap:institution-mvp --workspace @gemastik/platform-web -- \
+  dpmptsp systems/dpmptsp/README.md
+```
+
+Set `DUKCAPIL_ADAPTER_*` or `DPMPTSP_ADAPTER_*` in the Platform environment;
+the bearer token must be at least 32 characters. The service brief path can be
+any approved Markdown source owned by the institution.
+
 ### Deployed PPID endpoint
 
 ```bash
@@ -203,6 +236,8 @@ docker compose -f compose.yml -f compose.dev.yml --env-file .env up --build
 cp .env.example .env
 cp systems/platform/.env.example systems/platform/.env
 cp systems/ppid/.env.example systems/ppid/.env
+cp systems/dukcapil/.env.example systems/dukcapil/.env
+cp systems/dpmptsp/.env.example systems/dpmptsp/.env
 ```
 
 Isi nilai sebenarnya pada setiap file `.env`.
