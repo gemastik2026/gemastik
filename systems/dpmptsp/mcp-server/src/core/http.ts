@@ -6,7 +6,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Logger } from "./log.js";
 type Session = { server: McpServer; transport: StreamableHTTPServerTransport; inFlight: number; abortController: AbortController };
 export function createMcpHttpHandler(options: { createServer(): Promise<McpServer>; logger: Logger }) {
-  const sessions = new Map<string, Session>(); const router = Router(); let accepting = true; router.use(json({ limit: "2mb" }));
+  const sessions = new Map<string, Session>(); const router = Router(); let accepting = true; router.use(json({ limit: "24mb" }));
   router.post("/", async (req, res) => {
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
     if (sessionId) { const stored = sessions.get(sessionId); if (!stored) { res.status(404).json({ error: "Session not found" }); return; } stored.inFlight++; try { await stored.transport.handleRequest(req as unknown as IncomingMessage, res as unknown as ServerResponse, req.body); } catch { options.logger({ event: "sessionError", sessionIdHash: sessionId.slice(0, 8) }); } finally { stored.inFlight--; } return; }

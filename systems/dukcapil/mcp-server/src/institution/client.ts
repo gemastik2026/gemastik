@@ -1,7 +1,7 @@
 import { InstitutionMcpError } from "./errors.js";
 import type { InstitutionClient, InstitutionDraft, InstitutionStatus, InstitutionSubmission, InstitutionValidation } from "./server.js";
 
-const MAX_BODY_BYTES = 65_536;
+const MAX_BODY_BYTES = 24 * 1024 * 1024;
 type RequestOptions = { method: "GET" | "POST"; path: string; body?: unknown; idempotencyKey?: string; signal: AbortSignal; mutation?: boolean };
 
 export class InstitutionApiClient implements InstitutionClient {

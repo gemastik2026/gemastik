@@ -10,7 +10,7 @@ export function createMcpHttpHandler(options: { createServer(): Promise<McpServe
   const sessions = new Map<string, Session>();
   const router = Router();
   let accepting = true;
-  router.use(json({ limit: "2mb" }));
+  router.use(json({ limit: "24mb" }));
   router.post("/", async (req, res) => {
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
     if (sessionId) {

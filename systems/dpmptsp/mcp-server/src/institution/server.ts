@@ -6,6 +6,8 @@ export type InstitutionDocument = {
   filename: string;
   mime_type: string;
   size_bytes: number;
+  data?: string;
+  sha256?: string;
 };
 export type InstitutionDraft = { payload: Record<string, unknown>; documents: InstitutionDocument[] };
 export type InstitutionValidation = { valid: boolean; missing_fields: string[]; missing_documents: string[]; issues: string[] };
@@ -23,14 +25,21 @@ type DocumentPolicy = Record<string, { required: boolean; format: readonly strin
 type InstitutionService = { code: string; name: string; description: string; documentPolicy: DocumentPolicy };
 export type InstitutionConfig = { institution: string; displayName: string; services: readonly InstitutionService[] };
 
+const base64Schema = z.string().min(4).max(14_000_000).regex(/^[A-Za-z0-9+/]*={0,2}$/);
+const checksumSchema = z.string().regex(/^[0-9a-fA-F]{64}$/);
 const documentSchema = z.object({
   field_key: z.string().min(1).max(80),
   filename: z.string().min(1).max(255).refine((value) => !value.includes("/") && !value.includes("\\"), "filename must not contain a path"),
   mime_type: z.string().min(1).max(127),
   size_bytes: z.number().int().min(1).max(10_485_760),
+  data: base64Schema.optional(),
+  sha256: checksumSchema.optional(),
 });
 const draftSchema = z.object({ payload: z.record(z.string(), z.unknown()).default({}), documents: z.array(documentSchema).max(12).default([]) });
-const submitSchema = draftSchema.extend({ idempotency_key: z.string().uuid() });
+const submitSchema = draftSchema.extend({
+  documents: z.array(documentSchema.extend({ data: base64Schema, sha256: checksumSchema })).max(12),
+  idempotency_key: z.string().uuid(),
+});
 const statusSchema = z.object({ ticket_number: z.string().min(1).max(40), verification_code: z.string().min(1).max(80) });
 const validationOutputSchema = { success: z.literal(true), data: z.object({ valid: z.boolean(), missing_fields: z.array(z.string()).max(20), missing_documents: z.array(z.string()).max(20), issues: z.array(z.string()).max(20) }) };
 const genericOutputSchema = { success: z.literal(true), data: z.unknown() };
