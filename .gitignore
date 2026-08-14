@@ -29,6 +29,8 @@ dist/
 
 # Temporary test fixture directories
 tmp-verify-test-*/
+systems/dukcapil/api/*.db
+systems/dpmptsp/api/*.db
 
 # Standalone nested repo at root
 /ppid/
