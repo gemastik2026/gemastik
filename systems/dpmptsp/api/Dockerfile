@@ -19,6 +19,7 @@ COPY systems/dpmptsp/api/app ./app
 COPY systems/dpmptsp/api/alembic.ini ./alembic.ini
 COPY systems/dpmptsp/api/alembic ./alembic
 ENV PYTHONPATH=/app
+RUN mkdir -p /data && chown appuser:appgroup /data
 USER appuser
 EXPOSE 8000
 CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
