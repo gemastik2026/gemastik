@@ -14,7 +14,7 @@ from systems.dukcapil.api.app.main import create_app  # noqa: E402
 
 
 @pytest.fixture()
-def client():
+def client(tmp_path):
     engine = create_engine(
         "sqlite://",
         connect_args={"check_same_thread": False},
@@ -29,6 +29,7 @@ def client():
         admin_origins=["http://testserver"],
         cookie_secure=False,
         cookie_samesite="strict",
+        document_storage_dir=str(tmp_path / "documents"),
     )
     with TestClient(app) as test_client:
         yield test_client
@@ -37,4 +38,3 @@ def client():
 @pytest.fixture()
 def integration_headers():
     return {"X-Integration-Token": "integration-secret"}
-
