@@ -63,6 +63,22 @@ function normalizeValidationTool(value: unknown): string | undefined {
     : undefined;
 }
 
+function normalizeServiceCode(value: unknown): string | undefined {
+  return typeof value === "string"
+    && /^[a-z][a-z0-9_:-]{0,79}$/.test(value)
+    ? value
+    : undefined;
+}
+
+function normalizeOperationRole(value: unknown): "requirements" | "validation" | "submission" | "status" | undefined {
+  return value === "requirements"
+    || value === "validation"
+    || value === "submission"
+    || value === "status"
+    ? value
+    : undefined;
+}
+
 function errorMessage(error: unknown) { void error; return "MCP request failed"; }
 
 function looksLikeValidationFeedback(value: string): boolean {
@@ -191,6 +207,14 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
       meta?.["gov.gemastik/validationTool"]
       ?? annotations?.["gov.gemastik/validationTool"],
     );
+    const serviceCode = normalizeServiceCode(
+      meta?.["gov.gemastik/serviceCode"]
+      ?? annotations?.["gov.gemastik/serviceCode"],
+    );
+    const operationRole = normalizeOperationRole(
+      meta?.["gov.gemastik/operationRole"]
+      ?? annotations?.["gov.gemastik/operationRole"],
+    );
     const safeMetadata = sanitizeTrace({
       annotations: tool.annotations,
       execution: tool.execution,
@@ -205,6 +229,8 @@ export async function discoverTools(connection: McpConnectionSecret): Promise<Mc
       capabilityMetadata: {
         ...safeMetadata,
         ...(validationTool ? { validationTool } : {}),
+        ...(serviceCode ? { serviceCode } : {}),
+        ...(operationRole ? { operationRole } : {}),
         ...(attachmentRequirements ? { attachmentRequirements } : {}),
       },
     };

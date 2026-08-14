@@ -60,6 +60,11 @@ describe("Dukcapil MCP contract", () => {
       expect(submit?.annotations?.readOnlyHint).toBe(false);
       expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe("dukcapil.validate_birth_certificate");
       expect(submit?._meta?.["gov.gemastik/documentPolicy"]).toBeDefined();
+      expect(submit?._meta?.["gov.gemastik/serviceCode"]).toBe("birth_certificate");
+      expect(submit?._meta?.["gov.gemastik/operationRole"]).toBe("submission");
+      const validate = listed.tools.find((tool) => tool.name === "dukcapil.validate_birth_certificate");
+      expect(validate?._meta?.["gov.gemastik/serviceCode"]).toBe("birth_certificate");
+      expect(validate?._meta?.["gov.gemastik/operationRole"]).toBe("validation");
     } finally {
       await mcpClient.close();
       await server.close();

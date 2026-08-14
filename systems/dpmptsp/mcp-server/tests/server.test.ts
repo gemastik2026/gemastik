@@ -59,6 +59,11 @@ describe("DPMPTSP MCP contract", () => {
       const submit = listed.tools.find((tool) => tool.name === "dpmptsp.submit_health_worker_permit");
       expect(submit?.annotations?.readOnlyHint).toBe(false);
       expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe("dpmptsp.validate_health_worker_permit");
+      expect(submit?._meta?.["gov.gemastik/serviceCode"]).toBe("health_worker_permit");
+      expect(submit?._meta?.["gov.gemastik/operationRole"]).toBe("submission");
+      const validate = listed.tools.find((tool) => tool.name === "dpmptsp.validate_health_worker_permit");
+      expect(validate?._meta?.["gov.gemastik/serviceCode"]).toBe("health_worker_permit");
+      expect(validate?._meta?.["gov.gemastik/operationRole"]).toBe("validation");
     } finally {
       await mcpClient.close();
       await server.close();

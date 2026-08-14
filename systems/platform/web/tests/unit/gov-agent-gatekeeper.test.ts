@@ -62,6 +62,9 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
             required: false, sortOrder: 3, validation: {},
           },
         ],
+        runtimeMetadata: {
+          submissionTool: "ppid_submit_request",
+        },
         packageRevisionId: "rev-1",
       },
     ],
@@ -124,7 +127,7 @@ describe("handleMutationInterruption", () => {
     expect(result.gate.pendingArguments).toBeNull();
   });
 
-  it("chooses the mutation skill with the strongest schema overlap", () => {
+  it("uses the mutation skill with the explicit operation binding", () => {
     const base = live();
     const informationSkill = {
       ...base.skills[0],
@@ -173,6 +176,9 @@ describe("handleMutationInterruption", () => {
           validation: { minLength: 5, maxLength: 5000 },
         },
       ],
+      runtimeMetadata: {
+        submissionTool: "pemkab-bojonegoro/ppid.create_objection",
+      },
     };
     const objectionTool = {
       ...base.tools[0],

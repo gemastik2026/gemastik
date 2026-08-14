@@ -161,6 +161,10 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
       inputSchema: draftSchema.shape,
       outputSchema: validationOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+      _meta: {
+        "gov.gemastik/serviceCode": service.code,
+        "gov.gemastik/operationRole": "validation",
+      },
     },
     async (input, { signal }) => {
       try {
@@ -183,6 +187,8 @@ function registerServiceTools(server: McpServer, client: InstitutionClient, conf
       _meta: {
         "gov.gemastik/validationTool": validateName,
         "gov.gemastik/documentPolicy": service.documentPolicy,
+        "gov.gemastik/serviceCode": service.code,
+        "gov.gemastik/operationRole": "submission",
       },
     },
     async (input, { signal }) => {

@@ -48,6 +48,13 @@ export const skillDraftSchema = z.object({
   intentExamples: z.array(z.string().max(500)).max(50).optional(),
   outputSchema: z.record(z.string(), z.unknown()).optional(),
   humanHandoff: z.object({ enabled: z.boolean(), reason: z.string().max(500) }).optional(),
+  runtimeMetadata: z.object({
+    serviceCode: z.string().trim().regex(/^[a-z][a-z0-9_:-]{0,79}$/).optional(),
+    requirementsTool: z.string().trim().regex(/^[a-zA-Z0-9_.:/-]{1,200}$/).optional(),
+    validationTool: z.string().trim().regex(/^[a-zA-Z0-9_.:/-]{1,200}$/).optional(),
+    submissionTool: z.string().trim().regex(/^[a-zA-Z0-9_.:/-]{1,200}$/).optional(),
+    statusTool: z.string().trim().regex(/^[a-zA-Z0-9_.:/-]{1,200}$/).optional(),
+  }).optional(),
   packageRevisionId: z.string().uuid(),
 }).superRefine((skill, context) => {
   const fieldKeys = new Set<string>();

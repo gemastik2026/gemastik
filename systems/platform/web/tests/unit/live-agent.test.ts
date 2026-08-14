@@ -70,7 +70,7 @@ function agentBuilder() {
   return q;
 }
 
-function skillRow(id: string, ownerScope: "platform" | "institution", institutionId: string | null) {
+function skillRow(id: string, ownerScope: "platform" | "institution", institutionId: string | null, runtimeMetadata: unknown = undefined) {
   return {
     id,
     owner_scope: ownerScope,
@@ -79,6 +79,7 @@ function skillRow(id: string, ownerScope: "platform" | "institution", institutio
     description: "",
     instructions: "",
     package_revision_id: `revision-${id}`,
+    runtime_metadata: runtimeMetadata,
   };
 }
 
@@ -261,7 +262,7 @@ describe("loadLiveGovAgent", () => {
     expect(agent.tools.every((tool) => tool.available)).toBe(true);
   });
 
-  it("infers a matching validator when mutation metadata omits it", async () => {
+  it("uses an explicitly declared validator instead of inferring one from the name", async () => {
     const validator = toolRow("validate-information", "institution", activeInstitutionId);
     validator.name = "ppid.validate_information_request";
     validator.qualified_name = "ppid/ppid.validate_information_request";
@@ -271,6 +272,7 @@ describe("loadLiveGovAgent", () => {
     mutation.qualified_name = "ppid/ppid.create_information_request";
     mutation.capability_metadata = {
       annotations: { readOnlyHint: false },
+      validationTool: validator.name,
     };
 
     install(baseTables({
@@ -284,7 +286,7 @@ describe("loadLiveGovAgent", () => {
     const agent = await loadLiveGovAgent();
     const createTool = agent.tools.find((tool) => tool.name === mutation.name);
 
-    expect(createTool?.validationTool).toBe(validator.qualified_name);
+    expect(createTool?.validationTool).toBe(validator.name);
   });
 
   it("loads serving knowledge only from eligible owner spaces", async () => {
@@ -330,6 +332,44 @@ describe("loadLiveGovAgent", () => {
       id: activeInstitutionSkillId,
       ownerScope: "institution",
       institutionId: activeInstitutionId,
+    });
+  });
+
+  it("loads explicit Skill and tool capability metadata into the live runtime", async () => {
+    const skillMetadata = {
+      serviceCode: "research_clearance",
+      requirementsTool: "dpmptsp.get_requirements",
+      validationTool: "dpmptsp.validate_research_clearance",
+      submissionTool: "dpmptsp.submit_research_clearance",
+      statusTool: "dpmptsp.get_application_status",
+    };
+    const skill = skillRow(activeInstitutionSkillId, "institution", activeInstitutionId, skillMetadata);
+    const tool = toolRow("tool-capability", "institution", activeInstitutionId);
+    tool.capability_metadata = {
+      annotations: { readOnlyHint: false },
+      serviceCode: "research_clearance",
+      operationRole: "submission",
+      validationTool: "dpmptsp.validate_research_clearance",
+    };
+
+    install(baseTables({
+      skills: [
+        emptyBuilder(),
+        listBuilder([skill]),
+      ],
+      institutions: listBuilder([{ id: activeInstitutionId, status: "active" }]),
+      mcp_tools: [
+        emptyBuilder(),
+        healthyToolsBuilder([tool]),
+      ],
+    }));
+
+    const agent = await loadLiveGovAgent();
+    expect(agent.skills[0]?.runtimeMetadata).toEqual(skillMetadata);
+    expect(agent.tools[0]).toMatchObject({
+      serviceCode: "research_clearance",
+      operationRole: "submission",
+      validationTool: "dpmptsp.validate_research_clearance",
     });
   });
 
