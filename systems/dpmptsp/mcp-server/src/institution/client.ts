@@ -1,6 +1,6 @@
 import { InstitutionMcpError } from "./errors.js";
 import type { InstitutionClient, InstitutionDraft, InstitutionStatus, InstitutionSubmission, InstitutionValidation } from "./server.js";
-const MAX_BODY_BYTES = 65_536;
+const MAX_BODY_BYTES = 24 * 1024 * 1024;
 export class InstitutionApiClient implements InstitutionClient {
   readonly #baseUrl: string; readonly #token: string; readonly #requestTimeoutMs: number;
   constructor(config: { baseUrl: string; token: string; requestTimeoutMs?: number }) { this.#baseUrl = config.baseUrl.replace(/\/$/, ""); this.#token = config.token; this.#requestTimeoutMs = config.requestTimeoutMs ?? 30_000; }

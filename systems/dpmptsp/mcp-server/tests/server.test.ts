@@ -121,7 +121,7 @@ describe("DPMPTSP MCP contract", () => {
         name: "dpmptsp.submit_research_clearance",
         arguments: {
           payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
-          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 2048 }],
+          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 2, data: "AQI=", sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222" }],
           idempotency_key: "00000000-0000-4000-8000-000000000096",
         },
       });
@@ -134,7 +134,10 @@ describe("DPMPTSP MCP contract", () => {
       );
       expect(client.submit).toHaveBeenCalledWith(
         "research_clearance",
-        expect.objectContaining({ payload: expect.any(Object), documents: expect.any(Array) }),
+        expect.objectContaining({
+          payload: expect.any(Object),
+          documents: [expect.objectContaining({ data: "AQI=", sha256: expect.any(String) })],
+        }),
         "00000000-0000-4000-8000-000000000096",
         expect.any(AbortSignal),
       );
@@ -145,6 +148,26 @@ describe("DPMPTSP MCP contract", () => {
         expect.any(AbortSignal),
       );
       expect((result.structuredContent as { data: { ticket_number: string } }).data.ticket_number).toBe("DPM-2026-0001");
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("rejects submit documents without content before calling the institution API", async () => {
+    const client = mockClient();
+    const { server, mcpClient } = await connected(client);
+    try {
+      const result = await mcpClient.callTool({
+        name: "dpmptsp.submit_research_clearance",
+        arguments: {
+          payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
+          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 3 }],
+          idempotency_key: "00000000-0000-4000-8000-000000000084",
+        },
+      });
+      expect(result.isError).toBe(true);
+      expect(client.submit).not.toHaveBeenCalled();
     } finally {
       await mcpClient.close();
       await server.close();
