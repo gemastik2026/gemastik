@@ -5,16 +5,25 @@ import json
 import secrets
 from datetime import datetime, timezone
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
 from .config import settings
 from .db import build_engine, init_db
 from .domain import SERVICE_CATALOG, service_definition, validate_draft
-from .models import Application, ApplicationEvent, now_utc
-from .schemas import DraftRequest, OfficerDecision, StatusRequest
-from .security import require_integration_token, require_officer_token
+from .models import AdminUser, Application, ApplicationEvent, now_utc
+from .schemas import AdminRead, DraftRequest, LoginRequest, OfficerDecision, StatusRequest
+from .security import (
+    bootstrap_admin,
+    check_login_rate_limit,
+    create_access_token,
+    get_current_admin,
+    require_integration_token,
+    require_officer_token,
+    require_trusted_origin,
+    verify_password,
+)
 
 
 def _request_hash(service_code: str, body: DraftRequest) -> str:
@@ -74,7 +83,20 @@ def _create_application(request: Request, service_code: str, body: DraftRequest)
         return {"status": "submitted", "ticket_number": ticket, "verification_code": verification_code}
 
 
-def create_app(*, engine=None, integration_token: str | None = None, officer_token: str | None = None) -> FastAPI:
+def create_app(
+    *,
+    engine=None,
+    integration_token: str | None = None,
+    officer_token: str | None = None,
+    admin_username: str | None = None,
+    admin_password: str | None = None,
+    session_secret: str | None = None,
+    session_expire_minutes: int | None = None,
+    admin_origins: list[str] | None = None,
+    cookie_secure: bool | None = None,
+    cookie_samesite: str | None = None,
+    cookie_domain: str | None = None,
+) -> FastAPI:
     app = FastAPI(title="Sistem Dukcapil Bojonegoro", version="0.1.0")
     app.add_middleware(
         CORSMiddleware,
@@ -84,12 +106,59 @@ def create_app(*, engine=None, integration_token: str | None = None, officer_tok
     )
     app.state.engine = engine or build_engine(settings.database_url)
     app.state.integration_token = integration_token or settings.integration_token
-    app.state.officer_token = officer_token or settings.officer_token
+    app.state.officer_token = officer_token or ""
+    app.state.admin_username = settings.admin_username if admin_username is None else admin_username
+    app.state.admin_password = settings.admin_password if admin_password is None else admin_password
+    app.state.session_secret = session_secret or settings.session_secret
+    app.state.session_expire_minutes = session_expire_minutes or settings.session_expire_minutes
+    app.state.admin_origins = list(admin_origins if admin_origins is not None else settings.admin_origins)
+    app.state.cookie_secure = settings.cookie_secure if cookie_secure is None else cookie_secure
+    app.state.cookie_samesite = cookie_samesite or settings.cookie_samesite
+    app.state.cookie_domain = cookie_domain if cookie_domain is not None else settings.cookie_domain
+    app.state.login_rate_limit_per_minute = settings.login_rate_limit_per_minute
+    app.state.login_attempts = {}
     init_db(app.state.engine)
+    bootstrap_admin(app.state.engine, app.state.admin_username, app.state.admin_password)
 
     @app.get("/api/health")
     def health() -> dict[str, str]:
         return {"status": "ok"}
+
+    @app.post("/api/auth/login", response_model=AdminRead, dependencies=[Depends(require_trusted_origin)])
+    def login(body: LoginRequest, request: Request, response: Response) -> AdminRead:
+        check_login_rate_limit(request)
+        with Session(request.app.state.engine) as session:
+            admin = session.exec(select(AdminUser).where(AdminUser.username == body.username.strip())).first()
+            if admin is None or not admin.is_active or not verify_password(body.password, admin.hashed_password):
+                raise HTTPException(status_code=401, detail="Username atau password salah")
+            token = create_access_token(admin.username, request.app.state.session_secret, request.app.state.session_expire_minutes)
+            response.set_cookie(
+                "access_token",
+                token,
+                max_age=request.app.state.session_expire_minutes * 60,
+                httponly=True,
+                secure=request.app.state.cookie_secure,
+                samesite=request.app.state.cookie_samesite,
+                domain=request.app.state.cookie_domain,
+                path="/",
+            )
+            return AdminRead(id=admin.id, username=admin.username)
+
+    @app.get("/api/auth/me", response_model=AdminRead)
+    def me(admin: AdminUser = Depends(get_current_admin)) -> AdminRead:
+        return AdminRead(id=admin.id, username=admin.username)
+
+    @app.post("/api/auth/logout", dependencies=[Depends(require_trusted_origin)])
+    def logout(request: Request, response: Response) -> dict[str, str]:
+        response.delete_cookie(
+            "access_token",
+            domain=request.app.state.cookie_domain,
+            path="/",
+            secure=request.app.state.cookie_secure,
+            httponly=True,
+            samesite=request.app.state.cookie_samesite,
+        )
+        return {"message": "Logout berhasil"}
 
     @app.get("/api/services")
     def services() -> list[dict[str, object]]:

@@ -20,7 +20,17 @@ def client():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
-    app = create_app(engine=engine, integration_token="integration-secret", officer_token="officer-secret")
+    app = create_app(
+        engine=engine,
+        integration_token="integration-secret",
+        officer_token="officer-secret",
+        admin_username="admin-test",
+        admin_password="password-test-123",
+        session_secret="test-session-secret-that-is-long-enough-32",
+        admin_origins=["http://testserver"],
+        cookie_secure=False,
+        cookie_samesite="strict",
+    )
     with TestClient(app) as test_client:
         yield test_client
 
