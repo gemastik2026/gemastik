@@ -9,12 +9,12 @@ from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlmodel import Session, select
 
-from app.config import settings
-from app.db import build_engine, init_db
-from app.domain import SERVICE_CATALOG, service_definition, validate_draft
-from app.models import Application, ApplicationEvent, now_utc
-from app.schemas import DraftRequest, OfficerDecision, StatusRequest
-from app.security import require_integration_token, require_officer_token
+from .config import settings
+from .db import build_engine, init_db
+from .domain import SERVICE_CATALOG, service_definition, validate_draft
+from .models import Application, ApplicationEvent, now_utc
+from .schemas import DraftRequest, OfficerDecision, StatusRequest
+from .security import require_integration_token, require_officer_token
 
 
 def _request_hash(service_code: str, body: DraftRequest) -> str:

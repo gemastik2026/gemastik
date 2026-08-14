@@ -8,9 +8,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.pool import StaticPool
 from sqlmodel import create_engine
 
-sys.path.insert(0, str(Path(__file__).parents[1]))
+sys.path.insert(0, str(Path(__file__).parents[4]))
 
-from app.main import create_app  # noqa: E402
+from systems.dukcapil.api.app.main import create_app  # noqa: E402
 
 
 @pytest.fixture()
