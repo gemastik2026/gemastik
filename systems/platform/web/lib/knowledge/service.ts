@@ -4,7 +4,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 import sanitizeHtml from "sanitize-html";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { appendAuditEvent } from "@/lib/audit/service";
+import { appendAuditEvent } from "@/lib/audit/writer";
 import { stableFailureCode } from "@/lib/audit/sanitize";
 import type { Json } from "@/lib/supabase/database.types";
 import { normalizeKnowledgeMimeType, OFFICE_MEDIA_TYPES, sourceIdSchema, sourceTitle, sanitizePastedText, textSourceSchema, urlSourceSchema, validateKnowledgeFile } from "./schema";

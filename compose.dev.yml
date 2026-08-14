@@ -120,9 +120,97 @@ services:
       - ./systems/ppid/web:/app/systems/ppid/web
       - ppid_web_node_modules:/app/systems/ppid/web/node_modules
 
+  dukcapil-api:
+    build:
+      target: development
+    environment:
+      DATABASE_URL: sqlite:////app/dukcapil.db
+      DUKCAPIL_INTEGRATION_TOKEN: ${DUKCAPIL_INTEGRATION_TOKEN:-local-dukcapil-integration-token-32-chars}
+      DUKCAPIL_OFFICER_TOKEN: ${DUKCAPIL_OFFICER_TOKEN:-local-dukcapil-officer-token-32-chars}
+    ports:
+      - "8100:8000"
+    volumes:
+      - ./systems/dukcapil/api:/app
+
+  dukcapil-web:
+    build:
+      target: development
+    ports:
+      - "${DUKCAPIL_WEB_DEV_PORT:-5175}:5173"
+    environment:
+      VITE_API_PROXY_TARGET: http://dukcapil-api:8000
+    volumes:
+      - ./systems/dukcapil/web:/app/systems/dukcapil/web
+      - dukcapil_web_node_modules:/app/node_modules
+
+  dukcapil-mcp-server:
+    build:
+      target: development
+    ports:
+      - "${DUKCAPIL_MCP_PORT:-8101}:8101"
+    environment:
+      DUKCAPIL_MCP_PORT: 8101
+      DUKCAPIL_MCP_ACCESS_TOKEN: ${DUKCAPIL_MCP_ACCESS_TOKEN:-local-dukcapil-mcp-token-32-characters}
+      DUKCAPIL_MCP_ACCESS_TOKEN_NEXT: ${DUKCAPIL_MCP_ACCESS_TOKEN_NEXT:-}
+      DUKCAPIL_MCP_REQUEST_TIMEOUT_MS: ${DUKCAPIL_MCP_REQUEST_TIMEOUT_MS:-30000}
+      DUKCAPIL_MCP_SHUTDOWN_GRACE_MS: ${DUKCAPIL_MCP_SHUTDOWN_GRACE_MS:-10000}
+      DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE: ${DUKCAPIL_MCP_RATE_LIMIT_PER_MINUTE:-60}
+      DUKCAPIL_MCP_ALLOWED_ORIGINS: ${DUKCAPIL_MCP_ALLOWED_ORIGINS:-}
+      DUKCAPIL_API_INTERNAL_URL: http://dukcapil-api:8000
+      DUKCAPIL_INTEGRATION_TOKEN: ${DUKCAPIL_INTEGRATION_TOKEN:-local-dukcapil-integration-token-32-chars}
+    volumes:
+      - ./systems/dukcapil/mcp-server:/usr/src/app/systems/dukcapil/mcp-server
+      - dukcapil_mcp_node_modules:/usr/src/app/node_modules
+
+  dpmptsp-api:
+    build:
+      target: development
+    environment:
+      DATABASE_URL: sqlite:////app/dpmptsp.db
+      DPMPTSP_INTEGRATION_TOKEN: ${DPMPTSP_INTEGRATION_TOKEN:-local-dpmptsp-integration-token-32-chars}
+      DPMPTSP_OFFICER_TOKEN: ${DPMPTSP_OFFICER_TOKEN:-local-dpmptsp-officer-token-32-chars}
+    ports:
+      - "8200:8000"
+    volumes:
+      - ./systems/dpmptsp/api:/app
+
+  dpmptsp-web:
+    build:
+      target: development
+    ports:
+      - "${DPMPTSP_WEB_DEV_PORT:-5176}:5174"
+    environment:
+      VITE_API_PROXY_TARGET: http://dpmptsp-api:8000
+    volumes:
+      - ./systems/dpmptsp/web:/app/systems/dpmptsp/web
+      - dpmptsp_web_node_modules:/app/node_modules
+
+  dpmptsp-mcp-server:
+    build:
+      target: development
+    ports:
+      - "${DPMPTSP_MCP_PORT:-8201}:8201"
+    environment:
+      DPMPTSP_MCP_PORT: 8201
+      DPMPTSP_MCP_ACCESS_TOKEN: ${DPMPTSP_MCP_ACCESS_TOKEN:-local-dpmptsp-mcp-token-32-characters}
+      DPMPTSP_MCP_ACCESS_TOKEN_NEXT: ${DPMPTSP_MCP_ACCESS_TOKEN_NEXT:-}
+      DPMPTSP_MCP_REQUEST_TIMEOUT_MS: ${DPMPTSP_MCP_REQUEST_TIMEOUT_MS:-30000}
+      DPMPTSP_MCP_SHUTDOWN_GRACE_MS: ${DPMPTSP_MCP_SHUTDOWN_GRACE_MS:-10000}
+      DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE: ${DPMPTSP_MCP_RATE_LIMIT_PER_MINUTE:-60}
+      DPMPTSP_MCP_ALLOWED_ORIGINS: ${DPMPTSP_MCP_ALLOWED_ORIGINS:-}
+      DPMPTSP_API_INTERNAL_URL: http://dpmptsp-api:8000
+      DPMPTSP_INTEGRATION_TOKEN: ${DPMPTSP_INTEGRATION_TOKEN:-local-dpmptsp-integration-token-32-chars}
+    volumes:
+      - ./systems/dpmptsp/mcp-server:/usr/src/app/systems/dpmptsp/mcp-server
+      - dpmptsp_mcp_node_modules:/usr/src/app/node_modules
+
 volumes:
   platform_web_node_modules:
   platform_web_next:
   ppid_mcp_node_modules:
   ppid_uploads_dev:
   ppid_web_node_modules:
+  dukcapil_web_node_modules:
+  dukcapil_mcp_node_modules:
+  dpmptsp_web_node_modules:
+  dpmptsp_mcp_node_modules:
