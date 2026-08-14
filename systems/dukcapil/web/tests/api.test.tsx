@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { submitApplication } from "../src/api";
+import { decideApplication, listOfficerApplications, submitApplication } from "../src/api";
 
 describe("Dukcapil API client", () => {
   afterEach(() => vi.unstubAllGlobals());
@@ -21,6 +21,37 @@ describe("Dukcapil API client", () => {
       Accept: "application/json",
       "Content-Type": "application/json",
       "Idempotency-Key": expect.any(String),
+    }));
+  });
+
+  it("sends the officer token in the header required by the API", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => [],
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await listOfficerApplications("officer-secret");
+
+    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(request.headers).toEqual(expect.objectContaining({
+      "X-Officer-Token": "officer-secret",
+    }));
+    expect(request.headers).not.toHaveProperty("Authorization");
+  });
+
+  it("sends the officer token when recording a decision", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ticket_number: "DKP-2026-TEST" }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await decideApplication("officer-secret", "DKP-2026-TEST", "approved", "Berkas lengkap");
+
+    const [, request] = fetchMock.mock.calls[0] as [string, RequestInit];
+    expect(request.headers).toEqual(expect.objectContaining({
+      "X-Officer-Token": "officer-secret",
     }));
   });
 });
