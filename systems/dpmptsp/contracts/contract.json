@@ -1,0 +1,16 @@
+{
+  "version": "1.0.0",
+  "institution": "dpmptsp",
+  "services": ["research_clearance", "advertisement_permit", "health_worker_permit"],
+  "toolNames": [
+    "dpmptsp.list_services",
+    "dpmptsp.get_requirements",
+    "dpmptsp.get_application_status",
+    "dpmptsp.validate_research_clearance",
+    "dpmptsp.submit_research_clearance",
+    "dpmptsp.validate_advertisement_permit",
+    "dpmptsp.submit_advertisement_permit",
+    "dpmptsp.validate_health_worker_permit",
+    "dpmptsp.submit_health_worker_permit"
+  ]
+}

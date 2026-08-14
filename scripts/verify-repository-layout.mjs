@@ -52,6 +52,16 @@ export function verifyRepositoryLayout(root) {
     if (!manifest.workspaces.includes("systems/ppid/mcp-server")) {
       failures.push("root manifest must include systems/ppid/mcp-server in workspaces");
     }
+    for (const workspace of [
+      "systems/dukcapil/mcp-server",
+      "systems/dukcapil/web",
+      "systems/dpmptsp/mcp-server",
+      "systems/dpmptsp/web",
+    ]) {
+      if (!manifest.workspaces.includes(workspace)) {
+        failures.push(`root manifest must include ${workspace} in workspaces`);
+      }
+    }
   } catch { failures.push("unable to read root package.json"); }
   for (const legacy of legacyPaths) {
     if (fs.existsSync(path.join(root, legacy))) failures.push(`legacy path exists: ${legacy}`);
@@ -64,6 +74,13 @@ export function verifyRepositoryLayout(root) {
       execFileSync("git", ["check-ignore", "--quiet", environmentFile], { cwd: root });
     } catch {
       failures.push(`environment file is not ignored: ${environmentFile}`);
+    }
+  }
+  for (const system of ["dukcapil", "dpmptsp"]) {
+    for (const part of ["api", "mcp-server", "web", "contracts"]) {
+      if (!fs.existsSync(path.join(root, "systems", system, part))) {
+        failures.push(`missing ${system}/${part}`);
+      }
     }
   }
   return failures;
