@@ -123,11 +123,12 @@ export function buildInstitutionMvpBootstrap(input: InstitutionBootstrapInput): 
   };
 }
 
-export function assertInstitutionLivePostcondition(input: { slug: Slug; live: { skills: Array<{ name: string; packageRevisionId?: string | null }>; tools: Array<{ name: string; connectionId: string; available: boolean }> }; connectionId: string; toolsByName: Record<string, string> }) {
+export function assertInstitutionLivePostcondition(input: { slug: Slug; institutionId: string; live: { skills: Array<{ name: string; packageRevisionId?: string | null; institutionId?: string | null }>; tools: Array<{ name: string; connectionId: string; available: boolean }> }; connectionId: string; toolsByName: Record<string, string> }) {
   const definition = getInstitutionBootstrapDefinition(input.slug);
   const expectedSkillNames = definition.services.map((service) => service.name).sort();
-  const actualSkillNames = input.live.skills.map((skill) => skill.name).sort();
-  if (JSON.stringify(actualSkillNames) !== JSON.stringify(expectedSkillNames) || input.live.skills.some((skill) => !skill.packageRevisionId)) throw new Error(`${input.slug} live Skill postcondition failed.`);
+  const institutionSkills = input.live.skills.filter((skill) => skill.institutionId === input.institutionId);
+  const actualSkillNames = institutionSkills.map((skill) => skill.name).sort();
+  if (JSON.stringify(actualSkillNames) !== JSON.stringify(expectedSkillNames) || institutionSkills.some((skill) => !skill.packageRevisionId)) throw new Error(`${input.slug} live Skill postcondition failed.`);
   const adapterTools = input.live.tools.filter((tool) => tool.connectionId === input.connectionId);
   if (adapterTools.length !== definition.toolNames.length || adapterTools.some((tool) => !tool.available || input.toolsByName[tool.name] === undefined)) throw new Error(`${input.slug} live MCP tool postcondition failed.`);
 }
@@ -262,7 +263,7 @@ export async function main() {
   const bootstrap = buildInstitutionMvpBootstrap({ slug, institutionId, adminId, connectionId: synced.connectionId, sourceId, discoveryRevision: synced.revision, toolsByName: synced.toolsByName, lockVersion: await loadGlobalAgentLockVersion(supabase) });
   await ensurePublishedInstitutionSkills({ supabase, management, institutionId, skills: bootstrap.skills, packages: bootstrap.packages });
   const live = await loadLiveGovAgent();
-  assertInstitutionLivePostcondition({ slug, live: { skills: live.skills, tools: live.tools }, connectionId: synced.connectionId, toolsByName: synced.toolsByName });
+  assertInstitutionLivePostcondition({ slug, institutionId, live: { skills: live.skills, tools: live.tools }, connectionId: synced.connectionId, toolsByName: synced.toolsByName });
   process.stdout.write(formatInstitutionBootstrapReport({ slug, connectionId: synced.connectionId, discoveryRevision: synced.revision, skills: bootstrap.skills.map((skill) => skill.name), verification: "passed" }));
 }
 
