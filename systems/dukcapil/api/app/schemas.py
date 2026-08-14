@@ -13,6 +13,8 @@ class DocumentInput(BaseModel):
     filename: str = Field(min_length=1, max_length=255)
     mime_type: str = Field(min_length=1, max_length=127)
     size_bytes: int = Field(ge=1, le=10_485_760)
+    data: str | None = Field(default=None, max_length=14_000_000)
+    sha256: str | None = Field(default=None, min_length=64, max_length=64, pattern=r"^[0-9a-fA-F]{64}$")
 
 
 class DraftRequest(BaseModel):
