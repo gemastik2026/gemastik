@@ -3,3 +3,5 @@ name: gemastik
 include:
   - path: systems/platform/compose.yml
   - path: systems/ppid/compose.yml
+  - path: systems/dukcapil/compose.yml
+  - path: systems/dpmptsp/compose.yml
