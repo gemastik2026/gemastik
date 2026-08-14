@@ -4,7 +4,7 @@ export type Draft = { payload: Record<string, string>; documents: DocumentInput[
 const baseUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined) ?? "";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${baseUrl}${path}`, { headers: { Accept: "application/json", "Content-Type": "application/json", ...(init?.headers ?? {}) }, ...init });
+  const response = await fetch(`${baseUrl}${path}`, { ...init, headers: { Accept: "application/json", "Content-Type": "application/json", ...(init?.headers ?? {}) } });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(typeof body?.detail === "string" ? body.detail : "Permintaan belum dapat diproses");
   return body as T;
