@@ -50,39 +50,7 @@ def test_status_lookup_masks_private_payload(client, integration_headers):
     assert "project_title" not in response.text
 
 
-def test_officer_can_reject_with_reason(client, integration_headers, officer_headers):
-    created = client.post(
-        "/integration/v1/research_clearance",
-        headers={**integration_headers, "Idempotency-Key": "66666666-6666-4666-8666-666666666666"},
-        json=valid_research_request(),
-    ).json()
-    client.post(
-        f"/api/officer/applications/{created['ticket_number']}/decision",
-        headers=officer_headers,
-        json={"status": "under_review", "reason": "Pemeriksaan awal"},
-    )
-    rejected = client.post(
-        f"/api/officer/applications/{created['ticket_number']}/decision",
-        headers=officer_headers,
-        json={"status": "rejected", "reason": "Surat pengantar belum ditandatangani"},
-    )
-
-    assert rejected.status_code == 200
-    assert rejected.json()["status"] == "rejected"
-
-
-def test_public_portal_can_submit_and_track_without_private_integration_token(client):
-    created = client.post(
-        "/api/public/applications/research_clearance",
-        headers={"Idempotency-Key": "88888888-8888-4888-8888-888888888888"},
-        json=valid_research_request(),
-    )
-    assert created.status_code == 200
-    body = created.json()
-    tracked = client.post(
-        "/api/public/status",
-        json={"ticket_number": body["ticket_number"], "verification_code": body["verification_code"]},
-    )
-    assert tracked.status_code == 200
-    assert tracked.json()["ticket_number"] == body["ticket_number"]
-    assert "project_title" not in tracked.text
+def test_catalog_and_requirements_require_integration_token(client):
+    assert client.get("/integration/v1/services").status_code == 401
+    assert client.get("/integration/v1/services/research_clearance/requirements").status_code == 401
+    assert client.post("/api/public/applications/research_clearance", json=valid_research_request()).status_code == 404

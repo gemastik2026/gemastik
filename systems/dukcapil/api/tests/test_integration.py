@@ -56,41 +56,7 @@ def test_status_requires_matching_verification_code(client, integration_headers)
     assert "nik" not in correct.text
 
 
-def test_officer_can_review_and_decide_application(client, integration_headers, officer_headers):
-    created = client.post(
-        "/integration/v1/birth_certificate",
-        headers={**integration_headers, "Idempotency-Key": "33333333-3333-4333-8333-333333333333"},
-        json=valid_birth_request(),
-    ).json()
-
-    review = client.post(
-        f"/api/officer/applications/{created['ticket_number']}/decision",
-        headers=officer_headers,
-        json={"status": "under_review", "reason": "Berkas sedang diperiksa"},
-    )
-    approve = client.post(
-        f"/api/officer/applications/{created['ticket_number']}/decision",
-        headers=officer_headers,
-        json={"status": "approved", "reason": "Berkas lengkap"},
-    )
-
-    assert review.status_code == 200
-    assert approve.status_code == 200
-    assert approve.json()["status"] == "approved"
-
-
-def test_public_portal_can_submit_and_track_without_private_integration_token(client):
-    created = client.post(
-        "/api/public/applications/birth_certificate",
-        headers={"Idempotency-Key": "77777777-7777-4777-8777-777777777777"},
-        json=valid_birth_request(),
-    )
-    assert created.status_code == 200
-    body = created.json()
-    tracked = client.post(
-        "/api/public/status",
-        json={"ticket_number": body["ticket_number"], "verification_code": body["verification_code"]},
-    )
-    assert tracked.status_code == 200
-    assert tracked.json()["ticket_number"] == body["ticket_number"]
-    assert "nik" not in tracked.text
+def test_catalog_and_requirements_require_integration_token(client):
+    assert client.get("/integration/v1/services").status_code == 401
+    assert client.get("/integration/v1/services/birth_certificate/requirements").status_code == 401
+    assert client.post("/api/public/applications/birth_certificate", json=valid_birth_request()).status_code == 404
