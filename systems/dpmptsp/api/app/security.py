@@ -32,14 +32,6 @@ def require_integration_token(request: Request) -> None:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
 
 
-def require_officer_token(request: Request) -> None:
-    """Temporary compatibility helper removed with the officer routes in Task 2."""
-    provided = request.headers.get("X-Officer-Token", "")
-    expected = getattr(request.app.state, "officer_token", "")
-    if not provided or not expected or not hmac.compare_digest(provided, expected):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Unauthorized")
-
-
 def require_trusted_origin(request: Request) -> None:
     if request.method.upper() in SAFE_METHODS:
         return

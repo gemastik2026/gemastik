@@ -23,7 +23,6 @@ def client():
     app = create_app(
         engine=engine,
         integration_token="integration-secret",
-        officer_token="officer-secret",
         admin_username="admin-test",
         admin_password="password-test-123",
         session_secret="test-session-secret-that-is-long-enough-32",
@@ -39,7 +38,3 @@ def client():
 def integration_headers():
     return {"X-Integration-Token": "integration-secret"}
 
-
-@pytest.fixture()
-def officer_headers():
-    return {"X-Officer-Token": "officer-secret"}

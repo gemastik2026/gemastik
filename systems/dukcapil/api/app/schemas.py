@@ -29,13 +29,6 @@ class StatusRequest(BaseModel):
     verification_code: str = Field(min_length=1, max_length=80)
 
 
-class OfficerDecision(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-
-    status: Literal["under_review", "approved", "rejected"]
-    reason: str = Field(min_length=3, max_length=1000)
-
-
 class LoginRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

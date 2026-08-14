@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 
-def test_catalog_contains_three_mvp_services(client):
-    response = client.get("/api/services")
+def test_catalog_contains_three_mvp_services(client, integration_headers):
+    response = client.get("/integration/v1/services", headers=integration_headers)
 
     assert response.status_code == 200
     assert [item["code"] for item in response.json()] == [
@@ -41,8 +41,8 @@ def test_advertisement_requires_placement_and_rejects_unsupported_file(client, i
     assert any("design" in issue for issue in response.json()["issues"])
 
 
-def test_requirements_include_external_handoff_note(client):
-    response = client.get("/api/services/health_worker_permit/requirements")
+def test_requirements_include_external_handoff_note(client, integration_headers):
+    response = client.get("/integration/v1/services/health_worker_permit/requirements", headers=integration_headers)
 
     assert response.status_code == 200
     assert response.json()["external_handoff"] is True
