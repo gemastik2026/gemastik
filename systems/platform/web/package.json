@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "sh scripts/dev-with-cache-recovery.sh",
+    "dev": "sh scripts/dev-with-cache-recovery.sh --webpack",
     "build": "next build",
     "start": "next start",
     "lint": "eslint .",
