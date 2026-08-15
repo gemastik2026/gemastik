@@ -60,26 +60,34 @@ function DetailItem({
 
 function FileRow({
   file,
+  label,
   pending,
   onDownload,
 }: {
   file: ApplicationFile
+  label: string
   pending: boolean
   onDownload: (file: ApplicationFile) => void
 }) {
   return (
-    <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
+    <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4 sm:flex-row sm:items-center sm:justify-between">
       <div className="flex min-w-0 items-start gap-3">
         <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
           <FileText />
         </div>
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-foreground">{file.nama_file_asli}</p>
+          <p className="truncate text-sm font-medium text-foreground">{label} · {file.nama_file_asli}</p>
           <p className="text-xs text-muted-foreground">{formatBytes(file.ukuran_file)}</p>
         </div>
       </div>
 
-      <Button variant="outline" size="sm" disabled={pending} onClick={() => onDownload(file)}>
+      <Button
+        variant="outline"
+        size="sm"
+        aria-label={`Unduh ${label.toLowerCase()} ${file.nama_file_asli}`}
+        disabled={pending}
+        onClick={() => onDownload(file)}
+      >
         {pending ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
         {pending ? "Mengunduh..." : "Unduh"}
       </Button>
@@ -139,6 +147,11 @@ export default function AdminApplicationDetailPage() {
   const approveValidationError = approveAttempted && !adminResponse.trim() && !resultFile
     ? "Isi jawaban admin atau unggah berkas hasil."
     : null
+  const resultFileError = resultFile && (
+    resultFile.size > 20 * 1024 * 1024 || !RESULT_TYPES.includes(resultFile.type)
+  )
+    ? "Berkas hasil harus PDF, DOC, DOCX, XLS, atau XLSX dengan ukuran maksimal 20 MB."
+    : null
   const rejectionReasonError = rejectAttempted && !rejectionReason.trim()
     ? "Alasan penolakan wajib diisi."
     : null
@@ -165,11 +178,7 @@ export default function AdminApplicationDetailPage() {
       return
     }
 
-    if (
-      resultFile &&
-      (resultFile.size > 20 * 1024 * 1024 || !RESULT_TYPES.includes(resultFile.type))
-    ) {
-      setActionError("Berkas hasil harus PDF, DOC, DOCX, XLS, atau XLSX dengan ukuran maksimal 20 MB.")
+    if (resultFileError) {
       return
     }
 
@@ -269,7 +278,7 @@ export default function AdminApplicationDetailPage() {
         <PageHeader title="Detail Permohonan" />
         <div className="flex flex-wrap items-center gap-3">
           <AdminStatusBadge kind="application" status={application.status} />
-          <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+          <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
             {application.ticket_number}
           </Badge>
         </div>
@@ -284,7 +293,7 @@ export default function AdminApplicationDetailPage() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-6">
-          <MetadataCard title="Data Pemohon" className="rounded-lg">
+          <MetadataCard title="Data Pemohon">
             <dl className="grid gap-5 sm:grid-cols-2">
               <DetailItem label="Nama lengkap" value={application.nama_lengkap} />
               <DetailItem label="NIK" value={application.nik} />
@@ -295,7 +304,7 @@ export default function AdminApplicationDetailPage() {
             </dl>
           </MetadataCard>
 
-          <MetadataCard title="Rincian Permohonan" className="rounded-lg">
+          <MetadataCard title="Rincian Permohonan">
             <dl className="grid gap-5 sm:grid-cols-2">
               <DetailItem label="Informasi yang diminta" value={application.rincian_informasi} wide />
               <DetailItem label="Tujuan penggunaan" value={application.tujuan_penggunaan} wide />
@@ -311,7 +320,7 @@ export default function AdminApplicationDetailPage() {
           </MetadataCard>
 
           {application.admin_response || application.rejection_reason || resultFiles.length > 0 ? (
-            <MetadataCard title="Hasil Pemrosesan" className="rounded-lg">
+            <MetadataCard title="Hasil Pemrosesan">
               <div className="flex flex-col gap-5">
                 {application.admin_response ? (
                   <dl className="grid gap-5">
@@ -332,6 +341,7 @@ export default function AdminApplicationDetailPage() {
                       <FileRow
                         key={file.id}
                         file={file}
+                        label="Hasil"
                         pending={downloadingId === file.id}
                         onDownload={handleDownload}
                       />
@@ -344,7 +354,7 @@ export default function AdminApplicationDetailPage() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <MetadataCard title="Tindakan" className="rounded-lg">
+          <MetadataCard title="Tindakan">
             {application.status === "pending" ? (
               <div className="flex flex-col gap-3">
                 <Button
@@ -372,7 +382,7 @@ export default function AdminApplicationDetailPage() {
             )}
           </MetadataCard>
 
-          <MetadataCard title="Waktu Pemrosesan" className="rounded-lg">
+          <MetadataCard title="Waktu Pemrosesan">
             <dl className="flex flex-col gap-4">
               <DetailItem
                 label="Diajukan"
@@ -389,7 +399,7 @@ export default function AdminApplicationDetailPage() {
             </dl>
           </MetadataCard>
 
-          <MetadataCard title="Dokumen Pemohon" className="rounded-lg">
+          <MetadataCard title="Dokumen Pemohon">
             {inputFiles.length === 0 ? (
               <p className="text-sm text-muted-foreground">Tidak ada dokumen.</p>
             ) : (
@@ -398,6 +408,7 @@ export default function AdminApplicationDetailPage() {
                   <FileRow
                     key={file.id}
                     file={file}
+                    label={file.jenis_berkas === "ktp" ? "KTP" : file.jenis_berkas === "tor" ? "TOR" : "Hasil"}
                     pending={downloadingId === file.id}
                     onDownload={handleDownload}
                   />
@@ -441,26 +452,26 @@ export default function AdminApplicationDetailPage() {
                 />
               </Field>
 
-              <Field data-invalid={Boolean(approveValidationError)}>
+              <Field data-invalid={Boolean(resultFileError)}>
                 <FieldLabel htmlFor="result-file">Berkas hasil (opsional)</FieldLabel>
                 <Input
                   id="result-file"
                   type="file"
                   accept=".pdf,.doc,.docx,.xls,.xlsx"
                   onChange={(event) => setResultFile(event.target.files?.[0] ?? null)}
-                  aria-invalid={Boolean(approveValidationError)}
+                  aria-invalid={Boolean(resultFileError)}
                 />
                 <FieldDescription>
                   PDF, DOC, DOCX, XLS, atau XLSX; maksimal 20 MB.
                 </FieldDescription>
-                <FieldError>{approveValidationError}</FieldError>
+                <FieldError>{resultFileError}</FieldError>
               </Field>
             </FieldGroup>
 
-            {actionError ? (
+            {approveValidationError || actionError ? (
               <Alert variant="destructive">
                 <AlertTitle>Persetujuan gagal diproses</AlertTitle>
-                <AlertDescription>{actionError}</AlertDescription>
+                <AlertDescription>{approveValidationError ?? actionError}</AlertDescription>
               </Alert>
             ) : null}
 

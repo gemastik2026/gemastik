@@ -64,3 +64,22 @@ Raw-palette / forbidden-spacing audit:
 
 - I did not modify API contracts or routing structure beyond adding route coverage in tests.
 - I did not change `dialog.tsx` because the redesigned dialogs already use `DialogHeader`, `DialogTitle`, and `DialogDescription` correctly from the page layer.
+
+## Review Fixes
+
+Applied the requested follow-up fixes after review:
+
+- Corrected PPID geometry by using pill ticket badges (`rounded-full`) and restoring 8px information-card geometry through the base `Card` token/default instead of Task 5 `rounded-lg` overrides.
+- Removed the base shadcn `Card` default shadow so PPID cards are outlined without surface elevation by default.
+- Added `CollectionShell` loading/empty status announcements and responsive desktop/mobile skeleton structures while keeping `Skeleton` and `Empty`.
+- Split application approval validation so invalid result-file MIME/size now sets file-specific `data-invalid`, `aria-invalid`, and adjacent `FieldError`, while submission errors still use the form-level alert.
+- Added human-readable applicant/result document labels (`KTP`, `TOR`, `Hasil`) and accessible download button labels without changing download endpoints or payload behavior.
+- Expanded focused regression coverage for card/shadow geometry, collection-shell accessibility, file-field invalid state, and applicant document labels.
+
+### Review verification
+
+Ran successfully after the review fixes:
+
+- `npm run test -- tests/admin-components.test.tsx tests/route-redirects.test.tsx`
+- `npm run lint`
+- `npm run typecheck`

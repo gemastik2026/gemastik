@@ -32,7 +32,7 @@ function ApplicationTable({ items }: { items: ApplicationSummary[] }) {
           {items.map((item) => (
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap">
-                <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+                <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
                   {item.ticket_number}
                 </Badge>
               </TableCell>
@@ -72,10 +72,10 @@ function ApplicationMobileCards({ items }: { items: ApplicationSummary[] }) {
       aria-label="Daftar permohonan mobile"
     >
       {items.map((item) => (
-        <Card key={item.id} className="rounded-lg py-0 shadow-none" role="listitem">
+        <Card key={item.id} className="py-0" role="listitem">
           <CardContent className="flex flex-col gap-4 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+              <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
                 {item.ticket_number}
               </Badge>
               <AdminStatusBadge kind="application" status={item.status} />

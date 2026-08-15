@@ -164,6 +164,22 @@ const applicationDetailFixture = {
   updated_at: "2026-08-10T08:00:00Z",
   berkas: [
     {
+      id: 11,
+      jenis_berkas: "ktp",
+      nama_file_asli: "ktp-siti.pdf",
+      tipe_mime: "application/pdf",
+      ukuran_file: 32000,
+      uploaded_at: "2026-08-10T08:05:00Z",
+    },
+    {
+      id: 12,
+      jenis_berkas: "tor",
+      nama_file_asli: "tor-siti.pdf",
+      tipe_mime: "application/pdf",
+      ukuran_file: 56000,
+      uploaded_at: "2026-08-10T08:06:00Z",
+    },
+    {
       id: 55,
       jenis_berkas: "result",
       nama_file_asli: "jawaban.pdf",
@@ -297,6 +313,10 @@ describe("admin shell components", () => {
       "card-description",
     )
     expect(screen.getByText("Isi metadata").closest('[data-slot="card-content"]')).toBeTruthy()
+    expect(screen.getByText("Isi metadata").closest('[data-slot="card"]')).toHaveClass(
+      "rounded-xl",
+      "shadow-none",
+    )
   })
 
   it("keeps the shared shell content wrapper gutters around the 1280px layout", () => {
@@ -427,6 +447,36 @@ describe("admin shell components", () => {
       )
     })
   })
+
+  it("announces collection loading with responsive skeleton structures", () => {
+    const { container } = render(
+      <CollectionShell loading toolbar={<div>Toolbar</div>}>
+        <div>Rows</div>
+      </CollectionShell>,
+    )
+
+    const status = screen.getByRole("status", { name: "Memuat data" })
+    expect(status).toHaveAttribute("aria-live", "polite")
+    expect(container.querySelector('[data-loading-view="desktop"]')).toBeTruthy()
+    expect(container.querySelector('[data-loading-view="mobile"]')).toBeTruthy()
+    expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(4)
+  })
+
+  it("announces the empty async state as a status", () => {
+    render(
+      <CollectionShell
+        toolbar={<div>Toolbar</div>}
+        loading={false}
+        empty={<div>Belum ada data</div>}
+        error={null}
+        pagination={null}
+      >
+        <div>Rows</div>
+      </CollectionShell>,
+    )
+
+    expect(screen.getByRole("status")).toHaveTextContent("Belum ada data")
+  })
 })
 
 describe("admin request workflows", () => {
@@ -484,6 +534,7 @@ describe("admin request workflows", () => {
     expect(
       within(mobileList).getByRole("link", { name: /detail/i }),
     ).toHaveAttribute("href", "/admin/permohonan/7")
+    expect(screen.getAllByText("REQ-007")[0]).toHaveClass("rounded-full")
   })
 
   it("keeps the objection queue query intact and renders mobile cards", async () => {
@@ -544,7 +595,7 @@ describe("admin detail workflows", () => {
       "/admin/permohonan/antrian",
     )
 
-    fireEvent.click(screen.getByRole("button", { name: /^unduh$/i }))
+    fireEvent.click(screen.getByRole("button", { name: /unduh hasil jawaban\.pdf/i }))
 
     await waitFor(() => {
       expect(downloadFileMock).toHaveBeenCalledWith(
@@ -588,6 +639,26 @@ describe("admin detail workflows", () => {
     expect((requestBody as FormData).get("admin_response")).toBe("Jawaban final")
   })
 
+  it("marks the result file field invalid for unsupported uploads without changing the approval payload contract", async () => {
+    apiFetchMock.mockResolvedValueOnce(applicationDetailFixture)
+
+    renderApplicationDetail("/admin/permohonan/7")
+
+    await screen.findByRole("button", { name: /setujui/i })
+
+    fireEvent.click(screen.getByRole("button", { name: /setujui/i }))
+    const invalidFile = new File(["bad"], "hasil.png", { type: "image/png" })
+    fireEvent.change(screen.getByLabelText(/berkas hasil/i), {
+      target: { files: [invalidFile] },
+    })
+    fireEvent.click(screen.getByRole("button", { name: /konfirmasi persetujuan/i }))
+
+    expect(await screen.findByText(/berkas hasil harus pdf, doc, docx, xls, atau xlsx/i)).toBeInTheDocument()
+    expect(screen.getByLabelText(/berkas hasil/i)).toHaveAttribute("aria-invalid", "true")
+    expect(screen.getByLabelText(/berkas hasil/i).closest('[data-slot="field"]')).toHaveAttribute("data-invalid", "true")
+    expect(apiFetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it("marks the rejection field invalid before posting and keeps the payload unchanged", async () => {
     apiFetchMock
       .mockResolvedValueOnce(applicationDetailFixture)
@@ -621,6 +692,15 @@ describe("admin detail workflows", () => {
         }),
       )
     })
+  })
+
+  it("shows KTP and TOR labels for applicant documents", async () => {
+    apiFetchMock.mockResolvedValueOnce(applicationDetailFixture)
+
+    renderApplicationDetail("/admin/permohonan/7")
+
+    await screen.findByText(/KTP · ktp-siti\.pdf/i)
+    expect(screen.getByText(/TOR · tor-siti\.pdf/i)).toBeInTheDocument()
   })
 
   it("keeps the objection back link, download endpoint, and response payload", async () => {

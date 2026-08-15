@@ -33,12 +33,12 @@ function ObjectionTable({ items }: { items: ObjectionSummary[] }) {
           {items.map((item) => (
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap">
-                <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+                <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
                   {item.ticket_number}
                 </Badge>
               </TableCell>
               <TableCell className="whitespace-nowrap">
-                <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+                <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
                   {item.nomor_permohonan}
                 </Badge>
               </TableCell>
@@ -78,10 +78,10 @@ function ObjectionMobileCards({ items }: { items: ObjectionSummary[] }) {
       aria-label="Daftar keberatan mobile"
     >
       {items.map((item) => (
-        <Card key={item.id} className="rounded-lg py-0 shadow-none" role="listitem">
+        <Card key={item.id} className="py-0" role="listitem">
           <CardContent className="flex flex-col gap-4 p-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+              <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
                 {item.ticket_number}
               </Badge>
               <AdminStatusBadge kind="objection" status={item.status} />

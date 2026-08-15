@@ -163,7 +163,7 @@ export default function AdminObjectionDetailPage() {
         <PageHeader title="Detail Keberatan" />
         <div className="flex flex-wrap items-center gap-3">
           <AdminStatusBadge kind="objection" status={objection.status} />
-          <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+          <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
             {objection.ticket_number}
           </Badge>
         </div>
@@ -178,7 +178,7 @@ export default function AdminObjectionDetailPage() {
 
       <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_320px]">
         <div className="flex flex-col gap-6">
-          <MetadataCard title="Data Pengaju Keberatan" className="rounded-lg">
+          <MetadataCard title="Data Pengaju Keberatan">
             <dl className="grid gap-5 sm:grid-cols-2">
               <DetailItem label="Nama lengkap" value={objection.nama_lengkap} />
               <DetailItem label="Nomor telepon" value={objection.no_telpon} />
@@ -187,7 +187,7 @@ export default function AdminObjectionDetailPage() {
             </dl>
           </MetadataCard>
 
-          <MetadataCard title="Detail Keberatan" className="rounded-lg">
+          <MetadataCard title="Detail Keberatan">
             <dl className="grid gap-5 sm:grid-cols-2">
               <DetailItem label="Nomor permohonan" value={objection.nomor_permohonan} />
               <DetailItem label="Jenis keberatan" value={objection.jenis_keberatan} />
@@ -197,7 +197,7 @@ export default function AdminObjectionDetailPage() {
           </MetadataCard>
 
           {objection.admin_response ? (
-            <MetadataCard title="Tanggapan Atasan PPID" className="rounded-lg">
+            <MetadataCard title="Tanggapan Atasan PPID">
               <p className="whitespace-pre-wrap text-sm leading-7 text-foreground">
                 {objection.admin_response}
               </p>
@@ -206,7 +206,7 @@ export default function AdminObjectionDetailPage() {
         </div>
 
         <div className="flex flex-col gap-6">
-          <MetadataCard title="Tindakan" className="rounded-lg">
+          <MetadataCard title="Tindakan">
             {objection.status === "pending" ? (
               <Button
                 className="w-full"
@@ -223,7 +223,7 @@ export default function AdminObjectionDetailPage() {
             )}
           </MetadataCard>
 
-          <MetadataCard title="Waktu Pemrosesan" className="rounded-lg">
+          <MetadataCard title="Waktu Pemrosesan">
             <dl className="flex flex-col gap-4">
               <DetailItem
                 label="Diajukan"
@@ -240,11 +240,11 @@ export default function AdminObjectionDetailPage() {
             </dl>
           </MetadataCard>
 
-          <MetadataCard title="File Pendukung" className="rounded-lg">
+          <MetadataCard title="File Pendukung">
             {!objection.berkas ? (
               <p className="text-sm text-muted-foreground">Tidak ada file pendukung.</p>
             ) : (
-              <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-4">
+              <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
                 <div className="flex items-start gap-3">
                   <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                     <FileText />
