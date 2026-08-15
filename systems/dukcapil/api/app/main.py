@@ -9,6 +9,7 @@ from pathlib import Path
 from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from .config import settings
@@ -74,13 +75,66 @@ def _safe_application(application: Application, events: list[ApplicationEvent], 
     return result
 
 
+def _status_page(
+    applications: list[Application],
+    *,
+    page: int,
+    page_size: int,
+    total_items: int,
+    session: Session,
+) -> dict[str, object]:
+    return {
+        "items": [
+            _safe_application(application, _application_events(session, application.id))
+            for application in applications
+        ],
+        "page": page,
+        "page_size": page_size,
+        "total_items": total_items,
+        "total_pages": (total_items + page_size - 1) // page_size if total_items else 0,
+    }
+
+
+def _application_events(session: Session, application_id: str) -> list[ApplicationEvent]:
+    return list(session.exec(
+        select(ApplicationEvent)
+        .where(ApplicationEvent.application_id == application_id)
+        .order_by(ApplicationEvent.created_at, ApplicationEvent.id)
+    ).all())
+
+
 def _lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
     with Session(request.app.state.engine) as session:
-        application = session.exec(select(Application).where(Application.ticket_number == body.ticket_number.strip().upper())).first()
-        if application is None or not secrets.compare_digest(application.verification_code, body.verification_code):
-            raise HTTPException(status_code=404, detail="Permohonan tidak ditemukan")
-        events = session.exec(select(ApplicationEvent).where(ApplicationEvent.application_id == application.id).order_by(ApplicationEvent.created_at)).all()
-        return _safe_application(application, list(events))
+        if body.ticket_number:
+            application = session.exec(
+                select(Application).where(
+                    Application.ticket_number == body.ticket_number.strip().upper(),
+                )
+            ).first()
+            if application is None:
+                return _status_page([], page=1, page_size=1, total_items=0, session=session)
+            return _status_page([application], page=1, page_size=1, total_items=1, session=session)
+
+        page = body.page or 1
+        page_size = body.page_size or 5
+        nik = body.nik.strip() if body.nik else ""
+        total_items = session.exec(
+            select(func.count(Application.id)).where(Application.nik == nik)
+        ).one()
+        applications = list(session.exec(
+            select(Application)
+            .where(Application.nik == nik)
+            .order_by(Application.created_at.desc(), Application.id.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        ).all())
+        return _status_page(
+            applications,
+            page=page,
+            page_size=page_size,
+            total_items=total_items,
+            session=session,
+        )
 
 
 def _create_application(request: Request, service_code: str, body: DraftRequest) -> dict[str, object]:
@@ -95,18 +149,19 @@ def _create_application(request: Request, service_code: str, body: DraftRequest)
         if existing:
             if existing.request_hash != request_hash:
                 raise HTTPException(status_code=409, detail="Idempotency-Key sudah dipakai untuk payload lain")
-            return {"status": "duplicate", "ticket_number": existing.ticket_number, "verification_code": existing.verification_code}
+            return {"status": "duplicate", "ticket_number": existing.ticket_number}
         validation = validate_draft(service_code, body.payload, [document.model_dump() for document in body.documents])
         if not validation["valid"]:
             raise HTTPException(status_code=422, detail=validation)
         ticket = f"DKP-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
-        verification_code = secrets.token_urlsafe(20)
+        nik = body.payload.get("nik")
+        stored_nik = nik.strip() if isinstance(nik, str) and len(nik.strip()) == 16 and nik.strip().isdigit() else None
         application = Application(
             ticket_number=ticket,
             service_code=service_code,
+            nik=stored_nik,
             request_hash=request_hash,
             idempotency_key=idempotency_key,
-            verification_code=verification_code,
             payload_json=json.dumps(body.payload, sort_keys=True),
             documents_json="[]",
         )
@@ -123,7 +178,7 @@ def _create_application(request: Request, service_code: str, body: DraftRequest)
         except Exception:
             remove_persisted_documents(request.app.state.document_storage_dir, stored_documents)
             raise
-        return {"status": "submitted", "ticket_number": ticket, "verification_code": verification_code}
+        return {"status": "submitted", "ticket_number": ticket}
 
 
 def create_app(

@@ -3,7 +3,6 @@ import { run } from "@openai/agents";
 import {
   buildGovConversationAgent,
   shouldForceKnowledgeSearch,
-  shouldForceStatusLookup,
   type RunControl,
 } from "@/lib/gov-agent/agent-factory";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
@@ -64,7 +63,7 @@ function live(): LiveGovAgent {
   };
 }
 
-function harness(forceKnowledgeSearch = false, forceStatusLookup = false) {
+function harness(forceKnowledgeSearch = false) {
   const events: StreamEvent[] = [];
   const control: RunControl = {
     handoffRequested: null,
@@ -82,7 +81,6 @@ function harness(forceKnowledgeSearch = false, forceStatusLookup = false) {
     sink: { emit: (event) => events.push(event) },
     control,
     forceKnowledgeSearch,
-    forceStatusLookup,
     deps: {
       answerInformation: async ({ onToken, onCitation }) => {
         onToken("Jawaban ");
@@ -148,15 +146,6 @@ describe("buildGovConversationAgent", () => {
     expect(shouldForceKnowledgeSearch(text)).toBe(expected);
   });
 
-  it.each([
-    ["cek status permohonan dengan nomor tiket T-1", true],
-    ["lacak pengajuan saya", true],
-    ["saya ingin mengajukan permohonan", false],
-    ["apa syarat permohonan informasi?", false],
-  ])("routes %s to status lookup=%s", (text, expected) => {
-    expect(shouldForceStatusLookup(text)).toBe(expected);
-  });
-
   it("forces the information tool when the turn is routed as an information query", () => {
     const { built } = harness(true);
     expect(built.agent.modelSettings.toolChoice).toBe("knowledge_search");
@@ -165,10 +154,10 @@ describe("buildGovConversationAgent", () => {
     );
   });
 
-  it("forces the available status tool for a status lookup turn", () => {
-    const { built } = harness(false, true);
-    expect(built.agent.modelSettings.toolChoice).toBe("ppid_lookup_status");
-    expect(String(built.agent.instructions)).toContain(
+  it("leaves status tool selection to the model", () => {
+    const { built } = harness(false);
+    expect(built.agent.modelSettings.toolChoice).toBe("auto");
+    expect(String(built.agent.instructions)).not.toContain(
       "Panggil tool `ppid_lookup_status` sekarang sebelum menulis teks apa pun.",
     );
   });

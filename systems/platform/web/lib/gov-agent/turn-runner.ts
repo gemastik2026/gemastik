@@ -7,7 +7,6 @@ import {
   type AgentFactoryDeps,
   type RunControl,
   shouldForceKnowledgeSearch,
-  shouldForceStatusLookup,
 } from "./agent-factory";
 import {
   handleMutationInterruption,
@@ -273,10 +272,6 @@ export async function runGovAgentTurn(input: {
     && attachments.length === 0
     && availableAttachments.length === 0
     && shouldForceKnowledgeSearch(input.turn.text);
-  const routeToStatus = input.turn.type === "message"
-    && input.runState === null
-    && attachments.length === 0
-    && shouldForceStatusLookup(input.turn.text);
   const gateRef = { current: gate };
   const submitToolNames = new Set(
     live.tools
@@ -293,7 +288,6 @@ export async function runGovAgentTurn(input: {
     sink: { emit },
     control,
     forceKnowledgeSearch: routeToKnowledge,
-    forceStatusLookup: routeToStatus,
     deps: {
       dispatch: deps.dispatch,
       answerInformation: deps.answerInformation,

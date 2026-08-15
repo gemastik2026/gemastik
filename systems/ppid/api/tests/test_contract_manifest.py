@@ -94,7 +94,7 @@ def test_required_defs_exist() -> None:
         "validation",
         "createResult",
         "safeStatus",
-        "statusList",
+        "statusPage",
         "publicInformationSearch",
         "publicInformationSearchResult",
         "serviceStatistics",

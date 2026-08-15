@@ -193,7 +193,13 @@ class InformationRequestService:
             raise
 
     @staticmethod
-    def lookup(session: Session, identifier: StatusIdentifier) -> list[PublicStatusRead]:
+    def lookup(
+        session: Session,
+        identifier: StatusIdentifier,
+        *,
+        page: int = 1,
+        page_size: int = 10,
+    ) -> list[PublicStatusRead]:
         if identifier.ticket_number and identifier.nik:
             request = session.exec(
                 select(PermohonanInformasi).where(
@@ -229,7 +235,9 @@ class InformationRequestService:
                 select(PermohonanInformasi)
                 .where(PermohonanInformasi.nik == identifier.nik.strip())
                 .order_by(PermohonanInformasi.created_at.desc())
-                .limit(10)
+                .order_by(PermohonanInformasi.id.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
             ).all()
             results: list[PublicStatusRead] = []
             for req in items:

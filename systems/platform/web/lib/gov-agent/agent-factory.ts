@@ -19,7 +19,7 @@ import {
 } from "./agent-instructions";
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
 import { buildSubmitTools } from "./skill-tools";
-import { toGovAgentModelToolName, toGovAgentStreamToolName } from "./tool-names";
+import { toGovAgentStreamToolName } from "./tool-names";
 import type { DispatchMutationFn, MutationDispatchResult } from "./mutation-dispatch";
 import type { Citation, GateState, StreamEvent } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
@@ -95,8 +95,6 @@ const INFORMATION_QUESTION_PATTERN =
   /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|syarat|persyaratan|ketentuan|alur|prosedur|regulasi|kontak|alamat|jam|tarif|biaya)\b/i;
 const WORKFLOW_REQUEST_PATTERN =
   /\b(ajukan|mengajukan|daftar|kirim|submit|buat(?:kan)?|mulai pengajuan|isi formulir|proses(?:kan)?|cek status|lacak|tracking|nomor tiket)\b/i;
-const STATUS_LOOKUP_REQUEST_PATTERN =
-  /\b(cek\s+status|status\s+(?:permohonan|pengajuan|tiket)|lacak(?:\s+(?:status|permohonan|pengajuan))?|tracking|nomor\s+tiket)\b/i;
 
 /**
  * Local models can answer an information question directly even when the
@@ -118,10 +116,6 @@ export function shouldForceKnowledgeSearch(text: string): boolean {
   if (asksForInformation && asksHowTo) return true;
   if (WORKFLOW_REQUEST_PATTERN.test(normalized)) return false;
   return asksForInformation || /[?؟]\s*$/.test(normalized);
-}
-
-export function shouldForceStatusLookup(text: string): boolean {
-  return STATUS_LOOKUP_REQUEST_PATTERN.test(text.trim());
 }
 
 function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: string[]): MCPServer {
@@ -200,7 +194,6 @@ export function buildGovConversationAgent(input: {
   control: RunControl;
   deps: AgentFactoryDeps;
   forceKnowledgeSearch?: boolean;
-  forceStatusLookup?: boolean;
 }): BuiltGovConversationAgent {
   const {
     live,
@@ -213,7 +206,6 @@ export function buildGovConversationAgent(input: {
     control,
     deps,
     forceKnowledgeSearch = false,
-    forceStatusLookup = false,
   } = input;
   const answerInfo = deps.answerInformation ?? answerInformation;
   const availableAttachmentById = new Map(
@@ -407,19 +399,6 @@ export function buildGovConversationAgent(input: {
     return mcpServerFactory(endpoint, allowedTools);
   });
 
-  const statusTool = forceStatusLookup
-    ? live.tools.find(
-      (tool) =>
-        tool.available
-        && !tool.mutation
-        && /status|lookup/i.test(`${tool.name} ${tool.description}`),
-    )
-    : undefined;
-  const forcedToolChoice = forceKnowledgeSearch
-    ? "knowledge_search"
-    : statusTool
-      ? toGovAgentModelToolName(statusTool.name)
-      : undefined;
   const instructions = [
     compileGovAgentInstructions(live),
     attachmentCapabilityInstructions(availableAttachments),
@@ -433,15 +412,6 @@ export function buildGovConversationAgent(input: {
       "Jangan menjawab langsung, meminta data layanan, atau memanggil submit_* terlebih dahulu.",
       "Setelah hasil tool kembali, gunakan hasilnya dan citation apa adanya.",
     ].join("\n\n")
-    : statusTool
-      ? [
-        instructions,
-        "## ATURAN TURN SAAT INI",
-        "Warga meminta cek atau lacak status permohonan.",
-        `Panggil tool \`${toGovAgentModelToolName(statusTool.name)}\` sekarang sebelum menulis teks apa pun.`,
-        "Gunakan nomor tiket dari pesan warga pada parameter ticket_number.",
-        "Jangan menjawab dengan status tebakan atau hanya mengatakan sedang menunggu.",
-      ].join("\n\n")
     : instructions;
 
   const agent = new Agent({
@@ -451,7 +421,7 @@ export function buildGovConversationAgent(input: {
     modelSettings: {
       temperature: 0,
       parallelToolCalls: false,
-      toolChoice: forcedToolChoice ?? "auto",
+      toolChoice: forceKnowledgeSearch ? "knowledge_search" : "auto",
     },
     tools: [...platformTools, ...submitTools] as never,
     mcpServers,

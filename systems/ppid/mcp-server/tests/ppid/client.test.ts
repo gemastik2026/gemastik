@@ -175,8 +175,8 @@ describe("PpidClient", () => {
           ok: true,
           status: 200,
           headers: new Headers(),
-          text: async () => JSON.stringify([]),
-          json: async () => [],
+          text: async () => JSON.stringify({ items: [], page: 1, page_size: 1, total_items: 0, total_pages: 0 }),
+          json: async () => ({ items: [], page: 1, page_size: 1, total_items: 0, total_pages: 0 }),
         });
       }));
 
@@ -393,11 +393,17 @@ describe("PpidClient", () => {
       });
     });
 
-    it("lookup returns status array", async () => {
-      vi.stubGlobal("fetch", mockFetch(200, [informationStatus]));
+    it("lookup returns a paginated status page", async () => {
+      vi.stubGlobal("fetch", mockFetch(200, {
+        items: [informationStatus],
+        page: 1,
+        page_size: 1,
+        total_items: 1,
+        total_pages: 1,
+      }));
       const result = await client.lookup({ ticket_number: "PPID-001" }, signal);
-      expect(result).toHaveLength(1);
-      expect(result[0].ticket_number).toBe("PPID-001");
+      expect(result.items).toHaveLength(1);
+      expect(result.items[0].ticket_number).toBe("PPID-001");
     });
 
     it("reconcile wraps the API status object in the MCP status list", async () => {

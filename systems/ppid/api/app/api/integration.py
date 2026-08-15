@@ -8,7 +8,8 @@ from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+from sqlalchemy import func
 from sqlmodel import Session, select
 
 from app.core.uploads import KTP_POLICY, TOR_POLICY, validate_upload
@@ -45,6 +46,16 @@ class IntegrationLookupRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     ticket_number: str | None = Field(default=None, min_length=1, max_length=50)
     nik: str | None = Field(default=None, pattern=r"^\d{16}$")
+    page: int | None = Field(default=None, ge=1)
+    page_size: int | None = Field(default=None, ge=1, le=10)
+
+    @model_validator(mode="after")
+    def validate_identifier_and_pagination(self) -> "IntegrationLookupRequest":
+        if bool(self.ticket_number) == bool(self.nik):
+            raise ValueError("Provide exactly one of ticket_number or nik")
+        if self.ticket_number and (self.page is not None or self.page_size is not None):
+            raise ValueError("Pagination is only supported for NIK lookups")
+        return self
 
 
 class IntegrationReconcileRequest(BaseModel):
@@ -75,6 +86,16 @@ class IntegrationStatusRead(BaseModel):
     processed_at: datetime | None
     admin_response: str | None
     rejection_reason: str | None
+
+
+class IntegrationStatusPage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    items: list[IntegrationStatusRead]
+    page: int = Field(ge=1)
+    page_size: int = Field(ge=1, le=10)
+    total_items: int = Field(ge=0)
+    total_pages: int = Field(ge=0)
 
 
 class IntegrationPublicInformationSearchRequest(BaseModel):
@@ -220,13 +241,13 @@ def validate_objection(
 
 @router.post(
     "/information-requests/lookup",
-    response_model=list[IntegrationStatusRead],
+    response_model=IntegrationStatusPage,
     dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
 )
 def lookup_request(
     payload: IntegrationLookupRequest,
     session: Annotated[Session, Depends(get_db)],
-) -> list[IntegrationStatusRead]:
+) -> IntegrationStatusPage:
     ticket = payload.ticket_number.strip().upper() if payload.ticket_number else None
     nik = payload.nik.strip() if payload.nik else None
 
@@ -239,12 +260,19 @@ def lookup_request(
         if request is not None:
             identifier = StatusIdentifier(
                 ticket_number=ticket,
-                nik=nik or request.nik,
+                nik=request.nik,
             )
-            return [
+            items = [
                 _project_information_status(item)
                 for item in InformationRequestService.lookup(session, identifier)
             ]
+            return IntegrationStatusPage(
+                items=items,
+                page=1,
+                page_size=1,
+                total_items=len(items),
+                total_pages=1 if items else 0,
+            )
 
         objection = session.exec(
             select(KeberatanInformasi).where(
@@ -252,26 +280,45 @@ def lookup_request(
             )
         ).first()
         if objection is None:
-            return []
-        if nik:
-            parent = session.get(PermohonanInformasi, objection.permohonan_id)
-            if parent is None or not secrets.compare_digest(parent.nik, nik):
-                return []
-        return [_project_objection_status(session, objection)]
-
-    if not nik:
-        raise HTTPException(
-            status_code=422,
-            detail="Provide exactly one of ticket_number or nik",
+            return IntegrationStatusPage(
+                items=[],
+                page=1,
+                page_size=1,
+                total_items=0,
+                total_pages=0,
+            )
+        item = _project_objection_status(session, objection)
+        return IntegrationStatusPage(
+            items=[item],
+            page=1,
+            page_size=1,
+            total_items=1,
+            total_pages=1,
         )
 
-    return [
+    page = payload.page or 1
+    page_size = payload.page_size or 5
+    total = session.exec(
+        select(func.count(PermohonanInformasi.id)).where(
+            PermohonanInformasi.nik == nik,
+        )
+    ).one()
+    items = [
         _project_information_status(item)
         for item in InformationRequestService.lookup(
             session,
             StatusIdentifier(nik=nik),
+            page=page,
+            page_size=page_size,
         )
     ]
+    return IntegrationStatusPage(
+        items=items,
+        page=page,
+        page_size=page_size,
+        total_items=total,
+        total_pages=(total + page_size - 1) // page_size if total else 0,
+    )
 
 
 @router.post(

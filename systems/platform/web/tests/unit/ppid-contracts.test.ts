@@ -74,12 +74,42 @@ describe("lookupStatusInputSchema", () => {
     expect(() => lookupStatusInputSchema.parse({ nik: "3520011234567890" })).not.toThrow();
   });
 
+  it("parses a paginated NIK lookup", () => {
+    expect(() => lookupStatusInputSchema.parse({
+      nik: "3520011234567890",
+      page: 2,
+      page_size: 10,
+    })).not.toThrow();
+  });
+
   it("rejects empty input", () => {
     expect(() => lookupStatusInputSchema.parse({})).toThrow();
   });
 
   it("rejects extra keys", () => {
     expect(() => lookupStatusInputSchema.parse({ ticket_number: "001/PPID/VII/2026", extra: true })).toThrow();
+  });
+
+  it("rejects both identifiers", () => {
+    expect(() => lookupStatusInputSchema.parse({
+      ticket_number: "001/PPID/VII/2026",
+      nik: "3520011234567890",
+    })).toThrow();
+  });
+
+  it("rejects pagination on a ticket lookup", () => {
+    expect(() => lookupStatusInputSchema.parse({
+      ticket_number: "001/PPID/VII/2026",
+      page: 2,
+    })).toThrow();
+  });
+
+  it("rejects an invalid NIK and oversized page", () => {
+    expect(() => lookupStatusInputSchema.parse({ nik: "123" })).toThrow();
+    expect(() => lookupStatusInputSchema.parse({
+      nik: "3520011234567890",
+      page_size: 11,
+    })).toThrow();
   });
 });
 
@@ -125,8 +155,9 @@ describe("permohonanInfoSchema", () => {
 });
 
 describe("lookupStatusResultSchema", () => {
-  it("parses an array of permohonan info", () => {
-    const result = [{
+  it("parses a paginated result", () => {
+    const result = {
+      items: [{
       ticket_number: "001/PPID/VII/2026",
       rincian_informasi: "Data",
       status: "Diproses",
@@ -134,20 +165,28 @@ describe("lookupStatusResultSchema", () => {
       processed_at: null,
       admin_response: null,
       rejection_reason: null,
-    }];
+      }],
+      page: 1,
+      page_size: 5,
+      total_items: 1,
+      total_pages: 1,
+    };
     expect(() => lookupStatusResultSchema.parse(result)).not.toThrow();
   });
 
-  it("parses an empty array", () => {
-    expect(() => lookupStatusResultSchema.parse([])).not.toThrow();
+  it("parses an empty page", () => {
+    expect(() => lookupStatusResultSchema.parse({
+      items: [],
+      page: 1,
+      page_size: 5,
+      total_items: 0,
+      total_pages: 0,
+    })).not.toThrow();
   });
-});
 
-describe("lookupStatusEnvelopeSchema", () => {
-  it("parses ok response with data array", () => {
-    const envelope = {
-      ok: true,
-      data: [{
+  it("rejects NIK in a result item", () => {
+    expect(() => lookupStatusResultSchema.parse({
+      items: [{
         ticket_number: "001/PPID/VII/2026",
         rincian_informasi: "Data",
         status: "Diproses",
@@ -155,7 +194,27 @@ describe("lookupStatusEnvelopeSchema", () => {
         processed_at: null,
         admin_response: null,
         rejection_reason: null,
+        nik: "3520011234567890",
       }],
+      page: 1,
+      page_size: 5,
+      total_items: 1,
+      total_pages: 1,
+    })).toThrow();
+  });
+});
+
+describe("lookupStatusEnvelopeSchema", () => {
+  it("parses ok response with page data", () => {
+    const envelope = {
+      ok: true,
+      data: {
+        items: [],
+        page: 1,
+        page_size: 5,
+        total_items: 0,
+        total_pages: 0,
+      },
     };
     expect(() => lookupStatusEnvelopeSchema.parse(envelope)).not.toThrow();
   });

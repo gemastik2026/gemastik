@@ -177,12 +177,12 @@ function runTurn(input: {
 }
 
 describe("runGovAgentTurn — information flow", () => {
-  it("forces the MCP status tool for a status lookup message", async () => {
+  it("keeps status tool selection agentic for a status lookup message", async () => {
     const model = new ScriptedModel([
       {
         kind: "tool_call",
         tool: "ppid_lookup_status",
-        arguments: { ticket_number: "T-1" },
+        arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       },
       { kind: "text", text: "Status permohonan T-1 sedang diproses." },
     ]);
@@ -196,8 +196,16 @@ describe("runGovAgentTurn — information flow", () => {
         description: "Cek status permohonan berdasarkan nomor tiket.",
         inputSchema: {
           type: "object" as const,
-          properties: { ticket_number: { type: "string" } },
-          required: ["ticket_number"],
+          properties: {
+            ticket_number: { type: "string" },
+            nik: { type: "string", pattern: "^[0-9]{16}$" },
+            page: { type: "integer", minimum: 1 },
+            page_size: { type: "integer", minimum: 1, maximum: 10 },
+          },
+          oneOf: [
+            { required: ["ticket_number"] },
+            { required: ["nik"] },
+          ],
           additionalProperties: false,
         },
       }],
@@ -209,7 +217,7 @@ describe("runGovAgentTurn — information flow", () => {
       runState: null,
       turn: {
         type: "message",
-        text: "Cek status permohonan dengan nomor tiket T-1",
+        text: "Saya lupa nomor tiket, cek semua riwayat saya dengan NIK 1234567890123456",
         attachmentIds: [],
       },
       live: liveWithStatusTool(),
@@ -224,7 +232,7 @@ describe("runGovAgentTurn — information flow", () => {
       },
     });
 
-    expect(model.requests[0]?.modelSettings?.toolChoice).toBe("ppid_lookup_status");
+    expect(model.requests[0]?.modelSettings?.toolChoice).toBe("auto");
     expect(boundary.messages.at(-1)?.content).toContain("Status permohonan T-1");
   });
 

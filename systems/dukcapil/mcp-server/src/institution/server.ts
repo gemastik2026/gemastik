@@ -25,7 +25,6 @@ export type InstitutionValidation = {
 export type InstitutionSubmission = {
   status: "submitted" | "duplicate" | "unknown";
   ticket_number: string;
-  verification_code?: string;
 };
 
 export type InstitutionStatus = {
@@ -35,8 +34,19 @@ export type InstitutionStatus = {
   applicant?: string;
   submitted_at?: string;
   updated_at?: string;
-  verification_code?: string | null;
   events?: unknown[];
+};
+
+export type InstitutionStatusInput =
+  | { ticket_number: string; nik?: never; page?: never; page_size?: never }
+  | { ticket_number?: never; nik: string; page?: number; page_size?: number };
+
+export type InstitutionStatusPage = {
+  items: InstitutionStatus[];
+  page: number;
+  page_size: number;
+  total_items: number;
+  total_pages: number;
 };
 
 export interface InstitutionClient {
@@ -45,7 +55,7 @@ export interface InstitutionClient {
   getRequirements(serviceCode: string, signal: AbortSignal): Promise<unknown>;
   validate(serviceCode: string, draft: InstitutionDraft, signal: AbortSignal): Promise<InstitutionValidation>;
   submit(serviceCode: string, draft: InstitutionDraft, idempotencyKey: string, signal: AbortSignal): Promise<InstitutionSubmission>;
-  status(input: { ticket_number: string; verification_code: string }, signal: AbortSignal): Promise<InstitutionStatus>;
+  status(input: InstitutionStatusInput, signal: AbortSignal): Promise<InstitutionStatusPage>;
 }
 
 type DocumentPolicy = Record<string, {
@@ -87,10 +97,14 @@ const submitSchema = draftSchema.extend({
   documents: z.array(documentSchema.extend({ data: base64Schema, sha256: checksumSchema })).max(12),
   idempotency_key: z.string().uuid(),
 });
-const statusSchema = z.object({
-  ticket_number: z.string().min(1).max(40),
-  verification_code: z.string().min(1).max(80),
-});
+const statusSchema = z.union([
+  z.object({ ticket_number: z.string().min(1).max(40) }).strict(),
+  z.object({
+    nik: z.string().regex(/^\d{16}$/),
+    page: z.number().int().min(1).optional(),
+    page_size: z.number().int().min(1).max(10).optional(),
+  }).strict(),
+]);
 
 const validationOutputSchema = {
   success: z.literal(true),
@@ -260,14 +274,14 @@ export function createInstitutionMcpServer(client: InstitutionClient, config: In
     `${config.institution}.get_application_status`,
     {
       title: "Status pengajuan",
-      description: "Periksa status pengajuan menggunakan nomor tiket dan kode verifikasi.",
-      inputSchema: statusSchema.shape,
+      description: "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi.",
+      inputSchema: statusSchema,
       outputSchema: genericOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     },
     async (input, { signal }) => {
       try {
-        return envelope(await client.status(input as { ticket_number: string; verification_code: string }, signalOrNew(signal)));
+        return envelope(await client.status(input as InstitutionStatusInput, signalOrNew(signal)));
       } catch (error) {
         return errorEnvelope(error);
       }
