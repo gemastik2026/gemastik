@@ -1,0 +1,27 @@
+{
+  "institution": "Dukcapil",
+  "identifier": "NIK (redacted)",
+  "page_size": 5,
+  "pages": [
+    {
+      "page": 1,
+      "total_items": 6,
+      "total_pages": 2,
+      "items": [
+        "DKP-2026-D6C826F2",
+        "DKP-2026-ED812C85",
+        "DKP-2026-B6AFD9FA",
+        "DKP-2026-E3A9E62B",
+        "DKP-2026-0D971382"
+      ]
+    },
+    {
+      "page": 2,
+      "total_items": 6,
+      "total_pages": 2,
+      "items": ["DKP-2026-7DF86481"]
+    }
+  ],
+  "safe_projection_fields": ["ticket_number", "service_code", "status", "submitted_at", "updated_at"],
+  "redacted_fields": ["nik", "verification_code", "events"]
+}

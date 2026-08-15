@@ -238,17 +238,26 @@ describe("PPID contract-compatible MCP adapter (v2)", () => {
       const envelope = envelopeFromResult(lookupResult);
       expect(() => lookupStatusEnvelopeSchema.parse(envelope)).not.toThrow();
       expect(envelope.ok).toBe(true);
-      expect(Array.isArray(envelope.data)).toBe(true);
-      expect(envelope.data.length).toBe(1);
-      expect(envelope.data[0].ticket_number).toBe(ticketNumber);
-      expect(envelope.data[0].rincian_informasi).toBe(validDraft.rincian_informasi);
+      expect(envelope.data.page).toBe(1);
+      expect(envelope.data.page_size).toBe(1);
+      expect(envelope.data.total_items).toBe(1);
+      expect(envelope.data.total_pages).toBe(1);
+      expect(envelope.data.items.length).toBe(1);
+      expect(envelope.data.items[0].ticket_number).toBe(ticketNumber);
+      expect(envelope.data.items[0].rincian_informasi).toBe(validDraft.rincian_informasi);
 
       const notFound = envelopeFromResult(await client.callTool({
         name: "ppid.lookup_status",
         arguments: { ticket_number: "NONEXISTENT" },
       }));
       expect(notFound.ok).toBe(true);
-      expect(notFound.data).toEqual([]);
+      expect(notFound.data).toMatchObject({
+        items: [],
+        page: 1,
+        page_size: 1,
+        total_items: 0,
+        total_pages: 0,
+      });
     } finally {
       await client.close();
     }

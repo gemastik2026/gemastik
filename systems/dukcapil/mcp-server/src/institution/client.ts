@@ -1,5 +1,5 @@
 import { InstitutionMcpError } from "./errors.js";
-import type { InstitutionClient, InstitutionDraft, InstitutionStatus, InstitutionSubmission, InstitutionValidation } from "./server.js";
+import type { InstitutionClient, InstitutionDraft, InstitutionStatusPage, InstitutionStatusInput, InstitutionSubmission, InstitutionValidation } from "./server.js";
 
 const MAX_BODY_BYTES = 24 * 1024 * 1024;
 type RequestOptions = { method: "GET" | "POST"; path: string; body?: unknown; idempotencyKey?: string; signal: AbortSignal; mutation?: boolean };
@@ -46,5 +46,5 @@ export class InstitutionApiClient implements InstitutionClient {
   getRequirements(serviceCode: string, signal: AbortSignal) { return this.#request<unknown>({ method: "GET", path: `/integration/v1/services/${encodeURIComponent(serviceCode)}/requirements`, signal }); }
   validate(serviceCode: string, draft: InstitutionDraft, signal: AbortSignal) { return this.#request<InstitutionValidation>({ method: "POST", path: `/integration/v1/${encodeURIComponent(serviceCode)}/validate`, body: draft, signal }); }
   submit(serviceCode: string, draft: InstitutionDraft, idempotencyKey: string, signal: AbortSignal) { return this.#request<InstitutionSubmission>({ method: "POST", path: `/integration/v1/${encodeURIComponent(serviceCode)}`, body: draft, idempotencyKey, signal, mutation: true }); }
-  status(input: { ticket_number: string; verification_code: string }, signal: AbortSignal) { return this.#request<InstitutionStatus>({ method: "POST", path: "/integration/v1/status", body: input, signal }); }
+  status(input: InstitutionStatusInput, signal: AbortSignal) { return this.#request<InstitutionStatusPage>({ method: "POST", path: "/integration/v1/status", body: input, signal }); }
 }

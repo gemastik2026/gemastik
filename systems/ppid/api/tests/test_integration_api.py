@@ -86,7 +86,7 @@ def test_validate_objection_checks_parent_without_writing(client: TestClient) ->
     assert result["json"]["issues"]
 
 
-def test_lookup_by_ticket_and_nik(client: TestClient) -> None:
+def test_lookup_by_ticket_returns_page(client: TestClient) -> None:
     create = _integration_post(
         client,
         "/information-requests",
@@ -99,20 +99,26 @@ def test_lookup_by_ticket_and_nik(client: TestClient) -> None:
     result = _integration_post(
         client,
         "/information-requests/lookup",
-        {"ticket_number": ticket, "nik": DRAFT["nik"]},
+        {"ticket_number": ticket},
     )
     assert result["status_code"] == 200
-    assert len(result["json"]) == 1
-    status_read = result["json"][0]
+    page = result["json"]
+    assert page["page"] == 1
+    assert page["page_size"] == 1
+    assert page["total_items"] == 1
+    assert page["total_pages"] == 1
+    assert len(page["items"]) == 1
+    status_read = page["items"][0]
     assert status_read["record_type"] == "information_request"
     assert status_read["ticket_number"] == ticket
     assert status_read["status"] == "pending"
     assert "nik" not in status_read
 
 
-def test_lookup_by_nik_returns_list(client: TestClient) -> None:
-    for i in range(3):
-        draft = {**DRAFT, "nik": f"999999999999999{i}", "email": f"multi{i}@example.com"}
+def test_lookup_by_nik_returns_newest_first_pages(client: TestClient) -> None:
+    tickets: list[str] = []
+    for i in range(6):
+        draft = {**DRAFT, "email": f"multi{i}@example.com"}
         result = _integration_post(
             client,
             "/information-requests",
@@ -120,15 +126,44 @@ def test_lookup_by_nik_returns_list(client: TestClient) -> None:
             headers={"Idempotency-Key": f"multi-lookup-{i}"},
         )
         assert result["status_code"] == 201
+        tickets.append(result["json"]["ticket_number"])
 
-    result = _integration_post(
+    first_page = _integration_post(
         client,
         "/information-requests/lookup",
-        {"nik": "9999999999999990"},
+        {"nik": DRAFT["nik"], "page": 1, "page_size": 3},
     )
-    assert result["status_code"] == 200
-    assert len(result["json"]) == 1
-    assert "nik" not in result["json"][0]
+    assert first_page["status_code"] == 200
+    assert first_page["json"]["page"] == 1
+    assert first_page["json"]["page_size"] == 3
+    assert first_page["json"]["total_items"] == 6
+    assert first_page["json"]["total_pages"] == 2
+    assert [item["ticket_number"] for item in first_page["json"]["items"]] == tickets[-1:-4:-1]
+    assert all("nik" not in item for item in first_page["json"]["items"])
+
+    second_page = _integration_post(
+        client,
+        "/information-requests/lookup",
+        {"nik": DRAFT["nik"], "page": 2, "page_size": 3},
+    )
+    assert second_page["status_code"] == 200
+    assert [item["ticket_number"] for item in second_page["json"]["items"]] == tickets[-4::-1]
+
+
+def test_lookup_rejects_multiple_identifiers_and_ticket_pagination(client: TestClient) -> None:
+    both = _integration_post(
+        client,
+        "/information-requests/lookup",
+        {"ticket_number": "PPID-001", "nik": DRAFT["nik"]},
+    )
+    assert both["status_code"] == 422
+
+    paged_ticket = _integration_post(
+        client,
+        "/information-requests/lookup",
+        {"ticket_number": "PPID-001", "page": 2},
+    )
+    assert paged_ticket["status_code"] == 422
 
 
 def test_lookup_requires_at_least_one_identifier(client: TestClient) -> None:
@@ -292,13 +327,17 @@ def test_create_objection_is_idempotent_and_lookup_supports_objection(
         {"ticket_number": objection_ticket},
     )
     assert lookup["status_code"] == 200
-    assert lookup["json"][0]["record_type"] == "objection"
-    assert lookup["json"][0]["parent_ticket_number"] == parent_ticket
-    assert lookup["json"][0]["objection_type"] == draft["jenis_keberatan"]
-    assert lookup["json"][0]["objection_reason"] == draft["alasan_keberatan"]
+    assert lookup["json"]["page"] == 1
+    assert lookup["json"]["page_size"] == 1
+    assert lookup["json"]["total_items"] == 1
+    assert lookup["json"]["total_pages"] == 1
+    assert lookup["json"]["items"][0]["record_type"] == "objection"
+    assert lookup["json"]["items"][0]["parent_ticket_number"] == parent_ticket
+    assert lookup["json"]["items"][0]["objection_type"] == draft["jenis_keberatan"]
+    assert lookup["json"]["items"][0]["objection_reason"] == draft["alasan_keberatan"]
     assert not (
         {"nik", "nama_lengkap", "email", "alamat", "no_telpon"}
-        & set(lookup["json"][0])
+        & set(lookup["json"]["items"][0])
     )
 
 
