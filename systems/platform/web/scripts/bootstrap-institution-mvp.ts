@@ -88,7 +88,7 @@ function instructions(definition: InstitutionBootstrapDefinition, service: Servi
 }
 
 function flowReference(definition: InstitutionBootstrapDefinition, service: ServiceDefinition) {
-  return [`# Alur ${service.name}`, "", "1. Panggil get_requirements untuk mengambil persyaratan terbaru.", `2. Kumpulkan field: ${service.fields.map((field) => `\`${field.key}\``).join(", ")}.`, "3. Panggil validator sebelum submit dan ulangi bila ada feedback.", "4. Setelah satu persetujuan warga, kirim submit dengan idempotency key.", "5. Lacak tiket dengan get_application_status dan kode verifikasi.", ...(service.externalHandoff ? ["", "## Batas eksternal", service.externalHandoff] : []), "", `Sumber kontrak: ${definition.displayName} MCP.`].join("\n");
+  return [`# Alur ${service.name}`, "", "1. Panggil get_requirements untuk mengambil persyaratan terbaru.", `2. Kumpulkan field: ${service.fields.map((field) => `\`${field.key}\``).join(", ")}.`, "3. Panggil validator sebelum submit dan ulangi bila ada feedback.", "4. Setelah satu persetujuan warga, kirim submit dengan idempotency key.", "5. Saat warga meminta status, pilih get_application_status secara kontekstual: gunakan nomor tiket atau NIK 16 digit dan page/page_size untuk melihat riwayat. Jangan meminta kode verifikasi atau mengulang NIK.", ...(service.externalHandoff ? ["", "## Batas eksternal", service.externalHandoff] : []), "", `Sumber kontrak: ${definition.displayName} MCP.`].join("\n");
 }
 
 function dataAndToolReference(definition: InstitutionBootstrapDefinition, service: ServiceDefinition) {

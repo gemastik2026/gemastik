@@ -191,12 +191,16 @@ export function registerPpidTools(server: McpServer, repository: PpidRepository,
   });
 
   server.registerTool("ppid.lookup_status", {
-    description: "Look up the status of an information request by ticket number or NIK. Returns maximum 1 result for ticket number, maximum 10 for NIK. Output never contains NIK.",
-    inputSchema: {
-      ticket_number: z.string().optional(),
-      nik: z.string().optional(),
-    },
-  }, async ({ ticket_number, nik }) => {
+    description: "Look up the status of an information request by ticket number or NIK with page-based history. Output never contains NIK.",
+    inputSchema: z.union([
+      z.object({ ticket_number: z.string().min(1).max(50) }).strict(),
+      z.object({
+        nik: z.string().regex(/^\d{16}$/),
+        page: z.number().int().min(1).default(1),
+        page_size: z.number().int().min(1).max(10).default(5),
+      }).strict(),
+    ]),
+  }, async ({ ticket_number, nik, page = 1, page_size = 5 }) => {
     await _faultDelay(faults?.delayMs);
     const faulted = _checkFaults(faults);
     if (faulted) return faulted;
@@ -205,11 +209,16 @@ export function registerPpidTools(server: McpServer, repository: PpidRepository,
     }
     try {
       const results = await repository.lookupStatus(ticket_number, nik);
+      const effectivePage = ticket_number ? 1 : page;
+      const effectivePageSize = ticket_number ? 1 : page_size;
+      const totalItems = results.length;
+      const totalPages = totalItems === 0 ? 0 : Math.ceil(totalItems / effectivePageSize);
+      const items = results.slice((effectivePage - 1) * effectivePageSize, effectivePage * effectivePageSize);
       if (faults?.malformed) {
-        const leaked = results.map((r: PermohonanInfo) => ({ ...r, nik: "1234567890123456" }));
-        return okEnvelope(leaked);
+        const leaked = items.map((r: PermohonanInfo) => ({ ...r, nik: "1234567890123456" }));
+        return okEnvelope({ items: leaked, page: effectivePage, page_size: effectivePageSize, total_items: totalItems, total_pages: totalPages });
       }
-      return okEnvelope(results);
+      return okEnvelope({ items, page: effectivePage, page_size: effectivePageSize, total_items: totalItems, total_pages: totalPages });
     } catch {
       return errorEnvelope("TEMPORARY_FAILURE", "Lookup failed", true);
     }

@@ -123,19 +123,24 @@ describe("PpidClient e2e vs mock PPID API", () => {
         { ticket_number: "PPID-001" },
         new AbortController().signal,
       );
-      expect(result).toHaveLength(1);
-      expect(result[0].ticket_number).toBe("PPID-001");
-      expect(result[0].rincian_informasi).toBeDefined();
-      expect(result[0].status).toBeDefined();
+      expect(result.items).toHaveLength(1);
+      expect(result.page).toBe(1);
+      expect(result.page_size).toBe(1);
+      expect(result.items[0].ticket_number).toBe("PPID-001");
+      expect(result.items[0].rincian_informasi).toBeDefined();
+      expect(result.items[0].status).toBeDefined();
     });
 
-    it("lookup by NIK returns status (NIK capped at 10)", async () => {
+    it("lookup by NIK returns a paginated status page", async () => {
       const result = await client.lookup(
         { nik: "1234567890123456" },
         new AbortController().signal,
       );
-      expect(result).toHaveLength(1);
-      expect(result[0].ticket_number).toBeDefined();
+      expect(result.items).toHaveLength(1);
+      expect(result.page).toBe(1);
+      expect(result.page_size).toBe(5);
+      expect(result.total_items).toBe(1);
+      expect(result.items[0].ticket_number).toBeDefined();
     });
 
     it("unknown ticket returns not found", async () => {

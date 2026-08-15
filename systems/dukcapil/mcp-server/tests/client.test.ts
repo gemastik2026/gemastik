@@ -50,4 +50,17 @@ describe("Dukcapil institution API authentication", () => {
     expect(headers.get("Authorization")).toBeNull();
     expect(headers.get("Idempotency-Key")).toBe("00000000-0000-4000-8000-000000000001");
   });
+
+  it("sends paginated NIK status lookups without a verification code", async () => {
+    const page = { items: [], page: 2, page_size: 5, total_items: 6, total_pages: 2 };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(page), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const client = new InstitutionApiClient({ baseUrl: "http://dukcapil.test", token });
+    const result = await client.status({ nik: "1234567890123456", page: 2, page_size: 5 }, signal());
+    expect(result).toEqual(page);
+    const request = fetchMock.mock.calls[0]?.[1] as RequestInit;
+    expect(JSON.parse(String(request.body))).toEqual({ nik: "1234567890123456", page: 2, page_size: 5 });
+    expect(JSON.stringify(request.body)).not.toContain("verification_code");
+  });
 });

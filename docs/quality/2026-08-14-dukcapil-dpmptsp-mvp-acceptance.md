@@ -11,7 +11,7 @@ Scope: dua instansi baru di platform Gov-Agent Gemastik, seluruh data demo sinte
   - DPMPTSP: rekomendasi penelitian/KKN, izin reklame, dan izin tenaga kesehatan.
 - Discovery menghasilkan 9 tool per instansi (18 qualified tools total) dan 3 live Skill per instansi.
 - Setiap mutasi memiliki validator read-only, preflight ulang di API, idempotency key, audit event, dan status `submitted`/`duplicate`/`unknown`.
-- Status publik hanya mengembalikan proyeksi aman dengan kode verifikasi; NIK tidak dikirim utuh.
+- Status publik dapat dicari memakai nomor tiket atau NIK yang tersimpan; hasil NIK berbentuk riwayat terpaginasikan (terbaru lebih dulu), tanpa kode verifikasi dan tanpa mengulang NIK.
 - Workflow tenaga kesehatan menyatakan handoff OSS/nasional secara eksplisit dan tidak membuat status sukses palsu.
 - Kegagalan salah satu instansi diisolasi; route PPID dan instansi lain tetap dapat digunakan.
 
