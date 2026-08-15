@@ -22,8 +22,8 @@ def test_mcp_integration_and_admin_workspace_are_the_only_operational_channels(c
     assert client.post(
         "/integration/v1/status",
         headers=integration_headers,
-        json={"ticket_number": submission["ticket_number"], "verification_code": submission["verification_code"]},
-    ).json()["status"] == "submitted"
+        json={"ticket_number": submission["ticket_number"]},
+    ).json()["items"][0]["status"] == "submitted"
 
     assert client.post(
         "/api/auth/login",
@@ -47,10 +47,10 @@ def test_mcp_integration_and_admin_workspace_are_the_only_operational_channels(c
     after_decision = client.post(
         "/integration/v1/status",
         headers=integration_headers,
-        json={"ticket_number": submission["ticket_number"], "verification_code": submission["verification_code"]},
+        json={"ticket_number": submission["ticket_number"]},
     )
     assert after_decision.status_code == 200
-    assert after_decision.json()["status"] == "under_review"
+    assert after_decision.json()["items"][0]["status"] == "under_review"
 
     assert client.get("/api/services").status_code == 404
     assert client.post("/api/public/status", json={}).status_code == 404

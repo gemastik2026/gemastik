@@ -19,12 +19,17 @@ function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClie
     validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
     submit: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "DUK-2026-0001" }),
     status: vi.fn().mockResolvedValue({
-      ticket_number: "DUK-2026-0001",
-      service_code: "birth_certificate",
-      status: "under_review",
-      submitted_at: "2026-08-14T00:00:00Z",
-      updated_at: "2026-08-14T00:00:00Z",
-      verification_code: "123456",
+      items: [{
+        ticket_number: "DUK-2026-0001",
+        service_code: "birth_certificate",
+        status: "under_review",
+        submitted_at: "2026-08-14T00:00:00Z",
+        updated_at: "2026-08-14T00:00:00Z",
+      }],
+      page: 1,
+      page_size: 5,
+      total_items: 1,
+      total_pages: 1,
     }),
     ...overrides,
   };
@@ -80,11 +85,11 @@ describe("Dukcapil MCP contract", () => {
       await mcpClient.callTool({ name: "dukcapil.get_requirements", arguments: { service_code: "birth_certificate" } });
       await mcpClient.callTool({
         name: "dukcapil.get_application_status",
-        arguments: { ticket_number: "DUK-2026-0001", verification_code: "123456" },
+        arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
       expect(client.listServices).toHaveBeenCalledTimes(1);
       expect(client.getRequirements).toHaveBeenCalledWith("birth_certificate", expect.any(AbortSignal));
-      expect(client.status).toHaveBeenCalledWith({ ticket_number: "DUK-2026-0001", verification_code: "123456" }, expect.any(AbortSignal));
+      expect(client.status).toHaveBeenCalledWith({ nik: "1234567890123456", page: 2, page_size: 5 }, expect.any(AbortSignal));
     } finally {
       await mcpClient.close();
       await server.close();
