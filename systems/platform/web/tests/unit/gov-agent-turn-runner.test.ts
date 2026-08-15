@@ -209,7 +209,19 @@ describe("runGovAgentTurn — information flow", () => {
           additionalProperties: false,
         },
       }],
-      callTool: async () => [{ type: "text", text: "Status: diproses" }],
+      callTool: async () => [{
+        type: "text",
+        text: JSON.stringify({
+          success: true,
+          data: {
+            items: [{ ticket_number: "T-1", service_code: "information_request", status: "pending" }],
+            page: 1,
+            page_size: 1,
+            total_items: 1,
+            total_pages: 1,
+          },
+        }),
+      }],
       invalidateToolsCache: async () => {},
     };
     const boundary = await runGovAgentTurn({
@@ -282,6 +294,55 @@ describe("runGovAgentTurn — information flow", () => {
 
     expect(boundary.messages.at(-1)?.content).toContain("T-REAL");
     expect(boundary.messages.at(-1)?.content).not.toContain("T-MODEL-HALLUCINATED");
+  });
+
+  it("rejects malformed status pages instead of persisting model prose", async () => {
+    const server = {
+      name: "malformed-status-server",
+      cacheToolsList: false,
+      connect: async () => {},
+      close: async () => {},
+      listTools: async () => [{
+        name: "ppid.lookup_status",
+        description: "Cek status permohonan.",
+        inputSchema: { type: "object" as const },
+      }],
+      callTool: async () => [{
+        type: "text",
+        text: JSON.stringify({
+          success: true,
+          data: {
+            items: [{ ticket_number: "T-REAL" }],
+            page: 2,
+            page_size: 5,
+            total_items: 1,
+            total_pages: 1,
+          },
+        }),
+      }],
+      invalidateToolsCache: async () => {},
+    };
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "Cek status saya dengan NIK 1234567890123456", attachmentIds: [] },
+      live: liveWithStatusTool(),
+      conversationId: "conv-status-malformed",
+      correlationId: "corr-status-malformed",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([
+          { kind: "tool_call", tool: "ppid_lookup_status", arguments: { nik: "1234567890123456" } },
+          { kind: "text", text: "Nomor Tiket: T-MODEL-HALLUCINATED" },
+        ]),
+        mcpServerFactory: () => server as never,
+      },
+    });
+
+    expect(boundary.messages.at(-1)?.content).toBe("Status belum dapat diverifikasi dari layanan instansi. Silakan coba lagi.");
+    expect(boundary.messages.at(-1)?.content).not.toContain("T-MODEL-HALLUCINATED");
+    expect(boundary.messages.at(-1)?.content).not.toContain("T-REAL");
   });
 
   it("recovers the next page from the trusted MCP server when the model skips the continuation tool", async () => {
