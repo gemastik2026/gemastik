@@ -236,6 +236,33 @@ describe("runGovAgentTurn — information flow", () => {
     expect(boundary.messages.at(-1)?.content).toContain("Status permohonan T-1");
   });
 
+  it("redacts NIK values from assistant messages as a privacy boundary", async () => {
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "Cek status saya dengan NIK 1234567890123456",
+        attachmentIds: [],
+      },
+      live: live(),
+      conversationId: "conv-nik-redaction",
+      correlationId: "corr-nik-redaction",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([]),
+        model: new ScriptedModel([
+          { kind: "text", text: "Hasil ditemukan untuk NIK 1234567890123456." },
+        ]),
+      },
+    });
+
+    const assistant = boundary.messages.find((message) => message.role === "assistant");
+    expect(assistant?.content).toBe("Hasil ditemukan untuk NIK (disamarkan).");
+    expect(assistant?.content).not.toContain("1234567890123456");
+  });
+
   it("lets the model invoke knowledge retrieval for information questions", async () => {
     const model = new ScriptedModel([
       {

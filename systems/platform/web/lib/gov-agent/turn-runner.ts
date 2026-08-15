@@ -132,6 +132,16 @@ export type TurnRunnerDeps = {
 
 const MAX_TURNS_PER_CITIZEN_TURN = 10;
 
+// NIK is accepted in the citizen's own message, but it must never be copied
+// into an assistant message or the persisted conversation projection. The
+// model is instructed not to echo it; this boundary is defense in depth for
+// model output that ignores that instruction.
+const NIK_PATTERN = /\b\d{16}\b/g;
+
+export function redactNiksFromAssistantText(text: string): string {
+  return text.replace(NIK_PATTERN, "(disamarkan)");
+}
+
 function parseApprovalArguments(raw: unknown): Record<string, unknown> {
   try {
     const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
@@ -587,8 +597,10 @@ export async function runGovAgentTurn(input: {
       }
 
       const modelText = typeof lastFinalOutput === "string" ? lastFinalOutput : "";
-      const assistantText = control.knowledgeAnswer?.text
-        || finalMutationMessage(control.mutationResult, modelText);
+      const assistantText = redactNiksFromAssistantText(
+        control.knowledgeAnswer?.text
+          || finalMutationMessage(control.mutationResult, modelText),
+      );
 
       const citations: NewSafeMessage["citations"] = [];
 
