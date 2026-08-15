@@ -144,7 +144,12 @@ function DashboardMetricGrid({
   stats: DashboardStats
 }) {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy={loading}>
+      {loading ? (
+        <span className="sr-only" role="status" aria-live="polite">
+          Memuat statistik dashboard
+        </span>
+      ) : null}
       {metricCards.map(({ key, title, description, icon: Icon, iconClassName }) => (
         <Card key={title} className="rounded-lg shadow-none">
           <CardHeader className="gap-4">
@@ -184,7 +189,8 @@ function DashboardMetricGrid({
 
 function DashboardChartSkeleton() {
   return (
-    <div className="flex h-72 flex-col gap-3 pt-2">
+    <div className="flex h-72 flex-col gap-3 pt-2" role="status" aria-live="polite">
+      <span className="sr-only">Memuat grafik aktivitas</span>
       <div className="grid flex-1 grid-cols-6 items-end gap-3">
         <Skeleton className="h-16 w-full" />
         <Skeleton className="h-28 w-full" />
@@ -201,6 +207,32 @@ function DashboardChartSkeleton() {
   )
 }
 
+function ActivityAccessibleTable({ activity }: { activity: DashboardActivityPoint[] }) {
+  return (
+    <div className="sr-only">
+      <table>
+        <caption>Data aktivitas permohonan dan keberatan 30 hari terakhir</caption>
+        <thead>
+          <tr>
+            <th scope="col">Tanggal</th>
+            <th scope="col">Permohonan</th>
+            <th scope="col">Keberatan</th>
+          </tr>
+        </thead>
+        <tbody>
+          {activity.map((point) => (
+            <tr key={point.date}>
+              <td>{formatDate(point.date)}</td>
+              <td>{point.requests}</td>
+              <td>{point.objections}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function DashboardRecentRequests({
   loading,
   recent,
@@ -210,7 +242,8 @@ function DashboardRecentRequests({
 }) {
   if (loading) {
     return (
-      <div className="flex flex-col gap-3 p-6">
+      <div className="flex flex-col gap-3 p-6" role="status" aria-live="polite">
+        <span className="sr-only">Memuat permohonan terbaru</span>
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-12 w-full" />
         <Skeleton className="h-12 w-full" />
@@ -220,7 +253,7 @@ function DashboardRecentRequests({
 
   if (recent.length === 0) {
     return (
-      <Empty className="rounded-none border-0 py-10 md:py-14">
+      <Empty className="rounded-none border-0 py-10 md:py-14" role="status" aria-live="polite">
         <EmptyHeader>
           <EmptyMedia variant="icon">
             <FileText />
@@ -361,45 +394,48 @@ export default function AdminDashboardPage() {
                 {loading ? (
                   <DashboardChartSkeleton />
                 ) : (
-                  <div className="h-72 w-full pt-2">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <AreaChart data={activity}>
-                        <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
-                        <XAxis
-                          dataKey="date"
-                          tickFormatter={(value: string) =>
-                            formatDate(value, { day: "2-digit", month: "short" })
-                          }
-                          minTickGap={25}
-                          stroke="var(--muted-foreground)"
-                          fontSize={12}
-                        />
-                        <YAxis
-                          allowDecimals={false}
-                          stroke="var(--muted-foreground)"
-                          fontSize={12}
-                        />
-                        <Tooltip labelFormatter={(value) => formatDate(String(value))} />
-                        <Area
-                          type="monotone"
-                          dataKey="requests"
-                          name="Permohonan"
-                          stroke="var(--chart-1)"
-                          strokeWidth={2}
-                          fill="var(--chart-1)"
-                          fillOpacity={0.14}
-                        />
-                        <Area
-                          type="monotone"
-                          dataKey="objections"
-                          name="Keberatan"
-                          stroke="var(--destructive)"
-                          strokeWidth={2}
-                          fill="var(--destructive)"
-                          fillOpacity={0.1}
-                        />
-                      </AreaChart>
-                    </ResponsiveContainer>
+                  <div>
+                    <div className="h-72 w-full pt-2" aria-hidden="true">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <AreaChart data={activity}>
+                          <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+                          <XAxis
+                            dataKey="date"
+                            tickFormatter={(value: string) =>
+                              formatDate(value, { day: "2-digit", month: "short" })
+                            }
+                            minTickGap={25}
+                            stroke="var(--muted-foreground)"
+                            fontSize={12}
+                          />
+                          <YAxis
+                            allowDecimals={false}
+                            stroke="var(--muted-foreground)"
+                            fontSize={12}
+                          />
+                          <Tooltip labelFormatter={(value) => formatDate(String(value))} />
+                          <Area
+                            type="monotone"
+                            dataKey="requests"
+                            name="Permohonan"
+                            stroke="var(--chart-1)"
+                            strokeWidth={2}
+                            fill="var(--chart-1)"
+                            fillOpacity={0.14}
+                          />
+                          <Area
+                            type="monotone"
+                            dataKey="objections"
+                            name="Keberatan"
+                            stroke="var(--destructive)"
+                            strokeWidth={2}
+                            fill="var(--destructive)"
+                            fillOpacity={0.1}
+                          />
+                        </AreaChart>
+                      </ResponsiveContainer>
+                    </div>
+                    <ActivityAccessibleTable activity={activity} />
                   </div>
                 )}
               </CardContent>
@@ -412,14 +448,15 @@ export default function AdminDashboardPage() {
               </CardHeader>
               <CardContent className="flex flex-col gap-6">
                 {loading ? (
-                  <>
+                  <div role="status" aria-live="polite">
+                    <span className="sr-only">Memuat distribusi status</span>
                     <Skeleton className="h-52 w-full" />
                     <div className="grid grid-cols-3 gap-2">
                       <Skeleton className="h-12 w-full" />
                       <Skeleton className="h-12 w-full" />
                       <Skeleton className="h-12 w-full" />
                     </div>
-                  </>
+                  </div>
                 ) : (
                   <>
                     <div className="h-52 w-full">

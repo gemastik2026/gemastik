@@ -13,6 +13,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api"
 import type { ObjectionDetail } from "@/types/api"
+import { toast } from "sonner"
 
 function DetailItem({
   label,
@@ -114,6 +115,7 @@ export default function AdminObjectionDetailPage() {
       setDialogOpen(false)
       setAdminResponse("")
       setResponseAttempted(false)
+      toast.success("Tanggapan keberatan tersimpan.")
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "Tanggapan gagal disimpan.")
     } finally {

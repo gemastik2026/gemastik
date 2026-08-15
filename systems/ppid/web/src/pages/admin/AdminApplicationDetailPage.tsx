@@ -14,6 +14,7 @@ import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { downloadFile, apiFetch, formatBytes, formatDate } from "@/lib/api"
 import type { ApplicationDetail, ApplicationFile } from "@/types/api"
+import { toast } from "sonner"
 
 const RESULT_TYPES = [
   "application/pdf",
@@ -202,6 +203,7 @@ export default function AdminApplicationDetailPage() {
       setAdminResponse("")
       setResultFile(null)
       setApproveAttempted(false)
+      toast.success("Permohonan disetujui.")
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "Permohonan gagal disetujui.")
     } finally {
@@ -229,6 +231,7 @@ export default function AdminApplicationDetailPage() {
       setRejectOpen(false)
       setRejectionReason("")
       setRejectAttempted(false)
+      toast.success("Permohonan ditolak.")
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "Permohonan gagal ditolak.")
     } finally {

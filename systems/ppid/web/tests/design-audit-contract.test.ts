@@ -17,6 +17,16 @@ describe("PPID design audit contracts", () => {
     expect(css).not.toContain("--radius-lg: var(--radius);")
   })
 
+  it("keeps PPID tonal colors distinct in semantic tokens", () => {
+    const css = read("src/index.css")
+
+    expect(css).toContain("--background: #f8f9fa;")
+    expect(css).toContain("--secondary: #555f70;")
+    expect(css).toContain("--muted: #edeeef;")
+    expect(css).toContain("--accent: #d6e0f4;")
+    expect(css).toContain("--card: #ffffff;")
+  })
+
   it("keeps active shadcn primitives light-only and gap-based", () => {
     const button = read("src/components/ui/button.tsx")
     const input = read("src/components/ui/input.tsx")
@@ -45,5 +55,22 @@ describe("PPID design audit contracts", () => {
     expect(dashboard).not.toContain("Card className=\"rounded-lg")
     expect(dashboard).toContain("rounded-full px-2.5 py-1 font-mono")
     expect(dashboard).not.toContain("rounded-md px-2.5 py-1 font-mono")
+  })
+
+  it("contracts async dashboard feedback, success toasts, and collection headers", () => {
+    const dashboard = read("src/pages/admin/AdminDashboardPage.tsx")
+    const applicationDetail = read("src/pages/admin/AdminApplicationDetailPage.tsx")
+    const objectionDetail = read("src/pages/admin/AdminObjectionDetailPage.tsx")
+    const table = read("src/components/ui/table.tsx")
+    const sonner = read("src/components/ui/sonner.tsx")
+
+    expect(dashboard).toContain('role="status" aria-live="polite"')
+    expect(dashboard).toContain("ActivityAccessibleTable")
+    expect(applicationDetail).toContain('toast.success("Permohonan disetujui.")')
+    expect(applicationDetail).toContain('toast.success("Permohonan ditolak.")')
+    expect(objectionDetail).toContain('toast.success("Tanggapan keberatan tersimpan.")')
+    expect(table).toContain("bg-muted/50")
+    expect(table).toContain("text-xs leading-4 font-semibold")
+    expect(sonner).toContain('theme="light"')
   })
 })

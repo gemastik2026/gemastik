@@ -186,13 +186,16 @@ export default function AdminApplicationsPage({ mode }: { mode: "queue" | "histo
 
             <form onSubmit={submitSearch} className="flex max-w-xl gap-2" role="search">
               <div className="relative flex-1">
+                <label htmlFor="application-search" className="sr-only">
+                  Cari permohonan
+                </label>
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="application-search"
                   className="pl-9"
                   value={draftSearch}
                   onChange={(event) => setDraftSearch(event.target.value)}
                   placeholder="Cari tiket, nama, atau rincian"
-                  aria-label="Cari permohonan"
                 />
               </div>
               <Button type="submit">Cari</Button>

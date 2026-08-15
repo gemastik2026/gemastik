@@ -62,7 +62,7 @@ export function AppSidebar() {
                   isActive={location.pathname === "/admin"}
                   className={cn(
                     "h-10 rounded-md px-3 font-semibold",
-                    "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-sm",
+                    "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground",
                   )}
                 >
                   <Link to="/admin">
@@ -108,7 +108,7 @@ export function AppSidebar() {
                                 size="sm"
                                 className={cn(
                                   "rounded-md px-3 font-medium",
-                                  "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-sm",
+                                  "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground",
                                 )}
                               >
                                 <Link to={item.url} className="block truncate">{item.title}</Link>
@@ -132,7 +132,7 @@ export function AppSidebar() {
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <SidebarMenuButton size="lg" className="w-full rounded-md p-2">
-                  <div className="flex size-9 items-center justify-center rounded-full bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground shadow-sm shrink-0">
+                  <div className="flex size-9 shrink-0 items-center justify-center rounded-full bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground">
                     {user?.username.slice(0, 1).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1 text-left leading-tight">

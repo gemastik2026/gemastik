@@ -19,9 +19,10 @@ import { MetadataCard } from "@/components/admin/metadata-card"
 import { PageHeader } from "@/components/admin/page-header"
 import { AdminStatusBadge } from "@/components/admin/status-badge"
 
-const { apiFetchMock, downloadFileMock, authState } = vi.hoisted(() => ({
+const { apiFetchMock, downloadFileMock, authState, toastSuccessMock } = vi.hoisted(() => ({
   apiFetchMock: vi.fn(),
   downloadFileMock: vi.fn(),
+  toastSuccessMock: vi.fn(),
   authState: {
     isAuthenticated: true,
     isLoading: false,
@@ -65,6 +66,12 @@ vi.mock("recharts", () => {
   }
 })
 
+vi.mock("sonner", () => ({
+  toast: {
+    success: toastSuccessMock,
+  },
+}))
+
 beforeAll(() => {
   Object.defineProperty(window, "matchMedia", {
     writable: true,
@@ -84,6 +91,7 @@ beforeAll(() => {
 beforeEach(() => {
   apiFetchMock.mockReset()
   downloadFileMock.mockReset()
+  toastSuccessMock.mockReset()
   authState.isAuthenticated = true
   authState.isLoading = false
 })
@@ -385,6 +393,8 @@ describe("admin shell components", () => {
 
     expect(await screen.findByRole("heading", { name: "Dashboard PPID" })).toBeInTheDocument()
     expect(container.querySelectorAll('[data-slot="skeleton"]').length).toBeGreaterThan(0)
+    expect(screen.getByText("Memuat statistik dashboard")).toBeInTheDocument()
+    expect(screen.getByText("Memuat grafik aktivitas")).toBeInTheDocument()
     expect(screen.queryByText("Memuat data...")).not.toBeInTheDocument()
   })
 
@@ -399,7 +409,7 @@ describe("admin shell components", () => {
         objections_pending: 0,
         objections_responded: 0,
       })
-      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ date: "2026-08-14", requests: 2, objections: 1 }])
       .mockResolvedValueOnce([])
 
     const { container } = render(
@@ -410,6 +420,8 @@ describe("admin shell components", () => {
 
     expect(await screen.findByText("Belum ada permohonan.")).toBeInTheDocument()
     expect(container.querySelector('[data-slot="empty"]')).toBeTruthy()
+    expect(screen.getByRole("status")).toHaveTextContent("Belum ada permohonan.")
+    expect(screen.getByText("Data aktivitas permohonan dan keberatan 30 hari terakhir")).toBeInTheDocument()
   })
 
   it("renders a retryable alert when dashboard loading fails", async () => {
@@ -446,6 +458,7 @@ describe("admin shell components", () => {
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
       )
     })
+
   })
 
   it("announces collection loading with responsive skeleton structures", () => {
@@ -633,6 +646,7 @@ describe("admin detail workflows", () => {
         }),
       )
     })
+    expect(toastSuccessMock).toHaveBeenCalledWith("Permohonan disetujui.")
 
     const requestBody = apiFetchMock.mock.calls.at(-1)?.[1]?.body
     expect(requestBody).toBeInstanceOf(FormData)
@@ -692,6 +706,7 @@ describe("admin detail workflows", () => {
         }),
       )
     })
+    expect(toastSuccessMock).toHaveBeenCalledWith("Permohonan ditolak.")
   })
 
   it("shows KTP and TOR labels for applicant documents", async () => {
@@ -749,5 +764,6 @@ describe("admin detail workflows", () => {
         }),
       )
     })
+    expect(toastSuccessMock).toHaveBeenCalledWith("Tanggapan keberatan tersimpan.")
   })
 })

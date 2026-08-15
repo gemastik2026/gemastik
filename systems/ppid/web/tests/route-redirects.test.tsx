@@ -1,6 +1,6 @@
 import { Suspense } from "react"
 import { fireEvent, render, screen, waitFor } from "@testing-library/react"
-import { MemoryRouter, Outlet } from "react-router-dom"
+import { MemoryRouter, Outlet, useLocation } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppRoutes } from "@/main"
 
@@ -105,6 +105,11 @@ function renderWithAuth(
   )
 }
 
+function LocationProbe() {
+  const location = useLocation()
+  return <output data-testid="location-probe">{`${location.pathname}${location.search}${location.hash}`}</output>
+}
+
 describe("route redirects", () => {
   beforeEach(() => {
     authState.isAuthenticated = false
@@ -123,6 +128,13 @@ describe("route redirects", () => {
     renderWithAuth({ isLoading: false, isAuthenticated: false }, { initialEntries: ["/"] })
 
     expect(await screen.findByRole("heading", { name: /masuk/i })).toBeInTheDocument()
+  })
+
+  it("shows a full-page session status while authentication is loading", () => {
+    renderWithAuth({ isLoading: true, isAuthenticated: false }, { initialEntries: ["/"] })
+
+    expect(screen.getByText("Memeriksa sesi...")).toBeInTheDocument()
+    expect(screen.queryByRole("heading", { name: /masuk|dashboard/i })).not.toBeInTheDocument()
   })
 
   it("does not render a public page for a former public path", async () => {
@@ -190,10 +202,17 @@ describe("route redirects", () => {
         initialEntries={[
           {
             pathname: "/admin/login",
-            state: { from: { pathname: "/admin/permohonan/antrian" } },
+            state: {
+              from: {
+                pathname: "/admin/permohonan/antrian",
+                search: "?page=3&search=Siti",
+                hash: "#hasil",
+              },
+            },
           },
         ]}
       >
+        <LocationProbe />
         <Suspense fallback={<div>Memuat...</div>}>
           <AppRoutes />
         </Suspense>
@@ -207,6 +226,9 @@ describe("route redirects", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Daftar Permohonan" })).toBeInTheDocument()
     })
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      "/admin/permohonan/antrian?page=3&search=Siti#hasil",
+    )
   })
 
   it("renders the protected application detail route for authenticated admins", async () => {

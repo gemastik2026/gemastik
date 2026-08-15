@@ -195,13 +195,16 @@ export default function AdminObjectionsPage({ mode }: { mode: "queue" | "history
 
             <form onSubmit={submitSearch} className="flex max-w-xl gap-2" role="search">
               <div className="relative flex-1">
+                <label htmlFor="objection-search" className="sr-only">
+                  Cari keberatan
+                </label>
                 <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
+                  id="objection-search"
                   className="pl-9"
                   value={draftSearch}
                   onChange={(event) => setDraftSearch(event.target.value)}
                   placeholder="Cari registrasi, pemohon, atau nomor permohonan"
-                  aria-label="Cari keberatan"
                 />
               </div>
               <Button type="submit">Cari</Button>

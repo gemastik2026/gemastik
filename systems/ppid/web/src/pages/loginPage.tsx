@@ -17,6 +17,7 @@ import {
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Spinner } from "@/components/ui/spinner"
+import { RouteLoadingState } from "@/components/ProtectedRoute"
 import { useAuth } from "@/contexts/AuthContext"
 
 const schema = z.object({
@@ -32,22 +33,31 @@ export default function LoginPage() {
   const { isAuthenticated, isLoading, login } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const destination = (location.state as { from?: { pathname?: string } } | null)?.from?.pathname
+  const destination = (location.state as {
+    from?: { pathname?: string; search?: string; hash?: string }
+  } | null)?.from
+  const destinationUrl = destination?.pathname?.startsWith("/admin")
+    ? `${destination.pathname}${destination.search ?? ""}${destination.hash ?? ""}`
+    : "/admin"
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm<LoginValues>({
     resolver: zodResolver(schema),
     defaultValues: { username: "", password: "" },
   })
-  const isBusy = isSubmitting || isLoading
+  const isBusy = isSubmitting
 
-  if (!isLoading && isAuthenticated) {
-    return <Navigate to={destination?.startsWith("/admin") ? destination : "/admin"} replace />
+  if (isLoading) {
+    return <RouteLoadingState label="Memeriksa sesi..." />
+  }
+
+  if (isAuthenticated) {
+    return <Navigate to={destinationUrl} replace />
   }
 
   const onSubmit = async (values: LoginValues) => {
     setError(null)
     try {
       await login(values.username, values.password)
-      navigate(destination?.startsWith("/admin") ? destination : "/admin", { replace: true })
+      navigate(destinationUrl, { replace: true })
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Login gagal. Silakan coba lagi.")
     }
