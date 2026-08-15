@@ -65,6 +65,12 @@ OBJECTION_POLICY = UploadPolicy(
     max_bytes=10 * 1024 * 1024,
 )
 
+# Objection attachments have two independent, optional slots. Keep the
+# existing broad public ``file_pendukung`` policy intact for compatibility,
+# while the integration/MCP contract uses the narrower per-slot policies.
+OBJECTION_KTP_POLICY = KTP_POLICY
+OBJECTION_SUPPORTING_POLICY = TOR_POLICY
+
 
 @dataclass(frozen=True)
 class ValidatedUpload:
