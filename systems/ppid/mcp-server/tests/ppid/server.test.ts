@@ -15,19 +15,25 @@ function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
     create: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
     createWithDocuments: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
     createObjection: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "001/KBR/VII/2026" }),
-    lookup: vi.fn().mockResolvedValue([{
-      record_type: "information_request",
-      ticket_number: "PPID-001",
-      parent_ticket_number: null,
-      rincian_informasi: "Data anggaran",
-      objection_type: null,
-      objection_reason: null,
-      status: "submitted",
-      created_at: "2024-01-01T00:00:00Z",
-      processed_at: null,
-      admin_response: null,
-      rejection_reason: null,
-    }]),
+    lookup: vi.fn().mockResolvedValue({
+      items: [{
+        record_type: "information_request",
+        ticket_number: "PPID-001",
+        parent_ticket_number: null,
+        rincian_informasi: "Data anggaran",
+        objection_type: null,
+        objection_reason: null,
+        status: "submitted",
+        created_at: "2024-01-01T00:00:00Z",
+        processed_at: null,
+        admin_response: null,
+        rejection_reason: null,
+      }],
+      page: 1,
+      page_size: 1,
+      total_items: 1,
+      total_pages: 1,
+    }),
     searchPublicInformation: vi.fn().mockResolvedValue({
       items: [],
       total: 0,
@@ -84,12 +90,40 @@ describe("createPpidMcpServer", () => {
         "ppid.create_information_request": "Kirim permohonan informasi atas nama warga",
         "ppid.create_objection": "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
         "ppid.validate_objection": "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
-        "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",
+        "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
         "ppid.search_public_information": "Cari arsip publik permohonan informasi PPID yang telah selesai",
         "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",
         "ppid.reconcile_information_request": "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
       });
       expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("returns a paginated safe page for NIK status lookups", async () => {
+    const client = mockClient();
+    const server = createPpidMcpServer(client, mockContracts());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client({ name: "ppid-server-test", version: "1.0.0" });
+    try {
+      await server.connect(serverTransport);
+      await mcpClient.connect(clientTransport);
+      const result = await mcpClient.callTool({
+        name: "ppid.lookup_status",
+        arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
+      });
+      const envelope = result.structuredContent as {
+        data: { items: Array<Record<string, unknown>>; page: number; page_size: number; total_items: number; total_pages: number };
+      };
+      expect(envelope.data).toMatchObject({ page: 1, page_size: 1, total_items: 1, total_pages: 1 });
+      expect(envelope.data.items).toHaveLength(1);
+      expect(envelope.data.items[0]).not.toHaveProperty("nik");
+      expect(client.lookup).toHaveBeenCalledWith(
+        { nik: "1234567890123456", page: 2, page_size: 5 },
+        expect.any(AbortSignal),
+      );
     } finally {
       await mcpClient.close();
       await server.close();
