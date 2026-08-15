@@ -19,12 +19,17 @@ function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClie
     validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
     submit: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "DPM-2026-0001" }),
     status: vi.fn().mockResolvedValue({
-      ticket_number: "DPM-2026-0001",
-      service_code: "research_clearance",
-      status: "under_review",
-      submitted_at: "2026-08-14T00:00:00Z",
-      updated_at: "2026-08-14T00:00:00Z",
-      verification_code: "654321",
+      items: [{
+        ticket_number: "DPM-2026-0001",
+        service_code: "research_clearance",
+        status: "under_review",
+        submitted_at: "2026-08-14T00:00:00Z",
+        updated_at: "2026-08-14T00:00:00Z",
+      }],
+      page: 1,
+      page_size: 1,
+      total_items: 1,
+      total_pages: 1,
     }),
     ...overrides,
   };
@@ -79,11 +84,11 @@ describe("DPMPTSP MCP contract", () => {
       await mcpClient.callTool({ name: "dpmptsp.get_requirements", arguments: { service_code: "research_clearance" } });
       await mcpClient.callTool({
         name: "dpmptsp.get_application_status",
-        arguments: { ticket_number: "DPM-2026-0001", verification_code: "654321" },
+        arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
       expect(client.listServices).toHaveBeenCalledTimes(1);
       expect(client.getRequirements).toHaveBeenCalledWith("research_clearance", expect.any(AbortSignal));
-      expect(client.status).toHaveBeenCalledWith({ ticket_number: "DPM-2026-0001", verification_code: "654321" }, expect.any(AbortSignal));
+      expect(client.status).toHaveBeenCalledWith({ nik: "1234567890123456", page: 2, page_size: 5 }, expect.any(AbortSignal));
     } finally {
       await mcpClient.close();
       await server.close();
