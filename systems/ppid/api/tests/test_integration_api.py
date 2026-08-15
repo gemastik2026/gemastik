@@ -3,6 +3,10 @@ from __future__ import annotations
 import json
 
 from fastapi.testclient import TestClient
+from sqlmodel import Session, select
+
+from app.db.database import engine
+from app.models.keberatan import BerkasKeberatan, KeberatanInformasi
 
 
 INTEGRATION_TOKEN = "integration-test-token-with-at-least-32-chars"
@@ -14,7 +18,7 @@ DRAFT = {
     "no_telpon": "081234567890",
     "email": "integrasi@example.com",
     "rincian_informasi": "Rincian informasi untuk integrasi",
-    "tujuan_penggunaan": "Untuk keperluan penelitian lintas instansi",
+    "tujuan_penggunaan": "Untuk informasi publik keluarga",
     "cara_memperoleh": "salinan",
     "cara_mendapatkan_salinan": "email",
 }
@@ -114,6 +118,14 @@ def test_lookup_by_ticket_returns_page(client: TestClient) -> None:
     assert status_read["status"] == "pending"
     assert "nik" not in status_read
 
+    mismatch = _integration_post(
+        client,
+        "/information-requests/lookup",
+        {"ticket_number": ticket, "nik": "0000000000000000"},
+    )
+    assert mismatch["status_code"] == 200
+    assert mismatch["json"] == []
+
 
 def test_lookup_by_nik_returns_newest_first_pages(client: TestClient) -> None:
     tickets: list[str] = []
@@ -183,6 +195,17 @@ def test_create_with_idempotency(client: TestClient) -> None:
     ticket = result["json"]["ticket_number"]
     assert ticket != ""
     assert "PENDING" not in ticket
+
+
+def test_create_rejects_conditional_purpose_without_tor(client: TestClient) -> None:
+    result = _integration_post(
+        client,
+        "/information-requests",
+        {**DRAFT, "tujuan_penggunaan": "Untuk penelitian tugas akhir"},
+        headers={"Idempotency-Key": "conditional-tor-required"},
+    )
+    assert result["status_code"] == 422
+    assert "ToR wajib diunggah" in result["json"]["detail"]
 
 
 def test_idempotency_duplicate_same_hash(client: TestClient) -> None:
@@ -407,6 +430,52 @@ def test_create_with_documents_via_multipart(client: TestClient, pdf_bytes: byte
     assert data["ticket_number"] != ""
 
 
+def test_create_objection_with_two_optional_documents_via_multipart(
+    client: TestClient,
+    pdf_bytes: bytes,
+    docx_bytes: bytes,
+) -> None:
+    parent = _integration_post(
+        client,
+        "/information-requests",
+        DRAFT,
+        headers={"Idempotency-Key": "objection-attachments-parent"},
+    )
+    assert parent["status_code"] == 201
+    draft = {**OBJECTION_DRAFT, "nomor_permohonan": parent["json"]["ticket_number"]}
+
+    response = client.post(
+        "/integration/v1/objections",
+        data={"draft": json.dumps(draft)},
+        files={
+            "ktp": ("ktp.pdf", pdf_bytes, "application/pdf"),
+            "dokumen_pendukung": (
+                "pendukung.docx",
+                docx_bytes,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            ),
+        },
+        headers={
+            **AUTH,
+            "Idempotency-Key": "objection-attachments-key",
+        },
+    )
+    assert response.status_code == 201
+
+    with Session(engine) as session:
+        objection = session.exec(
+            select(KeberatanInformasi).where(
+                KeberatanInformasi.ticket_number == response.json()["ticket_number"]
+            )
+        ).one()
+        files = session.exec(
+            select(BerkasKeberatan).where(
+                BerkasKeberatan.keberatan_id == objection.id
+            )
+        ).all()
+        assert {file.jenis_berkas for file in files} == {"ktp", "dokumen_pendukung"}
+
+
 def test_create_multipart_idempotency_same_hash(client: TestClient, pdf_bytes: bytes) -> None:
     key = "multipart-dup-key"
     draft_json = json.dumps(DRAFT)
@@ -427,6 +496,15 @@ def test_create_multipart_idempotency_same_hash(client: TestClient, pdf_bytes: b
     assert second.status_code == 200
     assert second.json()["status"] == "duplicate"
     assert second.json()["ticket_number"] == first.json()["ticket_number"]
+
+    changed_attachment = client.post(
+        "/integration/v1/information-requests",
+        data={"draft": draft_json},
+        files={"ktp": ("ktp.pdf", pdf_bytes + b"%different", "application/pdf")},
+        headers={**AUTH, "Idempotency-Key": key},
+    )
+    assert changed_attachment.status_code == 409
+    assert changed_attachment.json()["detail"] == "IDEMPOTENCY_CONFLICT"
 
 
 def test_create_multipart_rejects_invalid_file_type(client: TestClient) -> None:

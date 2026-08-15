@@ -1,4 +1,4 @@
-"""Database models for information objections and their private attachment."""
+"""Database models for information objections and their private attachments."""
 
 from datetime import datetime, timezone
 from typing import Optional
@@ -108,20 +108,36 @@ class KeberatanInformasi(SQLModel, table=True):
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
 
-    berkas: Optional["BerkasKeberatan"] = Relationship(
+    berkas_items: list["BerkasKeberatan"] = Relationship(
         back_populates="keberatan",
         sa_relationship_kwargs={
             "cascade": "all, delete-orphan",
             "passive_deletes": True,
-            "uselist": False,
         },
     )
+
+    @property
+    def berkas(self) -> Optional["BerkasKeberatan"]:
+        """Return the legacy supporting-file view used by existing clients."""
+        supporting = next(
+            (item for item in self.berkas_items if item.jenis_berkas == "dokumen_pendukung"),
+            None,
+        )
+        return supporting or (self.berkas_items[0] if self.berkas_items else None)
 
 
 class BerkasKeberatan(SQLModel, table=True):
     __tablename__ = "berkas_keberatan"
     __table_args__ = (
-        UniqueConstraint("keberatan_id", name="uq_berkas_keberatan_id"),
+        CheckConstraint(
+            "jenis_berkas IN ('ktp', 'dokumen_pendukung')",
+            name="ck_berkas_keberatan_jenis",
+        ),
+        UniqueConstraint(
+            "keberatan_id",
+            "jenis_berkas",
+            name="uq_berkas_keberatan_jenis",
+        ),
     )
 
     id: Optional[int] = Field(default=None, primary_key=True)
@@ -131,6 +147,7 @@ class BerkasKeberatan(SQLModel, table=True):
             nullable=False,
         )
     )
+    jenis_berkas: str = Field(sa_column=Column(String(30), nullable=False))
     nama_file_asli: str = Field(sa_column=Column(String(255), nullable=False))
     storage_path: str = Field(sa_column=Column(String(1024), nullable=False))
     tipe_mime: str = Field(sa_column=Column(String(255), nullable=False))
@@ -140,4 +157,4 @@ class BerkasKeberatan(SQLModel, table=True):
         sa_column=Column(DateTime(timezone=True), nullable=False),
     )
 
-    keberatan: KeberatanInformasi = Relationship(back_populates="berkas")
+    keberatan: KeberatanInformasi = Relationship(back_populates="berkas_items")

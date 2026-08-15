@@ -14,6 +14,10 @@ from sqlmodel import Session, select
 from app.core.uploads import ValidatedUpload, save_upload
 from app.models.permohonan import BerkasDokumen, PermohonanInformasi
 from app.schemas.portal import PublicFileRead, PublicStatusRead
+from app.services.information_request_policy import (
+    TOR_REQUIRED_MESSAGE,
+    tor_required_for_purpose,
+)
 
 ROMAN_MONTHS = ("", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII")
 JAKARTA_TZ = ZoneInfo("Asia/Jakarta")
@@ -140,6 +144,8 @@ class InformationRequestService:
 
         if command.source == "public_portal" and command.ktp_upload is None:
             raise ValueError("KTP wajib diunggah untuk permohonan publik")
+        if tor_required_for_purpose(draft.tujuan_penggunaan) and command.tor_upload is None:
+            raise ValueError(TOR_REQUIRED_MESSAGE)
 
         created_at = utc_now()
         request = PermohonanInformasi(

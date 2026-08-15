@@ -275,6 +275,10 @@ def test_admin_objection_list_detail_response_and_private_file(
     assert detail.status_code == 200
     assert detail.json()["status"] == "pending"
     assert detail.json()["berkas"]["tipe_mime"] == "application/pdf"
+    assert detail.json()["berkas"]["jenis_berkas"] == "dokumen_pendukung"
+    assert [item["jenis_berkas"] for item in detail.json()["berkas_items"]] == [
+        "dokumen_pendukung"
+    ]
     download = authenticated_client.get(
         f"/api/admin/keberatan/{objection_id}/berkas/download"
     )
@@ -312,3 +316,31 @@ def test_admin_objection_list_detail_response_and_private_file(
     assert summary["objections_responded"] == 1
     recent = authenticated_client.get("/api/admin/dashboard/recent-objections").json()
     assert recent[0]["id"] == objection_id
+
+
+def test_admin_objection_detail_exposes_and_downloads_both_attachment_slots(
+    authenticated_client: TestClient,
+    submit_objection,
+    pdf_bytes: bytes,
+) -> None:
+    submitted = submit_objection(
+        with_file=True,
+        file_ktp=("identitas.pdf", pdf_bytes, "application/pdf"),
+    )
+    assert submitted.status_code == 201
+    objection_id = submitted.json()["id"]
+
+    detail = authenticated_client.get(f"/api/admin/keberatan/{objection_id}")
+    assert detail.status_code == 200
+    files = {item["jenis_berkas"]: item for item in detail.json()["berkas_items"]}
+    assert set(files) == {"ktp", "dokumen_pendukung"}
+    assert files["ktp"]["nama_file_asli"] == "identitas.pdf"
+    assert files["dokumen_pendukung"]["nama_file_asli"] == "pendukung.pdf"
+
+    for jenis_berkas in ("ktp", "dokumen_pendukung"):
+        download = authenticated_client.get(
+            f"/api/admin/keberatan/{objection_id}/berkas/download",
+            params={"jenis_berkas": jenis_berkas},
+        )
+        assert download.status_code == 200
+        assert download.content == pdf_bytes

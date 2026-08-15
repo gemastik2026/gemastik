@@ -2,17 +2,25 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import secrets
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, UploadFile, status
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 from sqlalchemy import func
 from sqlmodel import Session, select
 
-from app.core.uploads import KTP_POLICY, TOR_POLICY, validate_upload
+from app.core.uploads import (
+    KTP_POLICY,
+    OBJECTION_KTP_POLICY,
+    OBJECTION_SUPPORTING_POLICY,
+    TOR_POLICY,
+    ValidatedUpload,
+    validate_upload,
+)
 from app.db.database import get_db
 from app.integration.auth import verify_integration_token
 from app.integration.rate_limit import RateLimiter
@@ -173,6 +181,22 @@ def _require_idempotency_key(request: Request) -> str:
             detail="Idempotency-Key too long",
         )
     return value
+
+
+def _request_hash_payload(
+    draft: BaseModel,
+    attachments: tuple[tuple[str, ValidatedUpload | None], ...],
+) -> dict[str, object]:
+    payload: dict[str, object] = draft.model_dump()
+    for field_key, upload in attachments:
+        if upload is None:
+            continue
+        payload[f"_{field_key}"] = {
+            "filename": upload.original_name,
+            "mime_type": upload.mime_type,
+            "sha256": hashlib.sha256(upload.content).hexdigest(),
+        }
+    return payload
 
 
 def _project_information_status(
@@ -368,7 +392,12 @@ async def create_request(
     if not validation.valid:
         raise HTTPException(status_code=422, detail=validation.model_dump())
 
-    request_hash = compute_request_hash(draft.model_dump())
+    request_hash = compute_request_hash(
+        _request_hash_payload(
+            draft,
+            (("ktp", ktp_upload), ("tor", tor_upload)),
+        )
+    )
 
     existing = session.exec(
         select(IntegrationIdempotency).where(
@@ -426,13 +455,75 @@ async def create_request(
     response_model=IntegrationCreateResponse,
     dependencies=[Depends(verify_integration_token), Depends(rate_limit)],
 )
-def create_objection(
-    draft: ObjectionDraft,
+async def create_objection(
+    request: Request,
     response: Response,
     session: Annotated[Session, Depends(get_db)],
     idempotency_key: Annotated[str, Depends(_require_idempotency_key)],
 ) -> IntegrationCreateResponse:
-    request_hash = compute_request_hash(draft.model_dump())
+    content_type = request.headers.get("content-type", "").lower()
+    ktp_upload = None
+    supporting_upload = None
+
+    if "multipart/form-data" in content_type:
+        form = await request.form()
+        draft_str = form.get("draft")
+        if not draft_str or not isinstance(draft_str, str):
+            raise HTTPException(status_code=422, detail="Draft field required for multipart")
+        try:
+            draft_dict = json.loads(draft_str)
+        except (json.JSONDecodeError, TypeError):
+            raise HTTPException(status_code=422, detail="Draft must be valid JSON")
+        try:
+            draft = ObjectionDraft.model_validate(draft_dict)
+        except ValidationError as exc:
+            raise HTTPException(status_code=422, detail=str(exc.errors())) from exc
+
+        ktp_entry = form.get("ktp")
+        supporting_entry = form.get("dokumen_pendukung")
+        legacy_supporting_entry = form.get("file_pendukung")
+        if supporting_entry is not None and legacy_supporting_entry is not None:
+            raise HTTPException(
+                status_code=422,
+                detail="Gunakan salah satu field dokumen_pendukung atau file_pendukung",
+            )
+        supporting_entry = supporting_entry or legacy_supporting_entry
+
+        if ktp_entry is not None and not hasattr(ktp_entry, "read"):
+            raise HTTPException(status_code=422, detail="Field KTP harus berupa berkas")
+        if supporting_entry is not None and not hasattr(supporting_entry, "read"):
+            raise HTTPException(
+                status_code=422,
+                detail="Field dokumen_pendukung harus berupa berkas",
+            )
+        ktp_upload = (
+            await validate_upload(ktp_entry, OBJECTION_KTP_POLICY, "KTP")
+            if ktp_entry is not None and getattr(ktp_entry, "filename", None)
+            else None
+        )
+        supporting_upload = (
+            await validate_upload(
+                supporting_entry,
+                OBJECTION_SUPPORTING_POLICY,
+                "dokumen pendukung",
+            )
+            if supporting_entry is not None and getattr(supporting_entry, "filename", None)
+            else None
+        )
+    else:
+        body_bytes = await request.body()
+        try:
+            draft_dict = json.loads(body_bytes) if body_bytes else {}
+            draft = ObjectionDraft.model_validate(draft_dict)
+        except (json.JSONDecodeError, TypeError, ValidationError) as exc:
+            raise HTTPException(status_code=422, detail="Invalid objection draft") from exc
+
+    request_hash = compute_request_hash(
+        _request_hash_payload(
+            draft,
+            (("ktp", ktp_upload), ("dokumen_pendukung", supporting_upload)),
+        )
+    )
     existing = session.exec(
         select(IntegrationIdempotency).where(
             IntegrationIdempotency.operation == "create_objection",
@@ -473,7 +564,8 @@ def create_objection(
             session,
             CreateObjectionCommand(
                 draft=draft,
-                supporting_upload=None,
+                ktp_upload=ktp_upload,
+                supporting_upload=supporting_upload,
             ),
         )
     except ObjectionNotFoundError as exc:

@@ -364,6 +364,44 @@ describe("PpidClient", () => {
     });
   });
 
+  describe("createObjectionWithDocuments", () => {
+    it("sends both optional objection attachment slots as multipart", async () => {
+      let sentBody: FormData | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((_url, init) => {
+        sentBody = init?.body as FormData;
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          headers: new Headers(),
+          text: async () => JSON.stringify({
+            status: "submitted",
+            ticket_number: "001/KBR/VIII/2026",
+          }),
+        });
+      }));
+
+      const pdfContent = Buffer.from("%PDF-1.4 objection attachment");
+      const attachment = {
+        data: pdfContent.toString("base64"),
+        sha256: crypto.createHash("sha256").update(pdfContent).digest("hex"),
+        filename: "lampiran.pdf",
+        mime_type: "application/pdf",
+      };
+
+      await client.createObjectionWithDocuments({
+        ...validObjection,
+        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+        ktp: { ...attachment, filename: "ktp.pdf" },
+        dokumen_pendukung: { ...attachment, filename: "pendukung.pdf" },
+      }, signal);
+
+      expect(sentBody).toBeInstanceOf(FormData);
+      expect(sentBody!.get("draft")).toBeTypeOf("string");
+      expect(sentBody!.get("ktp")).toBeInstanceOf(File);
+      expect(sentBody!.get("dokumen_pendukung")).toBeInstanceOf(File);
+    });
+  });
+
   describe("successful responses", () => {
     it("validate returns validation output", async () => {
       vi.stubGlobal("fetch", mockFetch(200, { valid: true, missing_fields: [] }));
