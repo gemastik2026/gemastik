@@ -506,6 +506,33 @@ describe("admin request workflows", () => {
     )
   })
 
+  it("updates application pagination through previous and next controls", async () => {
+    apiFetchMock.mockResolvedValue({ items: [applicationSummaryFixture], total: 21 })
+
+    renderApplicationsPage("/admin/permohonan/antrian?page=2", "queue")
+
+    await screen.findByRole("heading", { name: "Antrian Permohonan" })
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenNthCalledWith(
+        2,
+        "/api/admin/permohonan?status=pending&page=3&page_size=10",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenNthCalledWith(
+        3,
+        "/api/admin/permohonan?status=pending&page=2&page_size=10",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
+  })
+
   it("keeps the history application status filter and resets search submissions to page one", async () => {
     apiFetchMock
       .mockResolvedValueOnce({ items: [applicationSummaryFixture], total: 1 })
@@ -565,6 +592,33 @@ describe("admin request workflows", () => {
     expect(
       screen.getByRole("list", { name: "Daftar keberatan mobile" }),
     ).toBeInTheDocument()
+  })
+
+  it("updates objection pagination through previous and next controls", async () => {
+    apiFetchMock.mockResolvedValue({ items: [objectionSummaryFixture], total: 21 })
+
+    renderObjectionsPage("/admin/keberatan/antrian?page=2", "queue")
+
+    await screen.findByRole("heading", { name: "Antrian Keberatan" })
+    fireEvent.click(screen.getByRole("button", { name: "Berikutnya" }))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenNthCalledWith(
+        2,
+        "/api/admin/keberatan?status=pending&page=3&page_size=10",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: "Sebelumnya" }))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenNthCalledWith(
+        3,
+        "/api/admin/keberatan?status=pending&page=2&page_size=10",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
   })
 
   it("keeps the objection history status filter and resets search to page one", async () => {
@@ -635,6 +689,10 @@ describe("admin detail workflows", () => {
     fireEvent.change(screen.getByLabelText(/jawaban admin/i), {
       target: { value: "Jawaban final" },
     })
+    const resultFile = new File(["hasil"], "hasil.pdf", { type: "application/pdf" })
+    fireEvent.change(screen.getByLabelText(/berkas hasil/i), {
+      target: { files: [resultFile] },
+    })
     fireEvent.click(screen.getByRole("button", { name: /konfirmasi persetujuan/i }))
 
     await waitFor(() => {
@@ -651,6 +709,8 @@ describe("admin detail workflows", () => {
     const requestBody = apiFetchMock.mock.calls.at(-1)?.[1]?.body
     expect(requestBody).toBeInstanceOf(FormData)
     expect((requestBody as FormData).get("admin_response")).toBe("Jawaban final")
+    expect((requestBody as FormData).get("result")).toBeInstanceOf(File)
+    expect(((requestBody as FormData).get("result") as File).name).toBe("hasil.pdf")
   })
 
   it("marks the result file field invalid for unsupported uploads without changing the approval payload contract", async () => {

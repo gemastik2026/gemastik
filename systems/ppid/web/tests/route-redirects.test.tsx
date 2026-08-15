@@ -137,6 +137,13 @@ describe("route redirects", () => {
     expect(screen.queryByRole("heading", { name: /masuk|dashboard/i })).not.toBeInTheDocument()
   })
 
+  it("does not render the login form while the login session is loading", () => {
+    renderWithAuth({ isLoading: true, isAuthenticated: false }, { initialEntries: ["/admin/login"] })
+
+    expect(screen.getByText("Memeriksa sesi...")).toBeInTheDocument()
+    expect(screen.queryByLabelText("Username")).not.toBeInTheDocument()
+  })
+
   it("does not render a public page for a former public path", async () => {
     renderWithAuth({ isLoading: false, isAuthenticated: false }, { initialEntries: ["/permohonan"] })
 
@@ -220,6 +227,33 @@ describe("route redirects", () => {
     )
 
     fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "admin" } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "rahasia" } })
+    fireEvent.click(screen.getByRole("button", { name: /^masuk$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Daftar Permohonan" })).toBeInTheDocument()
+    })
+    expect(screen.getByTestId("location-probe")).toHaveTextContent(
+      "/admin/permohonan/antrian?page=3&search=Siti#hasil",
+    )
+  })
+
+  it("preserves query and hash when ProtectedRoute sends an admin to login", async () => {
+    loginMock.mockImplementationOnce(async () => {
+      authState.isAuthenticated = true
+    })
+
+    render(
+      <MemoryRouter initialEntries={["/admin/permohonan/antrian?page=3&search=Siti#hasil"]}>
+        <LocationProbe />
+        <Suspense fallback={<div>Memuat...</div>}>
+          <AppRoutes />
+        </Suspense>
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByRole("heading", { name: /masuk ke dashboard ppid/i })).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText("Username"), { target: { value: "admin" } })
     fireEvent.change(screen.getByLabelText("Password"), { target: { value: "rahasia" } })
     fireEvent.click(screen.getByRole("button", { name: /^masuk$/i }))
 
