@@ -327,14 +327,16 @@ describe("admin shell components", () => {
     )
   })
 
-  it("keeps the shared shell content wrapper gutters around the 1280px layout", () => {
+  it("uses the full available shell width with responsive gutters", () => {
     renderAdminLayout()
 
-    expect(screen.getByText("Isi halaman").parentElement).toHaveClass(
-      "max-w-[1280px]",
-      "px-4",
-      "md:px-6",
-    )
+    const contentWrapper = screen.getByText("Isi halaman").parentElement
+    expect(contentWrapper).toHaveClass("min-w-0", "flex-1", "px-4", "md:px-6")
+    expect(contentWrapper).not.toHaveClass("max-w-[1280px]")
+
+    const headerWrapper = screen.getByRole("banner").firstElementChild
+    expect(headerWrapper).toHaveClass("w-full", "px-4", "md:px-6")
+    expect(headerWrapper).not.toHaveClass("max-w-[1280px]")
   })
 
   it("uses control-radius sizing for sidebar interactive elements", () => {
