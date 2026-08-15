@@ -2,21 +2,26 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
 import AdminDashboardPage from "@/pages/admin/AdminDashboardPage"
+import LoginPage from "@/pages/loginPage"
 import { CollectionShell } from "@/components/admin/collection-shell"
 import LayoutSidebar from "@/layouts/LayoutSidebar"
 import { MetadataCard } from "@/components/admin/metadata-card"
 import { PageHeader } from "@/components/admin/page-header"
 import { AdminStatusBadge } from "@/components/admin/status-badge"
 
-const { apiFetchMock } = vi.hoisted(() => ({
+const { apiFetchMock, authState } = vi.hoisted(() => ({
   apiFetchMock: vi.fn(),
+  authState: {
+    isAuthenticated: true,
+    isLoading: false,
+  },
 }))
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
-    user: { username: "admin" },
-    isAuthenticated: true,
-    isLoading: false,
+    user: authState.isAuthenticated ? { username: "admin" } : null,
+    isAuthenticated: authState.isAuthenticated,
+    isLoading: authState.isLoading,
     login: vi.fn(),
     logout: vi.fn(),
   }),
@@ -66,6 +71,8 @@ beforeAll(() => {
 
 beforeEach(() => {
   apiFetchMock.mockReset()
+  authState.isAuthenticated = true
+  authState.isLoading = false
 })
 
 function renderAdminLayout(pathname = "/admin") {
@@ -206,6 +213,38 @@ describe("admin shell components", () => {
     expect(berandaLink).not.toHaveClass("rounded-lg")
     expect(screen.getByText("Administrator PPID").closest("button")).toHaveClass("rounded-md")
     expect(screen.getByText("Administrator PPID").closest("button")).not.toHaveClass("rounded-xl")
+  })
+
+  it("keeps the redesigned login shell at 16px mobile and 24px desktop gutters", async () => {
+    authState.isAuthenticated = false
+
+    const { container } = render(
+      <MemoryRouter>
+        <LoginPage />
+      </MemoryRouter>,
+    )
+
+    await screen.findByRole("heading", { name: /masuk ke dashboard ppid/i })
+
+    expect(container.firstElementChild).toHaveClass("px-4", "md:px-6")
+    expect(container.firstElementChild).not.toHaveClass("lg:px-8")
+  })
+
+  it("avoids duplicating horizontal gutters inside the dashboard page surface", async () => {
+    apiFetchMock.mockImplementation(() => new Promise(() => {}))
+
+    const { container } = render(
+      <MemoryRouter>
+        <AdminDashboardPage />
+      </MemoryRouter>,
+    )
+
+    await screen.findByRole("heading", { name: "Dashboard PPID" })
+
+    expect(container.firstElementChild).toHaveClass("py-4", "md:py-6", "lg:py-8")
+    expect(container.firstElementChild).not.toHaveClass("p-4")
+    expect(container.firstElementChild).not.toHaveClass("sm:p-6")
+    expect(container.firstElementChild).not.toHaveClass("lg:p-8")
   })
 
   it("shows dashboard skeletons while summary data is still loading", async () => {

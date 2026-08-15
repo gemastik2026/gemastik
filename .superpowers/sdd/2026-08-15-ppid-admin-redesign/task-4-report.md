@@ -19,3 +19,8 @@ Results:
 
 Notes:
 - The login redirect guard now honors a preserved `/admin/*` destination even after the auth state flips during a successful submit, preventing a fallback redirect to `/admin`.
+
+Review follow-up:
+- Aligned the login shell gutters to the binding PPID layout by changing the page container to `px-4 md:px-6`, removing the wider `lg:px-8` desktop padding.
+- Removed duplicate horizontal padding from `AdminDashboardPage` so the shared `LayoutSidebar` wrapper remains the sole horizontal gutter source; the dashboard page now keeps vertical spacing with `py-4 md:py-6 lg:py-8`.
+- Added focused regression assertions covering both login-shell and dashboard-surface gutter contracts in `systems/ppid/web/tests/admin-components.test.tsx`.
