@@ -236,6 +236,193 @@ describe("runGovAgentTurn — information flow", () => {
     expect(boundary.messages.at(-1)?.content).toContain("Status permohonan T-1");
   });
 
+  it("grounds a status answer in the paginated MCP envelope when model prose drifts", async () => {
+    const server = {
+      name: "status-grounding-server",
+      cacheToolsList: false,
+      connect: async () => {},
+      close: async () => {},
+      listTools: async () => [{
+        name: "ppid.lookup_status",
+        description: "Cek status permohonan.",
+        inputSchema: { type: "object" as const },
+      }],
+      callTool: async () => [{
+        type: "text",
+        text: JSON.stringify({
+          success: true,
+          data: {
+            items: [{ ticket_number: "T-REAL", service_code: "information_request", status: "pending", created_at: "2026-08-15T00:00:00Z" }],
+            page: 2,
+            page_size: 5,
+            total_items: 6,
+            total_pages: 2,
+          },
+        }),
+      }],
+      invalidateToolsCache: async () => {},
+    };
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "Tampilkan halaman berikutnya.", attachmentIds: [] },
+      live: liveWithStatusTool(),
+      conversationId: "conv-status-grounding",
+      correlationId: "corr-status-grounding",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([
+          { kind: "tool_call", tool: "ppid_lookup_status", arguments: { nik: "1234567890123456", page: 2, page_size: 5 } },
+          { kind: "text", text: "Nomor Tiket: T-MODEL-HALLUCINATED" },
+        ]),
+        mcpServerFactory: () => server as never,
+      },
+    });
+
+    expect(boundary.messages.at(-1)?.content).toContain("T-REAL");
+    expect(boundary.messages.at(-1)?.content).not.toContain("T-MODEL-HALLUCINATED");
+  });
+
+  it("recovers the next page from the trusted MCP server when the model skips the continuation tool", async () => {
+    const server = {
+      name: "status-recovery-server",
+      cacheToolsList: false,
+      connect: async () => {},
+      close: async () => {},
+      listTools: async () => [],
+      callTool: async () => [{
+        type: "text",
+        text: JSON.stringify({
+          success: true,
+          data: {
+            items: [{ ticket_number: "T-NEXT", service_code: "information_request", status: "pending" }],
+            page: 2,
+            page_size: 5,
+            total_items: 6,
+            total_pages: 2,
+          },
+        }),
+      }],
+      invalidateToolsCache: async () => {},
+    };
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "Tampilkan halaman berikutnya.", attachmentIds: [] },
+      live: liveWithStatusTool(),
+      conversationId: "conv-status-recovery",
+      correlationId: "corr-status-recovery",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([{ kind: "text", text: "Nomor Tiket: T-MODEL-HALLUCINATED" }]),
+        mcpServerFactory: () => server as never,
+        loadHistory: async () => [
+          { id: "previous-user", role: "user" as const, content: "Cek dengan NIK 1234567890123456" },
+          { id: "previous-assistant", role: "assistant" as const, content: "Berikut riwayat status yang ditemukan (halaman 1 dari 2):" },
+        ],
+      },
+    });
+
+    expect(boundary.messages.at(-1)?.content).toContain("T-NEXT");
+    expect(boundary.messages.at(-1)?.content).not.toContain("T-MODEL-HALLUCINATED");
+  });
+
+  it("recovers continuation from the institution that owns the prior page", async () => {
+    const base = liveWithStatusTool();
+    const ppidServer = {
+      name: "ppid-status-server",
+      cacheToolsList: false,
+      connect: async () => {},
+      close: async () => {},
+      listTools: async () => [],
+      callTool: vi.fn().mockResolvedValue([{
+        type: "text",
+        text: JSON.stringify({
+          success: true,
+          data: { items: [], page: 2, page_size: 5, total_items: 0, total_pages: 0 },
+        }),
+      }]),
+      invalidateToolsCache: async () => {},
+    };
+    const dpmServer = {
+      name: "dpm-status-server",
+      cacheToolsList: false,
+      connect: async () => {},
+      close: async () => {},
+      listTools: async () => [],
+      callTool: vi.fn().mockResolvedValue([{
+        type: "text",
+        text: JSON.stringify({
+          success: true,
+          data: {
+            items: [{ ticket_number: "DPM-NEXT", service_code: "health_worker_permit", status: "submitted" }],
+            page: 2,
+            page_size: 5,
+            total_items: 6,
+            total_pages: 2,
+          },
+        }),
+      }]),
+      invalidateToolsCache: async () => {},
+    };
+    const live: LiveGovAgent = {
+      ...base,
+      tools: [
+        ...base.tools,
+        {
+          id: "dpm-status-tool",
+          ownerScope: "institution",
+          connectionId: "dpm-status-connection",
+          name: "dpmptsp.get_application_status",
+          runtimeName: "dpmptsp/dpmptsp.get_application_status",
+          description: "Cek status DPMPTSP.",
+          inputSchema: { type: "object" },
+          mutation: false,
+          requiresConfirmation: false,
+          accessPolicy: null,
+          documentPolicies: [],
+          available: true,
+          unavailableReason: null,
+        },
+      ],
+      mcpEndpoints: [
+        ...base.mcpEndpoints,
+        { connectionId: "dpm-status-connection", url: "http://dpmptsp-mcp:8201/mcp", headers: {} },
+      ],
+    };
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: { type: "message", text: "Tampilkan halaman berikutnya.", attachmentIds: [] },
+      live,
+      conversationId: "conv-status-recovery-institution",
+      correlationId: "corr-status-recovery-institution",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([{ kind: "text", text: "Nomor Tiket: DPM-MODEL-HALLUCINATED" }]),
+        mcpServerFactory: (endpoint) => endpoint.connectionId === "dpm-status-connection"
+          ? dpmServer as never
+          : ppidServer as never,
+        loadHistory: async () => [
+          { id: "previous-user", role: "user" as const, content: "Cek riwayat DPMPTSP dengan NIK 1234567890123456" },
+          { id: "previous-assistant", role: "assistant" as const, content: "Nomor Tiket: DPM-2026-001\nBerikut riwayat status yang ditemukan (halaman 1 dari 2):" },
+        ],
+      },
+    });
+
+    expect(ppidServer.callTool).not.toHaveBeenCalled();
+    expect(dpmServer.callTool).toHaveBeenCalledWith("dpmptsp.get_application_status", {
+      nik: "1234567890123456",
+      page: 2,
+      page_size: 5,
+    });
+    expect(boundary.messages.at(-1)?.content).toContain("DPM-NEXT");
+    expect(boundary.messages.at(-1)?.content).not.toContain("DPM-MODEL-HALLUCINATED");
+  });
+
   it("redacts NIK values from assistant messages as a privacy boundary", async () => {
     const boundary = await runGovAgentTurn({
       gateState: null,
