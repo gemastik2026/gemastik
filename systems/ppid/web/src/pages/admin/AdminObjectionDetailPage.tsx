@@ -12,8 +12,14 @@ import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field
 import { Spinner } from "@/components/ui/spinner"
 import { Textarea } from "@/components/ui/textarea"
 import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api"
-import type { ObjectionDetail } from "@/types/api"
+import type { ObjectionDetail, ObjectionFile } from "@/types/api"
 import { toast } from "sonner"
+
+function attachmentLabel(kind: ObjectionFile["jenis_berkas"]): string {
+  if (kind === "ktp") return "KTP"
+  if (kind === "dokumen_pendukung") return "Dokumen pendukung"
+  return "Lampiran"
+}
 
 function DetailItem({
   label,
@@ -77,16 +83,24 @@ export default function AdminObjectionDetailPage() {
     ? "Tanggapan tertulis wajib diisi."
     : null
 
-  const handleDownload = async () => {
-    if (!objection?.berkas) {
-      return
-    }
+  const files = objection?.berkas_items?.length
+    ? objection.berkas_items
+    : objection?.berkas
+      ? [objection.berkas]
+      : []
+
+  const handleDownload = async (file: ObjectionFile) => {
+    const jenisBerkas = file.jenis_berkas === "ktp" ? "ktp" : "dokumen_pendukung"
 
     setDownloading(true)
     setActionError(null)
 
     try {
-      await downloadFile(`/api/admin/keberatan/${id}/berkas/download`, objection.berkas.nama_file_asli)
+      const query = new URLSearchParams({ jenis_berkas: jenisBerkas })
+      await downloadFile(
+        `/api/admin/keberatan/${id}/berkas/download?${query.toString()}`,
+        file.nama_file_asli,
+      )
     } catch (caught) {
       setActionError(caught instanceof Error ? caught.message : "Berkas gagal diunduh.")
     } finally {
@@ -242,29 +256,36 @@ export default function AdminObjectionDetailPage() {
             </dl>
           </MetadataCard>
 
-          <MetadataCard title="File Pendukung">
-            {!objection.berkas ? (
-              <p className="text-sm text-muted-foreground">Tidak ada file pendukung.</p>
+          <MetadataCard title="Lampiran Keberatan">
+            {files.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Tidak ada lampiran.</p>
             ) : (
-              <div className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
-                <div className="flex items-start gap-3">
-                  <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
-                    <FileText />
-                  </div>
-                  <div className="min-w-0">
-                    <p className="break-all text-sm font-medium text-foreground">
-                      {objection.berkas.nama_file_asli}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      {formatBytes(objection.berkas.ukuran_file)}
-                    </p>
-                  </div>
-                </div>
+              <div className="flex flex-col gap-3">
+                {files.map((file) => (
+                  <div key={file.id} className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
+                    <div className="flex items-start gap-3">
+                      <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
+                        <FileText />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+                          {attachmentLabel(file.jenis_berkas)}
+                        </p>
+                        <p className="break-all text-sm font-medium text-foreground">
+                          {file.nama_file_asli}
+                        </p>
+                        <p className="text-xs text-muted-foreground">
+                          {formatBytes(file.ukuran_file)}
+                        </p>
+                      </div>
+                    </div>
 
-                <Button variant="outline" size="sm" onClick={handleDownload} disabled={downloading}>
-                  {downloading ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
-                  {downloading ? "Mengunduh..." : "Unduh"}
-                </Button>
+                    <Button variant="outline" size="sm" onClick={() => handleDownload(file)} disabled={downloading}>
+                      {downloading ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+                      {downloading ? "Mengunduh..." : "Unduh"}
+                    </Button>
+                  </div>
+                ))}
               </div>
             )}
           </MetadataCard>
