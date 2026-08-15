@@ -178,6 +178,41 @@ describe("createGovAgentProviderOptions", () => {
     expect(requestBody.tools[0].function.parameters.$schema).toBeUndefined();
   });
 
+  it("canonicalizes a one-character model typo to the advertised tool name", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        model: GENERATION_MODEL,
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{
+            id: "call-1",
+            type: "function",
+            function: { name: "dukcapyl_get_application_status", arguments: { nik: "3201234500000002", page: 2 } },
+          }],
+        },
+        done_reason: "stop",
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    const boundedFetch = createBoundedOllamaFetch("http://127.0.0.1:11434", fetchImpl);
+
+    const response = await boundedFetch("http://127.0.0.1:11434/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({
+        model: GENERATION_MODEL,
+        messages: [{ role: "user", content: "halaman berikutnya" }],
+        tools: [{
+          type: "function",
+          function: { name: "dukcapil_get_application_status", parameters: { type: "object" } },
+        }],
+        stream: false,
+      }),
+    });
+
+    const responseBody = await response.json();
+    expect(responseBody.choices[0].message.tool_calls[0].function.name).toBe("dukcapil_get_application_status");
+  });
+
   it("keeps image requests on the OpenAI-compatible vision endpoint", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response("vision-response", { status: 200 }),

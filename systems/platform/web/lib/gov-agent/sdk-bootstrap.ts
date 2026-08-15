@@ -133,7 +133,44 @@ function nativeToolsFromOpenAi(value: unknown): unknown {
   });
 }
 
-function toolCallsFromNative(value: unknown): Array<JsonRecord> {
+function nativeToolNames(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((candidate) => {
+    if (!isRecord(candidate) || !isRecord(candidate.function) || typeof candidate.function.name !== "string") return [];
+    return [candidate.function.name];
+  });
+}
+
+function differsByAtMostOneCharacter(left: string, right: string): boolean {
+  if (Math.abs(left.length - right.length) > 1) return false;
+  let differences = 0;
+  let leftIndex = 0;
+  let rightIndex = 0;
+  while (leftIndex < left.length && rightIndex < right.length) {
+    if (left[leftIndex] === right[rightIndex]) {
+      leftIndex += 1;
+      rightIndex += 1;
+      continue;
+    }
+    differences += 1;
+    if (differences > 1) return false;
+    if (left.length > right.length) leftIndex += 1;
+    else if (right.length > left.length) rightIndex += 1;
+    else {
+      leftIndex += 1;
+      rightIndex += 1;
+    }
+  }
+  return differences + (left.length - leftIndex) + (right.length - rightIndex) <= 1;
+}
+
+function canonicalToolName(rawName: string, availableNames: string[]): string {
+  if (availableNames.includes(rawName)) return rawName;
+  const closeMatches = availableNames.filter((name) => differsByAtMostOneCharacter(rawName, name));
+  return closeMatches.length === 1 ? closeMatches[0]! : rawName;
+}
+
+function toolCallsFromNative(value: unknown, availableNames: string[] = []): Array<JsonRecord> {
   if (!Array.isArray(value)) return [];
   return value.flatMap((candidate, index) => {
     if (!isRecord(candidate) || !isRecord(candidate.function)) return [];
@@ -148,14 +185,14 @@ function toolCallsFromNative(value: unknown): Array<JsonRecord> {
         ? candidate.id
         : `ollama-tool-call-${index + 1}`,
       type: "function",
-      function: { name: fn.name, arguments: args },
+      function: { name: canonicalToolName(fn.name, availableNames), arguments: args },
     }];
   });
 }
 
-function openAiResponseFromNative(body: JsonRecord, model: string): JsonRecord {
+function openAiResponseFromNative(body: JsonRecord, model: string, availableNames: string[] = []): JsonRecord {
   const message = isRecord(body.message) ? body.message : {};
-  const toolCalls = toolCallsFromNative(message.tool_calls);
+  const toolCalls = toolCallsFromNative(message.tool_calls, availableNames);
   const content = typeof message.content === "string" ? message.content : null;
   const thinking = typeof message.thinking === "string" ? message.thinking : undefined;
   const finishReason = toolCalls.length > 0
@@ -299,7 +336,7 @@ export function createBoundedOllamaFetch(
       });
     }
 
-    const openAiResponse = openAiResponseFromNative(nativeBodyResponse, String(body.model));
+    const openAiResponse = openAiResponseFromNative(nativeBodyResponse, String(body.model), nativeToolNames(body.tools));
     if (body.stream === true) {
       return new Response(openAiStreamFromNative(openAiResponse, String(body.model)), {
         status: 200,

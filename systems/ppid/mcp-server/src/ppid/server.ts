@@ -409,7 +409,7 @@ function registerPpidTools(
     "ppid.lookup_status",
     {
       title: "Look Up Status",
-      description: "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",
+      description: "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
       inputSchema: lookupInputSchema,
       outputSchema: statusOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

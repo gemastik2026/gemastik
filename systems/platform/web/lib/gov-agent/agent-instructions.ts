@@ -245,7 +245,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
           (tool) => `- \`${toGovAgentModelToolName(tool.name)}\`: ${tool.description || "operasi baca resmi instansi"}`,
         ),
           statusToolNames
-          ? `Jika warga meminta cek atau lacak status, pilih tool status yang sesuai dari ${statusToolNames} dan panggil sebelum menjawab. Gunakan ticket_number jika warga memberi nomor tiket; gunakan NIK 16 digit jika warga lupa tiket, lalu gunakan page/page_size untuk menelusuri riwayat terbaru. Jangan meminta kode verifikasi atau mengarahkan warga ke situs lain sebagai pengganti tool. Jangan mengulang NIK dalam jawaban.`
+          ? `Jika warga meminta cek atau lacak status, pilih tool status yang sesuai dari ${statusToolNames} dan panggil sebelum menjawab. Gunakan ticket_number jika warga memberi nomor tiket; gunakan NIK 16 digit jika warga lupa tiket, lalu gunakan page/page_size untuk menelusuri riwayat terbaru. Pesan seperti “halaman berikutnya”, “lanjutan”, atau “sisa riwayat” juga wajib memanggil tool status dengan page berikutnya dan identifier dari konteks percakapan; jangan menjawab dari ingatan atau mengarang nomor tiket. Jangan meminta kode verifikasi atau mengarahkan warga ke situs lain sebagai pengganti tool. Jangan mengulang NIK dalam jawaban.`
           : "Jika warga meminta cek atau lacak status, gunakan tool baca status yang tersedia sebelum menjawab; bila inputnya NIK, telusuri halaman riwayat terbaru sesuai envelope tool.",
       ].join("\n"),
     );

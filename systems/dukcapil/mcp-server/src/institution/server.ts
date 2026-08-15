@@ -274,7 +274,7 @@ export function createInstitutionMcpServer(client: InstitutionClient, config: In
     `${config.institution}.get_application_status`,
     {
       title: "Status pengajuan",
-      description: "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi.",
+      description: "Periksa status pengajuan menggunakan nomor tiket atau NIK; hasil NIK dipaginasi. Panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
       inputSchema: statusSchema,
       outputSchema: genericOutputSchema,
       annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },

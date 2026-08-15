@@ -90,7 +90,7 @@ describe("createPpidMcpServer", () => {
         "ppid.create_information_request": "Kirim permohonan informasi atas nama warga",
         "ppid.create_objection": "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
         "ppid.validate_objection": "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
-        "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK",
+        "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
         "ppid.search_public_information": "Cari arsip publik permohonan informasi PPID yang telah selesai",
         "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",
         "ppid.reconcile_information_request": "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
