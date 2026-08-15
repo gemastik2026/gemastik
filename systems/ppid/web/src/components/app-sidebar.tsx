@@ -39,7 +39,7 @@ export function AppSidebar() {
 
   return (
     <Sidebar className="border-r border-sidebar-border bg-sidebar">
-      <SidebarHeader className="border-b border-sidebar-border p-4">
+      <SidebarHeader className="p-4">
         <Link to="/admin" className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-sidebar-accent">
           <img src={LogoBojonegoro} className="h-9 w-9 object-contain" alt="" />
           <div className="min-w-0 leading-tight">

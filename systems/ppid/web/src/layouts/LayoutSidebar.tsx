@@ -1,7 +1,6 @@
 import { Link, Outlet, useLocation } from "react-router-dom"
 import { AppSidebar } from "@/components/app-sidebar"
 import { Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator } from "@/components/ui/breadcrumb"
-import { Separator } from "@/components/ui/separator"
 import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar"
 
 function getBreadcrumb(pathname: string): { parent?: { label: string; to: string }; current: string } {
@@ -26,7 +25,6 @@ export default function LayoutSidebar() {
         <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90">
           <div className="flex h-14 w-full items-center gap-2 px-4 md:px-6">
             <SidebarTrigger className="-ml-1" />
-            <Separator orientation="vertical" className="mr-2 h-4" />
             <Breadcrumb>
               <BreadcrumbList>
                 {breadcrumb.parent && <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink asChild><Link to={breadcrumb.parent.to}>{breadcrumb.parent.label}</Link></BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /></>}

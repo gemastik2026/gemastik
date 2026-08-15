@@ -327,6 +327,13 @@ describe("admin shell components", () => {
     )
   })
 
+  it("keeps the sidebar control and PPID identity area free of divider lines", () => {
+    renderAdminLayout()
+
+    expect(screen.queryByRole("separator")).not.toBeInTheDocument()
+    expect(document.querySelector('[data-slot="sidebar-header"]')).not.toHaveClass("border-b")
+  })
+
   it("uses the full available shell width with responsive gutters", () => {
     renderAdminLayout()
 
