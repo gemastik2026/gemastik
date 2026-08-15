@@ -90,6 +90,15 @@ export interface ObjectionSummary {
   processed_at: string | null
 }
 
+export interface ObjectionFile {
+  id: number
+  jenis_berkas?: "ktp" | "dokumen_pendukung" | string
+  nama_file_asli: string
+  tipe_mime: string
+  ukuran_file: number
+  uploaded_at: string
+}
+
 export interface ObjectionDetail extends ObjectionSummary {
   permohonan_id: number
   alamat: string
@@ -101,13 +110,10 @@ export interface ObjectionDetail extends ObjectionSummary {
   admin_response: string | null
   processed_by_user_id: number | null
   updated_at: string
-  berkas: {
-    id: number
-    nama_file_asli: string
-    tipe_mime: string
-    ukuran_file: number
-    uploaded_at: string
-  } | null
+  /** Legacy single-file field retained for older API deployments. */
+  berkas: ObjectionFile | null
+  /** Canonical attachment list for the two named objection slots. */
+  berkas_items?: ObjectionFile[]
 }
 
 export interface PublicApplicationArchive {
