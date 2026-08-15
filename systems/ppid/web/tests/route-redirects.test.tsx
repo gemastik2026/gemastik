@@ -100,4 +100,11 @@ describe("route redirects", () => {
     expect(await screen.findByRole("heading", { name: /masuk/i })).toBeInTheDocument()
     expect(screen.queryByText(/ajukan permohonan informasi/i)).not.toBeInTheDocument()
   })
+
+  it("does not show a misleading public return link on the login page", async () => {
+    renderWithAuth({ isLoading: false, isAuthenticated: false }, { initialEntries: ["/admin/login"] })
+
+    expect(await screen.findByRole("heading", { name: /masuk/i })).toBeInTheDocument()
+    expect(screen.queryByRole("link", { name: /kembali ke beranda/i })).not.toBeInTheDocument()
+  })
 })

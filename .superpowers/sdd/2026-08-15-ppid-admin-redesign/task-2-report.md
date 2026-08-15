@@ -50,3 +50,30 @@ Commit base: `b8fb708`
 
 - The login page still contains a “Kembali ke Beranda” link that now lands on `/`, which immediately resolves back to `/admin/login` for unauthenticated users. I left this unchanged because the brief scoped this task to route cleanup rather than login-page copy/layout changes.
 - The workspace already has an unrelated lint failure in `src/components/ui/badge.tsx`, so the task-specific code is type-safe and test-verified, but the repo is not fully lint-clean at this commit.
+
+## Review follow-up — remove misleading login CTA
+
+- Review request: remove the login page’s “Kembali ke Beranda” link because `/` is now session-aware and loops unauthenticated visitors back to `/admin/login`.
+- Scope kept intentionally small: removed only the misleading CTA from `systems/ppid/web/src/pages/loginPage.tsx`; no auth logic, submit flow, redirects, or alternative destination were added.
+
+### Follow-up TDD note
+
+1. Extended `systems/ppid/web/tests/route-redirects.test.tsx` with:
+   - `it("does not show a misleading public return link on the login page", ...)`
+2. Red run:
+   - Command: `npm run test -- tests/route-redirects.test.tsx`
+   - Result: failed as expected because the login page still rendered a link named “Kembali ke Beranda” pointing to `/`.
+3. Removed the CTA and its now-unused icon/router imports from `loginPage.tsx`.
+4. Re-ran verification successfully.
+
+### Follow-up verification
+
+- `npm run test -- tests/route-redirects.test.tsx`
+  - Passed: 1 file, 4 tests
+- `npm run typecheck`
+  - Passed
+
+### Updated concern state
+
+- The misleading public CTA concern is resolved by this follow-up fix.
+- The unrelated pre-existing lint error in `systems/ppid/web/src/components/ui/badge.tsx:48` still remains outside this review-fix scope.

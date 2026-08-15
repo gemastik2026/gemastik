@@ -1,8 +1,8 @@
 import { useState } from "react"
-import { Link, Navigate, useLocation, useNavigate } from "react-router-dom"
+import { Navigate, useLocation, useNavigate } from "react-router-dom"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
-import { ArrowLeft, Eye, EyeOff, LogIn } from "lucide-react"
+import { Eye, EyeOff, LogIn } from "lucide-react"
 import { z } from "zod"
 import logoPPID from "@/assets/logo-PPID-bojonegoro.png"
 import { Button } from "@/components/ui/button"
@@ -44,14 +44,6 @@ export default function LoginPage() {
     <div className="grid min-h-screen bg-slate-100 lg:grid-cols-2">
       <div className="flex flex-col justify-center px-4 py-10 sm:px-8 lg:px-16">
         <div className="mx-auto w-full max-w-md">
-          <Link
-            to="/"
-            className="mb-6 inline-flex items-center gap-2 rounded-lg text-sm font-medium text-slate-600 transition-colors hover:text-blue-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-          >
-            <ArrowLeft className="h-4 w-4" />
-            Kembali ke Beranda
-          </Link>
-
           <div className="rounded-2xl border border-slate-200 bg-white p-7 shadow-sm sm:p-9">
             <div className="mb-8">
               <p className="text-sm font-semibold uppercase tracking-wider text-blue-700">Area Administrator</p>
