@@ -18,6 +18,7 @@ import {
 } from "@/components/ui/sidebar"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { cn } from "@/lib/utils"
 
 const icons = { Clipboard, MessageSquareWarning }
 
@@ -37,36 +38,35 @@ export function AppSidebar() {
   }
 
   return (
-    <Sidebar className="border-r border-slate-200 bg-white">
-      <SidebarHeader className="border-b border-slate-100 p-4">
-        <Link to="/admin" className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-slate-100/80">
+    <Sidebar className="border-r border-sidebar-border bg-sidebar">
+      <SidebarHeader className="border-b border-sidebar-border p-4">
+        <Link to="/admin" className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-sidebar-accent">
           <img src={LogoBojonegoro} className="h-9 w-9 object-contain" alt="" />
           <div className="min-w-0 leading-tight">
-            <span className="block truncate text-sm font-bold text-slate-900">Admin PPID</span>
-            <span className="block truncate text-xs text-slate-500">Kabupaten Bojonegoro</span>
+            <span className="block truncate text-sm font-bold text-sidebar-foreground">Admin PPID</span>
+            <span className="block truncate text-xs text-sidebar-foreground/70">Kabupaten Bojonegoro</span>
           </div>
         </Link>
       </SidebarHeader>
 
-      <SidebarContent className="px-3 py-4 space-y-6">
+      <SidebarContent className="gap-6 px-3 py-4">
         <SidebarGroup className="p-0">
-          <SidebarGroupLabel className="px-3 text-[11px] font-bold uppercase tracking-wider text-slate-400">
+          <SidebarGroupLabel className="px-3 text-[11px] font-bold uppercase tracking-wider text-sidebar-foreground/60">
             Navigasi Utama
           </SidebarGroupLabel>
           <SidebarGroupContent className="mt-2">
-            <SidebarMenu className="space-y-1">
+            <SidebarMenu>
               <SidebarMenuItem>
                 <SidebarMenuButton
                   asChild
                   isActive={location.pathname === "/admin"}
-                  className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all ${
-                    location.pathname === "/admin"
-                      ? "bg-blue-700 text-white shadow-xs hover:bg-blue-800"
-                      : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                  }`}
+                  className={cn(
+                    "h-10 rounded-lg px-3 font-semibold",
+                    "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-sm",
+                  )}
                 >
                   <Link to="/admin">
-                    <Home className="h-4 w-4 shrink-0" />
+                    <Home className="shrink-0" />
                     <span>Beranda</span>
                   </Link>
                 </SidebarMenuButton>
@@ -82,31 +82,36 @@ export function AppSidebar() {
                     <SidebarMenuItem>
                       <CollapsibleTrigger asChild>
                         <SidebarMenuButton
-                          className={`flex w-full items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-semibold transition-all ${
-                            active
-                              ? "bg-blue-50 text-blue-900 font-bold"
-                              : "text-slate-700 hover:bg-slate-100 hover:text-slate-900"
-                          }`}
+                          isActive={active}
+                          className={cn(
+                            "h-10 rounded-lg px-3 font-semibold",
+                            "data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-foreground",
+                          )}
                         >
-                          <Icon className={`h-4 w-4 shrink-0 ${active ? "text-blue-700" : "text-slate-500"}`} />
+                          <Icon
+                            className={cn(
+                              "shrink-0",
+                              active ? "text-sidebar-primary" : "text-sidebar-foreground/70",
+                            )}
+                          />
                           <span>{group.title}</span>
-                          <ChevronRight className="ml-auto h-4 w-4 text-slate-400 transition-transform data-[state=open]:rotate-90" />
+                          <ChevronRight className="ml-auto text-sidebar-foreground/60 transition-transform data-[state=open]:rotate-90" />
                         </SidebarMenuButton>
                       </CollapsibleTrigger>
                       <CollapsibleContent>
-                        <SidebarMenu className="ml-3 mt-1 space-y-1 border-l-2 border-slate-200 pl-3 w-auto">
+                        <SidebarMenu className="mt-1 ml-3 w-auto border-l border-sidebar-border pl-3">
                           {group.items.map((item) => (
                             <SidebarMenuItem key={item.url}>
                               <SidebarMenuButton
                                 asChild
                                 isActive={item.isActive}
-                                className={`block w-full rounded-md px-3 py-1.5 text-xs font-semibold transition-all ${
-                                  item.isActive
-                                    ? "bg-blue-700 text-white font-bold shadow-2xs"
-                                    : "text-slate-600 hover:bg-slate-100 hover:text-slate-900"
-                                }`}
+                                size="sm"
+                                className={cn(
+                                  "rounded-md px-3 font-medium",
+                                  "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-sm",
+                                )}
                               >
-                                <Link to={item.url} className="truncate block">{item.title}</Link>
+                                <Link to={item.url} className="block truncate">{item.title}</Link>
                               </SidebarMenuButton>
                             </SidebarMenuItem>
                           ))}
@@ -121,25 +126,25 @@ export function AppSidebar() {
         </SidebarGroup>
       </SidebarContent>
 
-      <SidebarFooter className="border-t border-slate-100 p-3">
+      <SidebarFooter className="border-t border-sidebar-border p-3">
         <SidebarMenu>
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" className="w-full rounded-xl hover:bg-slate-100 p-2">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-700 text-sm font-bold text-white shadow-xs shrink-0">
+                <SidebarMenuButton size="lg" className="w-full rounded-xl p-2">
+                  <div className="flex size-9 items-center justify-center rounded-full bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground shadow-sm shrink-0">
                     {user?.username.slice(0, 1).toUpperCase()}
                   </div>
                   <div className="min-w-0 flex-1 text-left leading-tight">
-                    <span className="block truncate text-sm font-bold text-slate-900">{user?.username}</span>
-                    <span className="block truncate text-xs text-slate-500">Administrator PPID</span>
+                    <span className="block truncate text-sm font-bold text-sidebar-foreground">{user?.username}</span>
+                    <span className="block truncate text-xs text-sidebar-foreground/70">Administrator PPID</span>
                   </div>
-                  <MoreVertical className="h-4 w-4 text-slate-400 shrink-0" />
+                  <MoreVertical className="shrink-0 text-sidebar-foreground/60" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" className="w-52 rounded-xl shadow-lg border border-slate-200 p-1">
-                <DropdownMenuItem onClick={handleLogout} className="cursor-pointer rounded-lg text-sm text-red-600 focus:bg-red-50 focus:text-red-700 font-semibold p-2">
-                  <LogOut className="mr-2 h-4 w-4" /> Keluar Sesi
+              <DropdownMenuContent side="top" align="end" className="w-52 rounded-xl p-1">
+                <DropdownMenuItem onClick={handleLogout} className="cursor-pointer rounded-lg p-2 text-sm font-semibold text-destructive focus:bg-destructive/10 focus:text-destructive">
+                  <LogOut className="mr-2" /> Keluar Sesi
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>

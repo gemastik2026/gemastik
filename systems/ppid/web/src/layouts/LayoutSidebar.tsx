@@ -22,18 +22,24 @@ export default function LayoutSidebar() {
   return (
     <SidebarProvider>
       <AppSidebar />
-      <SidebarInset className="min-w-0 bg-slate-50">
-        <header className="sticky top-0 z-20 flex h-14 items-center gap-2 border-b bg-white px-4">
-          <SidebarTrigger className="-ml-1" />
-          <Separator orientation="vertical" className="mr-2 h-4" />
-          <Breadcrumb>
-            <BreadcrumbList>
-              {breadcrumb.parent && <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink asChild><Link to={breadcrumb.parent.to}>{breadcrumb.parent.label}</Link></BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /></>}
-              <BreadcrumbItem><BreadcrumbPage>{breadcrumb.current}</BreadcrumbPage></BreadcrumbItem>
-            </BreadcrumbList>
-          </Breadcrumb>
+      <SidebarInset className="min-w-0 bg-background">
+        <header className="sticky top-0 z-20 border-b bg-card/95 backdrop-blur supports-[backdrop-filter]:bg-card/90">
+          <div className="mx-auto flex h-14 w-full max-w-[1280px] items-center gap-2 px-4 md:px-6">
+            <SidebarTrigger className="-ml-1" />
+            <Separator orientation="vertical" className="mr-2 h-4" />
+            <Breadcrumb>
+              <BreadcrumbList>
+                {breadcrumb.parent && <><BreadcrumbItem className="hidden sm:block"><BreadcrumbLink asChild><Link to={breadcrumb.parent.to}>{breadcrumb.parent.label}</Link></BreadcrumbLink></BreadcrumbItem><BreadcrumbSeparator className="hidden sm:block" /></>}
+                <BreadcrumbItem><BreadcrumbPage>{breadcrumb.current}</BreadcrumbPage></BreadcrumbItem>
+              </BreadcrumbList>
+            </Breadcrumb>
+          </div>
         </header>
-        <div className="min-w-0 flex-1"><Outlet /></div>
+        <div className="flex min-w-0 flex-1 justify-center">
+          <div className="min-w-0 flex-1 max-w-[1280px]">
+            <Outlet />
+          </div>
+        </div>
       </SidebarInset>
     </SidebarProvider>
   )
