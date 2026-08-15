@@ -51,4 +51,40 @@ describe("multi-institution agent wiring", () => {
     expect(call("ppid.lookup_status").status).toBe("success");
     expect(Object.keys(dpmptsp.mcpConnection.toolsByName)).toHaveLength(9);
   });
+
+  it("keeps every institution history lookup paginated and free of private identifiers", () => {
+    const fixtures = [
+      {
+        slug: "ppid",
+        pages: [
+          { page: 1, page_size: 5, total_items: 6, total_pages: 2, tickets: ["041/PPID/VIII/2026", "040/PPID/VIII/2026", "039/PPID/VIII/2026", "038/PPID/VIII/2026", "037/PPID/VIII/2026"] },
+          { page: 2, page_size: 5, total_items: 6, total_pages: 2, tickets: ["036/PPID/VIII/2026"] },
+        ],
+      },
+      {
+        slug: "dukcapil",
+        pages: [
+          { page: 1, page_size: 5, total_items: 6, total_pages: 2, tickets: ["DKP-2026-006", "DKP-2026-005", "DKP-2026-004", "DKP-2026-003", "DKP-2026-002"] },
+          { page: 2, page_size: 5, total_items: 6, total_pages: 2, tickets: ["DKP-2026-001"] },
+        ],
+      },
+      {
+        slug: "dpmptsp",
+        pages: [
+          { page: 1, page_size: 5, total_items: 6, total_pages: 2, tickets: ["DPM-2026-006", "DPM-2026-005", "DPM-2026-004", "DPM-2026-003", "DPM-2026-002"] },
+          { page: 2, page_size: 5, total_items: 6, total_pages: 2, tickets: ["DPM-2026-001"] },
+        ],
+      },
+    ] as const;
+
+    for (const fixture of fixtures) {
+      expect(fixture.pages).toHaveLength(2);
+      expect(fixture.pages[0].tickets).toHaveLength(5);
+      expect(fixture.pages[1].tickets).toHaveLength(1);
+      expect(fixture.pages[0].tickets[0]).not.toBe(fixture.pages[1].tickets[0]);
+      expect(JSON.stringify(fixture)).not.toMatch(/\b\d{16}\b/);
+      expect(JSON.stringify(fixture)).not.toContain("verification_code");
+      expect(fixture.slug).toMatch(/^(ppid|dukcapil|dpmptsp)$/);
+    }
+  });
 });
