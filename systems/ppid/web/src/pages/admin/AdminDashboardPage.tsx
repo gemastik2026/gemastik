@@ -1,16 +1,284 @@
 import { useEffect, useState } from "react"
 import { Link } from "react-router-dom"
-import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
-import { CheckCircle2, Clock3, Eye, FileText, MessageSquareWarning, XCircle } from "lucide-react"
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts"
+import {
+  AlertCircle,
+  ArrowRight,
+  CheckCircle2,
+  Clock3,
+  Eye,
+  FileText,
+  MessageSquareWarning,
+  RefreshCcw,
+  XCircle,
+} from "lucide-react"
 import { apiFetch, formatDate } from "@/lib/api"
 import type { ApplicationSummary, DashboardActivityPoint, DashboardStats } from "@/types/api"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { PageHeader } from "@/components/admin/page-header"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty"
+import { Skeleton } from "@/components/ui/skeleton"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import StatusBadge from "@/components/StatusBadge"
-import ErrorState from "@/components/ui/ErrorState"
 
-const emptyStats: DashboardStats = { total: 0, pending: 0, approved: 0, rejected: 0, objections_total: 0, objections_pending: 0, objections_responded: 0 }
+const emptyStats: DashboardStats = {
+  total: 0,
+  pending: 0,
+  approved: 0,
+  rejected: 0,
+  objections_total: 0,
+  objections_pending: 0,
+  objections_responded: 0,
+}
+
+const metricCards = [
+  {
+    key: "total",
+    title: "Total Permohonan",
+    description: "Seluruh permohonan masuk",
+    icon: FileText,
+    iconClassName: "bg-primary/10 text-primary",
+  },
+  {
+    key: "pending",
+    title: "Permohonan Menunggu",
+    description: "Perlu segera ditindaklanjuti",
+    icon: Clock3,
+    iconClassName: "bg-muted text-muted-foreground",
+  },
+  {
+    key: "approved",
+    title: "Permohonan Disetujui",
+    description: "Permohonan selesai disetujui",
+    icon: CheckCircle2,
+    iconClassName: "bg-primary/10 text-primary",
+  },
+  {
+    key: "rejected",
+    title: "Permohonan Ditolak",
+    description: "Permohonan selesai ditolak",
+    icon: XCircle,
+    iconClassName: "bg-destructive/10 text-destructive",
+  },
+  {
+    key: "objections_total",
+    title: "Total Keberatan",
+    description: "Seluruh keberatan masuk",
+    icon: MessageSquareWarning,
+    iconClassName: "bg-primary/10 text-primary",
+  },
+  {
+    key: "objections_pending",
+    title: "Keberatan Menunggu",
+    description: "Perlu tanggapan Atasan PPID",
+    icon: Clock3,
+    iconClassName: "bg-muted text-muted-foreground",
+  },
+  {
+    key: "objections_responded",
+    title: "Keberatan Ditanggapi",
+    description: "Keberatan selesai ditanggapi",
+    icon: CheckCircle2,
+    iconClassName: "bg-primary/10 text-primary",
+  },
+] as const satisfies Array<{
+  key: keyof DashboardStats
+  title: string
+  description: string
+  icon: React.ComponentType<React.ComponentProps<"svg">>
+  iconClassName: string
+}>
+
+const distributionMeta = [
+  {
+    name: "Menunggu",
+    key: "pending",
+    color: "var(--muted-foreground)",
+    badgeClassName: "bg-transparent text-muted-foreground",
+  },
+  {
+    name: "Disetujui",
+    key: "approved",
+    color: "var(--primary)",
+    badgeClassName: "bg-primary/10 text-primary",
+  },
+  {
+    name: "Ditolak",
+    key: "rejected",
+    color: "var(--destructive)",
+    badgeClassName: "bg-destructive/10 text-destructive",
+  },
+] as const satisfies Array<{
+  name: string
+  key: keyof Pick<DashboardStats, "pending" | "approved" | "rejected">
+  color: string
+  badgeClassName: string
+}>
+
+function DashboardMetricGrid({
+  loading,
+  stats,
+}: {
+  loading: boolean
+  stats: DashboardStats
+}) {
+  return (
+    <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {metricCards.map(({ key, title, description, icon: Icon, iconClassName }) => (
+        <Card key={title} className="rounded-lg shadow-none">
+          <CardHeader className="gap-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 flex-col gap-2">
+                <CardDescription className="text-xs font-semibold tracking-[0.12em] uppercase">
+                  {title}
+                </CardDescription>
+                {loading ? (
+                  <Skeleton className="h-9 w-20" />
+                ) : (
+                  <CardTitle className="text-3xl font-semibold tracking-tight">
+                    {stats[key]}
+                  </CardTitle>
+                )}
+              </div>
+
+              <div
+                className={`flex size-10 shrink-0 items-center justify-center rounded-md ${iconClassName}`}
+              >
+                <Icon />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <Skeleton className="h-4 w-40" />
+            ) : (
+              <p className="text-sm text-muted-foreground">{description}</p>
+            )}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  )
+}
+
+function DashboardChartSkeleton() {
+  return (
+    <div className="flex h-72 flex-col gap-3 pt-2">
+      <div className="grid flex-1 grid-cols-6 items-end gap-3">
+        <Skeleton className="h-16 w-full" />
+        <Skeleton className="h-28 w-full" />
+        <Skeleton className="h-20 w-full" />
+        <Skeleton className="h-36 w-full" />
+        <Skeleton className="h-24 w-full" />
+        <Skeleton className="h-32 w-full" />
+      </div>
+      <div className="flex items-center gap-3">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-4 w-24" />
+      </div>
+    </div>
+  )
+}
+
+function DashboardRecentRequests({
+  loading,
+  recent,
+}: {
+  loading: boolean
+  recent: ApplicationSummary[]
+}) {
+  if (loading) {
+    return (
+      <div className="flex flex-col gap-3 p-6">
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+        <Skeleton className="h-12 w-full" />
+      </div>
+    )
+  }
+
+  if (recent.length === 0) {
+    return (
+      <Empty className="rounded-none border-0 py-10 md:py-14">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <FileText />
+          </EmptyMedia>
+          <EmptyTitle>Belum ada permohonan.</EmptyTitle>
+          <EmptyDescription>
+            Permohonan terbaru akan muncul di sini setelah ada data masuk ke sistem.
+          </EmptyDescription>
+        </EmptyHeader>
+        <EmptyContent />
+      </Empty>
+    )
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead>Nomor Tiket</TableHead>
+            <TableHead>Nama Pemohon</TableHead>
+            <TableHead>Status</TableHead>
+            <TableHead>Tanggal Masuk</TableHead>
+            <TableHead className="text-right">Aksi</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {recent.map((item) => (
+            <TableRow key={item.id}>
+              <TableCell className="whitespace-nowrap">
+                <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+                  {item.ticket_number}
+                </Badge>
+              </TableCell>
+              <TableCell className="font-medium text-foreground">
+                {item.nama_lengkap}
+              </TableCell>
+              <TableCell>
+                <StatusBadge status={item.status} />
+              </TableCell>
+              <TableCell className="whitespace-nowrap text-sm text-muted-foreground">
+                {formatDate(item.created_at)}
+              </TableCell>
+              <TableCell className="text-right">
+                <Button asChild variant="ghost" size="sm">
+                  <Link to={`/admin/permohonan/${item.id}`}>
+                    <Eye data-icon="inline-start" />
+                    Detail
+                  </Link>
+                </Button>
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+    </div>
+  )
+}
 
 export default function AdminDashboardPage() {
   const [stats, setStats] = useState(emptyStats)
@@ -24,193 +292,199 @@ export default function AdminDashboardPage() {
     const controller = new AbortController()
     setLoading(true)
     setError(null)
+
     Promise.all([
       apiFetch<DashboardStats>("/api/admin/dashboard/summary", { signal: controller.signal }),
       apiFetch<DashboardActivityPoint[]>("/api/admin/dashboard/activity?days=30", { signal: controller.signal }),
       apiFetch<ApplicationSummary[]>("/api/admin/dashboard/recent?limit=5", { signal: controller.signal }),
     ])
-      .then(([summary, points, applications]) => { setStats(summary); setActivity(points); setRecent(applications) })
+      .then(([summary, points, applications]) => {
+        setStats(summary)
+        setActivity(points)
+        setRecent(applications)
+      })
       .catch((caught: unknown) => {
         if (caught instanceof DOMException && caught.name === "AbortError") return
         setError(caught instanceof Error ? caught.message : "Dashboard gagal dimuat.")
       })
-      .finally(() => { if (!controller.signal.aborted) setLoading(false) })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false)
+      })
+
     return () => controller.abort()
   }, [refreshKey])
 
-  if (error) return <div className="p-6 lg:p-8"><ErrorState message={error} onRetry={() => setRefreshKey((value) => value + 1)} /></div>
-
-  const cards = [
-    { title: "Total Permohonan", value: stats.total, icon: FileText, description: "Seluruh permohonan masuk" },
-    { title: "Permohonan Menunggu", value: stats.pending, icon: Clock3, description: "Perlu segera ditindaklanjuti" },
-    { title: "Permohonan Disetujui", value: stats.approved, icon: CheckCircle2, description: "Permohonan selesai disetujui" },
-    { title: "Permohonan Ditolak", value: stats.rejected, icon: XCircle, description: "Permohonan selesai ditolak" },
-    { title: "Total Keberatan", value: stats.objections_total, icon: MessageSquareWarning, description: "Seluruh keberatan masuk" },
-    { title: "Keberatan Menunggu", value: stats.objections_pending, icon: Clock3, description: "Perlu tanggapan Atasan PPID" },
-    { title: "Keberatan Ditanggapi", value: stats.objections_responded, icon: CheckCircle2, description: "Keberatan selesai ditanggapi" },
-  ]
-
-  const distribution = [
-    { name: "Menunggu", value: stats.pending, color: "#f59e0b" },
-    { name: "Disetujui", value: stats.approved, color: "#10b981" },
-    { name: "Ditolak", value: stats.rejected, color: "#ef4444" },
-  ]
+  const distribution = distributionMeta.map((item) => ({
+    name: item.name,
+    value: stats[item.key],
+    color: item.color,
+    badgeClassName: item.badgeClassName,
+  }))
 
   return (
-    <div className="space-y-6 p-4 sm:p-6 lg:p-8">
-      <div className="border-b border-slate-200 pb-5">
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">Dashboard PPID</h1>
-        <p className="mt-1 text-sm text-slate-500">Ringkasan statistik dan aktivitas layanan permohonan & keberatan informasi.</p>
-      </div>
+    <div className="flex flex-col gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        eyebrow="PPID Admin"
+        title="Dashboard PPID"
+        description="Ringkasan statistik dan aktivitas layanan permohonan serta keberatan informasi."
+      />
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map(({ title, value, icon: Icon, description }) => (
-          <Card key={title} className="overflow-hidden shadow-xs transition-shadow hover:shadow-md">
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-xs font-bold uppercase tracking-wider text-slate-600">{title}</CardTitle>
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-100 text-slate-600">
-                <Icon className="h-5 w-5" />
+      {error ? (
+        <Alert variant="destructive">
+          <AlertCircle />
+          <AlertTitle>Dashboard gagal dimuat.</AlertTitle>
+          <AlertDescription>
+            <p>{error}</p>
+            <div className="mt-3">
+              <Button type="button" variant="outline" onClick={() => setRefreshKey((value) => value + 1)}>
+                <RefreshCcw data-icon="inline-start" />
+                Coba Lagi
+              </Button>
+            </div>
+          </AlertDescription>
+        </Alert>
+      ) : null}
+
+      {!error ? (
+        <>
+          <DashboardMetricGrid loading={loading} stats={stats} />
+
+          <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
+            <Card className="rounded-lg shadow-none">
+              <CardHeader>
+                <CardTitle>Aktivitas 30 Hari Terakhir</CardTitle>
+                <CardDescription>
+                  Tren jumlah permohonan dan keberatan yang masuk setiap hari.
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                {loading ? (
+                  <DashboardChartSkeleton />
+                ) : (
+                  <div className="h-72 w-full pt-2">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <AreaChart data={activity}>
+                        <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
+                        <XAxis
+                          dataKey="date"
+                          tickFormatter={(value: string) =>
+                            formatDate(value, { day: "2-digit", month: "short" })
+                          }
+                          minTickGap={25}
+                          stroke="var(--muted-foreground)"
+                          fontSize={12}
+                        />
+                        <YAxis
+                          allowDecimals={false}
+                          stroke="var(--muted-foreground)"
+                          fontSize={12}
+                        />
+                        <Tooltip labelFormatter={(value) => formatDate(String(value))} />
+                        <Area
+                          type="monotone"
+                          dataKey="requests"
+                          name="Permohonan"
+                          stroke="var(--chart-1)"
+                          strokeWidth={2}
+                          fill="var(--chart-1)"
+                          fillOpacity={0.14}
+                        />
+                        <Area
+                          type="monotone"
+                          dataKey="objections"
+                          name="Keberatan"
+                          stroke="var(--destructive)"
+                          strokeWidth={2}
+                          fill="var(--destructive)"
+                          fillOpacity={0.1}
+                        />
+                      </AreaChart>
+                    </ResponsiveContainer>
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="rounded-lg shadow-none">
+              <CardHeader>
+                <CardTitle>Distribusi Status Permohonan</CardTitle>
+                <CardDescription>Komposisi status permohonan saat ini.</CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-6">
+                {loading ? (
+                  <>
+                    <Skeleton className="h-52 w-full" />
+                    <div className="grid grid-cols-3 gap-2">
+                      <Skeleton className="h-12 w-full" />
+                      <Skeleton className="h-12 w-full" />
+                      <Skeleton className="h-12 w-full" />
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <div className="h-52 w-full">
+                      <ResponsiveContainer width="100%" height="100%">
+                        <PieChart>
+                          <Pie
+                            data={distribution}
+                            dataKey="value"
+                            nameKey="name"
+                            innerRadius={55}
+                            outerRadius={78}
+                            paddingAngle={4}
+                          >
+                            {distribution.map((item) => (
+                              <Cell key={item.name} fill={item.color} />
+                            ))}
+                          </Pie>
+                          <Tooltip />
+                        </PieChart>
+                      </ResponsiveContainer>
+                    </div>
+
+                    <div className="grid gap-2 sm:grid-cols-3">
+                      {distribution.map((item) => (
+                        <div
+                          key={item.name}
+                          className="rounded-md border border-border bg-muted/20 p-3"
+                        >
+                          <Badge variant="outline" className={item.badgeClassName}>
+                            {item.name}
+                          </Badge>
+                          <p className="mt-3 text-2xl font-semibold tracking-tight">
+                            {item.value}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card className="rounded-lg shadow-none">
+            <CardHeader className="gap-4 border-b sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex min-w-0 flex-col gap-2">
+                <CardTitle>Permohonan Terbaru</CardTitle>
+                <CardDescription>
+                  Lima permohonan terakhir yang masuk ke dalam sistem.
+                </CardDescription>
               </div>
+
+              <Button asChild variant="outline" size="sm">
+                <Link to="/admin/permohonan/antrian">
+                  Lihat semua antrian
+                  <ArrowRight data-icon="inline-end" />
+                </Link>
+              </Button>
             </CardHeader>
-            <CardContent>
-              <p className="text-3xl font-extrabold text-slate-900">{loading ? "–" : value}</p>
-              <p className="mt-1 text-xs text-slate-500">{description}</p>
+            <CardContent className="px-0">
+              <DashboardRecentRequests loading={loading} recent={recent} />
             </CardContent>
           </Card>
-        ))}
-      </div>
-
-      <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
-        <Card className="shadow-xs">
-          <CardHeader>
-            <CardTitle className="text-base font-bold text-slate-900">Aktivitas 30 Hari Terakhir</CardTitle>
-            <CardDescription className="text-xs text-slate-500">Tren jumlah permohonan dan keberatan yang masuk setiap hari.</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="h-72 w-full pt-2">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={activity}>
-                  <defs>
-                    <linearGradient id="requestsGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#2563eb" stopOpacity={0.35} />
-                      <stop offset="95%" stopColor="#2563eb" stopOpacity={0} />
-                    </linearGradient>
-                    <linearGradient id="objectionsGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="5%" stopColor="#b91c1c" stopOpacity={0.25} />
-                      <stop offset="95%" stopColor="#b91c1c" stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e2e8f0" />
-                  <XAxis dataKey="date" tickFormatter={(value: string) => formatDate(value, { day: "2-digit", month: "short" })} minTickGap={25} stroke="#64748b" fontSize={12} />
-                  <YAxis allowDecimals={false} stroke="#64748b" fontSize={12} />
-                  <Tooltip labelFormatter={(value) => formatDate(String(value))} />
-                  <Area type="monotone" dataKey="requests" name="Permohonan" stroke="#2563eb" strokeWidth={2} fill="url(#requestsGradient)" />
-                  <Area type="monotone" dataKey="objections" name="Keberatan" stroke="#b91c1c" strokeWidth={2} fill="url(#objectionsGradient)" />
-                </AreaChart>
-              </ResponsiveContainer>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card className="shadow-xs">
-          <CardHeader>
-            <CardTitle className="text-base font-bold text-slate-900">Distribusi Status Permohonan</CardTitle>
-            <CardDescription className="text-xs text-slate-500">Komposisi status permohonan saat ini.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-col items-center justify-center">
-            <div className="h-52 w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={distribution} dataKey="value" nameKey="name" innerRadius={55} outerRadius={78} paddingAngle={4}>
-                    {distribution.map((item) => <Cell key={item.name} fill={item.color} />)}
-                  </Pie>
-                  <Tooltip />
-                </PieChart>
-              </ResponsiveContainer>
-            </div>
-            <div className="grid w-full grid-cols-3 gap-2 border-t pt-4 text-center text-xs">
-              {distribution.map((item) => (
-                <div key={item.name} className="flex flex-col items-center">
-                  <span className="mb-1 block h-2.5 w-2.5 rounded-full" style={{ background: item.color }} />
-                  <span className="font-medium text-slate-700">{item.name}</span>
-                  <span className="font-bold text-slate-900">{stats[item.name === "Menunggu" ? "pending" : item.name === "Disetujui" ? "approved" : "rejected"]}</span>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card className="shadow-xs">
-        <CardHeader className="flex flex-row items-center justify-between border-b bg-slate-50/50 px-6 py-4">
-          <div>
-            <CardTitle className="text-base font-bold text-slate-900">Permohonan Terbaru</CardTitle>
-            <CardDescription className="text-xs text-slate-500">5 permohonan terakhir yang masuk ke dalam sistem.</CardDescription>
-          </div>
-          <Button asChild variant="outline" size="sm" className="bg-white">
-            <Link to="/admin/permohonan/antrian">Lihat semua antrian</Link>
-          </Button>
-        </CardHeader>
-        <CardContent className="p-0 overflow-x-auto">
-          <Table>
-            <TableHeader className="bg-slate-50">
-              <TableRow>
-                <TableHead className="font-semibold text-slate-700">Nomor Tiket</TableHead>
-                <TableHead className="font-semibold text-slate-700">Nama Pemohon</TableHead>
-                <TableHead className="font-semibold text-slate-700">Status</TableHead>
-                <TableHead className="font-semibold text-slate-700">Tanggal Masuk</TableHead>
-                <TableHead className="font-semibold text-slate-700">Aksi</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {loading ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="h-40 text-center text-slate-400">
-                    Memuat data...
-                  </TableCell>
-                </TableRow>
-              ) : recent.length === 0 ? (
-                <TableRow>
-                  <TableCell colSpan={5} className="h-40 text-center text-slate-400">
-                    Belum ada permohonan.
-                  </TableCell>
-                </TableRow>
-              ) : (
-                recent.map((item) => (
-                  <TableRow key={item.id} className="transition-colors">
-                    <TableCell className="whitespace-nowrap">
-                      <span className="inline-flex items-center rounded-md bg-slate-100 px-2.5 py-1 font-mono text-xs font-semibold text-slate-800 border border-slate-200">
-                        {item.ticket_number}
-                      </span>
-                    </TableCell>
-                    <TableCell className="font-medium text-slate-900">
-                      {item.nama_lengkap}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={item.status} />
-                    </TableCell>
-                    <TableCell className="whitespace-nowrap text-sm text-slate-500">
-                      {formatDate(item.created_at)}
-                    </TableCell>
-                    <TableCell>
-                      <Button
-                        asChild
-                        variant="ghost"
-                        size="sm"
-                        className="text-slate-700 hover:text-slate-950"
-                      >
-                        <Link to={`/admin/permohonan/${item.id}`}>
-                          <Eye className="mr-1.5 h-4 w-4" /> Detail
-                        </Link>
-                      </Button>
-                    </TableCell>
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
+        </>
+      ) : null}
     </div>
   )
 }

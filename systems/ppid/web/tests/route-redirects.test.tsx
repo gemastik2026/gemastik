@@ -1,5 +1,5 @@
 import { Suspense } from "react"
-import { render, screen } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { MemoryRouter, Outlet } from "react-router-dom"
 import { beforeEach, describe, expect, it, vi } from "vitest"
 import { AppRoutes } from "@/main"
@@ -14,13 +14,18 @@ const authState: AuthState = {
   isLoading: false,
 }
 
+const { loginMock, logoutMock } = vi.hoisted(() => ({
+  loginMock: vi.fn(),
+  logoutMock: vi.fn(),
+}))
+
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: () => ({
     user: authState.isAuthenticated ? { id: 1, username: "admin", full_name: "Admin" } : null,
     isAuthenticated: authState.isAuthenticated,
     isLoading: authState.isLoading,
-    login: vi.fn(),
-    logout: vi.fn(),
+    login: loginMock,
+    logout: logoutMock,
   }),
   AuthProvider: ({ children }: { children: React.ReactNode }) => children,
 }))
@@ -34,6 +39,12 @@ vi.mock("@/layouts/LayoutSidebar", () => ({
 vi.mock("@/pages/admin/AdminDashboardPage", () => ({
   default: function AdminDashboardPageMock() {
     return <h1>Dashboard PPID</h1>
+  },
+}))
+
+vi.mock("@/pages/admin/AdminApplicationsPage", () => ({
+  default: function AdminApplicationsPageMock() {
+    return <h1>Daftar Permohonan</h1>
   },
 }))
 
@@ -80,6 +91,8 @@ describe("route redirects", () => {
   beforeEach(() => {
     authState.isAuthenticated = false
     authState.isLoading = false
+    loginMock.mockReset()
+    logoutMock.mockReset()
   })
 
   it("sends an authenticated root visitor to /admin", async () => {
@@ -106,5 +119,75 @@ describe("route redirects", () => {
 
     expect(await screen.findByRole("heading", { name: /masuk/i })).toBeInTheDocument()
     expect(screen.queryByRole("link", { name: /kembali ke beranda/i })).not.toBeInTheDocument()
+  })
+
+  it("shows validation feedback when username and password are empty", async () => {
+    renderWithAuth({ isLoading: false, isAuthenticated: false }, { initialEntries: ["/admin/login"] })
+
+    fireEvent.click(await screen.findByRole("button", { name: /^masuk$/i }))
+
+    expect(await screen.findByText("Username wajib diisi")).toBeInTheDocument()
+    expect(await screen.findByText("Password wajib diisi")).toBeInTheDocument()
+  })
+
+  it("shows an authentication alert when login fails", async () => {
+    loginMock.mockRejectedValueOnce(new Error("Username atau password salah."))
+
+    renderWithAuth({ isLoading: false, isAuthenticated: false }, { initialEntries: ["/admin/login"] })
+
+    fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "admin" } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "salah" } })
+    fireEvent.click(screen.getByRole("button", { name: /^masuk$/i }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Username atau password salah.")
+  })
+
+  it("disables the submit button while login is in progress", async () => {
+    let resolveLogin: (() => void) | undefined
+    loginMock.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveLogin = resolve
+        }),
+    )
+
+    renderWithAuth({ isLoading: false, isAuthenticated: false }, { initialEntries: ["/admin/login"] })
+
+    fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "admin" } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "rahasia" } })
+    fireEvent.click(screen.getByRole("button", { name: /^masuk$/i }))
+
+    expect(await screen.findByRole("button", { name: /memproses/i })).toBeDisabled()
+
+    resolveLogin?.()
+  })
+
+  it("restores the original protected destination after login", async () => {
+    loginMock.mockImplementationOnce(async () => {
+      authState.isAuthenticated = true
+    })
+
+    render(
+      <MemoryRouter
+        initialEntries={[
+          {
+            pathname: "/admin/login",
+            state: { from: { pathname: "/admin/permohonan/antrian" } },
+          },
+        ]}
+      >
+        <Suspense fallback={<div>Memuat...</div>}>
+          <AppRoutes />
+        </Suspense>
+      </MemoryRouter>,
+    )
+
+    fireEvent.change(await screen.findByLabelText("Username"), { target: { value: "admin" } })
+    fireEvent.change(screen.getByLabelText("Password"), { target: { value: "rahasia" } })
+    fireEvent.click(screen.getByRole("button", { name: /^masuk$/i }))
+
+    await waitFor(() => {
+      expect(screen.getByRole("heading", { name: "Daftar Permohonan" })).toBeInTheDocument()
+    })
   })
 })
