@@ -183,6 +183,7 @@ class AdminObjectionList(BaseModel):
 class ObjectionFileRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: int
+    jenis_berkas: Literal["ktp", "dokumen_pendukung"]
     nama_file_asli: str
     tipe_mime: str
     ukuran_file: int
@@ -210,6 +211,7 @@ class AdminObjectionDetail(BaseModel):
     created_at: datetime
     updated_at: datetime
     berkas: ObjectionFileRead | None
+    berkas_items: list[ObjectionFileRead]
 
 
 class RespondObjection(BaseModel):

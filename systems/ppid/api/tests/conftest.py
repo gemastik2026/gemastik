@@ -104,7 +104,7 @@ def submit_request(
             "no_telpon": "081234567890",
             "email": "pemohon@example.com",
             "rincian_informasi": "Rincian informasi publik yang dibutuhkan",
-            "tujuan_penggunaan": "Untuk keperluan penelitian",
+            "tujuan_penggunaan": "Untuk informasi pribadi keluarga",
             "cara_memperoleh": "salinan",
             "cara_mendapatkan_salinan": "email",
         }
@@ -143,13 +143,19 @@ def submit_objection(
             "pernyataan_disetujui": "true",
         }
         file_pendukung = overrides.pop("file_pendukung", None)
+        file_ktp = overrides.pop("file_ktp", None)
         data.update(overrides)
         files = None
-        if with_file or file_pendukung is not None:
-            files = {
-                "file_pendukung": file_pendukung
-                or ("pendukung.pdf", pdf_bytes, "application/pdf")
-            }
+        if with_file or file_pendukung is not None or file_ktp is not None:
+            files = {}
+            if with_file or file_pendukung is not None:
+                files["file_pendukung"] = file_pendukung or (
+                    "pendukung.pdf",
+                    pdf_bytes,
+                    "application/pdf",
+                )
+            if file_ktp is not None:
+                files["file_ktp"] = file_ktp
         return client.post("/api/public/keberatan", data=data, files=files)
 
     return submit

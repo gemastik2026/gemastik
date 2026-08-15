@@ -141,6 +141,14 @@ def test_submit_validates_text_identity_methods_and_uploads(
     assert oversized.status_code == 413
 
 
+def test_public_submit_requires_tor_for_conditional_purpose(
+    submit_request,
+) -> None:
+    response = submit_request(tujuan_penggunaan="Untuk penelitian tugas akhir")
+    assert response.status_code == 422
+    assert "ToR wajib diunggah" in response.json()["detail"]
+
+
 def test_submit_accepts_safe_tor_and_sanitizes_traversal_filename(
     authenticated_client: TestClient,
     submit_request,
@@ -148,6 +156,7 @@ def test_submit_accepts_safe_tor_and_sanitizes_traversal_filename(
     pdf_bytes: bytes,
 ) -> None:
     response = submit_request(
+        tujuan_penggunaan="Untuk penelitian tugas akhir",
         ktp=("../../identitas.pdf", pdf_bytes, "application/pdf"),
         tor=(
             "kerangka.docx",
