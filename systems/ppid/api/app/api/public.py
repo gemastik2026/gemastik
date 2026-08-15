@@ -11,6 +11,7 @@ from sqlmodel import Session, select
 
 from app.core.uploads import (
     KTP_POLICY,
+    OBJECTION_KTP_POLICY,
     OBJECTION_POLICY,
     TOR_POLICY,
     resolve_stored_file,
@@ -157,6 +158,7 @@ async def submit_objection(
     kasus_posisi: Annotated[str, Form()],
     pernyataan_disetujui: Annotated[bool, Form()],
     file_pendukung: Annotated[UploadFile | None, File()] = None,
+    file_ktp: Annotated[UploadFile | None, File()] = None,
 ) -> ObjectionSubmissionRead:
     if not pernyataan_disetujui:
         raise HTTPException(status_code=422, detail="Pernyataan wajib disetujui")
@@ -182,11 +184,17 @@ async def submit_objection(
         if file_pendukung and file_pendukung.filename
         else None
     )
+    validated_ktp = (
+        await validate_upload(file_ktp, OBJECTION_KTP_POLICY, "KTP")
+        if file_ktp and file_ktp.filename
+        else None
+    )
     try:
         objection = ObjectionService.create(
             session,
             CreateObjectionCommand(
                 draft=draft,
+                ktp_upload=validated_ktp,
                 supporting_upload=validated_file,
             ),
         )

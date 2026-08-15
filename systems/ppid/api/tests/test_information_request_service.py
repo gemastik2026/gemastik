@@ -25,7 +25,7 @@ def _valid_draft(**overrides) -> InformationRequestDraft:
         "no_telpon": "081234567890",
         "email": "pemohon@example.com",
         "rincian_informasi": "Rincian informasi publik",
-        "tujuan_penggunaan": "Untuk keperluan penelitian",
+        "tujuan_penggunaan": "Untuk informasi pribadi keluarga",
         "cara_memperoleh": "salinan",
         "cara_mendapatkan_salinan": "email",
     }
@@ -140,6 +140,22 @@ class TestCreate:
             assert result.nik == "1111111111111111"
             assert "PPID" in result.ticket_number
             assert "PENDING-" not in result.ticket_number
+
+    def test_create_requires_tor_for_conditional_purpose(self, client: TestClient):
+        draft = _valid_draft(
+            nik="3333333333333333",
+            email="tor-required@example.com",
+            tujuan_penggunaan="Untuk penelitian tugas akhir",
+        )
+        command = CreateInformationRequestCommand(
+            draft=draft,
+            source="gov_agent",
+            ktp_upload=None,
+            tor_upload=None,
+        )
+        with Session(engine) as session:
+            with pytest.raises(ValueError, match="ToR wajib diunggah"):
+                InformationRequestService.create(session, command)
 
 
 class TestLookup:

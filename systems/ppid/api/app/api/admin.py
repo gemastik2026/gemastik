@@ -76,7 +76,7 @@ def _get_objection_detail(session: Session, objection_id: int, *, lock: bool = F
     statement = (
         select(KeberatanInformasi)
         .where(KeberatanInformasi.id == objection_id)
-        .options(selectinload(KeberatanInformasi.berkas))
+        .options(selectinload(KeberatanInformasi.berkas_items))
     )
     if lock:
         statement = statement.with_for_update()
@@ -270,9 +270,15 @@ def respond_to_objection(
 def download_objection_file(
     objection_id: int,
     session: Annotated[Session, Depends(get_db)],
+    jenis_berkas: str = "dokumen_pendukung",
 ) -> FileResponse:
     objection = _get_objection_detail(session, objection_id)
-    file: BerkasKeberatan | None = objection.berkas
+    if jenis_berkas not in {"ktp", "dokumen_pendukung"}:
+        raise HTTPException(status_code=422, detail="Jenis berkas tidak valid")
+    file: BerkasKeberatan | None = next(
+        (item for item in objection.berkas_items if item.jenis_berkas == jenis_berkas),
+        None,
+    )
     if not file:
         raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
     path = resolve_stored_file(file.storage_path)
