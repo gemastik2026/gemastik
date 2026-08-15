@@ -90,6 +90,41 @@ describe("createPpidMcpServer", () => {
         "ppid.reconcile_information_request": "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
       });
       expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
+      expect(listed.tools.find((tool) => tool.name === "ppid.lookup_status")?.inputSchema)
+        .toMatchObject({
+          type: "object",
+          properties: {
+            ticket_number: expect.any(Object),
+            nik: expect.any(Object),
+          },
+        });
+    } finally {
+      await mcpClient.close();
+      await server.close();
+    }
+  });
+
+  it("passes both lookup identifiers through for consistency checking", async () => {
+    const lookup = vi.fn().mockResolvedValue([]);
+    const client = mockClient({ lookup });
+    const server = createPpidMcpServer(client, mockContracts());
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const mcpClient = new Client({ name: "ppid-server-lookup-test", version: "1.0.0" });
+
+    try {
+      await server.connect(serverTransport);
+      await mcpClient.connect(clientTransport);
+      await mcpClient.callTool({
+        name: "ppid.lookup_status",
+        arguments: {
+          ticket_number: "PPID-001",
+          nik: "1234567890123456",
+        },
+      });
+      expect(lookup).toHaveBeenCalledWith(
+        { ticket_number: "PPID-001", nik: "1234567890123456" },
+        expect.any(AbortSignal),
+      );
     } finally {
       await mcpClient.close();
       await server.close();

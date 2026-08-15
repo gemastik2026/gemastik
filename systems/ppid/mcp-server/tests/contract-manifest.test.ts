@@ -222,7 +222,7 @@ describe("server-to-manifest metadata alignment", () => {
       alasan_keberatan: "Permohonan informasi tidak ditanggapi dalam 10 hari kerja",
       kasus_posisi: "Saya mengajukan permohonan informasi pada tanggal 1 Januari 2026 dan belum mendapat tanggapan hingga saat ini",
     },
-    "ppid.lookup_status": { ticket_number: "PPID-001" },
+    "ppid.lookup_status": { ticket_number: "PPID-001", nik: "1234567890123456" },
     "ppid.search_public_information": { search: "anggaran", page: 1, page_size: 10 },
     "ppid.get_service_statistics": {},
     "ppid.reconcile_information_request": { idempotency_key: "550e8400-e29b-41d4-a716-446655440000" },

@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type {
   CreateWithDocumentsInput,
   CreateObjectionInput,
+  CreateObjectionWithDocumentsInput,
   InformationRequestDraft,
   LookupInput,
   ObjectionDraft,
@@ -50,10 +51,26 @@ const informationRequestDocumentPolicy = {
   },
 } as const;
 
-const lookupInputSchema = z.union([
-  z.object({ ticket_number: z.string().min(1).max(50) }),
-  z.object({ nik: z.string().regex(/^\d{16}$/) }),
-]);
+const objectionDocumentPolicy = {
+  ktp: {
+    required: false,
+    format: ["pdf", "jpeg", "png"],
+    maxBytes: 5_242_880,
+  },
+  dokumen_pendukung: {
+    required: false,
+    format: ["pdf", "docx"],
+    maxBytes: 10_485_760,
+  },
+} as const;
+
+const lookupInputSchema = z.object({
+  ticket_number: z.string().min(1).max(50).optional(),
+  nik: z.string().regex(/^\d{16}$/).optional(),
+}).strict().refine(
+  (value) => Boolean(value.ticket_number) || Boolean(value.nik),
+  "Provide at least one of ticket_number or nik",
+);
 
 const objectionDraftSchema = z.object({
   nomor_permohonan: z.string().min(1).max(50),
@@ -372,19 +389,36 @@ function registerPpidTools(
     {
       title: "Create Information Objection",
       description: "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
-      inputSchema: objectionDraftSchema.extend({ idempotency_key: z.string().uuid() }).shape,
+      inputSchema: objectionDraftSchema.extend({
+        idempotency_key: z.string().uuid(),
+        ktp: documentAttachmentSchema.optional(),
+        dokumen_pendukung: documentAttachmentSchema.optional(),
+      }).shape,
       outputSchema: createOutputSchema,
       annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
-      _meta: { "gov.gemastik/validationTool": "ppid.validate_objection" },
+      _meta: {
+        "gov.gemastik/validationTool": "ppid.validate_objection",
+        "gov.gemastik/documentPolicy": objectionDocumentPolicy,
+      },
     },
     async (input, { signal }) => {
       try {
         const validation = await client.validateObjection(
-          Object.fromEntries(Object.entries(input).filter(([key]) => key !== "idempotency_key")) as unknown as ObjectionDraft,
+          Object.fromEntries(
+            Object.entries(input).filter(
+              ([key]) => !["idempotency_key", "ktp", "dokumen_pendukung"].includes(key),
+            ),
+          ) as unknown as ObjectionDraft,
           signal ?? new AbortController().signal,
         );
         if (!validation.valid) throw invalidValidationError(validation);
-        const data = await client.createObjection(input as CreateObjectionInput, signal ?? new AbortController().signal);
+        const requestSignal = signal ?? new AbortController().signal;
+        const data = input.ktp || input.dokumen_pendukung
+          ? await client.createObjectionWithDocuments(
+            input as CreateObjectionWithDocumentsInput,
+            requestSignal,
+          )
+          : await client.createObjection(input as CreateObjectionInput, requestSignal);
         return result(contracts, "ppid.create_objection", { success: true, data: toRecord(data) });
       } catch (err) {
         if (err instanceof PpidError) {

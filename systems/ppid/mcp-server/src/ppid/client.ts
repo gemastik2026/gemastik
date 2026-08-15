@@ -59,13 +59,18 @@ export interface CreateObjectionInput extends ObjectionDraft {
   idempotency_key: string;
 }
 
+export interface CreateObjectionWithDocumentsInput extends CreateObjectionInput {
+  ktp?: DocumentAttachment;
+  dokumen_pendukung?: DocumentAttachment;
+}
+
 export interface CreateOutput {
   status: "submitted" | "duplicate" | "unknown";
   ticket_number: string;
 }
 
 export type LookupInput =
-  | { ticket_number: string; nik?: never }
+  | { ticket_number: string; nik?: string }
   | { ticket_number?: never; nik: string };
 
 export interface SafeStatus {
@@ -150,6 +155,27 @@ type OperationConfig = {
 function getOperation(name: OperationKey): OperationConfig {
   const [operationId, path, isMutation] = OPERATIONS[name] as OperationTuple;
   return { operationId, path, isMutation };
+}
+
+function decodeDocumentAttachment(
+  attachment: DocumentAttachment,
+  maximum: number,
+): Uint8Array {
+  if (
+    !/^[A-Za-z0-9+/]*={0,2}$/.test(attachment.data)
+    || attachment.data.length % 4 !== 0
+  ) {
+    throw new PpidError("INVALID_INPUT", "Invalid base64 document", false);
+  }
+  const bytes = new Uint8Array(Buffer.from(attachment.data, "base64"));
+  if (bytes.byteLength === 0 || bytes.byteLength > maximum) {
+    throw new PpidError("INVALID_INPUT", "Document size is invalid", false);
+  }
+  const checksum = createHash("sha256").update(bytes).digest("hex");
+  if (checksum !== attachment.sha256) {
+    throw new PpidError("INVALID_INPUT", "SHA-256 mismatch", false);
+  }
+  return bytes;
 }
 
 export class PpidClient {
@@ -335,6 +361,114 @@ export class PpidClient {
     return data;
   }
 
+  async #requestMultipart(
+    operation: "create" | "createObjection",
+    draft: object,
+    attachments: Array<{
+      field: string;
+      attachment: DocumentAttachment;
+      maximum: number;
+    }>,
+    callerSignal: AbortSignal,
+    idempotencyKey: string,
+  ): Promise<CreateOutput> {
+    const { operationId, path: urlPath } = getOperation(operation);
+    this.#contracts?.assertIntegrationRequest(operationId, draft);
+
+    const form = new FormData();
+    form.set("draft", JSON.stringify(draft));
+    for (const { field, attachment, maximum } of attachments) {
+      const bytes = decodeDocumentAttachment(attachment, maximum);
+      form.set(
+        field,
+        new File(
+          [Uint8Array.from(bytes).buffer],
+          attachment.filename,
+          { type: attachment.mime_type },
+        ),
+      );
+    }
+
+    const timeoutSignal = AbortSignal.timeout(this.#requestTimeoutMs);
+    const combinedSignal = AbortSignal.any([callerSignal, timeoutSignal]);
+    let response: Response;
+    try {
+      response = await fetch(`${this.#baseUrl}${urlPath}`, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${this.#token}`,
+          Accept: "application/json",
+          "Idempotency-Key": idempotencyKey,
+        },
+        body: form,
+        signal: combinedSignal,
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        throw new PpidError(
+          "MUTATION_RESULT_UNKNOWN",
+          SAFE_ERROR_MESSAGES.MUTATION_RESULT_UNKNOWN,
+          false,
+        );
+      }
+      throw new PpidError(
+        "TEMPORARY_FAILURE",
+        SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE,
+        true,
+      );
+    }
+
+    const contentLength = Number(response.headers.get("content-length") ?? "0");
+    if (contentLength > MAX_BODY_BYTES) {
+      throw new PpidError(
+        "UPSTREAM_CONTRACT_INVALID",
+        SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+        false,
+      );
+    }
+    const text = await response.text();
+    if (text.length > MAX_BODY_BYTES) {
+      throw new PpidError(
+        "UPSTREAM_CONTRACT_INVALID",
+        SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+        false,
+      );
+    }
+
+    let data: unknown;
+    try {
+      data = text ? JSON.parse(text) : undefined;
+    } catch {
+      throw new PpidError(
+        "UPSTREAM_CONTRACT_INVALID",
+        SAFE_ERROR_MESSAGES.UPSTREAM_CONTRACT_INVALID,
+        false,
+      );
+    }
+
+    if (response.status === 401) {
+      throw new PpidError("AUTHENTICATION_FAILED", SAFE_ERROR_MESSAGES.AUTHENTICATION_FAILED, false);
+    }
+    if (response.status === 404) {
+      throw new PpidError("NOT_FOUND", SAFE_ERROR_MESSAGES.NOT_FOUND, false);
+    }
+    if (response.status === 409) {
+      throw new PpidError("IDEMPOTENCY_CONFLICT", SAFE_ERROR_MESSAGES.IDEMPOTENCY_CONFLICT, false);
+    }
+    if (response.status === 429) {
+      throw new PpidError("RATE_LIMITED", SAFE_ERROR_MESSAGES.RATE_LIMITED, true);
+    }
+    if (response.status >= 500) {
+      throw new PpidError("TEMPORARY_FAILURE", SAFE_ERROR_MESSAGES.TEMPORARY_FAILURE, true);
+    }
+    if (![200, 201].includes(response.status)) {
+      throw new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false);
+    }
+
+    this.#contracts?.assertIntegrationResponse(operationId, data);
+    return data as CreateOutput;
+  }
+
   async validate(input: InformationRequestDraft, signal: AbortSignal): Promise<ValidateOutput> {
     return this.#request("validate", input, signal) as Promise<ValidateOutput>;
   }
@@ -478,6 +612,29 @@ export class PpidClient {
   async createObjection(input: CreateObjectionInput, signal: AbortSignal): Promise<CreateOutput> {
     const { idempotency_key, ...draft } = input;
     return this.#request("createObjection", draft, signal, idempotency_key) as Promise<CreateOutput>;
+  }
+
+  async createObjectionWithDocuments(
+    input: CreateObjectionWithDocumentsInput,
+    signal: AbortSignal,
+  ): Promise<CreateOutput> {
+    const { idempotency_key, ktp, dokumen_pendukung, ...draft } = input;
+    const attachments = [
+      ...(ktp ? [{ field: "ktp", attachment: ktp, maximum: 5 * 1024 * 1024 }] : []),
+      ...(dokumen_pendukung
+        ? [{ field: "dokumen_pendukung", attachment: dokumen_pendukung, maximum: 10 * 1024 * 1024 }]
+        : []),
+    ];
+    if (attachments.length === 0) {
+      throw new PpidError("INVALID_INPUT", SAFE_ERROR_MESSAGES.INVALID_INPUT, false);
+    }
+    return this.#requestMultipart(
+      "createObjection",
+      draft,
+      attachments,
+      signal,
+      idempotency_key,
+    );
   }
 
   async lookup(input: LookupInput, signal: AbortSignal): Promise<LookupOutput> {

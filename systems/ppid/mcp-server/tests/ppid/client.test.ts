@@ -184,6 +184,29 @@ describe("PpidClient", () => {
       expect(capturedUrl).toContain("/integration/v1/information-requests/lookup");
     });
 
+    it("lookup preserves both identifiers for server-side consistency checks", async () => {
+      let capturedBody: string | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((_url, init) => {
+        capturedBody = init?.body as string;
+        return Promise.resolve({
+          ok: true,
+          status: 200,
+          headers: new Headers(),
+          text: async () => JSON.stringify([]),
+        });
+      }));
+
+      await client.lookup({
+        ticket_number: "PPID-001",
+        nik: "1234567890123456",
+      }, signal);
+
+      expect(JSON.parse(capturedBody ?? "{}")).toEqual({
+        ticket_number: "PPID-001",
+        nik: "1234567890123456",
+      });
+    });
+
     it("search uses /integration/v1/public-information/search", async () => {
       let capturedUrl: string | undefined;
       vi.stubGlobal("fetch", vi.fn().mockImplementation((url) => {
@@ -361,6 +384,44 @@ describe("PpidClient", () => {
           mime_type: "application/pdf",
         },
       }, signal)).rejects.toThrow("SHA-256 mismatch");
+    });
+  });
+
+  describe("createObjectionWithDocuments", () => {
+    it("sends both optional objection attachment slots as multipart", async () => {
+      let sentBody: FormData | undefined;
+      vi.stubGlobal("fetch", vi.fn().mockImplementation((_url, init) => {
+        sentBody = init?.body as FormData;
+        return Promise.resolve({
+          ok: true,
+          status: 201,
+          headers: new Headers(),
+          text: async () => JSON.stringify({
+            status: "submitted",
+            ticket_number: "001/KBR/VIII/2026",
+          }),
+        });
+      }));
+
+      const pdfContent = Buffer.from("%PDF-1.4 objection attachment");
+      const attachment = {
+        data: pdfContent.toString("base64"),
+        sha256: crypto.createHash("sha256").update(pdfContent).digest("hex"),
+        filename: "lampiran.pdf",
+        mime_type: "application/pdf",
+      };
+
+      await client.createObjectionWithDocuments({
+        ...validObjection,
+        idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
+        ktp: { ...attachment, filename: "ktp.pdf" },
+        dokumen_pendukung: { ...attachment, filename: "pendukung.pdf" },
+      }, signal);
+
+      expect(sentBody).toBeInstanceOf(FormData);
+      expect(sentBody!.get("draft")).toBeTypeOf("string");
+      expect(sentBody!.get("ktp")).toBeInstanceOf(File);
+      expect(sentBody!.get("dokumen_pendukung")).toBeInstanceOf(File);
     });
   });
 

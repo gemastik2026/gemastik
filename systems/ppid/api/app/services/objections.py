@@ -120,6 +120,7 @@ class CreateObjectionCommand(BaseModel):
     model_config = ConfigDict(extra="forbid", arbitrary_types_allowed=True)
 
     draft: ObjectionDraft
+    ktp_upload: ValidatedUpload | None = None
     supporting_upload: ValidatedUpload | None = None
 
 
@@ -210,7 +211,7 @@ class ObjectionService:
             created_at=created_at,
             updated_at=created_at,
         )
-        written_path: Path | None = None
+        written_paths: list[Path] = []
         try:
             session.add(objection)
             session.flush()
@@ -220,20 +221,28 @@ class ObjectionService:
                 objection.id,
                 created_at,
             )
-            if command.supporting_upload:
+            attachments = (
+                ("ktp", "ktp", command.ktp_upload),
+                ("dokumen_pendukung", "pendukung", command.supporting_upload),
+            )
+            for field_key, storage_prefix, upload in attachments:
+                if upload is None:
+                    continue
                 storage_path, written_path = save_upload(
-                    command.supporting_upload,
+                    upload,
                     objection.id,
-                    "pendukung",
+                    storage_prefix,
                     collection="objections",
                 )
+                written_paths.append(written_path)
                 session.add(
                     BerkasKeberatan(
                         keberatan_id=objection.id,
-                        nama_file_asli=command.supporting_upload.original_name,
+                        jenis_berkas=field_key,
+                        nama_file_asli=upload.original_name,
                         storage_path=storage_path,
-                        tipe_mime=command.supporting_upload.mime_type,
-                        ukuran_file=command.supporting_upload.size,
+                        tipe_mime=upload.mime_type,
+                        ukuran_file=upload.size,
                     )
                 )
             session.add(objection)
@@ -241,13 +250,13 @@ class ObjectionService:
             return objection
         except IntegrityError as exc:
             session.rollback()
-            if written_path:
+            for written_path in written_paths:
                 written_path.unlink(missing_ok=True)
             raise ObjectionAlreadyExistsError(
                 "Keberatan untuk permohonan ini sudah terdaftar"
             ) from exc
         except Exception:
             session.rollback()
-            if written_path:
+            for written_path in written_paths:
                 written_path.unlink(missing_ok=True)
             raise

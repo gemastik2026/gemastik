@@ -37,7 +37,13 @@
     {
       "name": "ppid.create_objection",
       "annotations": { "readOnlyHint": false, "destructiveHint": false, "idempotentHint": true, "openWorldHint": false },
-      "_meta": { "gov.gemastik/validationTool": "ppid.validate_objection" },
+      "_meta": {
+        "gov.gemastik/validationTool": "ppid.validate_objection",
+        "gov.gemastik/documentPolicy": {
+          "ktp": { "required": false, "format": ["pdf", "jpeg", "png"], "maxBytes": 5242880 },
+          "dokumen_pendukung": { "required": false, "format": ["pdf", "docx"], "maxBytes": 10485760 }
+        }
+      },
       "inputSchema": { "$ref": "#/$defs/createObjectionInput" },
       "outputSchema": { "$ref": "#/$defs/createEnvelope" }
     },
@@ -101,18 +107,20 @@
       }
     },
     "lookup": {
-      "oneOf": [
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true }
+      },
+      "anyOf": [
         {
-          "type": "object",
-          "additionalProperties": false,
           "required": ["ticket_number"],
-          "properties": { "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 } }
+          "properties": { "ticket_number": {} }
         },
         {
-          "type": "object",
-          "additionalProperties": false,
           "required": ["nik"],
-          "properties": { "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true } }
+          "properties": { "nik": {} }
         }
       ]
     },
@@ -209,7 +217,9 @@
         },
         "alasan_keberatan": { "type": "string", "minLength": 10, "maxLength": 20000 },
         "kasus_posisi": { "type": "string", "minLength": 10, "maxLength": 20000 },
-        "idempotency_key": { "type": "string", "format": "uuid" }
+        "idempotency_key": { "type": "string", "format": "uuid" },
+        "ktp": { "$ref": "#/$defs/documentAttachment" },
+        "dokumen_pendukung": { "$ref": "#/$defs/documentAttachment" }
       }
     },
     "partialObjectionDraft": {

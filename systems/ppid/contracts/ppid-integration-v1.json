@@ -45,7 +45,12 @@
         "Idempotency-Key": { "type": "string", "format": "uuid", "required": true }
       },
       "requestSchema": { "$ref": "#/$defs/objectionDraft" },
-      "responseSchema": { "$ref": "#/$defs/createResult" }
+      "responseSchema": { "$ref": "#/$defs/createResult" },
+      "multipartFields": {
+        "draft": { "description": "JSON string of objection draft fields", "required": true },
+        "ktp": { "description": "Optional KTP document (PDF/JPEG/PNG, max 5 MiB)", "required": false },
+        "dokumen_pendukung": { "description": "Optional supporting document (PDF/DOCX, max 10 MiB)", "required": false }
+      }
     },
     {
       "operationId": "lookupInformationRequestStatus",
@@ -121,27 +126,20 @@
       }
     },
     "lookup": {
-      "oneOf": [
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 },
+        "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true }
+      },
+      "anyOf": [
         {
-          "type": "object",
-          "additionalProperties": false,
           "required": ["ticket_number"],
-          "properties": { "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 } }
+          "properties": { "ticket_number": {} }
         },
         {
-          "type": "object",
-          "additionalProperties": false,
           "required": ["nik"],
-          "properties": { "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true } }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["ticket_number", "nik"],
-          "properties": {
-            "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 },
-            "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true }
-          }
+          "properties": { "nik": {} }
         }
       ]
     },
