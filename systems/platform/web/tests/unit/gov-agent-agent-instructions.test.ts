@@ -302,12 +302,13 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/jangan.*mengklaim.*berhasil.*tanpa.*hasil tool/is);
   });
 
-  it("lists available read-only tools and requires the status tool for ticket lookups", () => {
+  it("lists available read-only tools and explains ticket/NIK status lookup", () => {
     const prompt = compileGovAgentInstructions(live());
 
     expect(prompt).toContain("ppid_lookup_status");
-    expect(prompt).toMatch(/nomor tiket.*ppid_lookup_status/is);
-    expect(prompt).toMatch(/wajib.*memanggil.*sebelum menjawab/is);
+    expect(prompt).toContain("gunakan NIK 16 digit");
+    expect(prompt).toContain("ppid_lookup_status");
+    expect(prompt).toMatch(/panggil.*status.*sebelum menjawab/is);
   });
 
   it("includes attachment routing guidance", () => {
