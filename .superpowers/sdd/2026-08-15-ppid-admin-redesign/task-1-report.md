@@ -72,3 +72,29 @@ Concerns:
 - The shadcn CLI could not fully complete `field` and `pagination` non-interactively because it repeatedly prompted about overwriting existing `separator.tsx` and `button.tsx`. I preserved the “do not overwrite existing components” requirement by taking the component source from `shadcn view` instead.
 - Bundled assets now include local Inter font files, which increased the built asset footprint as expected.
 - `npm install` reported 9 high-severity vulnerabilities in the broader dependency tree; this task did not change or remediate them.
+
+---
+
+Fix follow-up — review changes requested (2026-08-15):
+
+Status: completed
+
+Summary:
+- Removed all Task 1 `dark:` utility classes from the newly introduced light-only PPID primitives.
+- Corrected `EmptyDescription` so its prop type matches its rendered element.
+
+Files changed:
+- Modified: `systems/ppid/web/src/components/ui/badge.tsx`
+- Modified: `systems/ppid/web/src/components/ui/field.tsx`
+- Modified: `systems/ppid/web/src/components/ui/empty.tsx`
+
+Commands run and outputs:
+- Command: `rg -n "dark:" systems/ppid/web/src/components/ui/{alert,badge,empty,field,pagination,spinner,label}.tsx`
+  - Result: no matches; `rg` exited with code 1 because the Task 1 primitives no longer contain `dark:` classes.
+- Command: `cd /home/faishal/gemastik/systems/ppid/web && npm run typecheck`
+  - Result: passed.
+- Command: `cd /home/faishal/gemastik/systems/ppid/web && npm run test`
+  - Result: passed (`2 passed`).
+
+Concerns:
+- None beyond the previously documented Task 1 concerns.
