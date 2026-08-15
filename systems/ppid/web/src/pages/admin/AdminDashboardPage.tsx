@@ -251,7 +251,7 @@ function DashboardRecentRequests({
           {recent.map((item) => (
             <TableRow key={item.id}>
               <TableCell className="whitespace-nowrap">
-                <Badge variant="outline" className="rounded-md px-2.5 py-1 font-mono text-xs font-semibold">
+                <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
                   {item.ticket_number}
                 </Badge>
               </TableCell>
@@ -350,7 +350,7 @@ export default function AdminDashboardPage() {
           <DashboardMetricGrid loading={loading} stats={stats} />
 
           <div className="grid gap-6 xl:grid-cols-[1.6fr_1fr]">
-            <Card className="rounded-lg shadow-none">
+            <Card className="shadow-none">
               <CardHeader>
                 <CardTitle>Aktivitas 30 Hari Terakhir</CardTitle>
                 <CardDescription>
@@ -405,7 +405,7 @@ export default function AdminDashboardPage() {
               </CardContent>
             </Card>
 
-            <Card className="rounded-lg shadow-none">
+            <Card className="shadow-none">
               <CardHeader>
                 <CardTitle>Distribusi Status Permohonan</CardTitle>
                 <CardDescription>Komposisi status permohonan saat ini.</CardDescription>
@@ -463,7 +463,7 @@ export default function AdminDashboardPage() {
             </Card>
           </div>
 
-          <Card className="rounded-lg shadow-none">
+          <Card className="shadow-none">
             <CardHeader className="gap-4 border-b sm:flex-row sm:items-start sm:justify-between">
               <div className="flex min-w-0 flex-col gap-2">
                 <CardTitle>Permohonan Terbaru</CardTitle>
