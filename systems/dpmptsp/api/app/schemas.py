@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class DocumentInput(BaseModel):
@@ -27,8 +27,18 @@ class DraftRequest(BaseModel):
 class StatusRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    ticket_number: str = Field(min_length=1, max_length=40)
-    verification_code: str = Field(min_length=1, max_length=80)
+    ticket_number: str | None = Field(default=None, min_length=1, max_length=40)
+    nik: str | None = Field(default=None, pattern=r"^\d{16}$")
+    page: int | None = Field(default=None, ge=1)
+    page_size: int | None = Field(default=None, ge=1, le=10)
+
+    @model_validator(mode="after")
+    def validate_identifier_and_pagination(self) -> "StatusRequest":
+        if bool(self.ticket_number) == bool(self.nik):
+            raise ValueError("Provide exactly one of ticket_number or nik")
+        if self.ticket_number and (self.page is not None or self.page_size is not None):
+            raise ValueError("Pagination is only supported for NIK lookups")
+        return self
 
 
 class LoginRequest(BaseModel):
