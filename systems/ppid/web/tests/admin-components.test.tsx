@@ -1,21 +1,77 @@
 import { render, screen } from "@testing-library/react"
-import { describe, expect, it } from "vitest"
+import { MemoryRouter, Route, Routes } from "react-router-dom"
+import { beforeAll, describe, expect, it, vi } from "vitest"
 import { CollectionShell } from "@/components/admin/collection-shell"
+import LayoutSidebar from "@/layouts/LayoutSidebar"
 import { MetadataCard } from "@/components/admin/metadata-card"
 import { PageHeader } from "@/components/admin/page-header"
 import { AdminStatusBadge } from "@/components/admin/status-badge"
 
-describe("admin shell components", () => {
-  it("renders an approved application as a semantic badge", () => {
-    render(<AdminStatusBadge kind="application" status="approved" />)
+vi.mock("@/contexts/AuthContext", () => ({
+  useAuth: () => ({
+    user: { username: "admin" },
+    isAuthenticated: true,
+    isLoading: false,
+    login: vi.fn(),
+    logout: vi.fn(),
+  }),
+}))
 
-    expect(screen.getByText("Disetujui")).toHaveAttribute("data-slot", "badge")
+beforeAll(() => {
+  Object.defineProperty(window, "matchMedia", {
+    writable: true,
+    value: vi.fn().mockImplementation(() => ({
+      matches: false,
+      media: "",
+      onchange: null,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  })
+})
+
+function renderAdminLayout(pathname = "/admin") {
+  return render(
+    <MemoryRouter initialEntries={[pathname]}>
+      <Routes>
+        <Route element={<LayoutSidebar />}>
+          <Route path="/admin" element={<div>Isi halaman</div>} />
+          <Route path="/admin/permohonan/antrian" element={<div>Isi halaman</div>} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+describe("admin shell components", () => {
+  it("maps each admin status to the required semantic badge variant", () => {
+    const cases = [
+      { kind: "application", status: "pending", label: "Menunggu", variant: "outline" },
+      { kind: "application", status: "approved", label: "Disetujui", variant: "default" },
+      { kind: "application", status: "rejected", label: "Ditolak", variant: "destructive" },
+      { kind: "objection", status: "responded", label: "Ditanggapi", variant: "secondary" },
+    ] as const
+
+    for (const item of cases) {
+      const { unmount } = render(
+        <AdminStatusBadge kind={item.kind} status={item.status} />,
+      )
+
+      const badge = screen.getByText(item.label)
+      expect(badge).toHaveAttribute("data-slot", "badge")
+      expect(badge).toHaveAttribute("data-variant", item.variant)
+
+      unmount()
+    }
   })
 
-  it("renders an objection response badge with semantic copy", () => {
-    render(<AdminStatusBadge kind="objection" status="responded" />)
+  it("uses semantic destructive styling for rejected badges", () => {
+    render(<AdminStatusBadge kind="application" status="rejected" />)
 
-    expect(screen.getByText("Ditanggapi")).toHaveAttribute("data-slot", "badge")
+    expect(screen.getByText("Ditolak")).not.toHaveClass("text-white")
   })
 
   it("renders the page header title as the page heading", () => {
@@ -92,5 +148,28 @@ describe("admin shell components", () => {
       "card-description",
     )
     expect(screen.getByText("Isi metadata").closest('[data-slot="card-content"]')).toBeTruthy()
+  })
+
+  it("keeps the shared shell content wrapper gutters around the 1280px layout", () => {
+    renderAdminLayout()
+
+    expect(screen.getByText("Isi halaman").parentElement).toHaveClass(
+      "max-w-[1280px]",
+      "px-4",
+      "md:px-6",
+    )
+  })
+
+  it("uses control-radius sizing for sidebar interactive elements", () => {
+    renderAdminLayout("/admin")
+
+    const berandaLink = screen
+      .getAllByRole("link", { name: /beranda/i })
+      .find((item) => item.getAttribute("href") === "/admin")
+
+    expect(berandaLink).toHaveClass("rounded-md")
+    expect(berandaLink).not.toHaveClass("rounded-lg")
+    expect(screen.getByText("Administrator PPID").closest("button")).toHaveClass("rounded-md")
+    expect(screen.getByText("Administrator PPID").closest("button")).not.toHaveClass("rounded-xl")
   })
 })

@@ -36,7 +36,7 @@ export default function LayoutSidebar() {
           </div>
         </header>
         <div className="flex min-w-0 flex-1 justify-center">
-          <div className="min-w-0 flex-1 max-w-[1280px]">
+          <div className="min-w-0 flex-1 max-w-[1280px] px-4 md:px-6">
             <Outlet />
           </div>
         </div>

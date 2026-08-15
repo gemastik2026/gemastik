@@ -40,7 +40,7 @@ export function AppSidebar() {
   return (
     <Sidebar className="border-r border-sidebar-border bg-sidebar">
       <SidebarHeader className="border-b border-sidebar-border p-4">
-        <Link to="/admin" className="flex items-center gap-3 rounded-lg px-2 py-1.5 transition-colors hover:bg-sidebar-accent">
+        <Link to="/admin" className="flex items-center gap-3 rounded-md px-2 py-1.5 transition-colors hover:bg-sidebar-accent">
           <img src={LogoBojonegoro} className="h-9 w-9 object-contain" alt="" />
           <div className="min-w-0 leading-tight">
             <span className="block truncate text-sm font-bold text-sidebar-foreground">Admin PPID</span>
@@ -61,7 +61,7 @@ export function AppSidebar() {
                   asChild
                   isActive={location.pathname === "/admin"}
                   className={cn(
-                    "h-10 rounded-lg px-3 font-semibold",
+                    "h-10 rounded-md px-3 font-semibold",
                     "data-[active=true]:bg-sidebar-primary data-[active=true]:text-sidebar-primary-foreground data-[active=true]:shadow-sm",
                   )}
                 >
@@ -84,7 +84,7 @@ export function AppSidebar() {
                         <SidebarMenuButton
                           isActive={active}
                           className={cn(
-                            "h-10 rounded-lg px-3 font-semibold",
+                            "h-10 rounded-md px-3 font-semibold",
                             "data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-foreground",
                           )}
                         >
@@ -131,7 +131,7 @@ export function AppSidebar() {
           <SidebarMenuItem>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" className="w-full rounded-xl p-2">
+                <SidebarMenuButton size="lg" className="w-full rounded-md p-2">
                   <div className="flex size-9 items-center justify-center rounded-full bg-sidebar-primary text-sm font-bold text-sidebar-primary-foreground shadow-sm shrink-0">
                     {user?.username.slice(0, 1).toUpperCase()}
                   </div>
@@ -142,8 +142,8 @@ export function AppSidebar() {
                   <MoreVertical className="shrink-0 text-sidebar-foreground/60" />
                 </SidebarMenuButton>
               </DropdownMenuTrigger>
-              <DropdownMenuContent side="top" align="end" className="w-52 rounded-xl p-1">
-                <DropdownMenuItem onClick={handleLogout} className="cursor-pointer rounded-lg p-2 text-sm font-semibold text-destructive focus:bg-destructive/10 focus:text-destructive">
+              <DropdownMenuContent side="top" align="end" className="w-52 rounded-md p-1">
+                <DropdownMenuItem onClick={handleLogout} className="cursor-pointer rounded-md p-2 text-sm font-semibold text-destructive focus:bg-destructive/10 focus:text-destructive">
                   <LogOut className="mr-2" /> Keluar Sesi
                 </DropdownMenuItem>
               </DropdownMenuContent>

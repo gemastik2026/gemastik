@@ -29,7 +29,7 @@ const statusConfig = {
     rejected: {
       label: "Ditolak",
       variant: "destructive",
-      className: "text-white",
+      className: "",
     },
   },
   objection: {
