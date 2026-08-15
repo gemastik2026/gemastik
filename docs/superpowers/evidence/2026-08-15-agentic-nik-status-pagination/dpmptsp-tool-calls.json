@@ -1,0 +1,27 @@
+{
+  "institution": "DPMPTSP",
+  "identifier": "NIK (redacted)",
+  "page_size": 5,
+  "pages": [
+    {
+      "page": 1,
+      "total_items": 6,
+      "total_pages": 2,
+      "items": [
+        "DPM-2026-5873D796",
+        "DPM-2026-22425340",
+        "DPM-2026-6383E794",
+        "DPM-2026-C3F10430",
+        "DPM-2026-5B5D359A"
+      ]
+    },
+    {
+      "page": 2,
+      "total_items": 6,
+      "total_pages": 2,
+      "items": ["DPM-2026-2BB56F8D"]
+    }
+  ],
+  "safe_projection_fields": ["ticket_number", "service_code", "status", "submitted_at", "updated_at"],
+  "redacted_fields": ["nik", "verification_code", "events"]
+}
