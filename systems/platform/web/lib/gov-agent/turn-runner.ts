@@ -42,6 +42,26 @@ import type {
 } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 import type { Model } from "@openai/agents";
+import {
+  openingServiceTokenEvents,
+  renderOpeningServiceRequirements,
+} from "./service-requirements";
+import {
+  classifyGovAgentIntent,
+  classifyGovAgentIntentFallback,
+  INTENT_CLARIFICATION_MESSAGE,
+  preferSafeGovAgentIntent,
+  serviceCodeForRouting,
+  shouldAttemptIntentClassification,
+  type GovAgentIntent,
+  type GovAgentIntentClassifier,
+} from "./intent-router";
+import {
+  extractStatusLookupInput,
+  parseStatusLookupResponse,
+  renderStatusLookupResponse,
+  STATUS_LOOKUP_MISSING_INPUT_MESSAGE,
+} from "./status-lookup";
 
 export type NewSafeMessage = {
   id: string;
@@ -73,6 +93,12 @@ export type TurnBoundary = {
 export type TurnRunnerDeps = {
   model?: Model;
   session?: Session;
+  classifyIntent?: GovAgentIntentClassifier;
+  lookupStatus?: (input: {
+    qualifiedName: string;
+    arguments: Record<string, unknown>;
+    signal: AbortSignal;
+  }) => Promise<unknown>;
   dispatch: DispatchMutationFn;
   validateSubmission: (input: {
     operation: string;
@@ -172,6 +198,53 @@ function finalMutationMessage(
   return modelText;
 }
 
+function operationAliases(value: string): Set<string> {
+  const aliases = new Set([value]);
+  const separator = value.lastIndexOf("/");
+  if (separator >= 0 && separator < value.length - 1) {
+    aliases.add(value.slice(separator + 1));
+  }
+  return aliases;
+}
+
+function statusToolForRoute(
+  live: LiveGovAgent,
+  routedSkill?: LiveGovAgent["skills"][number],
+): LiveGovAgent["tools"][number] | undefined {
+  const candidates: LiveGovAgent["skills"][number][] = [
+    ...(routedSkill ? [routedSkill] : []),
+    ...live.skills.filter((skill) =>
+      skill.runtimeMetadata?.serviceCode === "status_lookup"
+      || /status|lacak|pelacakan/i.test(skill.name),
+    ),
+  ].filter((skill, index, skills) =>
+    skills.findIndex((candidate) => candidate.id === skill.id) === index,
+  );
+
+  for (const skill of candidates) {
+    const binding = skill.runtimeMetadata?.statusTool;
+    if (!binding) continue;
+    const aliases = operationAliases(binding);
+    const tool = live.tools.find((candidate) => {
+      if (!candidate.available || candidate.mutation) return false;
+      const toolAliases = new Set([
+        ...operationAliases(candidate.name),
+        ...operationAliases(candidate.runtimeName),
+      ]);
+      return [...aliases].some((alias) => toolAliases.has(alias));
+    });
+    if (tool) return tool;
+  }
+
+  // Keep legacy installations safe: only accept the PPID status operation as
+  // a fallback. Never pick an unrelated institution's generic status tool.
+  return live.tools.find((tool) =>
+    tool.available
+    && !tool.mutation
+    && /^ppid\/.*lookup_status$/i.test(tool.runtimeName),
+  );
+}
+
 function shouldRefuseUnreadableAttachmentRead(input: {
   turn: TurnInput;
   attachments: TurnAttachment[];
@@ -187,6 +260,7 @@ function shouldRefuseUnreadableAttachmentRead(input: {
 export async function runGovAgentTurn(input: {
   gateState: GateState | null;
   runState: string | null;
+  isFirstTurn?: boolean;
   turn: TurnInput;
   live: LiveGovAgent;
   conversationId: string;
@@ -247,6 +321,80 @@ export async function runGovAgentTurn(input: {
     return finish({ gateState: gate, runState: null });
   };
 
+  let routedIntent: GovAgentIntent | null = null;
+  let intentRoutingAttempted = false;
+  // Routing is intentionally independent of the value of conversation.version.
+  // The service supplies the lifecycle flag for every production turn, so a
+  // citizen can start a new service after a knowledge answer in the same
+  // conversation. Legacy internal callers that omit the flag retain the
+  // general-agent path. Pending consent/review/confirmation turns remain
+  // owned by the gatekeeper.
+  if (input.turn.type === "message" && input.isFirstTurn !== undefined) {
+    const canClassifyIntent = input.runState === null
+      && !input.gateState?.pendingPrompt
+      && shouldAttemptIntentClassification(input.turn.text);
+    if (canClassifyIntent) {
+      intentRoutingAttempted = true;
+      const classifyIntent = deps.classifyIntent ?? classifyGovAgentIntent;
+      const fallbackIntent = classifyGovAgentIntentFallback({
+        text: input.turn.text,
+        live,
+      });
+      try {
+        const candidateIntent = await classifyIntent({
+          text: input.turn.text,
+          live,
+          model: deps.model,
+          signal,
+        });
+        routedIntent = preferSafeGovAgentIntent(
+          fallbackIntent,
+          candidateIntent,
+          input.turn.text,
+        );
+      } catch {
+        routedIntent = fallbackIntent;
+      }
+
+      console.info("gov-agent intent routed", {
+        correlationId,
+        kind: routedIntent.kind,
+        source: routedIntent.source,
+        confidence: routedIntent.confidence,
+        serviceCode: routedIntent.skill ? serviceCodeForRouting(routedIntent.skill) : null,
+      });
+
+      if (routedIntent.kind === "service_start" && routedIntent.skill) {
+        const content = renderOpeningServiceRequirements(live, routedIntent.skill);
+        messages.push(
+          newMessage("user", input.turn.text, [], input.turn.attachmentIds),
+          newMessage("assistant", content),
+        );
+        for (const event of openingServiceTokenEvents(content)) emit(event);
+        return finish();
+      }
+
+      // Ambiguity is an explicit terminal route for this turn. Do not let a
+      // generic conversation agent turn uncertainty into an unsupported
+      // knowledge answer or an accidental workflow/tool invocation.
+      if (
+        routedIntent.kind === "ambiguous"
+        && input.turn.type === "message"
+        && input.runState === null
+        && attachments.length === 0
+        && availableAttachments.length === 0
+      ) {
+        const content = INTENT_CLARIFICATION_MESSAGE;
+        messages.push(
+          newMessage("user", input.turn.text, [], input.turn.attachmentIds),
+          newMessage("assistant", content),
+        );
+        for (const event of openingServiceTokenEvents(content)) emit(event);
+        return finish();
+      }
+    }
+  }
+
   const emitState = (state: PublicWorkflowState) => {
     if (state === publicState) return;
     publicState = state;
@@ -272,11 +420,68 @@ export async function runGovAgentTurn(input: {
     && input.runState === null
     && attachments.length === 0
     && availableAttachments.length === 0
-    && shouldForceKnowledgeSearch(input.turn.text);
+    && (routedIntent?.kind === "knowledge_question"
+      || (!intentRoutingAttempted
+        && !input.gateState?.pendingPrompt
+        && shouldForceKnowledgeSearch(input.turn.text)));
   const routeToStatus = input.turn.type === "message"
     && input.runState === null
     && attachments.length === 0
-    && shouldForceStatusLookup(input.turn.text);
+    && (routedIntent?.kind === "status_lookup"
+      || (!intentRoutingAttempted
+        && !input.gateState?.pendingPrompt
+      && shouldForceStatusLookup(input.turn.text)));
+  const selectedStatusTool = statusToolForRoute(live, routedIntent?.skill ?? undefined);
+
+  // Status is a read-only institutional lookup, so the final wording must not
+  // be regenerated by the language model. Call PPID directly and render only
+  // the validated payload, preserving the exact ticket returned by PPID.
+  if (routeToStatus && input.turn.type === "message" && deps.lookupStatus) {
+    const userMessage = newMessage("user", input.turn.text, [], input.turn.attachmentIds);
+    messages.push(userMessage);
+    const lookupInput = extractStatusLookupInput(input.turn.text);
+    if (!lookupInput) {
+      const content = STATUS_LOOKUP_MISSING_INPUT_MESSAGE;
+      messages.push(newMessage("assistant", content));
+      for (const event of openingServiceTokenEvents(content)) emit(event);
+      return finish();
+    }
+
+    const statusTool = selectedStatusTool;
+    if (!statusTool) {
+      const content = "Tool status PPID belum tersedia pada runtime ini.";
+      messages.push(newMessage("assistant", content));
+      for (const event of openingServiceTokenEvents(content)) emit(event);
+      return finish();
+    }
+
+    const streamToolName = toGovAgentStreamToolName(statusTool.name);
+    emit({ version: 1, type: "tool_status", tool: streamToolName, status: "started" });
+    try {
+      const rawResult = await deps.lookupStatus({
+        qualifiedName: statusTool.runtimeName,
+        arguments: lookupInput,
+        signal,
+      });
+      const response = parseStatusLookupResponse(rawResult);
+      if (response.kind === "error") {
+        emit({ version: 1, type: "tool_status", tool: streamToolName, status: "failed" });
+      } else {
+        emit({ version: 1, type: "tool_status", tool: streamToolName, status: "succeeded" });
+      }
+      const content = renderStatusLookupResponse(response);
+      messages.push(newMessage("assistant", content));
+      for (const event of openingServiceTokenEvents(content)) emit(event);
+      return finish();
+    } catch {
+      emit({ version: 1, type: "tool_status", tool: streamToolName, status: "failed" });
+      const content = "Maaf, status permohonan belum dapat diambil dari sistem PPID saat ini.";
+      messages.push(newMessage("assistant", content));
+      for (const event of openingServiceTokenEvents(content)) emit(event);
+      return finish();
+    }
+  }
+
   const gateRef = { current: gate };
   const submitToolNames = new Set(
     live.tools

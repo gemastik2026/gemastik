@@ -26,8 +26,12 @@ import {
 import { initialGateState } from "./gatekeeper";
 import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
 import { AttachmentRepositoryImpl } from "./attachments/repository";
-import { validateRuntimeMcpTool } from "@/lib/mcp/service";
+import {
+  callRuntimeMcpToolForServerParsing,
+  validateRuntimeMcpTool,
+} from "@/lib/mcp/service";
 import { fingerprintArguments } from "./argument-fingerprint";
+import { missingInformationRequestTor } from "./information-request-policy";
 
 function hexFromBuffer(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -314,6 +318,7 @@ export class GovAgentServiceImpl implements GovAgentService {
           boundary = await runGovAgentTurn({
             gateState: storedSnapshot?.gateState ?? null,
             runState: storedSnapshot?.runState ?? null,
+            isFirstTurn: conversation.version === 0,
             turn: request.input,
             live,
             conversationId,
@@ -323,7 +328,26 @@ export class GovAgentServiceImpl implements GovAgentService {
             availableAttachments,
             deps: {
               dispatch: createDispatchMutationFn(this.attachments),
+              lookupStatus: ({ qualifiedName, arguments: args, signal }) =>
+                callRuntimeMcpToolForServerParsing({
+                  qualifiedName,
+                  input: args,
+                  mutation: false,
+                  confirmed: false,
+                  signal,
+                }),
               validateSubmission: async ({ operation, arguments: args, preparedAttachments, signal }) => {
+                const missingConditionalTor = missingInformationRequestTor({
+                  operation,
+                  arguments: args,
+                  preparedFieldKeys: preparedAttachments.map((attachment) => attachment.fieldKey),
+                });
+                if (missingConditionalTor) {
+                  return {
+                    status: "invalid" as const,
+                    message: missingConditionalTor,
+                  };
+                }
                 const mutationTool = live.tools.find(
                   (tool) => tool.available && tool.mutation && tool.runtimeName === operation,
                 );

@@ -137,6 +137,50 @@ function liveWithStatusTool(): LiveGovAgent {
   };
 }
 
+function openingLive(): LiveGovAgent {
+  const base = live();
+  return {
+    ...base,
+    skills: [{
+      ...base.skills[0]!,
+      name: "Permohonan Informasi Publik",
+      fields: [
+        ...base.skills[0]!.fields,
+        {
+          id: "email",
+          fieldKey: "email",
+          label: "Email",
+          fieldType: "email" as const,
+          required: true,
+          sortOrder: 2,
+          validation: {},
+        },
+      ],
+      runtimeMetadata: { submissionTool: "ppid.create_information_request" },
+    }],
+    tools: [{
+      ...base.tools[0]!,
+      name: "ppid.create_information_request",
+      runtimeName: "ppid/ppid.create_information_request",
+      documentPolicies: [{
+        operation: "ppid/ppid.create_information_request",
+        documentFields: [{
+          fieldKey: "ktp",
+          label: "ktp",
+          required: true,
+          minFiles: 1,
+          maxFiles: 1,
+          allowedMimeTypes: ["application/pdf"],
+          maxBytesPerFile: 5 * 1024 * 1024,
+          maxTotalBytes: 5 * 1024 * 1024,
+          uploadMode: "direct",
+          adapterPolicyRef: null,
+        }],
+      }],
+    }],
+  };
+}
+
 function deps(script: ConstructorParameters<typeof ScriptedModel>[0]) {
   return {
     model: new ScriptedModel(script),
@@ -177,6 +221,266 @@ function runTurn(input: {
 }
 
 describe("runGovAgentTurn — information flow", () => {
+  it("routes the first turn before rendering the live service checklist", async () => {
+    const model = new ScriptedModel([{ kind: "text", text: "Model output harus dilewati." }]);
+    const skill = openingLive().skills[0]!;
+    const classifyIntent = vi.fn(async () => ({
+      kind: "service_start" as const,
+      skill,
+      confidence: 1,
+      source: "llm" as const,
+    }));
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: true,
+      turn: {
+        type: "message",
+        text: "Saya ingin mengajukan permohonan informasi publik.",
+        attachmentIds: [],
+      },
+      live: openingLive(),
+      conversationId: "conv-opening",
+      correlationId: "corr-opening",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, classifyIntent },
+    });
+
+    expect(classifyIntent).toHaveBeenCalledOnce();
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.messages.at(-1)?.content).toContain("NIK *");
+    expect(boundary.messages.at(-1)?.content).toContain("Email *");
+    expect(boundary.messages.at(-1)?.content).toContain("KTP (*)");
+    expect(boundary.events.some((event) => event.type === "token")).toBe(true);
+  });
+
+  it("uses the structured intent router for colloquial service starts", async () => {
+    const model = new ScriptedModel([{ kind: "text", text: "Model output harus dilewati." }]);
+    const skill = openingLive().skills[0]!;
+    const classifyIntent = vi.fn(async () => ({
+      kind: "service_start" as const,
+      skill,
+      confidence: 1,
+      source: "llm" as const,
+    }));
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: true,
+      turn: {
+        type: "message",
+        text: "Saya mau ngajuin permohonan informasi publik tentang proyek jalan.",
+        attachmentIds: [],
+      },
+      live: openingLive(),
+      conversationId: "conv-opening-colloquial",
+      correlationId: "corr-opening-colloquial",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, classifyIntent },
+    });
+
+    expect(classifyIntent).toHaveBeenCalledOnce();
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.messages.at(-1)?.content).toContain("KTP (*)");
+  });
+
+  it("uses the live-catalog fallback when the intent classifier fails", async () => {
+    const classifyIntent = vi.fn(async () => {
+      throw new Error("classifier unavailable");
+    });
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: true,
+      turn: {
+        type: "message",
+        text: "Saya mau ngajuin permohonan informasi publik tentang proyek jalan.",
+        attachmentIds: [],
+      },
+      live: openingLive(),
+      conversationId: "conv-opening-classifier-error",
+      correlationId: "corr-opening-classifier-error",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), classifyIntent },
+    });
+
+    expect(classifyIntent).toHaveBeenCalledOnce();
+    expect(boundary.messages.at(-1)?.content).toContain("KTP (*)");
+  });
+
+  it("routes an explicit service start even when a document is attached", async () => {
+    const attachment: TurnAttachment = {
+      id: "00000000-0000-4000-8000-000000000031",
+      displayName: "ktp.pdf",
+      detectedMime: "application/pdf",
+      byteSize: 123,
+      checksum: "a".repeat(64),
+      transportReady: true,
+      contextKind: "document",
+      contextState: "ready",
+      contextFailureCode: null,
+    };
+    const model = new ScriptedModel([{ kind: "text", text: "Model output harus dilewati." }]);
+    const classifyIntent = vi.fn(async () => ({
+      kind: "service_start" as const,
+      skill: openingLive().skills[0]!,
+      confidence: 1,
+      source: "llm" as const,
+    }));
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: true,
+      turn: {
+        type: "message",
+        text: "Saya mau mengajukan permohonan informasi publik.",
+        attachmentIds: [attachment.id],
+      },
+      live: openingLive(),
+      conversationId: "conv-opening-with-attachment",
+      correlationId: "corr-opening-with-attachment",
+      signal: new AbortController().signal,
+      attachments: [attachment],
+      availableAttachments: [attachment],
+      deps: { ...deps([]), model, classifyIntent },
+    });
+
+    expect(classifyIntent).toHaveBeenCalledOnce();
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.messages.at(-1)?.content).toContain("KTP (*)");
+  });
+
+  it("routes a service start in an existing conversation when no workflow is active", async () => {
+    const model = new ScriptedModel([{ kind: "text", text: "Model output harus dilewati." }]);
+    const skill = openingLive().skills[0]!;
+    const classifyIntent = vi.fn(async () => ({
+      kind: "service_start" as const,
+      skill,
+      confidence: 1,
+      source: "llm" as const,
+    }));
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: false,
+      turn: {
+        type: "message",
+        text: "Gw mau ajuin permohonan informasi publik tentang proyek jalan.",
+        attachmentIds: [],
+      },
+      live: openingLive(),
+      conversationId: "conv-existing-service-start",
+      correlationId: "corr-existing-service-start",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, classifyIntent },
+    });
+
+    expect(classifyIntent).toHaveBeenCalledOnce();
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.messages.at(-1)?.content).toContain("KTP (*)");
+  });
+
+  it("does not force knowledge retrieval after an ambiguous classifier result", async () => {
+    const model = new ScriptedModel([{ kind: "text", text: "Saya akan membantu melengkapi data." }]);
+    const answerInformation = vi.fn(async () => ({ text: "KB", citations: [] }));
+    const classifyIntent = vi.fn(async () => ({
+      kind: "ambiguous" as const,
+      skill: null,
+      confidence: 0.5,
+      source: "llm" as const,
+    }));
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: false,
+      turn: {
+        type: "message",
+        text: "Informasi publik tentang proyek jalan tahun anggaran 2026",
+        attachmentIds: [],
+      },
+      live: openingLive(),
+      conversationId: "conv-ambiguous-no-knowledge",
+      correlationId: "corr-ambiguous-no-knowledge",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, classifyIntent, answerInformation },
+    });
+
+    expect(classifyIntent).toHaveBeenCalledOnce();
+    expect(answerInformation).not.toHaveBeenCalled();
+    expect(boundary.messages.at(-1)?.content).toContain("Saya belum cukup memahami tujuan Anda");
+    expect(model.requests).toHaveLength(0);
+  });
+
+  it("routes a natural status follow-up to the read-only status path", async () => {
+    const lookupStatus = vi.fn(async () => ({
+      status: "success",
+      result: { structuredContent: { success: true, data: [] } },
+    }));
+    const classifyIntent = vi.fn(async () => ({
+      kind: "knowledge_question" as const,
+      skill: null,
+      confidence: 0.99,
+      source: "llm" as const,
+    }));
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: false,
+      turn: {
+        type: "message",
+        text: "Eh gua lupa, beberapa hari yang lalu udah pernah ngajuin ini, statusnya sekarang apa ya?",
+        attachmentIds: [],
+      },
+      live: liveWithStatusTool(),
+      conversationId: "conv-natural-status-follow-up",
+      correlationId: "corr-natural-status-follow-up",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), classifyIntent, lookupStatus },
+    });
+
+    expect(classifyIntent).toHaveBeenCalledOnce();
+    expect(lookupStatus).not.toHaveBeenCalled();
+    expect(boundary.messages.at(-1)?.content).toContain("nomor registrasi/tiket atau NIK");
+  });
+
+  it("falls back to the live service when the classifier disagrees with an explicit action", async () => {
+    const model = new ScriptedModel([{
+      kind: "text",
+      text: JSON.stringify({
+        intent: "knowledge_question",
+        serviceCode: null,
+        confidence: 0.99,
+      }),
+    }]);
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: true,
+      turn: {
+        type: "message",
+        text: "Saya mau ngajuin permohonan informasi publik tentang proyek jalan.",
+        attachmentIds: [],
+      },
+      live: openingLive(),
+      conversationId: "conv-opening-classifier-fallback",
+      correlationId: "corr-opening-classifier-fallback",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model },
+    });
+
+    expect(model.requests).toHaveLength(1);
+    expect(boundary.messages.at(-1)?.content).toContain("KTP (*)");
+    expect(boundary.messages.at(-1)?.content).not.toContain("Jawaban resmi");
+  });
+
   it("forces the MCP status tool for a status lookup message", async () => {
     const model = new ScriptedModel([
       {
@@ -226,6 +530,134 @@ describe("runGovAgentTurn — information flow", () => {
 
     expect(model.requests[0]?.modelSettings?.toolChoice).toBe("ppid_lookup_status");
     expect(boundary.messages.at(-1)?.content).toContain("Status permohonan T-1");
+  });
+
+  it("renders a status result directly from PPID without model rewriting", async () => {
+    const model = new ScriptedModel([]);
+    const lookupStatus = vi.fn(async () => ({
+      status: "success",
+      result: {
+        structuredContent: {
+          success: true,
+          data: [{
+            record_type: "information_request",
+            ticket_number: "025/PPID/VIII/2026",
+            parent_ticket_number: null,
+            rincian_informasi: "Proyek jalan",
+            objection_type: null,
+            objection_reason: null,
+            status: "pending",
+            created_at: "2026-08-13T00:00:00+00:00",
+            processed_at: null,
+            admin_response: null,
+            rejection_reason: null,
+          }],
+        },
+      },
+    }));
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "Tolong cek status permohonan saya dengan nomor registrasi 025/PPID/VIII/2026",
+        attachmentIds: [],
+      },
+      live: liveWithStatusTool(),
+      conversationId: "conv-status-projection",
+      correlationId: "corr-status-projection",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, lookupStatus },
+    });
+
+    expect(lookupStatus).toHaveBeenCalledOnce();
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.messages.at(-1)?.content).toContain("025/PPID/VIII/2026");
+    expect(boundary.messages.at(-1)?.content).not.toContain("202CK");
+    expect(boundary.events).toContainEqual({
+      version: 1,
+      type: "tool_status",
+      tool: "ppid_lookup_status",
+      status: "succeeded",
+    });
+  });
+
+  it("uses the routed skill binding instead of an unrelated generic status tool", async () => {
+    const model = new ScriptedModel([]);
+    const configuredLive = liveWithStatusTool();
+    const statusSkill = {
+      ...configuredLive.skills[0]!,
+      id: "status-skill",
+      name: "Pelacakan Status Permohonan",
+      runtimeMetadata: {
+        serviceCode: "status_lookup",
+        statusTool: "ppid.lookup_status",
+      },
+    };
+    const genericStatusTool = {
+      ...configuredLive.tools[0]!,
+      id: "dukcapil-status-tool",
+      name: "dukcapil.get_application_status",
+      runtimeName: "dukcapil/dukcapil.get_application_status",
+      description: "Status aplikasi Dukcapil.",
+    };
+    const routedLive: LiveGovAgent = {
+      ...configuredLive,
+      skills: [statusSkill],
+      tools: [genericStatusTool, ...configuredLive.tools],
+    };
+    const lookupStatus = vi.fn(async () => ({
+      status: "success",
+      result: {
+        structuredContent: {
+          success: true,
+          data: [{
+            record_type: "information_request",
+            ticket_number: "025/PPID/VIII/2026",
+            parent_ticket_number: null,
+            rincian_informasi: "Proyek jalan",
+            objection_type: null,
+            objection_reason: null,
+            status: "pending",
+            created_at: "2026-08-13T00:00:00+00:00",
+            processed_at: null,
+            admin_response: null,
+            rejection_reason: null,
+          }],
+        },
+      },
+    }));
+    const classifyIntent = vi.fn(async () => ({
+      kind: "status_lookup" as const,
+      skill: statusSkill,
+      confidence: 1,
+      source: "llm" as const,
+    }));
+
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      isFirstTurn: true,
+      turn: {
+        type: "message",
+        text: "Cek status permohonan dengan nomor registrasi 025/PPID/VIII/2026",
+        attachmentIds: [],
+      },
+      live: routedLive,
+      conversationId: "conv-status-binding",
+      correlationId: "corr-status-binding",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: { ...deps([]), model, classifyIntent, lookupStatus },
+    });
+
+    expect(lookupStatus).toHaveBeenCalledWith(expect.objectContaining({
+      qualifiedName: "ppid/ppid.lookup_status",
+      arguments: { ticket_number: "025/PPID/VIII/2026" },
+    }));
+    expect(model.requests).toHaveLength(0);
+    expect(boundary.messages.at(-1)?.content).toContain("025/PPID/VIII/2026");
   });
 
   it("lets the model invoke knowledge retrieval for information questions", async () => {

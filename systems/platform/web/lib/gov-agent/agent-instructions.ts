@@ -2,6 +2,7 @@ import type { LiveGovAgent } from "./live-agent";
 import { toGovAgentModelToolName } from "./tool-names";
 import { submitToolName } from "./skill-tools";
 import { UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
+import { informationRequestConditionalInstructions } from "./information-request-policy";
 
 export const NO_EVIDENCE_FALLBACK_PROMPT = [
   "FALLBACK PROMPT: hasil knowledge_search tidak menemukan bukti dari sumber resmi yang tersedia untuk pertanyaan ini.",
@@ -219,7 +220,8 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
               "Untuk daftar dokumen, jangan pernah menulis kata 'wajib' atau 'opsional'; gunakan hanya tanda bintang (*).",
               "Status dokumen hanya boleh ditunjukkan dengan ada atau tidaknya tanda bintang (*); jangan gunakan kata wajib, opsional, tidak wajib, atau label status lain.",
               "Sebutkan format file dengan nama yang biasa dikenal warga, sesuai aturan layanan yang sedang berlaku. Jangan menambah format yang tidak tercantum atau mengubah aturan.",
-            ].join("\n")
+              informationRequestConditionalInstructions(operation?.runtimeName ?? ""),
+            ].filter(Boolean).join("\n")
             : null,
         ];
         return lines.filter(Boolean).join("\n");

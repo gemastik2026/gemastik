@@ -5,6 +5,7 @@ import { callRuntimeMcpToolForServerParsing } from "@/lib/mcp/service";
 import { loadAttachmentDocuments } from "./attachments/runtime";
 import type { AttachmentRepository, PreparedAttachment } from "./attachments/repository";
 import type { LiveGovAgent } from "./live-agent";
+import { effectiveInformationRequestDocumentRequired } from "./information-request-policy";
 
 export type MutationDispatchResult = {
   outcome: "submitted" | "validation_failed" | "handoff";
@@ -273,9 +274,15 @@ export function createDispatchMutationFn(
 
     for (const policy of policies) {
       for (const doc of policy.documentFields) {
-        if (!doc.required) continue;
+        const required = effectiveInformationRequestDocumentRequired({
+          operation,
+          fieldKey: doc.fieldKey,
+          staticRequired: doc.required,
+          arguments: input.arguments,
+        });
+        if (!required) continue;
         const count = locked.filter((entry) => entry.fieldKey === doc.fieldKey).length;
-        if (count < doc.minFiles) {
+        if (count < Math.max(doc.minFiles, 1)) {
           throw new Error("DOCUMENT_POLICY_UNMET");
         }
       }

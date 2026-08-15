@@ -93,6 +93,67 @@ function interruptionGate(overrides: Partial<GateState> = {}): GateState {
   return { ...initialGateState(), ...overrides };
 }
 
+function informationRequestLive(): LiveGovAgent {
+  const base = live();
+  const operation = "ppid/ppid.create_information_request";
+  const fields = [
+    ...base.skills[0]!.fields,
+    {
+      id: "f4",
+      fieldKey: "tujuan_penggunaan",
+      label: "Tujuan Penggunaan",
+      fieldType: "textarea" as const,
+      required: true,
+      sortOrder: 4,
+      validation: { minLength: 5, maxLength: 20_000 },
+    },
+  ];
+  const documentPolicies = [{
+    operation,
+    documentFields: [
+      ...base.documentPolicies[0]!.documentFields,
+      {
+        fieldKey: "tor",
+        label: "ToR",
+        required: false,
+        minFiles: 0,
+        maxFiles: 1,
+        allowedMimeTypes: ["application/pdf"],
+        maxBytesPerFile: 10_000_000,
+        maxTotalBytes: 10_000_000,
+        uploadMode: "direct" as const,
+        adapterPolicyRef: null,
+      },
+    ],
+  }];
+
+  return {
+    ...base,
+    skills: [{
+      ...base.skills[0]!,
+      name: "Permohonan Informasi Publik",
+      fields,
+      runtimeMetadata: { submissionTool: "ppid.create_information_request" },
+    }],
+    documentPolicies: [],
+    tools: [{
+      ...base.tools[0]!,
+      name: "ppid.create_information_request",
+      runtimeName: operation,
+      inputSchema: {
+        type: "object",
+        properties: {
+          nik: { type: "string" },
+          nama: { type: "string" },
+          catatan: { type: "string" },
+          tujuan_penggunaan: { type: "string" },
+        },
+      },
+      documentPolicies,
+    }],
+  };
+}
+
 describe("handleMutationInterruption", () => {
   it("returns no skill for a mutation with zero schema overlap", () => {
     const base = live();
@@ -234,6 +295,56 @@ describe("handleMutationInterruption", () => {
     });
     expect(decision.kind).toBe("reject");
     expect((decision as Extract<GateDecision, { kind: "reject" }>).message).toContain("KTP");
+  });
+
+  it("requires ToR for a conditional information-request purpose before review", () => {
+    const result = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: informationRequestLive(),
+      operation: "ppid/ppid.create_information_request",
+      args: {
+        nik: "3201234567890001",
+        nama: "Budi",
+        tujuan_penggunaan: "Untuk penelitian tugas akhir",
+      },
+      linkedDocumentFieldKeys: ["ktp"],
+    });
+
+    expect(result.decision.kind).toBe("reject");
+    expect((result.decision as Extract<GateDecision, { kind: "reject" }>).message).toContain("ToR");
+  });
+
+  it("keeps ToR optional for a non-conditional information-request purpose", () => {
+    const result = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: informationRequestLive(),
+      operation: "ppid/ppid.create_information_request",
+      args: {
+        nik: "3201234567890001",
+        nama: "Budi",
+        tujuan_penggunaan: "Untuk informasi pribadi",
+      },
+      linkedDocumentFieldKeys: ["ktp"],
+    });
+
+    expect(result.decision.kind).toBe("prompt");
+  });
+
+  it("opens review after a conditional ToR is linked", () => {
+    const result = handleMutationInterruption({
+      gate: interruptionGate(),
+      live: informationRequestLive(),
+      operation: "ppid/ppid.create_information_request",
+      args: {
+        nik: "3201234567890001",
+        nama: "Budi",
+        tujuan_penggunaan: "Untuk skripsi",
+      },
+      linkedDocumentFieldKeys: ["ktp", "tor"],
+    });
+
+    expect(result.decision.kind).toBe("prompt");
+    expect((result.decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("review_consent");
   });
 
   it("emits a consent prompt first when fields and documents are complete", () => {

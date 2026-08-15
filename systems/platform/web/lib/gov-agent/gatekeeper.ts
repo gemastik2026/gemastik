@@ -5,6 +5,7 @@ import type { LiveGovAgent } from "./live-agent";
 import type { PreparedAttachment } from "./attachments/repository";
 import { resolveSkillForOperation } from "./operation-skill-resolver";
 import { fingerprintArguments } from "./argument-fingerprint";
+import { effectiveInformationRequestDocumentRequired } from "./information-request-policy";
 
 /** Deterministic free-chat answers, moved verbatim from the old workflow.ts. */
 const AFFIRMATIVE_RE = /^(?:ya|iya|y|setuju|oke|ok|lanjut|benar|sudah benar|data sudah benar|konfirmasi|kirim|kirimkan)(?:\s.*)?$/i;
@@ -97,12 +98,20 @@ function missingDocuments(
   live: LiveGovAgent,
   operation: string,
   linkedDocumentFieldKeys: string[],
+  args: Record<string, unknown>,
 ): string[] {
   const missing: string[] = [];
   for (const doc of documentFieldsFor(live, operation)) {
-    if (!doc.required) continue;
+    const required = effectiveInformationRequestDocumentRequired({
+      operation,
+      fieldKey: doc.fieldKey,
+      staticRequired: doc.required,
+      arguments: args,
+    });
+    if (!required) continue;
     const linked = linkedDocumentFieldKeys.filter((key) => key === doc.fieldKey).length;
-    if (linked < doc.minFiles) missing.push(`${doc.label} (${doc.fieldKey})`);
+    const minimum = Math.max(doc.minFiles, 1);
+    if (linked < minimum) missing.push(`${doc.label} (${doc.fieldKey})`);
   }
   return missing;
 }
@@ -229,7 +238,7 @@ export function handleMutationInterruption(input: {
       },
     };
   }
-  const missingDocs = missingDocuments(live, operation, linkedDocumentFieldKeys);
+  const missingDocs = missingDocuments(live, operation, linkedDocumentFieldKeys, args);
   if (missingDocs.length > 0) {
     gate.checklist.fieldsComplete = false;
     return {

@@ -142,6 +142,8 @@ describe("buildGovConversationAgent", () => {
     ["berikan analisis anggaran terbaru", true],
     ["1. Budi Uji 2. 3201234567890001 3. Jalan Uji 4. Pekerjaan", false],
     ["saya ingin mengajukan permohonan", false],
+    ["saya mau ngajuin permohonan informasi publik", false],
+    ["gw mau ajuin permohonan informasi publik", false],
     ["cek status permohonan saya", false],
     ["halo", false],
   ])("routes %s to knowledge search=%s", (text, expected) => {
@@ -151,6 +153,8 @@ describe("buildGovConversationAgent", () => {
   it.each([
     ["cek status permohonan dengan nomor tiket T-1", true],
     ["lacak pengajuan saya", true],
+    ["statusnya sekarang apa ya?", true],
+    ["beberapa hari lalu sudah mengajukan, perkembangannya bagaimana?", true],
     ["saya ingin mengajukan permohonan", false],
     ["apa syarat permohonan informasi?", false],
   ])("routes %s to status lookup=%s", (text, expected) => {

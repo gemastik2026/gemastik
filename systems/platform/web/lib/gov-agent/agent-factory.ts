@@ -20,6 +20,7 @@ import {
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
 import { buildSubmitTools } from "./skill-tools";
 import { toGovAgentModelToolName, toGovAgentStreamToolName } from "./tool-names";
+import { looksLikeStatusLookup } from "./intent-router";
 import type { DispatchMutationFn, MutationDispatchResult } from "./mutation-dispatch";
 import type { Citation, GateState, StreamEvent } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
@@ -94,9 +95,7 @@ const INFORMATION_REQUEST_PATTERN =
 const INFORMATION_QUESTION_PATTERN =
   /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|syarat|persyaratan|ketentuan|alur|prosedur|regulasi|kontak|alamat|jam|tarif|biaya)\b/i;
 const WORKFLOW_REQUEST_PATTERN =
-  /\b(ajukan|mengajukan|daftar|kirim|submit|buat(?:kan)?|mulai pengajuan|isi formulir|proses(?:kan)?|cek status|lacak|tracking|nomor tiket)\b/i;
-const STATUS_LOOKUP_REQUEST_PATTERN =
-  /\b(cek\s+status|status\s+(?:permohonan|pengajuan|tiket)|lacak(?:\s+(?:status|permohonan|pengajuan))?|tracking|nomor\s+tiket)\b/i;
+  /\b(ajuin|ajukan|mengajukan|ngajukan|ngajuin|daftar|mendaftar|kirim(?:kan)?|submit|buat(?:kan)?|bikin|mulai pengajuan|isi(?:kan)?(?: formulir)?|proses(?:kan)?|cek status|lacak|tracking|nomor tiket)\b/i;
 
 /**
  * Local models can answer an information question directly even when the
@@ -121,7 +120,7 @@ export function shouldForceKnowledgeSearch(text: string): boolean {
 }
 
 export function shouldForceStatusLookup(text: string): boolean {
-  return STATUS_LOOKUP_REQUEST_PATTERN.test(text.trim());
+  return looksLikeStatusLookup(text);
 }
 
 function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: string[]): MCPServer {

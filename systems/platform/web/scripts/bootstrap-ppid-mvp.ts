@@ -208,6 +208,7 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       ],
       humanHandoff: { enabled: true, reason: "Permohonan gagal diproses" },
       runtimeMetadata: {
+        serviceCode: "information_request",
         validationTool: "ppid.validate_information_request",
         submissionTool: "ppid.create_information_request",
       },
@@ -231,6 +232,7 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       ],
       humanHandoff: { enabled: true, reason: "Permohonan tidak ditemukan" },
       runtimeMetadata: {
+        serviceCode: "status_lookup",
         statusTool: "ppid.lookup_status",
       },
       packageRevisionId: randomUUID(),
@@ -255,6 +257,7 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       knowledge: [{ sourceId, required: true }],
       tools: toolsForSkill(input.toolsByName, "Pengajuan Keberatan"),
       runtimeMetadata: {
+        serviceCode: "objection",
         validationTool: "ppid.validate_objection",
         submissionTool: "ppid.create_objection",
         statusTool: "ppid.lookup_status",
