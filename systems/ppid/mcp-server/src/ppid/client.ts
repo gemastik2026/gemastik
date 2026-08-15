@@ -65,8 +65,8 @@ export interface CreateOutput {
 }
 
 export type LookupInput =
-  | { ticket_number: string; nik?: never }
-  | { ticket_number?: never; nik: string };
+  | { ticket_number: string; nik?: never; page?: never; page_size?: never }
+  | { ticket_number?: never; nik: string; page?: number; page_size?: number };
 
 export interface SafeStatus {
   record_type: "information_request" | "objection";
@@ -82,7 +82,13 @@ export interface SafeStatus {
   rejection_reason: string | null;
 }
 
-export type LookupOutput = SafeStatus[];
+export interface LookupOutput {
+  items: SafeStatus[];
+  page: number;
+  page_size: number;
+  total_items: number;
+  total_pages: number;
+}
 export type ReconcileInput = { idempotency_key: string };
 export type ReconcileOutput = SafeStatus[];
 

@@ -23,10 +23,20 @@ export function ppidToolEnvelope<T>(dataSchema: z.ZodType<T>) {
 }
 
 // Lookup Status
-export const lookupStatusInputSchema = z.object({
-  ticket_number: z.string().optional(),
-  nik: z.string().optional(),
-}).strict().refine(data => data.ticket_number || data.nik, "Either ticket_number or nik is required");
+const lookupPageSchema = z.object({
+  page: z.number().int().min(1).default(1),
+  page_size: z.number().int().min(1).max(10).default(5),
+});
+
+export const lookupStatusInputSchema = z.union([
+  z.object({
+    ticket_number: z.string().min(1).max(50),
+  }).strict(),
+  z.object({
+    nik: z.string().regex(/^\d{16}$/),
+    ...lookupPageSchema.shape,
+  }).strict(),
+]);
 
 export const permohonanInfoSchema = z.object({
   ticket_number: z.string(),
@@ -38,7 +48,13 @@ export const permohonanInfoSchema = z.object({
   rejection_reason: z.string().nullable(),
 }).strict();
 
-export const lookupStatusResultSchema = z.array(permohonanInfoSchema);
+export const lookupStatusResultSchema = z.object({
+  items: z.array(permohonanInfoSchema).max(10),
+  page: z.number().int().positive(),
+  page_size: z.number().int().positive().max(10),
+  total_items: z.number().int().nonnegative(),
+  total_pages: z.number().int().nonnegative(),
+}).strict();
 export const lookupStatusEnvelopeSchema = ppidToolEnvelope(lookupStatusResultSchema);
 
 // Validate Information Request
@@ -79,7 +95,7 @@ export const reconcileInputSchema = z.object({
   ticket_number: z.string(),
 }).strict();
 
-export const reconcileEnvelopeSchema = ppidToolEnvelope(lookupStatusResultSchema);
+export const reconcileEnvelopeSchema = ppidToolEnvelope(z.array(permohonanInfoSchema));
 
 // Type exports
 export type PermohonanInfo = z.infer<typeof permohonanInfoSchema>;

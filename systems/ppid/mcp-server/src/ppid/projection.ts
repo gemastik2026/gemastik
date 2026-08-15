@@ -1,4 +1,4 @@
-import type { SafeStatus } from "./client.js";
+import type { LookupOutput, SafeStatus } from "./client.js";
 
 const FORBIDDEN_FIELDS = new Set([
   "nik", "alamat", "email", "no_telpon", "file_url",
@@ -37,5 +37,12 @@ export function projectSafeStatus(raw: SafeStatus): SafeStatus {
     processed_at: raw.processed_at,
     admin_response: raw.admin_response,
     rejection_reason: raw.rejection_reason,
+  };
+}
+
+export function projectSafeStatusPage(raw: LookupOutput): LookupOutput {
+  return {
+    ...raw,
+    items: raw.items.map(projectSafeStatus),
   };
 }

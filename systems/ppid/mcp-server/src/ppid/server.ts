@@ -9,7 +9,7 @@ import type {
   PublicInformationSearchInput,
   ReconcileInput,
 } from "./client.js";
-import { projectSafeStatus, assertSafeOutput } from "./projection.js";
+import { projectSafeStatus, projectSafeStatusPage, assertSafeOutput } from "./projection.js";
 import { PpidError, SAFE_ERROR_MESSAGES, type ValidationDetails } from "./errors.js";
 import type { PpidContractValidators } from "./contracts.js";
 import { z } from "zod";
@@ -51,8 +51,12 @@ const informationRequestDocumentPolicy = {
 } as const;
 
 const lookupInputSchema = z.union([
-  z.object({ ticket_number: z.string().min(1).max(50) }),
-  z.object({ nik: z.string().regex(/^\d{16}$/) }),
+  z.object({ ticket_number: z.string().min(1).max(50) }).strict(),
+  z.object({
+    nik: z.string().regex(/^\d{16}$/),
+    page: z.number().int().min(1).default(1),
+    page_size: z.number().int().min(1).max(10).default(5),
+  }).strict(),
 ]);
 
 const objectionDraftSchema = z.object({
@@ -167,7 +171,13 @@ const safeStatusOutputItemSchema = z.object({
 
 const statusOutputSchema = {
   success: z.literal(true),
-  data: z.array(safeStatusOutputItemSchema),
+  data: z.object({
+    items: z.array(safeStatusOutputItemSchema).max(10),
+    page: z.number().int().positive(),
+    page_size: z.number().int().positive().max(10),
+    total_items: z.number().int().nonnegative(),
+    total_pages: z.number().int().nonnegative(),
+  }),
 };
 
 const publicInformationOutputSchema = {
@@ -407,7 +417,7 @@ function registerPpidTools(
     async (input, { signal }) => {
       try {
         const data = await client.lookup(input as LookupInput, signal ?? new AbortController().signal);
-        const safe = data.map(projectSafeStatus);
+        const safe = projectSafeStatusPage(data);
         return result(contracts, "ppid.lookup_status", { success: true, data: toRecord(safe) });
       } catch (err) {
         if (err instanceof PpidError) {
