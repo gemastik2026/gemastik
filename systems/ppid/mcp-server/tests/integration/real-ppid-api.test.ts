@@ -225,9 +225,9 @@ describe("real PPID API integration", () => {
       const objectionLookupText = JSON.stringify(objectionLookup);
       allTexts.push(objectionLookupText);
       expect(objectionLookup.success).toBe(true);
-      const objectionRows = objectionLookup.data as Array<Record<string, unknown>>;
-      expect(objectionRows[0]?.record_type).toBe("objection");
-      expect(objectionRows[0]?.parent_ticket_number).toBe(ticketNumber);
+      const objectionPage = objectionLookup.data as { items: Array<Record<string, unknown>> };
+      expect(objectionPage.items[0]?.record_type).toBe("objection");
+      expect(objectionPage.items[0]?.parent_ticket_number).toBe(ticketNumber);
 
       await wait(100);
 

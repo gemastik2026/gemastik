@@ -85,19 +85,25 @@ function defaultHandler(
           }
           return {
             status: 200,
-            body: [{
-              record_type: "information_request",
-              ticket_number: (lookup.ticket_number as string) ?? "PPID-001",
-              parent_ticket_number: null,
-              rincian_informasi: "Data yang diminta",
-              objection_type: null,
-              objection_reason: null,
-              status: "pending",
-              created_at: "2024-01-01T00:00:00Z",
-              processed_at: null,
-              admin_response: null,
-              rejection_reason: null,
-            }],
+            body: {
+              items: [{
+                record_type: "information_request",
+                ticket_number: (lookup.ticket_number as string) ?? "PPID-001",
+                parent_ticket_number: null,
+                rincian_informasi: "Data yang diminta",
+                objection_type: null,
+                objection_reason: null,
+                status: "pending",
+                created_at: "2024-01-01T00:00:00Z",
+                processed_at: null,
+                admin_response: null,
+                rejection_reason: null,
+              }],
+              page: typeof lookup.page === "number" ? lookup.page : 1,
+              page_size: typeof lookup.page_size === "number" ? lookup.page_size : (lookup.nik ? 5 : 1),
+              total_items: 1,
+              total_pages: 1,
+            },
           };
         }
 

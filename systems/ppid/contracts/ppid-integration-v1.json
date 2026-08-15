@@ -52,7 +52,7 @@
       "method": "POST",
       "path": "/integration/v1/information-requests/lookup",
       "requestSchema": { "$ref": "#/$defs/lookup" },
-      "responseSchema": { "$ref": "#/$defs/statusList" }
+      "responseSchema": { "$ref": "#/$defs/statusPage" }
     },
     {
       "operationId": "searchPublicInformation",
@@ -132,15 +132,10 @@
           "type": "object",
           "additionalProperties": false,
           "required": ["nik"],
-          "properties": { "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true } }
-        },
-        {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["ticket_number", "nik"],
           "properties": {
-            "ticket_number": { "type": "string", "minLength": 1, "maxLength": 50 },
-            "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true }
+            "nik": { "type": "string", "pattern": "^[0-9]{16}$", "transient": true },
+            "page": { "type": "integer", "minimum": 1, "default": 1 },
+            "page_size": { "type": "integer", "minimum": 1, "maximum": 10, "default": 5 }
           }
         }
       ]
@@ -188,7 +183,18 @@
         "rejection_reason": { "type": ["string", "null"] }
       }
     },
-    "statusList": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/safeStatus" } },
+    "statusPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "page", "page_size", "total_items", "total_pages"],
+      "properties": {
+        "items": { "type": "array", "maxItems": 10, "items": { "$ref": "#/$defs/safeStatus" } },
+        "page": { "type": "integer", "minimum": 1 },
+        "page_size": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "total_items": { "type": "integer", "minimum": 0 },
+        "total_pages": { "type": "integer", "minimum": 0 }
+      }
+    },
     "emptyInput": {
       "type": "object",
       "additionalProperties": false,
