@@ -1,7 +1,17 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react"
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
 import { MemoryRouter, Route, Routes } from "react-router-dom"
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest"
+import type {
+  ApplicationDetail,
+  ApplicationSummary,
+  ObjectionDetail,
+  ObjectionSummary,
+} from "@/types/api"
+import AdminApplicationDetailPage from "@/pages/admin/AdminApplicationDetailPage"
+import AdminApplicationsPage from "@/pages/admin/AdminApplicationsPage"
 import AdminDashboardPage from "@/pages/admin/AdminDashboardPage"
+import AdminObjectionDetailPage from "@/pages/admin/AdminObjectionDetailPage"
+import AdminObjectionsPage from "@/pages/admin/AdminObjectionsPage"
 import LoginPage from "@/pages/loginPage"
 import { CollectionShell } from "@/components/admin/collection-shell"
 import LayoutSidebar from "@/layouts/LayoutSidebar"
@@ -9,8 +19,9 @@ import { MetadataCard } from "@/components/admin/metadata-card"
 import { PageHeader } from "@/components/admin/page-header"
 import { AdminStatusBadge } from "@/components/admin/status-badge"
 
-const { apiFetchMock, authState } = vi.hoisted(() => ({
+const { apiFetchMock, downloadFileMock, authState } = vi.hoisted(() => ({
   apiFetchMock: vi.fn(),
+  downloadFileMock: vi.fn(),
   authState: {
     isAuthenticated: true,
     isLoading: false,
@@ -33,6 +44,7 @@ vi.mock("@/lib/api", async () => {
   return {
     ...actual,
     apiFetch: apiFetchMock,
+    downloadFile: downloadFileMock,
   }
 })
 
@@ -71,6 +83,7 @@ beforeAll(() => {
 
 beforeEach(() => {
   apiFetchMock.mockReset()
+  downloadFileMock.mockReset()
   authState.isAuthenticated = true
   authState.isLoading = false
 })
@@ -87,6 +100,100 @@ function renderAdminLayout(pathname = "/admin") {
     </MemoryRouter>,
   )
 }
+
+function renderRoute(pathname: string, path: string, element: React.ReactNode) {
+  return render(
+    <MemoryRouter initialEntries={[pathname]}>
+      <Routes>
+        <Route path={path} element={element} />
+      </Routes>
+    </MemoryRouter>,
+  )
+}
+
+function renderApplicationsPage(pathname: string, mode: "queue" | "history") {
+  return renderRoute(pathname, "/admin/permohonan/:view", <AdminApplicationsPage mode={mode} />)
+}
+
+function renderObjectionsPage(pathname: string, mode: "queue" | "history") {
+  return renderRoute(pathname, "/admin/keberatan/:view", <AdminObjectionsPage mode={mode} />)
+}
+
+function renderApplicationDetail(pathname: string) {
+  return renderRoute(pathname, "/admin/permohonan/:id", <AdminApplicationDetailPage />)
+}
+
+function renderObjectionDetail(pathname: string) {
+  return renderRoute(pathname, "/admin/keberatan/:id", <AdminObjectionDetailPage />)
+}
+
+const applicationSummaryFixture = {
+  id: 7,
+  ticket_number: "REQ-007",
+  nama_lengkap: "Siti Aminah",
+  rincian_informasi: "Rincian informasi pengadaan layanan digital.",
+  status: "pending",
+  created_at: "2026-08-10T08:00:00Z",
+  processed_at: null,
+} satisfies ApplicationSummary
+
+const objectionSummaryFixture = {
+  id: 9,
+  ticket_number: "OBJ-009",
+  nomor_permohonan: "REQ-007",
+  nama_lengkap: "Siti Aminah",
+  jenis_keberatan: "Informasi berkala belum diberikan.",
+  status: "pending",
+  created_at: "2026-08-12T09:30:00Z",
+  processed_at: null,
+} satisfies ObjectionSummary
+
+const applicationDetailFixture = {
+  ...applicationSummaryFixture,
+  nik: "3171000101010001",
+  alamat: "Jl. Melati No. 10",
+  pekerjaan: "Wiraswasta",
+  no_telpon: "081234567890",
+  email: "siti@example.com",
+  tujuan_penggunaan: "Bahan evaluasi layanan",
+  cara_memperoleh: "melihat_membaca",
+  cara_mendapatkan_salinan: "email",
+  admin_response: null,
+  rejection_reason: null,
+  processed_by_user_id: null,
+  updated_at: "2026-08-10T08:00:00Z",
+  berkas: [
+    {
+      id: 55,
+      jenis_berkas: "result",
+      nama_file_asli: "jawaban.pdf",
+      tipe_mime: "application/pdf",
+      ukuran_file: 125000,
+      uploaded_at: "2026-08-10T10:00:00Z",
+    },
+  ],
+} satisfies ApplicationDetail
+
+const objectionDetailFixture = {
+  ...objectionSummaryFixture,
+  permohonan_id: 7,
+  alamat: "Jl. Melati No. 10",
+  no_telpon: "081234567890",
+  email: "siti@example.com",
+  alasan_keberatan: "Informasi belum diberikan lengkap.",
+  kasus_posisi: "Pemohon telah menunggu lebih dari 10 hari kerja.",
+  pernyataan_disetujui: true,
+  admin_response: null,
+  processed_by_user_id: null,
+  updated_at: "2026-08-12T09:30:00Z",
+  berkas: {
+    id: 87,
+    nama_file_asli: "keberatan.pdf",
+    tipe_mime: "application/pdf",
+    ukuran_file: 98000,
+    uploaded_at: "2026-08-12T09:30:00Z",
+  },
+} satisfies ObjectionDetail
 
 describe("admin shell components", () => {
   it("maps each admin status to the required semantic badge variant", () => {
@@ -317,6 +424,249 @@ describe("admin shell components", () => {
       expect(apiFetchMock).toHaveBeenCalledWith(
         "/api/admin/dashboard/summary",
         expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
+  })
+})
+
+describe("admin request workflows", () => {
+  it("keeps the queue application query parameters intact", async () => {
+    apiFetchMock.mockResolvedValueOnce({ items: [applicationSummaryFixture], total: 1 })
+
+    renderApplicationsPage("/admin/permohonan/antrian?page=2&search=Siti", "queue")
+
+    await screen.findByRole("heading", { name: "Antrian Permohonan" })
+
+    expect(apiFetchMock).toHaveBeenCalledWith(
+      "/api/admin/permohonan?status=pending&page=2&page_size=10&search=Siti",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+  })
+
+  it("keeps the history application status filter and resets search submissions to page one", async () => {
+    apiFetchMock
+      .mockResolvedValueOnce({ items: [applicationSummaryFixture], total: 1 })
+      .mockResolvedValueOnce({ items: [applicationSummaryFixture], total: 1 })
+
+    renderApplicationsPage("/admin/permohonan/riwayat?page=3&search=lama", "history")
+
+    await screen.findByRole("heading", { name: "Riwayat Permohonan" })
+    expect(apiFetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/admin/permohonan?status=approved%2Crejected&page=3&page_size=10&search=lama",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+
+    fireEvent.change(screen.getByLabelText("Cari permohonan"), {
+      target: { value: "  baru  " },
+    })
+    fireEvent.submit(screen.getByRole("search"))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenNthCalledWith(
+        2,
+        "/api/admin/permohonan?status=approved%2Crejected&page=1&page_size=10&search=baru",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
+  })
+
+  it("renders both the application table and the mobile card list with detail links", async () => {
+    apiFetchMock.mockResolvedValueOnce({ items: [applicationSummaryFixture], total: 1 })
+
+    renderApplicationsPage("/admin/permohonan/antrian", "queue")
+
+    expect(await screen.findAllByText("REQ-007")).toHaveLength(2)
+
+    expect(screen.getByRole("table")).toBeInTheDocument()
+    const mobileList = screen.getByRole("list", { name: "Daftar permohonan mobile" })
+    expect(within(mobileList).getByText("REQ-007")).toBeInTheDocument()
+    expect(
+      within(mobileList).getByRole("link", { name: /detail/i }),
+    ).toHaveAttribute("href", "/admin/permohonan/7")
+  })
+
+  it("keeps the objection queue query intact and renders mobile cards", async () => {
+    apiFetchMock.mockResolvedValueOnce({ items: [objectionSummaryFixture], total: 1 })
+
+    renderObjectionsPage("/admin/keberatan/antrian?search=Aminah", "queue")
+
+    await screen.findByRole("heading", { name: "Antrian Keberatan" })
+
+    expect(apiFetchMock).toHaveBeenCalledWith(
+      "/api/admin/keberatan?status=pending&page=1&page_size=10&search=Aminah",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+    expect(screen.getByRole("table")).toBeInTheDocument()
+    expect(
+      screen.getByRole("list", { name: "Daftar keberatan mobile" }),
+    ).toBeInTheDocument()
+  })
+
+  it("keeps the objection history status filter and resets search to page one", async () => {
+    apiFetchMock
+      .mockResolvedValueOnce({ items: [objectionSummaryFixture], total: 1 })
+      .mockResolvedValueOnce({ items: [objectionSummaryFixture], total: 1 })
+
+    renderObjectionsPage("/admin/keberatan/riwayat?page=4&search=lama", "history")
+
+    await screen.findByRole("heading", { name: "Riwayat Keberatan" })
+    expect(apiFetchMock).toHaveBeenNthCalledWith(
+      1,
+      "/api/admin/keberatan?status=responded&page=4&page_size=10&search=lama",
+      expect.objectContaining({ signal: expect.any(AbortSignal) }),
+    )
+
+    fireEvent.change(screen.getByLabelText("Cari keberatan"), {
+      target: { value: "  baru  " },
+    })
+    fireEvent.submit(screen.getByRole("search"))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenNthCalledWith(
+        2,
+        "/api/admin/keberatan?status=responded&page=1&page_size=10&search=baru",
+        expect.objectContaining({ signal: expect.any(AbortSignal) }),
+      )
+    })
+  })
+})
+
+describe("admin detail workflows", () => {
+  it("keeps the application back link logic and download endpoint", async () => {
+    apiFetchMock.mockResolvedValueOnce(applicationDetailFixture)
+    downloadFileMock.mockResolvedValueOnce(undefined)
+
+    renderApplicationDetail("/admin/permohonan/7")
+
+    expect(await screen.findByRole("link", { name: /kembali/i })).toHaveAttribute(
+      "href",
+      "/admin/permohonan/antrian",
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: /^unduh$/i }))
+
+    await waitFor(() => {
+      expect(downloadFileMock).toHaveBeenCalledWith(
+        "/api/admin/berkas/55/download",
+        "jawaban.pdf",
+      )
+    })
+  })
+
+  it("submits application approvals as multipart form data", async () => {
+    apiFetchMock
+      .mockResolvedValueOnce(applicationDetailFixture)
+      .mockResolvedValueOnce({
+        ...applicationDetailFixture,
+        status: "approved",
+        admin_response: "Jawaban final",
+      })
+
+    renderApplicationDetail("/admin/permohonan/7")
+
+    await screen.findByRole("button", { name: /setujui/i })
+
+    fireEvent.click(screen.getByRole("button", { name: /setujui/i }))
+    fireEvent.change(screen.getByLabelText(/jawaban admin/i), {
+      target: { value: "Jawaban final" },
+    })
+    fireEvent.click(screen.getByRole("button", { name: /konfirmasi persetujuan/i }))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenCalledWith(
+        "/api/admin/permohonan/7/approve",
+        expect.objectContaining({
+          method: "POST",
+          body: expect.any(FormData),
+        }),
+      )
+    })
+
+    const requestBody = apiFetchMock.mock.calls.at(-1)?.[1]?.body
+    expect(requestBody).toBeInstanceOf(FormData)
+    expect((requestBody as FormData).get("admin_response")).toBe("Jawaban final")
+  })
+
+  it("marks the rejection field invalid before posting and keeps the payload unchanged", async () => {
+    apiFetchMock
+      .mockResolvedValueOnce(applicationDetailFixture)
+      .mockResolvedValueOnce({
+        ...applicationDetailFixture,
+        status: "rejected",
+        rejection_reason: "Dokumen pendukung belum memadai.",
+      })
+
+    renderApplicationDetail("/admin/permohonan/7")
+
+    await screen.findByRole("button", { name: /tolak/i })
+
+    fireEvent.click(screen.getByRole("button", { name: /tolak/i }))
+    fireEvent.click(screen.getByRole("button", { name: /konfirmasi penolakan/i }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Alasan penolakan wajib diisi.")
+    expect(screen.getByLabelText(/alasan penolakan/i)).toHaveAttribute("aria-invalid", "true")
+
+    fireEvent.change(screen.getByLabelText(/alasan penolakan/i), {
+      target: { value: "Dokumen pendukung belum memadai." },
+    })
+    fireEvent.click(screen.getByRole("button", { name: /konfirmasi penolakan/i }))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenCalledWith(
+        "/api/admin/permohonan/7/reject",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ rejection_reason: "Dokumen pendukung belum memadai." }),
+        }),
+      )
+    })
+  })
+
+  it("keeps the objection back link, download endpoint, and response payload", async () => {
+    apiFetchMock
+      .mockResolvedValueOnce(objectionDetailFixture)
+      .mockResolvedValueOnce({
+        ...objectionDetailFixture,
+        status: "responded",
+        admin_response: "Keberatan diterima sebagian.",
+      })
+    downloadFileMock.mockResolvedValueOnce(undefined)
+
+    renderObjectionDetail("/admin/keberatan/9")
+
+    expect(await screen.findByRole("link", { name: /kembali/i })).toHaveAttribute(
+      "href",
+      "/admin/keberatan/antrian",
+    )
+
+    fireEvent.click(screen.getByRole("button", { name: /^unduh$/i }))
+
+    await waitFor(() => {
+      expect(downloadFileMock).toHaveBeenCalledWith(
+        "/api/admin/keberatan/9/berkas/download",
+        "keberatan.pdf",
+      )
+    })
+
+    fireEvent.click(screen.getByRole("button", { name: /berikan tanggapan/i }))
+    fireEvent.click(screen.getByRole("button", { name: /konfirmasi tanggapan/i }))
+
+    expect(await screen.findByRole("alert")).toHaveTextContent("Tanggapan tertulis wajib diisi.")
+    expect(screen.getByLabelText(/tanggapan tertulis/i)).toHaveAttribute("aria-invalid", "true")
+
+    fireEvent.change(screen.getByLabelText(/tanggapan tertulis/i), {
+      target: { value: "Keberatan diterima sebagian." },
+    })
+    fireEvent.click(screen.getByRole("button", { name: /konfirmasi tanggapan/i }))
+
+    await waitFor(() => {
+      expect(apiFetchMock).toHaveBeenCalledWith(
+        "/api/admin/keberatan/9/respond",
+        expect.objectContaining({
+          method: "POST",
+          body: JSON.stringify({ admin_response: "Keberatan diterima sebagian." }),
+        }),
       )
     })
   })

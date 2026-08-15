@@ -48,6 +48,24 @@ vi.mock("@/pages/admin/AdminApplicationsPage", () => ({
   },
 }))
 
+vi.mock("@/pages/admin/AdminApplicationDetailPage", () => ({
+  default: function AdminApplicationDetailPageMock() {
+    return <h1>Detail Permohonan</h1>
+  },
+}))
+
+vi.mock("@/pages/admin/AdminObjectionsPage", () => ({
+  default: function AdminObjectionsPageMock() {
+    return <h1>Daftar Keberatan</h1>
+  },
+}))
+
+vi.mock("@/pages/admin/AdminObjectionDetailPage", () => ({
+  default: function AdminObjectionDetailPageMock() {
+    return <h1>Detail Keberatan</h1>
+  },
+}))
+
 vi.mock("@/lib/api", async () => {
   const actual = await vi.importActual<typeof import("@/lib/api")>("@/lib/api")
 
@@ -189,5 +207,17 @@ describe("route redirects", () => {
     await waitFor(() => {
       expect(screen.getByRole("heading", { name: "Daftar Permohonan" })).toBeInTheDocument()
     })
+  })
+
+  it("renders the protected application detail route for authenticated admins", async () => {
+    renderWithAuth({ isLoading: false, isAuthenticated: true }, { initialEntries: ["/admin/permohonan/42"] })
+
+    expect(await screen.findByRole("heading", { name: "Detail Permohonan" })).toBeInTheDocument()
+  })
+
+  it("renders the protected objection detail route for authenticated admins", async () => {
+    renderWithAuth({ isLoading: false, isAuthenticated: true }, { initialEntries: ["/admin/keberatan/9"] })
+
+    expect(await screen.findByRole("heading", { name: "Detail Keberatan" })).toBeInTheDocument()
   })
 })
