@@ -13,7 +13,7 @@ import {
   createProductionPpidAdapterSyncPorts,
 } from "@/lib/mcp/service";
 import type { PpidAdapterToolCatalog, PpidAdapterToolName } from "@/lib/mcp/service";
-import { createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
+import { createManualOpenAiYaml, createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
 import { createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
@@ -39,7 +39,7 @@ export type PpidBootstrapResult = {
   skills: SkillDraft[];
   packages: Array<{
     name: string;
-    files: Array<{ path: "SKILL.md" | "references/alur-layanan.md" | "references/data-dan-tool.md"; text: string }>;
+    files: Array<{ path: "SKILL.md" | "agents/openai.yaml" | "references/alur-layanan.md" | "references/data-dan-tool.md"; text: string }>;
   }>;
   knowledgeSources: Array<{ sourceId: string; title: string }>;
   mcpConnection: { connectionId: string; revision: number; toolsByName: PpidAdapterToolCatalog };
@@ -282,6 +282,7 @@ export function buildPpidMvpBootstrap(input: PpidBootstrapInput): PpidBootstrapR
       name: skill.name,
       files: [
         { path: "SKILL.md", text: createSkillMarkdownFromProjection(skill) },
+        { path: "agents/openai.yaml", text: createManualOpenAiYaml(skill.name) },
         { path: "references/alur-layanan.md", text: flowReference(skill.name) },
         { path: "references/data-dan-tool.md", text: dataAndToolReference(skill.name) },
       ],

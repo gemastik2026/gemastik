@@ -3,6 +3,8 @@ import yauzl, { type Entry, type ZipFile } from "yauzl";
 import { SKILL_PACKAGE_LIMITS } from "./schema";
 import { validatePackageFilesWithBytes, type RawSkillFile } from "./validator";
 import { SkillPackageError } from "./errors";
+import { parseSkillMarkdown } from "./skill-md";
+import { stringify } from "yaml";
 
 export type SkillUploadInput = { fileName: string; bytes: Uint8Array };
 
@@ -84,7 +86,7 @@ function readEntry(zip: ZipFile, entry: Entry) {
 
 async function readZip(bytes: Uint8Array): Promise<RawSkillFile[]> {
   if (bytes.byteLength > SKILL_PACKAGE_LIMITS.archiveBytes) {
-    throw new SkillPackageError("ARCHIVE_SIZE", "Arsip melebihi 20 MB.");
+    throw new SkillPackageError("ARCHIVE_SIZE", "Arsip melebihi 50 MB.");
   }
   const zip = await openArchive(bytes);
   const files: RawSkillFile[] = [];
@@ -118,6 +120,7 @@ async function readZip(bytes: Uint8Array): Promise<RawSkillFile[]> {
           if (seen.has(key)) throw new SkillPackageError("DUPLICATE_PATH", "Path terduplikasi setelah normalisasi.", path);
           seen.add(key);
           if (files.length + 1 > SKILL_PACKAGE_LIMITS.files) throw new SkillPackageError("FILE_COUNT", "Paket melebihi 500 file.");
+          if (entry.uncompressedSize > SKILL_PACKAGE_LIMITS.maxFileBytes) throw new SkillPackageError("FILE_SIZE", "Satu file melebihi 25 MB.", path);
           expandedBytes += entry.uncompressedSize;
           if (expandedBytes > SKILL_PACKAGE_LIMITS.expandedBytes) throw new SkillPackageError("EXPANDED_SIZE", "Hasil ekstraksi melebihi 100 MB.");
           const body = await readEntry(zip, entry);
@@ -134,6 +137,22 @@ async function readZip(bytes: Uint8Array): Promise<RawSkillFile[]> {
   });
 }
 
+function generatedOpenAiYaml(markdown: Uint8Array): Uint8Array | null {
+  try {
+    const projection = parseSkillMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(markdown));
+    const name = projection.frontmatter.name;
+    return new TextEncoder().encode(stringify({
+      interface: {
+        display_name: name,
+        short_description: `Gunakan Skill ${name} untuk bantuan terarah.`,
+        default_prompt: `Gunakan $${name} untuk menyelesaikan tugas ini.`,
+      },
+    }, { lineWidth: 0 }));
+  } catch {
+    return null;
+  }
+}
+
 export async function parseSkillUpload(input: SkillUploadInput) {
   return (await parseSkillUploadWithBytes(input)).package;
 }
@@ -141,10 +160,12 @@ export async function parseSkillUpload(input: SkillUploadInput) {
 export async function parseSkillUploadWithBytes(input: SkillUploadInput) {
   let rawFiles: RawSkillFile[];
   if (input.fileName === "SKILL.md" || /\.(?:md|skill)$/i.test(input.fileName)) {
-    if (input.bytes.byteLength > SKILL_PACKAGE_LIMITS.archiveBytes) {
-      throw new SkillPackageError("ARCHIVE_SIZE", "File melebihi 20 MB.");
+    if (input.bytes.byteLength > SKILL_PACKAGE_LIMITS.maxFileBytes) {
+      throw new SkillPackageError("FILE_SIZE", "Satu file melebihi 25 MB.", "SKILL.md");
     }
     rawFiles = [{ id: randomUUID(), path: "SKILL.md", bytes: Buffer.from(input.bytes) }];
+    const metadata = generatedOpenAiYaml(input.bytes);
+    if (metadata) rawFiles.push({ id: randomUUID(), path: "agents/openai.yaml", bytes: metadata });
   } else if (/\.zip$/i.test(input.fileName)) {
     rawFiles = await readZip(input.bytes);
   } else {

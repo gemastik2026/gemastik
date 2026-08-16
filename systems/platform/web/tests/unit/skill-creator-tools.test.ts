@@ -389,8 +389,25 @@ describe("Skill Creator fixed tool registry", () => {
       { name: "exec_shell", arguments: { command: "cat /etc/shadow" } },
       context(),
     );
+    expect(result).toMatchObject({ kind: "failed", code: "CREATOR_SHELL_COMMAND_FAILED" });
     const serialized = JSON.stringify({ events: result.events, contextItems: result.contextItems });
     expect(serialized).not.toContain("/etc/shadow");
+  });
+
+  it("does not allow report_ready to hide a previous failed tool call", async () => {
+    const contextWithFailure = context({
+      contextItems: [{
+        id: "00000000-0000-4000-8000-000000000099",
+        kind: "tool_error",
+        content: { tool: "exec_shell", code: "CREATOR_SHELL_COMMAND_FAILED", message: "gagal" },
+      }],
+    });
+    const { registry } = makeRegistry();
+    const result = await registry.execute(
+      { name: "report_ready", arguments: { summary: "Siap.", caveats: [] } },
+      contextWithFailure,
+    );
+    expect(result).toMatchObject({ kind: "denied", code: "CREATOR_NOT_READY", status: "continue" });
   });
 
   it.each([

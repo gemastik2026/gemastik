@@ -1,9 +1,6 @@
 import { randomUUID } from "node:crypto";
-import { TextDecoder } from "node:util";
 import { parseSkillUploadWithBytes } from "./archive";
-import { SKILL_PACKAGE_LIMITS } from "./schema";
 import { validatePackageFilesWithBytes, type RawSkillFile } from "./validator";
-import { SkillPackageError } from "./errors";
 import type { SkillFileOrigin, SkillImportPreview, SkillPackage, SkillPackageFile, SkillWorkingFile } from "./types";
 
 export class UnsupportedFormatError extends Error {
@@ -19,26 +16,13 @@ function getExtension(fileName: string): string {
   return fileName.slice(dot).toLowerCase();
 }
 
-const TEXT_DECODER = new TextDecoder("utf-8", { fatal: true });
-
 export async function inspectSkillImport(file: File): Promise<SkillImportPreview> {
   const ext = getExtension(file.name);
   const bytes = new Uint8Array(await file.arrayBuffer());
   const importId = randomUUID();
 
   if (ext === ".skill" || ext === ".md") {
-    if (bytes.byteLength > SKILL_PACKAGE_LIMITS.archiveBytes) {
-      throw new SkillPackageError("ARCHIVE_SIZE", "File melebihi 20 MB.");
-    }
-    let text: string;
-    try {
-      text = TEXT_DECODER.decode(bytes);
-    } catch {
-      throw new SkillPackageError("SKILL_MD_BINARY", "File harus berupa UTF-8 text.", file.name);
-    }
-    text = text.replace(/\r\n/g, "\n");
-    const rawFiles: RawSkillFile[] = [{ id: randomUUID(), path: "SKILL.md", bytes: Buffer.from(text, "utf8") }];
-    const { package: pkg } = validatePackageFilesWithBytes(rawFiles);
+    const { package: pkg } = await parseSkillUploadWithBytes({ fileName: file.name, bytes });
     const checksum = pkg.files[0].checksum;
     const origin: SkillFileOrigin = { kind: "import", importId, sourcePath: file.name, checksum };
     const workingFiles: SkillWorkingFile[] = pkg.files.map((f) => ({ ...f, origin }));

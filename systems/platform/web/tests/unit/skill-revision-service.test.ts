@@ -86,6 +86,19 @@ description: Menjawab layanan PPID.
 Gunakan sumber resmi.
 `;
 
+const openaiYaml = `interface:
+  display_name: Layanan PPID
+  short_description: Membantu menjawab layanan PPID secara terarah.
+  default_prompt: Gunakan $layanan-ppid untuk menjawab permintaan layanan PPID.
+`;
+
+function validPackageFiles() {
+  return [
+    { path: "SKILL.md", bytes: Buffer.from(markdown) },
+    { path: "agents/openai.yaml", bytes: Buffer.from(openaiYaml) },
+  ];
+}
+
 describe("Skill revision service", () => {
   it("rejects non-global mutation targets before creating an upload", async () => {
     const repo = repository();
@@ -98,7 +111,7 @@ describe("Skill revision service", () => {
       expectedLockVersion: 1,
       source: "manual",
       modelName: null,
-      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+      files: validPackageFiles(),
     });
 
     expect(result).toMatchObject({ status: "validation", message: "Skill target tidak valid." });
@@ -118,7 +131,7 @@ describe("Skill revision service", () => {
       expectedLockVersion: 1,
       source: "manual",
       modelName: null,
-      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+      files: validPackageFiles(),
     });
 
     expect(result.status).toBe("success");
@@ -144,7 +157,7 @@ describe("Skill revision service", () => {
       expectedLockVersion: 1,
       source: "manual",
       modelName: null,
-      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+      files: validPackageFiles(),
     });
     expect(result.status).toBe("success");
     expect(repo.uploadObject).toHaveBeenCalledWith(expect.objectContaining({
@@ -167,7 +180,7 @@ describe("Skill revision service", () => {
       expectedLockVersion: 1,
       source: "manual",
       modelName: null,
-      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+      files: validPackageFiles(),
     })).resolves.toMatchObject({ status: "unavailable" });
     expect(failedRepo.removeObjects).toHaveBeenCalled();
     expect(failedRepo.appendFailureAudit).toHaveBeenCalledWith(expect.objectContaining({
@@ -207,7 +220,7 @@ describe("Skill revision service", () => {
       expectedLockVersion: 1,
       source: "ai",
       modelName: GENERATION_MODEL,
-      files: [{ path: "SKILL.md", bytes: Buffer.from(markdown) }],
+      files: validPackageFiles(),
     });
 
     expect(repo.commitSkillRevision).toHaveBeenCalledWith(

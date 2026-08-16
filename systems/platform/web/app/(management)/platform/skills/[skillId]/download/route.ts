@@ -24,8 +24,8 @@ export async function GET(
 
     return new Response(result.bytes as unknown as BodyInit, {
       headers: {
-        "Content-Type": "application/vnd.skill+zip",
-        "Content-Disposition": `attachment; filename="${result.safeName}.skill"`,
+        "Content-Type": "application/zip",
+        "Content-Disposition": `attachment; filename="${result.safeName}.zip"`,
       },
     });
   } catch {

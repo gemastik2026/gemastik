@@ -40,7 +40,7 @@ describe("Skill Creator lifecycle boundaries (static)", () => {
 
   it("keeps lifecycle services outside the model and Creator tool ports", () => {
     for (const relativePath of [
-      "lib/skill-creator/model.ts",
+      "lib/skill-creator/runner.ts",
       "lib/skill-creator/tools.ts",
       "lib/skill-creator/production.ts",
     ]) {
@@ -68,9 +68,9 @@ describe("Skill Creator lifecycle boundaries (static)", () => {
     expect(source).not.toMatch(/\(management\)/);
   });
 
-  it("the orchestrator runs only Creator tools and never references lifecycle actions", () => {
+  it("the Agents SDK runner runs only Creator tools and never references lifecycle actions", () => {
     const source = fs.readFileSync(
-      path.join(process.cwd(), "lib/skill-creator/orchestrator.ts"),
+      path.join(process.cwd(), "lib/skill-creator/runner.ts"),
       "utf8",
     );
     expect(source).not.toMatch(/\b(publish|unpublish|archive|restore|hardDelete)\b/);

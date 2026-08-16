@@ -106,6 +106,7 @@ describe("Creator shell executor launcher invariants", () => {
     expect(argv[0]).toBe("/usr/bin/bwrap");
     expect(argv).toContain("--chdir");
     expect(argv).toContain("/workspace");
+    expect(argv).toContain("/opt/skill-creator-toolkit");
     expect(argv.slice(-6, -1)).toEqual(["--", "/usr/bin/bash", "--noprofile", "--norc", "-c"]);
     expect(argv[argv.length - 1]).toBe("printf ok");
     expect(argv).not.toContain("--network");

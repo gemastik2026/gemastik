@@ -144,6 +144,146 @@ describe("createCreatorStreamController", () => {
     expect(h.state().lastStableFiles[0]!.text).toBe("# Changed\n");
   });
 
+  it("runs the automatic session handshake without an empty transcript item", async () => {
+    const requests: CreatorRunRequest[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      requests.push(request);
+      return ndjsonResponse(await eventBody(request, [textFile("# Initial\n")], 1));
+    }) as unknown as typeof fetch;
+    const h = harness(fetchImpl);
+
+    h.controller.start("");
+    await vi.waitFor(() => expect(h.state().status).toBe("ready"));
+
+    expect(requests[0]?.transcript).toEqual([]);
+    expect(requests[0]?.boundaryInstruction).toBeNull();
+    expect(h.actions.some((action) => action.type === "COMPOSER_SUBMITTED")).toBe(false);
+  });
+
+  it("runs a queued admin instruction after a terminal handshake", async () => {
+    const requests: CreatorRunRequest[] = [];
+    let releaseHandshake!: (response: Response) => void;
+    const handshake = new Promise<Response>((resolve) => { releaseHandshake = resolve; });
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      requests.push(request);
+      if (requests.length === 1) return handshake;
+      return ndjsonResponse(await eventBody(request, [textFile("# Created\n")], 2));
+    }) as unknown as typeof fetch;
+    const h = harness(fetchImpl);
+
+    h.controller.start("");
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    h.controller.queue("buat brainstorming poem");
+    releaseHandshake(ndjsonResponse(await eventBody(requests[0]!, [textFile("# Initial\n")], 1)));
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]).toMatchObject({
+      boundaryInstruction: "buat brainstorming poem",
+      expectedWorkspaceVersion: 1,
+    });
+    await vi.waitFor(() => expect(h.state().status).toBe("ready"));
+  });
+
+  it("uses the handshake completion version for a queued instruction before React commits it", async () => {
+    const requests: CreatorRunRequest[] = [];
+    let releaseHandshake!: (response: Response) => void;
+    const handshake = new Promise<Response>((resolve) => { releaseHandshake = resolve; });
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      requests.push(request);
+      if (requests.length === 1) return handshake;
+      return ndjsonResponse(await eventBody(request, [textFile("# Created\n")], 2));
+    }) as unknown as typeof fetch;
+    let current = makeState();
+    const actions: SkillCreatorAction[] = [];
+    const dispatch = (action: SkillCreatorAction) => {
+      actions.push(action);
+      if (action.type === "EVENT" || action.type === "OPERATION_FINISHED") {
+        // Model a React commit that lands after the queued boundary timer.
+        setTimeout(() => { current = skillCreatorReducer(current, action); }, 25);
+        return;
+      }
+      current = skillCreatorReducer(current, action);
+    };
+    const controller = createCreatorStreamController({
+      getState: () => current,
+      dispatch,
+      scope: { kind: "platform" },
+      fetchImpl,
+    });
+
+    controller.start("");
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    controller.queue("buat brainstorming poem");
+    releaseHandshake(ndjsonResponse(await eventBody(requests[0]!, [textFile("# Initial\n")], 2)));
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]).toMatchObject({
+      boundaryInstruction: "buat brainstorming poem",
+      expectedWorkspaceVersion: 2,
+    });
+  });
+
+  it("allows an explicit instruction after the handshake reaches ready", async () => {
+    const requests: CreatorRunRequest[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      requests.push(request);
+      return ndjsonResponse(await eventBody(request, [textFile("# Ready\n")], requests.length === 1 ? 1 : 2));
+    }) as unknown as typeof fetch;
+    const h = harness(fetchImpl);
+
+    h.controller.start("");
+    await vi.waitFor(() => expect(h.state().status).toBe("ready"));
+    h.controller.queue("buat brainstorming poem");
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]).toMatchObject({ boundaryInstruction: "buat brainstorming poem", expectedWorkspaceVersion: 1 });
+  });
+
+  it("keeps the submitted instruction in the first request before React state commits", async () => {
+    const requests: CreatorRunRequest[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      requests.push(request);
+      return ndjsonResponse(await eventBody(request, [textFile("# Submitted\n")], 2));
+    }) as unknown as typeof fetch;
+    let current = makeState();
+    const actions: SkillCreatorAction[] = [];
+    const dispatch = (action: SkillCreatorAction) => {
+      actions.push(action);
+      if (action.type === "COMPOSER_SUBMITTED") {
+        // React's reducer state/ref is committed after the event handler returns.
+        queueMicrotask(() => { current = skillCreatorReducer(current, action); });
+        return;
+      }
+      current = skillCreatorReducer(current, action);
+    };
+    const controller = createCreatorStreamController({
+      getState: () => current,
+      dispatch,
+      scope: { kind: "platform" },
+      fetchImpl,
+    });
+
+    controller.start("buat paket skill");
+    await vi.waitFor(() => expect(current.status).toBe("ready"));
+
+    expect(requests[0]?.boundaryInstruction).toBe("buat paket skill");
+    expect(requests[0]?.transcript).toContainEqual(expect.objectContaining({
+      role: "admin",
+      content: "buat paket skill",
+    }));
+    expect(actions.some((action) => action.type === "COMPOSER_SUBMITTED")).toBe(true);
+  });
+
   it("accepts a no-op operation completion without advancing the workspace version", async () => {
     const initial = makeState();
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {

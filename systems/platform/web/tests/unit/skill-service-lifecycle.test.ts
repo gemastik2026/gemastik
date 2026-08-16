@@ -57,6 +57,18 @@ description: Test description
 ---
 Do the thing
 `);
+const openaiYaml = new TextEncoder().encode(`interface:
+  display_name: Test Skill
+  short_description: Gunakan Skill test-skill untuk bantuan terarah.
+  default_prompt: Gunakan $test-skill untuk menyelesaikan tugas ini.
+`);
+
+function skillFiles() {
+  return [
+    { path: "SKILL.md", bytes: skillMd },
+    { path: "agents/openai.yaml", bytes: openaiYaml },
+  ];
+}
 
 describe("SkillLifecycleService", () => {
   it("creation returns unpublished", async () => {
@@ -76,7 +88,7 @@ describe("SkillLifecycleService", () => {
       name: "test-skill",
       description: "Test description",
       instructions: "Do the thing",
-      files: [{ path: "SKILL.md", bytes: skillMd }],
+      files: skillFiles(),
       source: "manual",
       modelName: null,
     });
@@ -102,7 +114,7 @@ describe("SkillLifecycleService", () => {
       name: "test-skill",
       description: "Updated description",
       instructions: "Do the thing better",
-      files: [{ path: "SKILL.md", bytes: skillMd }],
+      files: skillFiles(),
       source: "manual",
       modelName: null,
       expectedLockVersion: 1,
@@ -361,7 +373,7 @@ describe("SkillLifecycleService", () => {
       name: "test-skill",
       description: "Test",
       instructions: "",
-      files: [{ path: "SKILL.md", bytes: skillMd }],
+      files: skillFiles(),
       source: "manual",
       modelName: null,
     });
@@ -388,7 +400,7 @@ describe("SkillLifecycleService", () => {
       name: "test-skill",
       description: "Test",
       instructions: "",
-      files: [{ path: "SKILL.md", bytes: skillMd }],
+      files: skillFiles(),
       source: "manual",
       modelName: null,
     });

@@ -47,6 +47,14 @@ describe("platform-web Creator shell runtime image contract", () => {
     expect(dockerfile.indexOf("AS production") > dockerfile.indexOf("AS creator-shell-runtime")).toBe(true);
   });
 
+  it("copies the official Skill Creator toolkit into both web images", () => {
+    const development = dockerfile.slice(dockerfile.indexOf("AS development"), dockerfile.indexOf("AS builder"));
+    const production = dockerfile.slice(dockerfile.indexOf("AS production"), dockerfile.indexOf("AS worker"));
+    expect(development).toContain("skills-reference/openai-skill-creator");
+    expect(development).toContain("/opt/skill-creator-toolkit");
+    expect(production).toContain("/opt/skill-creator-toolkit");
+  });
+
   it("installs bubblewrap where it can run the sandbox, not in the worker", () => {
     const base = dockerfile.slice(dockerfile.indexOf("AS base"), dockerfile.indexOf("AS creator-shell-runtime"));
     expect(base).toContain("apk add --no-cache bubblewrap 'util-linux=2.42.1-r0'");
@@ -64,8 +72,10 @@ describe("platform-web Creator shell runtime image contract", () => {
     expect(runtimeStage).toContain("findutils");
     expect(runtimeStage).toContain("sed");
     expect(runtimeStage).toContain("diffutils");
+    expect(runtimeStage).toContain("PyYAML==6.0.2");
     expect(runtimeStage).toContain("ldd");
     expect(runtimeStage).toContain("/opt/creator-runtime");
+    expect(runtimeStage).toContain("/opt/creator-runtime/opt/skill-creator-toolkit");
     expect(runtimeStage).toContain("/workspace");
     expect(runtimeStage).toContain("/proc");
     expect(runtimeStage).toContain("/dev");

@@ -15,10 +15,9 @@ import {
   type CreatorRunRequest,
 } from "@/lib/skill-creator/contracts";
 import { encodeCreatorEvent } from "@/lib/skill-creator/ndjson";
-import { runCreatorOperation } from "@/lib/skill-creator/orchestrator";
+import { runCreatorAgent } from "@/lib/skill-creator/runner";
 import { checkAborted, errorCodeOf, isAbortError } from "@/lib/skill-creator/tools";
-import type { CreatorModelPort } from "@/lib/skill-creator/model";
-import type { CreatorToolRegistry } from "@/lib/skill-creator/tools";
+import type { CreatorToolPorts } from "@/lib/skill-creator/tools";
 import {
   CreatorWorkflowError,
   createCreatorBootstrapRepository,
@@ -136,8 +135,7 @@ function creatorEventStream(input: {
   session: CreatorSessionInfo;
   request: CreatorRunRequest;
   workflow: PinnedCreatorWorkflow;
-  model: CreatorModelPort;
-  tools: CreatorToolRegistry;
+  ports: CreatorToolPorts;
   manager: CreatorWorkspaceManager;
   actorId: string;
   scope: ResourceScope;
@@ -147,12 +145,11 @@ function creatorEventStream(input: {
   return new ReadableStream<Uint8Array>({
     async start(controller) {
       try {
-        for await (const event of runCreatorOperation({
+        for await (const event of runCreatorAgent({
           session: input.session,
           request: input.request,
           workflow: input.workflow,
-          model: input.model,
-          tools: input.tools,
+          ports: input.ports,
           manager: input.manager,
           signal: input.signal,
           actorId: input.actorId,
@@ -269,7 +266,7 @@ export async function POST(request: NextRequest) {
     return errorJson("CREATOR_WORKFLOW_MISSING", 409);
   }
 
-  const { model, tools } = createProductionCreatorOperation({
+  const { ports } = createProductionCreatorOperation({
     actor,
     request: creatorRequest,
     workflow,
@@ -280,8 +277,7 @@ export async function POST(request: NextRequest) {
     session,
     request: creatorRequest,
     workflow,
-    model,
-    tools,
+    ports,
     manager,
     actorId: actor.actorId,
     scope: actor.scope,

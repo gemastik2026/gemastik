@@ -1,5 +1,3 @@
-import { createManualSkillMarkdown } from "./skill-md";
-import { sha256 } from "./checksum";
 import type { SkillPackageFile, SkillStudioState, SkillWorkingFile } from "./types";
 import type { CreatorWorkspaceSnapshot } from "@/lib/skill-creator/workspace-contracts";
 
@@ -45,36 +43,6 @@ export function skillStudioReducer(
     default:
       return state;
   }
-}
-
-export function createInitialSkillStudioState(input: {
-  agentId: string;
-  lockVersion: number;
-}): SkillStudioState {
-  const text = createManualSkillMarkdown("skill-baru");
-  const bytes = new TextEncoder().encode(text);
-  const file: SkillWorkingFile = {
-    id: crypto.randomUUID(),
-    path: "SKILL.md",
-    mimeType: "text/markdown",
-    byteSize: bytes.byteLength,
-    checksum: sha256(bytes),
-    isText: true,
-    text,
-    stagedFileToken: null,
-    origin: { kind: "inline" },
-  };
-  return {
-    skillId: null,
-    lockVersion: input.lockVersion,
-    publicationStatus: "unpublished",
-    archivedAt: null,
-    files: [file],
-    selectedPath: "SKILL.md",
-    validation: null,
-    dirty: false,
-    ownerRequest: { kind: "platform" },
-  };
 }
 
 export function toStudioState(loaded: {

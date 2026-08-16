@@ -22,6 +22,10 @@ const validInput = {
 };
 
 describe("skill generation model metadata", () => {
+  it("accepts lock version 0 for a new Skill", () => {
+    expect(skillCommitInputSchema.parse({ ...validInput, expectedLockVersion: 0 }).expectedLockVersion).toBe(0);
+  });
+
   it("accepts the locked Gemma 4 26B identity", () => {
     expect(skillCommitInputSchema.parse(validInput).modelName).toBe("gemma4:26b");
     expect(skillCommitInputSchema.parse(validInput).modelName).toBe(GENERATION_MODEL);
