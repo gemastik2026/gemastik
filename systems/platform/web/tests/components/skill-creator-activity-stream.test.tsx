@@ -27,22 +27,36 @@ const sessionStartedEvent = {
   workflowRevisionId: WORKFLOW_REVISION_ID,
 } as CreatorEventEnvelope;
 
-const activityCompletedEvent = {
-  type: "activity_completed",
+const operationCompletedEvent = {
+  type: "operation_completed",
   eventId: eventId("2"),
   version: 1,
   sessionId: SESSION_ID,
   sequence: 1,
   operationId: OPERATION_ID,
+  createdAt: "2026-08-16T00:00:00.000Z",
+  continue: false,
+  workspaceVersion: 1,
+  snapshot: {},
+  rootChecksum: "0".repeat(64),
+} as CreatorEventEnvelope;
+
+const activityCompletedEvent = {
+  type: "activity_completed",
+  eventId: eventId("3"),
+  version: 1,
+  sessionId: SESSION_ID,
+  sequence: 1,
+  operationId: OPERATION_ID,
   createdAt: "2026-08-16T00:00:01.000Z",
-  activityId: eventId("3"),
+  activityId: eventId("4"),
   capability: "run_validation",
   title: "Validasi",
   result: { ok: true },
 } as CreatorEventEnvelope;
 
 const adminTranscript: CreatorTranscriptItem = {
-  id: eventId("4"),
+  id: eventId("5"),
   role: "admin",
   content: "Buat skill untuk merangkum laporan.",
   createdAt: "2026-08-16T00:00:02.000Z",
@@ -68,8 +82,11 @@ function props(overrides: Partial<ActivityStreamProps> = {}): ActivityStreamProp
 describe("ActivityStream", () => {
   it("shows only the empty instruction when the timeline contains only the session handshake", () => {
     render(<ActivityStream {...props({
-      events: [sessionStartedEvent],
-      timeline: [{ kind: "event", id: sessionStartedEvent.eventId }],
+      events: [sessionStartedEvent, operationCompletedEvent],
+      timeline: [
+        { kind: "event", id: sessionStartedEvent.eventId },
+        { kind: "event", id: operationCompletedEvent.eventId },
+      ],
     })} />);
 
     expect(screen.getByText("Mulai dengan memberikan arahan di bawah. AI akan menunjukkan setiap aktivitas di sini.")).toBeInTheDocument();
@@ -79,9 +96,10 @@ describe("ActivityStream", () => {
   it("hides the empty instruction after a real transcript entry and keeps activity cards", () => {
     render(<ActivityStream {...props({
       transcript: [adminTranscript],
-      events: [sessionStartedEvent, activityCompletedEvent],
+      events: [sessionStartedEvent, operationCompletedEvent, activityCompletedEvent],
       timeline: [
         { kind: "event", id: sessionStartedEvent.eventId },
+        { kind: "event", id: operationCompletedEvent.eventId },
         { kind: "transcript", id: adminTranscript.id },
         { kind: "event", id: activityCompletedEvent.eventId },
       ],

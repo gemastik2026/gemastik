@@ -34,7 +34,8 @@ export function ActivityStream({
   const eventById = new Map(events.map((event) => [event.eventId, event]));
   const visibleTimeline = timeline.filter((entry) => {
     if (entry.kind !== "event") return true;
-    return eventById.get(entry.id)?.type !== "session_started";
+    const eventType = eventById.get(entry.id)?.type;
+    return eventType !== "session_started" && eventType !== "operation_completed";
   });
   const lastTranscriptId =
     [...visibleTimeline].reverse().find((entry) => entry.kind === "transcript")?.id ?? null;
