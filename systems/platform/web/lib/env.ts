@@ -39,6 +39,15 @@ const serverSchema = publicSchema.extend({
   ),
   SKILL_CREATOR_ENABLED: z.enum(["true", "false"]).default("false")
     .transform((value) => value === "true"),
+}).superRefine((value, context) => {
+  if (!value.SKILL_CREATOR_ENABLED) return;
+  const ollamaUrl = new URL(value.OLLAMA_BASE_URL);
+  if (ollamaUrl.hostname === "ai-plane-tunnel" && ollamaUrl.port === "11434") return;
+  context.addIssue({
+    code: "custom",
+    path: ["OLLAMA_BASE_URL"],
+    message: "SKILL_CREATOR_ENABLED requires OLLAMA_BASE_URL=http://ai-plane-tunnel:11434",
+  });
 });
 
 export function publicEnv() {
