@@ -86,6 +86,22 @@ const readyInput = z.object({
   caveats: z.array(z.string().trim().min(1).max(2_000)).default([]),
 }).strict();
 
+/**
+ * The schemas used by both the domain registry and the Agents SDK adapters.
+ * Keeping one source of truth prevents the model-facing tool contract from
+ * drifting away from the server-side validation boundary.
+ */
+export const creatorToolParameterSchemas = {
+  ask_admin: askAdminInput,
+  exec_shell: execShellInputSchema,
+  search_knowledge: searchKnowledgeInput,
+  call_read_only_mcp: callReadOnlyMcpInput,
+  define_test_cases: defineTestCasesInput,
+  run_validation: noArgumentsInput,
+  run_behavioral_evaluation: evaluationInput,
+  report_ready: readyInput,
+} satisfies Record<CreatorToolName, z.ZodTypeAny>;
+
 export type CreatorToolExecutionContext = {
   actorId: string;
   scope: ResourceScope;
@@ -323,14 +339,14 @@ function shellActivityResult(outcome: Awaited<ReturnType<CreatorWorkspaceManager
 
 export function createCreatorToolRegistry(ports: CreatorToolPorts) {
   const definitions: CreatorToolDefinition[] = [
-    { name: "ask_admin", description: "Tanyakan keputusan atau informasi yang dibutuhkan kepada admin.", inputSchema: z.toJSONSchema(askAdminInput) },
-    { name: "exec_shell", description: "Jalankan command Bash, Node.js, atau Python 3 pada workspace sesi yang stabil. Gunakan untuk membaca, mengubah, menghapus, dan menjalankan file. Hasil hanya dipromosikan jika perintah sukses dan lolos kebijakan filesystem.", inputSchema: z.toJSONSchema(execShellInputSchema) },
-    { name: "search_knowledge", description: "Cari dokumen Knowledge terindeks sesuai scope admin.", inputSchema: z.toJSONSchema(searchKnowledgeInput) },
-    { name: "call_read_only_mcp", description: "Panggil tool MCP yang diklasifikasikan baca-saja dengan nama namespace/tool.", inputSchema: z.toJSONSchema(callReadOnlyMcpInput) },
-    { name: "define_test_cases", description: "Ganti seluruh daftar kasus uji dengan daftar baru beserta kriteria keberhasilannya.", inputSchema: z.toJSONSchema(defineTestCasesInput) },
-    { name: "run_validation", description: "Validasi struktur, konten, dan checksum snapshot workspace stabil.", inputSchema: z.toJSONSchema(noArgumentsInput) },
-    { name: "run_behavioral_evaluation", description: "Jalankan evaluasi kandidat terhadap baseline untuk kasus uji terpilih. Kosongkan testCaseIds untuk menjalankan semua kasus.", inputSchema: z.toJSONSchema(evaluationInput) },
-    { name: "report_ready", description: "Laporkan bahwa draft siap ditinjau admin beserta ringkasan dan caveat.", inputSchema: z.toJSONSchema(readyInput) },
+    { name: "ask_admin", description: "Tanyakan keputusan atau informasi yang dibutuhkan kepada admin.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.ask_admin) },
+    { name: "exec_shell", description: "Jalankan command Bash, Node.js, atau Python 3 pada workspace sesi yang stabil. Gunakan untuk membaca, mengubah, menghapus, dan menjalankan file. Hasil hanya dipromosikan jika perintah sukses dan lolos kebijakan filesystem.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.exec_shell) },
+    { name: "search_knowledge", description: "Cari dokumen Knowledge terindeks sesuai scope admin.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.search_knowledge) },
+    { name: "call_read_only_mcp", description: "Panggil tool MCP yang diklasifikasikan baca-saja dengan nama namespace/tool.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.call_read_only_mcp) },
+    { name: "define_test_cases", description: "Ganti seluruh daftar kasus uji dengan daftar baru beserta kriteria keberhasilannya.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.define_test_cases) },
+    { name: "run_validation", description: "Validasi struktur, konten, dan checksum snapshot workspace stabil.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.run_validation) },
+    { name: "run_behavioral_evaluation", description: "Jalankan evaluasi kandidat terhadap baseline untuk kasus uji terpilih. Kosongkan testCaseIds untuk menjalankan semua kasus.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.run_behavioral_evaluation) },
+    { name: "report_ready", description: "Laporkan bahwa draft siap ditinjau admin beserta ringkasan dan caveat.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.report_ready) },
   ];
 
   async function execute(

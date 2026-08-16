@@ -1,0 +1,122 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  buildCreatorAgent,
+  type CreatorRunContext,
+} from "@/lib/skill-creator/agent-factory";
+import {
+  CREATOR_TOOL_NAMES,
+  type CreatorToolPorts,
+} from "@/lib/skill-creator/tools";
+import type { PinnedCreatorWorkflow } from "@/lib/skill-creator/workflow";
+
+const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-000000000001";
+
+function workflow(): PinnedCreatorWorkflow {
+  return {
+    skillId: "00000000-0000-4000-8000-000000000002",
+    revisionId: WORKFLOW_REVISION_ID,
+    rootChecksum: "a".repeat(64),
+    instructions: "PINNED WORKFLOW: edit only the requested Agent Skill package.",
+    files: [],
+  };
+}
+
+function ports(): CreatorToolPorts {
+  return {
+    manager: {} as CreatorToolPorts["manager"],
+    workflow: workflow(),
+    validate: vi.fn(),
+    searchKnowledge: vi.fn(),
+    callReadOnlyMcp: vi.fn(),
+    evaluate: vi.fn(),
+  };
+}
+
+function runContext(): CreatorRunContext {
+  return {
+    actorId: "actor-1",
+    scope: { kind: "platform" },
+    signal: new AbortController().signal,
+    sessionId: "creator-session-0001",
+    workspaceVersion: 1,
+    snapshot: {} as CreatorRunContext["snapshot"],
+    validation: null,
+    testCases: [],
+    evaluationResults: [],
+    target: { skillId: null, baselineRevisionId: null },
+    terminalIntent: null,
+  };
+}
+
+function tool(built: ReturnType<typeof buildCreatorAgent>, name: string) {
+  const found = built.agent.tools.find((candidate) => candidate.name === name);
+  if (!found) throw new Error(`missing tool ${name}`);
+  return found as unknown as {
+    invoke(runContext: never, input: string): Promise<unknown>;
+  };
+}
+
+describe("Creator Agents SDK factory", () => {
+  it("builds one pinned agent with exactly the approved serialized tools", () => {
+    const context = runContext();
+    const built = buildCreatorAgent({
+      workflow: workflow(),
+      ports: ports(),
+      runContext: context,
+      mode: "collaborative",
+      boundaryInstruction: "Jangan mengubah file di luar paket.",
+    });
+
+    expect(built.agent.name).toBe("skill-creator-agent");
+    expect(built.agent.tools.map((candidate) => candidate.name)).toEqual([...CREATOR_TOOL_NAMES]);
+    expect(built.agent.modelSettings.parallelToolCalls).toBe(false);
+    expect(built.agent.modelSettings.toolChoice).toBe("auto");
+    expect(String(built.agent.instructions)).toContain("PINNED WORKFLOW");
+    expect(String(built.agent.instructions)).toContain("Jangan mengubah file di luar paket.");
+    expect(built.agent.tools.map((candidate) => candidate.name)).not.toEqual(
+      expect.arrayContaining(["save", "publish", "archive", "delete_skill", "handoff"]),
+    );
+  });
+
+  it("keeps Zod argument validation and terminal state at the SDK boundary", async () => {
+    const context = runContext();
+    const built = buildCreatorAgent({ workflow: workflow(), ports: ports(), runContext: context });
+
+    await expect(tool(built, "ask_admin").invoke(
+      undefined as never,
+      JSON.stringify({ question: "" }),
+    )).rejects.toThrow();
+
+    const waiting = await tool(built, "ask_admin").invoke(
+      undefined as never,
+      JSON.stringify({ question: "Lanjut?", context: null }),
+    );
+    expect(JSON.parse(String(waiting))).toMatchObject({ kind: "waiting_admin", status: "waiting_admin" });
+    expect(context.terminalIntent).toMatchObject({ kind: "waiting_admin", question: "Lanjut?" });
+
+    const denied = await tool(built, "run_validation").invoke(
+      undefined as never,
+      JSON.stringify({}),
+    );
+    expect(JSON.parse(String(denied))).toMatchObject({
+      kind: "denied",
+      code: "CREATOR_TERMINAL_STATE",
+    });
+  });
+
+  it("marks report_ready as terminal and does not expose lifecycle tools", async () => {
+    const context = runContext();
+    const built = buildCreatorAgent({ workflow: workflow(), ports: ports(), runContext: context });
+    const ready = await tool(built, "report_ready").invoke(
+      undefined as never,
+      JSON.stringify({ summary: "Siap ditinjau.", caveats: ["Perlu approval admin."] }),
+    );
+
+    expect(JSON.parse(String(ready))).toMatchObject({ kind: "ready", status: "ready" });
+    expect(context.terminalIntent).toEqual({
+      kind: "ready",
+      summary: "Siap ditinjau.",
+      caveats: ["Perlu approval admin."],
+    });
+  });
+});
