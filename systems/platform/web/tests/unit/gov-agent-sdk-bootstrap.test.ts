@@ -120,7 +120,67 @@ describe("createGovAgentProviderOptions", () => {
     ]);
   });
 
-  it("disables native thinking for tool calls so reasoning does not consume the tool-call response", async () => {
+  it("maps OpenAI tool results to Ollama tool_name messages", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        model: GENERATION_MODEL,
+        message: { role: "assistant", content: "Selesai." },
+        done_reason: "stop",
+      }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
+    const boundedFetch = createBoundedOllamaFetch(
+      "http://127.0.0.1:11434",
+      fetchImpl,
+    );
+
+    await boundedFetch(
+      "http://127.0.0.1:11434/v1/chat/completions",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          model: GENERATION_MODEL,
+          messages: [
+            { role: "user", content: "Buat skill." },
+            {
+              role: "assistant",
+              content: null,
+              reasoning: "Menentukan langkah berikutnya.",
+              tool_calls: [{
+                id: "call-1",
+                type: "function",
+                function: { name: "exec_shell", arguments: "{\"command\":\"pwd\"}" },
+              }],
+            },
+            {
+              role: "tool",
+              tool_call_id: "call-1",
+              content: JSON.stringify({ ok: true }),
+            },
+          ],
+          tools: [{
+            type: "function",
+            function: { name: "exec_shell", parameters: { type: "object" } },
+          }],
+          stream: false,
+        }),
+      },
+    );
+
+    const requestBody = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
+    expect(requestBody.messages[2]).toMatchObject({
+      role: "tool",
+      tool_name: "exec_shell",
+      content: JSON.stringify({ ok: true }),
+    });
+    expect(requestBody.messages[2].tool_call_id).toBeUndefined();
+    expect(requestBody.messages[1].thinking).toBe("Menentukan langkah berikutnya.");
+    expect(requestBody.messages[1].reasoning).toBeUndefined();
+  });
+
+  it("enables native thinking for tool calls so reasoning history survives replay", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({
         model: GENERATION_MODEL,
@@ -172,7 +232,7 @@ describe("createGovAgentProviderOptions", () => {
     );
 
     const requestBody = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
-    expect(requestBody.think).toBe(false);
+    expect(requestBody.think).toBe(true);
     expect(requestBody.tool_choice).toBe("knowledge_search");
     expect(requestBody.tools[0].function.strict).toBeUndefined();
     expect(requestBody.tools[0].function.parameters.$schema).toBeUndefined();

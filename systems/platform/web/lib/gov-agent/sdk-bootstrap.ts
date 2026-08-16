@@ -89,18 +89,28 @@ function nativeMessageContent(value: unknown): string {
 
 function nativeMessagesFromOpenAi(value: unknown): unknown {
   if (!Array.isArray(value)) return value;
+  const toolNamesById = new Map<string, string>();
   return value.map((message) => {
     if (!isRecord(message)) return message;
-    const normalizedMessage = {
+    let normalizedMessage: JsonRecord = {
       ...message,
       content: nativeMessageContent(message.content),
     };
-    if (!Array.isArray(message.tool_calls)) return normalizedMessage;
-    return {
-      ...normalizedMessage,
-      tool_calls: message.tool_calls.map((toolCall) => {
+    if (message.role === "assistant" && typeof message.reasoning === "string") {
+      const withoutOpenAiReasoning = { ...normalizedMessage };
+      delete withoutOpenAiReasoning.reasoning;
+      normalizedMessage = {
+        ...withoutOpenAiReasoning,
+        thinking: typeof message.thinking === "string" ? message.thinking : message.reasoning,
+      };
+    }
+    if (Array.isArray(message.tool_calls)) {
+      const toolCalls = message.tool_calls.map((toolCall) => {
         if (!isRecord(toolCall) || !isRecord(toolCall.function)) return toolCall;
         const fn = toolCall.function;
+        if (typeof toolCall.id === "string" && typeof fn.name === "string") {
+          toolNamesById.set(toolCall.id, fn.name);
+        }
         if (typeof fn.arguments !== "string") return toolCall;
         try {
           return {
@@ -110,8 +120,23 @@ function nativeMessagesFromOpenAi(value: unknown): unknown {
         } catch {
           return toolCall;
         }
-      }),
-    };
+      });
+      return { ...normalizedMessage, tool_calls: toolCalls };
+    }
+    if (message.role !== "tool") return normalizedMessage;
+
+    // Ollama's native chat API identifies tool results by `tool_name`, while
+    // the OpenAI chat-completions contract uses `tool_call_id`. Resolve the
+    // name from the preceding assistant tool call before forwarding history.
+    const toolCallId = typeof message.tool_call_id === "string" ? message.tool_call_id : null;
+    const toolName = typeof message.tool_name === "string"
+      ? message.tool_name
+      : toolCallId ? toolNamesById.get(toolCallId) : undefined;
+    const withoutOpenAiToolId = { ...normalizedMessage };
+    delete withoutOpenAiToolId.tool_call_id;
+    return toolName
+      ? { ...withoutOpenAiToolId, tool_name: toolName }
+      : withoutOpenAiToolId;
   });
 }
 
@@ -306,7 +331,11 @@ export function createBoundedOllamaFetch(
       if (body[key] !== undefined) nativeBody[key] = body[key];
     }
     if (body.tools !== undefined) nativeBody.tools = nativeToolsFromOpenAi(body.tools);
-    if (body.tool_choice !== undefined) nativeBody.think = false;
+    if (body.tool_choice !== undefined) {
+      // Preserve Ollama's reasoning alongside tool calls so the next turn can
+      // replay the complete assistant message through the native chat API.
+      nativeBody.think = true;
+    }
     const nativeFormat = nativeFormatFromOpenAi(body.response_format ?? body.format);
     if (nativeFormat !== undefined) nativeBody.format = nativeFormat;
 
