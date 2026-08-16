@@ -28,6 +28,7 @@ EVIDENCE_MARKERS = (
 
 REQUIRED_MARKERS = (
     "platform AI agentik terfederasi",
+    "prototipe integrasi PPID",
     "prototipe integrasi Dukcapil",
     "prototipe integrasi DPMPTSP",
     "Skill Creator",
@@ -38,6 +39,10 @@ FORBIDDEN_MARKERS = (
     "difokuskan pada tiga proses layanan PPID",
     "Penerapan pada OPD di luar PPID",
     "Keempat inovasi tersebut",
+    "studi kasus utama",
+    "dasar studi kasus",
+    "sistem PPID, prototipe integrasi Dukcapil",
+    "Integrasi Dukcapil dan DPMPTSP pada proposal ini merupakan prototipe",
 )
 
 LATAR_EVIDENCE = (
@@ -54,12 +59,14 @@ LATAR_EVIDENCE = (
 )
 
 LATAR_PROTOTYPE_SCOPE = (
-    "PPID Kabupaten Bojonegoro menjadi studi kasus utama karena memiliki prosedur "
-    "yang jelas, bukti interaksi masyarakat-petugas, serta data layanan yang dapat "
-    "digunakan sebagai baseline. Implementasi kemudian diperluas melalui prototipe "
-    "integrasi Dukcapil dan DPMPTSP. Cakupan tersebut membuktikan bahwa pola Gov-Agent "
-    "dapat digunakan untuk layanan informasi publik, administrasi kependudukan, dan "
-    "perizinan tanpa melebur sistem masing-masing instansi."
+    "Prototipe integrasi PPID Kabupaten Bojonegoro memiliki prosedur yang jelas, "
+    "bukti interaksi masyarakat-petugas, serta data layanan yang dapat digunakan "
+    "sebagai baseline. Wawancara dan dokumentasi PPID menyediakan bukti lapangan "
+    "atas kebutuhan layanan terpandu. Bersama prototipe integrasi Dukcapil dan "
+    "prototipe integrasi DPMPTSP, ketiga integrasi menunjukkan bahwa pola Gov-Agent "
+    "dapat digunakan "
+    "untuk layanan informasi publik, administrasi kependudukan, dan perizinan tanpa "
+    "melebur sistem masing-masing instansi."
 )
 
 LATAR_PLATFORM = (
@@ -78,7 +85,7 @@ OBJECTIVES = (
     "masyarakat memahami prosedur, memenuhi persyaratan, mengajukan layanan, dan "
     "memantau status melalui satu antarmuka.",
     "Mengembangkan arsitektur AI agentik terfederasi yang menghubungkan Gov-Agent "
-    "dengan sistem PPID serta prototipe Dukcapil dan DPMPTSP tanpa mengambil alih "
+    "dengan prototipe integrasi PPID, Dukcapil, dan DPMPTSP tanpa mengambil alih "
     "aturan bisnis atau kewenangan instansi.",
     "Menyediakan Skill Creator berbantuan AI agar administrator nonteknis dapat "
     "menerjemahkan proses layanan menjadi Service Skill yang terstruktur, teruji, dan "
@@ -89,8 +96,8 @@ OBJECTIVES = (
 )
 
 BOUNDARIES = (
-    "Proof of concept mencakup PPID, prototipe integrasi Dukcapil, dan prototipe "
-    "integrasi DPMPTSP dengan masing-masing tiga alur prioritas.",
+    "Proof of concept mencakup prototipe integrasi PPID, Dukcapil, dan DPMPTSP "
+    "dengan masing-masing tiga alur prioritas.",
     "Basis pengetahuan dan aturan layanan berasal dari sumber serta konfigurasi "
     "masing-masing instansi.",
     "Gov-Agent bertindak sebagai asisten dan orkestrator; keputusan administratif, "
@@ -98,8 +105,8 @@ BOUNDARIES = (
     "berasal dari sistem serta petugas institusi.",
     "Interaksi utama menggunakan Bahasa Indonesia dan setiap operasi tulis memerlukan "
     "data lengkap, rangkuman, serta konfirmasi eksplisit warga.",
-    "Integrasi Dukcapil dan DPMPTSP pada proposal ini merupakan prototipe untuk "
-    "membuktikan pola federasi lintas instansi.",
+    "Ketiga integrasi diimplementasikan sebagai prototipe untuk menguji pola federasi "
+    "lintas instansi.",
 )
 
 SOLUTION_OVERVIEW = (
@@ -115,12 +122,11 @@ SOLUTION_OVERVIEW = (
 SOLUTION_INTEGRATION = (
     "Integrasi dilakukan melalui Institution Adapter berbasis MCP yang mengekspos "
     "fungsi bertipe dan berbatas kewenangan, bukan akses database secara langsung. "
-    "Gov-Agent terhubung dengan sistem PPID, prototipe integrasi Dukcapil, dan "
-    "prototipe integrasi DPMPTSP melalui adapter masing-masing. Berdasarkan kebutuhan "
-    "warga dan state percakapan, Gov-Agent memilih Service Skill serta tool yang "
-    "sesuai; operasi tulis dijalankan setelah pemeriksaan kelengkapan dan konfirmasi "
-    "eksplisit. Pola ini menjadikan Gov-Agent lapisan federasi layanan, bukan sekadar "
-    "chatbot informasi."
+    "Gov-Agent terhubung dengan prototipe integrasi PPID, Dukcapil, dan DPMPTSP "
+    "melalui adapter masing-masing. Berdasarkan kebutuhan warga dan state percakapan, "
+    "Gov-Agent memilih Service Skill serta tool yang sesuai; operasi tulis dijalankan "
+    "setelah pemeriksaan kelengkapan dan konfirmasi eksplisit. Pola ini menjadikan "
+    "Gov-Agent lapisan federasi layanan, bukan sekadar chatbot informasi."
 )
 
 SKILL_CREATOR_INNOVATION = (
@@ -132,14 +138,14 @@ SKILL_CREATOR_INNOVATION = (
 
 ARCHITECTURE_TEXT = (
     "Arsitektur Gov-Agent terdiri atas Access Layer, Gov-Agent Platform Layer, dan "
-    "Institution Layer. Pola koneksi institusi yang ditunjukkan melalui PPID diterapkan "
-    "kembali pada prototipe Dukcapil dan DPMPTSP, sehingga setiap sistem dapat "
-    "terhubung tanpa melebur data atau proses internalnya."
+    "Institution Layer. Prototipe integrasi PPID, Dukcapil, dan DPMPTSP menggunakan "
+    "pola koneksi institusi yang sama, sehingga setiap sistem dapat terhubung tanpa "
+    "melebur data atau proses internalnya."
 )
 
 ARCHITECTURE_CAPTION = (
-    "Gambar 2. Arsitektur tiga lapis Gov-Agent; koneksi PPID menjadi contoh pola "
-    "integrasi pada prototipe Dukcapil dan DPMPTSP."
+    "Gambar 2. Arsitektur tiga lapis Gov-Agent dengan koneksi prototipe integrasi "
+    "PPID pada Institution Layer."
 )
 
 PROCESS_INTRO = (
@@ -151,8 +157,8 @@ PROCESS_INTRO = (
 )
 
 PROCESS_DOMAINS = (
-    "PPID mencakup Permohonan Informasi Publik, Keberatan Informasi, dan Pelacakan "
-    "Status.",
+    "Prototipe integrasi PPID mencakup Permohonan Informasi Publik, Keberatan "
+    "Informasi, dan Pelacakan Status.",
     "Prototipe integrasi Dukcapil mencakup Akta Kelahiran, KTP Elektronik, dan Pindah "
     "Domisili.",
     "Prototipe integrasi DPMPTSP mencakup Rekomendasi Penelitian/KKN, Izin Reklame, "
@@ -168,11 +174,11 @@ SKILL_CREATOR_PROCESS = (
 )
 
 SCREENSHOT_INTRO = (
-    "Rangkaian gambar berikut memperlihatkan implementasi PPID sebagai studi kasus "
-    "utama dalam platform Gov-Agent. Antarmuka warga, percakapan, dan Staff Workspace "
-    "menunjukkan penerapan pola layanan terpandu dari kebutuhan awal hingga tindak "
-    "lanjut petugas. Gambar 4 menunjukkan halaman beranda sebagai titik awal masyarakat "
-    "mengakses Gov-Agent dari portal Pemerintah Kabupaten Bojonegoro."
+    "Rangkaian gambar berikut mendokumentasikan prototipe integrasi PPID dalam "
+    "platform Gov-Agent. Antarmuka warga, percakapan, dan Staff Workspace menunjukkan "
+    "penerapan pola layanan terpandu dari kebutuhan awal hingga tindak lanjut petugas. "
+    "Gambar 4 menunjukkan halaman beranda sebagai titik awal masyarakat mengakses "
+    "Gov-Agent dari portal Pemerintah Kabupaten Bojonegoro."
 )
 
 SCREENSHOT_ENTRY_POINTS = (
@@ -184,12 +190,12 @@ SCREENSHOT_ENTRY_POINTS = (
 )
 
 SCREENSHOT_FEDERATION = (
-    "Pola pemisahan antarmuka warga dan workspace petugas yang ditunjukkan pada PPID "
-    "juga diterapkan pada prototipe Dukcapil dan DPMPTSP. Masing-masing instansi "
-    "memiliki proses, data, dan workspace sendiri, sementara Gov-Agent menjadi pintu "
-    "interaksi bersama. Administrator institusi juga memperoleh Skill Creator untuk "
-    "menyusun kemampuan layanan baru dengan bantuan AI tanpa harus menulis konfigurasi "
-    "teknis dari awal."
+    "Ketiga prototipe integrasi memisahkan antarmuka warga dan workspace petugas. "
+    "Rangkaian gambar menunjukkan penerapannya pada PPID; Dukcapil dan DPMPTSP "
+    "memiliki proses, data, dan workspace masing-masing, sementara Gov-Agent menjadi "
+    "pintu interaksi bersama. Administrator institusi juga memperoleh Skill Creator "
+    "untuk menyusun kemampuan layanan baru dengan bantuan AI tanpa harus menulis "
+    "konfigurasi teknis dari awal."
 )
 
 USAGE_STEPS = (
@@ -471,8 +477,8 @@ def transform_document(root: etree._Element) -> None:
         "Regulasi dan Kelembagaan": [
             "Regulasi dan Kelembagaan",
             "Bukti wawancara, data layanan, SOP, dan kesiapan kelembagaan PPID tersedia "
-            "sebagai dasar studi kasus; alur prototipe Dukcapil dan DPMPTSP telah "
-            "dipetakan.",
+            "sebagai bukti lapangan; alur prototipe integrasi PPID, Dukcapil, dan "
+            "DPMPTSP telah dipetakan.",
             "Memformalkan Service Skill dan tata kelola integrasi lintas instansi, "
             "termasuk hak akses, audit, dan eskalasi.",
         ],
@@ -555,10 +561,20 @@ def transform_document(root: etree._Element) -> None:
     replace_unique_paragraph(
         root,
         "Sebagai validasi awal, prototipe telah disimulasikan",
-        "Validasi awal dilakukan melalui skenario terkontrol pada PPID, prototipe "
-        "integrasi Dukcapil, prototipe integrasi DPMPTSP, dan Skill Creator. Hasil "
-        "fungsionalnya dirangkum pada Tabel 6.",
+        "Validasi awal dilakukan melalui skenario terkontrol pada prototipe integrasi "
+        "PPID, Dukcapil, dan DPMPTSP serta Skill Creator. Hasil fungsionalnya "
+        "dirangkum pada Tabel 6.",
     )
+    validation_labels = (
+        ("Pertanyaan prosedural PPID", "Prototipe PPID – Pertanyaan prosedural"),
+        ("Permohonan Informasi Publik", "Prototipe PPID – Permohonan informasi"),
+        ("Pelacakan Status", "Prototipe PPID – Pelacakan status"),
+        ("Keberatan Informasi", "Prototipe PPID – Keberatan informasi"),
+    )
+    for marker, replacement in validation_labels:
+        row = find_unique_table_row(tables[7], marker)
+        first_cell = row.xpath("./w:tc", namespaces=NS)[0]
+        replace_cell_text(first_cell, replacement)
     append_table_row(
         tables[7],
         [

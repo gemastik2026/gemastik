@@ -83,6 +83,7 @@ class ReviseGovAgentProposalTest(unittest.TestCase):
             body = document_text(output)
             for marker in (
                 "platform AI agentik terfederasi",
+                "prototipe integrasi PPID",
                 "prototipe integrasi Dukcapil",
                 "prototipe integrasi DPMPTSP",
                 "AI-Assisted Skill Creator",
@@ -94,8 +95,15 @@ class ReviseGovAgentProposalTest(unittest.TestCase):
                 "difokuskan pada tiga proses layanan PPID",
                 "Penerapan pada OPD di luar PPID",
                 "Keempat inovasi tersebut",
+                "studi kasus utama",
+                "dasar studi kasus",
+                "Integrasi Dukcapil dan DPMPTSP pada proposal ini merupakan prototipe",
             ):
                 self.assertNotIn(legacy_scope, body)
+            self.assertIn(
+                "mendokumentasikan prototipe integrasi PPID dalam platform Gov-Agent",
+                body,
+            )
 
     def test_transform_preserves_ppid_evidence_and_package_media(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
