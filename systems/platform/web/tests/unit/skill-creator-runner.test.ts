@@ -232,6 +232,20 @@ describe("Skill Creator Agents SDK runner", () => {
     expect(result.continue).toBe(true);
   });
 
+  it("parks a text-only model response at an admin checkpoint instead of auto-looping", async () => {
+    const deps = fakeDeps(stream([
+      {
+        type: "run_item_stream_event",
+        name: "message_output_created",
+        item: { type: "message_output_item", output: "Mohon detail tambahan." },
+      },
+    ]));
+    const { events, result } = await collect(baseInput({ runnerDeps: deps }));
+
+    expect(events.some((event) => event.type === "assistant_message")).toBe(true);
+    expect(result).toMatchObject({ status: "waiting_admin", continue: false });
+  });
+
   it("finishes waiting_admin and ready when a terminal tool marks the run context", async () => {
     const waitingCapture: { context?: CreatorRunContext } = {};
     const waitingDeps = fakeDeps(stream(), waitingCapture);

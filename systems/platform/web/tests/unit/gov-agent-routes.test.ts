@@ -14,7 +14,7 @@ vi.mock("@/lib/env", () => ({
     APP_URL: "http://localhost:3000",
     GOV_AGENT_INSTITUTION_SLUG: "test",
     GOV_AGENT_AGENT_NAME: "test",
-    GOV_AGENT_VAULT_KEY: Buffer.from("b".repeat(32)).toString("base64"),
+    MCP_CREDENTIAL_KEY_BASE64: Buffer.from("b".repeat(32)).toString("base64"),
     GOV_AGENT_COOKIE_HASH_KEY: mockKey,
     GOV_AGENT_TRUSTED_IP_HEADER: "x-real-ip",
   }),
@@ -184,5 +184,4 @@ describe("http.ts helpers", () => {
     });
   });
 });
-
 

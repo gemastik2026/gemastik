@@ -113,6 +113,8 @@ export type CreatorToolExecutionContext = {
   testCases: CreatorTestCase[];
   evaluationResults: CreatorEvaluationResult[];
   target: { skillId: string | null; baselineRevisionId: string | null };
+  /** Prior tool evidence in the current SDK run, used for terminal gates. */
+  contextItems?: CreatorContextItem[];
 };
 
 export type CreatorToolEvent =
@@ -397,19 +399,20 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
         });
         checkAborted(ctx.signal);
 
-        if (outcome.errorCode !== null) {
-          const message = shellFailureMessage(outcome.errorCode);
+        if (outcome.errorCode !== null || outcome.execution.exitCode !== 0) {
+          const code = outcome.errorCode ?? "CREATOR_SHELL_COMMAND_FAILED";
+          const message = shellFailureMessage(code);
           events.push({
             type: "activity_failed",
             activityId,
             capability: "exec_shell",
             title: "Menjalankan command shell",
-            errorCode: outcome.errorCode,
+            errorCode: code,
           });
           return {
             kind: "failed",
             status: "continue",
-            code: outcome.errorCode,
+            code,
             message,
             events,
             validation: ctx.validation,
@@ -417,7 +420,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             evaluationResults: ctx.evaluationResults,
             contextItems: [
               toolResultItem("exec_shell", shellContextSummary(outcome)),
-              toolErrorItem("exec_shell", outcome.errorCode, message),
+              toolErrorItem("exec_shell", code, message),
             ],
           };
         }
@@ -678,6 +681,19 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
 
       case "report_ready": {
         const input = readyInput.parse(argumentsValue);
+        if (ctx.contextItems?.some((item) => item.kind === "tool_error")) {
+          return {
+            kind: "denied",
+            status: "continue",
+            code: "CREATOR_NOT_READY",
+            message: "Belum siap: perbaiki kegagalan tool dan validasi ulang sebelum melaporkan siap.",
+            events: [],
+            validation: ctx.validation,
+            testCases: ctx.testCases,
+            evaluationResults: ctx.evaluationResults,
+            contextItems: [toolErrorItem("report_ready", "CREATOR_NOT_READY", "Kegagalan tool sebelumnya belum dipulihkan.")],
+          };
+        }
         return {
           kind: "ready",
           status: "ready",

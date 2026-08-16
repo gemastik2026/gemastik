@@ -72,8 +72,10 @@ describe("platform-web Creator shell runtime image contract", () => {
     expect(runtimeStage).toContain("findutils");
     expect(runtimeStage).toContain("sed");
     expect(runtimeStage).toContain("diffutils");
+    expect(runtimeStage).toContain("PyYAML==6.0.2");
     expect(runtimeStage).toContain("ldd");
     expect(runtimeStage).toContain("/opt/creator-runtime");
+    expect(runtimeStage).toContain("/opt/creator-runtime/opt/skill-creator-toolkit");
     expect(runtimeStage).toContain("/workspace");
     expect(runtimeStage).toContain("/proc");
     expect(runtimeStage).toContain("/dev");

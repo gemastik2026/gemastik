@@ -68,13 +68,17 @@ const creatorUnitTests = [
   "tests/unit/skill-creator-knowledge.test.ts",
   "tests/unit/skill-creator-mcp.test.ts",
   "tests/unit/skill-creator-migration.test.ts",
-  "tests/unit/skill-creator-model.test.ts",
   "tests/unit/skill-creator-ndjson.test.ts",
-  "tests/unit/skill-creator-orchestrator.test.ts",
   "tests/unit/skill-creator-prompt.test.ts",
+  "tests/unit/skill-creator-agent-factory.test.ts",
+  "tests/unit/skill-creator-production.test.ts",
   "tests/unit/skill-creator-route.test.ts",
+  "tests/unit/skill-creator-runner.test.ts",
+  "tests/unit/skill-creator-sdk-bootstrap.test.ts",
   "tests/unit/skill-creator-session-route.test.ts",
+  "tests/unit/skill-creator-session.test.ts",
   "tests/unit/skill-creator-shell-executor.test.ts",
+  "tests/unit/skill-creator-toolkit.test.ts",
   "tests/unit/skill-creator-tools.test.ts",
   "tests/unit/skill-creator-workflow.test.ts",
   "tests/unit/skill-creator-workspace-manager.test.ts",
@@ -84,6 +88,10 @@ const creatorUnitTests = [
   "tests/unit/mcp-gateway.test.ts",
   "tests/unit/skill-repository-stored-file.test.ts",
   "tests/unit/skill-editor-state.test.ts",
+  "tests/unit/skill-openai-package-contract.test.ts",
+  "tests/unit/skill-package-validator.test.ts",
+  "tests/unit/skill-exporter.test.ts",
+  "tests/unit/skill-import.test.ts",
 ];
 const creatorComponentTests = [
   "tests/components/skill-creator-accessibility.test.tsx",
@@ -155,9 +163,13 @@ assertFileContains("docs/operations/skill-creator.md", [
 ]);
 assertFileContains("docs/operations/monorepo-compose.md", ["platform-web", "Bubblewrap", "30 menit", "lima menit", "SKILL_CREATOR_ENABLED=false"]);
 assertFileContains("systems/platform/README.md", ["platform-web", "Bubblewrap", "30 menit", "lima menit", "SKILL_CREATOR_ENABLED=false"]);
-assertFileContains("tests/e2e/skill-creator-workspace.spec.ts", ["/api/skill-creator/sessions", "sessionId", "expectedWorkspaceVersion"]);
-assertFileContains("tests/e2e/skill-creator-recovery.spec.ts", ["CREATOR_SESSION_GONE", "CREATOR_WORKSPACE_CONFLICT", "expectedWorkspaceVersion"]);
-assertFileContains("supabase/migrations/20260803090000_skill_creator_exec_shell_workflow.sql", ["exec_shell"]);
+assertFileContains("systems/platform/web/tests/e2e/skill-creator-workspace.spec.ts", ["/api/skill-creator/sessions", "sessionId", "expectedWorkspaceVersion"]);
+assertFileContains("systems/platform/web/tests/e2e/skill-creator-recovery.spec.ts", ["CREATOR_SESSION_GONE", "expectedWorkspaceVersion"]);
+assertFileContains("systems/platform/web/supabase/migrations/20260803090000_skill_creator_exec_shell_workflow.sql", ["exec_shell"]);
+assertFileContains("systems/platform/web/Dockerfile", ["skills-reference/openai-skill-creator", "/opt/skill-creator-toolkit"]);
+assertFileContains("systems/platform/web/lib/skill-creator/agent-factory.ts", ["@openai/agents", "SKILL_CREATOR_TOOLKIT_MOUNT"]);
+assertFileContains("systems/platform/web/lib/skill-creator/toolkit.ts", ["/opt/skill-creator-toolkit", "CREATOR_TOOLKIT_UNAVAILABLE"]);
+assertFileContains("skills-reference/openai-skill-creator/SKILL.md", ["Skill Creation Process", "quick_validate.py"]);
 console.log("[deterministic operations evidence] docs, forced workflow, and session journeys are present");
 
 // 6. Optional integration tests (confirmed Supabase target)

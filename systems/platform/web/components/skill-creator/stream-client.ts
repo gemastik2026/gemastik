@@ -123,7 +123,7 @@ export function createCreatorStreamController(input: {
     return response.status >= 500 ? "CREATOR_SERVER_ERROR" : "CREATOR_REQUEST_FAILED";
   }
 
-  async function runNextBoundary(force = false): Promise<void> {
+  async function runNextBoundary(force = false, immediateInstruction = ""): Promise<void> {
     if (disposed || isFetching) return;
     isFetching = true;
     try {
@@ -137,9 +137,28 @@ export function createCreatorStreamController(input: {
       if (sessionId === null) return;
       if (stateBefore.status === "error") input.dispatch({ type: "RETRY" });
 
+      const submittedInstruction = immediateInstruction.trim();
       const boundaryInstruction = stateBefore.queuedBoundaryInstructions.length > 0
         ? stateBefore.queuedBoundaryInstructions.join("\n").slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES)
-        : null;
+        : submittedInstruction.length > 0 ? submittedInstruction.slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES) : null;
+      // React commits reducer state after the event handler returns. When a
+      // user submits while the controller is idle, `COMPOSER_SUBMITTED` may
+      // therefore not be visible through stateRef yet. Keep that instruction
+      // on the wire immediately; the reducer action will still commit the
+      // canonical transcript entry on the next render.
+      const lastTranscript = stateBefore.transcript.at(-1);
+      const requestTranscript = submittedInstruction.length > 0
+        && !(lastTranscript?.role === "admin" && lastTranscript.content === immediateInstruction)
+        ? [
+          ...stateBefore.transcript,
+          {
+            id: crypto.randomUUID(),
+            role: "admin" as const,
+            content: immediateInstruction,
+            createdAt: new Date().toISOString(),
+          },
+        ]
+        : stateBefore.transcript;
       const operationId = crypto.randomUUID();
       input.dispatch({ type: "OPERATION_STARTED", operationId, baseRootChecksum: "" });
 
@@ -150,7 +169,7 @@ export function createCreatorStreamController(input: {
         expectedWorkspaceVersion: stateBefore.workspaceVersion,
         scope: input.scope,
         mode: stateBefore.mode,
-        transcript: stateBefore.transcript,
+        transcript: requestTranscript,
         context: stateBefore.context,
         testCases: stateBefore.testCases,
         evaluationResults: stateBefore.evaluationResults,
@@ -255,8 +274,14 @@ export function createCreatorStreamController(input: {
   }
 
   function submit(instruction: string) {
-    input.dispatch({ type: "COMPOSER_SUBMITTED", instruction });
-    void runNextBoundary();
+    // The workspace starts one model turn automatically to establish the
+    // session context. That handshake has no admin instruction; do not put an
+    // empty transcript item on the wire because the protocol requires every
+    // transcript message to contain content.
+    if (instruction.trim().length > 0) {
+      input.dispatch({ type: "COMPOSER_SUBMITTED", instruction });
+    }
+    void runNextBoundary(false, instruction);
   }
 
   return {

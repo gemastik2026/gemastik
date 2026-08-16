@@ -324,6 +324,17 @@ describe("Skill Creator browser reducer", () => {
     expect(next.error?.code).toBe("CREATOR_WORKSPACE_VERSION_GAP");
   });
 
+  it("settles a non-continuing text-only operation at an admin checkpoint", () => {
+    const state = makeState({ status: "running" });
+    const next = skillCreatorReducer(state, {
+      type: "EVENT",
+      event: completedEvent(state.workspaceVersion),
+    });
+
+    expect(next.status).toBe("waiting_admin");
+    expect(next.error).toBeNull();
+  });
+
   it("does not apply a working_files_changed event to the editor files", () => {
     const state = makeState();
     const next = skillCreatorReducer(state, {

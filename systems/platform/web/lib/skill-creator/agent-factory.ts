@@ -82,7 +82,42 @@ function applyToolState(ctx: CreatorRunContext, result: CreatorToolExecutionResu
   ctx.validation = result.validation;
   ctx.testCases = result.testCases;
   ctx.evaluationResults = result.evaluationResults;
-  if (ctx.contextItems) ctx.contextItems.push(...result.contextItems);
+  if (ctx.contextItems) {
+    // A successful retry is evidence that the matching earlier tool error
+    // has been resolved. Keep unrelated failures, but do not permanently
+    // poison report_ready after the model repairs the same capability.
+    const resolvedTools = new Set(
+      result.kind === "executed"
+        ? result.contextItems
+          .filter((item) => item.kind === "tool_result" && typeof item.content.tool === "string")
+          .map((item) => item.content.tool as string)
+        : [],
+    );
+    const remaining = ctx.contextItems.filter((item) => {
+      if (item.kind !== "tool_error") return true;
+      return typeof item.content.tool !== "string" || !resolvedTools.has(item.content.tool);
+    });
+    ctx.contextItems.splice(0, ctx.contextItems.length, ...remaining, ...result.contextItems);
+  }
+}
+
+async function refreshWorkspaceContext(
+  ports: CreatorToolPorts,
+  ctx: CreatorRunContext,
+  result: CreatorToolExecutionResult,
+): Promise<void> {
+  if (!result.events.some((event) => event.type === "working_files_changed")) return;
+  // A promoted exec_shell call advances the workspace checkpoint while the
+  // Agents SDK run is still in progress. Refresh the mutable tool context so
+  // a following run_validation/report_ready call uses the new version and
+  // snapshot instead of the operation's initial checkpoint.
+  const current = await ports.manager.getSession({
+    actorId: ctx.actorId,
+    scope: ctx.scope,
+    sessionId: ctx.sessionId,
+  });
+  ctx.workspaceVersion = current.snapshot.workspaceVersion;
+  ctx.snapshot = current.snapshot;
 }
 
 /**
@@ -112,6 +147,9 @@ function creatorInstructions(input: CreatorAgentFactoryInput): string {
     input.boundaryInstruction ? `BOUNDARY: ${input.boundaryInstruction}` : null,
     "PINNED WORKFLOW",
     input.workflow.instructions,
+    "ACTIVE TOOL CONTRACT (authoritative over any older wording in the pinned workflow): the only available capabilities are ask_admin, exec_shell, search_knowledge, call_read_only_mcp, define_test_cases, run_validation, run_behavioral_evaluation, and report_ready.",
+    "Never invent or describe capabilities outside the active tool contract. All package reads, writes, and toolkit validation commands go through exec_shell in the operation workspace.",
+    "When the admin gives a concrete implementation request, act immediately with exec_shell; do not answer with a menu or ask the admin to choose a direction. Use the official toolkit scripts when useful, then run_validation and report_ready when the evidence gates pass.",
   ].filter((line): line is string => line !== null).join("\n\n");
 }
 
@@ -142,6 +180,7 @@ export function buildCreatorAgent(input: CreatorAgentFactoryInput): BuiltCreator
         const result = input.runContext.terminalIntent === null
           ? await registry.execute({ name, arguments: args }, input.runContext)
           : terminalDeniedResult(input.runContext);
+        await refreshWorkspaceContext(input.ports, input.runContext, result);
         applyToolState(input.runContext, result);
         setTerminalIntent(input.runContext, result);
         emitEvents(input.runContext, result.events);

@@ -119,4 +119,94 @@ describe("Creator Agents SDK factory", () => {
       caveats: ["Perlu approval admin."],
     });
   });
+
+  it("refreshes the SDK run context after a promoted shell checkpoint", async () => {
+    const context = runContext();
+    const nextSnapshot = {
+      workspaceVersion: 2,
+      rootChecksum: "b".repeat(64),
+      files: [],
+    } as CreatorRunContext["snapshot"];
+    const manager = {
+      executeShell: vi.fn(async () => ({
+        execution: {
+          exitCode: 0,
+          stdout: "",
+          stderr: "",
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          timedOut: false,
+          resourceLimit: "none" as const,
+        },
+        promoted: true,
+        workspaceVersion: 2,
+        snapshot: nextSnapshot,
+        rootChecksum: nextSnapshot.rootChecksum,
+        changedPaths: ["SKILL.md"],
+        diff: {} as never,
+        errorCode: null,
+      })),
+      getSession: vi.fn(async () => ({ snapshot: nextSnapshot })),
+    } as unknown as CreatorToolPorts["manager"];
+    const built = buildCreatorAgent({
+      workflow: workflow(),
+      ports: { ...ports(), manager },
+      runContext: context,
+    });
+
+    await tool(built, "exec_shell").invoke(undefined as never, JSON.stringify({ command: "printf ok" }));
+
+    expect(context.workspaceVersion).toBe(2);
+    expect(context.snapshot).toBe(nextSnapshot);
+    expect(manager.getSession).toHaveBeenCalled();
+  });
+
+  it("allows report_ready after a failed tool is successfully repaired", async () => {
+    const context = runContext();
+    context.contextItems = [{
+      id: "00000000-0000-4000-8000-000000000099",
+      kind: "tool_error",
+      content: { tool: "exec_shell", code: "CREATOR_SHELL_COMMAND_FAILED", message: "gagal" },
+    }];
+    const nextSnapshot = {
+      workspaceVersion: 2,
+      rootChecksum: "c".repeat(64),
+      files: [],
+    } as CreatorRunContext["snapshot"];
+    const manager = {
+      executeShell: vi.fn(async () => ({
+        execution: {
+          exitCode: 0,
+          stdout: "",
+          stderr: "",
+          stdoutTruncated: false,
+          stderrTruncated: false,
+          timedOut: false,
+          resourceLimit: "none" as const,
+        },
+        promoted: true,
+        workspaceVersion: 2,
+        snapshot: nextSnapshot,
+        rootChecksum: nextSnapshot.rootChecksum,
+        changedPaths: ["SKILL.md"],
+        diff: {} as never,
+        errorCode: null,
+      })),
+      getSession: vi.fn(async () => ({ snapshot: nextSnapshot })),
+    } as unknown as CreatorToolPorts["manager"];
+    const built = buildCreatorAgent({
+      workflow: workflow(),
+      ports: { ...ports(), manager },
+      runContext: context,
+    });
+
+    await tool(built, "exec_shell").invoke(undefined as never, JSON.stringify({ command: "printf repaired" }));
+    const ready = await tool(built, "report_ready").invoke(
+      undefined as never,
+      JSON.stringify({ summary: "Siap.", caveats: [] }),
+    );
+
+    expect(JSON.parse(String(ready))).toMatchObject({ kind: "ready", status: "ready" });
+    expect(context.contextItems?.some((item) => item.kind === "tool_error")).toBe(false);
+  });
 });

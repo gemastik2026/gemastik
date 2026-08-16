@@ -149,10 +149,15 @@ function errorSubsystem(error: unknown): Extract<CreatorEventBody, { type: "erro
   return error instanceof CreatorWorkspaceError ? "workflow" : "provider";
 }
 
-function terminalStatus(context: CreatorRunContext): { status: CreatorStatus; continue: boolean } {
+function terminalStatus(context: CreatorRunContext, sawToolCall: boolean): { status: CreatorStatus; continue: boolean } {
   if (context.terminalIntent?.kind === "waiting_admin") return { status: "waiting_admin", continue: false };
   if (context.terminalIntent?.kind === "ready") return { status: "ready", continue: false };
-  return { status: "running", continue: true };
+  // A model response without a tool call is a conversational checkpoint, not
+  // a reason for the browser to spin another automatic boundary forever. The
+  // admin can provide the missing detail in the next explicit instruction.
+  return sawToolCall
+    ? { status: "running", continue: true }
+    : { status: "waiting_admin", continue: false };
 }
 
 /**
@@ -284,6 +289,7 @@ export async function* runCreatorAgent(
   const buildAgent = deps.buildAgent ?? buildCreatorAgent;
   const run = deps.run ?? (sdkRun as unknown as CreatorRunnerDeps["run"]);
   let assistantOutput = "";
+  let sawToolCall = false;
   try {
     if (!deps.run && !deps.buildAgent) ensureCreatorAgentsSdkBootstrap();
     const built = buildAgent({
@@ -311,6 +317,9 @@ export async function* runCreatorAgent(
       if (candidate.type === "run_item_stream_event" && candidate.name === "message_output_created") {
         const text = textFromUnknown(candidate.item);
         if (text) assistantOutput += text;
+      }
+      if (candidate.type === "run_item_stream_event" && candidate.name === "tool_called") {
+        sawToolCall = true;
       }
       while (queuedToolEvents.length > 0) {
         const event = queuedToolEvents.shift()!;
@@ -340,7 +349,7 @@ export async function* runCreatorAgent(
       yield emit({ type: "error", code: errorCodeOf(error, "CREATOR_SESSION_GONE"), message: "Sesi workspace tidak tersedia.", retryable: false, subsystem: "workflow" });
       return yield* finish("error", false);
     }
-    const terminal = terminalStatus(context);
+    const terminal = terminalStatus(context, sawToolCall);
     return yield* finish(terminal.status, terminal.continue);
   } catch (error) {
     while (queuedToolEvents.length > 0) yield emit(queuedToolEvents.shift()!);
