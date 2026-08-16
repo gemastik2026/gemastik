@@ -10,8 +10,7 @@ import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import { runEphemeralGovAgentCase } from "@/lib/gov-agent/evaluation";
 import { createCreatorBootstrapRepository } from "./workflow";
 import type { CreatorRunRequest } from "./contracts";
-import { createCreatorModel } from "./model";
-import { createCreatorToolRegistry, type CreatorToolPorts } from "./tools";
+import type { CreatorToolPorts } from "./tools";
 import type { PinnedCreatorWorkflow } from "./workflow";
 import type { CreatorActorContext } from "./auth";
 import type { CreatorWorkspaceManager } from "./workspace-contracts";
@@ -132,13 +131,12 @@ export function createProductionCreatorOperation(input: {
   manager: CreatorWorkspaceManager;
 }) {
   const repository = createCreatorBootstrapRepository();
-  const model = createCreatorModel(aiGateway);
-  const tools = createCreatorToolRegistry(createProductionCreatorToolPorts({
+  const ports = createProductionCreatorToolPorts({
     actor: input.actor,
     request: input.request,
     repository,
     manager: input.manager,
     workflow: input.workflow,
-  }));
-  return { model, tools };
+  });
+  return { ports };
 }

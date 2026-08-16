@@ -1,0 +1,365 @@
+import "server-only";
+
+import {
+  MaxTurnsExceededError,
+  ModelRefusalError,
+  run as sdkRun,
+  type Model,
+} from "@openai/agents";
+import { randomUUID } from "node:crypto";
+import { validateSkillWorkingFiles } from "@/lib/skills/validator";
+import { ensureAgentsSdkBootstrap } from "@/lib/gov-agent/sdk-bootstrap";
+import {
+  CREATOR_PROTOCOL_VERSION,
+  creatorEventEnvelopeSchema,
+  creatorRunRequestSchema,
+  type CreatorContextItem,
+  type CreatorEventEnvelope,
+  type CreatorEventPayloadByType,
+  type CreatorEventType,
+  type CreatorEvaluationResult,
+  type CreatorRunRequest,
+  type CreatorStatus,
+  type CreatorTestCase,
+} from "./contracts";
+import {
+  buildCreatorAgent,
+  type BuiltCreatorAgent,
+  type CreatorRunContext,
+} from "./agent-factory";
+import { CreatorMemorySession } from "./session";
+import {
+  errorCodeOf,
+  isAbortError,
+  sanitizeCreatorValue,
+  snapshotWorkingFiles,
+  type CreatorToolEvent,
+  type CreatorToolPorts,
+} from "./tools";
+import type { PinnedCreatorWorkflow } from "./workflow";
+import {
+  CreatorWorkspaceError,
+  type CreatorSessionInfo,
+  type CreatorWorkspaceManager,
+  type CreatorWorkspaceSnapshot,
+} from "./workspace-contracts";
+import type { ResourceScope, SkillValidationResult } from "@/lib/skills/types";
+
+const MAX_CREATOR_TURNS = 12;
+
+export type CreatorOperationResult = {
+  status: CreatorStatus;
+  continue: boolean;
+  snapshot: CreatorWorkspaceSnapshot;
+  workspaceVersion: number;
+  validation: SkillValidationResult | null;
+  testCases: CreatorTestCase[];
+  evaluationResults: CreatorEvaluationResult[];
+  contextItems: CreatorContextItem[];
+};
+
+type StreamEvent = {
+  type?: unknown;
+  name?: unknown;
+  data?: unknown;
+  item?: unknown;
+};
+
+type CreatorSdkStream = AsyncIterable<StreamEvent> & {
+  completed: Promise<void>;
+  finalOutput?: unknown;
+  interruptions?: unknown[];
+};
+
+export type CreatorRunnerDeps = {
+  buildAgent?: typeof buildCreatorAgent;
+  run?: (
+    agent: BuiltCreatorAgent["agent"],
+    input: string,
+    options: { stream: true; session: CreatorMemorySession; maxTurns: number; signal: AbortSignal },
+  ) => Promise<CreatorSdkStream>;
+};
+
+export type RunCreatorAgentInput = {
+  session: CreatorSessionInfo;
+  request: CreatorRunRequest;
+  workflow: PinnedCreatorWorkflow;
+  ports: CreatorToolPorts;
+  manager: CreatorWorkspaceManager;
+  sdkSession?: CreatorMemorySession;
+  model?: Model;
+  runnerDeps?: CreatorRunnerDeps;
+  signal: AbortSignal;
+  actorId: string;
+  scope: ResourceScope;
+};
+
+export type CreatorEventBody = {
+  [K in CreatorEventType]: { type: K } & CreatorEventPayloadByType[K];
+}[CreatorEventType];
+
+function textFromUnknown(value: unknown, depth = 0): string {
+  if (depth > 4 || value === null || value === undefined) return "";
+  if (typeof value === "string") return value;
+  if (Array.isArray(value)) return value.map((entry) => textFromUnknown(entry, depth + 1)).join("");
+  if (typeof value !== "object") return "";
+  const record = value as Record<string, unknown>;
+  for (const key of ["text", "output_text", "content", "output", "message"]) {
+    const text = textFromUnknown(record[key], depth + 1);
+    if (text.length > 0) return text;
+  }
+  return "";
+}
+
+function toolNameOf(item: unknown): string | null {
+  if (!item || typeof item !== "object") return null;
+  const rawItem = (item as { rawItem?: unknown }).rawItem;
+  const source = rawItem && typeof rawItem === "object" ? rawItem : item;
+  const name = (source as { name?: unknown }).name;
+  return typeof name === "string" ? name : null;
+}
+
+function runInputText(
+  request: CreatorRunRequest,
+  snapshot: CreatorWorkspaceSnapshot,
+  validation: SkillValidationResult,
+): string {
+  const safeContext = sanitizeCreatorValue(request.context) as CreatorContextItem[];
+  const safeTranscript = sanitizeCreatorValue(request.transcript) as unknown[];
+  return [
+    "CREATOR OPERATION",
+    `Mode: ${request.mode}`,
+    `Workspace version: ${snapshot.workspaceVersion}`,
+    `Workspace root checksum: ${snapshot.rootChecksum}`,
+    `Files: ${snapshot.files.map((file) => `${file.path} (${file.byteSize} bytes)`).join(", ")}`,
+    `Validation status: ${validation.status}`,
+    `Transcript: ${JSON.stringify(safeTranscript)}`,
+    `Context: ${JSON.stringify(safeContext)}`,
+    request.boundaryInstruction ? `Admin instruction: ${request.boundaryInstruction}` : "Admin instruction: lanjutkan secara aman.",
+  ].join("\n");
+}
+
+function creatorErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ModelRefusalError) return "Provider menolak menyelesaikan operasi Creator.";
+  if (error instanceof MaxTurnsExceededError) return "Operasi Creator mencapai batas turn yang diizinkan.";
+  return sanitizeCreatorValue(errorCodeOf(error, fallback)) as string;
+}
+
+function errorSubsystem(error: unknown): Extract<CreatorEventBody, { type: "error" }>["subsystem"] {
+  return error instanceof CreatorWorkspaceError ? "workflow" : "provider";
+}
+
+function terminalStatus(context: CreatorRunContext): { status: CreatorStatus; continue: boolean } {
+  if (context.terminalIntent?.kind === "waiting_admin") return { status: "waiting_admin", continue: false };
+  if (context.terminalIntent?.kind === "ready") return { status: "ready", continue: false };
+  return { status: "running", continue: true };
+}
+
+/**
+ * Runs one Creator operation through the Agents SDK. The SDK owns model turns,
+ * tool sequencing, session history, and cancellation; the domain registry
+ * remains the authority for workspace and capability side effects.
+ */
+export async function* runCreatorAgent(
+  input: RunCreatorAgentInput,
+): AsyncGenerator<CreatorEventEnvelope, CreatorOperationResult> {
+  const operationId = input.request.operationId;
+  const createdAt = new Date().toISOString();
+  let sequence = 0;
+  let latestSnapshot = input.session.snapshot;
+  let latestValidation: SkillValidationResult | null = null;
+  let latestTestCases = input.request.testCases;
+  let latestEvaluationResults = input.request.evaluationResults;
+  let latestContextItems = [...input.request.context];
+
+  const emit = (body: CreatorEventBody): CreatorEventEnvelope => {
+    let safeBody: CreatorEventBody = body;
+    if (body.type === "assistant_message") {
+      safeBody = { ...body, content: sanitizeCreatorValue(body.content) as string };
+    } else if (body.type === "activity_completed") {
+      safeBody = { ...body, result: sanitizeCreatorValue(body.result) as Record<string, unknown> };
+    } else if (body.type === "evaluation_result") {
+      safeBody = sanitizeCreatorValue(body) as CreatorEventBody;
+    }
+    return creatorEventEnvelopeSchema.parse({
+      ...safeBody,
+      version: CREATOR_PROTOCOL_VERSION,
+      eventId: randomUUID(),
+      sessionId: input.request.sessionId,
+      sequence: sequence++,
+      operationId,
+      createdAt,
+    });
+  };
+
+  const result: CreatorOperationResult = {
+    status: "running",
+    continue: true,
+    snapshot: latestSnapshot,
+    workspaceVersion: latestSnapshot.workspaceVersion,
+    validation: null,
+    testCases: latestTestCases,
+    evaluationResults: latestEvaluationResults,
+    contextItems: latestContextItems,
+  };
+
+  const finish = async function* (
+    status: CreatorStatus,
+    continueFlag: boolean,
+  ): AsyncGenerator<CreatorEventEnvelope, CreatorOperationResult> {
+    result.status = status;
+    result.continue = continueFlag;
+    result.snapshot = latestSnapshot;
+    result.workspaceVersion = latestSnapshot.workspaceVersion;
+    result.validation = latestValidation;
+    result.testCases = latestTestCases;
+    result.evaluationResults = latestEvaluationResults;
+    result.contextItems = latestContextItems;
+    yield emit({
+      type: "operation_completed",
+      continue: continueFlag,
+      workspaceVersion: latestSnapshot.workspaceVersion,
+      snapshot: latestSnapshot,
+      rootChecksum: latestSnapshot.rootChecksum,
+    });
+    return result;
+  };
+
+  const parsed = creatorRunRequestSchema.safeParse(input.request);
+  if (!parsed.success) {
+    yield emit({ type: "error", code: "CREATOR_REQUEST_INVALID", message: "Permintaan Creator tidak valid.", retryable: false, subsystem: "workflow" });
+    return yield* finish("error", false);
+  }
+  const request = parsed.data;
+
+  if (input.signal.aborted) {
+    yield emit({ type: "stopped", reason: "admin" });
+    return yield* finish("stopped", false);
+  }
+
+  try {
+    const current = await input.manager.getSession({ actorId: input.actorId, scope: input.scope, sessionId: request.sessionId });
+    latestSnapshot = current.snapshot;
+    if (current.snapshot.workspaceVersion !== request.expectedWorkspaceVersion) {
+      yield emit({ type: "error", code: "CREATOR_WORKSPACE_CONFLICT", message: "Versi workspace sudah berubah.", retryable: false, subsystem: "workflow" });
+      return yield* finish("error", false);
+    }
+  } catch (error) {
+    if (input.signal.aborted || isAbortError(error)) {
+      yield emit({ type: "stopped", reason: "admin" });
+      return yield* finish("stopped", false);
+    }
+    yield emit({ type: "error", code: errorCodeOf(error, "CREATOR_SESSION_GONE"), message: "Sesi workspace tidak tersedia.", retryable: false, subsystem: "workflow" });
+    return yield* finish("error", false);
+  }
+
+  const packageValidation = validateSkillWorkingFiles(snapshotWorkingFiles(latestSnapshot));
+  if (packageValidation.status === "invalid") {
+    yield emit({ type: "error", code: "CREATOR_WORKING_TREE_INVALID", message: "Snapshot workspace tidak valid.", retryable: false, subsystem: "workflow" });
+    return yield* finish("error", false);
+  }
+  latestValidation = packageValidation;
+
+  const sdkSession = input.sdkSession
+    ?? input.manager.getAgentSession?.({ actorId: input.actorId, scope: input.scope, sessionId: request.sessionId })
+    ?? new CreatorMemorySession(request.sessionId);
+  const queuedToolEvents: CreatorToolEvent[] = [];
+  const context: CreatorRunContext = {
+    actorId: input.actorId,
+    scope: input.scope,
+    signal: input.signal,
+    sessionId: request.sessionId,
+    workspaceVersion: latestSnapshot.workspaceVersion,
+    snapshot: latestSnapshot,
+    validation: packageValidation,
+    testCases: request.testCases,
+    evaluationResults: request.evaluationResults,
+    target: { skillId: input.session.target.skillId, baselineRevisionId: input.session.target.baselineRevisionId },
+    terminalIntent: null,
+    contextItems: [...request.context],
+    emit: (event) => queuedToolEvents.push(event),
+  };
+
+  const deps = input.runnerDeps ?? {};
+  const buildAgent = deps.buildAgent ?? buildCreatorAgent;
+  const run = deps.run ?? (sdkRun as unknown as CreatorRunnerDeps["run"]);
+  let assistantOutput = "";
+  try {
+    if (!deps.run && !deps.buildAgent) ensureAgentsSdkBootstrap();
+    const built = buildAgent({
+      workflow: input.workflow,
+      ports: input.ports,
+      runContext: context,
+      mode: request.mode,
+      boundaryInstruction: request.boundaryInstruction,
+      model: input.model,
+    });
+    const stream = await run!(built.agent, runInputText(request, latestSnapshot, packageValidation), {
+      stream: true,
+      session: sdkSession,
+      maxTurns: MAX_CREATOR_TURNS,
+      signal: input.signal,
+    });
+
+    for await (const sdkEvent of stream) {
+      const candidate = sdkEvent as StreamEvent;
+      if (candidate.type === "raw_model_stream_event") {
+        const data = candidate.data as { delta?: unknown } | undefined;
+        const delta = textFromUnknown(data?.delta);
+        if (delta) assistantOutput += delta;
+      }
+      if (candidate.type === "run_item_stream_event" && candidate.name === "message_output_created") {
+        const text = textFromUnknown(candidate.item);
+        if (text) assistantOutput += text;
+      }
+      while (queuedToolEvents.length > 0) {
+        const event = queuedToolEvents.shift()!;
+        yield emit(event);
+      }
+    }
+    await stream.completed;
+    const finalText = textFromUnknown(stream.finalOutput);
+    if (finalText && assistantOutput.trim().length === 0) assistantOutput = finalText;
+    if (assistantOutput.trim().length > 0) {
+      yield emit({ type: "assistant_message", messageId: randomUUID(), content: assistantOutput.trim().slice(0, 32_000) });
+    }
+    while (queuedToolEvents.length > 0) yield emit(queuedToolEvents.shift()!);
+
+    latestValidation = context.validation;
+    latestTestCases = context.testCases;
+    latestEvaluationResults = context.evaluationResults;
+    latestContextItems = context.contextItems ?? latestContextItems;
+    try {
+      const current = await input.manager.getSession({ actorId: input.actorId, scope: input.scope, sessionId: request.sessionId });
+      latestSnapshot = current.snapshot;
+    } catch (error) {
+      if (input.signal.aborted || isAbortError(error)) {
+        yield emit({ type: "stopped", reason: "admin" });
+        return yield* finish("stopped", false);
+      }
+      yield emit({ type: "error", code: errorCodeOf(error, "CREATOR_SESSION_GONE"), message: "Sesi workspace tidak tersedia.", retryable: false, subsystem: "workflow" });
+      return yield* finish("error", false);
+    }
+    const terminal = terminalStatus(context);
+    return yield* finish(terminal.status, terminal.continue);
+  } catch (error) {
+    while (queuedToolEvents.length > 0) yield emit(queuedToolEvents.shift()!);
+    if (input.signal.aborted || isAbortError(error)) {
+      yield emit({ type: "stopped", reason: "admin" });
+      return yield* finish("stopped", false);
+    }
+    const code = error instanceof MaxTurnsExceededError
+      ? "CREATOR_MAX_TURNS"
+      : error instanceof ModelRefusalError
+        ? "CREATOR_PROVIDER_REFUSAL"
+        : errorCodeOf(error, "CREATOR_PROVIDER_FAILURE");
+    yield emit({
+      type: "error",
+      code,
+      message: creatorErrorMessage(error, "Gagal menghubungi provider model."),
+      retryable: code !== "CREATOR_WORKSPACE_CONFLICT",
+      subsystem: errorSubsystem(error),
+    });
+    return yield* finish("error", false);
+  }
+}

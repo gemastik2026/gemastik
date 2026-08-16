@@ -5,8 +5,7 @@ import { CreatorWorkflowError } from "@/lib/skill-creator/workflow";
 import { CREATOR_PROTOCOL_VERSION } from "@/lib/skill-creator/contracts";
 import { CreatorWorkspaceError } from "@/lib/skill-creator/workspace-contracts";
 import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
-import type { CreatorModelTurn, CreatorModelPort } from "@/lib/skill-creator/model";
-import type { CreatorToolExecutionResult, CreatorToolRegistry } from "@/lib/skill-creator/tools";
+import type { CreatorToolPorts } from "@/lib/skill-creator/tools";
 import type { PinnedCreatorWorkflow } from "@/lib/skill-creator/workflow";
 import type {
   CreatorSessionInfo,
@@ -22,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   serverEnv: vi.fn(),
   getVerifiedActor: vi.fn(),
   createProductionCreatorOperation: vi.fn(),
+  runCreatorAgent: vi.fn(),
   createSupabaseSkillRepository: vi.fn(),
   createAdminFindSystemWorkflow: vi.fn(),
   loadPinnedCreatorWorkflow: vi.fn(),
@@ -43,6 +43,11 @@ vi.mock("@/lib/skill-creator/production", async (importOriginal) => {
     ...original,
     createProductionCreatorOperation: mocks.createProductionCreatorOperation,
   };
+});
+
+vi.mock("@/lib/skill-creator/runner", async (importOriginal) => {
+  const original = await importOriginal<typeof import("@/lib/skill-creator/runner")>();
+  return { ...original, runCreatorAgent: mocks.runCreatorAgent };
 });
 
 vi.mock("@/lib/skills/repository", () => ({
@@ -79,6 +84,7 @@ Jawab ringkas.
 const WORKFLOW_TEXT = "You coordinate creation and revision of an Agent Skill package.";
 
 let sequence = 0;
+let eventSequence = 0;
 function uuid() {
   return `00000000-0000-4000-8000-${String(++sequence).padStart(12, "0")}`;
 }
@@ -184,41 +190,14 @@ function makeRequest(
   });
 }
 
-type ScriptedTurn = {
-  assistantContent?: string;
-  toolCalls?: Array<{ name: string; arguments: unknown }>;
-};
-
-function scriptedModel(turn: ScriptedTurn): CreatorModelPort {
+function ports(): CreatorToolPorts {
   return {
-    decide: vi.fn(async (): Promise<CreatorModelTurn> => ({
-      assistantContent: turn.assistantContent ?? "",
-      toolCalls: (turn.toolCalls ?? []) as CreatorModelTurn["toolCalls"],
-      usage: { promptTokens: 1, completionTokens: 1 },
-    })),
-  };
-}
-
-function executedResult(
-  events: CreatorToolExecutionResult["events"] = [],
-): CreatorToolExecutionResult {
-  return {
-    kind: "executed",
-    status: "continue",
-    events,
-    validation: { status: "valid", errors: [], warnings: [] },
-    testCases: [],
-    evaluationResults: [],
-    contextItems: [],
-  };
-}
-
-function executedTools(
-  execute?: CreatorToolRegistry["execute"],
-): CreatorToolRegistry {
-  return {
-    definitions: [],
-    execute: execute ?? vi.fn(async () => executedResult()),
+    manager: {} as CreatorToolPorts["manager"],
+    workflow: makeWorkflow(),
+    validate: vi.fn(),
+    searchKnowledge: vi.fn(),
+    callReadOnlyMcp: vi.fn(),
+    evaluate: vi.fn(),
   };
 }
 
@@ -248,6 +227,30 @@ async function collectEvents(response: Response) {
   return lines.map((line) => JSON.parse(line) as { type: string; sequence: number });
 }
 
+function creatorEvent(
+  request: CreatorRunRequest,
+  session: CreatorSessionInfo,
+  body: Record<string, unknown>,
+) {
+  const payload = body.type === "operation_completed"
+    ? {
+      ...body,
+      workspaceVersion: session.snapshot.workspaceVersion,
+      snapshot: session.snapshot,
+      rootChecksum: session.snapshot.rootChecksum,
+    }
+    : body;
+  return {
+    ...payload,
+    version: CREATOR_PROTOCOL_VERSION,
+    eventId: uuid(),
+    sessionId: request.sessionId,
+    operationId: request.operationId,
+    sequence: eventSequence++,
+    createdAt: "2026-08-16T00:00:00.000Z",
+  } as never;
+}
+
 function makeManager(getSessionImpl?: CreatorWorkspaceManager["getSession"]): CreatorWorkspaceManager {
   return {
     createSession: vi.fn(),
@@ -265,37 +268,41 @@ function makeManager(getSessionImpl?: CreatorWorkspaceManager["getSession"]): Cr
 function defaultWiring(options: {
   actor?: VerifiedActor;
   workflow?: PinnedCreatorWorkflow;
-  model?: CreatorModelPort;
-  tools?: CreatorToolRegistry;
+  ports?: CreatorToolPorts;
   manager?: CreatorWorkspaceManager;
   getSession?: CreatorWorkspaceManager["getSession"];
 } = {}) {
   const actor = options.actor ?? platformActor;
   const workflow = options.workflow ?? makeWorkflow();
-  const model = options.model ?? scriptedModel({});
-  const tools = options.tools ?? executedTools();
+  const creatorPorts = options.ports ?? ports();
   const manager = options.manager ?? makeManager(options.getSession);
   mocks.getVerifiedActor.mockResolvedValue(actor);
   mocks.loadPinnedCreatorWorkflow.mockResolvedValue(workflow);
   mocks.createSupabaseSkillRepository.mockReturnValue({});
-  mocks.createProductionCreatorOperation.mockReturnValue({ model, tools });
+  mocks.createProductionCreatorOperation.mockReturnValue({ ports: creatorPorts });
   mocks.getCreatorWorkspaceManager.mockReturnValue(manager);
-  return { actor, workflow, model, tools, manager };
+  return { actor, workflow, ports: creatorPorts, manager };
 }
 
 describe("POST /api/skill-creator/run", () => {
   beforeEach(() => {
+    eventSequence = 0;
     mocks.serverEnv.mockReturnValue({
       APP_URL: "http://localhost:3000",
       SKILL_CREATOR_ENABLED: true,
+      OLLAMA_BASE_URL: "http://ai-plane-tunnel:11434",
     });
     mocks.getVerifiedActor.mockReset();
     mocks.createProductionCreatorOperation.mockReset();
+    mocks.runCreatorAgent.mockReset();
     mocks.createSupabaseSkillRepository.mockReset();
     mocks.createAdminFindSystemWorkflow.mockReset();
     mocks.loadPinnedCreatorWorkflow.mockReset();
     mocks.getCreatorWorkspaceManager.mockReset();
     mocks.createAdminFindSystemWorkflow.mockReturnValue(vi.fn());
+    mocks.runCreatorAgent.mockImplementation(async function* (input: { request: CreatorRunRequest; session: CreatorSessionInfo }) {
+      yield creatorEvent(input.request, input.session, { type: "operation_completed", continue: true });
+    });
   });
 
   it("returns 404 without building production ports when the feature flag is off", async () => {
@@ -423,17 +430,15 @@ describe("POST /api/skill-creator/run", () => {
   });
 
   it("streams events in order, carrying session identity, and closes after operation_completed", async () => {
-    const model = scriptedModel({
-      assistantContent: "Saya akan memeriksa paket.",
-      toolCalls: [{ name: "exec_shell", arguments: { command: "printf 'ok'" } }],
-    });
     const activityId = uuid();
     const completedId = uuid();
-    const tools = executedTools(vi.fn(async () => executedResult([
-      { type: "activity_started", activityId, capability: "exec_shell", title: "Menjalankan command shell", detail: "binary shell, kategori pendek, 9 karakter" },
-      { type: "activity_completed", activityId: completedId, capability: "exec_shell", title: "Menjalankan command shell", result: { exitCode: 0, workspaceVersion: 1, promoted: false } },
-    ])));
-    defaultWiring({ model, tools });
+    defaultWiring();
+    mocks.runCreatorAgent.mockImplementation(async function* (input: { request: CreatorRunRequest; session: CreatorSessionInfo }) {
+      yield creatorEvent(input.request, input.session, { type: "assistant_message", messageId: uuid(), content: "Saya akan memeriksa paket." });
+      yield creatorEvent(input.request, input.session, { type: "activity_started", activityId, capability: "exec_shell", title: "Menjalankan command shell", detail: "binary shell, kategori pendek, 9 karakter" });
+      yield creatorEvent(input.request, input.session, { type: "activity_completed", activityId: completedId, capability: "exec_shell", title: "Menjalankan command shell", result: { exitCode: 0, workspaceVersion: 1, promoted: false } });
+      yield creatorEvent(input.request, input.session, { type: "operation_completed", continue: true });
+    });
 
     const response = await POST(makeRequest(makeBody()));
     const lines = await readStreamLines(response.body!);
@@ -454,12 +459,10 @@ describe("POST /api/skill-creator/run", () => {
     expect(events[events.length - 1]).toMatchObject({ type: "operation_completed", continue: true, workspaceVersion: 1 });
   });
 
-  it("reaches request.signal into the session read, workflow loading, the model, and the tool execution context", async () => {
+  it("reaches request.signal into the session read, workflow loading, and Agents SDK runner", async () => {
     const controller = new AbortController();
-    const model = scriptedModel({ toolCalls: [{ name: "run_validation", arguments: {} }] });
-    const tools = executedTools();
     const getSession = vi.fn(async () => makeSession());
-    defaultWiring({ model, tools, getSession });
+    defaultWiring({ getSession });
 
     const request = makeRequest(makeBody(), { signal: controller.signal });
     const requestSignal = request.signal;
@@ -472,9 +475,7 @@ describe("POST /api/skill-creator/run", () => {
       WORKFLOW_REVISION_ID,
       requestSignal,
     );
-    expect(model.decide).toHaveBeenCalledWith(expect.objectContaining({ signal: requestSignal }));
-    expect(tools.execute).toHaveBeenCalledWith(
-      expect.anything(),
+    expect(mocks.runCreatorAgent).toHaveBeenCalledWith(
       expect.objectContaining({ signal: requestSignal }),
     );
   });
@@ -493,16 +494,13 @@ describe("POST /api/skill-creator/run", () => {
 
   it("does not turn the last stable snapshot into a partial file event when the request aborts mid-tool", async () => {
     const controller = new AbortController();
-    const model = scriptedModel({
-      toolCalls: [{ name: "exec_shell", arguments: { command: "sleep 999" } }],
-    });
-    const tools = executedTools(vi.fn(async (_call, ctx) => {
+    defaultWiring();
+    mocks.runCreatorAgent.mockImplementation(async function* (input: { signal: AbortSignal }) {
       await new Promise<void>((_resolve, reject) => {
-        ctx.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+        input.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
       });
       throw new Error("unreachable");
-    }));
-    defaultWiring({ model, tools });
+    });
 
     const response = await POST(makeRequest(makeBody(), { signal: controller.signal }));
     const collecting = collectEvents(response);
@@ -513,30 +511,15 @@ describe("POST /api/skill-creator/run", () => {
     expect(events.some((event) => event.type === "stopped")).toBe(true);
     expect(events.some((event) => event.type === "working_files_changed")).toBe(false);
     expect(events.some((event) => event.type === "activity_completed")).toBe(false);
-    expect(events[events.length - 1]).toMatchObject({ type: "operation_completed", continue: false });
+    expect(events[events.length - 1]).toMatchObject({ type: "stopped" });
   });
 
   it("does not echo secret fixture values from tool results or request context into the stream", async () => {
     const secret = "secret-fixture-7f3k";
-    const activityId = uuid();
-    const tools = executedTools(vi.fn(async () => executedResult([
-      {
-        type: "activity_completed",
-        activityId,
-        capability: "search_knowledge",
-        title: "Mencari Knowledge",
-        result: {
-          credential: secret,
-          note: `secret=${secret}`,
-        },
-      },
-    ])));
-    defaultWiring({
-      model: scriptedModel({
-        assistantContent: "Ringkasan.",
-        toolCalls: [{ name: "search_knowledge", arguments: {} }],
-      }),
-      tools,
+    defaultWiring();
+    mocks.runCreatorAgent.mockImplementation(async function* (input: { request: CreatorRunRequest; session: CreatorSessionInfo }) {
+      yield creatorEvent(input.request, input.session, { type: "assistant_message", messageId: uuid(), content: "Ringkasan." });
+      yield creatorEvent(input.request, input.session, { type: "operation_completed", continue: true });
     });
     const response = await POST(makeRequest(makeBody({
       boundaryInstruction: `Jangan bocorkan ${secret} ke siapa pun.`,

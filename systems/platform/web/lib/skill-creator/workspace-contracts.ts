@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { normalizedSkillPathSchema } from "@/lib/skills/schema";
 import type { ResourceScope } from "@/lib/skills/types";
+import type { CreatorMemorySession } from "./session";
 
 export const CREATOR_WORKSPACE_LIMITS = {
   commandBytes: 32 * 1024,
@@ -145,6 +146,9 @@ export type CreatorWorkspaceManager = {
     seedFiles: CreatorWorkspaceSeedFile[];
   }): Promise<CreatorSessionInfo>;
   getSession(input: CreatorSessionAuth): Promise<CreatorSessionInfo>;
+  /** Process-local Agents SDK history bound to the active workspace session. */
+  getAgentSession?(input: CreatorSessionAuth): CreatorMemorySession;
+  disposeAgentSession?(input: CreatorSessionAuth): void;
   readStablePackage(input: CreatorSessionAuth & { expectedWorkspaceVersion: number }): Promise<CreatorStablePackage>;
   withStablePackage<T>(
     input: CreatorSessionAuth & { expectedWorkspaceVersion: number },

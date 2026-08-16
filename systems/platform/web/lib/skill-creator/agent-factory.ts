@@ -6,7 +6,7 @@ import {
   type Model,
 } from "@openai/agents";
 import { GOV_AGENT_MODEL } from "@/lib/gov-agent/sdk-bootstrap";
-import { CREATOR_TOOL_NAMES, type CreatorMode } from "./contracts";
+import { CREATOR_TOOL_NAMES, type CreatorContextItem, type CreatorMode } from "./contracts";
 import {
   createCreatorToolRegistry,
   creatorToolParameterSchemas,
@@ -26,6 +26,7 @@ export type CreatorTerminalIntent =
 export type CreatorRunContext = CreatorToolExecutionContext & {
   terminalIntent: CreatorTerminalIntent;
   emit?: (event: CreatorToolEvent) => void;
+  contextItems?: CreatorContextItem[];
 };
 
 export type CreatorAgentFactoryInput = {
@@ -74,6 +75,13 @@ function setTerminalIntent(ctx: CreatorRunContext, result: CreatorToolExecutionR
 
 function emitEvents(ctx: CreatorRunContext, events: CreatorToolEvent[]): void {
   for (const event of events) ctx.emit?.(event);
+}
+
+function applyToolState(ctx: CreatorRunContext, result: CreatorToolExecutionResult): void {
+  ctx.validation = result.validation;
+  ctx.testCases = result.testCases;
+  ctx.evaluationResults = result.evaluationResults;
+  if (ctx.contextItems) ctx.contextItems.push(...result.contextItems);
 }
 
 /**
@@ -126,10 +134,11 @@ export function buildCreatorAgent(input: CreatorAgentFactoryInput): BuiltCreator
       strict: name !== "call_read_only_mcp",
       needsApproval: false,
       errorFunction: null,
-      execute: async (args) => {
+      execute: async (args: unknown) => {
         const result = input.runContext.terminalIntent === null
           ? await registry.execute({ name, arguments: args }, input.runContext)
           : terminalDeniedResult(input.runContext);
+        applyToolState(input.runContext, result);
         setTerminalIntent(input.runContext, result);
         emitEvents(input.runContext, result.events);
         return JSON.stringify(result);
