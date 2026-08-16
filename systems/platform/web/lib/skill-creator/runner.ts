@@ -18,6 +18,7 @@ import {
   type CreatorEventPayloadByType,
   type CreatorEventType,
   type CreatorEvaluationResult,
+  type CreatorIntent,
   type CreatorRunRequest,
   type CreatorStatus,
   type CreatorTestCase,
@@ -123,12 +124,14 @@ function runInputText(
   request: CreatorRunRequest,
   snapshot: CreatorWorkspaceSnapshot,
   validation: SkillValidationResult,
+  intent: CreatorIntent,
 ): string {
   const safeContext = sanitizeCreatorValue(request.context) as CreatorContextItem[];
   const safeTranscript = sanitizeCreatorValue(request.transcript) as unknown[];
   return [
     "CREATOR OPERATION",
     `Mode: ${request.mode}`,
+    `Creator target intent: ${intent}`,
     `Workspace version: ${snapshot.workspaceVersion}`,
     `Workspace root checksum: ${snapshot.rootChecksum}`,
     `Files: ${snapshot.files.map((file) => `${file.path} (${file.byteSize} bytes)`).join(", ")}`,
@@ -236,6 +239,7 @@ export async function* runCreatorAgent(
     return yield* finish("error", false);
   }
   const request = parsed.data;
+  const intent: CreatorIntent = input.session.target.skillId === null ? "create" : "edit";
 
   if (input.signal.aborted) {
     yield emit({ type: "stopped", reason: "admin" });
@@ -309,10 +313,11 @@ export async function* runCreatorAgent(
       ports: input.ports,
       runContext: context,
       mode: request.mode,
+      intent,
       boundaryInstruction: request.boundaryInstruction,
       model: input.model,
     });
-    const stream = await run!(built.agent, runInputText(request, latestSnapshot, packageValidation), {
+    const stream = await run!(built.agent, runInputText(request, latestSnapshot, packageValidation, intent), {
       stream: true,
       session: sdkSession,
       maxTurns: MAX_CREATOR_TURNS,

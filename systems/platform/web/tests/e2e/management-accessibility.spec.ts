@@ -38,7 +38,7 @@ test.describe("Skill Creator accessibility E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await page.goto("/platform/skills/new");
+      await page.goto("/platform/skills/creator/new");
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
       await page.waitForLoadState("networkidle");
       const scan = await new AxeBuilder({ page }).analyze();
@@ -59,7 +59,7 @@ test.describe("Skill Creator accessibility E2E", () => {
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/creator-axe-${fixture.tag}`;
 
-      await page.goto(`${base}/skills/new`);
+      await page.goto(`${base}/skills/creator/new`);
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
       await page.waitForLoadState("networkidle");
       const scan = await new AxeBuilder({ page }).analyze();
@@ -68,22 +68,15 @@ test.describe("Skill Creator accessibility E2E", () => {
     });
   });
 
-  test("desktop keyboard mode switch, send, and Shift+Enter newline", async ({ page }, testInfo) => {
+  test("desktop keyboard autopilot, send, and Shift+Enter newline", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await page.goto("/platform/skills/new");
+      await page.goto("/platform/skills/creator/new");
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
 
-      // Mode switch is fully keyboard operable.
-      const autopilot = page.getByRole("radio", { name: "Otopilot" });
-      await autopilot.focus();
-      await page.keyboard.press("Space");
-      await expect(autopilot).toBeChecked();
-      const collaborative = page.getByRole("radio", { name: "Kolaboratif" });
-      await collaborative.focus();
-      await page.keyboard.press("Space");
-      await expect(collaborative).toBeChecked();
+      await expect(page.getByText("Membuat Skill baru")).toBeVisible();
+      await expect(page.getByRole("radio")).toHaveCount(0);
 
       // Shift+Enter inserts a newline; Enter sends the instruction.
       const composer = page.getByLabel("Instruksi untuk AI");
@@ -101,7 +94,7 @@ test.describe("Skill Creator accessibility E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await page.goto("/platform/skills/new");
+      await page.goto("/platform/skills/creator/new");
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
 
       const token = randomUUID();
@@ -109,7 +102,7 @@ test.describe("Skill Creator accessibility E2E", () => {
       await composer.focus();
       await composer.pressSequentially(`E2E_STOP ${token} buat skill`);
       await page.keyboard.press("Enter");
-      await expect(page.getByText("AI memperbarui paket Skill")).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText("AI memperbarui workspace Skill")).toBeVisible({ timeout: 60_000 });
 
       // Keyboard stop during the held next request.
       const stop = page.getByRole("button", { name: "Hentikan AI" });
@@ -117,15 +110,11 @@ test.describe("Skill Creator accessibility E2E", () => {
       await page.keyboard.press("Enter");
       await expect(page.getByText("Dihentikan", { exact: true })).toBeVisible({ timeout: 15_000 });
 
-      // Drawer navigation and file selection via keyboard.
-      const editorManual = page.getByRole("button", { name: "Editor manual" });
-      await editorManual.focus();
+      // Read-only artifact drawer navigation via keyboard.
+      const artifact = page.getByRole("button", { name: "Lihat hasil" }).first();
+      await artifact.focus();
       await page.keyboard.press("Enter");
       await expect(page.getByRole("heading", { name: "File kerja" })).toBeVisible();
-
-      const editor = page.getByLabel("Edit SKILL.md");
-      await editor.focus();
-      await editor.pressSequentially("\nDitinjau lewat keyboard.");
       const close = page.getByRole("button", { name: "Close" });
       await close.focus();
       await page.keyboard.press("Enter");
@@ -149,7 +138,7 @@ test.describe("Skill Creator accessibility E2E", () => {
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
       const skillId = await seedSavedPlatformSkill(page, fixture, `keyboard-retry-${fixture.tag}`);
-      await page.goto(`/platform/skills/${skillId}`);
+      await page.goto(`/platform/skills/creator/${skillId}`);
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
 
       const token = randomUUID();
@@ -170,7 +159,7 @@ test.describe("Skill Creator accessibility E2E", () => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await page.goto("/platform/skills/new");
+      await page.goto("/platform/skills/creator/new");
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
 
       // The blocking question raised by the workflow is focused.
@@ -193,7 +182,7 @@ test.describe("Skill Creator accessibility E2E", () => {
     await page.emulateMedia({ reducedMotion: "reduce" });
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
-      await page.goto("/platform/skills/new");
+      await page.goto("/platform/skills/creator/new");
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
 
       const token = randomUUID();
@@ -237,14 +226,12 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
 
 async function seedSavedPlatformSkill(page: Page, fixture: PlatformFixture, name: string): Promise<string> {
   await page.goto("/platform/skills/new");
-  await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
-  await page.getByRole("button", { name: "Editor manual" }).click();
+  await expect(page.getByRole("heading", { name: "Skill Studio" })).toBeVisible();
   const editor = page.getByLabel("Edit SKILL.md");
   await expect(editor).toBeVisible();
   await editor.fill(`---\nname: ${name}\ndescription: Recovery test.\n---\nInstruksi awal.\n`);
   await page.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(page.getByText("Tersimpan", { exact: true })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Close" }).click();
   const { data } = await fixture.admin.from("skills").select("id").eq("name", name).single();
   expect(data?.id).toBeTruthy();
   return data!.id;
