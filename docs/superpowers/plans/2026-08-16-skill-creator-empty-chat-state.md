@@ -4,7 +4,7 @@
 
 **Goal:** Make the Skill Creator show only its instructional empty state before the first real chat message, then show the chat and subsequent AI activity cards while hiding bootstrap-only UI.
 
-**Architecture:** Keep session startup and its `waiting_admin` state unchanged at the protocol level, but stop emitting the synthetic opening `admin_question` from the empty handshake. In the activity stream, treat `session_started` as an internal event and derive empty-state visibility from the filtered, user-visible timeline. Existing transcript and activity event rendering remains unchanged after the first user message.
+**Architecture:** Keep session startup and its `waiting_admin` state unchanged at the protocol level, but stop emitting the synthetic opening `admin_question` from the empty handshake. In the activity stream, treat the bootstrap-only `session_started` and `operation_completed` events as internal and derive empty-state visibility from the filtered, user-visible timeline. Existing transcript and activity event rendering remains unchanged after the first user message.
 
 **Tech Stack:** Next.js/React 19, TypeScript, Vitest, Testing Library, Zod event contracts.
 
@@ -12,7 +12,7 @@
 
 - The empty state copy remains exactly `Mulai dengan memberikan arahan di bawah. AI akan menunjukkan setiap aktivitas di sini.`
 - The handshake leaves the creator waiting for administrator input without invoking the provider.
-- The `session_started` event remains part of the event protocol and reducer state, but is not rendered as a card.
+- The `session_started` and `operation_completed` events remain part of the event protocol and reducer state, but are not rendered as cards.
 - AI replies and business-relevant activity cards remain visible in timeline order after a real transcript entry exists.
 - No event contract or persistence schema changes.
 - Follow red-green-refactor: each behavior change starts with a failing test.
@@ -71,7 +71,7 @@ git commit -m "fix: hide synthetic creator opening message"
 
 **Interfaces:**
 - Consumes: `ActivityStream` props (`transcript`, `events`, `timeline`, and existing callbacks).
-- Produces: A stream whose visible timeline excludes event entries whose event payload has `type: "session_started"`; the empty state is rendered when that filtered timeline is empty.
+- Produces: A stream whose visible timeline excludes event entries whose event payload has `type: "session_started"` or `type: "operation_completed"`; the empty state is rendered when that filtered timeline is empty.
 
 - [ ] **Step 1: Add component tests for the empty and non-empty states**
 
@@ -124,7 +124,8 @@ In `ActivityStream`, build `eventById` first, then derive:
 ```ts
 const visibleTimeline = timeline.filter((entry) => {
   if (entry.kind !== "event") return true;
-  return eventById.get(entry.id)?.type !== "session_started";
+  const eventType = eventById.get(entry.id)?.type;
+  return eventType !== "session_started" && eventType !== "operation_completed";
 });
 ```
 

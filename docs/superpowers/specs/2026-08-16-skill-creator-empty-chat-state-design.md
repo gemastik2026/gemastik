@@ -14,7 +14,7 @@ Show a single instructional empty state when a Skill Creator session has no user
 
 ## Implementation Boundaries
 
-The runner will stop emitting the synthetic opening `admin_question`, while preserving the session handshake and its waiting state. The activity stream will treat `session_started` as an internal event and exclude it from rendered timeline entries. Empty-state visibility will be derived from the remaining visible entries, not the raw timeline length.
+The runner will stop emitting the synthetic opening `admin_question`, while preserving the session handshake and its waiting state. The activity stream will treat the bootstrap-only `session_started` and `operation_completed` events as internal and exclude them from rendered timeline entries. Empty-state visibility will be derived from the remaining visible entries, not the raw timeline length.
 
 No event contract or persistence schema changes are required. Existing activity event rendering remains unchanged.
 
