@@ -7,8 +7,10 @@
 ## Tujuan
 
 Merevisi proposal agar Gov-Agent tampil sebagai platform AI agentik terfederasi
-untuk layanan publik lintas instansi. PPID tetap menjadi studi kasus lapangan dan
-sumber bukti utama, tetapi tidak lagi menjadi keseluruhan identitas solusi.
+untuk layanan publik lintas instansi. PPID, Dukcapil, dan DPMPTSP diposisikan
+setara sebagai prototipe integrasi. Wawancara, data, dan dokumentasi PPID tetap
+digunakan sebagai bukti lapangan tanpa menempatkan PPID sebagai studi kasus
+utama.
 
 ## Posisi Narasi
 
@@ -35,7 +37,7 @@ Proposal memuat tiga domain prototipe:
 - Dukcapil: akta kelahiran, KTP elektronik, dan pindah domisili; serta
 - DPMPTSP: rekomendasi penelitian/KKN, izin reklame, dan izin tenaga kesehatan.
 
-Dukcapil dan DPMPTSP disebut secara konsisten sebagai prototipe integrasi.
+PPID, Dukcapil, dan DPMPTSP disebut secara konsisten sebagai prototipe integrasi.
 Penjelasan batasan cukup disampaikan sekali dan tidak diulang secara defensif.
 
 ## Peran Bukti PPID
@@ -48,8 +50,8 @@ Seluruh bukti PPID yang telah ada dipertahankan:
 - bukti kesiapan kelembagaan dan ruang layanan; serta
 - indikator kelengkapan permohonan sebagai baseline dampak.
 
-Bukti tersebut dibingkai sebagai validasi lapangan terhadap kebutuhan platform,
-bukan sebagai alasan untuk membatasi Gov-Agent hanya pada PPID.
+Bukti tersebut dibingkai sebagai bukti lapangan terhadap kebutuhan platform,
+bukan sebagai penanda bahwa PPID lebih utama daripada prototipe integrasi lain.
 
 ## Skill Creator
 
@@ -85,9 +87,9 @@ meninjau, memvalidasi, menyimpan, dan menerbitkan Service Skill.
 - **Dampak dan Evaluasi:** mempertahankan baseline PPID serta menambahkan
   keberhasilan orkestrasi lintas instansi dan pembuatan Skill oleh admin.
 - **Screenshot dan Dokumentasi Penggunaan:** seluruh gambar PPID yang ada tetap
-  dipertahankan, tetapi pengantar dan penjelasannya ditempatkan sebagai salah
-  satu implementasi dalam platform. Narasi setelah rangkaian gambar menjelaskan
-  prototipe integrasi lintas instansi dan Skill Creator tanpa mewajibkan gambar
+  dipertahankan sebagai dokumentasi prototipe integrasi PPID. Narasi setelah
+  rangkaian gambar menjelaskan prototipe integrasi lintas instansi dan Skill
+  Creator tanpa menyebut PPID sebagai studi kasus utama atau mewajibkan gambar
   baru.
 - **Target Pengguna:** mencakup masyarakat, petugas lintas instansi,
   administrator institusi nonteknis, administrator platform, dan pemerintah
@@ -98,6 +100,8 @@ meninjau, memvalidasi, menyimpan, dan menerbitkan Service Skill.
 - Ringkas, percaya diri, dan berorientasi manfaat.
 - Tidak mengulang caveat atau rincian defensif.
 - Tidak mengubah angka, hasil wawancara, sumber, atau bukti PPID.
+- Tidak menggunakan frasa yang memberi hierarki antartiga prototipe, termasuk
+  “studi kasus utama” dan “dasar studi kasus”.
 - Tidak menggunakan klaim produksi untuk integrasi yang masih berupa prototipe.
 - Menjelaskan teknologi hanya sejauh mendukung nilai platform dan Smart
   Governance.
@@ -111,6 +115,7 @@ Setelah penyuntingan:
 2. pastikan seluruh angka serta sitasi PPID tetap ada dan tidak berubah;
 3. periksa bahwa tujuan, batasan, proses bisnis, evaluasi, dan target pengguna
    telah konsisten dengan cakupan tiga domain;
-4. konversi DOCX ke PDF dan periksa jumlah halaman, tabel, gambar, pemenggalan
+4. pastikan frasa “studi kasus utama” dan “dasar studi kasus” tidak ditemukan;
+5. konversi DOCX ke PDF dan periksa jumlah halaman, tabel, gambar, pemenggalan
    halaman, serta keterbacaan visual; dan
-5. pastikan file dapat dibuka kembali tanpa kerusakan paket Office Open XML.
+6. pastikan file dapat dibuka kembali tanpa kerusakan paket Office Open XML.
