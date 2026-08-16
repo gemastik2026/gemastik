@@ -371,6 +371,24 @@ export function createGovAgentProviderOptions(baseUrl: string): {
   };
 }
 
+/**
+ * Creator inference is a deployment boundary, not a generic local Ollama
+ * consumer. Aggregate Compose exposes the AI server only through the private
+ * `ai-plane-tunnel` service, so a live Creator provider must use that host.
+ */
+export function createCreatorProviderOptions(baseUrl: string): {
+  baseURL: string;
+  apiKey: string;
+  useResponses: false;
+} {
+  const options = createGovAgentProviderOptions(baseUrl);
+  const hostname = new URL(options.baseURL).hostname;
+  if (hostname !== "ai-plane-tunnel") {
+    throw new Error("CREATOR_AI_PLANE_REQUIRED");
+  }
+  return options;
+}
+
 let bootstrapped = false;
 
 /**
@@ -378,7 +396,7 @@ let bootstrapped = false;
  * No citizen data leaves the infrastructure: chat_completions API against
  * the local Ollama endpoint, tracing disabled.
  */
-export function ensureGovAgentSdkBootstrap(): void {
+export function ensureAgentsSdkBootstrap(): void {
   if (bootstrapped) return;
   setOpenAIAPI("chat_completions");
   setTracingDisabled(true);
@@ -402,3 +420,6 @@ export function ensureGovAgentSdkBootstrap(): void {
   );
   bootstrapped = true;
 }
+
+/** Backwards-compatible name for existing Gov-Agent call sites. */
+export const ensureGovAgentSdkBootstrap = ensureAgentsSdkBootstrap;
