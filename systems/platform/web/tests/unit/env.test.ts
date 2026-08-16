@@ -79,7 +79,15 @@ describe("serverEnv SKILL_CREATOR_ENABLED feature flag", () => {
 
   it("enables for the literal string true", () => {
     process.env.SKILL_CREATOR_ENABLED = "true";
+    process.env.OLLAMA_BASE_URL = "http://ai-plane-tunnel:11434";
     expect(serverEnv().SKILL_CREATOR_ENABLED).toBe(true);
+  });
+
+  it("rejects a loopback Ollama endpoint when Creator is enabled", () => {
+    process.env.SKILL_CREATOR_ENABLED = "true";
+    expect(() => serverEnv()).toThrow(
+      "SKILL_CREATOR_ENABLED requires OLLAMA_BASE_URL=http://ai-plane-tunnel:11434",
+    );
   });
 
   it("disables for the literal string false", () => {

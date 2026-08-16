@@ -39,7 +39,8 @@ page-bound session workspace and promotes a checkpoint only after a successful
    process, file-size, open-file, and CPU-time ceilings; `taskset` applies the
    two-core affinity ceiling. A missing or failing helper disables shell
    execution rather than running without limits.
-6. Confirm `OLLAMA_BASE_URL` points at the allowlisted local Ollama endpoint and
+6. Confirm `OLLAMA_BASE_URL=http://ai-plane-tunnel:11434` points at the private
+   Tailscale egress to Ollama on `ai-server`, and that
    `OLLAMA_MODEL=gemma4:26b` is available. The Creator has no fallback model;
    keep the feature flag disabled if the dependency is unavailable.
 
@@ -98,7 +99,8 @@ Set `SKILL_CREATOR_ENABLED=true` only after these checks:
 curl -fsS http://localhost:3000/api/health
 docker compose -f systems/platform/compose.yml --env-file systems/platform/.env \
   exec platform-web sh -lc 'command -v bwrap && command -v prlimit && command -v taskset && test -r /opt/creator-shell-seccomp.bpf && test -x /opt/creator-runtime/bin/bash && unshare --user --map-root-user true'
-curl -fsS "${OLLAMA_BASE_URL:-http://127.0.0.1:11434}/api/tags"
+docker compose -f systems/platform/compose.yml --env-file systems/platform/.env \
+  exec -T platform-web node -e "fetch('http://ai-plane-tunnel:11434/api/tags').then(async response => { if (!response.ok) process.exit(1); const body = await response.json(); if (!body.models?.some(model => model.name === 'gemma4:26b')) process.exit(1); }).catch(() => process.exit(1))"
 cd systems/platform/web
 npm run verify:skill-creator
 ```

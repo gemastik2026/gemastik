@@ -395,7 +395,8 @@ let bootstrappedHost: string | null = null;
 /**
  * Configures the OpenAI Agents SDK for the Gov-Agent runtime. Idempotent.
  * No citizen data leaves the infrastructure: chat_completions API against
- * the local Ollama endpoint, tracing disabled.
+ * the configured Ollama endpoint, with Creator pinned to the private
+ * AI-plane tunnel and tracing disabled.
  */
 export function ensureAgentsSdkBootstrap(options: { creator?: boolean } = {}): void {
   if (bootstrapped) {
