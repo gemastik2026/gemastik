@@ -78,6 +78,35 @@ describe("Creator Agents SDK factory", () => {
     );
   });
 
+  it("guards natural-language creation requests to one root package and deterministic metadata", () => {
+    const built = buildCreatorAgent({
+      workflow: workflow(),
+      ports: ports(),
+      runContext: runContext(),
+    });
+    const instructions = String(built.agent.instructions);
+
+    expect(instructions).toContain("single package root");
+    expect(instructions).toContain("Do not create a nested skill directory");
+    expect(instructions).toContain("Do not run init_skill.py in the operation root");
+    expect(instructions).toContain("init_skill.py");
+    expect(instructions).toContain("generate_openai_yaml.py");
+    expect(instructions).toContain("agents/openai.yaml must contain an interface object");
+    expect(instructions).toContain("display_name");
+    expect(instructions).toContain("short_description");
+    expect(instructions).toContain("default_prompt");
+    expect(instructions).toContain("with no angle brackets");
+    expect(instructions).toContain("$brainstorming-poem");
+    expect(instructions).toContain("Do not put instructions or a chat type in agents/openai.yaml");
+    expect(instructions).toContain("SKILL.md must keep YAML frontmatter");
+    expect(instructions).toContain("name: brainstorming-poem");
+    expect(instructions).toContain("one exec_shell call to write both complete root files");
+    expect(instructions).toContain("exactly quick_validate, then run_validation, then report_ready");
+    expect(instructions).toContain("Use only the exact quick_validate command as the follow-up shell check");
+    expect(instructions).toContain("run_validation");
+    expect(instructions).toContain("report_ready");
+  });
+
   it("keeps Zod argument validation and terminal state at the SDK boundary", async () => {
     const context = runContext();
     const built = buildCreatorAgent({ workflow: workflow(), ports: ports(), runContext: context });

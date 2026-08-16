@@ -221,6 +221,20 @@ describe("Skill Creator Agents SDK runner", () => {
     expect(result.continue).toBe(true);
   });
 
+  it("parks an empty handshake without invoking the provider or changing the workspace", async () => {
+    const deps = fakeDeps(stream());
+    const { events, result } = await collect(baseInput({
+      request: request({ boundaryInstruction: null }),
+      runnerDeps: deps,
+    }));
+
+    expect(events.some((event) => event.type === "session_started")).toBe(true);
+    expect(events.some((event) => event.type === "admin_question")).toBe(true);
+    expect(result).toMatchObject({ status: "waiting_admin", continue: false, workspaceVersion: 1 });
+    expect(deps.buildAgent).not.toHaveBeenCalled();
+    expect(deps.run).not.toHaveBeenCalled();
+  });
+
   it("allows multiple tool turns in the same SDK run instead of rejecting a second call", async () => {
     const deps = fakeDeps(stream([
       { type: "run_item_stream_event", name: "tool_called", item: { rawItem: { name: "search_knowledge" } } },
@@ -274,6 +288,23 @@ describe("Skill Creator Agents SDK runner", () => {
     const { events, result } = await collect(baseInput({ runnerDeps: fakeDeps(error) }));
     expect(events.some((event) => event.type === "error" && event.code === code)).toBe(true);
     expect(result).toMatchObject({ status: "error", continue: false });
+  });
+
+  it("returns the latest promoted snapshot when a provider fails after a tool changed the workspace", async () => {
+    const current = session(2);
+    const getSession = vi.fn()
+      .mockResolvedValueOnce(session(1))
+      .mockResolvedValueOnce(current);
+    const workspaceManager = manager(current);
+    workspaceManager.getSession = getSession;
+    const { events, result } = await collect(baseInput({
+      manager: workspaceManager,
+      runnerDeps: fakeDeps(new Error("provider down")),
+    }));
+
+    expect(events.some((event) => event.type === "error" && event.code === "CREATOR_PROVIDER_FAILURE")).toBe(true);
+    expect(result).toMatchObject({ status: "error", continue: false, workspaceVersion: 2 });
+    expect(getSession).toHaveBeenCalledTimes(2);
   });
 
   it("maps an aborted signal to stopped without inventing a checkpoint event", async () => {

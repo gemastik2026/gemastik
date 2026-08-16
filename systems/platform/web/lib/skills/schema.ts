@@ -48,7 +48,9 @@ export const skillPackageFileSchema = z.object({
 export const skillCommitInputSchema = z.object({
   agentId: z.uuid(),
   skillId: z.uuid().nullable(),
-  expectedLockVersion: z.number().int().positive(),
+  // Creation has no existing Skill row and therefore uses lock version 0;
+  // edits use the persisted positive lock version.
+  expectedLockVersion: z.number().int().nonnegative(),
   source: z.enum(["manual", "ai", "import", "duplicate", "evaluation", "migration"]),
   modelName: z.literal(GENERATION_MODEL).nullable(),
   files: z.array(skillPackageFileSchema).min(1).max(SKILL_PACKAGE_LIMITS.files),

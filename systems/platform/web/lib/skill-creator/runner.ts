@@ -265,6 +265,24 @@ export async function* runCreatorAgent(
   }
   latestValidation = packageValidation;
 
+  // Creating a session is not an instruction to let the model act. The UI
+  // uses one empty boundary as a handshake; park it at an admin checkpoint so
+  // a provider cannot invent edits before the admin has described the goal.
+  if (request.boundaryInstruction === null) {
+    yield emit({
+      type: "session_started",
+      mode: request.mode,
+      workflowRevisionId: input.session.workflowRevisionId,
+    });
+    yield emit({
+      type: "admin_question",
+      messageId: randomUUID(),
+      question: "Berikan instruksi bisnis untuk membuat atau memperbarui skill.",
+      context: null,
+    });
+    return yield* finish("waiting_admin", false);
+  }
+
   const sdkSession = input.sdkSession
     ?? input.manager.getAgentSession?.({ actorId: input.actorId, scope: input.scope, sessionId: request.sessionId })
     ?? new CreatorMemorySession(request.sessionId);
@@ -356,6 +374,19 @@ export async function* runCreatorAgent(
     if (input.signal.aborted || isAbortError(error)) {
       yield emit({ type: "stopped", reason: "admin" });
       return yield* finish("stopped", false);
+    }
+    // A tool may have promoted files before the provider failed. Refresh the
+    // server-owned session so the terminal snapshot (and a queued admin
+    // boundary on the client) carries the promoted workspace version instead
+    // of the pre-tool version that entered this operation.
+    try {
+      const current = await input.manager.getSession({ actorId: input.actorId, scope: input.scope, sessionId: request.sessionId });
+      latestSnapshot = current.snapshot;
+    } catch (refreshError) {
+      if (input.signal.aborted || isAbortError(refreshError)) {
+        yield emit({ type: "stopped", reason: "admin" });
+        return yield* finish("stopped", false);
+      }
     }
     const code = error instanceof MaxTurnsExceededError
       ? "CREATOR_MAX_TURNS"

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sha256 } from "./checksum";
 import type { GenerationModel } from "@/lib/ai/types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { createSkillMarkdownFromProjection, normalizeSkillName } from "./skill-md";
+import { createManualOpenAiYaml, createSkillMarkdownFromProjection, normalizeSkillName } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
 import { skillStorageKey, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
@@ -478,6 +478,7 @@ export function createSkillLifecycleService(repository: SkillRepository) {
 
       const files: Array<{ path: string; bytes: Uint8Array }> = [];
       for (const f of studio.files) {
+        if (f.path === "agents/openai.yaml") continue;
         if (f.path === "SKILL.md" && f.isText && f.text !== null) {
           const doc = parseSkillMarkdown(f.text);
           const rewritten = `---\nname: ${params.name}\ndescription: ${studio.projection.description}\n---\n${doc.body}`;
@@ -489,6 +490,13 @@ export function createSkillLifecycleService(repository: SkillRepository) {
           files.push({ path: f.path, bytes });
         }
       }
+
+      // A duplicate must carry metadata for its new hyphen-case name; copying
+      // the source YAML would leave default_prompt bound to the old Skill.
+      files.push({
+        path: "agents/openai.yaml",
+        bytes: new TextEncoder().encode(createManualOpenAiYaml(params.name)),
+      });
 
       // Duplication from the Platform console keeps the established behavior:
       // the new copy is a Platform-owned resource even when the source was

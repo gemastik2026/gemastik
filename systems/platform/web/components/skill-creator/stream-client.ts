@@ -123,21 +123,25 @@ export function createCreatorStreamController(input: {
     return response.status >= 500 ? "CREATOR_SERVER_ERROR" : "CREATOR_REQUEST_FAILED";
   }
 
-  async function runNextBoundary(force = false, immediateInstruction = ""): Promise<void> {
+  async function runNextBoundary(
+    force = false,
+    immediateInstruction = "",
+    workspaceVersionOverride?: number,
+  ): Promise<void> {
     if (disposed || isFetching) return;
     isFetching = true;
     try {
       const stateBefore = input.getState();
+      const submittedInstruction = immediateInstruction.trim();
       if (!force) {
         if (stateBefore.sessionId === null || stateBefore.sessionState !== "active") return;
-        if (stateBefore.status === "stopped" || stateBefore.status === "ready") return;
+        if (stateBefore.status === "stopped" || (stateBefore.status === "ready" && submittedInstruction.length === 0)) return;
         if (stateBefore.status === "error" && stateBefore.error?.retryable === false) return;
       }
       const sessionId = stateBefore.sessionId;
       if (sessionId === null) return;
       if (stateBefore.status === "error") input.dispatch({ type: "RETRY" });
 
-      const submittedInstruction = immediateInstruction.trim();
       const boundaryInstruction = stateBefore.queuedBoundaryInstructions.length > 0
         ? stateBefore.queuedBoundaryInstructions.join("\n").slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES)
         : submittedInstruction.length > 0 ? submittedInstruction.slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES) : null;
@@ -166,7 +170,7 @@ export function createCreatorStreamController(input: {
         version: CREATOR_PROTOCOL_VERSION,
         sessionId,
         operationId,
-        expectedWorkspaceVersion: stateBefore.workspaceVersion,
+        expectedWorkspaceVersion: workspaceVersionOverride ?? stateBefore.workspaceVersion,
         scope: input.scope,
         mode: stateBefore.mode,
         transcript: requestTranscript,
@@ -265,7 +269,18 @@ export function createCreatorStreamController(input: {
         queueMicrotask(() => void runNextBoundary());
       } else {
         const after = input.getState();
-        if (after.status === "waiting_admin" && after.queuedBoundaryInstructions.length > 0) queueMicrotask(() => void runNextBoundary());
+        // An admin can submit while the automatic handshake is still in
+        // flight. Preserve that instruction even when the handshake itself
+        // reaches a terminal-looking state (for example, an over-eager model
+        // reports ready without an admin request), then run it as the next
+        // explicit boundary.
+        if (after.queuedBoundaryInstructions.length > 0) {
+          // Let React commit the completion snapshot/version before building
+          // the queued request; a microtask can run before stateRef updates.
+          // The completion carries the authoritative version, so use it even
+          // if the render commit is still pending when the timer fires.
+          setTimeout(() => void runNextBoundary(true, "", completion.workspaceVersion), 0);
+        }
       }
     } finally {
       isFetching = false;

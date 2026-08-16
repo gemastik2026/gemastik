@@ -404,6 +404,7 @@ describe("POST /api/skill-creator/sessions", () => {
         agentId: GLOBAL_AGENT_ID,
         skillId: null,
         baselineRevisionId: null,
+        expectedLockVersion: 0,
       }),
     }));
   });

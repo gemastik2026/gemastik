@@ -101,7 +101,10 @@ export const creatorWorkspaceTargetSchema = z.object({
   skillId: z.uuid().nullable(),
   packageId: z.uuid().nullable(),
   baselineRevisionId: z.uuid().nullable(),
-  expectedLockVersion: z.number().int().positive(),
+  // New skills have no persisted row yet, so the lifecycle RPC uses
+  // optimistic-lock version 0 for creation. Existing skills continue to use
+  // their positive row lock version.
+  expectedLockVersion: z.number().int().nonnegative(),
 }).strict();
 
 export type CreatorWorkspaceTarget = z.infer<typeof creatorWorkspaceTargetSchema>;

@@ -43,7 +43,9 @@ export default async function NewSkillPage({
   const [initialState, mcpConnections, mcpError] = await Promise.all([
     Promise.resolve(createInitialSkillStudioState({
       agentId: GLOBAL_AGENT_ID,
-      lockVersion: agentContext.lockVersion,
+      // A new Skill has no row yet; commit_skill_revision expects lock 0.
+      // The agent context above is only an existence/scope check.
+      lockVersion: 0,
     })),
     queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],

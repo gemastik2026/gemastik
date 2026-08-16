@@ -97,9 +97,9 @@ it("buildPpidMvpBootstrap maps every citizen flow to discovered tool IDs", () =>
     Object.values(input.toolsByName).includes(tool.toolId))).toBe(true);
   expect(result.knowledgeSources).toHaveLength(1);
   expect(result.packages.map((pkg) => pkg.files.map((file) => file.path))).toEqual([
-    ["SKILL.md", "references/alur-layanan.md", "references/data-dan-tool.md"],
-    ["SKILL.md", "references/alur-layanan.md", "references/data-dan-tool.md"],
-    ["SKILL.md", "references/alur-layanan.md", "references/data-dan-tool.md"],
+    ["SKILL.md", "agents/openai.yaml", "references/alur-layanan.md", "references/data-dan-tool.md"],
+    ["SKILL.md", "agents/openai.yaml", "references/alur-layanan.md", "references/data-dan-tool.md"],
+    ["SKILL.md", "agents/openai.yaml", "references/alur-layanan.md", "references/data-dan-tool.md"],
   ]);
   expect(result.packages.flatMap((pkg) => pkg.files).some((file) => file.path.includes("README"))).toBe(false);
 
