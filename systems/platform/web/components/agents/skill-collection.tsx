@@ -59,6 +59,7 @@ export function SkillCollection({
   onReloadCollection,
   ownerFilter,
   ownerOptions,
+  creatorEnabled = false,
 }: {
   items: SkillCollectionItem[];
   skillsBasePath: string;
@@ -71,6 +72,7 @@ export function SkillCollection({
   onReloadCollection?: () => Promise<unknown>;
   ownerFilter?: string;
   ownerOptions?: Array<{ value: string; label: string }>;
+  creatorEnabled?: boolean;
 }) {
   const router = useRouter();
   const [search, setSearch] = useState("");
@@ -124,9 +126,16 @@ export function SkillCollection({
           className="max-w-xs"
           aria-label="Cari Skill"
         />
-        <Button render={<a href={`${skillsBasePath}/new`} />}>
-          <PlusIcon data-icon="inline-start" />Tambah Skill
-        </Button>
+        <div className="flex items-center gap-2">
+          <Button render={<a href={`${skillsBasePath}/new`} />}>
+            <PlusIcon data-icon="inline-start" />Tambah Skill
+          </Button>
+          {creatorEnabled ? (
+            <Button variant="outline" render={<a href={`${skillsBasePath}/creator/new`} />}>
+              Skill Creator
+            </Button>
+          ) : null}
+        </div>
       </div>
 
       {ownerOptions?.length ? (
@@ -186,6 +195,11 @@ export function SkillCollection({
                       <DropdownMenuItem onClick={() => router.push(`${skillsBasePath}/${item.id}`)}>
                         <EyeIcon />Buka
                       </DropdownMenuItem>
+                      {creatorEnabled ? (
+                        <DropdownMenuItem onClick={() => router.push(`${skillsBasePath}/creator/${item.id}`)}>
+                          <EyeIcon />Buka di Skill Creator
+                        </DropdownMenuItem>
+                      ) : null}
                       {item.archivedAt === null ? (
                         item.publicationStatus === "published" ? (
                           <DropdownMenuItem onClick={() => runMutation(item.id, item.lockVersion, onUnpublish)}>

@@ -87,7 +87,7 @@ export async function saveCreatorSessionAction(
 ): Promise<ManagementActionResult<CreatorSessionSaveData>> {
   const management = await requirePlatformManagementContext();
   if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1 ||
-      !Number.isInteger(expectedLockVersion) || expectedLockVersion < 1) {
+      !Number.isInteger(expectedLockVersion) || expectedLockVersion < 0) {
     return managementFailure("validation", "Versi workspace atau lock tidak valid.");
   }
 

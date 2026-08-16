@@ -11,7 +11,8 @@ import {
 
 export const CREATOR_PROTOCOL_VERSION = 1 as const;
 
-export const creatorModeSchema = z.enum(["collaborative", "autopilot"]);
+export const creatorModeSchema = z.literal("autopilot");
+export const creatorIntentSchema = z.enum(["create", "edit"]);
 export const creatorStatusSchema = z.enum([
   "idle", "running", "waiting_admin", "ready", "stopped", "error",
 ]);
@@ -143,6 +144,7 @@ export const creatorSessionCreateRequestSchema = z.object({
 export type CreatorSessionCreateRequest = z.infer<typeof creatorSessionCreateRequestSchema>;
 
 export type CreatorMode = z.infer<typeof creatorModeSchema>;
+export type CreatorIntent = z.infer<typeof creatorIntentSchema>;
 export type CreatorStatus = z.infer<typeof creatorStatusSchema>;
 export type CreatorToolName = z.infer<typeof creatorToolNameSchema>;
 export type CreatorCriterion = z.infer<typeof creatorCriterionSchema>;

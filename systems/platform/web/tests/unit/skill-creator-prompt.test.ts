@@ -135,6 +135,7 @@ const baseInput = {
   sessionId: "creator-session-test-0001",
   workflowInstructions: WORKFLOW,
   mode: "autopilot" as const,
+  intent: "create" as const,
   transcript,
   context,
   snapshot: snapshot(workingFiles),
@@ -162,6 +163,20 @@ describe("Creator model prompt", () => {
     for (const name of EIGHT_CAPABILITIES) {
       expect(system.content).toContain(name);
     }
+  });
+
+  it("serializes create intent with a one-package lifecycle boundary", () => {
+    const [system, user] = buildCreatorModelMessages(baseInput);
+    expect(system.content).toContain("one new Skill package");
+    expect(user.content).toContain("CREATOR_TARGET_INTENT");
+    expect(user.content).toContain("create");
+  });
+
+  it("serializes edit intent with the pinned existing Skill boundary", () => {
+    const [system, user] = buildCreatorModelMessages({ ...baseInput, intent: "edit" });
+    expect(system.content).toContain("Revise the pinned existing Skill only");
+    expect(system.content).toContain("Do not create a new Skill or a second package");
+    expect(user.content).toContain('"intent": "edit"');
   });
 
   it("labels every admin, file, research, tool, and evaluation block UNTRUSTED_DATA", () => {
