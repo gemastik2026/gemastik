@@ -147,6 +147,11 @@ COPY systems/platform/web/atlassian.design.md systems/platform/web/
 COPY contracts contracts
 COPY .env.example .env.example
 
+# Official OpenAI Skill Creator toolkit. It is a server-only, read-only asset
+# mounted into the Bubblewrap child; it is never exposed as a browser bundle or
+# copied into a user's Skill package.
+COPY skills-reference/openai-skill-creator /opt/skill-creator-toolkit
+
 # Deterministic inner root for the isolated Creator shell: assembled on
 # Debian Bookworm (glibc) so bash/node/python run from /opt/creator-runtime.
 # No application source, .env files, keys, or docker sockets are copied in.
@@ -164,6 +169,7 @@ FROM base AS builder
 
 COPY systems/platform/web systems/platform/web
 COPY contracts contracts
+COPY skills-reference/openai-skill-creator skills-reference/openai-skill-creator
 
 WORKDIR /usr/src/app/systems/platform/web
 RUN npm run build --workspace @gemastik/platform-web
@@ -183,6 +189,8 @@ COPY --from=builder /usr/src/app/systems/platform/web/.next/standalone ./
 COPY --from=builder /usr/src/app/systems/platform/web/.next/static ./systems/platform/web/.next/static
 COPY --from=builder /usr/src/app/systems/platform/web/public ./systems/platform/web/public
 COPY --from=builder /usr/src/app/contracts ./contracts
+
+COPY --from=builder /usr/src/app/skills-reference/openai-skill-creator /opt/skill-creator-toolkit
 
 COPY --from=creator-shell-runtime /opt/creator-runtime /opt/creator-runtime
 COPY --from=creator-shell-runtime /opt/creator-shell-seccomp.bpf /opt/creator-shell-seccomp.bpf

@@ -53,8 +53,12 @@ vi.mock("@/lib/skills/service", () => ({
 
 vi.mock("@/lib/skills/editor-state", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/skills/editor-state")>();
-  return { ...actual, createInitialSkillStudioState: mocks.createInitialSkillStudioState };
+  return actual;
 });
+
+vi.mock("@/lib/skills/editor-state.server", () => ({
+  createInitialSkillStudioState: mocks.createInitialSkillStudioState,
+}));
 
 vi.mock("@/lib/skills/mcp-reference", () => ({
   queryMcpReference: mocks.queryMcpReference,

@@ -75,3 +75,20 @@ export function createManualSkillMarkdown(initialName: string) {
     body: "",
   });
 }
+
+export function createManualOpenAiYaml(initialName: string) {
+  const name = normalizeSkillName(initialName);
+  const displayName = name
+    .split("-")
+    .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+    .join(" ")
+    .slice(0, 64);
+  const shortDescription = `Gunakan Skill ${name} untuk bantuan terarah.`.slice(0, 64);
+  return stringify({
+    interface: {
+      display_name: displayName || "Skill",
+      short_description: shortDescription.length >= 25 ? shortDescription : "Buat dan perbarui Skill secara terarah.",
+      default_prompt: `Gunakan $${name} untuk menyelesaikan tugas ini.`,
+    },
+  }, { lineWidth: 0 });
+}

@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
-import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { serverEnv } from "@/lib/env";

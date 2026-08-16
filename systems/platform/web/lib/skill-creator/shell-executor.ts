@@ -37,6 +37,7 @@ export type CreatorLaunchVerifier = (paths: {
   prlimitPath: string;
   tasksetPath: string;
   runtimeRoot: string;
+  toolkitRoot: string;
   seccompPath: string;
   operationPath: string;
 }) => void;
@@ -60,12 +61,14 @@ export type CreatorShellExecutorOptions = {
   prlimitPath?: string;
   tasksetPath?: string;
   runtimeRoot?: string;
+  toolkitRoot?: string;
   seccompPath?: string;
 };
 
 export const CREATOR_SHELL_DEFAULTS = {
   bwrapPath: "/usr/bin/bwrap",
   runtimeRoot: "/opt/creator-runtime",
+  toolkitRoot: "/opt/skill-creator-toolkit",
   seccompPath: "/opt/creator-shell-seccomp.bpf",
 } as const;
 
@@ -155,12 +158,13 @@ const defaultClock: CreatorExecutorClock = {
   clearTimeout: (handle) => clearTimeout(handle as ReturnType<typeof setTimeout>),
 };
 
-const defaultVerifyLaunch: CreatorLaunchVerifier = ({ bwrapPath, prlimitPath, tasksetPath, runtimeRoot, seccompPath, operationPath }) => {
+const defaultVerifyLaunch: CreatorLaunchVerifier = ({ bwrapPath, prlimitPath, tasksetPath, runtimeRoot, toolkitRoot, seccompPath, operationPath }) => {
   try {
     accessSync(bwrapPath, fsConstants.X_OK);
     accessSync(prlimitPath, fsConstants.X_OK);
     accessSync(tasksetPath, fsConstants.X_OK);
     accessSync(runtimeRoot, fsConstants.F_OK);
+    accessSync(toolkitRoot, fsConstants.R_OK);
     accessSync(seccompPath, fsConstants.R_OK);
     accessSync(operationPath, fsConstants.F_OK);
   } catch {
@@ -237,6 +241,7 @@ export function validateShellCommand(command: string): void {
 function buildBwrapArgv(input: {
   bwrapPath: string;
   runtimeRoot: string;
+  toolkitRoot: string;
   operationPath: string;
   seccompChildFd: number;
   command: string;
@@ -249,6 +254,7 @@ function buildBwrapArgv(input: {
     "--as-pid-1",
     "--cap-drop", "ALL",
     "--ro-bind", input.runtimeRoot, "/",
+    "--ro-bind", input.toolkitRoot, "/opt/skill-creator-toolkit",
     "--bind", input.operationPath, "/workspace",
     "--bind", join(input.operationPath, ".creator-tmp"), "/tmp",
     "--proc", "/proc",
@@ -528,6 +534,7 @@ export function createCreatorShellExecutor(options: CreatorShellExecutorOptions 
     prlimitPath = "/usr/bin/prlimit",
     tasksetPath = "/usr/bin/taskset",
     runtimeRoot = CREATOR_SHELL_DEFAULTS.runtimeRoot,
+    toolkitRoot = CREATOR_SHELL_DEFAULTS.toolkitRoot,
     seccompPath = CREATOR_SHELL_DEFAULTS.seccompPath,
   } = options;
 
@@ -548,6 +555,7 @@ export function createCreatorShellExecutor(options: CreatorShellExecutorOptions 
         prlimitPath,
         tasksetPath,
         runtimeRoot,
+        toolkitRoot,
         seccompPath,
         operationPath: input.operationPath,
       });
@@ -568,6 +576,7 @@ export function createCreatorShellExecutor(options: CreatorShellExecutorOptions 
       const argv = buildBwrapArgv({
         bwrapPath,
         runtimeRoot,
+        toolkitRoot,
         operationPath: input.operationPath,
         seccompChildFd,
         command: input.command,

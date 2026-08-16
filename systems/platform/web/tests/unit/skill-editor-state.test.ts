@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { creatorSnapshotToStudioState, skillStudioReducer, createInitialSkillStudioState } from "@/lib/skills/editor-state";
+import { creatorSnapshotToStudioState, skillStudioReducer } from "@/lib/skills/editor-state";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
 import type { SkillStudioState, SkillWorkingFile } from "@/lib/skills/types";
 import type { CreatorWorkspaceSnapshot } from "@/lib/skill-creator/workspace-contracts";
 
@@ -87,8 +88,9 @@ describe("skillStudioReducer", () => {
     });
     expect(state.skillId).toBeNull();
     expect(state.lockVersion).toBe(1);
-    expect(state.files.length).toBe(1);
+    expect(state.files.length).toBe(2);
     expect(state.files[0].path).toBe("SKILL.md");
+    expect(state.files[1].path).toBe("agents/openai.yaml");
     expect(state.files[0].origin).toEqual({ kind: "inline" });
     expect(state.dirty).toBe(false);
     expect(state.validation).toBeNull();

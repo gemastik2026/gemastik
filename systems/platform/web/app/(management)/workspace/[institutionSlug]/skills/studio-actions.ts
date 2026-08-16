@@ -20,6 +20,7 @@ import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import { getCreatorWorkspaceManager } from "@/lib/skill-creator/workspace-manager";
 import { CreatorWorkspaceError, type CreatorWorkspaceSeedFile } from "@/lib/skill-creator/workspace-contracts";
 import { validatePackageFilesWithBytes } from "@/lib/skills/validator";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
 
 type CreatorSessionSaveData = {
   skillId: string;
@@ -374,6 +375,7 @@ export async function loadNewSkillAction(
     skillId: null,
   });
   if (!context) throw new Error("Agent tidak ditemukan.");
+  const initial = createInitialSkillStudioState({ agentId: GLOBAL_AGENT_ID, lockVersion: context.lockVersion });
   return {
     mode: "create",
     source: "manual",
@@ -384,7 +386,7 @@ export async function loadNewSkillAction(
     stagedUploadId: null,
     expectedLockVersion: context.lockVersion,
     activePath: "SKILL.md",
-    files: [],
+    files: initial.files,
     validation: { status: "valid", errors: [], warnings: [] },
     dirty: false,
   };
@@ -401,12 +403,13 @@ export async function loadNewSkillStudioAction(
     skillId: null,
   });
   if (!context) throw new Error("Agent tidak ditemukan.");
+  const initial = createInitialSkillStudioState({ agentId: GLOBAL_AGENT_ID, lockVersion: context.lockVersion });
   return {
     skillId: null,
     lockVersion: context.lockVersion,
     publicationStatus: "unpublished",
     archivedAt: null,
-    files: [],
+    files: initial.files,
     selectedPath: "SKILL.md",
     validation: null,
     dirty: false,

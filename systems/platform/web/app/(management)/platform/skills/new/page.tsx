@@ -1,5 +1,5 @@
 import { requirePlatformManagementContext } from "@/lib/auth/access";
-import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
