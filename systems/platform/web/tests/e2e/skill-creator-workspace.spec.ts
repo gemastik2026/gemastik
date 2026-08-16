@@ -73,6 +73,7 @@ async function expectSessionBacked(network: ReturnType<typeof observeCreatorNetw
   expect(network.requestLog.indexOf("session")).toBeLessThan(network.requestLog.indexOf("run"));
   for (const body of network.runBodies) {
     expect(typeof body.sessionId).toBe("string");
+    expect(body.mode).toBe("autopilot");
     expect(body.expectedWorkspaceVersion).toEqual(expect.any(Number));
     const retiredRunField = ["working", "Files"].join("");
     expect(Object.prototype.hasOwnProperty.call(body, retiredRunField)).toBe(false);
@@ -111,7 +112,7 @@ async function expectNoRetiredRequests(network: ReturnType<typeof observeCreator
 }
 
 async function openPlatformCreate(page: Page) {
-  await page.goto("/platform/skills/new");
+  await page.goto("/platform/skills/creator/new");
   await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
 }
 
@@ -122,16 +123,14 @@ async function sendInstruction(page: Page, instruction: string) {
   await composer.press("Enter");
 }
 
-async function sendCollaborative(page: Page): Promise<string> {
+async function sendAutopilot(page: Page): Promise<string> {
   const token = randomUUID();
-  await sendInstruction(page, `E2E_COLLABORATIVE ${token} buat skill permohonan PPID`);
-  await expect(page.getByText("Apakah Anda ingin saya melanjutkan penyusunan draft paket?")).toBeVisible({ timeout: 60_000 });
-  await sendInstruction(page, "Ya");
+  await sendInstruction(page, `E2E_AUTOPILOT ${token} buat skill permohonan PPID`);
   return token;
 }
 
 async function expectCreatorCardsInOrder(page: Page) {
-  await expect(page.getByText("AI memperbarui paket Skill")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("AI memperbarui workspace Skill")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Kasus uji ditetapkan")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Hasil validasi paket")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Hasil evaluasi kandidat vs baseline")).toBeVisible({ timeout: 120_000 });
@@ -174,13 +173,13 @@ async function createInstitutionAndInvite(page: Page, fixture: PlatformFixture, 
 }
 
 test.describe("Skill Creator session-shell E2E", () => {
-  test("platform create uses one session for collaborative multi-turn shell authoring, save, and publish", async ({ page }, testInfo) => {
+  test("platform Skill Creator create uses one autopilot session, save, and publish", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const network = observeCreatorNetwork(page);
       await login(page, fixture.emails.platform);
       await openPlatformCreate(page);
-      const token = await sendCollaborative(page);
+      const token = await sendAutopilot(page);
       await expectCreatorCardsInOrder(page);
       await expect(page.getByText("sop.md")).toBeVisible();
       await expect(page.getByText("printf", { exact: false })).toHaveCount(0);
@@ -219,13 +218,10 @@ test.describe("Skill Creator session-shell E2E", () => {
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
       const base = `/workspace/${slug}`;
-      await page.goto(`${base}/skills/new`);
+      await page.goto(`${base}/skills/creator/new`);
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
-      await sendCollaborative(page);
+      await sendAutopilot(page);
       await expectCreatorCardsInOrder(page);
-      await page.getByRole("button", { name: "Editor manual" }).click();
-      await expect(page.getByLabel("Edit SKILL.md")).toBeVisible();
-      await page.getByRole("button", { name: "Close" }).click();
       await expectSessionBacked(network, { oneSession: true });
       await expectNoRetiredRequests(network);
     });
@@ -242,7 +238,7 @@ test.describe("Skill Creator session-shell E2E", () => {
       await expect(page.getByLabel("Instruksi untuk AI")).toBeEnabled();
       await expect(page.getByText("Asumsi: paket akan memuat satu entrypoint SKILL.md.")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByText("Hasil evaluasi kandidat vs baseline")).toHaveCount(4, { timeout: 180_000 });
-      await expect(page.getByText("AI memperbarui paket Skill")).toHaveCount(4);
+      await expect(page.getByText("AI memperbarui workspace Skill")).toHaveCount(4);
       await expect(page.getByText("Draft siap ditinjau")).toBeVisible({ timeout: 60_000 });
       const { data } = await fixture.admin.from("skills").select("id").eq("name", `auto-${token.slice(0, 8)}`).maybeSingle();
       expect(data).toBeNull();
@@ -251,7 +247,7 @@ test.describe("Skill Creator session-shell E2E", () => {
     });
   });
 
-  test("queued correction, stop, and manual rollback preserve the stable checkpoint", async ({ page }, testInfo) => {
+  test("queued correction, stop, and recovery preserve the stable checkpoint", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const network = observeCreatorNetwork(page);
@@ -280,15 +276,9 @@ test.describe("Skill Creator session-shell E2E", () => {
       });
       expect(gone.status()).toBe(404);
       await expect(gone.json()).resolves.toMatchObject({ error: "CREATOR_SESSION_GONE" });
-      await page.getByRole("button", { name: "Editor manual" }).click();
-      const editor = page.getByLabel("Edit SKILL.md");
-      await expect(editor).toHaveValue(/name: skill-baru/);
-      await editor.fill(`---\nname: rollback-${token.slice(0, 8)}\ndescription: Manual rollback.\n---\nInstruksi manual.\n`);
-      await page.getByRole("button", { name: "Validasi" }).click();
-      await expect(page.getByText("Tidak ada error validasi.")).toBeVisible({ timeout: 15_000 });
-      await page.getByRole("button", { name: "Close" }).click();
-      await page.getByRole("button", { name: "Simpan", exact: true }).click();
-      await expect(page.getByText("Tersimpan", { exact: true })).toBeVisible({ timeout: 20_000 });
+      expect(await page.getByRole("button", { name: "Editor manual" }).count()).toBe(0);
+      await page.getByRole("button", { name: "Mulai sesi baru dari draft terakhir" }).click();
+      await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
       await expectSessionBacked(network);
       await expectNoRetiredRequests(network);
     });
@@ -346,7 +336,6 @@ test.describe("Skill Creator session-shell E2E", () => {
         try {
           await login(pageB, fixture.emails.platform);
           await pageB.goto(`/platform/skills/${workflowSkillId}`);
-          await pageB.getByRole("button", { name: "Editor manual" }).click();
           const editorB = pageB.getByLabel("Edit SKILL.md");
           await editorB.fill(`${await editorB.inputValue()}\nE2E_WORKFLOW_MARKER_OLD_${fixture.tag}\n`);
           await pageB.getByRole("button", { name: "Simpan", exact: true }).click();
@@ -363,7 +352,6 @@ test.describe("Skill Creator session-shell E2E", () => {
         try {
           await login(pageC, fixture.emails.platform);
           await pageC.goto(`/platform/skills/${workflowSkillId}`);
-          await pageC.getByRole("button", { name: "Editor manual" }).click();
           const editorC = pageC.getByLabel("Edit SKILL.md");
           await editorC.fill(`${await editorC.inputValue()}\nE2E_WORKFLOW_MARKER_NEW_${fixture.tag}\n`);
           await pageC.getByRole("button", { name: "Simpan", exact: true }).click();
@@ -393,14 +381,13 @@ test.describe("Skill Creator session-shell E2E", () => {
       const network = observeCreatorNetwork(page);
       await login(page, fixture.emails.platform);
       await openPlatformCreate(page);
-      const token = await sendCollaborative(page);
+      const token = await sendAutopilot(page);
       await expectCreatorCardsInOrder(page);
       await page.reload();
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
-      await expect(page.getByText("AI memperbarui paket Skill")).toHaveCount(0);
+      await expect(page.getByText("AI memperbarui workspace Skill")).toHaveCount(0);
       await expect(page.getByText("Hasil evaluasi kandidat vs baseline")).toHaveCount(0);
-      await page.getByRole("button", { name: "Editor manual" }).click();
-      await expect(page.getByLabel("Edit SKILL.md")).toHaveValue(/name: skill-baru/);
+      expect(await page.getByRole("button", { name: "Editor manual" }).count()).toBe(0);
       const { data } = await fixture.admin.from("skills").select("id").eq("name", `ppid-${token.slice(0, 8)}`).maybeSingle();
       expect(data).toBeNull();
       await expectNoRetiredRequests(network);
@@ -413,7 +400,7 @@ test.describe("Skill Creator session-shell E2E", () => {
       await login(page, fixture.emails.platform);
       await openPlatformCreate(page);
       await sendInstruction(page, `E2E_STOP ${randomUUID()} buat skill`);
-      await expect(page.getByText("AI memperbarui paket Skill")).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText("AI memperbarui workspace Skill")).toBeVisible({ timeout: 60_000 });
       await page.getByRole("button", { name: "Lihat hasil" }).first().click();
       const title = page.getByRole("heading", { name: "File kerja" });
       await expect(title).toBeVisible();

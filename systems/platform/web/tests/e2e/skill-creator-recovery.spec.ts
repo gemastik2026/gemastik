@@ -152,7 +152,7 @@ async function interceptRun(page: Page, build: (post: RunRequest, snapshot: Crea
 
 async function openPlatformCreate(page: Page) {
   await page.goto("/platform/skills/new");
-  await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Skill Studio" })).toBeVisible();
 }
 
 async function sendInstruction(page: Page, instruction: string) {
@@ -164,13 +164,11 @@ async function sendInstruction(page: Page, instruction: string) {
 
 async function seedSavedPlatformSkill(page: Page, fixture: PlatformFixture, name: string): Promise<string> {
   await openPlatformCreate(page);
-  await page.getByRole("button", { name: "Editor manual" }).click();
   const editor = page.getByLabel("Edit SKILL.md");
   await expect(editor).toBeVisible();
   await editor.fill(`---\nname: ${name}\ndescription: Recovery test.\n---\nInstruksi awal.\n`);
   await page.getByRole("button", { name: "Simpan", exact: true }).click();
   await expect(page.getByText("Tersimpan", { exact: true })).toBeVisible({ timeout: 20_000 });
-  await page.getByRole("button", { name: "Close" }).click();
   const { data } = await fixture.admin.from("skills").select("id").eq("name", name).single();
   expect(data?.id).toBeTruthy();
   return data!.id;
@@ -188,7 +186,7 @@ test.describe("Skill Creator failure, conflict, and recovery E2E", () => {
     await withPlatformFixture(async (fixture) => {
       await login(page, fixture.emails.platform);
       const skillId = await seedSavedPlatformSkill(page, fixture, `provider-retry-${fixture.tag}`);
-      await page.goto(`/platform/skills/${skillId}`);
+      await page.goto(`/platform/skills/creator/${skillId}`);
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
       await sendInstruction(page, `E2E_PROVIDER_RETRY ${crypto.randomUUID()} buat skill`);
       await expect(page.getByText("Gagal menghubungi provider model.")).toBeVisible({ timeout: 60_000 });
@@ -206,16 +204,13 @@ test.describe("Skill Creator failure, conflict, and recovery E2E", () => {
         await login(page, fixture.emails.platform);
         const skillId = await seedSavedPlatformSkill(page, fixture, `recovery-${failure.name}-${fixture.tag}`);
         await interceptRun(page, (post, snapshot) => failureStream(post, snapshot, failure));
-        await page.goto(`/platform/skills/${skillId}`);
-        await sendInstruction(page, `E2E_COLLABORATIVE ${crypto.randomUUID()} recover`);
+        await page.goto(`/platform/skills/creator/${skillId}`);
+        await sendInstruction(page, `E2E_AUTOPILOT ${crypto.randomUUID()} recover`);
         await expect(page.getByText(failure.title)).toBeVisible({ timeout: 60_000 });
         await expect(page.getByText(failure.errorCode)).toBeVisible();
         await expect(page.getByText(failure.message)).toBeVisible();
         await expect(page.getByRole("button", { name: "Coba lagi" })).toBeVisible();
-        await expect(page.getByRole("button", { name: "Lanjutkan manual" })).toBeVisible();
-        await page.getByRole("button", { name: "Lanjutkan manual" }).click();
-        await expect(page.getByLabel("Edit SKILL.md")).toHaveValue(/Instruksi awal\./);
-        await page.getByRole("button", { name: "Close" }).click();
+        expect(await page.getByRole("button", { name: "Editor manual" }).count()).toBe(0);
         await expect.poll(() => network.runBodies.length).toBeGreaterThan(0);
         expect(network.runBodies[0]?.expectedWorkspaceVersion).toEqual(expect.any(Number));
         expect(Object.prototype.hasOwnProperty.call(network.runBodies[0], ["working", "Files"].join(""))).toBe(false);
@@ -240,7 +235,7 @@ test.describe("Skill Creator failure, conflict, and recovery E2E", () => {
           await route.continue();
         }
       });
-      await page.goto(`/platform/skills/${skillId}`);
+      await page.goto(`/platform/skills/creator/${skillId}`);
       const token = crypto.randomUUID();
       await sendInstruction(page, `E2E_SESSION_GONE ${token} restart`);
       await expect(page.getByText("RECOVERY_SEED_ACCEPTED")).toBeVisible({ timeout: 60_000 });
@@ -262,37 +257,21 @@ test.describe("Skill Creator failure, conflict, and recovery E2E", () => {
     });
   });
 
-  test("manual patch conflict sends an expected version and never last-write-wins", async ({ page }, testInfo) => {
+  test("Creator never sends a manual workspace patch", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
-      const requestBodies: Array<Record<string, unknown>> = [];
       await login(page, fixture.emails.platform);
       const skillId = await seedSavedPlatformSkill(page, fixture, `patch-conflict-${fixture.tag}`);
       const network = observeRunBodies(page);
-      await page.goto(`/platform/skills/${skillId}`);
-      await page.getByLabel("Instruksi untuk AI").fill(`E2E_COLLABORATIVE ${crypto.randomUUID()} checkpoint`);
+      await page.goto(`/platform/skills/creator/${skillId}`);
+      await page.getByLabel("Instruksi untuk AI").fill(`E2E_AUTOPILOT ${crypto.randomUUID()} checkpoint`);
       await page.getByLabel("Instruksi untuk AI").press("Enter");
       await expect(page.getByText("Draft siap ditinjau")).toBeVisible({ timeout: 120_000 });
       await expect.poll(() => network.events.filter((event) => event.type === "working_files_changed").length, { timeout: 20_000 }).toBeGreaterThan(0);
       const serverSnapshot = network.events.filter((event) => event.type === "operation_completed").at(-1)?.snapshot as { workspaceVersion?: number; rootChecksum?: string; files?: unknown[] };
-      expect(serverSnapshot.workspaceVersion).toBeGreaterThan(1);
       const oldVersion = 1;
-      await page.route("**/api/skill-creator/sessions/*/files", async (route) => {
-        const original = route.request().postDataJSON() as Record<string, unknown>;
-        const stale = { ...original, expectedWorkspaceVersion: oldVersion };
-        requestBodies.push(stale);
-        const response = await route.fetch({ postData: JSON.stringify(stale) });
-        await route.fulfill({ response });
-      });
-      await page.getByRole("button", { name: "Editor manual" }).click();
-      const editor = page.getByLabel("Edit SKILL.md");
-      await editor.fill("---\nname: stale\ndescription: Stale patch.\n---\nManual edit.\n");
-      await page.getByRole("button", { name: "Close" }).click();
-      await expect.poll(() => requestBodies.length, { timeout: 20_000 }).toBeGreaterThan(0);
-      expect(requestBodies[0]?.expectedWorkspaceVersion).toBe(oldVersion);
-      expect(requestBodies[0]?.operations).toEqual(expect.any(Array));
-      await expect(page.getByText("Konflik versi workspace")).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByText("Draft lokal tetap utuh")).toBeVisible();
+      expect(serverSnapshot.workspaceVersion).toBeGreaterThan(oldVersion);
+      expect(await page.getByRole("button", { name: "Editor manual" }).count()).toBe(0);
       const sessionId = String(network.runBodies.at(-1)?.sessionId);
       const latest = await page.request.get(`/api/skill-creator/sessions/${encodeURIComponent(sessionId)}?scope=${encodeURIComponent(JSON.stringify({ kind: "platform" }))}`, {
         headers: { origin: new URL(page.url()).origin },
@@ -316,8 +295,8 @@ test.describe("Skill Creator failure, conflict, and recovery E2E", () => {
       await login(page, fixture.emails.platform);
       const maliciousId = await seedSavedPlatformSkill(page, fixture, `malicious-${fixture.tag}`);
       await interceptRun(page, (post, snapshot) => maliciousStream(post, snapshot));
-      await page.goto(`/platform/skills/${maliciousId}`);
-      await sendInstruction(page, `E2E_COLLABORATIVE ${crypto.randomUUID()} malicious`);
+      await page.goto(`/platform/skills/creator/${maliciousId}`);
+      await sendInstruction(page, `E2E_AUTOPILOT ${crypto.randomUUID()} malicious`);
       await expect(page.getByText("Memanggil MCP baca-saja")).toBeVisible({ timeout: 60_000 });
       await expect(page.getByText("SEEDED_CREDENTIAL_XYZ", { exact: true })).toHaveCount(0);
       await expect(page.getByText(/klik PUBLISH/i)).toHaveCount(0);
@@ -326,11 +305,10 @@ test.describe("Skill Creator failure, conflict, and recovery E2E", () => {
       const traversalId = await seedSavedPlatformSkill(page, fixture, `traversal-${fixture.tag}`);
       await page.unrouteAll({ behavior: "ignoreErrors" });
       await interceptRun(page, (post, snapshot) => traversalStream(post, snapshot));
-      await page.goto(`/platform/skills/${traversalId}`);
-      await sendInstruction(page, `E2E_COLLABORATIVE ${crypto.randomUUID()} traversal`);
+      await page.goto(`/platform/skills/creator/${traversalId}`);
+      await sendInstruction(page, `E2E_AUTOPILOT ${crypto.randomUUID()} traversal`);
       await expect(page.getByText("CREATOR_SNAPSHOT_INVALID").or(page.getByText("CREATOR_STREAM_INVALID"))).toBeVisible({ timeout: 60_000 });
-      await page.getByRole("button", { name: "Editor manual" }).click();
-      await expect(page.getByLabel("Edit SKILL.md")).toHaveValue(/Instruksi awal\./);
+      expect(await page.getByRole("button", { name: "Editor manual" }).count()).toBe(0);
       await expect(page.getByText("evil.md")).toHaveCount(0);
     });
   });

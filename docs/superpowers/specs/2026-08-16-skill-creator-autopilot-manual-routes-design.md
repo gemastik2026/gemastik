@@ -2,7 +2,7 @@
 
 **Tanggal:** 2026-08-16
 
-**Status:** Disetujui dalam percakapan; menunggu tinjauan dokumen pengguna
+**Status:** Diterapkan; verifikasi unit/component selesai dan verifikasi browser CLI dibatasi oleh autentikasi fixture
 
 **Cakupan:** `systems/platform/web` untuk route Skills platform dan institusi,
 workspace Skill Creator, koleksi Skill, kontrak sesi Creator, prompt agent,
