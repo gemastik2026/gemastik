@@ -86,7 +86,7 @@ function request(overrides: Partial<CreatorRunRequest> = {}): CreatorRunRequest 
     operationId: "00000000-0000-4000-8000-000000000003",
     expectedWorkspaceVersion: 1,
     scope: { kind: "platform" },
-    mode: "collaborative",
+    mode: "autopilot",
     transcript: [],
     context: [],
     testCases: [],

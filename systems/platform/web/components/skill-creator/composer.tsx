@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { PaperclipIcon, SendIcon } from "lucide-react";
+import { SendIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export function Composer({
@@ -10,16 +10,12 @@ export function Composer({
   onSubmit,
   disabled = false,
   autoFocusKey = 0,
-  onToggleAttach,
-  attachOpen,
 }: {
   value: string;
   onChange: (value: string) => void;
   onSubmit: () => void;
   disabled?: boolean;
   autoFocusKey?: number;
-  onToggleAttach: () => void;
-  attachOpen: boolean;
 }) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
@@ -66,18 +62,6 @@ export function Composer({
         </Button>
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button
-          type="button"
-          size="sm"
-          variant="outline"
-          onClick={onToggleAttach}
-          disabled={disabled}
-          aria-expanded={attachOpen}
-          aria-label="Lampirkan paket/context"
-        >
-          <PaperclipIcon />
-          Lampirkan paket/context
-        </Button>
         <p className="text-xs text-muted-foreground">Enter untuk mengirim, Shift+Enter untuk baris baru</p>
       </div>
     </div>

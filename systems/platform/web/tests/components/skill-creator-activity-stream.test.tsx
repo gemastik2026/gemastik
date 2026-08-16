@@ -23,7 +23,7 @@ const sessionStartedEvent = {
   sequence: 0,
   operationId: OPERATION_ID,
   createdAt: "2026-08-16T00:00:00.000Z",
-  mode: "collaborative",
+  mode: "autopilot",
   workflowRevisionId: WORKFLOW_REVISION_ID,
 } as CreatorEventEnvelope;
 
@@ -73,7 +73,6 @@ function props(overrides: Partial<ActivityStreamProps> = {}): ActivityStreamProp
     savedTargetExists: false,
     onSelectArtifact: vi.fn(),
     onRetry: vi.fn(),
-    onContinueManual: vi.fn(),
     onRestartFromSaved: vi.fn(),
     ...overrides,
   };

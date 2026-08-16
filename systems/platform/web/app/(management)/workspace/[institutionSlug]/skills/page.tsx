@@ -32,6 +32,7 @@ export default async function WorkspaceSkillsPage({
       <SkillCollection
         items={data.skills}
         skillsBasePath={skillsBasePath}
+        creatorEnabled={process.env.SKILL_CREATOR_ENABLED === "true"}
         onReloadCollection={loadSkillCollectionAction.bind(null, institutionSlug)}
         onPublish={publishSkillAction.bind(null, institutionSlug)}
         onUnpublish={unpublishSkillAction.bind(null, institutionSlug)}

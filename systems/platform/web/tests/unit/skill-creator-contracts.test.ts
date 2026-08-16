@@ -89,7 +89,7 @@ const validRunRequest: CreatorRunRequest = {
   operationId: uuid(),
   expectedWorkspaceVersion: 1,
   scope: { kind: "platform" },
-  mode: "collaborative",
+  mode: "autopilot",
   transcript: [],
   context: [],
   testCases: [],
@@ -115,7 +115,7 @@ describe("Skill Creator request contracts", () => {
       operationId: crypto.randomUUID(),
       expectedWorkspaceVersion: 1,
       scope: { kind: "platform" },
-      mode: "collaborative",
+      mode: "autopilot",
       transcript: [],
       context: [],
       testCases: [],
@@ -126,16 +126,16 @@ describe("Skill Creator request contracts", () => {
     expect(result.success && "workingFiles" in result.data).toBe(false);
   });
 
-  it("accepts protocol version 1, the six generic statuses, and both modes", () => {
+  it("accepts protocol version 1, the six generic statuses, and autopilot only", () => {
     expect(creatorRunRequestSchema.safeParse(validRunRequest).success).toBe(true);
 
     for (const status of ["idle", "running", "waiting_admin", "ready", "stopped", "error"]) {
       expect(creatorStatusSchema.safeParse(status).success).toBe(true);
     }
 
-    for (const mode of ["collaborative", "autopilot"]) {
-      expect(creatorModeSchema.safeParse(mode).success).toBe(true);
-    }
+    expect(creatorModeSchema.safeParse("autopilot").success).toBe(true);
+    expect(creatorModeSchema.safeParse("collaborative").success).toBe(false);
+    expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, mode: "collaborative" }).success).toBe(false);
   });
 
   it("rejects version 2, fixed-stage statuses, unknown event types, unexpected request keys, and lifecycle-like tool names", () => {

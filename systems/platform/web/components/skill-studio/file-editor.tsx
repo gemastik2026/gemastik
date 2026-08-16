@@ -8,10 +8,12 @@ export function FileEditor({
   file,
   onTextChange,
   onReplaceBinary,
+  readOnly = false,
 }: {
   file: SkillPackageFile;
-  onTextChange: (text: string) => void;
+  onTextChange?: (text: string) => void;
   onReplaceBinary?: (file: File) => void;
+  readOnly?: boolean;
 }) {
   if (file.isText) {
     return (
@@ -22,13 +24,22 @@ export function FileEditor({
             {file.mimeType}
           </span>
         </div>
-        <textarea
-          className="w-full min-h-[400px] rounded-lg border border-border bg-background p-4 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
-          value={file.text ?? ""}
-          onChange={(e) => onTextChange(e.target.value)}
-          aria-label={`Edit ${file.path}`}
-          spellCheck={false}
-        />
+        {readOnly ? (
+          <pre
+            className="w-full min-h-[400px] overflow-auto whitespace-pre-wrap rounded-lg border border-border bg-muted/20 p-4 font-mono text-sm"
+            aria-label={`Lihat ${file.path}`}
+          >
+            {file.text ?? ""}
+          </pre>
+        ) : (
+          <textarea
+            className="w-full min-h-[400px] rounded-lg border border-border bg-background p-4 font-mono text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring resize-y"
+            value={file.text ?? ""}
+            onChange={(e) => onTextChange?.(e.target.value)}
+            aria-label={`Edit ${file.path}`}
+            spellCheck={false}
+          />
+        )}
       </div>
     );
   }
@@ -51,7 +62,7 @@ export function FileEditor({
             Unduh
           </Button>
         ) : null}
-        {onReplaceBinary ? (
+        {!readOnly && onReplaceBinary ? (
           <label className="cursor-pointer inline-flex">
             <input
               type="file"
@@ -82,7 +93,6 @@ function formatBytes(bytes: number) {
 }
 
 async function downloadBinary(file: SkillPackageFile) {
-  const response = await fetch(file.path);
   // Binary download requires server-side staged content; for now, only staged files
   // can be downloaded. See inspectSkillUploadAction for staging flow.
   if (file.stagedFileToken) {
