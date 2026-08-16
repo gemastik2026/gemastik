@@ -390,17 +390,25 @@ export function createCreatorProviderOptions(baseUrl: string): {
 }
 
 let bootstrapped = false;
+let bootstrappedHost: string | null = null;
 
 /**
  * Configures the OpenAI Agents SDK for the Gov-Agent runtime. Idempotent.
  * No citizen data leaves the infrastructure: chat_completions API against
  * the local Ollama endpoint, tracing disabled.
  */
-export function ensureAgentsSdkBootstrap(): void {
-  if (bootstrapped) return;
+export function ensureAgentsSdkBootstrap(options: { creator?: boolean } = {}): void {
+  if (bootstrapped) {
+    if (options.creator && bootstrappedHost !== "ai-plane-tunnel") {
+      throw new Error("CREATOR_AI_PLANE_REQUIRED");
+    }
+    return;
+  }
   setOpenAIAPI("chat_completions");
   setTracingDisabled(true);
-  const providerOptions = createGovAgentProviderOptions(serverEnv().OLLAMA_BASE_URL);
+  const providerOptions = options.creator
+    ? createCreatorProviderOptions(serverEnv().OLLAMA_BASE_URL)
+    : createGovAgentProviderOptions(serverEnv().OLLAMA_BASE_URL);
   const openAiClient = new OpenAI({
     apiKey: providerOptions.apiKey,
     baseURL: providerOptions.baseURL,
@@ -419,6 +427,12 @@ export function ensureAgentsSdkBootstrap(): void {
     }),
   );
   bootstrapped = true;
+  bootstrappedHost = new URL(providerOptions.baseURL).hostname;
+}
+
+/** Enforces the private AI-plane host for Creator inference and evaluation. */
+export function ensureCreatorAgentsSdkBootstrap(): void {
+  ensureAgentsSdkBootstrap({ creator: true });
 }
 
 /** Backwards-compatible name for existing Gov-Agent call sites. */

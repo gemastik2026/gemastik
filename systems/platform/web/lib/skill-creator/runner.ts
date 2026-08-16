@@ -8,7 +8,7 @@ import {
 } from "@openai/agents";
 import { randomUUID } from "node:crypto";
 import { validateSkillWorkingFiles } from "@/lib/skills/validator";
-import { ensureAgentsSdkBootstrap } from "@/lib/gov-agent/sdk-bootstrap";
+import { ensureCreatorAgentsSdkBootstrap } from "@/lib/gov-agent/sdk-bootstrap";
 import {
   CREATOR_PROTOCOL_VERSION,
   creatorEventEnvelopeSchema,
@@ -285,7 +285,7 @@ export async function* runCreatorAgent(
   const run = deps.run ?? (sdkRun as unknown as CreatorRunnerDeps["run"]);
   let assistantOutput = "";
   try {
-    if (!deps.run && !deps.buildAgent) ensureAgentsSdkBootstrap();
+    if (!deps.run && !deps.buildAgent) ensureCreatorAgentsSdkBootstrap();
     const built = buildAgent({
       workflow: input.workflow,
       ports: input.ports,
