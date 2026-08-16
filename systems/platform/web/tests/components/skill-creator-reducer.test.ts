@@ -104,7 +104,7 @@ function envelope(type: CreatorEventType, overrides: Record<string, unknown> = {
   };
   switch (type) {
     case "session_started":
-      return { ...base, mode: "collaborative", workflowRevisionId: WORKFLOW_REVISION_ID, ...overrides } as unknown as CreatorEventEnvelope;
+      return { ...base, mode: "autopilot", workflowRevisionId: WORKFLOW_REVISION_ID, ...overrides } as unknown as CreatorEventEnvelope;
     case "assistant_message":
       return { ...base, messageId: uuid(), content: "Respons asisten.", ...overrides } as unknown as CreatorEventEnvelope;
     case "admin_question":

@@ -23,7 +23,7 @@ const sessionStartedEvent = {
   sequence: 0,
   operationId: OPERATION_ID,
   createdAt: "2026-08-16T00:00:00.000Z",
-  mode: "collaborative",
+  mode: "autopilot",
   workflowRevisionId: WORKFLOW_REVISION_ID,
 } as CreatorEventEnvelope;
 

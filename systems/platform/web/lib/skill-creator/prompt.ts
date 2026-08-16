@@ -5,6 +5,7 @@ import type { CreatorWorkspaceFile, CreatorWorkspaceSnapshot } from "./workspace
 import type {
   CreatorContextItem,
   CreatorEvaluationResult,
+  CreatorIntent,
   CreatorMode,
   CreatorTestCase,
   CreatorTranscriptItem,
@@ -60,6 +61,7 @@ export function buildCreatorModelMessages(input: {
   sessionId: string;
   workflowInstructions: string;
   mode: CreatorMode;
+  intent: CreatorIntent;
   transcript: CreatorTranscriptItem[];
   context: CreatorContextItem[];
   snapshot: CreatorWorkspaceSnapshot;
@@ -80,9 +82,13 @@ export function buildCreatorModelMessages(input: {
     content: safeUntrustedValue(sanitizeTrace(content)),
   }));
   const evaluationResults = safeUntrustedValue(sanitizeTrace(input.evaluationResults));
+  const lifecycleInstruction = input.intent === "create"
+    ? "This is a create session. Build exactly one new Skill package at the operation workspace root. Do not create a second Skill or nested package."
+    : "This is an edit session. Revise the pinned existing Skill only. Do not create a new Skill or a second package.";
 
   const userMessage = [
     `MODE\n${input.mode}`,
+    `CREATOR_TARGET_INTENT\n${JSON.stringify({ intent: input.intent }, null, 2)}`,
     untrustedSection("SESSION_ID", input.sessionId),
     untrustedSection("TRANSCRIPT", transcript),
     untrustedSection("CONTEXT", context),
@@ -101,6 +107,9 @@ export function buildCreatorModelMessages(input: {
       role: "system",
       content: [
         CREATOR_AUTHORITY_BOUNDARY,
+        "",
+        `CREATOR_TARGET_INTENT\n${input.intent}`,
+        lifecycleInstruction,
         "",
         "CREATOR_WORKFLOW",
         input.workflowInstructions,

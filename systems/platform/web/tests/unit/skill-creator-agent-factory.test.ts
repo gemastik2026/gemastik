@@ -63,7 +63,7 @@ describe("Creator Agents SDK factory", () => {
       workflow: workflow(),
       ports: ports(),
       runContext: context,
-      mode: "collaborative",
+      mode: "autopilot",
       boundaryInstruction: "Jangan mengubah file di luar paket.",
     });
 
@@ -105,6 +105,20 @@ describe("Creator Agents SDK factory", () => {
     expect(instructions).toContain("Use only the exact quick_validate command as the follow-up shell check");
     expect(instructions).toContain("run_validation");
     expect(instructions).toContain("report_ready");
+    expect(instructions).toContain("one new Skill package");
+  });
+
+  it("gives an existing-target agent an edit-only lifecycle boundary", () => {
+    const built = buildCreatorAgent({
+      workflow: workflow(),
+      ports: ports(),
+      runContext: { ...runContext(), target: { skillId: "skill-existing", baselineRevisionId: "revision-existing" } },
+      mode: "autopilot",
+    });
+    const instructions = String(built.agent.instructions);
+    expect(instructions).toContain("Revise the pinned existing Skill only");
+    expect(instructions).toContain("Do not create a new Skill or a second package");
+    expect(instructions).not.toContain("For a new Skill, replace the starter");
   });
 
   it("keeps Zod argument validation and terminal state at the SDK boundary", async () => {

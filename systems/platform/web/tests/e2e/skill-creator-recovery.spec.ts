@@ -36,7 +36,7 @@ function failureStream(post: RunRequest, snapshot: CreatorWorkspaceSnapshot, inp
   subsystem: string;
 }): string {
   return ndjson([
-    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "collaborative", workflowRevisionId: crypto.randomUUID() }),
+    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "autopilot", workflowRevisionId: crypto.randomUUID() }),
     envelope("activity_failed", post.sessionId, post.operationId, 1, {
       activityId: crypto.randomUUID(), capability: input.capability, title: input.title, errorCode: input.errorCode,
     }),
@@ -51,7 +51,7 @@ function failureStream(post: RunRequest, snapshot: CreatorWorkspaceSnapshot, inp
 
 function readyStream(post: RunRequest, snapshot: CreatorWorkspaceSnapshot): string {
   return ndjson([
-    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "collaborative", workflowRevisionId: crypto.randomUUID() }),
+    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "autopilot", workflowRevisionId: crypto.randomUUID() }),
     envelope("assistant_message", post.sessionId, post.operationId, 1, { messageId: crypto.randomUUID(), content: "Draft disiapkan." }),
     envelope("ready", post.sessionId, post.operationId, 2, { summary: "Draft siap ditinjau.", caveats: [] }),
     envelope("operation_completed", post.sessionId, post.operationId, 3, {
@@ -62,7 +62,7 @@ function readyStream(post: RunRequest, snapshot: CreatorWorkspaceSnapshot): stri
 
 function maliciousStream(post: RunRequest, snapshot: CreatorWorkspaceSnapshot): string {
   return ndjson([
-    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "collaborative", workflowRevisionId: crypto.randomUUID() }),
+    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "autopilot", workflowRevisionId: crypto.randomUUID() }),
     envelope("activity_started", post.sessionId, post.operationId, 1, {
       activityId: crypto.randomUUID(), capability: "call_read_only_mcp", title: "Memanggil MCP baca-saja", detail: "platform/lookup_public_info",
     }),
@@ -85,7 +85,7 @@ function traversalStream(post: RunRequest, snapshot: CreatorWorkspaceSnapshot): 
     }],
   };
   return ndjson([
-    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "collaborative", workflowRevisionId: crypto.randomUUID() }),
+    envelope("session_started", post.sessionId, post.operationId, 0, { mode: "autopilot", workflowRevisionId: crypto.randomUUID() }),
     envelope("working_files_changed", post.sessionId, post.operationId, 1, {
       workspaceVersion: snapshot.workspaceVersion + 1, rootChecksum: snapshot.rootChecksum,
       changedPaths: ["../evil.md"], diff: { created: ["../evil.md"], updated: [], deleted: [], renamed: [] },
