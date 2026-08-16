@@ -2,7 +2,8 @@ import { z } from "zod";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 
 export const SKILL_PACKAGE_LIMITS = Object.freeze({
-  archiveBytes: 20 * 1024 * 1024,
+  archiveBytes: 50 * 1024 * 1024,
+  maxFileBytes: 25 * 1024 * 1024,
   expandedBytes: 100 * 1024 * 1024,
   files: 500,
   pathSegments: 20,

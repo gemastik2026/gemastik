@@ -53,7 +53,7 @@ Body.
     expect(result.bytes.byteLength).toBeGreaterThan(0);
 
     const roundTrip = await parseSkillUpload({ fileName: "multi-file.zip", bytes: result.bytes });
-    expect(roundTrip.files.map((f) => f.path)).toEqual(["SKILL.md"]);
+    expect(roundTrip.files.map((f) => f.path)).toEqual(["SKILL.md", "agents/openai.yaml"]);
     expect(roundTrip.files[0].text).toBe(skillText);
   });
 });
