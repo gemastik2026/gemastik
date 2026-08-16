@@ -274,12 +274,6 @@ export async function* runCreatorAgent(
       mode: request.mode,
       workflowRevisionId: input.session.workflowRevisionId,
     });
-    yield emit({
-      type: "admin_question",
-      messageId: randomUUID(),
-      question: "Berikan instruksi bisnis untuk membuat atau memperbarui skill.",
-      context: null,
-    });
     return yield* finish("waiting_admin", false);
   }
 
