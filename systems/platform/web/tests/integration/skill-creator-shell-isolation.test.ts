@@ -11,6 +11,7 @@ import type { CreatorShellExecutor } from "@/lib/skill-creator/workspace-contrac
 const runtimePaths = {
   bwrapPath: process.env.CREATOR_BWRAP_PATH ?? "/usr/bin/bwrap",
   runtimeRoot: process.env.CREATOR_RUNTIME_ROOT ?? "/opt/creator-runtime",
+  toolkitRoot: process.env.CREATOR_TOOLKIT_ROOT ?? "/opt/skill-creator-toolkit",
   seccompPath: process.env.CREATOR_SECCOMP_PATH ?? "/opt/creator-shell-seccomp.bpf",
 };
 
@@ -152,7 +153,9 @@ smoke(`real Creator shell isolation (${runtime.reason})`, () => {
     expect(root.stdout).not.toContain("usr/src/app");
 
     const runtimeOpt = await run("ls /opt");
-    expect(runtimeOpt.exitCode).not.toBe(0);
+    expect(runtimeOpt.exitCode).toBe(0);
+    expect(runtimeOpt.stdout).toContain("skill-creator-toolkit");
+    expect(runtimeOpt.stdout).not.toContain("creator-runtime");
   });
 
   it("blocks DNS, TCP, UDP, and Unix-socket access from the sandbox", async () => {

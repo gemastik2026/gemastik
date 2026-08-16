@@ -69,6 +69,7 @@ const institutionManagement = {
 };
 
 const skillMarkdown = `---\nname: checkpoint-skill\ndescription: Server checkpoint.\n---\nUse the verified bytes.\n`;
+const openaiMetadata = `interface:\n  display_name: Checkpoint Skill\n  short_description: Validasi checkpoint Skill secara terarah.\n  default_prompt: Gunakan $checkpoint-skill untuk memeriksa checkpoint ini.\n`;
 
 function checkpoint(scope: ResourceScope, bytes = new TextEncoder().encode(skillMarkdown)) {
   const info: CreatorSessionInfo = {
@@ -89,7 +90,10 @@ function checkpoint(scope: ResourceScope, bytes = new TextEncoder().encode(skill
   };
   return {
     info,
-    files: [{ path: "SKILL.md", mimeType: "text/markdown", bytes }],
+    files: [
+      { path: "SKILL.md", mimeType: "text/markdown", bytes },
+      { path: "agents/openai.yaml", mimeType: "application/yaml", bytes: new TextEncoder().encode(openaiMetadata) },
+    ],
     scope,
   };
 }
@@ -171,7 +175,7 @@ describe("Creator save and validation actions", () => {
       expectedLockVersion: 2,
       source: "ai",
     }));
-    expect(service.commit.mock.calls[0]![0].files).toHaveLength(1);
+    expect(service.commit.mock.calls[0]![0].files).toHaveLength(2);
     expect(service.commit.mock.calls[0]![0].files[0].path).toBe("SKILL.md");
     expect(ArrayBuffer.isView(service.commit.mock.calls[0]![0].files[0].bytes)).toBe(true);
     expect(new TextDecoder().decode(service.commit.mock.calls[0]![0].files[0].bytes)).toBe(skillMarkdown);

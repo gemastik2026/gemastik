@@ -138,7 +138,11 @@ async function materializeTargetOrRecovery(input: CreatorSessionCreateInput): Pr
         skillId: null,
         packageId: null,
         baselineRevisionId: null,
-        expectedLockVersion: agentContext?.lockVersion ?? 1,
+        // A create target has no Skill row to lock. The commit RPC reserves
+        // lock version 0 for this create-before-first-save boundary; the
+        // agent lock version is only used to prove that the target Agent
+        // exists and must not be forwarded as the Skill lock.
+        expectedLockVersion: 0,
       },
       files: snapshotToSeedFiles(input.initialSnapshot),
     };

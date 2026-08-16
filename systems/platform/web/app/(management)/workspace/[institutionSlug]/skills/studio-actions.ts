@@ -20,6 +20,7 @@ import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import { getCreatorWorkspaceManager } from "@/lib/skill-creator/workspace-manager";
 import { CreatorWorkspaceError, type CreatorWorkspaceSeedFile } from "@/lib/skill-creator/workspace-contracts";
 import { validatePackageFilesWithBytes } from "@/lib/skills/validator";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
 
 type CreatorSessionSaveData = {
   skillId: string;
@@ -75,7 +76,7 @@ export async function saveCreatorSessionAction(
 ): Promise<ManagementActionResult<CreatorSessionSaveData>> {
   const management = await requireInstitutionManagementContext(institutionSlug);
   if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1 ||
-      !Number.isInteger(expectedLockVersion) || expectedLockVersion < 1) {
+      !Number.isInteger(expectedLockVersion) || expectedLockVersion < 0) {
     return managementFailure("validation", "Versi workspace atau lock tidak valid.");
   }
 
@@ -244,7 +245,7 @@ export async function saveSkillStudioAction(
     packageId: null,
     packageRevisionId: null,
     stagedUploadId: null,
-    expectedLockVersion: lockVersion ?? 1,
+    expectedLockVersion: lockVersion ?? 0,
     activePath: "SKILL.md",
     files: files.map(({ origin: _origin, ...rest }) => rest),
     validation: { status: "valid", errors: [], warnings: [] },
@@ -374,6 +375,7 @@ export async function loadNewSkillAction(
     skillId: null,
   });
   if (!context) throw new Error("Agent tidak ditemukan.");
+  const initial = createInitialSkillStudioState({ agentId: GLOBAL_AGENT_ID, lockVersion: 0 });
   return {
     mode: "create",
     source: "manual",
@@ -382,9 +384,9 @@ export async function loadNewSkillAction(
     packageId: null,
     packageRevisionId: null,
     stagedUploadId: null,
-    expectedLockVersion: context.lockVersion,
+    expectedLockVersion: 0,
     activePath: "SKILL.md",
-    files: [],
+    files: initial.files,
     validation: { status: "valid", errors: [], warnings: [] },
     dirty: false,
   };
@@ -401,12 +403,13 @@ export async function loadNewSkillStudioAction(
     skillId: null,
   });
   if (!context) throw new Error("Agent tidak ditemukan.");
+  const initial = createInitialSkillStudioState({ agentId: GLOBAL_AGENT_ID, lockVersion: 0 });
   return {
     skillId: null,
-    lockVersion: context.lockVersion,
+    lockVersion: 0,
     publicationStatus: "unpublished",
     archivedAt: null,
-    files: [],
+    files: initial.files,
     selectedPath: "SKILL.md",
     validation: null,
     dirty: false,

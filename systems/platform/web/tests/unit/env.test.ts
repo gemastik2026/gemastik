@@ -14,7 +14,7 @@ function setValidServerEnvironment() {
     OLLAMA_BASE_URL: "http://127.0.0.1:11434",
     GOV_AGENT_INSTITUTION_SLUG: "pemkab-bojonegoro",
     GOV_AGENT_AGENT_NAME: "PPID Agent",
-    GOV_AGENT_VAULT_KEY: key,
+    MCP_CREDENTIAL_KEY_BASE64: key,
     GOV_AGENT_COOKIE_HASH_KEY: key,
     GOV_AGENT_ATTACHMENT_KEY: key,
     GOV_AGENT_TRUSTED_IP_HEADER: "x-real-ip",

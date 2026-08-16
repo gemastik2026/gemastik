@@ -200,9 +200,13 @@ export function skillCreatorReducer(
             },
           };
         }
+        const completedStatus: CreatorStatus = !event.continue && state.status === "running"
+          ? "waiting_admin"
+          : state.status;
         if (event.workspaceVersion === state.workspaceVersion) {
           return {
             ...state,
+            status: completedStatus,
             error: null,
             events: [...state.events, event],
             timeline: [...state.timeline, timelineEntry],
@@ -212,7 +216,7 @@ export function skillCreatorReducer(
         const files = workingFilesFromSnapshot(event.snapshot, state.sessionId);
         return {
           ...state,
-          status: state.status === "running" ? "running" : state.status,
+          status: completedStatus,
           workspaceVersion: event.workspaceVersion,
           sessionState: "active",
           canRecoverSession: false,

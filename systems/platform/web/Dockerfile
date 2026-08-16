@@ -87,6 +87,7 @@ RUN set -eux; \
   mkdir -p /opt/creator-runtime/usr/local/lib; \
   cp -aL /usr/local/lib/libpython3.13.so.1.0 /opt/creator-runtime/usr/local/lib/libpython3.13.so.1.0; \
   cp -a /usr/local/lib/python3.13 /opt/creator-runtime/usr/local/lib/python3.13; \
+  python3 -m pip install --no-cache-dir --only-binary=:all: --target /opt/creator-runtime/usr/local/lib/python3.13/site-packages PyYAML==6.0.2; \
   # tkinter is a GUI stdlib module whose libtk8.6/libtcl8.6 are not shipped in
   # the slim base; it is excluded so every copied module is self-contained.
   rm -f /opt/creator-runtime/usr/local/lib/python3.13/lib-dynload/_tkinter*.so; \
@@ -111,7 +112,7 @@ RUN set -eux; \
   cp -a /usr/lib/locale /opt/creator-runtime/usr/lib/locale; \
   cp -a /usr/lib/x86_64-linux-gnu/gconv /opt/creator-runtime/usr/lib/x86_64-linux-gnu/gconv; \
   cp -a /etc/nsswitch.conf /opt/creator-runtime/etc/nsswitch.conf; \
-  mkdir -p /opt/creator-runtime/proc /opt/creator-runtime/dev /opt/creator-runtime/tmp /opt/creator-runtime/workspace
+  mkdir -p /opt/creator-runtime/proc /opt/creator-runtime/dev /opt/creator-runtime/tmp /opt/creator-runtime/workspace /opt/creator-runtime/opt/skill-creator-toolkit
 
 
 FROM base AS development
@@ -147,12 +148,24 @@ COPY systems/platform/web/atlassian.design.md systems/platform/web/
 COPY contracts contracts
 COPY .env.example .env.example
 
+# Official OpenAI Skill Creator toolkit. It is a server-only, read-only asset
+# mounted into the Bubblewrap child; it is never exposed as a browser bundle or
+# copied into a user's Skill package.
+COPY skills-reference/openai-skill-creator /opt/skill-creator-toolkit
+
 # Deterministic inner root for the isolated Creator shell: assembled on
 # Debian Bookworm (glibc) so bash/node/python run from /opt/creator-runtime.
 # No application source, .env files, keys, or docker sockets are copied in.
 COPY --from=creator-shell-runtime /opt/creator-runtime /opt/creator-runtime
 COPY --from=creator-shell-runtime /opt/creator-shell-seccomp.bpf /opt/creator-shell-seccomp.bpf
 COPY --from=creator-shell-runtime /opt/creator-shell-seccomp.json /opt/creator-shell-seccomp.json
+
+# Bubblewrap relies on an unprivileged user namespace. Keep the development
+# web process non-root so the inner Creator shell can create that namespace;
+# make the copied app tree writable for Next's dev cache and npm install.
+RUN mkdir -p /usr/src/app/systems/platform/web/.next \
+ && chown -R 1000:1000 /usr/src/app
+USER 1000:1000
 
 WORKDIR /usr/src/app/systems/platform/web
 CMD ["sh", "-c", "npm install --legacy-peer-deps --include=optional && npm run dev --workspace @gemastik/platform-web -- --hostname 0.0.0.0"]
@@ -164,6 +177,7 @@ FROM base AS builder
 
 COPY systems/platform/web systems/platform/web
 COPY contracts contracts
+COPY skills-reference/openai-skill-creator skills-reference/openai-skill-creator
 
 WORKDIR /usr/src/app/systems/platform/web
 RUN npm run build --workspace @gemastik/platform-web
@@ -183,6 +197,8 @@ COPY --from=builder /usr/src/app/systems/platform/web/.next/standalone ./
 COPY --from=builder /usr/src/app/systems/platform/web/.next/static ./systems/platform/web/.next/static
 COPY --from=builder /usr/src/app/systems/platform/web/public ./systems/platform/web/public
 COPY --from=builder /usr/src/app/contracts ./contracts
+
+COPY --from=builder /usr/src/app/skills-reference/openai-skill-creator /opt/skill-creator-toolkit
 
 COPY --from=creator-shell-runtime /opt/creator-runtime /opt/creator-runtime
 COPY --from=creator-shell-runtime /opt/creator-shell-seccomp.bpf /opt/creator-shell-seccomp.bpf

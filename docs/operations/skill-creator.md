@@ -103,6 +103,11 @@ cd systems/platform/web
 npm run verify:skill-creator
 ```
 
+The accepted browser/AI-plane journey is recorded in
+[`Skill Creator AI-plane E2E acceptance`](../quality/skill-creator-ai-e2e-acceptance.md).
+It must show a promoted `exec_shell` checkpoint, valid package validation, and
+the terminal `ready` event before the feature is considered operational.
+
 Rollout order: verify the image and model, verify the flag-off route returns
 404, verify one platform create and one workspace create with the flag enabled,
 then keep the flag enabled in the deployment. Manual editor, import,

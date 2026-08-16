@@ -36,6 +36,7 @@ import {
   CreatorShellResourceLimitError,
   type CreatorExecutorClock,
 } from "./shell-executor";
+import { CreatorMemorySession } from "./session";
 
 export type CreatorWorkspaceManagerDeps = {
   executor: CreatorShellExecutor | (() => CreatorShellExecutor);
@@ -73,6 +74,7 @@ type SessionEntry = {
   lastActivityAt: Date;
   createdAt: Date;
   cleanupRetry: boolean;
+  agentSession: CreatorMemorySession;
 };
 
 type OutcomeParts = {
@@ -243,6 +245,7 @@ export function createCreatorWorkspaceManager(
   }
 
   async function retryRemoval(entry: SessionEntry): Promise<void> {
+    entry.agentSession.dispose();
     try {
       await rm(entry.rootPath, { recursive: true, force: true });
       registry.delete(entry.sessionId);
@@ -253,6 +256,7 @@ export function createCreatorWorkspaceManager(
 
   async function stopEntry(entry: SessionEntry): Promise<void> {
     entry.status = "stopping";
+    entry.agentSession.dispose();
     if (entry.activeAbortController !== null) {
       entry.activeAbortController.abort();
     }
@@ -412,6 +416,7 @@ export function createCreatorWorkspaceManager(
         lastActivityAt: now,
         createdAt: now,
         cleanupRetry: false,
+        agentSession: new CreatorMemorySession(sessionId),
       };
       registry.set(sessionId, entry);
       ensureSweeper();
@@ -432,6 +437,20 @@ export function createCreatorWorkspaceManager(
     } finally {
       release();
     }
+  }
+
+  function getAgentSession(input: CreatorSessionAuth): CreatorMemorySession {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    return entry.agentSession;
+  }
+
+  function disposeAgentSession(input: CreatorSessionAuth): void {
+    const entry = registry.get(input.sessionId);
+    if (entry === undefined) return;
+    if (entry.actorHash !== hashActor(input.actorId)) return;
+    if (entry.scope !== normalizeScope(input.scope)) return;
+    entry.agentSession.dispose();
   }
 
   async function withStablePackage<T>(input: CreatorSessionAuth & {
@@ -602,6 +621,7 @@ export function createCreatorWorkspaceManager(
     const target = globalThis as typeof globalThis & {
       [CREATOR_WORKSPACE_MANAGER_KEY]?: CreatorWorkspaceManager;
     };
+    for (const entry of registry.values()) entry.agentSession.dispose();
     if (target[CREATOR_WORKSPACE_MANAGER_KEY] === manager) {
       delete target[CREATOR_WORKSPACE_MANAGER_KEY];
     }
@@ -610,6 +630,8 @@ export function createCreatorWorkspaceManager(
   const manager: CreatorWorkspaceManager = {
     createSession,
     getSession,
+    getAgentSession,
+    disposeAgentSession,
     readStablePackage,
     withStablePackage,
     executeShell,

@@ -50,16 +50,24 @@ extra: dipertahankan
 Gunakan sumber resmi.
 `;
 
+const openaiYaml = `interface:
+  display_name: "Layanan PPID"
+  short_description: "Menjawab pertanyaan layanan PPID"
+  default_prompt: "Gunakan $layanan-ppid untuk menjawab pertanyaan layanan."
+`;
+
 describe("untrusted Skill package validation", () => {
   it("normalizes one wrapper root and preserves text plus binary files", async () => {
     const bytes = await zip([
       { path: "wrapped/SKILL.md", body: skill },
+      { path: "wrapped/agents/openai.yaml", body: openaiYaml },
       { path: "wrapped/scripts/read.ts", body: "export const value = 1;\n" },
       { path: "wrapped/assets/logo.png", body: Buffer.from([0, 1, 2, 3]) },
     ]);
     const parsed = await parseSkillUpload({ fileName: "layanan.zip", bytes });
     expect(parsed.files.map((file) => [file.path, file.isText])).toEqual([
       ["SKILL.md", true],
+      ["agents/openai.yaml", true],
       ["assets/logo.png", false],
       ["scripts/read.ts", true],
     ]);
@@ -147,6 +155,7 @@ Body
   it("rejects archives exceeding file count", async () => {
     const archive = new yazl.ZipFile();
     archive.addBuffer(Buffer.from("---\nname: test\ndescription: test\n---\nbody"), "SKILL.md", { mtime: new Date("1980-01-01T00:00:00.000Z"), mode: 0o100644 });
+    archive.addBuffer(Buffer.from("interface:\n  display_name: Test\n  short_description: A valid test description.\n  default_prompt: Use $test for testing.\n"), "agents/openai.yaml", { mtime: new Date("1980-01-01T00:00:00.000Z"), mode: 0o100644 });
     for (let i = 0; i < 510; i++) {
       archive.addBuffer(Buffer.from("x"), `file${i}.txt`, { mtime: new Date("1980-01-01T00:00:00.000Z"), mode: 0o100644 });
     }
@@ -166,19 +175,19 @@ Body
 
   it("accepts a single SKILL.md without treating its bytes as instructions", async () => {
     const parsed = await parseSkillUpload({ fileName: "SKILL.md", bytes: Buffer.from(skill) });
-    expect(parsed.files).toHaveLength(1);
+    expect(parsed.files).toHaveLength(2);
     expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
   });
 
   it("accepts .skill file as plain UTF-8 text, not ZIP", async () => {
     const parsed = await parseSkillUpload({ fileName: "my-skill.skill", bytes: Buffer.from(skill) });
-    expect(parsed.files).toHaveLength(1);
+    expect(parsed.files).toHaveLength(2);
     expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
   });
 
   it("accepts .md file as plain UTF-8 text, not ZIP", async () => {
     const parsed = await parseSkillUpload({ fileName: "my-skill.md", bytes: Buffer.from(skill) });
-    expect(parsed.files).toHaveLength(1);
+    expect(parsed.files).toHaveLength(2);
     expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
   });
 
