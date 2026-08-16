@@ -32,8 +32,12 @@ export function ActivityStream({
 }) {
   const transcriptById = new Map(transcript.map((item) => [item.id, item]));
   const eventById = new Map(events.map((event) => [event.eventId, event]));
+  const visibleTimeline = timeline.filter((entry) => {
+    if (entry.kind !== "event") return true;
+    return eventById.get(entry.id)?.type !== "session_started";
+  });
   const lastTranscriptId =
-    [...timeline].reverse().find((entry) => entry.kind === "transcript")?.id ?? null;
+    [...visibleTimeline].reverse().find((entry) => entry.kind === "transcript")?.id ?? null;
   const waitingQuestionId = status === "waiting_admin" ? lastTranscriptId : null;
 
   useEffect(() => {
@@ -44,7 +48,7 @@ export function ActivityStream({
 
   return (
     <ol aria-label="Aktivitas pembuatan skill" className="flex flex-col gap-3">
-      {timeline.map((entry) => {
+      {visibleTimeline.map((entry) => {
         if (entry.kind === "transcript") {
           const item = transcriptById.get(entry.id);
           if (!item) return null;
@@ -76,7 +80,7 @@ export function ActivityStream({
         );
       })}
 
-      {timeline.length === 0 ? (
+      {visibleTimeline.length === 0 ? (
         <li>
           <p className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
             Mulai dengan memberikan arahan di bawah. AI akan menunjukkan setiap aktivitas di sini.

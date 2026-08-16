@@ -1,0 +1,94 @@
+import type { ComponentProps } from "react";
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it, vi } from "vitest";
+import type {
+  CreatorEventEnvelope,
+  CreatorTranscriptItem,
+} from "@/lib/skill-creator/contracts";
+import { ActivityStream } from "@/components/skill-creator/activity-stream";
+
+const SESSION_ID = "00000000-0000-4000-8000-000000000001";
+const OPERATION_ID = "00000000-0000-4000-8000-000000000002";
+const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-000000000003";
+
+function eventId(suffix: string) {
+  return `00000000-0000-4000-8000-${suffix.padStart(12, "0")}`;
+}
+
+const sessionStartedEvent = {
+  type: "session_started",
+  eventId: eventId("1"),
+  version: 1,
+  sessionId: SESSION_ID,
+  sequence: 0,
+  operationId: OPERATION_ID,
+  createdAt: "2026-08-16T00:00:00.000Z",
+  mode: "collaborative",
+  workflowRevisionId: WORKFLOW_REVISION_ID,
+} as CreatorEventEnvelope;
+
+const activityCompletedEvent = {
+  type: "activity_completed",
+  eventId: eventId("2"),
+  version: 1,
+  sessionId: SESSION_ID,
+  sequence: 1,
+  operationId: OPERATION_ID,
+  createdAt: "2026-08-16T00:00:01.000Z",
+  activityId: eventId("3"),
+  capability: "run_validation",
+  title: "Validasi",
+  result: { ok: true },
+} as CreatorEventEnvelope;
+
+const adminTranscript: CreatorTranscriptItem = {
+  id: eventId("4"),
+  role: "admin",
+  content: "Buat skill untuk merangkum laporan.",
+  createdAt: "2026-08-16T00:00:02.000Z",
+};
+
+type ActivityStreamProps = ComponentProps<typeof ActivityStream>;
+
+function props(overrides: Partial<ActivityStreamProps> = {}): ActivityStreamProps {
+  return {
+    transcript: [],
+    events: [],
+    timeline: [],
+    status: "waiting_admin",
+    savedTargetExists: false,
+    onSelectArtifact: vi.fn(),
+    onRetry: vi.fn(),
+    onContinueManual: vi.fn(),
+    onRestartFromSaved: vi.fn(),
+    ...overrides,
+  };
+}
+
+describe("ActivityStream", () => {
+  it("shows only the empty instruction when the timeline contains only the session handshake", () => {
+    render(<ActivityStream {...props({
+      events: [sessionStartedEvent],
+      timeline: [{ kind: "event", id: sessionStartedEvent.eventId }],
+    })} />);
+
+    expect(screen.getByText("Mulai dengan memberikan arahan di bawah. AI akan menunjukkan setiap aktivitas di sini.")).toBeInTheDocument();
+    expect(screen.queryByText("Workflow Creator aktif")).not.toBeInTheDocument();
+  });
+
+  it("hides the empty instruction after a real transcript entry and keeps activity cards", () => {
+    render(<ActivityStream {...props({
+      transcript: [adminTranscript],
+      events: [sessionStartedEvent, activityCompletedEvent],
+      timeline: [
+        { kind: "event", id: sessionStartedEvent.eventId },
+        { kind: "transcript", id: adminTranscript.id },
+        { kind: "event", id: activityCompletedEvent.eventId },
+      ],
+    })} />);
+
+    expect(screen.queryByText("Mulai dengan memberikan arahan di bawah. AI akan menunjukkan setiap aktivitas di sini.")).not.toBeInTheDocument();
+    expect(screen.getByText("Anda")).toBeInTheDocument();
+    expect(screen.getByText("Validasi")).toBeInTheDocument();
+  });
+});
