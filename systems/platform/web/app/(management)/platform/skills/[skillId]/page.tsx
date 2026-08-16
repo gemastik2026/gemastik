@@ -1,14 +1,10 @@
 import { notFound } from "next/navigation";
-import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { requirePlatformManagementContext } from "@/lib/auth/access";
 import { createSkillRevisionService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { serverEnv } from "@/lib/env";
-import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
 import { toStudioState } from "@/lib/skills/editor-state";
-import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import type { SkillStudioState } from "@/lib/skills/types";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
@@ -20,12 +16,7 @@ import {
   inspectSkillUploadStudioAction,
   validateSkillStudioAction,
   loadMcpReferenceAction,
-  publishSkillAction,
-  saveCreatorSessionAction,
-  validateCreatorSessionAction,
 } from "../actions";
-
-const PLATFORM_CREATOR_SCOPE: CreatorRunRequest["scope"] = { kind: "platform" };
 
 async function loadEditor(
   management: PlatformManagementActorContext,
@@ -54,7 +45,6 @@ export default async function EditPlatformSkillPage({
   const { skillId } = await params;
   const management = await requirePlatformManagementContext();
 
-  const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
   const loadStudio = loadEditor(management, skillId).catch(() => notFound());
 
   const [result, mcpConnections, mcpError] = await Promise.all([
@@ -65,40 +55,7 @@ export default async function EditPlatformSkillPage({
     ),
   ]).then(([studio, [connections, error]]) => [studio, connections, error] as const);
 
-  const { state, packageRevisionId, systemRole } = result;
-
-  if (creatorEnabled) {
-    serverEnv();
-    // Editing the system workflow itself is only reachable on this platform
-    // route and must pin the exact revision loaded at page start so a save in
-    // another tab never changes the workflow this session runs against.
-    const creatorAvailability = await loadCreatorAvailability(
-      systemRole === "skill_creator_workflow" ? packageRevisionId ?? undefined : undefined,
-      "Workflow Creator tidak dapat dimuat saat ini. Anda tetap dapat menyunting Skill secara manual.",
-    );
-    return (
-      <SkillCreatorWorkspace
-        initialStudioState={state}
-        agentId={GLOBAL_AGENT_ID}
-        creatorAvailability={creatorAvailability}
-        scope={PLATFORM_CREATOR_SCOPE}
-        baselineRevisionId={packageRevisionId}
-        basePath="/platform/skills"
-        onSave={saveSkillStudioAction}
-        onSaveCreator={saveCreatorSessionAction}
-        onPublish={publishSkillAction}
-        onReload={loadLatestSkillStudioAction.bind(null, skillId)}
-        onInspect={inspectSkillUploadStudioAction}
-        onValidate={validateSkillStudioAction}
-        onValidateCreator={validateCreatorSessionAction}
-        mcpReference={{
-          initialConnections: mcpConnections,
-          onRefresh: loadMcpReferenceAction,
-          error: mcpError,
-        }}
-      />
-    );
-  }
+  const { state, packageRevisionId } = result;
 
   return (
     <div className="flex flex-col gap-6">

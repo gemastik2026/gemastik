@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SkillCollection } from "@/components/agents/skill-collection";
@@ -73,6 +73,48 @@ async function clickMenuItem(name: string, itemName: string) {
 }
 
 describe("SkillCollection", () => {
+  it("separates the manual editor and Skill Creator navigation", async () => {
+    render(
+      <SkillCollection
+        items={[sampleItems[0]!]}
+        skillsBasePath="/platform/skills"
+        creatorEnabled
+        onPublish={vi.fn()}
+        onUnpublish={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+        onHardDelete={vi.fn()}
+        onDuplicate={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole("button", { name: "Tambah Skill" })).toHaveAttribute("href", "/platform/skills/new");
+    expect(screen.getByRole("button", { name: "Skill Creator" })).toHaveAttribute("href", "/platform/skills/creator/new");
+
+    await openMenu("Layanan PPID");
+    expect(await screen.findByRole("menuitem", { name: "Buka" })).toBeInTheDocument();
+    expect(await screen.findByRole("menuitem", { name: "Buka di Skill Creator" })).toBeInTheDocument();
+  });
+
+  it("hides Creator links when the feature is disabled", async () => {
+    render(
+      <SkillCollection
+        items={[sampleItems[0]!]}
+        skillsBasePath="/platform/skills"
+        onPublish={vi.fn()}
+        onUnpublish={vi.fn()}
+        onArchive={vi.fn()}
+        onRestore={vi.fn()}
+        onHardDelete={vi.fn()}
+        onDuplicate={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Skill Creator" })).not.toBeInTheDocument();
+    await openMenu("Layanan PPID");
+    expect(screen.queryByRole("menuitem", { name: "Buka di Skill Creator" })).not.toBeInTheDocument();
+  });
+
   it("shows Platform and inactive institution owner labels", () => {
     render(
       <SkillCollection

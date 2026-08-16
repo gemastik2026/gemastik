@@ -112,10 +112,14 @@ vi.mock("@/app/(management)/workspace/[institutionSlug]/skills/studio-actions", 
   loadMcpReferenceAction: mocks.loadMcpReferenceAction,
 }));
 
-import NewPlatformSkillPage from "@/app/(management)/platform/skills/new/page";
-import EditPlatformSkillPage from "@/app/(management)/platform/skills/[skillId]/page";
-import NewWorkspaceSkillPage from "@/app/(management)/workspace/[institutionSlug]/skills/new/page";
-import EditWorkspaceSkillPage from "@/app/(management)/workspace/[institutionSlug]/skills/[skillId]/page";
+import NewPlatformSkillPage from "@/app/(management)/platform/skills/creator/new/page";
+import EditPlatformSkillPage from "@/app/(management)/platform/skills/creator/[skillId]/page";
+import NewWorkspaceSkillPage from "@/app/(management)/workspace/[institutionSlug]/skills/creator/new/page";
+import EditWorkspaceSkillPage from "@/app/(management)/workspace/[institutionSlug]/skills/creator/[skillId]/page";
+import NewPlatformManualSkillPage from "@/app/(management)/platform/skills/new/page";
+import EditPlatformManualSkillPage from "@/app/(management)/platform/skills/[skillId]/page";
+import NewWorkspaceManualSkillPage from "@/app/(management)/workspace/[institutionSlug]/skills/new/page";
+import EditWorkspaceManualSkillPage from "@/app/(management)/workspace/[institutionSlug]/skills/[skillId]/page";
 
 const ACTOR_ID = "00000000-0000-4000-8000-00000000000a";
 const SKILL_ID = "00000000-0000-4000-8000-00000000000b";
@@ -248,7 +252,8 @@ beforeEach(() => {
   mocks.createSupabaseSkillRepository.mockReturnValue({
     loadAgentContext: vi.fn().mockResolvedValue({ lockVersion: 2, packageId: null }),
   } as never);
-  mocks.createInitialSkillStudioState.mockReturnValue(createStudioState());
+  mocks.createInitialSkillStudioState.mockImplementation((input: { lockVersion?: number }) =>
+    createStudioState({ lockVersion: input.lockVersion ?? 1 }));
   mocks.loadCreatorPageBootstrap.mockResolvedValue({
     status: "available",
     workflowRevisionId: WORKFLOW_REVISION_ID,
@@ -271,8 +276,12 @@ describe("Skill Creator create/edit page wiring", () => {
     expect(mocks.workspaceProps).toHaveLength(1);
     expect(mocks.studioProps).toHaveLength(0);
     const props = last(mocks.workspaceProps);
-    expect(props.initialStudioState).toMatchObject({ skillId: null, lockVersion: 1 });
+    expect(props.initialStudioState).toMatchObject({ skillId: null, lockVersion: 0 });
     expect(props.baselineRevisionId).toBeNull();
+    expect(props.intent).toBe("create");
+    expect(props).not.toHaveProperty("onSave");
+    expect(props).not.toHaveProperty("onInspect");
+    expect(props).not.toHaveProperty("mcpReference");
     expect(props.creatorAvailability).toEqual({
       status: "available",
       workflowRevisionId: WORKFLOW_REVISION_ID,
@@ -288,6 +297,7 @@ describe("Skill Creator create/edit page wiring", () => {
     expect(props.scope).toEqual({ kind: "workspace", institutionSlug: SLUG });
     expect(props.initialStudioState).toMatchObject({ skillId: null });
     expect(props.baselineRevisionId).toBeNull();
+    expect(props.intent).toBe("create");
   });
 
   it("platform edit renders SkillCreatorWorkspace with the active revision and real lifecycle fields", async () => {
@@ -304,6 +314,7 @@ describe("Skill Creator create/edit page wiring", () => {
       publicationStatus: "published",
       archivedAt: null,
     });
+    expect(props.intent).toBe("edit");
     expect(mocks.createSkillRevisionService).toHaveBeenCalledTimes(1);
   });
 
@@ -327,6 +338,7 @@ describe("Skill Creator create/edit page wiring", () => {
       publicationStatus: "unpublished",
       archivedAt: "2026-08-01T00:00:00.000Z",
     });
+    expect(props.intent).toBe("edit");
 
     const loadInput = load.mock.calls[0]![0] as Record<string, unknown>;
     expect(loadInput.scope).toMatchObject({
@@ -356,15 +368,12 @@ describe("Skill Creator create/edit page wiring", () => {
     }
   });
 
-  it("binds platform Save, Publish, reload, inspect, validate, and MCP reference to scoped actions", async () => {
-    await render(await NewPlatformSkillPage());
-    const props = last(mocks.workspaceProps);
+  it("binds the platform manual editor to scoped actions", async () => {
+    await render(await NewPlatformManualSkillPage());
+    const props = last(mocks.studioProps);
 
     await props.onSave(createStudioState());
     expect(mocks.saveSkillStudioAction).toHaveBeenCalledTimes(1);
-
-    await props.onPublish(SKILL_ID, 2);
-    expect(mocks.publishSkillAction).toHaveBeenCalledWith(SKILL_ID, 2);
 
     await props.onReload();
     expect(mocks.loadNewSkillStudioAction).toHaveBeenCalledTimes(1);
@@ -375,7 +384,7 @@ describe("Skill Creator create/edit page wiring", () => {
     await props.onValidate([]);
     expect(mocks.validateSkillStudioAction).toHaveBeenCalledWith([]);
 
-    await props.mcpReference.onRefresh();
+    await props.onRefreshMcpReference();
     expect(mocks.loadMcpReferenceAction).toHaveBeenCalledTimes(1);
   });
 
@@ -390,15 +399,12 @@ describe("Skill Creator create/edit page wiring", () => {
     expect(mocks.validateCreatorSessionAction).toHaveBeenCalledWith("session-id", 7);
   });
 
-  it("binds workspace Save, Publish, reload, inspect, validate, and MCP reference to scoped actions", async () => {
-    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG }) }));
-    const props = last(mocks.workspaceProps);
+  it("binds the workspace manual editor to scoped actions", async () => {
+    await render(await NewWorkspaceManualSkillPage({ params: Promise.resolve({ institutionSlug: SLUG }) }));
+    const props = last(mocks.studioProps);
 
     await props.onSave(createStudioState());
     expect(mocks.saveSkillStudioAction).toHaveBeenCalledWith(SLUG, expect.anything());
-
-    await props.onPublish(SKILL_ID, 2);
-    expect(mocks.publishSkillAction).toHaveBeenCalledWith(SLUG, SKILL_ID, 2);
 
     await props.onReload();
     expect(mocks.loadNewSkillStudioAction).toHaveBeenCalledWith(SLUG);
@@ -409,7 +415,7 @@ describe("Skill Creator create/edit page wiring", () => {
     await props.onValidate([]);
     expect(mocks.validateSkillStudioAction).toHaveBeenCalledWith(SLUG, []);
 
-    await props.mcpReference.onRefresh();
+    await props.onRefreshMcpReference();
     expect(mocks.loadMcpReferenceAction).toHaveBeenCalledWith(SLUG);
   });
 
@@ -477,10 +483,10 @@ describe("Skill Creator create/edit page wiring", () => {
   it("renders the manual SkillStudio fallback and never mounts the stream client when the flag is off", async () => {
     process.env.SKILL_CREATOR_ENABLED = "false";
 
-    await render(await NewPlatformSkillPage());
-    await render(await EditPlatformSkillPage({ params: Promise.resolve({ skillId: SKILL_ID }) }));
-    await render(await NewWorkspaceSkillPage({ params: Promise.resolve({ institutionSlug: SLUG }) }));
-    await render(await EditWorkspaceSkillPage({
+    await render(await NewPlatformManualSkillPage());
+    await render(await EditPlatformManualSkillPage({ params: Promise.resolve({ skillId: SKILL_ID }) }));
+    await render(await NewWorkspaceManualSkillPage({ params: Promise.resolve({ institutionSlug: SLUG }) }));
+    await render(await EditWorkspaceManualSkillPage({
       params: Promise.resolve({ institutionSlug: SLUG, skillId: SKILL_ID }),
     }));
 
@@ -499,6 +505,27 @@ describe("Skill Creator create/edit page wiring", () => {
       });
       expect(props.revisionId).toBe(ACTIVE_REVISION_ID);
     }
+  });
+
+  it("keeps the manual routes as SkillStudio even when Creator is enabled", async () => {
+    await render(await NewPlatformManualSkillPage());
+    await render(await EditPlatformManualSkillPage({ params: Promise.resolve({ skillId: SKILL_ID }) }));
+    await render(await NewWorkspaceManualSkillPage({ params: Promise.resolve({ institutionSlug: SLUG }) }));
+    await render(await EditWorkspaceManualSkillPage({
+      params: Promise.resolve({ institutionSlug: SLUG, skillId: SKILL_ID }),
+    }));
+
+    expect(mocks.workspaceProps).toHaveLength(0);
+    expect(mocks.studioProps).toHaveLength(4);
+  });
+
+  it("does not expose Creator routes when the feature flag is off", async () => {
+    process.env.SKILL_CREATOR_ENABLED = "false";
+
+    await expect(NewPlatformSkillPage()).rejects.toThrow("NOT_FOUND");
+    expect(mocks.workspaceProps).toHaveLength(0);
+    expect(mocks.studioProps).toHaveLength(0);
+    expect(mocks.loadCreatorAvailability).not.toHaveBeenCalled();
   });
 
   it("lets only the platform route edit the system workflow and pins the revision loaded at page start", async () => {

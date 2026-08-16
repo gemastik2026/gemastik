@@ -1,5 +1,4 @@
 import { notFound } from "next/navigation";
-import { SkillCreatorWorkspace } from "@/components/skill-creator/skill-creator-workspace";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { getPpidSkillPreviewKey } from "@/components/skill-studio/ppid-skill-conversation-preview";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
@@ -7,10 +6,7 @@ import { createSkillRevisionService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { projectSkillMarkdown } from "@/lib/skills/skill-md";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { serverEnv } from "@/lib/env";
-import { loadCreatorAvailability } from "@/lib/skill-creator/workflow";
 import { toStudioState } from "@/lib/skills/editor-state";
-import type { CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
 import { getSkillTarget } from "@/lib/skills/queries";
@@ -20,9 +16,6 @@ import {
   inspectSkillUploadStudioAction,
   validateSkillStudioAction,
   loadMcpReferenceAction,
-  publishSkillAction,
-  saveCreatorSessionAction,
-  validateCreatorSessionAction,
 } from "../studio-actions";
 
 export default async function EditSkillPage({
@@ -32,9 +25,6 @@ export default async function EditSkillPage({
 }) {
   const { institutionSlug, skillId } = await params;
   const management = await requireInstitutionManagementContext(institutionSlug);
-
-  const creatorEnabled = process.env.SKILL_CREATOR_ENABLED === "true";
-  const creatorScope: CreatorRunRequest["scope"] = { kind: "workspace", institutionSlug };
 
   const repository = createSupabaseSkillRepository();
   const service = createSkillRevisionService(repository);
@@ -55,36 +45,6 @@ export default async function EditSkillPage({
   const state = toStudioState(loaded);
   const packageRevisionId = loaded.packageRevisionId;
   const basePath = `/workspace/${institutionSlug}/skills`;
-
-  if (creatorEnabled) {
-    serverEnv();
-    const creatorAvailability = await loadCreatorAvailability(
-      undefined,
-      "Workflow Creator tidak dapat dimuat saat ini. Anda tetap dapat menyunting Skill secara manual.",
-    );
-    return (
-      <SkillCreatorWorkspace
-        initialStudioState={state}
-        agentId={GLOBAL_AGENT_ID}
-        creatorAvailability={creatorAvailability}
-        scope={creatorScope}
-        baselineRevisionId={packageRevisionId}
-        basePath={basePath}
-        onSave={saveSkillStudioAction.bind(null, institutionSlug)}
-        onSaveCreator={saveCreatorSessionAction.bind(null, institutionSlug)}
-        onPublish={publishSkillAction.bind(null, institutionSlug)}
-        onReload={loadLatestSkillStudioAction.bind(null, institutionSlug, skillId)}
-        onInspect={inspectSkillUploadStudioAction.bind(null, institutionSlug)}
-        onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
-        onValidateCreator={validateCreatorSessionAction.bind(null, institutionSlug)}
-        mcpReference={{
-          initialConnections: mcpConnections,
-          onRefresh: loadMcpReferenceAction.bind(null, institutionSlug),
-          error: mcpError,
-        }}
-      />
-    );
-  }
 
   const previewKey = (() => {
     const skillMarkdown = loaded.files.find((file) => file.path === "SKILL.md")?.text;
