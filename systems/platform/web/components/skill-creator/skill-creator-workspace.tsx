@@ -4,16 +4,15 @@ import { useCallback, useEffect, useReducer, useRef, useState, useTransition } f
 import { AlertCircleIcon } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { UploadSurface } from "@/components/skill-studio/upload-surface";
-import type { McpReferenceProps, SkillSaveData, SkillStudioConflict, SkillStudioInspectAction } from "@/components/skill-studio/skill-editor-surface";
+import type { SkillSaveData, SkillStudioConflict } from "@/components/skill-studio/skill-editor-surface";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
-import type { CreatorMode, CreatorRunRequest } from "@/lib/skill-creator/contracts";
+import type { CreatorIntent, CreatorRunRequest } from "@/lib/skill-creator/contracts";
 import type { SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 import { PlatformOwnerSelect } from "@/components/admin/platform-owner-select";
 import type { ManagementActionResult } from "@/lib/management/action-result";
 import { createInitialSkillCreatorState, skillCreatorReducer } from "./reducer";
-import type { SkillCreatorAction, SkillCreatorState } from "./reducer";
+import type { SkillCreatorState } from "./reducer";
 import { createCreatorStreamController } from "./stream-client";
 import type { CreatorStreamController } from "./stream-client";
 import { CreatorHeader } from "./creator-header";
@@ -22,11 +21,7 @@ import { Composer } from "./composer";
 import { ArtifactDrawer } from "./artifact-drawer";
 import {
   createCreatorSession,
-  diffCreatorFiles,
-  getCreatorSession,
-  patchCreatorSession,
   stopCreatorSession,
-  verifyCreatorWorkspaceSnapshot,
   workspaceSnapshotFromFiles,
 } from "./workspace-client";
 
@@ -37,9 +32,9 @@ export type SkillCreatorWorkspaceProps = {
     | { status: "available"; workflowRevisionId: string }
     | { status: "unavailable"; code: string; message: string };
   scope: CreatorRunRequest["scope"];
+  intent: CreatorIntent;
   baselineRevisionId: string | null;
   basePath: string;
-  onSave(state: SkillStudioState): Promise<ManagementActionResult<SkillSaveData>>;
   onSaveCreator(
     sessionId: string,
     expectedWorkspaceVersion: number,
@@ -51,13 +46,11 @@ export type SkillCreatorWorkspaceProps = {
     lockVersion: number,
   ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>>;
   onReload(): Promise<SkillStudioState>;
-  onInspect: SkillStudioInspectAction;
   onValidate(files: SkillWorkingFile[]): Promise<ManagementActionResult<SkillValidationResult>>;
   onValidateCreator(
     sessionId: string,
     expectedWorkspaceVersion: number,
   ): Promise<ManagementActionResult<SkillValidationResult>>;
-  mcpReference: McpReferenceProps;
   ownerOptions?: PlatformOwnerOption[];
 };
 
@@ -66,16 +59,14 @@ export function SkillCreatorWorkspace({
   agentId,
   creatorAvailability,
   scope,
+  intent,
   baselineRevisionId,
   basePath,
-  onSave,
   onSaveCreator,
   onPublish,
   onReload,
-  onInspect,
   onValidate,
   onValidateCreator,
-  mcpReference,
   ownerOptions = [],
 }: SkillCreatorWorkspaceProps) {
   const [state, dispatch] = useReducer(
@@ -109,8 +100,6 @@ export function SkillCreatorWorkspace({
   const dispatchRef = useRef(dispatch);
   const controllerRef = useRef<CreatorStreamController | null>(null);
   const sessionGenerationRef = useRef(0);
-  const patchInFlightRef = useRef(false);
-  const mountedRef = useRef(true);
   const summaryRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef(scope);
   useEffect(() => {
@@ -123,14 +112,12 @@ export function SkillCreatorWorkspace({
     creatorAvailability.status === "available" ? creatorAvailability.workflowRevisionId : null;
 
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
-  const [patchWake, setPatchWake] = useState(0);
   const [conflict, setConflict] = useState<SkillStudioConflict | null>(null);
   const [savePending, startSaveTransition] = useTransition();
   const [publishPending, startPublishTransition] = useTransition();
   const [validatePending, startValidateTransition] = useTransition();
   const [composerValue, setComposerValue] = useState("");
   const [composerFocusKey, setComposerFocusKey] = useState(0);
-  const [attachOpen, setAttachOpen] = useState(false);
   const prevStatusRef = useRef<SkillCreatorState["status"]>(state.status);
   const drawerTriggerRef = useRef<HTMLElement | null>(null);
 
@@ -165,10 +152,6 @@ export function SkillCreatorWorkspace({
     }
   }, [agentId, baselineRevisionId]);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-  }, []);
-
   useEffect(() => {
     if (creatorAvailability.status !== "available") return;
     let cancelled = false;
@@ -198,62 +181,6 @@ export function SkillCreatorWorkspace({
     window.addEventListener("pagehide", handlePageHide);
     return () => window.removeEventListener("pagehide", handlePageHide);
   }, [state.sessionId, state.sessionState]);
-
-  useEffect(() => {
-    if (state.sessionId === null || state.sessionState !== "active" || patchInFlightRef.current) return;
-    let cancelled = false;
-    void (async () => {
-      const stableFiles = state.lastStableFiles;
-      const visibleFiles = state.studio.files;
-      const sessionId = state.sessionId;
-      if (sessionId === null) return;
-      const operations = await diffCreatorFiles(stableFiles, visibleFiles);
-      if (cancelled || operations.length === 0 || stateRef.current.sessionId === null) return;
-      patchInFlightRef.current = true;
-      dispatchRef.current({ type: "PATCH_STARTED", operations });
-      try {
-        const expectedWorkspaceVersion = stateRef.current.workspaceVersion;
-        const info = await patchCreatorSession({
-          sessionId,
-          scope: scopeRef.current,
-          expectedWorkspaceVersion,
-          operations,
-        });
-        if (stateRef.current.sessionId === sessionId) {
-          if (info.snapshot.workspaceVersion !== expectedWorkspaceVersion + 1 || !await verifyCreatorWorkspaceSnapshot(info.snapshot)) {
-            const latest = await getCreatorSession({ sessionId, scope: scopeRef.current });
-            dispatchRef.current({ type: "SESSION_CONFLICT", info: latest });
-          } else {
-            dispatchRef.current({ type: "PATCH_SUCCEEDED", info });
-          }
-        }
-      } catch (error) {
-        if (stateRef.current.sessionId === sessionId) {
-          const code = error instanceof Error && "code" in error ? String((error as { code: unknown }).code) : "CREATOR_PATCH_FAILED";
-          if (code === "CREATOR_WORKSPACE_CONFLICT") {
-            try {
-              const latest = await getCreatorSession({ sessionId, scope: scopeRef.current });
-              dispatchRef.current({ type: "SESSION_CONFLICT", info: latest });
-            } catch {
-              dispatchRef.current({ type: "PATCH_FAILED", error: { code, message: "Workspace server berubah. Muat ulang checkpoint Creator.", retryable: true } });
-            }
-          } else {
-            dispatchRef.current({
-              type: "PATCH_FAILED",
-              error: { code, message: code === "CREATOR_SESSION_GONE" ? "Sesi Creator sudah berakhir. Mulai sesi baru dari draft terakhir." : "Perubahan manual belum tersinkron ke workspace Creator.", retryable: code !== "CREATOR_SESSION_GONE" },
-            });
-          }
-        }
-      } finally {
-        patchInFlightRef.current = false;
-        const current = stateRef.current;
-        if (mountedRef.current && current.sessionId === sessionId && (current.studio.files !== visibleFiles || current.lastStableFiles !== stableFiles)) {
-          setPatchWake((wake) => wake + 1);
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [patchWake, state.sessionId, state.sessionState, state.workspaceVersion, state.lastStableFiles, state.studio.files]);
 
   useEffect(() => {
     const previous = prevStatusRef.current;
@@ -317,7 +244,7 @@ export function SkillCreatorWorkspace({
       ? currentState.studio.ownerRequest
         ? await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion, currentState.studio.ownerRequest)
         : await onSaveCreator(currentState.sessionId, currentState.workspaceVersion, currentState.studio.lockVersion)
-      : await onSave(current);
+      : { status: "unavailable" as const, message: "Sesi Creator belum aktif. Tunggu AI menyelesaikan inisialisasi." };
     if (result.status === "success") {
       if (currentState.sessionId !== null) {
         dispatch({ type: "SESSION_STOPPING" });
@@ -351,7 +278,7 @@ export function SkillCreatorWorkspace({
     } else {
       setOutcome(result);
     }
-  }), [onSave, onSaveCreator]);
+  }), [onSaveCreator]);
 
   const publish = useCallback(() => startPublishTransition(async () => {
     const current = stateRef.current;
@@ -412,10 +339,6 @@ export function SkillCreatorWorkspace({
     setOutcome(null);
   }, [conflict]);
 
-  const handleChangeMode = useCallback((mode: CreatorMode) => {
-    dispatch({ type: "SET_MODE", mode });
-  }, []);
-
   const handleStop = useCallback(() => {
     controllerRef.current?.stop("admin");
   }, []);
@@ -440,13 +363,6 @@ export function SkillCreatorWorkspace({
     dispatch({ type: "RESTART_FROM_SAVED" });
   }, []);
 
-  const handleContinueManual = useCallback(() => {
-    dispatch({
-      type: "SELECT_ARTIFACT",
-      artifact: { kind: "files", paths: [stateRef.current.studio.selectedPath] },
-    });
-  }, []);
-
   const handleSelectArtifact = useCallback((artifact: SkillCreatorState["selectedArtifact"]) => {
     dispatch({ type: "SELECT_ARTIFACT", artifact });
   }, []);
@@ -454,13 +370,6 @@ export function SkillCreatorWorkspace({
   const handleOpenFile = useCallback((path: string) => {
     dispatch({ type: "STUDIO_ACTION", action: { type: "SET_SELECTED_PATH", path } });
     dispatch({ type: "SELECT_ARTIFACT", artifact: { kind: "files", paths: [path] } });
-  }, []);
-
-  const handleOpenEditor = useCallback(() => {
-    dispatch({
-      type: "SELECT_ARTIFACT",
-      artifact: { kind: "files", paths: [stateRef.current.studio.selectedPath] },
-    });
   }, []);
 
   const handleComposerSubmit = useCallback(() => {
@@ -474,24 +383,12 @@ export function SkillCreatorWorkspace({
     }
   }, [composerValue]);
 
-  const handleApplyImport = useCallback((importData: {
-    importId: string;
-    kind: "entrypoint" | "package";
-    files: SkillWorkingFile[];
-    rootChecksum: string;
-    validation: SkillValidationResult;
-  }) => {
-    dispatch({ type: "STUDIO_ACTION", action: { type: "SET_FILES", files: importData.files } });
-    dispatch({
-      type: "STUDIO_ACTION",
-      action: { type: "SET_SELECTED_PATH", path: importData.files[0]?.path ?? "SKILL.md" },
-    });
-    setAttachOpen(false);
-  }, []);
-
   const hasSkillMd = state.studio.files.some((file) => file.path === "SKILL.md");
   const validationStatus = state.studio.validation?.status;
-  const canSave = validationStatus !== "invalid" && hasSkillMd;
+  const canSave = state.sessionId !== null
+    && state.sessionState === "active"
+    && validationStatus !== "invalid"
+    && hasSkillMd;
   const canPublish =
     (state.targetSkillId !== null || state.studio.skillId !== null)
     && state.studio.publicationStatus === "unpublished";
@@ -508,7 +405,7 @@ export function SkillCreatorWorkspace({
         canRecoverSession={state.canRecoverSession}
         publicationStatus={state.studio.publicationStatus}
         workflowRevisionId={state.workflowRevisionId}
-        mode={state.mode}
+        intent={intent}
         status={state.status}
         running={state.status === "running"}
         canSave={canSave}
@@ -517,12 +414,9 @@ export function SkillCreatorWorkspace({
         publishPending={publishPending}
         conflict={Boolean(conflict || state.sessionConflict)}
         aiDisabled={aiDisabled}
-        onChangeMode={handleChangeMode}
         onStop={handleStop}
-        onRecoverSession={handleRecoverSession}
         onSave={save}
         onPublish={publish}
-        onOpenEditor={handleOpenEditor}
       />
 
       {state.targetSkillId === null && state.studio.skillId === null && ownerOptions.length ? <PlatformOwnerSelect
@@ -547,7 +441,7 @@ export function SkillCreatorWorkspace({
           <AlertCircleIcon />
           <AlertTitle>Sesi Creator sudah berakhir</AlertTitle>
           <AlertDescription>
-            Draft terakhir tetap tersedia di editor. Mulai sesi baru dari draft terakhir untuk melanjutkan.
+            Draft terakhir tetap tersedia di workspace Creator. Mulai sesi baru dari draft terakhir untuk melanjutkan.
             <Button type="button" variant="outline" size="sm" className="mt-2" onClick={handleRecoverSession}>
               Mulai sesi baru dari draft terakhir
             </Button>
@@ -609,7 +503,6 @@ export function SkillCreatorWorkspace({
         savedTargetExists={savedTargetExists}
         onSelectArtifact={handleSelectArtifact}
         onRetry={handleRetry}
-        onContinueManual={handleContinueManual}
         onRestartFromSaved={handleRestartFromSaved}
       />
 
@@ -622,12 +515,7 @@ export function SkillCreatorWorkspace({
       </p>
       <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
         Sesi workspace: {state.sessionState}; versi {state.workspaceVersion}
-        {state.pendingManualPatch.length > 0 ? " · Menyinkronkan perubahan manual…" : ""}
       </p>
-
-      {attachOpen ? (
-        <UploadSurface onInspect={onInspect} onApply={handleApplyImport} />
-      ) : null}
 
       <Composer
         value={composerValue}
@@ -635,8 +523,6 @@ export function SkillCreatorWorkspace({
         onSubmit={handleComposerSubmit}
         disabled={aiDisabled}
         autoFocusKey={composerFocusKey}
-        onToggleAttach={() => setAttachOpen((open) => !open)}
-        attachOpen={attachOpen}
       />
 
       <ArtifactDrawer
@@ -649,7 +535,6 @@ export function SkillCreatorWorkspace({
         onValidate={handleValidate}
         validatePending={validatePending}
         onOpenFile={handleOpenFile}
-        mcpReference={mcpReference}
       />
     </div>
   );

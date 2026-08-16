@@ -8,14 +8,12 @@ import type {
   CreatorContextItem,
   CreatorEventEnvelope,
   CreatorEvaluationResult,
-  CreatorMode,
   CreatorStatus,
   CreatorTestCase,
   CreatorTranscriptItem,
 } from "@/lib/skill-creator/contracts";
 import type {
   CreatorSessionInfo,
-  CreatorWorkspacePatchOperation,
   CreatorWorkspaceSnapshot,
 } from "@/lib/skill-creator/workspace-contracts";
 import { workingFilesFromSnapshot } from "./workspace-client";
@@ -25,12 +23,10 @@ export type SkillCreatorState = {
   workflowRevisionId: string;
   workspaceVersion: number;
   sessionState: "starting" | "active" | "gone" | "stopping";
-  pendingManualPatch: CreatorWorkspacePatchOperation[];
   canRecoverSession: boolean;
   sessionConflict: CreatorSessionInfo | null;
   targetSkillId: string | null;
   baselineRevisionId: string | null;
-  mode: CreatorMode;
   status: CreatorStatus;
   studio: SkillStudioState;
   savedFiles: SkillWorkingFile[];
@@ -55,7 +51,6 @@ export type SkillCreatorState = {
 };
 
 export type SkillCreatorAction =
-  | { type: "SET_MODE"; mode: CreatorMode }
   | { type: "COMPOSER_SUBMITTED"; instruction: string }
   | { type: "EVENT"; event: CreatorEventEnvelope }
   | { type: "CONTEXT_APPENDED"; item: CreatorContextItem }
@@ -75,9 +70,6 @@ export type SkillCreatorAction =
   | { type: "SESSION_GONE" }
   | { type: "SESSION_RETIRED" }
   | { type: "SESSION_CONFLICT"; info: CreatorSessionInfo }
-  | { type: "PATCH_STARTED"; operations: CreatorWorkspacePatchOperation[] }
-  | { type: "PATCH_SUCCEEDED"; info: CreatorSessionInfo }
-  | { type: "PATCH_FAILED"; error: { code: string; message: string; retryable: boolean } }
   | { type: "SAVE_SUCCEEDED"; skillId: string; lockVersion: number }
   | { type: "PUBLISH_SUCCEEDED"; lockVersion: number };
 
@@ -125,9 +117,6 @@ export function skillCreatorReducer(
   action: SkillCreatorAction,
 ): SkillCreatorState {
   switch (action.type) {
-    case "SET_MODE":
-      return { ...state, mode: action.mode };
-
     case "COMPOSER_SUBMITTED": {
       const item = transcriptItem(
         crypto.randomUUID(),
@@ -401,57 +390,6 @@ export function skillCreatorReducer(
         },
       };
 
-    case "PATCH_STARTED":
-      return { ...state, pendingManualPatch: action.operations };
-
-    case "PATCH_SUCCEEDED": {
-      if (action.info.snapshot.workspaceVersion !== state.workspaceVersion + 1) {
-        return {
-          ...state,
-          status: "error",
-          pendingManualPatch: [],
-          sessionConflict: action.info,
-          error: {
-            code: "CREATOR_WORKSPACE_VERSION_GAP",
-            message: "Versi workspace berubah di server. Muat ulang checkpoint sebelum melanjutkan.",
-            retryable: true,
-          },
-        };
-      }
-      const files = state.sessionId === null
-        ? state.lastStableFiles
-        : workingFilesFromSnapshot(action.info.snapshot, action.info.sessionId);
-      return {
-        ...state,
-        sessionId: action.info.sessionId,
-        workflowRevisionId: action.info.workflowRevisionId,
-        workspaceVersion: action.info.snapshot.workspaceVersion,
-        sessionState: "active",
-        canRecoverSession: false,
-        sessionConflict: null,
-        lastStableFiles: files,
-        lastStableSnapshot: action.info.snapshot,
-        pendingManualPatch: [],
-        error: null,
-      };
-    }
-
-    case "PATCH_FAILED":
-      return {
-        ...state,
-        pendingManualPatch: [],
-        ...(action.error.code === "CREATOR_SESSION_GONE"
-          ? {
-              sessionId: null,
-              sessionState: "gone" as const,
-              status: "error" as const,
-              canRecoverSession: true,
-              sessionConflict: null,
-            }
-          : {}),
-        error: action.error,
-      };
-
     case "RETRY":
       return { ...state, status: "running", error: null };
 
@@ -469,7 +407,6 @@ export function skillCreatorReducer(
           dirty: false,
         },
         lastStableFiles: state.savedFiles,
-        pendingManualPatch: [],
         sessionConflict: null,
         transcript: [],
         context: [],
@@ -532,7 +469,6 @@ export function createInitialSkillCreatorState(input: {
   workflowRevisionId: string;
   targetSkillId: string | null;
   baselineRevisionId: string | null;
-  mode?: CreatorMode;
   files: SkillWorkingFile[];
   validation?: SkillValidationResult | null;
   workspaceVersion?: number;
@@ -546,12 +482,10 @@ export function createInitialSkillCreatorState(input: {
     workflowRevisionId: input.workflowRevisionId,
     workspaceVersion: input.workspaceVersion ?? 1,
     sessionState: input.sessionState ?? (input.sessionId ? "active" : "starting"),
-    pendingManualPatch: [],
     canRecoverSession: false,
     sessionConflict: null,
     targetSkillId: input.targetSkillId,
     baselineRevisionId: input.baselineRevisionId,
-    mode: input.mode ?? "collaborative",
     status: "idle",
     studio: {
       skillId: input.targetSkillId,

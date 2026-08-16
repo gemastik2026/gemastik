@@ -172,7 +172,7 @@ export function createCreatorStreamController(input: {
         operationId,
         expectedWorkspaceVersion: workspaceVersionOverride ?? stateBefore.workspaceVersion,
         scope: input.scope,
-        mode: stateBefore.mode,
+        mode: "autopilot",
         transcript: requestTranscript,
         context: stateBefore.context,
         testCases: stateBefore.testCases,

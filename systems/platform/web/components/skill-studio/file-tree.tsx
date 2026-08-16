@@ -11,21 +11,25 @@ export function FileTree({
   onAdd,
   onRename,
   onDelete,
+  readOnly = false,
 }: {
   files: SkillPackageFile[];
   activePath: string;
   onSelect: (path: string) => void;
-  onAdd: () => void;
-  onRename: (from: string, to: string) => void;
-  onDelete: (path: string) => void;
+  onAdd?: () => void;
+  onRename?: (from: string, to: string) => void;
+  onDelete?: (path: string) => void;
+  readOnly?: boolean;
 }) {
   return (
     <div className="mt-7 rounded-lg border border-border">
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
-        <span className="text-sm font-medium">File</span>
-        <Button type="button" variant="ghost" size="icon" onClick={onAdd} aria-label="Tambah file">
-          <PlusIcon />
-        </Button>
+        <span className="text-sm font-medium">File{readOnly ? " (baca saja)" : ""}</span>
+        {!readOnly ? (
+          <Button type="button" variant="ghost" size="icon" onClick={() => onAdd?.()} aria-label="Tambah file">
+            <PlusIcon />
+          </Button>
+        ) : null}
       </div>
       <ul role="tree" className="divide-y divide-border">
         {files.map((file) => (
@@ -42,7 +46,7 @@ export function FileTree({
                 <FileIcon className="h-4 w-4 shrink-0" />
               )}
               <span className="flex-1 truncate">{file.path}</span>
-              {file.path !== "SKILL.md" ? (
+              {!readOnly && file.path !== "SKILL.md" ? (
                 <div className="flex shrink-0 gap-0.5">
                   <button
                     type="button"
@@ -51,7 +55,7 @@ export function FileTree({
                     onClick={(e) => {
                       e.stopPropagation();
                       const name = window.prompt("Nama baru:", file.path);
-                      if (name && name !== file.path) onRename(file.path, name);
+                      if (name && name !== file.path) onRename?.(file.path, name);
                     }}
                   >
                     <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -64,7 +68,7 @@ export function FileTree({
                     aria-label={`Hapus ${file.path}`}
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDelete(file.path);
+                      onDelete?.(file.path);
                     }}
                   >
                     <Trash2Icon className="h-3 w-3" />

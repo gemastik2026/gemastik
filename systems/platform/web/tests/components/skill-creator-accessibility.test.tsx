@@ -75,6 +75,13 @@ async function buildResponse(request: CreatorRunRequest, boundary: Boundary): Pr
       }),
     );
   };
+  emit({
+    type: "working_files_changed",
+    workspaceVersion: request.expectedWorkspaceVersion + 1,
+    rootChecksum: snapshot.rootChecksum,
+    changedPaths: ["SKILL.md"],
+    diff: { created: [], updated: ["SKILL.md"], deleted: [], renamed: [] },
+  });
   for (const event of boundary.events ?? []) emit(event);
   emit({
     type: "operation_completed",
@@ -152,11 +159,6 @@ function createHarness(options: { script?: Boundary[]; published?: boolean; save
   });
   vi.stubGlobal("fetch", fetchMock);
 
-  const onSave = vi.fn().mockResolvedValue({
-    status: "success",
-    message: "Tersimpan.",
-    data: { skillId: TARGET_SKILL_ID, lockVersion: 2 },
-  });
   const onPublish = vi.fn().mockResolvedValue({
     status: "success",
     message: "Dipublikasikan.",
@@ -177,7 +179,6 @@ function createHarness(options: { script?: Boundary[]; published?: boolean; save
       scope={{ kind: "platform" }}
       baselineRevisionId={null}
       basePath="/platform/skills"
-      onSave={onSave}
       onSaveCreator={vi.fn().mockResolvedValue({
         status: "success",
         message: "Tersimpan.",
@@ -185,7 +186,6 @@ function createHarness(options: { script?: Boundary[]; published?: boolean; save
       })}
       onPublish={onPublish}
       onReload={vi.fn()}
-      onInspect={vi.fn()}
       onValidate={vi.fn().mockResolvedValue({
         status: "success",
         message: "Validasi sukses.",
@@ -196,11 +196,11 @@ function createHarness(options: { script?: Boundary[]; published?: boolean; save
         message: "Validasi sukses.",
         data: { status: "valid", errors: [], warnings: [] },
       })}
-      mcpReference={{ initialConnections: [], onRefresh: vi.fn(), error: null }}
+      intent={options.saved || options.published ? "edit" : "create"}
     />,
   );
 
-  return { ...utils, requestBodies, pending, fetchMock, onSave, onPublish };
+  return { ...utils, requestBodies, pending, fetchMock, onPublish };
 }
 
 const waitForRequests = (requestBodies: unknown[], count: number) =>
@@ -259,24 +259,21 @@ function scanForSeriousViolations(root: ParentNode = document.body): Violation[]
 }
 
 describe("SkillCreatorWorkspace accessibility", () => {
-  it("gives accessible names to mode, drawer, composer, Save, and Publish controls", async () => {
+  it("exposes the autopilot intent, read-only artifact, composer, Save, and Publish controls", async () => {
     const harness = createHarness();
     await waitForRequests(harness.requestBodies, 1);
 
-    expect(screen.getByRole("radio", { name: "Kolaboratif" })).toBeInTheDocument();
-    expect(screen.getByRole("radio", { name: "Otopilot" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Editor manual" })).toBeInTheDocument();
+    expect(screen.getByText("Membuat Skill baru")).toBeInTheDocument();
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Editor manual" })).not.toBeInTheDocument();
     expect(screen.getByRole("textbox", { name: "Instruksi untuk AI" })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Lampirkan paket/context" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Lampirkan paket/context" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Simpan" })).toBeInTheDocument();
 
     await userEvent.click(screen.getByRole("button", { name: "Simpan" }));
     expect(await screen.findByRole("button", { name: "Publikasikan" })).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
-    const dialog = await screen.findByRole("dialog");
-    expect(within(dialog).getByLabelText("Edit SKILL.md")).toBeInTheDocument();
-    expect(within(dialog).getByRole("button", { name: "Validasi" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox", { name: "Edit SKILL.md" })).not.toBeInTheDocument();
   });
 
   it("keeps Stop keyboard-operable while running", async () => {
@@ -325,8 +322,8 @@ describe("SkillCreatorWorkspace accessibility", () => {
     const harness = createHarness();
     await waitForRequests(harness.requestBodies, 1);
 
-    const editorButton = screen.getByRole("button", { name: "Editor manual" });
-    await userEvent.click(editorButton);
+    const resultButton = screen.getByRole("button", { name: "Lihat hasil" });
+    await userEvent.click(resultButton);
 
     const dialog = await screen.findByRole("dialog");
     const heading = within(dialog).getByRole("heading", { name: "File kerja" });
@@ -334,7 +331,7 @@ describe("SkillCreatorWorkspace accessibility", () => {
 
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
-    await waitFor(() => expect(document.activeElement).toBe(editorButton));
+    await waitFor(() => expect(document.activeElement).toBe(resultButton));
   });
 
   it("declares polite status and alert roles", async () => {
@@ -361,7 +358,7 @@ describe("SkillCreatorWorkspace accessibility", () => {
     const harness = createHarness();
     await waitForRequests(harness.requestBodies, 1);
 
-    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lihat hasil" }));
     const dialog = await screen.findByRole("dialog");
 
     expect(dialog.className).toContain("inset-0");
@@ -392,7 +389,7 @@ describe("SkillCreatorWorkspace accessibility", () => {
     const harness = createHarness();
     await waitForRequests(harness.requestBodies, 1);
 
-    await userEvent.click(screen.getByRole("button", { name: "Editor manual" }));
+    await userEvent.click(screen.getByRole("button", { name: "Lihat hasil" }));
     await screen.findByRole("dialog");
 
     const violations = scanForSeriousViolations();

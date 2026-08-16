@@ -118,6 +118,8 @@ describe("Creator Agents SDK factory", () => {
     const instructions = String(built.agent.instructions);
     expect(instructions).toContain("Revise the pinned existing Skill only");
     expect(instructions).toContain("Do not create a new Skill or a second package");
+    expect(instructions).toContain("For this existing Skill revision");
+    expect(instructions).not.toContain("For this new package");
     expect(instructions).not.toContain("For a new Skill, replace the starter");
   });
 

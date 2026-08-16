@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { PlusIcon, Trash2Icon } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,8 +12,6 @@ import {
 import { FileTree } from "@/components/skill-studio/file-tree";
 import { FileEditor } from "@/components/skill-studio/file-editor";
 import { SkillChangeDiff } from "@/components/skill-studio/skill-change-diff";
-import { McpReferencePanel } from "@/components/skill-studio/mcp-reference-panel";
-import type { McpReferenceProps } from "@/components/skill-studio/skill-editor-surface";
 import type {
   CreatorCriterion,
   CreatorEvaluationResult,
@@ -34,7 +31,6 @@ export function ArtifactDrawer({
   onValidate,
   validatePending,
   onOpenFile,
-  mcpReference,
 }: {
   open: boolean;
   onClose: () => void;
@@ -45,7 +41,6 @@ export function ArtifactDrawer({
   onValidate: () => void;
   validatePending: boolean;
   onOpenFile: (path: string) => void;
-  mcpReference: McpReferenceProps;
 }) {
   const titleRef = useRef<HTMLHeadingElement>(null);
   const lastFileEvent = useLastFileEvent(creator.events);
@@ -81,7 +76,6 @@ export function ArtifactDrawer({
               onValidate={onValidate}
               validatePending={validatePending}
               onOpenFile={onOpenFile}
-              mcpReference={mcpReference}
             />
           ) : null}
           {artifact.kind === "validation" ? (
@@ -93,7 +87,6 @@ export function ArtifactDrawer({
           {artifact.kind === "test_cases" ? (
             <TestCasesArtifact
               testCases={creator.testCases}
-              dispatch={dispatch}
             />
           ) : null}
           {artifact.kind === "evaluation" ? (
@@ -129,7 +122,6 @@ function FilesArtifact({
   onValidate,
   validatePending,
   onOpenFile,
-  mcpReference,
 }: {
   creator: SkillCreatorState;
   dispatch: (action: SkillCreatorAction) => void;
@@ -137,7 +129,6 @@ function FilesArtifact({
   onValidate: () => void;
   validatePending: boolean;
   onOpenFile: (path: string) => void;
-  mcpReference: McpReferenceProps;
 }) {
   const studio = creator.studio;
   const activeFile = studio.files.find((file) => file.path === studio.selectedPath);
@@ -156,6 +147,7 @@ function FilesArtifact({
                 rejected={false}
                 onAccept={() => {}}
                 onReject={() => {}}
+                readOnly
               />
             ))}
           </div>
@@ -166,70 +158,13 @@ function FilesArtifact({
         files={studio.files}
         activePath={studio.selectedPath}
         onSelect={(path) => dispatch({ type: "STUDIO_ACTION", action: { type: "SET_SELECTED_PATH", path } })}
-        onAdd={() => {
-          const name = window.prompt("Nama file baru:");
-          if (name) {
-            dispatch({
-              type: "STUDIO_ACTION",
-              action: {
-                type: "SET_FILES",
-                files: [...studio.files, {
-                  id: crypto.randomUUID(),
-                  path: name,
-                  mimeType: "text/plain",
-                  byteSize: 0,
-                  checksum: "",
-                  isText: true,
-                  text: "",
-                  stagedFileToken: null,
-                  origin: { kind: "inline" },
-                }],
-              },
-            });
-            dispatch({
-              type: "STUDIO_ACTION",
-              action: { type: "SET_SELECTED_PATH", path: name },
-            });
-          }
-        }}
-        onRename={(from, to) => {
-          if (from === "SKILL.md") return;
-          dispatch({
-            type: "STUDIO_ACTION",
-            action: {
-              type: "SET_FILES",
-              files: studio.files.map((file) =>
-                file.path === from ? { ...file, path: to } : file,
-              ),
-            },
-          });
-          dispatch({
-            type: "STUDIO_ACTION",
-            action: { type: "SET_SELECTED_PATH", path: studio.selectedPath === from ? to : studio.selectedPath },
-          });
-        }}
-        onDelete={(path) => {
-          if (path === "SKILL.md" || !window.confirm(`Hapus ${path}?`)) return;
-          const files = studio.files.filter((file) => file.path !== path);
-          dispatch({ type: "STUDIO_ACTION", action: { type: "SET_FILES", files } });
-          if (studio.selectedPath === path) {
-            dispatch({
-              type: "STUDIO_ACTION",
-              action: { type: "SET_SELECTED_PATH", path: files.length > 0 ? files[0].path : "SKILL.md" },
-            });
-          }
-        }}
+        readOnly
       />
 
       {activeFile ? (
         <FileEditor
           file={activeFile}
-          onTextChange={(text) =>
-            dispatch({
-              type: "STUDIO_ACTION",
-              action: { type: "UPDATE_FILE", path: activeFile.path, text },
-            })
-          }
+          readOnly
         />
       ) : (
         <p className="text-muted-foreground p-4 text-center">Pilih file dari daftar di atas.</p>
@@ -259,13 +194,6 @@ function FilesArtifact({
         Validasi
       </Button>
 
-      {mcpReference.initialConnections.length > 0 || mcpReference.error ? (
-        <McpReferencePanel
-          initialConnections={mcpReference.initialConnections}
-          onRefresh={mcpReference.onRefresh}
-          error={mcpReference.error}
-        />
-      ) : null}
     </div>
   );
 }
@@ -338,18 +266,10 @@ function ValidationArtifact({
 
 function TestCasesArtifact({
   testCases,
-  dispatch,
 }: {
   testCases: CreatorTestCase[];
-  dispatch: (action: SkillCreatorAction) => void;
 }) {
-  const [draft, setDraft] = useState<CreatorTestCase[]>(testCases);
-
-  const updateCase = (id: string, patch: Partial<CreatorTestCase>) => {
-    setDraft((prev) => prev.map((entry) => (entry.id === id ? { ...entry, ...patch } : entry)));
-  };
-
-  if (draft.length === 0) {
+  if (testCases.length === 0) {
     return (
       <p className="rounded-lg border border-border p-4 text-sm text-muted-foreground">
         Belum ada kasus uji.
@@ -359,157 +279,19 @@ function TestCasesArtifact({
 
   return (
     <div className="flex flex-col gap-4">
-      {draft.map((entry) => (
+      {testCases.map((entry) => (
         <section key={entry.id} className="rounded-lg border border-border p-3">
-          <div className="mb-2 flex items-start justify-between gap-2">
-            <label className="flex flex-1 flex-col gap-1">
-              <span className="text-xs font-medium text-muted-foreground">Nama</span>
-              <input
-                aria-label="Nama kasus uji"
-                className="rounded-md border border-border bg-background px-2 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                value={entry.name}
-                onChange={(event) => updateCase(entry.id, { name: event.target.value })}
-              />
-            </label>
-            <div className="flex shrink-0 gap-1">
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                aria-label={`Ganti kasus uji ${entry.name}`}
-                onClick={() =>
-                  updateCase(entry.id, {
-                    name: "Kasus uji baru",
-                    prompt: "",
-                    criteria: [{ kind: "contains", value: "" }],
-                  })
-                }
-              >
-                Ganti
-              </Button>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                aria-label={`Hapus kasus uji ${entry.name}`}
-                onClick={() => setDraft((prev) => prev.filter((item) => item.id !== entry.id))}
-              >
-                <Trash2Icon className="h-3.5 w-3.5" />
-                Hapus
-              </Button>
-            </div>
-          </div>
-
-          <label className="mb-2 flex flex-col gap-1">
-            <span className="text-xs font-medium text-muted-foreground">Prompt</span>
-            <textarea
-              aria-label={`Prompt ${entry.name}`}
-              className="min-h-20 rounded-md border border-border bg-background px-2 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              value={entry.prompt}
-              onChange={(event) => updateCase(entry.id, { prompt: event.target.value })}
-            />
-          </label>
-
-          <fieldset>
-            <legend className="mb-1 text-xs font-medium text-muted-foreground">Kriteria</legend>
-            <div className="flex flex-col gap-2">
-              {entry.criteria.map((criterion, index) => (
-                <CriterionEditor
-                  key={index}
-                  criterion={criterion}
-                  onChange={(next) => {
-                    const criteria = entry.criteria.map((item, itemIndex) =>
-                      itemIndex === index ? next : item,
-                    );
-                    updateCase(entry.id, { criteria });
-                  }}
-                  onRemove={() => {
-                    const criteria = entry.criteria.filter((_, itemIndex) => itemIndex !== index);
-                    updateCase(entry.id, { criteria });
-                  }}
-                />
-              ))}
-            </div>
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              className="mt-2"
-              onClick={() =>
-                updateCase(entry.id, {
-                  criteria: [...entry.criteria, { kind: "contains", value: "" }],
-                })
-              }
-            >
-              <PlusIcon />
-              Tambahkan kriteria
-            </Button>
-          </fieldset>
+          <h3 className="text-sm font-medium">{entry.name}</h3>
+          <p className="mt-2 whitespace-pre-wrap text-sm text-muted-foreground">{entry.prompt}</p>
+          <ul aria-label={`Kriteria ${entry.name}`} className="mt-3 flex flex-col gap-2">
+            {entry.criteria.map((criterion, index) => (
+              <li key={index} className="rounded-md border border-border px-2 py-1.5 text-sm">
+                {criterionLabel(criterion)}
+              </li>
+            ))}
+          </ul>
         </section>
       ))}
-
-      <Button type="button" onClick={() => dispatch({ type: "SET_TEST_CASES", testCases: draft })}>
-        Simpan kasus uji
-      </Button>
-    </div>
-  );
-}
-
-function CriterionEditor({
-  criterion,
-  onChange,
-  onRemove,
-}: {
-  criterion: CreatorCriterion;
-  onChange: (criterion: CreatorCriterion) => void;
-  onRemove: () => void;
-}) {
-  const kind = criterion.kind;
-  const valueField = (() => {
-    switch (kind) {
-      case "contains":
-        return { label: "Nilai", value: criterion.value };
-      case "not_contains":
-        return { label: "Nilai", value: criterion.value };
-      case "regex":
-        return { label: "Pola", value: criterion.pattern };
-      case "tool_called":
-        return { label: "Tool", value: criterion.toolName };
-      case "tool_not_called":
-        return { label: "Tool", value: criterion.toolName };
-      case "rubric":
-        return { label: "Deskripsi", value: criterion.description };
-    }
-  })();
-
-  return (
-    <div className="flex items-center gap-2 rounded-md border border-border px-2 py-1.5">
-      <Badge variant="outline">{kind}</Badge>
-      <input
-        aria-label={valueField.label}
-        className="flex-1 rounded border border-border bg-background px-2 py-1 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
-        value={valueField.value}
-        onChange={(event) => {
-          const value = event.target.value;
-          switch (kind) {
-            case "contains":
-              return onChange({ kind: "contains", value });
-            case "not_contains":
-              return onChange({ kind: "not_contains", value });
-            case "regex":
-              return onChange({ kind: "regex", pattern: value, flags: criterion.flags });
-            case "tool_called":
-              return onChange({ kind: "tool_called", toolName: value });
-            case "tool_not_called":
-              return onChange({ kind: "tool_not_called", toolName: value });
-            case "rubric":
-              return onChange({ kind: "rubric", description: value });
-          }
-        }}
-      />
-      <Button type="button" size="sm" variant="ghost" aria-label="Hapus kriteria" onClick={onRemove}>
-        <Trash2Icon className="h-3 w-3" />
-      </Button>
     </div>
   );
 }

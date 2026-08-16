@@ -44,14 +44,12 @@ export function ActivityCard({
   event,
   onOpenArtifact,
   onRetry,
-  onContinueManual,
   onRestartFromSaved,
   savedTargetExists,
 }: {
   event: CreatorEventEnvelope;
   onOpenArtifact: (artifact: ArtifactSelection) => void;
   onRetry: () => void;
-  onContinueManual: () => void;
   onRestartFromSaved: () => void;
   savedTargetExists: boolean;
 }) {
@@ -227,9 +225,6 @@ export function ActivityCard({
             <div className="mt-2 flex flex-wrap gap-2">
               <Button type="button" size="sm" variant="outline" onClick={onRetry}>
                 Coba lagi
-              </Button>
-              <Button type="button" size="sm" variant="outline" onClick={onContinueManual}>
-                Lanjutkan manual
               </Button>
               <Button type="button" size="sm" variant="outline" onClick={onRestartFromSaved}>
                 Mulai ulang dari draft tersimpan

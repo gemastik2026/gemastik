@@ -4,7 +4,7 @@ import { ArrowLeftIcon, LoaderCircle } from "lucide-react";
 import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import type { CreatorMode, CreatorStatus } from "@/lib/skill-creator/contracts";
+import type { CreatorIntent, CreatorStatus } from "@/lib/skill-creator/contracts";
 import type { SkillPublicationStatus } from "@/lib/skills/types";
 
 const STATUS_LABELS: Record<CreatorStatus, string> = {
@@ -24,7 +24,7 @@ export function CreatorHeader({
   canRecoverSession,
   publicationStatus,
   workflowRevisionId,
-  mode,
+  intent,
   status,
   running,
   canSave,
@@ -33,12 +33,9 @@ export function CreatorHeader({
   publishPending,
   conflict,
   aiDisabled,
-  onChangeMode,
   onStop,
-  onRecoverSession,
   onSave,
   onPublish,
-  onOpenEditor,
 }: {
   basePath: string;
   targetSkillId: string | null;
@@ -47,7 +44,7 @@ export function CreatorHeader({
   canRecoverSession: boolean;
   publicationStatus: SkillPublicationStatus;
   workflowRevisionId: string;
-  mode: CreatorMode;
+  intent: CreatorIntent;
   status: CreatorStatus;
   running: boolean;
   canSave: boolean;
@@ -56,12 +53,9 @@ export function CreatorHeader({
   publishPending: boolean;
   conflict: boolean;
   aiDisabled: boolean;
-  onChangeMode: (mode: CreatorMode) => void;
   onStop: () => void;
-  onRecoverSession: () => void;
   onSave: () => void;
   onPublish: () => void;
-  onOpenEditor: () => void;
 }) {
   const shortenedRevision =
     workflowRevisionId.length > 8
@@ -78,6 +72,9 @@ export function CreatorHeader({
         <Badge variant={publicationStatus === "published" ? "default" : "outline"}>
           {publicationStatus === "published" ? "Dipublikasikan" : "Belum dipublikasikan"}
         </Badge>
+        <Badge variant="outline">
+          {intent === "create" ? "Membuat Skill baru" : "Mengedit Skill existing"}
+        </Badge>
         <span
           className="font-mono text-xs text-muted-foreground"
           title={`Revisi workflow: ${workflowRevisionId}`}
@@ -91,26 +88,6 @@ export function CreatorHeader({
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
-        <fieldset className="flex items-center gap-1 rounded-lg border border-border p-1" disabled={aiDisabled}>
-          <legend className="sr-only">Mode</legend>
-          {(["collaborative", "autopilot"] as const).map((value) => (
-            <label
-              key={value}
-              className="flex cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-sm has-[:checked]:bg-primary has-[:checked]:text-primary-foreground"
-            >
-              <input
-                type="radio"
-                name="creator-mode"
-                value={value}
-                checked={mode === value}
-                onChange={() => onChangeMode(value)}
-                className="sr-only"
-              />
-              {value === "collaborative" ? "Kolaboratif" : "Otopilot"}
-            </label>
-          ))}
-        </fieldset>
-
         <p role="status" aria-live="polite" className="flex items-center gap-1.5 text-sm text-muted-foreground">
           {running && !aiDisabled ? (
             <LoaderCircle
@@ -147,10 +124,6 @@ export function CreatorHeader({
             Publikasikan
           </Button>
         ) : null}
-
-        <Button type="button" size="sm" variant="outline" onClick={onOpenEditor}>
-          Editor manual
-        </Button>
       </div>
     </div>
   );

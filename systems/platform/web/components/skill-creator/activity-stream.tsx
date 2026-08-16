@@ -17,7 +17,6 @@ export function ActivityStream({
   savedTargetExists,
   onSelectArtifact,
   onRetry,
-  onContinueManual,
   onRestartFromSaved,
 }: {
   transcript: CreatorTranscriptItem[];
@@ -27,7 +26,6 @@ export function ActivityStream({
   savedTargetExists: boolean;
   onSelectArtifact: (artifact: SkillCreatorState["selectedArtifact"]) => void;
   onRetry: () => void;
-  onContinueManual: () => void;
   onRestartFromSaved: () => void;
 }) {
   const transcriptById = new Map(transcript.map((item) => [item.id, item]));
@@ -73,7 +71,6 @@ export function ActivityStream({
               event={event}
               onOpenArtifact={onSelectArtifact}
               onRetry={onRetry}
-              onContinueManual={onContinueManual}
               onRestartFromSaved={onRestartFromSaved}
               savedTargetExists={savedTargetExists && status === "error"}
             />

@@ -16,12 +16,14 @@ export function SkillChangeDiff({
   rejected,
   onAccept,
   onReject,
+  readOnly = false,
 }: {
   operation: SkillProposalOperation;
   accepted: boolean;
   rejected: boolean;
   onAccept: (operationId: string) => void;
   onReject: (operationId: string) => void;
+  readOnly?: boolean;
 }) {
   const { label, className } = LABELS[operation.kind];
 
@@ -42,30 +44,32 @@ export function SkillChangeDiff({
           </span>
           <span className="text-sm font-mono truncate">{operation.path}</span>
         </div>
-        <div className="flex shrink-0 gap-1">
-          <Button
-            type="button"
-            variant={accepted ? "default" : "outline"}
-            size="sm"
-            onClick={() => onAccept(operation.id)}
-            disabled={rejected}
-            aria-label={`Terima perubahan ${operation.path}`}
-          >
-            <CheckIcon />
-            Terima
-          </Button>
-          <Button
-            type="button"
-            variant={rejected ? "destructive" : "outline"}
-            size="sm"
-            onClick={() => onReject(operation.id)}
-            disabled={accepted}
-            aria-label={`Tolak perubahan ${operation.path}`}
-          >
-            <XIcon />
-            Tolak
-          </Button>
-        </div>
+        {!readOnly ? (
+          <div className="flex shrink-0 gap-1">
+            <Button
+              type="button"
+              variant={accepted ? "default" : "outline"}
+              size="sm"
+              onClick={() => onAccept(operation.id)}
+              disabled={rejected}
+              aria-label={`Terima perubahan ${operation.path}`}
+            >
+              <CheckIcon />
+              Terima
+            </Button>
+            <Button
+              type="button"
+              variant={rejected ? "destructive" : "outline"}
+              size="sm"
+              onClick={() => onReject(operation.id)}
+              disabled={accepted}
+              aria-label={`Tolak perubahan ${operation.path}`}
+            >
+              <XIcon />
+              Tolak
+            </Button>
+          </div>
+        ) : null}
       </div>
 
       {operation.kind !== "delete" && (operation.before !== null || operation.after !== null) ? (

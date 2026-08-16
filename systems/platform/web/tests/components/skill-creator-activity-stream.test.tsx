@@ -73,7 +73,6 @@ function props(overrides: Partial<ActivityStreamProps> = {}): ActivityStreamProp
     savedTargetExists: false,
     onSelectArtifact: vi.fn(),
     onRetry: vi.fn(),
-    onContinueManual: vi.fn(),
     onRestartFromSaved: vi.fn(),
     ...overrides,
   };

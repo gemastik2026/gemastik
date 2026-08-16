@@ -209,10 +209,9 @@ describe("Skill Creator browser reducer", () => {
     expect(next.lastStableFiles).toBe(state.lastStableFiles);
   });
 
-  it("initializes idle, collaborative, and stores the pinned workflow and baseline IDs", () => {
+  it("initializes idle autopilot state and stores the pinned workflow and baseline IDs", () => {
     const state = makeState();
     expect(state.status).toBe("idle");
-    expect(state.mode).toBe("collaborative");
     expect(state.sessionId).toBe(SESSION_ID);
     expect(state.workflowRevisionId).toBe(WORKFLOW_REVISION_ID);
     expect(state.targetSkillId).toBe(TARGET_SKILL_ID);
@@ -226,21 +225,6 @@ describe("Skill Creator browser reducer", () => {
     expect(state.error).toBeNull();
     expect(state.selectedArtifact).toBeNull();
   });
-
-  it.each(["idle", "running", "waiting_admin", "ready", "stopped", "error"] as const)(
-    "accepts a mode change while %s",
-    (status) => {
-      const state = makeState({
-        status,
-        error: status === "error"
-          ? { code: "CREATOR_TOOL_FAILED", message: "Gagal.", retryable: true }
-          : null,
-      });
-      const next = skillCreatorReducer(state, { type: "SET_MODE", mode: "autopilot" });
-      expect(next.mode).toBe("autopilot");
-      expect(next.status).toBe(status);
-    },
-  );
 
   it("appends admin messages chronologically with a shared timeline entry", () => {
     let state = makeState();
