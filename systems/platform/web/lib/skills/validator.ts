@@ -1,4 +1,5 @@
 import { TextDecoder } from "node:util";
+import { parseDocument } from "yaml";
 import { parseSkillMarkdown } from "./skill-md";
 import { rootChecksum, sha256 } from "./checksum";
 import { SkillPackageError } from "./errors";
@@ -48,6 +49,9 @@ function checkPathsAndCount<T extends { path: string }>(
     if (segments.includes("")) throw new SkillPackageError("EMPTY_SEGMENT", "Segmen path kosong ditolak.", path);
     if (segments.length > SKILL_PACKAGE_LIMITS.pathSegments) throw new SkillPackageError("PATH_DEPTH", "Kedalaman path melebihi 20 segmen.", path);
     const normalizedPath = path.normalize("NFC");
+    if (byteSizeOf(file) > SKILL_PACKAGE_LIMITS.maxFileBytes) {
+      throw new SkillPackageError("FILE_SIZE", "Satu file melebihi 25 MB.", normalizedPath);
+    }
     const collisionKey = normalizedPath.toLocaleLowerCase("en-US");
     if (seen.has(collisionKey)) {
       throw new SkillPackageError("DUPLICATE_PATH", "Path terduplikasi setelah normalisasi.", normalizedPath);
@@ -57,7 +61,12 @@ function checkPathsAndCount<T extends { path: string }>(
     if (expandedBytes > SKILL_PACKAGE_LIMITS.expandedBytes) {
       throw new SkillPackageError("EXPANDED_SIZE", "Paket melebihi 100 MB.");
     }
-    return { ...file, path: normalizedPath };
+    const canonicalPath = collisionKey === "skill.md"
+      ? "SKILL.md"
+      : collisionKey === "agents/openai.yaml"
+        ? "agents/openai.yaml"
+        : normalizedPath;
+    return { ...file, path: canonicalPath };
   });
 }
 
@@ -67,10 +76,43 @@ function validateRawFileSet(rawFiles: RawSkillFile[]) {
 
 function normalizeOneWrapper(files: RawSkillFile[]) {
   const roots = new Set(files.map((file) => file.path.split("/")[0]));
-  const rootSkill = files.some((file) => file.path === "SKILL.md");
+  const rootSkill = files.some((file) => file.path.toLocaleLowerCase("en-US") === "skill.md");
   if (rootSkill || roots.size !== 1 || files.some((file) => !file.path.includes("/"))) return files;
   const wrapper = [...roots][0];
   return files.map((file) => ({ ...file, path: file.path.slice(wrapper.length + 1) }));
+}
+
+function validateOpenAiMetadata(text: string, skillName: string): void {
+  let value: unknown;
+  try {
+    const document = parseDocument(text, { uniqueKeys: true });
+    if (document.errors.length > 0) throw new Error("yaml");
+    value = document.toJS();
+  } catch {
+    throw new SkillPackageError("OPENAI_YAML_INVALID", "agents/openai.yaml tidak valid.", "agents/openai.yaml");
+  }
+  const interfaceValue = value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>).interface
+    : null;
+  if (!interfaceValue || typeof interfaceValue !== "object" || Array.isArray(interfaceValue)) {
+    throw new SkillPackageError("OPENAI_YAML_INVALID", "agents/openai.yaml wajib memiliki interface.", "agents/openai.yaml");
+  }
+  const metadata = interfaceValue as Record<string, unknown>;
+  const displayName = metadata.display_name;
+  const shortDescription = metadata.short_description;
+  const defaultPrompt = metadata.default_prompt;
+  if (
+    typeof displayName !== "string" || displayName.trim().length === 0 || displayName.length > 64
+    || typeof shortDescription !== "string" || shortDescription.length < 25 || shortDescription.length > 64
+    || typeof defaultPrompt !== "string" || defaultPrompt.length === 0
+    || !defaultPrompt.includes(`$${skillName}`)
+  ) {
+    throw new SkillPackageError(
+      "OPENAI_YAML_INVALID",
+      "agents/openai.yaml harus memuat display_name, short_description, dan default_prompt yang sesuai nama Skill.",
+      "agents/openai.yaml",
+    );
+  }
 }
 
 function decodeText(bytes: Uint8Array) {
@@ -120,9 +162,22 @@ export function validatePackageFilesWithBytes(rawFiles: RawSkillFile[]) {
     throw new SkillPackageError("SKILL_MD_BINARY", "SKILL.md wajib berupa UTF-8 text.", "SKILL.md");
   }
   const document = parseSkillMarkdown(skillFile.text);
+  const openaiMetadata = converted.find((file) => file.path === "agents/openai.yaml");
+  if (!openaiMetadata) {
+    throw new SkillPackageError("OPENAI_YAML_MISSING", "Paket wajib memiliki agents/openai.yaml.", "agents/openai.yaml");
+  }
+  if (!openaiMetadata.isText || openaiMetadata.text === null) {
+    throw new SkillPackageError("OPENAI_YAML_INVALID", "agents/openai.yaml wajib berupa UTF-8 text.", "agents/openai.yaml");
+  }
+  validateOpenAiMetadata(openaiMetadata.text, document.frontmatter.name);
   for (const key of Object.keys(document.frontmatter)) {
     if (!KNOWN_FRONTMATTER.has(key)) {
       warnings.push({ code: "UNKNOWN_FRONTMATTER", message: `Frontmatter '${key}' dipertahankan sebagai metadata kompatibilitas.`, path: "SKILL.md" });
+    }
+  }
+  for (const file of converted) {
+    if (/^(?:README|CHANGELOG|INSTALLATION_GUIDE)\.md$/i.test(file.path)) {
+      warnings.push({ code: "UNNECESSARY_DOCUMENTATION", message: `${file.path} tidak diperlukan dalam paket Skill.`, path: file.path });
     }
   }
   const specFlavor = document.frontmatter.metadata != null

@@ -2,7 +2,8 @@ import { z } from "zod";
 import { GENERATION_MODEL } from "@/lib/ai/types";
 
 export const SKILL_PACKAGE_LIMITS = Object.freeze({
-  archiveBytes: 20 * 1024 * 1024,
+  archiveBytes: 50 * 1024 * 1024,
+  maxFileBytes: 25 * 1024 * 1024,
   expandedBytes: 100 * 1024 * 1024,
   files: 500,
   pathSegments: 20,
@@ -47,7 +48,9 @@ export const skillPackageFileSchema = z.object({
 export const skillCommitInputSchema = z.object({
   agentId: z.uuid(),
   skillId: z.uuid().nullable(),
-  expectedLockVersion: z.number().int().positive(),
+  // Creation has no existing Skill row and therefore uses lock version 0;
+  // edits use the persisted positive lock version.
+  expectedLockVersion: z.number().int().nonnegative(),
   source: z.enum(["manual", "ai", "import", "duplicate", "evaluation", "migration"]),
   modelName: z.literal(GENERATION_MODEL).nullable(),
   files: z.array(skillPackageFileSchema).min(1).max(SKILL_PACKAGE_LIMITS.files),

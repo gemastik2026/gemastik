@@ -48,13 +48,19 @@ description: Menjawab pertanyaan PPID.
 Gunakan sumber resmi.
 `;
 
+const openaiYaml = `interface:
+  display_name: "Layanan PPID"
+  short_description: "Menjawab pertanyaan layanan PPID"
+  default_prompt: "Gunakan $layanan-ppid untuk menjawab pertanyaan layanan."
+`;
+
 describe("inspectSkillImport", () => {
   it("accepts .skill file as entrypoint", async () => {
     const file = new File([validSkill], "my-skill.skill", { type: "text/markdown" });
     const preview = await inspectSkillImport(file);
 
     expect(preview.kind).toBe("entrypoint");
-    expect(preview.files).toHaveLength(1);
+    expect(preview.files).toHaveLength(2);
     expect(preview.files[0].path).toBe("SKILL.md");
     expect(preview.files[0].isText).toBe(true);
     expect(preview.files[0].origin.kind).toBe("import");
@@ -72,7 +78,7 @@ describe("inspectSkillImport", () => {
     const preview = await inspectSkillImport(file);
 
     expect(preview.kind).toBe("entrypoint");
-    expect(preview.files).toHaveLength(1);
+    expect(preview.files).toHaveLength(2);
     expect(preview.files[0].path).toBe("SKILL.md");
     expect(preview.files[0].origin.kind).toBe("import");
     expect(preview.files[0].text).toBe(validSkill);
@@ -81,14 +87,15 @@ describe("inspectSkillImport", () => {
   it("accepts .zip file with root SKILL.md as package", async () => {
     const zipBytes = await createZip([
       { path: "SKILL.md", body: validSkill },
+      { path: "agents/openai.yaml", body: openaiYaml },
       { path: "scripts/read.ts", body: "export const value = 1;\n" },
     ]);
     const file = new File([zipBytes], "package.zip", { type: "application/zip" });
     const preview = await inspectSkillImport(file);
 
     expect(preview.kind).toBe("package");
-    expect(preview.files).toHaveLength(2);
-    expect(preview.files.map((f) => f.path)).toEqual(["SKILL.md", "scripts/read.ts"]);
+    expect(preview.files).toHaveLength(3);
+    expect(preview.files.map((f) => f.path)).toEqual(["SKILL.md", "agents/openai.yaml", "scripts/read.ts"]);
     expect(preview.files.every((f) => f.origin.kind === "import")).toBe(true);
     expect(preview.validation.status).toBe("valid");
     expect(preview.rootChecksum).toMatch(/^[a-f0-9]{64}$/);
@@ -97,16 +104,20 @@ describe("inspectSkillImport", () => {
   it("strips wrapper directory from .zip import", async () => {
     const zipBytes = await createZip([
       { path: "wrapper/SKILL.md", body: validSkill },
+      { path: "wrapper/agents/openai.yaml", body: openaiYaml },
       { path: "wrapper/scripts/read.ts", body: "export const value = 1;\n" },
     ]);
     const file = new File([zipBytes], "wrapped.zip", { type: "application/zip" });
     const preview = await inspectSkillImport(file);
 
-    expect(preview.files.map((f) => f.path)).toEqual(["SKILL.md", "scripts/read.ts"]);
+    expect(preview.files.map((f) => f.path)).toEqual(["SKILL.md", "agents/openai.yaml", "scripts/read.ts"]);
   });
 
   it("rejects .skill file containing ZIP bytes as invalid UTF-8", async () => {
-    const zipBytes = await createZip([{ path: "SKILL.md", body: validSkill }]);
+    const zipBytes = await createZip([
+      { path: "SKILL.md", body: validSkill },
+      { path: "agents/openai.yaml", body: openaiYaml },
+    ]);
     const file = new File([zipBytes], "evil.skill", { type: "text/markdown" });
     await expect(inspectSkillImport(file)).rejects.toThrow();
   });

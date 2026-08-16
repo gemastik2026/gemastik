@@ -5,7 +5,7 @@ import type { Json } from "@/lib/supabase/database.types";
 import { createAdminSupabase } from "@/lib/supabase/admin-node";
 import { createTextSource } from "@/lib/knowledge/service";
 import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
-import { createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
+import { createManualOpenAiYaml, createSkillMarkdownFromProjection } from "@/lib/skills/skill-md";
 import { createSkillLifecycleService } from "@/lib/skills/service";
 import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { saveConnection, checkConnection, discoverConnectionTools } from "@/lib/mcp/service";
@@ -20,7 +20,7 @@ type FieldDefinition = { key: string; label: string; type: "text" | "date" | "te
 type ServiceDefinition = { code: string; name: string; description: string; fields: FieldDefinition[]; documents: Array<{ fieldKey: string; label: string; required: boolean; mimeTypes: string[]; maxBytes: number }>; externalHandoff?: string };
 export type InstitutionBootstrapDefinition = { slug: Slug; displayName: string; defaultEndpoint: string; toolNames: readonly string[]; services: readonly ServiceDefinition[] };
 export type InstitutionBootstrapInput = { slug: Slug; institutionId: string; adminId: string; connectionId: string; sourceId: string; discoveryRevision: number; toolsByName: Record<string, string>; lockVersion: number };
-export type InstitutionBootstrapResult = { agent: AgentLiveConfig; skills: SkillDraft[]; packages: Array<{ name: string; files: Array<{ path: "SKILL.md" | "references/alur-layanan.md" | "references/data-dan-tool.md"; text: string }> }>; knowledgeSources: Array<{ sourceId: string; title: string }>; mcpConnection: { connectionId: string; revision: number; toolsByName: Record<string, string> } };
+export type InstitutionBootstrapResult = { agent: AgentLiveConfig; skills: SkillDraft[]; packages: Array<{ name: string; files: Array<{ path: "SKILL.md" | "agents/openai.yaml" | "references/alur-layanan.md" | "references/data-dan-tool.md"; text: string }> }>; knowledgeSources: Array<{ sourceId: string; title: string }>; mcpConnection: { connectionId: string; revision: number; toolsByName: Record<string, string> } };
 
 const commonDocumentFormats = ["pdf", "jpeg", "png"];
 const definitions: Record<Slug, InstitutionBootstrapDefinition> = {
@@ -122,7 +122,7 @@ export function buildInstitutionMvpBootstrap(input: InstitutionBootstrapInput): 
   });
   const packages = skills.map((skill, index) => {
     const service = definition.services[index];
-    return { name: skill.name, files: [{ path: "SKILL.md" as const, text: createSkillMarkdownFromProjection(skill) }, { path: "references/alur-layanan.md" as const, text: flowReference(definition, service) }, { path: "references/data-dan-tool.md" as const, text: dataAndToolReference(definition, service) }] };
+    return { name: skill.name, files: [{ path: "SKILL.md" as const, text: createSkillMarkdownFromProjection(skill) }, { path: "agents/openai.yaml" as const, text: createManualOpenAiYaml(skill.name) }, { path: "references/alur-layanan.md" as const, text: flowReference(definition, service) }, { path: "references/data-dan-tool.md" as const, text: dataAndToolReference(definition, service) }] };
   });
   return {
     agent: { id: GLOBAL_AGENT_ID, institutionId: input.institutionId, name: `${definition.displayName} Agent`, description: `Asisten layanan ${definition.displayName}.`, instructions: `Bantu warga menggunakan layanan ${definition.displayName} berdasarkan katalog dan tool MCP resmi.`, fallbackMessage: "Layanan instansi sedang tidak tersedia; silakan hubungi petugas.", lockVersion: input.lockVersion },

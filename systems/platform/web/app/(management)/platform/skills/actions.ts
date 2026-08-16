@@ -8,7 +8,7 @@ import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { skillCommitInputSchema } from "@/lib/skills/schema";
 import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
-import { createInitialSkillStudioState } from "@/lib/skills/editor-state";
+import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { platformScope, type SkillMutationContext } from "@/lib/resources/scope";
 import { resolvePlatformOwnerTarget } from "@/lib/resources/owner-target";
@@ -379,6 +379,7 @@ export async function duplicateSkillCollectionAction(
 
 export async function loadNewSkillAction(): Promise<SkillEditorState> {
   await requirePlatformAdmin();
+  const initial = createInitialSkillStudioState({ agentId: GLOBAL_AGENT_ID, lockVersion: 1 });
   return {
     mode: "create",
     source: "manual",
@@ -389,7 +390,7 @@ export async function loadNewSkillAction(): Promise<SkillEditorState> {
     stagedUploadId: null,
     expectedLockVersion: 1,
     activePath: "SKILL.md",
-    files: [],
+    files: initial.files,
     validation: { status: "valid", errors: [], warnings: [] },
     dirty: false,
   };
