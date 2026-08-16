@@ -229,7 +229,7 @@ describe("Skill Creator Agents SDK runner", () => {
     }));
 
     expect(events.some((event) => event.type === "session_started")).toBe(true);
-    expect(events.some((event) => event.type === "admin_question")).toBe(true);
+    expect(events.some((event) => event.type === "admin_question")).toBe(false);
     expect(result).toMatchObject({ status: "waiting_admin", continue: false, workspaceVersion: 1 });
     expect(deps.buildAgent).not.toHaveBeenCalled();
     expect(deps.run).not.toHaveBeenCalled();
