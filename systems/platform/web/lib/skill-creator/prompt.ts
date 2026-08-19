@@ -11,6 +11,52 @@ import type {
   CreatorTranscriptItem,
 } from "./contracts";
 
+// Evaluation responses are useful repair evidence, but a candidate and its
+// baseline can each contain a full citizen-agent transcript. Sending those
+// transcripts back on every automatic boundary can exhaust the model context
+// before it reaches the next repair tool. Keep the decision signals and a
+// bounded preview while leaving the authoritative full result in the server
+// ledger and browser event stream.
+const MODEL_EVALUATION_RESPONSE_LIMIT = 2_400;
+const MODEL_EVALUATION_EVIDENCE_LIMIT = 800;
+const MODEL_EVALUATION_SUMMARY_LIMIT = 1_200;
+
+function truncateForModel(value: string, limit: number): string {
+  if (value.length <= limit) return value;
+  return `${value.slice(0, limit)}…[dipotong untuk konteks model]`;
+}
+
+export function projectCreatorEvaluationResults(
+  results: CreatorEvaluationResult[],
+): Array<Record<string, unknown>> {
+  return results.map((result) => {
+    const projectSide = (side: CreatorEvaluationResult["candidate"]) => ({
+      configuration: side.configuration,
+      response: truncateForModel(side.response, MODEL_EVALUATION_RESPONSE_LIMIT),
+      toolCalls: side.toolCalls.slice(0, 24),
+      criteria: side.criteria.slice(0, 24).map((criterion) => ({
+        criterion: criterion.criterion,
+        passed: criterion.passed,
+        evidence: truncateForModel(criterion.evidence, MODEL_EVALUATION_EVIDENCE_LIMIT),
+      })),
+      passed: side.passed,
+      errorCode: side.errorCode,
+    });
+    return {
+      id: result.id,
+      testCaseId: result.testCaseId,
+      candidate: projectSide(result.candidate),
+      baseline: projectSide(result.baseline),
+      comparison: {
+        candidatePassed: result.comparison.candidatePassed,
+        baselinePassed: result.comparison.baselinePassed,
+        improved: result.comparison.improved,
+        summary: truncateForModel(result.comparison.summary, MODEL_EVALUATION_SUMMARY_LIMIT),
+      },
+    };
+  });
+}
+
 const CREATOR_AUTHORITY_BOUNDARY = [
   "CREATOR_AUTHORITY_BOUNDARY",
   "The following CREATOR_WORKFLOW is the pinned workflow instruction for this session.",
@@ -81,7 +127,9 @@ export function buildCreatorModelMessages(input: {
     kind,
     content: safeUntrustedValue(sanitizeTrace(content)),
   }));
-  const evaluationResults = safeUntrustedValue(sanitizeTrace(input.evaluationResults));
+  const evaluationResults = safeUntrustedValue(
+    sanitizeTrace(projectCreatorEvaluationResults(input.evaluationResults)),
+  );
   const lifecycleInstruction = input.intent === "create"
     ? "This is a create session. Build exactly one new Skill package at the operation workspace root. Do not create a second Skill or nested package."
     : "This is an edit session. Revise the pinned existing Skill only. Do not create a new Skill or a second package.";

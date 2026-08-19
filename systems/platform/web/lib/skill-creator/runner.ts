@@ -31,6 +31,7 @@ import {
 import { CreatorMemorySession } from "./session";
 import {
   errorCodeOf,
+  creatorTestCasesFingerprint,
   isAbortError,
   sanitizeCreatorValue,
   snapshotWorkingFiles,
@@ -131,6 +132,7 @@ function runInputText(
   return [
     "CREATOR OPERATION",
     `Mode: ${request.mode}`,
+    `Run reason: ${request.runReason}`,
     `Creator target intent: ${intent}`,
     `Workspace version: ${snapshot.workspaceVersion}`,
     `Workspace root checksum: ${snapshot.rootChecksum}`,
@@ -138,7 +140,9 @@ function runInputText(
     `Validation status: ${validation.status}`,
     `Transcript: ${JSON.stringify(safeTranscript)}`,
     `Context: ${JSON.stringify(safeContext)}`,
-    request.boundaryInstruction ? `Admin instruction: ${request.boundaryInstruction}` : "Admin instruction: lanjutkan secara aman.",
+    request.boundaryInstruction
+      ? `Admin instruction: ${request.boundaryInstruction}`
+      : "Automatic continuation: lanjutkan quality loop dari ledger server. Periksa paket terbaru, panggil run_validation, lalu run_behavioral_evaluation untuk seluruh kasus uji aktif. Jika ada kegagalan, perbaiki dengan exec_shell dan ulangi urutan validasi-evaluasi; panggil report_ready hanya setelah semua bukti segar dan lulus.",
   ].join("\n");
 }
 
@@ -146,6 +150,19 @@ function creatorErrorMessage(error: unknown, fallback: string): string {
   if (error instanceof ModelRefusalError) return "Provider menolak menyelesaikan operasi Creator.";
   if (error instanceof MaxTurnsExceededError) return "Operasi Creator mencapai batas turn yang diizinkan.";
   return sanitizeCreatorValue(errorCodeOf(error, fallback)) as string;
+}
+
+function isCreatorToolTransportMessage(text: string): boolean {
+  try {
+    const value = JSON.parse(text) as { kind?: unknown; status?: unknown };
+    return value !== null
+      && typeof value === "object"
+      && typeof value.kind === "string"
+      && ["executed", "denied", "failed", "waiting_admin", "ready"].includes(value.kind)
+      && typeof value.status === "string";
+  } catch {
+    return false;
+  }
 }
 
 function errorSubsystem(error: unknown): Extract<CreatorEventBody, { type: "error" }>["subsystem"] {
@@ -262,6 +279,24 @@ export async function* runCreatorAgent(
     return yield* finish("error", false);
   }
 
+  const quality = input.manager.getQualityLedger?.({
+    actorId: input.actorId,
+    scope: input.scope,
+    sessionId: request.sessionId,
+  });
+  if (quality !== undefined) {
+    latestTestCases = quality.testCases.length > 0 ? quality.testCases : request.testCases;
+    const fingerprint = creatorTestCasesFingerprint(latestTestCases);
+    latestEvaluationResults = quality.evaluation !== null
+      && quality.evaluation.rootChecksum === latestSnapshot.rootChecksum
+      && quality.evaluation.testFingerprint === fingerprint
+      ? quality.evaluation.results
+      : request.evaluationResults;
+    if (quality.validation !== null && quality.validation.rootChecksum === latestSnapshot.rootChecksum) {
+      latestValidation = quality.validation.result;
+    }
+  }
+
   const packageValidation = validateSkillWorkingFiles(snapshotWorkingFiles(latestSnapshot));
   if (packageValidation.status === "invalid") {
     yield emit({ type: "error", code: "CREATOR_WORKING_TREE_INVALID", message: "Snapshot workspace tidak valid.", retryable: false, subsystem: "workflow" });
@@ -272,7 +307,7 @@ export async function* runCreatorAgent(
   // Creating a session is not an instruction to let the model act. The UI
   // uses one empty boundary as a handshake; park it at an admin checkpoint so
   // a provider cannot invent edits before the admin has described the goal.
-  if (request.boundaryInstruction === null) {
+  if (request.runReason === "handshake") {
     yield emit({
       type: "session_started",
       mode: request.mode,
@@ -285,6 +320,7 @@ export async function* runCreatorAgent(
     ?? input.manager.getAgentSession?.({ actorId: input.actorId, scope: input.scope, sessionId: request.sessionId })
     ?? new CreatorMemorySession(request.sessionId);
   const queuedToolEvents: CreatorToolEvent[] = [];
+  let sawToolProgress = false;
   const context: CreatorRunContext = {
     actorId: input.actorId,
     scope: input.scope,
@@ -293,12 +329,17 @@ export async function* runCreatorAgent(
     workspaceVersion: latestSnapshot.workspaceVersion,
     snapshot: latestSnapshot,
     validation: packageValidation,
-    testCases: request.testCases,
-    evaluationResults: request.evaluationResults,
+    testCases: latestTestCases,
+    evaluationResults: latestEvaluationResults,
     target: { skillId: input.session.target.skillId, baselineRevisionId: input.session.target.baselineRevisionId },
     terminalIntent: null,
     contextItems: [...request.context],
-    emit: (event) => queuedToolEvents.push(event),
+    emit: (event) => {
+      if (["working_files_changed", "test_cases_defined", "validation_result", "evaluation_result"].includes(event.type)) {
+        sawToolProgress = true;
+      }
+      queuedToolEvents.push(event);
+    },
   };
 
   const deps = input.runnerDeps ?? {};
@@ -346,7 +387,13 @@ export async function* runCreatorAgent(
     await stream.completed;
     const finalText = textFromUnknown(stream.finalOutput);
     if (finalText && assistantOutput.trim().length === 0) assistantOutput = finalText;
-    if (assistantOutput.trim().length > 0) {
+    // Tool results are transport JSON for the model, not admin-facing prose.
+    // Terminal tool results in particular must never be copied into the chat.
+    if (
+      context.terminalIntent === null
+      && assistantOutput.trim().length > 0
+      && !isCreatorToolTransportMessage(assistantOutput.trim())
+    ) {
       yield emit({ type: "assistant_message", messageId: randomUUID(), content: assistantOutput.trim().slice(0, 32_000) });
     }
     while (queuedToolEvents.length > 0) yield emit(queuedToolEvents.shift()!);
@@ -386,6 +433,19 @@ export async function* runCreatorAgent(
         yield emit({ type: "stopped", reason: "admin" });
         return yield* finish("stopped", false);
       }
+    }
+    latestValidation = context.validation;
+    latestTestCases = context.testCases;
+    latestEvaluationResults = context.evaluationResults;
+    latestContextItems = context.contextItems ?? latestContextItems;
+    if (error instanceof MaxTurnsExceededError && sawToolProgress) {
+      // The logical loop is intentionally unbounded across browser boundaries.
+      // A single SDK operation remains bounded, then the client starts the next
+      // automatic continuation with the server-owned session and quality ledger.
+      // The context ledger is the reliable progress signal: some providers do
+      // not emit a normalized `tool_called` stream item even though a tool has
+      // already promoted files or quality evidence.
+      return yield* finish("running", true);
     }
     const code = error instanceof MaxTurnsExceededError
       ? "CREATOR_MAX_TURNS"

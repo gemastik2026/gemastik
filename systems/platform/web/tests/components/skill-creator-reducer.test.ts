@@ -184,11 +184,12 @@ function completedEvent(workspaceVersion: number): CreatorEventEnvelope {
 }
 
 describe("Skill Creator browser reducer", () => {
-  it("accepts a shell snapshot only when its version is exactly the next version", () => {
+  it("accepts a complete operation snapshot after multiple internal promotions", () => {
     const state = stateAtVersion(3);
     const next = skillCreatorReducer(state, { type: "EVENT", event: completedEvent(5) });
-    expect(next.lastStableFiles).toEqual(state.lastStableFiles);
-    expect(next.error?.code).toBe("CREATOR_WORKSPACE_VERSION_GAP");
+    expect(next.workspaceVersion).toBe(5);
+    expect(next.lastStableFiles).not.toEqual(state.lastStableFiles);
+    expect(next.error).toBeNull();
   });
 
   it("accepts an operation completion at the current version for a no-op boundary", () => {
@@ -298,11 +299,11 @@ describe("Skill Creator browser reducer", () => {
     }
   });
 
-  it("rejects operation_completed when its workspace version is not the next version", () => {
+  it("rejects operation_completed when its workspace version is stale", () => {
     const state = makeState({ status: "running" });
     const next = skillCreatorReducer(state, {
       type: "EVENT",
-      event: envelope("operation_completed"),
+      event: envelope("operation_completed", { workspaceVersion: state.workspaceVersion - 1 }),
     });
     expect(next).not.toBe(state);
     expect(next.error?.code).toBe("CREATOR_WORKSPACE_VERSION_GAP");
@@ -331,6 +332,23 @@ describe("Skill Creator browser reducer", () => {
     expect(next.status).toBe("running");
   });
 
+  it("invalidates behavioral evidence when the workspace changes", () => {
+    let state = makeState();
+    state = skillCreatorReducer(state, {
+      type: "EVENT",
+      event: envelope("test_cases_defined", { testCases: [testCase("tc-1")] }),
+    });
+    state = skillCreatorReducer(state, {
+      type: "EVENT",
+      event: envelope("evaluation_result", { ...evaluationResult("tc-1") }),
+    });
+    const next = skillCreatorReducer(state, {
+      type: "EVENT",
+      event: envelope("working_files_changed"),
+    });
+    expect(next.evaluationResults).toEqual([]);
+  });
+
   it("reflects validation results and defined test cases in the studio", () => {
     let state = makeState();
     state = skillCreatorReducer(state, {
@@ -352,6 +370,7 @@ describe("Skill Creator browser reducer", () => {
       event: envelope("test_cases_defined", { testCases: [testCase("tc-1")] }),
     });
     expect(state.testCases).toEqual([testCase("tc-1")]);
+    expect(state.evaluationResults).toEqual([]);
 
     const evaluation = evaluationResult("ev-1");
     state = skillCreatorReducer(state, {

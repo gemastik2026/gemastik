@@ -7,7 +7,7 @@ import {
 } from "@openai/agents";
 import { GOV_AGENT_MODEL } from "@/lib/gov-agent/sdk-bootstrap";
 import { getSkillCreatorToolkitRoot, SKILL_CREATOR_TOOLKIT_MOUNT } from "./toolkit";
-import { CREATOR_TOOL_NAMES, type CreatorContextItem, type CreatorIntent, type CreatorMode } from "./contracts";
+import { CREATOR_TOOL_NAMES, type CreatorContextItem, type CreatorIntent, type CreatorMode, type CreatorReadyQuality } from "./contracts";
 import {
   createCreatorToolRegistry,
   creatorToolParameterSchemas,
@@ -21,7 +21,7 @@ import type { PinnedCreatorWorkflow } from "./workflow";
 export type CreatorTerminalIntent =
   | null
   | { kind: "waiting_admin"; question: string; context: string | null }
-  | { kind: "ready"; summary: string; caveats: string[] };
+  | { kind: "ready"; summary: string; caveats: string[]; quality: CreatorReadyQuality };
 
 /** Mutable per-run state shared by all eight SDK function tools. */
 export type CreatorRunContext = CreatorToolExecutionContext & {
@@ -71,6 +71,7 @@ function setTerminalIntent(ctx: CreatorRunContext, result: CreatorToolExecutionR
       kind: "ready",
       summary: result.summary,
       caveats: result.caveats,
+      quality: result.quality,
     };
   }
 }
@@ -159,16 +160,16 @@ function creatorInstructions(input: CreatorAgentFactoryInput): string {
     "Do not run init_skill.py in the operation root. Use the official generate_openai_yaml.py against that same root after writing SKILL.md; if initialization is useful, stage it outside the operation root and copy only the required root files into place.",
     "agents/openai.yaml must contain an interface object with quoted display_name, short_description (25–64 characters), and default_prompt. default_prompt must include a $ immediately followed by the exact hyphen-case name from SKILL.md with no angle brackets. When the admin requests brainstorming poem, use $brainstorming-poem and never write $<brainstorming-poem>; for other names, substitute that request's exact hyphen-case name. Do not put instructions or a chat type in agents/openai.yaml, and do not add top-level name or description; behavior belongs in SKILL.md. If using generate_openai_yaml.py, pass all three interface values explicitly or write this exact shape yourself.",
     "SKILL.md must keep YAML frontmatter: start with `---`, include the exact requested `name:` (for brainstorming poem, `name: brainstorming-poem`) and a non-empty `description:`, close with `---`, then put the Indonesian behavior below it. Never replace or remove that frontmatter while revising the body.",
-    "Keep the package concise and avoid speculative or repeated rewrites. Use only the exact quick_validate command as the follow-up shell check: `python3 /opt/skill-creator-toolkit/scripts/quick_validate.py .`. Do not run exploratory shell commands after the root files are written; call run_validation and report_ready as soon as the gates pass.",
-    `${executionInstruction} After that call succeeds, run exactly quick_validate, then run_validation, then report_ready. Do not issue another shell call or attempt repairs unless run_validation reports a specific error.`,
-    "Run validation before reporting ready. Ask the admin when a required decision or missing information cannot be inferred safely.",
+    "Keep the package concise, but keep iterating when evidence shows a problem. The quality loop has no fixed iteration limit: after every promoted edit, define or replace the behavioral cases, run validation, run behavioral evaluation against the baseline, repair failures with exec_shell, and repeat until every current case passes. A failed validation or evaluation is a repair instruction, not a reason to stop.",
+    `${executionInstruction} After the first edit, you may use the official quick_validate command (python3 /opt/skill-creator-toolkit/scripts/quick_validate.py .) as a fast check, but it never replaces run_validation or run_behavioral_evaluation. Do not call report_ready until the server confirms fresh validation and complete passing test evidence.`,
+    "Run validation and behavioral evaluation before reporting ready. Ask the admin when a required decision or missing information cannot be inferred safely.",
     `MODE: ${input.mode ?? "autopilot"}`,
     input.boundaryInstruction ? `BOUNDARY: ${input.boundaryInstruction}` : null,
     "PINNED WORKFLOW",
     input.workflow.instructions,
     "ACTIVE TOOL CONTRACT (authoritative over any older wording in the pinned workflow): the only available capabilities are ask_admin, exec_shell, search_knowledge, call_read_only_mcp, define_test_cases, run_validation, run_behavioral_evaluation, and report_ready.",
     "Never invent or describe capabilities outside the active tool contract. All package reads, writes, and toolkit validation commands go through exec_shell in the operation workspace.",
-    "When the admin gives a concrete implementation request, act immediately with exec_shell; do not answer with a menu or ask the admin to choose a direction. Use the official toolkit scripts when useful, then run_validation and report_ready when the evidence gates pass.",
+    "When the admin gives a concrete implementation request, act immediately with exec_shell; do not answer with a menu or ask the admin to choose a direction. Use the official toolkit scripts when useful, then loop through define_test_cases, run_validation, and run_behavioral_evaluation until the evidence gates pass before report_ready.",
   ].filter((line): line is string => line !== null).join("\n\n");
 }
 

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { AiToolDefinition } from "@/lib/ai/types";
 import type { ResourceScope, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
@@ -10,12 +10,14 @@ import {
   type CreatorEventPayloadByType,
   type CreatorKnowledgeResult,
   type CreatorMcpResult,
+  type CreatorReadyQuality,
   type CreatorTestCase,
   type CreatorToolName,
 } from "./contracts";
 import { CREATOR_TOOL_NAMES } from "./contracts";
 import { execShellInputSchema } from "./workspace-contracts";
 import type {
+  CreatorQualityLedger,
   CreatorWorkspaceManager,
   CreatorWorkspaceSnapshot,
 } from "./workspace-contracts";
@@ -71,14 +73,29 @@ const callReadOnlyMcpInput = z.object({
   arguments: z.record(z.string(), z.unknown()),
 }).strict();
 
+// Models commonly choose readable labels such as `status-check-test` for a
+// case identity. The wire contract uses UUIDs so results can be joined
+// safely, but the model-facing schema accepts a bounded label and we derive a
+// stable UUID below. This keeps a harmless formatting choice from aborting the
+// whole SDK turn with InvalidToolInputError.
+const modelCreatorTestCaseSchema = z.object({
+  id: z.string().trim().min(1).max(160),
+  name: z.string().trim().min(1).max(160),
+  prompt: z.string().trim().min(1).max(8_000),
+  criteria: z.array(creatorTestCaseSchema.shape.criteria.element).min(1),
+}).strip();
+
 const defineTestCasesInput = z.object({
-  testCases: z.array(creatorTestCaseSchema).min(1),
-}).strict().superRefine(rejectDuplicateTestCaseIds);
+  testCases: z.array(modelCreatorTestCaseSchema).min(1),
+  // Some models wrap the suite with harmless metadata (`id`, `name`,
+  // `prompt`). Strip that envelope rather than turning a formatting choice
+  // into an unrecoverable SDK InvalidToolInputError.
+}).strip().superRefine(rejectDuplicateTestCaseIds);
 
 const noArgumentsInput = z.object({}).strict();
 
 const evaluationInput = z.object({
-  testCaseIds: z.array(z.uuid()).default([]),
+  testCaseIds: z.array(z.string().trim().min(1).max(160)).default([]),
 }).strict();
 
 const readyInput = z.object({
@@ -117,6 +134,19 @@ export type CreatorToolExecutionContext = {
   contextItems?: CreatorContextItem[];
 };
 
+/** Stable identity for the active behavioral contract, independent of array order. */
+export function creatorTestCasesFingerprint(testCases: CreatorTestCase[]): string {
+  const canonical = [...testCases]
+    .sort((a, b) => a.id.localeCompare(b.id))
+    .map((testCase) => ({
+      id: testCase.id,
+      name: testCase.name,
+      prompt: testCase.prompt,
+      criteria: testCase.criteria,
+    }));
+  return createHash("sha256").update(JSON.stringify(canonical), "utf8").digest("hex");
+}
+
 export type CreatorToolEvent =
   | ({ type: "activity_started" } & CreatorEventPayloadByType["activity_started"])
   | ({ type: "activity_completed" } & CreatorEventPayloadByType["activity_completed"])
@@ -141,7 +171,7 @@ export type CreatorToolExecutionResult = CreatorToolSnapshot &
     | { kind: "executed"; status: "continue" }
     | { kind: "denied" | "failed"; status: "continue"; code: string; message: string }
     | { kind: "waiting_admin"; status: "waiting_admin"; question: string; context: string | null }
-    | { kind: "ready"; status: "ready"; summary: string; caveats: string[] }
+    | { kind: "ready"; status: "ready"; summary: string; caveats: string[]; quality: CreatorReadyQuality }
   );
 
 export type CreatorToolRegistry = ReturnType<typeof createCreatorToolRegistry>;
@@ -223,19 +253,36 @@ function toolErrorItem(tool: CreatorToolName, code: string, message: string): Cr
   };
 }
 
+function creatorTestCaseIdForModel(value: string): string {
+  const trimmed = value.trim();
+  if (z.uuid().safeParse(trimmed).success) return trimmed;
+  const hex = createHash("sha256")
+    .update(`skill-creator-test-case:${trimmed}`, "utf8")
+    .digest("hex")
+    .slice(0, 32)
+    .split("");
+  // RFC 4122 version 5-style, deterministic UUID. It is only an internal
+  // identity; the model may continue to refer to the original readable label.
+  hex[12] = "5";
+  hex[16] = ["8", "9", "a", "b"][Number.parseInt(hex[16]!, 16) % 4]!;
+  return `${hex.slice(0, 8).join("")}-${hex.slice(8, 12).join("")}-${hex.slice(12, 16).join("")}-${hex.slice(16, 20).join("")}-${hex.slice(20, 32).join("")}`;
+}
+
 function executedResult(
   ctx: CreatorToolExecutionContext,
   events: CreatorToolEvent[],
   contextItems: CreatorContextItem[],
   overrides: Partial<Pick<CreatorToolSnapshot, "validation" | "testCases" | "evaluationResults">> = {},
 ): CreatorToolExecutionResult {
+  const hasOverride = (key: keyof CreatorToolSnapshot): boolean =>
+    Object.prototype.hasOwnProperty.call(overrides, key);
   return {
     kind: "executed",
     status: "continue",
     events,
-    validation: overrides.validation ?? ctx.validation,
-    testCases: overrides.testCases ?? ctx.testCases,
-    evaluationResults: overrides.evaluationResults ?? ctx.evaluationResults,
+    validation: hasOverride("validation") ? overrides.validation ?? null : ctx.validation,
+    testCases: hasOverride("testCases") ? overrides.testCases ?? [] : ctx.testCases,
+    evaluationResults: hasOverride("evaluationResults") ? overrides.evaluationResults ?? [] : ctx.evaluationResults,
     contextItems,
   };
 }
@@ -247,7 +294,14 @@ function failedResult(
   message: string,
   events: CreatorToolEvent[],
   ctx: CreatorToolExecutionContext,
+  manager?: CreatorWorkspaceManager,
 ): CreatorToolExecutionResult {
+  manager?.recordQualityToolError?.({
+    actorId: ctx.actorId,
+    scope: ctx.scope,
+    sessionId: ctx.sessionId,
+    code,
+  });
   const started = events[0];
   events.push({
     type: "activity_failed",
@@ -339,6 +393,68 @@ function shellActivityResult(outcome: Awaited<ReturnType<CreatorWorkspaceManager
   };
 }
 
+function qualityAuth(ctx: CreatorToolExecutionContext) {
+  return { actorId: ctx.actorId, scope: ctx.scope, sessionId: ctx.sessionId };
+}
+
+function qualityLedgerFor(
+  manager: CreatorWorkspaceManager,
+  ctx: CreatorToolExecutionContext,
+): CreatorQualityLedger {
+  const stored = manager.getQualityLedger?.(qualityAuth(ctx));
+  if (stored !== undefined) return stored;
+  return {
+    testCases: ctx.testCases,
+    testFingerprint: ctx.testCases.length > 0 ? creatorTestCasesFingerprint(ctx.testCases) : null,
+    validation: ctx.validation === null ? null : {
+      rootChecksum: ctx.snapshot.rootChecksum,
+      result: ctx.validation,
+    },
+    evaluation: ctx.evaluationResults.length === 0 ? null : {
+      rootChecksum: ctx.snapshot.rootChecksum,
+      testFingerprint: creatorTestCasesFingerprint(ctx.testCases),
+      results: ctx.evaluationResults,
+    },
+    toolErrors: ctx.contextItems?.filter((item) => item.kind === "tool_error")
+      .map((item) => String(item.content.code ?? "CREATOR_TOOL_ERROR")) ?? [],
+  };
+}
+
+function qualityDenial(
+  message: string,
+  ctx: CreatorToolExecutionContext,
+): CreatorToolExecutionResult {
+  return {
+    kind: "denied",
+    status: "continue",
+    code: "CREATOR_NOT_READY",
+    message,
+    events: [],
+    validation: ctx.validation,
+    testCases: ctx.testCases,
+    evaluationResults: ctx.evaluationResults,
+    // A quality-gate miss is feedback for the loop, not an unresolved tool
+    // failure. Keeping it as a result lets a later validation/evaluation clear
+    // the stale browser context instead of permanently poisoning readiness.
+    contextItems: [toolResultItem("report_ready", {
+      tool: "report_ready",
+      code: "CREATOR_NOT_READY",
+      message,
+    })],
+  };
+}
+
+function clearQualityToolErrors(manager: CreatorWorkspaceManager, ctx: CreatorToolExecutionContext): void {
+  manager.clearQualityToolErrors?.(qualityAuth(ctx));
+}
+
+function skillNameFromSnapshot(ctx: CreatorToolExecutionContext): string | undefined {
+  const entrypoint = ctx.snapshot.files?.find((file) => file.path.toLowerCase() === "skill.md");
+  const match = entrypoint?.text?.match(/^name:\s*([^\r\n]+)$/m);
+  const name = match?.[1]?.trim();
+  return name && name.length <= 160 ? name : undefined;
+}
+
 export function createCreatorToolRegistry(ports: CreatorToolPorts) {
   const definitions: CreatorToolDefinition[] = [
     { name: "ask_admin", description: "Tanyakan keputusan atau informasi yang dibutuhkan kepada admin.", inputSchema: z.toJSONSchema(creatorToolParameterSchemas.ask_admin) },
@@ -402,6 +518,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
         if (outcome.errorCode !== null || outcome.execution.exitCode !== 0) {
           const code = outcome.errorCode ?? "CREATOR_SHELL_COMMAND_FAILED";
           const message = shellFailureMessage(code);
+          ports.manager.recordQualityToolError?.({ ...qualityAuth(ctx), code });
           events.push({
             type: "activity_failed",
             activityId,
@@ -426,6 +543,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
         }
 
         if (outcome.promoted) {
+          ports.manager.invalidateQualityEvidence?.(qualityAuth(ctx));
           events.push({
             type: "working_files_changed",
             workspaceVersion: outcome.workspaceVersion,
@@ -441,9 +559,10 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
           title: "Menjalankan command shell",
           result: sanitizeCreatorValue(shellActivityResult(outcome)) as Record<string, unknown>,
         });
+        clearQualityToolErrors(ports.manager, ctx);
         return executedResult(ctx, events, [
           toolResultItem("exec_shell", shellContextSummary(outcome)),
-        ]);
+        ], outcome.promoted ? { validation: null, evaluationResults: [] } : {});
       }
 
       case "search_knowledge": {
@@ -475,6 +594,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             safeMessage(error, "Pencarian Knowledge gagal."),
             events,
             ctx,
+            ports.manager,
           );
         }
         const citations = result.citations.map((citation) => ({ sourceId: citation.sourceId, title: citation.title }));
@@ -489,6 +609,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             citations,
           }) as Record<string, unknown>,
         });
+        clearQualityToolErrors(ports.manager, ctx);
         return executedResult(ctx, events, [
           toolResultItem("search_knowledge", {
             tool: "search_knowledge",
@@ -511,7 +632,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
           detail: input.qualifiedName,
         }];
         const denial = denyMcpCall(input.qualifiedName);
-        if (denial) return failedResult("denied", "call_read_only_mcp", denial.code, denial.message, events, ctx);
+        if (denial) return failedResult("denied", "call_read_only_mcp", denial.code, denial.message, events, ctx, ports.manager);
 
         let result: CreatorMcpResult;
         try {
@@ -531,6 +652,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             safeMessage(error, "Panggilan MCP baca-saja gagal."),
             events,
             ctx,
+            ports.manager,
           );
         }
         events.push({
@@ -540,6 +662,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
           title: "Memanggil MCP baca-saja",
           result: sanitizeCreatorValue({ qualifiedName: result.qualifiedName, result: result.result }) as Record<string, unknown>,
         });
+        clearQualityToolErrors(ports.manager, ctx);
         return executedResult(ctx, events, [
           toolResultItem("call_read_only_mcp", {
             tool: "call_read_only_mcp",
@@ -552,13 +675,33 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
       case "define_test_cases": {
         checkAborted(ctx.signal);
         const input = defineTestCasesInput.parse(argumentsValue);
+        const testCases = input.testCases.map((testCase) => ({
+          ...testCase,
+          id: creatorTestCaseIdForModel(testCase.id),
+        }));
+        const seenIds = new Set<string>();
+        if (testCases.some((testCase) => {
+          if (seenIds.has(testCase.id)) return true;
+          seenIds.add(testCase.id);
+          return false;
+        })) {
+          return failedResult(
+            "failed",
+            "define_test_cases",
+            "CREATOR_TEST_CASE_IDS_DUPLICATE",
+            "Setiap kasus uji harus memiliki identitas yang unik.",
+            [],
+            ctx,
+            ports.manager,
+          );
+        }
         const activityId = randomUUID();
         const events: CreatorToolEvent[] = [{
           type: "activity_started",
           activityId,
           capability: "define_test_cases",
           title: "Menyusun kasus uji",
-          detail: `${input.testCases.length} kasus`,
+          detail: `${testCases.length} kasus`,
         }];
         checkAborted(ctx.signal);
         events.push(
@@ -567,13 +710,20 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             activityId,
             capability: "define_test_cases",
             title: "Menyusun kasus uji",
-            result: { testCases: input.testCases.length },
+            result: { testCases: testCases.length },
           },
-          { type: "test_cases_defined", testCases: input.testCases },
+          { type: "test_cases_defined", testCases },
         );
+        const testFingerprint = creatorTestCasesFingerprint(testCases);
+        ports.manager.replaceQualityTestCases?.({
+          ...qualityAuth(ctx),
+          testCases,
+          testFingerprint,
+        });
+        clearQualityToolErrors(ports.manager, ctx);
         return executedResult(ctx, events, [
-          toolResultItem("define_test_cases", { tool: "define_test_cases", testCases: input.testCases.length }),
-        ], { testCases: input.testCases });
+          toolResultItem("define_test_cases", { tool: "define_test_cases", testCases: testCases.length }),
+        ], { testCases, evaluationResults: [] });
       }
 
       case "run_validation": {
@@ -607,6 +757,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             safeMessage(error, "Validasi gagal."),
             events,
             ctx,
+            ports.manager,
           );
         }
         events.push(
@@ -619,6 +770,12 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
           },
           { type: "validation_result", ...result },
         );
+        ports.manager.recordQualityValidation?.({
+          ...qualityAuth(ctx),
+          rootChecksum: ctx.snapshot.rootChecksum,
+          result,
+        });
+        if (result.status === "valid") clearQualityToolErrors(ports.manager, ctx);
         return executedResult(ctx, events, [
           toolResultItem("run_validation", { tool: "run_validation", status: result.status }),
         ], { validation: result });
@@ -627,13 +784,17 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
       case "run_behavioral_evaluation": {
         checkAborted(ctx.signal);
         const input = evaluationInput.parse(argumentsValue);
+        if (ctx.testCases.length === 0) {
+          return qualityDenial("Belum siap: susun minimal satu kasus uji sebelum menjalankan evaluasi.", ctx);
+        }
         const activityId = randomUUID();
+        const selectedTestCaseIds = input.testCaseIds.map(creatorTestCaseIdForModel);
         const events: CreatorToolEvent[] = [{
           type: "activity_started",
           activityId,
           capability: "run_behavioral_evaluation",
           title: "Evaluasi perilaku",
-          detail: input.testCaseIds.length > 0 ? `${input.testCaseIds.length} kasus dipilih` : "semua kasus",
+          detail: selectedTestCaseIds.length > 0 ? `${selectedTestCaseIds.length} kasus dipilih` : "semua kasus",
         }];
         let results: CreatorEvaluationResult[];
         try {
@@ -642,7 +803,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             baselineRevisionId: ctx.target.baselineRevisionId,
             workingFiles: snapshotWorkingFiles(ctx.snapshot),
             testCases: ctx.testCases,
-            selectedTestCaseIds: input.testCaseIds,
+            selectedTestCaseIds,
             signal: ctx.signal,
           });
           checkAborted(ctx.signal);
@@ -655,6 +816,7 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
             safeMessage(error, "Evaluasi perilaku gagal."),
             events,
             ctx,
+            ports.manager,
           );
         }
         const candidatePassed = results.filter((result) => result.comparison.candidatePassed).length;
@@ -674,6 +836,13 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
           ...ctx.evaluationResults.filter((result) => !replacedIds.has(result.testCaseId)),
           ...results,
         ];
+        ports.manager.recordQualityEvaluation?.({
+          ...qualityAuth(ctx),
+          rootChecksum: ctx.snapshot.rootChecksum,
+          testFingerprint: creatorTestCasesFingerprint(ctx.testCases),
+          results: evaluationResults,
+        });
+        clearQualityToolErrors(ports.manager, ctx);
         return executedResult(ctx, events, [
           toolResultItem("run_behavioral_evaluation", { tool: "run_behavioral_evaluation", testCases: results.length, candidatePassed, improved }),
         ], { evaluationResults });
@@ -681,28 +850,61 @@ export function createCreatorToolRegistry(ports: CreatorToolPorts) {
 
       case "report_ready": {
         const input = readyInput.parse(argumentsValue);
-        if (ctx.contextItems?.some((item) => item.kind === "tool_error")) {
-          return {
-            kind: "denied",
-            status: "continue",
-            code: "CREATOR_NOT_READY",
-            message: "Belum siap: perbaiki kegagalan tool dan validasi ulang sebelum melaporkan siap.",
-            events: [],
-            validation: ctx.validation,
-            testCases: ctx.testCases,
-            evaluationResults: ctx.evaluationResults,
-            contextItems: [toolErrorItem("report_ready", "CREATOR_NOT_READY", "Kegagalan tool sebelumnya belum dipulihkan.")],
-          };
+        const quality = qualityLedgerFor(ports.manager, ctx);
+        if (quality.toolErrors.length > 0 || ctx.contextItems?.some((item) => item.kind === "tool_error")) {
+          return qualityDenial("Belum siap: perbaiki kegagalan proses, lalu jalankan validasi dan pengujian ulang.", ctx);
         }
+        if (quality.testCases.length === 0) {
+          return qualityDenial("Belum siap: susun minimal satu kasus uji agar hasil skill dapat diperiksa.", ctx);
+        }
+        const currentFingerprint = creatorTestCasesFingerprint(quality.testCases);
+        if (quality.testFingerprint !== currentFingerprint) {
+          return qualityDenial("Belum siap: daftar kasus uji berubah dan perlu ditetapkan ulang.", ctx);
+        }
+        if (
+          quality.validation === null
+          || quality.validation.rootChecksum !== ctx.snapshot.rootChecksum
+          || quality.validation.result.status !== "valid"
+        ) {
+          return qualityDenial("Belum siap: validasi paket belum lolos untuk draft terbaru.", ctx);
+        }
+        if (
+          quality.evaluation === null
+          || quality.evaluation.rootChecksum !== ctx.snapshot.rootChecksum
+          || quality.evaluation.testFingerprint !== currentFingerprint
+        ) {
+          return qualityDenial("Belum siap: pengujian perilaku belum dijalankan untuk draft terbaru.", ctx);
+        }
+        const evaluationsByTestCase = new Map(
+          quality.evaluation.results.map((result) => [result.testCaseId, result]),
+        );
+        const missing = quality.testCases.filter((testCase) => !evaluationsByTestCase.has(testCase.id));
+        if (missing.length > 0) {
+          return qualityDenial(`Belum siap: ${missing.length} kasus uji belum memiliki hasil pengujian.`, ctx);
+        }
+        const failed = quality.testCases.filter((testCase) => {
+          const result = evaluationsByTestCase.get(testCase.id);
+          return result === undefined || !result.comparison.candidatePassed;
+        });
+        if (failed.length > 0) {
+          return qualityDenial(`Belum siap: ${failed.length} kasus uji belum lolos pada kandidat skill.`, ctx);
+        }
+        const readyQuality: CreatorReadyQuality = {
+          ...(skillNameFromSnapshot(ctx) ? { skillName: skillNameFromSnapshot(ctx) } : {}),
+          validation: "valid",
+          passedTests: quality.testCases.length,
+          totalTests: quality.testCases.length,
+        };
         return {
           kind: "ready",
           status: "ready",
           summary: input.summary,
           caveats: input.caveats,
-          events: [{ type: "ready", summary: input.summary, caveats: input.caveats }],
-          validation: ctx.validation,
-          testCases: ctx.testCases,
-          evaluationResults: ctx.evaluationResults,
+          quality: readyQuality,
+          events: [{ type: "ready", summary: input.summary, caveats: input.caveats, quality: readyQuality }],
+          validation: quality.validation.result,
+          testCases: quality.testCases,
+          evaluationResults: quality.evaluation.results,
           contextItems: [],
         };
       }

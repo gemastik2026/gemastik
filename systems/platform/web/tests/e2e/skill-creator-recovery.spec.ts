@@ -266,7 +266,7 @@ test.describe("Skill Creator failure, conflict, and recovery E2E", () => {
       await page.goto(`/platform/skills/creator/${skillId}`);
       await page.getByLabel("Instruksi untuk AI").fill(`E2E_AUTOPILOT ${crypto.randomUUID()} checkpoint`);
       await page.getByLabel("Instruksi untuk AI").press("Enter");
-      await expect(page.getByText("Draft siap ditinjau")).toBeVisible({ timeout: 120_000 });
+      await expect(page.getByText("Skill siap ditinjau")).toBeVisible({ timeout: 120_000 });
       await expect.poll(() => network.events.filter((event) => event.type === "working_files_changed").length, { timeout: 20_000 }).toBeGreaterThan(0);
       const serverSnapshot = network.events.filter((event) => event.type === "operation_completed").at(-1)?.snapshot as { workspaceVersion?: number; rootChecksum?: string; files?: unknown[] };
       const oldVersion = 1;

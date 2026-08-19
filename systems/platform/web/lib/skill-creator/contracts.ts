@@ -13,6 +13,11 @@ export const CREATOR_PROTOCOL_VERSION = 1 as const;
 
 export const creatorModeSchema = z.literal("autopilot");
 export const creatorIntentSchema = z.enum(["create", "edit"]);
+export const creatorRunReasonSchema = z.enum([
+  "handshake",
+  "admin_instruction",
+  "automatic_continuation",
+]);
 export const creatorStatusSchema = z.enum([
   "idle", "running", "waiting_admin", "ready", "stopped", "error",
 ]);
@@ -109,6 +114,13 @@ export const creatorEvaluationResultSchema = z.object({
   }).strict(),
 }).strict();
 
+export const creatorReadyQualitySchema = z.object({
+  skillName: z.string().trim().min(1).max(160).optional(),
+  validation: z.literal("valid"),
+  passedTests: z.number().int().nonnegative(),
+  totalTests: z.number().int().positive(),
+}).strict();
+
 export const creatorScopeSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("platform") }).strict(),
   z.object({ kind: z.literal("workspace"), institutionSlug: z.string().min(1).max(120) }).strict(),
@@ -126,6 +138,7 @@ export const creatorRunRequestSchema = z.object({
   testCases: z.array(creatorTestCaseSchema),
   evaluationResults: z.array(creatorEvaluationResultSchema),
   boundaryInstruction: z.string().trim().min(1).max(32_000).nullable(),
+  runReason: creatorRunReasonSchema,
 }).strict().superRefine(rejectDuplicateTestCaseIds);
 
 export type CreatorRunRequest = z.infer<typeof creatorRunRequestSchema>;
@@ -144,6 +157,7 @@ export const creatorSessionCreateRequestSchema = z.object({
 export type CreatorSessionCreateRequest = z.infer<typeof creatorSessionCreateRequestSchema>;
 
 export type CreatorMode = z.infer<typeof creatorModeSchema>;
+export type CreatorRunReason = z.infer<typeof creatorRunReasonSchema>;
 export type CreatorIntent = z.infer<typeof creatorIntentSchema>;
 export type CreatorStatus = z.infer<typeof creatorStatusSchema>;
 export type CreatorToolName = z.infer<typeof creatorToolNameSchema>;
@@ -152,6 +166,7 @@ export type CreatorTestCase = z.infer<typeof creatorTestCaseSchema>;
 export type CreatorTranscriptItem = z.infer<typeof creatorTranscriptItemSchema>;
 export type CreatorContextItem = z.infer<typeof creatorContextItemSchema>;
 export type CreatorEvaluationResult = z.infer<typeof creatorEvaluationResultSchema>;
+export type CreatorReadyQuality = z.infer<typeof creatorReadyQualitySchema>;
 export type CreatorScope = z.infer<typeof creatorScopeSchema>;
 
 export type CreatorKnowledgeResult = {
@@ -233,6 +248,7 @@ export const creatorEvaluationResultPayloadSchema = creatorEvaluationResultSchem
 export const creatorReadyPayloadSchema = z.object({
   summary: z.string().min(1).max(8_000),
   caveats: z.array(z.string().max(2_000)),
+  quality: creatorReadyQualitySchema.optional(),
 }).strict();
 
 export const creatorStoppedPayloadSchema = z.object({

@@ -133,8 +133,8 @@ async function expectCreatorCardsInOrder(page: Page) {
   await expect(page.getByText("AI memperbarui workspace Skill")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Kasus uji ditetapkan")).toBeVisible({ timeout: 60_000 });
   await expect(page.getByText("Hasil validasi paket")).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText("Hasil evaluasi kandidat vs baseline")).toBeVisible({ timeout: 120_000 });
-  await expect(page.getByText("Draft siap ditinjau")).toBeVisible({ timeout: 60_000 });
+  await expect(page.getByText("Pengujian Skill")).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByText("Skill siap ditinjau")).toBeVisible({ timeout: 60_000 });
 }
 
 async function expectPromotionVersions(events: CreatorEvent[]) {
@@ -237,9 +237,9 @@ test.describe("Skill Creator session-shell E2E", () => {
       await sendInstruction(page, `E2E_AUTOPILOT ${token} buat skill permohonan PPID`);
       await expect(page.getByLabel("Instruksi untuk AI")).toBeEnabled();
       await expect(page.getByText("Asumsi: paket akan memuat satu entrypoint SKILL.md.")).toBeVisible({ timeout: 60_000 });
-      await expect(page.getByText("Hasil evaluasi kandidat vs baseline")).toHaveCount(4, { timeout: 180_000 });
+      await expect(page.getByText("Pengujian Skill")).toHaveCount(4, { timeout: 180_000 });
       await expect(page.getByText("AI memperbarui workspace Skill")).toHaveCount(4);
-      await expect(page.getByText("Draft siap ditinjau")).toBeVisible({ timeout: 60_000 });
+      await expect(page.getByText("Skill siap ditinjau")).toBeVisible({ timeout: 60_000 });
       const { data } = await fixture.admin.from("skills").select("id").eq("name", `auto-${token.slice(0, 8)}`).maybeSingle();
       expect(data).toBeNull();
       await expectSessionBacked(network);
@@ -256,7 +256,7 @@ test.describe("Skill Creator session-shell E2E", () => {
       const token = randomUUID();
       await sendInstruction(page, `E2E_INTERRUPT ${token} buat skill`);
       await sendInstruction(page, "Gunakan format YYYY-MM-DD untuk tanggal");
-      await expect(page.getByText("Draft siap ditinjau")).toBeVisible({ timeout: 120_000 });
+      await expect(page.getByText("Skill siap ditinjau")).toBeVisible({ timeout: 120_000 });
       await expect(page.getByText("Gunakan format YYYY-MM-DD untuk tanggal")).toBeVisible();
 
       await page.reload();
@@ -386,7 +386,7 @@ test.describe("Skill Creator session-shell E2E", () => {
       await page.reload();
       await expect(page.getByRole("heading", { name: "Skill Creator" })).toBeVisible();
       await expect(page.getByText("AI memperbarui workspace Skill")).toHaveCount(0);
-      await expect(page.getByText("Hasil evaluasi kandidat vs baseline")).toHaveCount(0);
+      await expect(page.getByText("Pengujian Skill")).toHaveCount(0);
       expect(await page.getByRole("button", { name: "Editor manual" }).count()).toBe(0);
       const { data } = await fixture.admin.from("skills").select("id").eq("name", `ppid-${token.slice(0, 8)}`).maybeSingle();
       expect(data).toBeNull();

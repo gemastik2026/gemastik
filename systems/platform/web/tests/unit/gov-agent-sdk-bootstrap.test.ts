@@ -238,6 +238,46 @@ describe("createGovAgentProviderOptions", () => {
     expect(requestBody.tools[0].function.parameters.$schema).toBeUndefined();
   });
 
+  it("can disable native thinking for Creator tool calls", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        model: GENERATION_MODEL,
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{
+            id: "call-1",
+            type: "function",
+            function: { name: "define_test_cases", arguments: {} },
+          }],
+        },
+        done_reason: "stop",
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    const boundedFetch = createBoundedOllamaFetch(
+      "http://127.0.0.1:11434",
+      fetchImpl,
+      { thinkForToolCalls: false },
+    );
+
+    await boundedFetch("http://127.0.0.1:11434/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({
+        model: GENERATION_MODEL,
+        messages: [{ role: "user", content: "susun kasus uji" }],
+        tools: [{
+          type: "function",
+          function: { name: "define_test_cases", parameters: { type: "object" } },
+        }],
+        tool_choice: "define_test_cases",
+        stream: false,
+      }),
+    });
+
+    const requestBody = JSON.parse(String(fetchImpl.mock.calls[0][1]?.body));
+    expect(requestBody.think).toBeUndefined();
+  });
+
   it("canonicalizes a one-character model typo to the advertised tool name", async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({
@@ -271,6 +311,41 @@ describe("createGovAgentProviderOptions", () => {
 
     const responseBody = await response.json();
     expect(responseBody.choices[0].message.tool_calls[0].function.name).toBe("dukcapil_get_application_status");
+  });
+
+  it("strips a stray non-ASCII byte from a model tool name", async () => {
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(
+      new Response(JSON.stringify({
+        model: GENERATION_MODEL,
+        message: {
+          role: "assistant",
+          content: "",
+          tool_calls: [{
+            id: "call-1",
+            type: "function",
+            function: { name: "define_test_\u00c2cases", arguments: {} },
+          }],
+        },
+        done_reason: "stop",
+      }), { status: 200, headers: { "content-type": "application/json" } }),
+    );
+    const boundedFetch = createBoundedOllamaFetch("http://127.0.0.1:11434", fetchImpl);
+
+    const response = await boundedFetch("http://127.0.0.1:11434/v1/chat/completions", {
+      method: "POST",
+      body: JSON.stringify({
+        model: GENERATION_MODEL,
+        messages: [{ role: "user", content: "susun kasus uji" }],
+        tools: [{
+          type: "function",
+          function: { name: "define_test_cases", parameters: { type: "object" } },
+        }],
+        stream: false,
+      }),
+    });
+
+    const responseBody = await response.json();
+    expect(responseBody.choices[0].message.tool_calls[0].function.name).toBe("define_test_cases");
   });
 
   it("keeps image requests on the OpenAI-compatible vision endpoint", async () => {

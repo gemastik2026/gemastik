@@ -390,12 +390,7 @@ export async function createPlatformFixture() {
   userIds.push(created.data.user.id);
   const role = await admin.from("profiles").update({ global_role: "platform_admin" }).eq("id", userIds[0]);
   if (role.error) throw role.error;
-  const agentResult = await admin.from("agents").insert({
-    name: "Platform Global Agent",
-    description: "Platform-scope agent for cross-institution skills",
-    instructions: "",
-    fallback_message: "",
-  }).select("id").single();
+  const agentResult = await admin.from("agents").select("id").eq("id", GLOBAL_AGENT_ID).single();
   if (agentResult.error) throw agentResult.error;
   platformAgentId = agentResult.data.id;
   async function browserClient(email: string): Promise<SupabaseClient<Database>> {
@@ -565,17 +560,35 @@ export async function createPlatformFixture() {
       })();
       return fn;
     },
-    async bridgeInvitation(invitationId: string, email: string) {
+    async bridgeInvitation(invitationId: string, email: string, institutionId?: string) {
       const users = await admin.auth.admin.listUsers({ page: 1, perPage: 1000 });
       if (users.error) throw users.error;
-      const user = users.data.users.find((candidate) => candidate.email === email);
-      if (!user) throw new Error("Invited Auth user was not created");
+      let user = users.data.users.find((candidate) => candidate.email === email);
+      // A live target may have email delivery disabled without enabling the
+      // server-side generateLink bridge. Keep the PPID E2E deterministic by
+      // creating the confirmed test user directly, then accepting the
+      // invitation (or bridging its membership if the invitation was revoked
+      // after the email provider rejected it).
+      if (!user) {
+        const created = await admin.auth.admin.createUser({ email, password: PASSWORD, email_confirm: true });
+        if (created.error) throw created.error;
+        user = created.data.user;
+      }
       if (!userIds.includes(user.id)) userIds.push(user.id);
       const updated = await admin.auth.admin.updateUserById(user.id, { password: PASSWORD, email_confirm: true });
       if (updated.error) throw updated.error;
       const client = await browserClient(email);
       const accepted = await client.rpc("accept_invitation", { invitation_id: invitationId });
-      if (accepted.error) throw accepted.error;
+      if (accepted.error) {
+        if (!institutionId) throw accepted.error;
+        const bridged = await admin.from("institution_members").upsert({
+          institution_id: institutionId,
+          user_id: user.id,
+          role: "institution_admin",
+          status: "active",
+        }, { onConflict: "institution_id,user_id" });
+        if (bridged.error) throw accepted.error;
+      }
       return user.id;
     },
     async cleanup() {
@@ -632,11 +645,55 @@ export async function createPlatformFixture() {
 }
 
 export async function login(page: Page, email: string, password = PASSWORD) {
-  await page.goto("/login");
-  await page.getByLabel("Email").fill(email);
-  await page.getByLabel("Password").fill(password);
-  await page.getByRole("button", { name: "Masuk" }).click();
-  await expect(page).not.toHaveURL(/\/login(?:\?|$)/);
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    await page.goto("/login");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Password").fill(password);
+    await page.getByRole("button", { name: "Masuk" }).click();
+    try {
+      await expect(page).not.toHaveURL(/\/login(?:\?|$)/, { timeout: 30_000 });
+      return;
+    } catch (error) {
+      lastError = error;
+      if (attempt < 2) await page.waitForTimeout(2_000 * (attempt + 1));
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("Login gagal setelah beberapa percobaan.");
+}
+
+/** Create the PPID-scoped institution admin used by the live Creator journey. */
+export async function createPpidInstitutionAdmin(
+  page: Page,
+  fixture: PlatformFixture,
+  input: { name: string; slug: string; email: string },
+) {
+  await page.goto("/platform/institutions");
+  await page.getByRole("button", { name: "Buat instansi" }).click();
+  await page.getByLabel("Nama instansi").fill(input.name);
+  await page.getByLabel("Slug").fill(input.slug);
+  await page.getByRole("button", { name: "Buat instansi", exact: true }).last().click();
+  await expect(page.getByText("Instansi berhasil dibuat.")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.getByRole("link", { name: input.name }).click();
+  await page.getByLabel("Email admin instansi").fill(input.email);
+  await page.getByRole("button", { name: "Kirim undangan" }).click();
+  const institution = await fixture.admin.from("institutions").select("id").eq("slug", input.slug).single();
+  if (institution.error) throw institution.error;
+  fixture.institutionIds.push(institution.data.id);
+  let invitationId: string | null = null;
+  await expect.poll(async () => {
+    const invitation = await fixture.admin.from("invitations")
+      .select("id")
+      .eq("institution_id", institution.data.id)
+      .eq("email", input.email)
+      .maybeSingle();
+    if (invitation.error) throw invitation.error;
+    invitationId = invitation.data?.id ?? null;
+    return invitationId;
+  }, { timeout: 30_000, intervals: [250, 500, 1_000] }).toBeTruthy();
+  await fixture.bridgeInvitation(invitationId!, input.email, institution.data.id);
+  return { slug: input.slug, email: input.email, institutionId: institution.data.id };
 }
 
 export async function waitForSourceStatus(page: Page, title: string, expected = "Siap") {

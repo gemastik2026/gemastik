@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   createCreatorToolRegistry,
+  creatorTestCasesFingerprint,
   summarizeShellCommand,
   type CreatorToolExecutionContext,
   type CreatorToolPorts,
@@ -410,6 +411,73 @@ describe("Skill Creator fixed tool registry", () => {
     expect(result).toMatchObject({ kind: "denied", code: "CREATOR_NOT_READY", status: "continue" });
   });
 
+  it("does not report ready when no behavioral test evidence exists", async () => {
+    const { registry } = makeRegistry();
+    const result = await registry.execute(
+      { name: "report_ready", arguments: { summary: "Siap.", caveats: [] } },
+      context({ testCases: [], evaluationResults: [] }),
+    );
+    expect(result).toMatchObject({ kind: "denied", code: "CREATOR_NOT_READY", status: "continue" });
+    if (result.kind === "denied") expect(result.message).toContain("kasus uji");
+  });
+
+  it("reports ready only after every current behavioral test passes", async () => {
+    const currentTest = testCase("current");
+    const result = await createCreatorToolRegistry(makePorts()).execute(
+      { name: "report_ready", arguments: { summary: "Skill siap ditinjau.", caveats: [] } },
+      context({ testCases: [currentTest], evaluationResults: [evaluationResult(currentTest.id)] }),
+    );
+    expect(result).toMatchObject({ kind: "ready", status: "ready" });
+    expect(result.events).toContainEqual(expect.objectContaining({ type: "ready" }));
+  });
+
+  it("rejects evidence whose workspace root is stale", async () => {
+    const currentTest = testCase("current");
+    const manager = makeManager();
+    manager.getQualityLedger = vi.fn(() => ({
+      testCases: [currentTest],
+      testFingerprint: creatorTestCasesFingerprint([currentTest]),
+      validation: { rootChecksum: "0".repeat(64), result: VALID_VALIDATION },
+      evaluation: {
+        rootChecksum: "0".repeat(64),
+        testFingerprint: creatorTestCasesFingerprint([currentTest]),
+        results: [evaluationResult(currentTest.id)],
+      },
+      toolErrors: [],
+    }));
+    const result = await createCreatorToolRegistry(makePorts({ manager })).execute(
+      { name: "report_ready", arguments: { summary: "Siap.", caveats: [] } },
+      context({ testCases: [currentTest], evaluationResults: [evaluationResult(currentTest.id)] }),
+    );
+    expect(result).toMatchObject({ kind: "denied", code: "CREATOR_NOT_READY" });
+    if (result.kind === "denied") expect(result.message).toContain("validasi");
+  });
+
+  it("rejects a candidate failure even when validation and evidence are fresh", async () => {
+    const currentTest = testCase("current");
+    const failed = evaluationResult(currentTest.id);
+    failed.comparison.candidatePassed = false;
+    failed.candidate.passed = false;
+    const manager = makeManager();
+    manager.getQualityLedger = vi.fn(() => ({
+      testCases: [currentTest],
+      testFingerprint: creatorTestCasesFingerprint([currentTest]),
+      validation: { rootChecksum: snapshot(1).rootChecksum, result: VALID_VALIDATION },
+      evaluation: {
+        rootChecksum: snapshot(1).rootChecksum,
+        testFingerprint: creatorTestCasesFingerprint([currentTest]),
+        results: [failed],
+      },
+      toolErrors: [],
+    }));
+    const result = await createCreatorToolRegistry(makePorts({ manager })).execute(
+      { name: "report_ready", arguments: { summary: "Siap.", caveats: [] } },
+      context({ testCases: [currentTest], evaluationResults: [failed] }),
+    );
+    expect(result).toMatchObject({ kind: "denied", code: "CREATOR_NOT_READY" });
+    if (result.kind === "denied") expect(result.message).toContain("belum lolos");
+  });
+
   it.each([
     ["ask_admin", { question: "   " }],
     ["exec_shell", { command: "   " }],
@@ -417,7 +485,7 @@ describe("Skill Creator fixed tool registry", () => {
     ["call_read_only_mcp", { qualifiedName: "   " }],
     ["define_test_cases", { testCases: [] }],
     ["run_validation", { unexpected: true }],
-    ["run_behavioral_evaluation", { testCaseIds: ["not-a-uuid"] }],
+    ["run_behavioral_evaluation", { testCaseIds: [42] }],
     ["report_ready", { summary: "   " }],
   ])("%s rejects invalid arguments through its strict schema before touching a port", async (name, args) => {
     const { registry } = makeRegistry();
@@ -454,9 +522,10 @@ describe("Skill Creator fixed tool registry", () => {
     expect(ask.kind).toBe("waiting_admin");
     expect(ask.status).toBe("waiting_admin");
 
+    const readyCase = testCase("ready");
     const ready = await registry.execute(
       { name: "report_ready", arguments: { summary: "Siap.", caveats: [] } },
-      context(),
+      context({ testCases: [readyCase], evaluationResults: [evaluationResult(readyCase.id)] }),
     );
     expect(ready.kind).toBe("ready");
     expect(ready.status).toBe("ready");
@@ -489,6 +558,26 @@ describe("Skill Creator fixed tool registry", () => {
     expect(result.testCases.map((test) => test.name)).toEqual(["a", "b"]);
     const defined = result.events.find((event) => event.type === "test_cases_defined");
     expect(defined).toBeDefined();
+  });
+
+  it("normalizes readable model test-case labels into stable UUID identities", async () => {
+    const { registry } = makeRegistry();
+    const result = await registry.execute(
+      {
+        name: "define_test_cases",
+        arguments: {
+          testCases: [{
+            id: "status-check-test",
+            name: "Pemeriksaan status",
+            prompt: "Bagaimana cara cek status permohonan?",
+            criteria: [{ kind: "contains", value: "status" }],
+          }],
+        },
+      },
+      context(),
+    );
+    expect(result.testCases[0]?.id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    expect(result.testCases[0]?.id).not.toBe("status-check-test");
   });
 
   it("run_validation surfaces the validator result computed from the server snapshot", async () => {

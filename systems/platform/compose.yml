@@ -23,6 +23,9 @@ services:
       LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
       LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
+      # Development-only auth bridge for explicitly flagged E2E runs. The
+      # production default keeps real email invitations enabled.
+      SUPABASE_AUTH_TEST_NO_EMAIL: ${SUPABASE_AUTH_TEST_NO_EMAIL:-false}
 
 
       GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
