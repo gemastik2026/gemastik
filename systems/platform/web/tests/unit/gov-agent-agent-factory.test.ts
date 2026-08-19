@@ -136,10 +136,189 @@ describe("buildGovConversationAgent", () => {
     const activation = (built.agent.tools as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }>).find((tool) => tool.name === "activate_skill")!;
     await expect(activation.execute({ name: "pdf-processing" })).resolves.toContain("Ikuti referensi.");
     const resource = (built.agent.tools as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }>).find((tool) => tool.name === "read_skill_resource")!;
-    await expect(resource.execute({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 100 })).resolves.toContain("referensi layanan");
+    await expect(resource.execute({ skill: "pdf-processing", path: "references/alur.md", offset: 0, limit: 100 })).resolves.toContain("referensi layanan");
     expect(events).toEqual(expect.arrayContaining([
       expect.objectContaining({ type: "tool_status", tool: "activate_skill", status: "succeeded" }),
     ]));
+  });
+
+  it("resolves a resource from the canonical Skill name after activation", async () => {
+    const base = live();
+    const body = new TextEncoder().encode("referensi layanan");
+    const skillId = "00000000-0000-4000-8000-000000000099";
+    const revisionId = "00000000-0000-4000-8000-000000000098";
+    const runtime = createGovSkillRegistry({
+      ...base,
+      skills: [{
+        ...base.skills[0]!,
+        id: skillId,
+        name: "pdf-processing",
+        description: "Baca PDF",
+        instructions: "Ikuti referensi.",
+        packageRevisionId: revisionId,
+        resources: [{
+          path: "references/alur.md",
+          mimeType: "text/markdown",
+          byteSize: body.byteLength,
+          checksum: sha256(body),
+          isText: true,
+        }],
+      }],
+    });
+    const resourceReader = vi.fn(createSkillResourceReader({
+      locations: [{
+        skillId,
+        revisionId,
+        path: "references/alur.md",
+        mimeType: "text/markdown",
+        byteSize: body.byteLength,
+        checksum: sha256(body),
+        isText: true,
+        storageKey: "resource",
+      }],
+      isActive: (id, revision) => runtime.isActive(id, revision),
+      downloadObject: async () => body,
+    }));
+    const model = new ScriptedModel([
+      { kind: "tool_call", tool: "activate_skill", arguments: { name: "pdf-processing" } },
+      {
+        kind: "tool_call",
+        tool: "read_skill_resource",
+        arguments: { skill: "pdf-processing", path: "references/alur.md" },
+      },
+      { kind: "text", text: "Referensi berhasil dibaca." },
+    ]);
+    const built = buildGovConversationAgent({
+      live: {
+        ...base,
+        mcpEndpoints: [],
+        skills: [{
+          ...base.skills[0]!,
+          id: skillId,
+          name: "pdf-processing",
+          description: "Baca PDF",
+          instructions: "Ikuti referensi.",
+          packageRevisionId: revisionId,
+        }],
+      },
+      conversationId: "conv-skill-resource-contract",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+        mutationResult: null,
+      },
+      deps: {
+        model,
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        skillRuntime: runtime,
+        skillResourceReader: resourceReader,
+      },
+    });
+
+    const result = await run(built.agent, "Jelaskan referensi layanan.");
+
+    expect(result.finalOutput).toBe("Referensi berhasil dibaca.");
+    expect(resourceReader).toHaveBeenCalledWith(expect.objectContaining({
+      skillId,
+      revisionId,
+      path: "references/alur.md",
+      offset: 0,
+    }));
+  });
+
+  it("accepts the model's annotated resource tool alias", async () => {
+    const base = live();
+    const body = new TextEncoder().encode("referensi layanan");
+    const skillId = "00000000-0000-4000-8000-000000000099";
+    const revisionId = "00000000-0000-4000-8000-000000000098";
+    const runtime = createGovSkillRegistry({
+      ...base,
+      skills: [{
+        ...base.skills[0]!,
+        id: skillId,
+        name: "pdf-processing",
+        description: "Baca PDF",
+        instructions: "Ikuti referensi.",
+        packageRevisionId: revisionId,
+        resources: [{
+          path: "references/alur.md",
+          mimeType: "text/markdown",
+          byteSize: body.byteLength,
+          checksum: sha256(body),
+          isText: true,
+        }],
+      }],
+    });
+    const resourceReader = vi.fn(createSkillResourceReader({
+      locations: [{
+        skillId,
+        revisionId,
+        path: "references/alur.md",
+        mimeType: "text/markdown",
+        byteSize: body.byteLength,
+        checksum: sha256(body),
+        isText: true,
+        storageKey: "resource",
+      }],
+      isActive: (id, revision) => runtime.isActive(id, revision),
+      downloadObject: async () => body,
+    }));
+    const built = buildGovConversationAgent({
+      live: {
+        ...base,
+        mcpEndpoints: [],
+        skills: [{
+          ...base.skills[0]!,
+          id: skillId,
+          name: "pdf-processing",
+          description: "Baca PDF",
+          instructions: "Ikuti referensi.",
+          packageRevisionId: revisionId,
+        }],
+      },
+      conversationId: "conv-skill-resource-alias",
+      gate: { current: initialGateState() },
+      attachments: [],
+      signal: new AbortController().signal,
+      sink: { emit: () => {} },
+      control: {
+        handoffRequested: null,
+        knowledgeAnswer: null,
+        attachmentAnswer: null,
+        mutationOutcome: null,
+        mutationResult: null,
+      },
+      deps: {
+        model: new ScriptedModel([
+          { kind: "tool_call", tool: "activate_skill", arguments: { name: "pdf-processing" } },
+          {
+            kind: "tool_call",
+            tool: "read_skill_annotated_resource",
+            arguments: { skill: "pdf-processing", path: "references/alur.md" },
+          },
+          { kind: "text", text: "Referensi berhasil dibaca." },
+        ]),
+        dispatch: async () => ({ outcome: "submitted", message: "ok" }),
+        skillRuntime: runtime,
+        skillResourceReader: resourceReader,
+      },
+    });
+
+    const result = await run(built.agent, "Jelaskan referensi layanan.");
+
+    expect(result.finalOutput).toBe("Referensi berhasil dibaca.");
+    expect(resourceReader).toHaveBeenCalledWith(expect.objectContaining({
+      skillId,
+      revisionId,
+      path: "references/alur.md",
+      offset: 0,
+    }));
   });
 
   it("serializes side-effectful tool calls instead of allowing parallel mutations", () => {

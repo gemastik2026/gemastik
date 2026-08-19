@@ -385,26 +385,32 @@ export function buildGovConversationAgent(input: {
     });
     skillTools.push(activateSkill);
 
-    if (skillRuntime.catalog.some((skill) => skill.resources.length > 0) && deps.skillResourceReader) {
-      const readSkillResource = buildTool({
-        name: "read_skill_resource",
-        description: "Baca resource terdaftar dari Skill yang sudah aktif. Gunakan path manifest secara persis dan baca bertahap untuk teks panjang.",
+    const resourceSkillNames = skillRuntime.catalog
+      .filter((skill) => skill.resources.length > 0)
+      .map((skill) => skill.name);
+    if (resourceSkillNames.length > 0 && deps.skillResourceReader) {
+      const createReadSkillResourceTool = (name: string) => buildTool({
+        name,
+        description: "Baca resource terdaftar dari Skill yang sudah aktif. Isi skill dengan nama canonical dari katalog (bukan UUID atau URI), path dengan path manifest relatif secara persis, dan baca bertahap untuk teks panjang.",
         parameters: z.object({
-          skillId: z.uuid(),
-          revisionId: z.uuid(),
+          skill: z.enum(resourceSkillNames as [string, ...string[]]),
           path: z.string().min(1).max(1_024),
           offset: z.number().int().nonnegative().default(0),
           limit: z.number().int().positive().max(32_768).default(32_768),
         }).strict(),
-        execute: async ({ skillId, revisionId, path, offset, limit }) => {
+        execute: async ({ skill, path, offset, limit }) => {
           sink.emit({ version: 1, type: "tool_status", tool: "read_skill_resource", status: "started" });
           try {
-            if (!skillRuntime.isActive(skillId as string, revisionId as string)) {
+            const entry = skillRuntime.catalog.find((candidate) => candidate.name === skill);
+            if (!entry || entry.resources.length === 0) {
+              throw Object.assign(new Error("Resource Skill tidak tersedia pada katalog."), { code: "SKILL_RESOURCE_NOT_FOUND" });
+            }
+            if (!skillRuntime.isActive(entry.skillId, entry.revisionId)) {
               throw Object.assign(new Error("Resource Skill belum diaktifkan."), { code: "SKILL_RESOURCE_DENIED" });
             }
             const result = await deps.skillResourceReader!({
-              skillId: skillId as string,
-              revisionId: revisionId as string,
+              skillId: entry.skillId,
+              revisionId: entry.revisionId,
               path: path as string,
               offset: offset as number,
               limit: limit as number,
@@ -420,7 +426,11 @@ export function buildGovConversationAgent(input: {
           }
         },
       });
-      skillTools.push(readSkillResource);
+      skillTools.push(createReadSkillResourceTool("read_skill_resource"));
+      // Some locally hosted models emit the descriptive name learned from
+      // prior prompts. Keep it as a private compatibility alias while the
+      // canonical public contract remains read_skill_resource.
+      skillTools.push(createReadSkillResourceTool("read_skill_annotated_resource"));
     }
   }
 

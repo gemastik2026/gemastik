@@ -53,6 +53,26 @@ describe("mapSdkStreamEvent", () => {
     ]);
   });
 
+  it("keeps the private annotated resource alias on the canonical public status name", () => {
+    const started = mapSdkStreamEvent({
+      type: "run_item_stream_event",
+      name: "tool_called",
+      item: { type: "tool_call_item", rawItem: { name: "read_skill_annotated_resource" } },
+    } as never);
+    const succeeded = mapSdkStreamEvent({
+      type: "run_item_stream_event",
+      name: "tool_output",
+      item: { type: "tool_call_output_item", rawItem: { name: "read_skill_annotated_resource" } },
+    } as never);
+
+    expect(started).toEqual([
+      { version: 1, type: "tool_status", tool: "read_skill_resource", status: "started" },
+    ]);
+    expect(succeeded).toEqual([
+      { version: 1, type: "tool_status", tool: "read_skill_resource", status: "succeeded" },
+    ]);
+  });
+
   it("skips bound submission tools (owned by the turn runner) and unrelated events", () => {
     expect(
       mapSdkStreamEvent({
