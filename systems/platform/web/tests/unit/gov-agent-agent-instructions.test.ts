@@ -75,6 +75,7 @@ describe("compileGovAgentInstructions", () => {
     expect(prompt).toMatch(/knowledge_search.*bukti/i);
     expect(prompt).toMatch(/jangan.*pengetahuan umum/i);
     expect(prompt).toMatch(/bahasa.*natural/i);
+    expect(prompt).not.toContain("Jangan memanggil knowledge_search lagi");
     expect(prompt).not.toContain("jawab persis dengan:");
     expect(prompt).not.toContain(live().fallbackMessage);
   });
