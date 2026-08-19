@@ -10,5 +10,9 @@ export function toGovAgentModelToolName(name: string): string {
 }
 
 export function toGovAgentStreamToolName(name: string): string {
-  return toGovAgentModelToolName(name).slice(0, 120) || "tool";
+  const modelName = toGovAgentModelToolName(name);
+  const publicName = modelName === "read_skill_annotated_resource"
+    ? "read_skill_resource"
+    : modelName;
+  return publicName.slice(0, 120) || "tool";
 }

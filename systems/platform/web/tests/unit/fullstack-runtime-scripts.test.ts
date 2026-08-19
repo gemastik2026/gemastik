@@ -54,7 +54,7 @@ describe("full-stack runtime scripts", () => {
     const fakeNext = path.join(fakeBin, "next");
 
     try {
-      expect(packageJson.scripts?.dev).toBe("sh scripts/dev-with-cache-recovery.sh");
+      expect(packageJson.scripts?.dev).toBe("sh scripts/dev-with-cache-recovery.sh --webpack");
       await mkdir(fakeBin, { recursive: true });
       await mkdir(devDir, { recursive: true });
       await writeFile(path.join(devDir, "stale-cache.sst"), "stale");

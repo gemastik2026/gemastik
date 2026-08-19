@@ -17,10 +17,12 @@ export const skillNameSchema = z.string()
 export const skillDescriptionSchema = z.string()
   .trim()
   .min(1, "Description Skill wajib diisi.")
-  .max(1_000, "Description Skill maksimal 1.000 karakter.");
+  .max(1_024, "Description Skill maksimal 1.024 karakter.");
 
 export const skillInstructionsSchema = z.string()
-  .max(6_000, "Instruksi Skill maksimal 6.000 karakter.");
+  // Agent Skills does not impose the old six-thousand-character ceiling.
+  // Package validation still bounds the value by the per-file limit.
+  .max(SKILL_PACKAGE_LIMITS.maxFileBytes, "Instruksi Skill melebihi batas ukuran file.");
 
 export const normalizedSkillPathSchema = z.string()
   .min(1)

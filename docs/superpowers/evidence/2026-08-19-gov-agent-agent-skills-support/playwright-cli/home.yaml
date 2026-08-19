@@ -1,0 +1,136 @@
+- generic [active] [ref=e1]:
+  - main [ref=e2]:
+    - generic [ref=e3]:
+      - generic [ref=e5]:
+        - link "Pemkab Bojonegoro" [ref=e6] [cursor=pointer]:
+          - /url: "#beranda"
+          - img "Lambang Kabupaten Bojonegoro" [ref=e7]
+          - generic [ref=e8]: PEMKAB BOJONEGORO
+        - navigation "Navigasi utama" [ref=e9]:
+          - link "Beranda" [ref=e10] [cursor=pointer]:
+            - /url: "#beranda"
+            - generic [ref=e11]: Beranda
+          - link "Berita" [ref=e12] [cursor=pointer]:
+            - /url: "#berita"
+            - generic [ref=e13]: Berita
+          - link "Profil" [ref=e14] [cursor=pointer]:
+            - /url: "#profil"
+            - generic [ref=e15]: Profil
+            - img [ref=e16]
+          - link "Informasi" [ref=e18] [cursor=pointer]:
+            - /url: "#informasi"
+            - generic [ref=e19]: Informasi
+            - img [ref=e20]
+          - link "Agenda" [ref=e22] [cursor=pointer]:
+            - /url: "#agenda"
+            - generic [ref=e23]: Agenda
+            - img [ref=e24]
+          - link "Regulasi" [ref=e26] [cursor=pointer]:
+            - /url: "#regulasi"
+            - generic [ref=e27]: Regulasi
+            - img [ref=e28]
+          - link "Media Center" [ref=e30] [cursor=pointer]:
+            - /url: "#media"
+            - generic [ref=e31]: Media Center
+            - img [ref=e32]
+          - link "Web GIS City" [ref=e34] [cursor=pointer]:
+            - /url: "#gis"
+            - generic [ref=e35]: Web GIS City
+            - img [ref=e36]
+          - link "ID/EN" [ref=e38] [cursor=pointer]:
+            - /url: "#bahasa"
+            - generic [ref=e39]: ID/EN
+            - img [ref=e40]
+          - button "Cari" [ref=e42] [cursor=pointer]:
+            - img [ref=e43]
+      - generic [ref=e46]:
+        - paragraph [ref=e47]: SELAMAT DATANG DI SITUS RESMI
+        - heading "PEMKAB BOJONEGORO" [level=1] [ref=e48]
+        - generic "Mulai percakapan Gov-Agent" [ref=e49]:
+          - generic [ref=e50]:
+            - img [ref=e52]
+            - textbox "Tanyakan layanan publik" [ref=e54]
+            - button "Lampirkan berkas" [ref=e55] [cursor=pointer]:
+              - img [ref=e56]
+            - button "Kirim pertanyaan" [disabled] [ref=e58]:
+              - img [ref=e59]
+    - region "Layanan Populer" [ref=e61]:
+      - generic [ref=e62]:
+        - generic [ref=e63]:
+          - generic [ref=e64]:
+            - heading "Layanan Populer" [level=2] [ref=e65]
+            - paragraph [ref=e66]: Akses cepat layanan yang paling sering digunakan warga.
+          - link "Lihat semua layanan" [ref=e67] [cursor=pointer]:
+            - /url: "#semua-layanan"
+            - text: Lihat semua layanan
+            - img [ref=e68]
+        - generic [ref=e71]:
+          - link "KTP Elektronik Informasi perekaman, perubahan data, dan penggantian KTP." [ref=e72] [cursor=pointer]:
+            - /url: "#gov-agent"
+            - img [ref=e74]
+            - generic [ref=e78]:
+              - strong [ref=e79]: KTP Elektronik
+              - generic [ref=e80]: Informasi perekaman, perubahan data, dan penggantian KTP.
+            - img [ref=e81]
+          - link "KK Online Panduan pengajuan dan pembaruan Kartu Keluarga." [ref=e84] [cursor=pointer]:
+            - /url: "#gov-agent"
+            - img [ref=e86]
+            - generic [ref=e90]:
+              - strong [ref=e91]: KK Online
+              - generic [ref=e92]: Panduan pengajuan dan pembaruan Kartu Keluarga.
+            - img [ref=e93]
+          - link "Perizinan Berusaha Temukan alur NIB serta perizinan untuk usaha Anda." [ref=e96] [cursor=pointer]:
+            - /url: "#gov-agent"
+            - img [ref=e98]
+            - generic [ref=e102]:
+              - strong [ref=e103]: Perizinan Berusaha
+              - generic [ref=e104]: Temukan alur NIB serta perizinan untuk usaha Anda.
+            - img [ref=e105]
+          - link "Cek Bansos Akses informasi program dan status bantuan sosial." [ref=e108] [cursor=pointer]:
+            - /url: "#gov-agent"
+            - img [ref=e110]
+            - generic [ref=e112]:
+              - strong [ref=e113]: Cek Bansos
+              - generic [ref=e114]: Akses informasi program dan status bantuan sosial.
+            - img [ref=e115]
+          - link "Layanan Kesehatan Cari fasilitas dan informasi layanan kesehatan terdekat." [ref=e118] [cursor=pointer]:
+            - /url: "#gov-agent"
+            - img [ref=e120]
+            - generic [ref=e124]:
+              - strong [ref=e125]: Layanan Kesehatan
+              - generic [ref=e126]: Cari fasilitas dan informasi layanan kesehatan terdekat.
+            - img [ref=e127]
+          - link "Pengaduan Warga Sampaikan laporan dengan konteks yang mudah ditindaklanjuti." [ref=e130] [cursor=pointer]:
+            - /url: "#gov-agent"
+            - img [ref=e132]
+            - generic [ref=e135]:
+              - strong [ref=e136]: Pengaduan Warga
+              - generic [ref=e137]: Sampaikan laporan dengan konteks yang mudah ditindaklanjuti.
+            - img [ref=e138]
+    - region "Layanan publik dalam satu percakapan" [ref=e141]:
+      - generic [ref=e142]:
+        - generic [ref=e143]:
+          - heading "Layanan publik dalam satu percakapan" [level=2] [ref=e144]
+          - paragraph [ref=e145]: Mulai dari kebutuhan Anda. Gov-Agent membantu menemukan informasi dan alur layanan yang relevan dengan bahasa yang mudah dipahami.
+        - generic [ref=e146]:
+          - generic [ref=e147]:
+            - img [ref=e149]
+            - strong [ref=e152]: Bahasa sederhana
+            - generic [ref=e153]: Tak perlu hafal istilah birokrasi.
+          - generic [ref=e154]:
+            - img [ref=e156]
+            - strong [ref=e159]: Akses lebih cepat
+            - generic [ref=e160]: Mulai layanan dari satu pintu.
+          - generic [ref=e161]:
+            - img [ref=e163]
+            - strong [ref=e166]: Tetap terkendali
+            - generic [ref=e167]: Keputusan akhir tetap pada petugas.
+    - generic [ref=e169]:
+      - generic [ref=e170]:
+        - strong [ref=e171]: Pemkab Bojonegoro × Gov-Agent
+        - generic [ref=e172]: Prototipe layanan publik digital.
+      - paragraph [ref=e173]: Prototipe tidak menyimpan data pribadi atau mengirim percakapan ke server.
+  - region "Notifications alt+T"
+  - button "Open Next.js Dev Tools" [ref=e179] [cursor=pointer]:
+    - img [ref=e180]
+  - alert [ref=e183]

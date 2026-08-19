@@ -313,6 +313,7 @@ catalogSuite("agents SDK cutover catalog", () => {
     `);
     expect(cols).toContain("gate_state|jsonb|NO");
     expect(cols).toContain("run_state|text|YES");
+    expect(cols).toContain("skill_state|jsonb|NO");
     expect(cols).not.toContain(expect.stringMatching(/^workflow_snapshot\|/));
     expect(cols).not.toContain(expect.stringMatching(/^workflow_engine_snapshot\|/));
   });
@@ -357,8 +358,9 @@ catalogSuite("agents SDK cutover catalog", () => {
     `);
     expect(rows.length).toBe(1);
     const cols = rows[0].split("|");
-    expect(cols[0]).toBe("11");
+    expect(cols[0]).toBe("12");
     expect(cols[1]).toContain("p_gate_state");
+    expect(cols[1]).toContain("p_skill_state");
     expect(cols[1]).toContain("p_run_state");
     expect(cols[1]).not.toContain("p_workflow_snapshot");
     expect(cols[1]).not.toContain("p_workflow_engine_snapshot");
@@ -389,8 +391,9 @@ hostedSuite("hosted Storage migration boundary", () => {
         p_turn_id: missingId,
         p_expected_version: 0,
         p_state: "failed",
-        p_workflow_snapshot: {},
-        p_workflow_engine_snapshot: {},
+        p_gate_state: {},
+        p_run_state: null,
+        p_skill_state: { schemaVersion: 1, activations: [] },
         p_messages: [],
         p_event_type: "error",
         p_event_outcome: "failure",

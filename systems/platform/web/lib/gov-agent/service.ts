@@ -28,6 +28,8 @@ import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
 import { AttachmentRepositoryImpl } from "./attachments/repository";
 import { validateRuntimeMcpTool } from "@/lib/mcp/service";
 import { fingerprintArguments } from "./argument-fingerprint";
+import { createGovSkillRegistry } from "./skill-runtime";
+import { createSkillResourceReader } from "./skill-resource-repository";
 
 function hexFromBuffer(buffer: ArrayBuffer): string {
   return Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
@@ -51,6 +53,9 @@ function mapAttachmentOrInternalError(error: unknown): {
   }
   if (rawCode === "MCP_UNAVAILABLE") {
     return { code: "MCP_UNAVAILABLE", retryable: true };
+  }
+  if (rawCode === "SKILL_RESOURCE_DENIED" || rawCode === "SKILL_RESOURCE_NOT_FOUND" || rawCode === "SKILL_RESOURCE_PATH" || rawCode === "SKILL_RESOURCE_CHECKSUM") {
+    return { code: "INTERNAL_ERROR", retryable: false };
   }
   return { code: "INTERNAL_ERROR", retryable: true };
 }
@@ -277,6 +282,19 @@ export class GovAgentServiceImpl implements GovAgentService {
   ): Promise<ReadableStream<Uint8Array>> {
     const storedSnapshot = await this.repo.loadSnapshot(conversationId);
     const live = await loadLiveGovAgent();
+    const skillRuntime = createGovSkillRegistry(live);
+    skillRuntime.reconcile(
+      storedSnapshot?.skillState ?? { schemaVersion: 1, activations: [] },
+      conversation.version,
+    );
+    const skillResourceReader = createSkillResourceReader({
+      locations: live.resourceStorageLocations ?? [],
+      isActive: (skillId, revisionId) => skillRuntime.isActive(skillId, revisionId),
+      downloadObject: async (storageKey) => {
+        const { createSupabaseSkillRepository } = await import("@/lib/skills/repository");
+        return createSupabaseSkillRepository().downloadObject(storageKey);
+      },
+    });
 
     let boundary: TurnBoundary | null = null;
 
@@ -314,6 +332,9 @@ export class GovAgentServiceImpl implements GovAgentService {
           boundary = await runGovAgentTurn({
             gateState: storedSnapshot?.gateState ?? null,
             runState: storedSnapshot?.runState ?? null,
+            skillRuntime,
+            skillResourceReader,
+            skillActivationVersion: conversation.version,
             turn: request.input,
             live,
             conversationId,
@@ -446,6 +467,7 @@ export class GovAgentServiceImpl implements GovAgentService {
             state: boundary.publicState,
             gateState: boundary.gateState,
             runState: boundary.runState,
+            skillState: boundary.skillState,
             messages: boundary.messages.map((message) => ({
               id: message.id,
               role: message.role,
@@ -569,6 +591,7 @@ export class GovAgentServiceImpl implements GovAgentService {
           state: boundary.publicState,
           gateState: boundary.gateState,
           runState: boundary.runState,
+          skillState: boundary.skillState,
           messages: [],
           event: {
             action: "abort_handoff",

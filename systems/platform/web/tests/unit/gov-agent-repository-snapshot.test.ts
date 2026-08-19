@@ -244,6 +244,27 @@ describe("snapshot persistence (gate_state + run_state)", () => {
     await expect(repo.loadSnapshot("conv-1")).rejects.toThrow(/SNAPSHOT_INVALID/);
   });
 
+  it("loads and validates durable Skill activation state", async () => {
+    const skillState = {
+      schemaVersion: 1,
+      activations: [{
+        skillId: "00000000-0000-4000-8000-000000000010",
+        revisionId: "00000000-0000-4000-8000-000000000011",
+        activatedAtVersion: 2,
+      }],
+    };
+    const { client } = supabaseStub({
+      snapshotRow: {
+        gate_state: JSON.parse(JSON.stringify(initialGateState())),
+        run_state: null,
+        skill_state: skillState,
+        conversation_version: 3,
+      },
+    });
+    const snapshot = await new GovAgentRepositoryImpl(client).loadSnapshot("conv-1");
+    expect(snapshot?.skillState).toEqual(skillState);
+  });
+
   it("commitBoundary sends p_gate_state and p_run_state to the RPC", async () => {
     const { client, tableCalls } = supabaseStub({});
     const repo = new GovAgentRepositoryImpl(client);
@@ -264,6 +285,25 @@ describe("snapshot persistence (gate_state + run_state)", () => {
       gate_state: JSON.parse(JSON.stringify(gate)),
       run_state: '{"$schemaVersion":"1.14"}',
     });
+  });
+
+  it("commits activation state through the atomic boundary RPC", async () => {
+    const { client, calls } = supabaseStub({});
+    const skillState = {
+      schemaVersion: 1 as const,
+      activations: [{
+        skillId: "00000000-0000-4000-8000-000000000010",
+        revisionId: "00000000-0000-4000-8000-000000000011",
+        activatedAtVersion: 3,
+      }],
+    };
+    await new GovAgentRepositoryImpl(client).commitBoundary({
+      conversationId: "conv-1", turnId: "turn-1", expectedVersion: 1,
+      state: "active", gateState: initialGateState(), runState: null, skillState,
+      messages: [], event: { action: "turn_pending", state: "active", timestamp: new Date().toISOString() },
+    });
+    const boundary = calls.find((call) => call.fn === "commit_agent_workflow_boundary");
+    expect(boundary?.args).toMatchObject({ p_skill_state: skillState, p_messages: [] });
   });
 });
 
