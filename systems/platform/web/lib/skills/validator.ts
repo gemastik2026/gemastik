@@ -1,6 +1,6 @@
 import { TextDecoder } from "node:util";
 import { parseDocument } from "yaml";
-import { parseSkillMarkdown } from "./skill-md";
+import { parseCompatibleSkillMarkdown, parseSkillMarkdown } from "./skill-md";
 import { rootChecksum, sha256 } from "./checksum";
 import { SkillPackageError } from "./errors";
 import { SKILL_PACKAGE_LIMITS, skillValidationResultSchema } from "./schema";
@@ -17,7 +17,7 @@ export { skillValidationResultSchema };
 
 export type RawSkillFile = { id: string; path: string; bytes: Uint8Array };
 
-const KNOWN_FRONTMATTER = new Set(["name", "description", "license", "compatibility", "metadata"]);
+const KNOWN_FRONTMATTER = new Set(["name", "description", "license", "compatibility", "metadata", "allowed-tools"]);
 const TEXT_DECODER = new TextDecoder("utf-8", { fatal: true });
 const MIME = new Map([
   [".md", "text/markdown"],
@@ -161,15 +161,21 @@ export function validatePackageFilesWithBytes(rawFiles: RawSkillFile[]) {
   if (!skillFile?.isText || skillFile.text === null) {
     throw new SkillPackageError("SKILL_MD_BINARY", "SKILL.md wajib berupa UTF-8 text.", "SKILL.md");
   }
-  const document = parseSkillMarkdown(skillFile.text);
+  let document: SkillMarkdownDocument;
+  try {
+    const compatible = parseCompatibleSkillMarkdown(skillFile.text);
+    document = compatible.document;
+    warnings.push(...compatible.warnings);
+  } catch {
+    throw new SkillPackageError("SKILL_MD_FRONTMATTER", "SKILL.md tidak memiliki frontmatter YAML yang valid.", "SKILL.md");
+  }
   const openaiMetadata = converted.find((file) => file.path === "agents/openai.yaml");
-  if (!openaiMetadata) {
-    throw new SkillPackageError("OPENAI_YAML_MISSING", "Paket wajib memiliki agents/openai.yaml.", "agents/openai.yaml");
+  if (openaiMetadata) {
+    if (!openaiMetadata.isText || openaiMetadata.text === null) {
+      throw new SkillPackageError("OPENAI_YAML_INVALID", "agents/openai.yaml wajib berupa UTF-8 text.", "agents/openai.yaml");
+    }
+    validateOpenAiMetadata(openaiMetadata.text, document.frontmatter.name);
   }
-  if (!openaiMetadata.isText || openaiMetadata.text === null) {
-    throw new SkillPackageError("OPENAI_YAML_INVALID", "agents/openai.yaml wajib berupa UTF-8 text.", "agents/openai.yaml");
-  }
-  validateOpenAiMetadata(openaiMetadata.text, document.frontmatter.name);
   for (const key of Object.keys(document.frontmatter)) {
     if (!KNOWN_FRONTMATTER.has(key)) {
       warnings.push({ code: "UNKNOWN_FRONTMATTER", message: `Frontmatter '${key}' dipertahankan sebagai metadata kompatibilitas.`, path: "SKILL.md" });

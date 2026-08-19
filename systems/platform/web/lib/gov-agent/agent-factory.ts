@@ -23,6 +23,8 @@ import { toGovAgentStreamToolName } from "./tool-names";
 import type { DispatchMutationFn, MutationDispatchResult } from "./mutation-dispatch";
 import type { Citation, GateState, StreamEvent } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
+import type { GovSkillRegistry } from "./skill-runtime";
+import type { SkillResourceReader } from "./skill-resource-repository";
 
 export type TurnEventSink = {
   emit(event: StreamEvent): void;
@@ -71,6 +73,9 @@ export type AgentFactoryDeps = {
     message: string;
     reviewVersion?: number;
   }>;
+  skillRuntime?: GovSkillRegistry;
+  skillResourceReader?: SkillResourceReader;
+  skillActivationVersion?: number;
 };
 
 export type BuiltGovConversationAgent = {
@@ -355,6 +360,80 @@ export function buildGovConversationAgent(input: {
     }),
   );
 
+  const skillTools: ReturnType<typeof buildTool>[] = [];
+  const skillRuntime = deps.skillRuntime;
+  if (skillRuntime && skillRuntime.catalog.length > 0) {
+    const availableNames = new Set(skillRuntime.catalog.map((skill) => skill.name));
+    const activateSkill = buildTool({
+      name: "activate_skill",
+      description: "Aktifkan satu Skill dari katalog berdasarkan nama canonical sebelum memakai instruksinya atau resource-nya.",
+      parameters: z.object({
+        name: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/).refine((value) => availableNames.has(value), "Skill tidak tersedia pada katalog."),
+      }).strict(),
+      execute: async ({ name }) => {
+        sink.emit({ version: 1, type: "tool_status", tool: "activate_skill", status: "started" });
+        const result = skillRuntime.activate(name as string, deps.skillActivationVersion ?? 0);
+        if (result.kind === "unavailable") {
+          sink.emit({ version: 1, type: "tool_status", tool: "activate_skill", status: "failed" });
+          return result.message;
+        }
+        sink.emit({ version: 1, type: "tool_status", tool: "activate_skill", status: "succeeded" });
+        return result.kind === "already_active"
+          ? "Skill sudah aktif pada revisi ini. Lanjutkan menggunakan instruksi Skill yang sudah tersedia."
+          : result.wrapper;
+      },
+    });
+    skillTools.push(activateSkill);
+
+    const resourceSkillNames = skillRuntime.catalog
+      .filter((skill) => skill.resources.length > 0)
+      .map((skill) => skill.name);
+    if (resourceSkillNames.length > 0 && deps.skillResourceReader) {
+      const createReadSkillResourceTool = (name: string) => buildTool({
+        name,
+        description: "Baca resource terdaftar dari Skill yang sudah aktif. Isi skill dengan nama canonical dari katalog (bukan UUID atau URI), path dengan path manifest relatif secara persis, dan baca bertahap untuk teks panjang.",
+        parameters: z.object({
+          skill: z.enum(resourceSkillNames as [string, ...string[]]),
+          path: z.string().min(1).max(1_024),
+          offset: z.number().int().nonnegative().default(0),
+          limit: z.number().int().positive().max(32_768).default(32_768),
+        }).strict(),
+        execute: async ({ skill, path, offset, limit }) => {
+          sink.emit({ version: 1, type: "tool_status", tool: "read_skill_resource", status: "started" });
+          try {
+            const entry = skillRuntime.catalog.find((candidate) => candidate.name === skill);
+            if (!entry || entry.resources.length === 0) {
+              throw Object.assign(new Error("Resource Skill tidak tersedia pada katalog."), { code: "SKILL_RESOURCE_NOT_FOUND" });
+            }
+            if (!skillRuntime.isActive(entry.skillId, entry.revisionId)) {
+              throw Object.assign(new Error("Resource Skill belum diaktifkan."), { code: "SKILL_RESOURCE_DENIED" });
+            }
+            const result = await deps.skillResourceReader!({
+              skillId: entry.skillId,
+              revisionId: entry.revisionId,
+              path: path as string,
+              offset: offset as number,
+              limit: limit as number,
+            });
+            sink.emit({ version: 1, type: "tool_status", tool: "read_skill_resource", status: "succeeded" });
+            if (result.kind === "image") {
+              return [JSON.stringify({ kind: result.kind, path: result.path, mimeType: result.mimeType }), { type: "image", image: result.dataUrl, detail: "auto" }];
+            }
+            return JSON.stringify(result);
+          } catch (error) {
+            sink.emit({ version: 1, type: "tool_status", tool: "read_skill_resource", status: "failed" });
+            throw error;
+          }
+        },
+      });
+      skillTools.push(createReadSkillResourceTool("read_skill_resource"));
+      // Some locally hosted models emit the descriptive name learned from
+      // prior prompts. Keep it as a private compatibility alias while the
+      // canonical public contract remains read_skill_resource.
+      skillTools.push(createReadSkillResourceTool("read_skill_annotated_resource"));
+    }
+  }
+
   const mcpServerFactory = deps.mcpServerFactory ?? defaultMcpServerFactory;
   const mcpServers = live.mcpEndpoints.map((endpoint) => {
     const allowedTools = live.tools
@@ -369,7 +448,7 @@ export function buildGovConversationAgent(input: {
   });
 
   const instructions = [
-    compileGovAgentInstructions(live),
+    compileGovAgentInstructions(live, skillRuntime),
     attachmentCapabilityInstructions(availableAttachments),
   ].join("\n\n");
 
@@ -382,7 +461,7 @@ export function buildGovConversationAgent(input: {
       parallelToolCalls: false,
       toolChoice: "auto",
     },
-    tools: [...platformTools, ...submitTools] as never,
+    tools: [...platformTools, ...submitTools, ...skillTools] as never,
     mcpServers,
     mcpConfig: {
       errorFunction: ((context: never, error: Error) => {

@@ -37,9 +37,12 @@ import type {
   PublicWorkflowState,
   StreamEvent,
   TurnInput,
+  SkillActivationState,
 } from "./contracts";
 import type { LiveGovAgent } from "./live-agent";
 import type { Model } from "@openai/agents";
+import { parseExplicitSkillMention, type GovSkillRegistry } from "./skill-runtime";
+import type { SkillResourceReader } from "./skill-resource-repository";
 
 export type NewSafeMessage = {
   id: string;
@@ -66,6 +69,7 @@ export type TurnBoundary = {
   audit: SafeAuditEvent;
   terminal: boolean;
   mutationOutcome: "none" | "known" | "unknown";
+  skillState: SkillActivationState;
 };
 
 export type TurnRunnerDeps = {
@@ -442,6 +446,9 @@ export async function runGovAgentTurn(input: {
   attachments: TurnAttachment[];
   availableAttachments?: TurnAttachment[];
   deps: TurnRunnerDeps;
+  skillRuntime?: GovSkillRegistry;
+  skillResourceReader?: SkillResourceReader;
+  skillActivationVersion?: number;
   onEvent?: (event: StreamEvent) => void;
 }): Promise<TurnBoundary> {
   ensureGovAgentSdkBootstrap();
@@ -485,6 +492,7 @@ export async function runGovAgentTurn(input: {
     },
     terminal,
     mutationOutcome,
+    skillState: input.skillRuntime?.getState() ?? { schemaVersion: 1, activations: [] },
     ...overrides,
   });
 
@@ -523,6 +531,23 @@ export async function runGovAgentTurn(input: {
       .filter((tool) => tool.available && tool.mutation)
       .map((tool) => submitToolName(tool.runtimeName)),
   );
+
+  if (input.skillRuntime && input.turn.type === "message") {
+    const explicitName = parseExplicitSkillMention(input.turn.text);
+    if (explicitName) {
+      emit({ version: 1, type: "tool_status", tool: "activate_skill", status: "started" });
+      const activation = input.skillRuntime.activate(
+        explicitName,
+        input.skillActivationVersion ?? 0,
+      );
+      emit({
+        version: 1,
+        type: "tool_status",
+        tool: "activate_skill",
+        status: activation.kind === "unavailable" ? "failed" : "succeeded",
+      });
+    }
+  }
   const built = buildGovConversationAgent({
     live,
     conversationId,
@@ -539,6 +564,9 @@ export async function runGovAgentTurn(input: {
       model: deps.model,
       readAttachments: deps.readAttachments,
       prepareAttachments: deps.prepareAttachments,
+      skillRuntime: input.skillRuntime,
+      skillResourceReader: input.skillResourceReader,
+      skillActivationVersion: input.skillActivationVersion,
     },
   });
   const session = deps.session ?? new GovConversationSession({

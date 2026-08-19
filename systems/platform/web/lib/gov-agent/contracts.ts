@@ -37,6 +37,16 @@ export const turnRequestSchema = z.object({
 }).strict();
 export type TurnRequest = z.infer<typeof turnRequestSchema>;
 
+export const skillActivationStateSchema = z.object({
+  schemaVersion: z.literal(1),
+  activations: z.array(z.object({
+    skillId: z.uuid(),
+    revisionId: z.uuid(),
+    activatedAtVersion: z.number().int().nonnegative(),
+  }).strict()).max(32),
+}).strict();
+export type SkillActivationState = z.infer<typeof skillActivationStateSchema>;
+
 const citationUrlSchema = z.string()
   .url()
   .max(2_048)
