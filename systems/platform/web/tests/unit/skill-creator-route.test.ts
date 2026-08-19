@@ -159,6 +159,7 @@ function makeBody(overrides: Partial<CreatorRunRequest> = {}): CreatorRunRequest
     testCases: [],
     evaluationResults: [],
     boundaryInstruction: null,
+    runReason: "handshake",
     ...overrides,
   };
 }

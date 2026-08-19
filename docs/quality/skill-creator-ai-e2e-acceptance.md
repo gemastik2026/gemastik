@@ -11,7 +11,18 @@ Recorded 2026-08-16 (Asia/Jakarta) against the local Compose deployment with
 | Workspace promotion | `working_files_changed`: version 2; paths `SKILL.md`, `agents/openai.yaml`; `exitCode: 0`; `promoted: true` | Pass |
 | Official toolkit validation | `run_validation`: `status: valid`, `errorCount: 0`, `warningCount: 0` | Pass |
 | Terminal readiness | `ready` event followed by `operation_completed`: `continue: false`, `workspaceVersion: 2` | Pass |
-| UI receipt | Playwright snapshot shows `Siap ditinjau`, `workspace v2 · active`, and `Paket valid.` | Pass |
+| UI receipt | Playwright snapshot shows a friendly Skill summary, validation status, and passing-case count; no serialized tool JSON | Pass |
+
+## Quality-loop PPID gate
+
+The required live acceptance is `tests/e2e/skill-creator-ppid-live.spec.ts` with
+`playwright.live.config.ts`. It creates a unique PPID institution, signs in as
+that institution admin, and uses the real AI-plane endpoint. The test does not
+start or intercept `creator-model-server.ts`; it waits for
+`test_cases_defined`, fresh valid `validation_result`, complete
+`evaluation_result` coverage, `ready`, and `operation_completed.continue=false`.
+If `RUN_PLATFORM_LIVE_E2E=true` is set and this gate cannot reach the live
+AI-plane, the release is not accepted.
 
 The redacted NDJSON response was captured at
 `.playwright-cli/response-2026-08-16T03-50-26-996Z.xndjson` (ignored local

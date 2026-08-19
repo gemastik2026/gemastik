@@ -8,6 +8,7 @@ import {
   creatorEvaluationResultSchema,
   creatorEvaluationSideSchema,
   creatorModeSchema,
+  creatorRunReasonSchema,
   creatorRunRequestSchema,
   creatorStatusSchema,
   creatorTestCaseSchema,
@@ -95,6 +96,7 @@ const validRunRequest: CreatorRunRequest = {
   testCases: [],
   evaluationResults: [],
   boundaryInstruction: null,
+  runReason: "handshake",
 };
 
 describe("Skill Creator request contracts", () => {
@@ -121,6 +123,7 @@ describe("Skill Creator request contracts", () => {
       testCases: [],
       evaluationResults: [],
       boundaryInstruction: null,
+      runReason: "handshake",
     });
     expect(result.success).toBe(true);
     expect(result.success && "workingFiles" in result.data).toBe(false);
@@ -136,6 +139,18 @@ describe("Skill Creator request contracts", () => {
     expect(creatorModeSchema.safeParse("autopilot").success).toBe(true);
     expect(creatorModeSchema.safeParse("collaborative").success).toBe(false);
     expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, mode: "collaborative" }).success).toBe(false);
+  });
+
+  it("accepts only explicit handshake, admin, and automatic continuation run reasons", () => {
+    for (const reason of ["handshake", "admin_instruction", "automatic_continuation"] as const) {
+      expect(creatorRunReasonSchema.safeParse(reason).success).toBe(true);
+      expect(creatorRunRequestSchema.safeParse({ ...validRunRequest, runReason: reason }).success).toBe(true);
+    }
+    expect(creatorRunReasonSchema.safeParse("unknown").success).toBe(false);
+    expect(creatorRunRequestSchema.safeParse({
+      ...validRunRequest,
+      runReason: undefined,
+    }).success).toBe(false);
   });
 
   it("rejects version 2, fixed-stage statuses, unknown event types, unexpected request keys, and lifecycle-like tool names", () => {

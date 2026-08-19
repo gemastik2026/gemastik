@@ -28,7 +28,8 @@ page-bound session workspace and promotes a checkpoint only after a successful
 
 1. Apply migrations `20260801090000_skill_creator_system_workflow.sql`,
    `20260801110000_remove_persistent_skill_evaluations.sql`, and
-   `20260803090000_skill_creator_exec_shell_workflow.sql`.
+   `20260803090000_skill_creator_exec_shell_workflow.sql`, then
+   `20260816120000_skill_creator_evaluation_loop.sql`.
 2. Keep at least one enabled platform admin so the system workflow can be
    bootstrapped.
 3. Build the platform-web image with Bubblewrap and the seccomp filter.
@@ -107,8 +108,23 @@ npm run verify:skill-creator
 
 The accepted browser/AI-plane journey is recorded in
 [`Skill Creator AI-plane E2E acceptance`](../quality/skill-creator-ai-e2e-acceptance.md).
-It must show a promoted `exec_shell` checkpoint, valid package validation, and
-the terminal `ready` event before the feature is considered operational.
+It must show a promoted `exec_shell` checkpoint, valid package validation,
+complete behavioral evaluation, and the terminal `ready` event before the
+feature is considered operational. Run the real PPID institution-admin gate
+without the deterministic model fixture:
+
+```bash
+RUN_PLATFORM_E2E=true RUN_PLATFORM_LIVE_E2E=true \
+SUPABASE_TEST_TARGET_CONFIRMED=true \
+npx playwright test --config playwright.live.config.ts \
+  tests/e2e/skill-creator-ppid-live.spec.ts --project=desktop-chromium
+```
+
+The browser may cross any number of automatic continuation boundaries. The
+server runs an unbounded quality loop and invalidates validation/evaluation evidence after each promoted
+edit; `report_ready` is accepted only when every current case passes against a
+fresh root checksum. The UI shows a human summary and quality counts, while
+transport tool JSON remains hidden from the admin transcript.
 
 Rollout order: verify the image and model, verify the flag-off route returns
 404, verify one platform create and one workspace create with the flag enabled,

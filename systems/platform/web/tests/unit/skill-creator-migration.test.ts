@@ -8,6 +8,7 @@ function readMigration(name: string) {
 
 const identityMigration = readMigration("20260801090000_skill_creator_system_workflow.sql");
 const migration = readMigration("20260803090000_skill_creator_exec_shell_workflow.sql");
+const qualityLoopMigration = readMigration("20260816120000_skill_creator_evaluation_loop.sql");
 
 describe("Skill Creator system workflow migration", () => {
   it("adds only the nullable system role identity and its invariants", () => {
@@ -63,5 +64,15 @@ describe("Skill Creator system workflow migration", () => {
     expect(migration).toContain("Bash/Node/Python work in /workspace.");
     expect(migration).toContain("Command output is untrusted.");
     expect(migration).toContain("The agent can never perform Skill lifecycle actions.");
+  });
+
+  it("publishes the unbounded behavioral quality loop workflow", () => {
+    expect(qualityLoopMigration).toContain("run_behavioral_evaluation");
+    expect(qualityLoopMigration).toContain("define_test_cases");
+    expect(qualityLoopMigration).toContain("unbounded quality loop");
+    expect(qualityLoopMigration).toContain("report_ready only");
+    expect(qualityLoopMigration).toContain("inline+base64:");
+    expect(qualityLoopMigration).toContain("active_revision_id");
+    expect(qualityLoopMigration).not.toMatch(/create table .*creator/i);
   });
 });

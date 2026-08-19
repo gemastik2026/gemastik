@@ -55,6 +55,20 @@ const activityCompletedEvent = {
   result: { ok: true },
 } as CreatorEventEnvelope;
 
+const activityFailedEvent = {
+  type: "activity_failed",
+  eventId: eventId("6"),
+  version: 1,
+  sessionId: SESSION_ID,
+  sequence: 2,
+  operationId: OPERATION_ID,
+  createdAt: "2026-08-16T00:00:03.000Z",
+  activityId: eventId("7"),
+  capability: "exec_shell",
+  title: "Menjalankan command shell",
+  errorCode: "CREATOR_SHELL_RESOURCE_LIMIT",
+} as CreatorEventEnvelope;
+
 const adminTranscript: CreatorTranscriptItem = {
   id: eventId("5"),
   role: "admin",
@@ -107,5 +121,15 @@ describe("ActivityStream", () => {
     expect(screen.queryByText("Mulai dengan memberikan arahan di bawah. AI akan menunjukkan setiap aktivitas di sini.")).not.toBeInTheDocument();
     expect(screen.getByText("Anda")).toBeInTheDocument();
     expect(screen.getByText("Validasi")).toBeInTheDocument();
+  });
+
+  it("uses a plain-language failure message instead of exposing a transport code", () => {
+    render(<ActivityStream {...props({
+      events: [activityFailedEvent],
+      timeline: [{ kind: "event", id: activityFailedEvent.eventId }],
+    })} />);
+
+    expect(screen.getByText("Pemeriksaan workspace membutuhkan resource lebih besar; asisten akan mencoba cara lain.")).toBeInTheDocument();
+    expect(screen.queryByText("CREATOR_SHELL_RESOURCE_LIMIT")).not.toBeInTheDocument();
   });
 });

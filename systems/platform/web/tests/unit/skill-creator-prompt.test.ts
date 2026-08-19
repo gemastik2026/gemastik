@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { buildCreatorModelMessages } from "@/lib/skill-creator/prompt";
+import {
+  buildCreatorModelMessages,
+  projectCreatorEvaluationResults,
+} from "@/lib/skill-creator/prompt";
 import type {
   CreatorContextItem,
   CreatorEvaluationResult,
@@ -299,5 +302,31 @@ describe("Creator model prompt", () => {
     expect(boundaryIndex).toBe(0);
     expect(workflowIndex).toBeGreaterThan(boundaryIndex);
     expect(bodyIndex).toBeGreaterThan(workflowIndex);
+  });
+
+  it("projects large evaluation transcripts into bounded repair evidence", () => {
+    const long = "x".repeat(40_000);
+    const projected = projectCreatorEvaluationResults([{
+      ...evaluationResult(1),
+      candidate: {
+        ...evaluationResult(1).candidate,
+        response: `awal-candidate-${long}`,
+        criteria: [{
+          criterion: { kind: "contains", value: "resmi" },
+          passed: false,
+          evidence: `candidate-evidence-${long}`,
+        }],
+      },
+      baseline: {
+        ...evaluationResult(1).baseline,
+        response: `awal-baseline-${long}`,
+      },
+    }]);
+    const serialized = JSON.stringify(projected);
+    expect(serialized).toContain("awal-candidate-");
+    expect(serialized).toContain("candidate-evidence-");
+    expect(serialized).toContain('"candidatePassed":true');
+    expect(serialized.length).toBeLessThan(16_000);
+    expect(serialized).not.toContain(long);
   });
 });
