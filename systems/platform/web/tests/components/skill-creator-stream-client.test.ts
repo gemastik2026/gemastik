@@ -43,7 +43,13 @@ function makeState(files = [textFile("# Initial\n")]): SkillCreatorState {
   });
 }
 
-async function eventBody(request: CreatorRunRequest, files: SkillWorkingFile[], version: number, terminal = true): Promise<string> {
+async function eventBody(
+  request: CreatorRunRequest,
+  files: SkillWorkingFile[],
+  version: number,
+  terminal = true,
+  continueOperation = false,
+): Promise<string> {
   const snapshot = await workspaceSnapshotFromFiles(files, version);
   const events: Array<Record<string, unknown>> = [];
   let sequence = 0;
@@ -57,7 +63,7 @@ async function eventBody(request: CreatorRunRequest, files: SkillWorkingFile[], 
     ...body,
   });
   if (terminal) emit({ type: "ready", summary: "Draft siap.", caveats: [] });
-  emit({ type: "operation_completed", continue: false, workspaceVersion: version, snapshot, rootChecksum: snapshot.rootChecksum });
+  emit({ type: "operation_completed", continue: continueOperation, workspaceVersion: version, snapshot, rootChecksum: snapshot.rootChecksum });
   return `${events.map((event) => JSON.stringify(event)).join("\n")}\n`;
 }
 
@@ -247,6 +253,63 @@ describe("createCreatorStreamController", () => {
     expect(requests[1]).toMatchObject({ boundaryInstruction: "buat brainstorming poem", expectedWorkspaceVersion: 1 });
   });
 
+  it("automatically starts the next boundary when the server marks a run as continuing", async () => {
+    const requests: CreatorRunRequest[] = [];
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      requests.push(request);
+      return requests.length === 1
+        ? ndjsonResponse(await eventBody(request, [textFile("# In progress\\n")], 1, false, true))
+        : ndjsonResponse(await eventBody(request, [textFile("# Ready\\n")], 2, true, false));
+    }) as unknown as typeof fetch;
+    const h = harness(fetchImpl);
+
+    h.controller.start("mulai loop");
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[0]?.runReason).toBe("admin_instruction");
+    expect(requests[1]).toMatchObject({
+      runReason: "automatic_continuation",
+      boundaryInstruction: null,
+      expectedWorkspaceVersion: 1,
+    });
+    await vi.waitFor(() => expect(h.state().status).toBe("ready"));
+  });
+
+  it("uses the completion version for automatic continuation before React commits it", async () => {
+    const requests: CreatorRunRequest[] = [];
+    let current = makeState();
+    const actions: SkillCreatorAction[] = [];
+    const dispatch = (action: SkillCreatorAction) => {
+      actions.push(action);
+      if (action.type === "EVENT" || action.type === "OPERATION_FINISHED") {
+        setTimeout(() => { current = skillCreatorReducer(current, action); }, 25);
+        return;
+      }
+      current = skillCreatorReducer(current, action);
+    };
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      requests.push(request);
+      return requests.length === 1
+        ? ndjsonResponse(await eventBody(request, [textFile("# In progress\\n")], 2, false, true))
+        : ndjsonResponse(await eventBody(request, [textFile("# Ready\\n")], 2, true, false));
+    }) as unknown as typeof fetch;
+    const controller = createCreatorStreamController({
+      getState: () => current,
+      dispatch,
+      scope: { kind: "platform" },
+      fetchImpl,
+    });
+
+    controller.start("mulai loop");
+
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1]).toMatchObject({ runReason: "automatic_continuation", expectedWorkspaceVersion: 2 });
+  });
+
   it("keeps the submitted instruction in the first request before React state commits", async () => {
     const requests: CreatorRunRequest[] = [];
     const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
@@ -300,7 +363,7 @@ describe("createCreatorStreamController", () => {
     expect(h.state().error).toBeNull();
   });
 
-  it("does not apply a completion snapshot across a version gap and fetches a full session", async () => {
+  it("applies a completion snapshot after multiple internal promotions", async () => {
     const requests: string[] = [];
     const initial = makeState();
     const stable = initial.lastStableFiles;
@@ -321,12 +384,38 @@ describe("createCreatorStreamController", () => {
     const h = harness(fetchImpl, initial);
 
     h.controller.start("gap");
-    await vi.waitFor(() => expect(h.state().status).toBe("error"));
+    await vi.waitFor(() => expect(h.state().workspaceVersion).toBe(5));
 
+    expect(h.state().error).toBeNull();
+    expect(h.state().lastStableFiles).not.toBe(stable);
+    expect(requests.some((url) => url.includes("/sessions/"))).toBe(false);
+  });
+
+  it("rejects a stale completion snapshot", async () => {
+    const initial = makeState();
+    const stale = await workspaceSnapshotFromFiles(initial.lastStableFiles, 1);
+    const fetchImpl = vi.fn(async (url: string, init?: RequestInit) => {
+      if (url !== "/api/skill-creator/run") return new Response(null, { status: 204 });
+      const request = JSON.parse(init?.body as string) as CreatorRunRequest;
+      return ndjsonResponse(JSON.stringify({
+        version: 1,
+        sessionId: request.sessionId,
+        operationId: request.operationId,
+        eventId: "00000000-0000-4000-8000-000000000020",
+        sequence: 0,
+        createdAt: "2026-08-01T00:00:00.000Z",
+        type: "operation_completed",
+        continue: false,
+        workspaceVersion: 1,
+        snapshot: stale,
+        rootChecksum: stale.rootChecksum,
+      }) + "\n");
+    }) as unknown as typeof fetch;
+    const h = harness(fetchImpl, { ...initial, workspaceVersion: 2 });
+
+    h.controller.start("stale");
+    await vi.waitFor(() => expect(h.state().status).toBe("error"));
     expect(h.state().error?.code).toBe("CREATOR_WORKSPACE_VERSION_GAP");
-    expect(h.state().lastStableFiles).toBe(stable);
-    expect(h.state().sessionConflict?.snapshot.workspaceVersion).toBe(5);
-    expect(requests.some((url) => url.includes("/sessions/"))).toBe(true);
   });
 
   it("marks a gone session recoverable without replacing the stable draft", async () => {

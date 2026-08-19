@@ -264,6 +264,72 @@ describe("CreatorWorkspaceManager lifecycle and authorization", () => {
     await expect(manager.getSession({ ...auth, sessionId: info.sessionId }))
       .rejects.toMatchObject({ code: "CREATOR_SESSION_GONE" });
   });
+
+  it("stores quality evidence and invalidates it after a promoted workspace change", async () => {
+    const { manager, executor } = makeManager();
+    const info = await manager.createSession(seedInput);
+    const qualityCase = {
+      id: crypto.randomUUID(),
+      name: "respons contains PPID",
+      prompt: "Jelaskan layanan PPID.",
+      criteria: [{ kind: "contains" as const, value: "PPID" }],
+    };
+
+    expect(manager.getQualityLedger).toBeTypeOf("function");
+    expect(manager.getQualityLedger!({ ...auth, sessionId: info.sessionId })).toMatchObject({
+      testCases: [],
+      testFingerprint: null,
+      validation: null,
+      evaluation: null,
+    });
+
+    manager.replaceQualityTestCases!({
+      ...auth,
+      sessionId: info.sessionId,
+      testCases: [qualityCase],
+      testFingerprint: "test-fingerprint",
+    });
+    manager.recordQualityValidation!({
+      ...auth,
+      sessionId: info.sessionId,
+      rootChecksum: info.snapshot.rootChecksum,
+      result: { status: "valid", errors: [], warnings: [] },
+    });
+    manager.recordQualityEvaluation!({
+      ...auth,
+      sessionId: info.sessionId,
+      rootChecksum: info.snapshot.rootChecksum,
+      testFingerprint: "test-fingerprint",
+      results: [],
+    });
+    expect(manager.getQualityLedger!({ ...auth, sessionId: info.sessionId })).toMatchObject({
+      testFingerprint: "test-fingerprint",
+      validation: { rootChecksum: info.snapshot.rootChecksum },
+      evaluation: { rootChecksum: info.snapshot.rootChecksum, testFingerprint: "test-fingerprint" },
+    });
+
+    executor.run.mockImplementationOnce(async ({ operationPath }) => {
+      await writeFile(join(operationPath, "changed.txt"), "changed", "utf8");
+      return okResult();
+    });
+    await manager.executeShell({
+      ...auth,
+      sessionId: info.sessionId,
+      expectedWorkspaceVersion: 1,
+      command: "printf changed > changed.txt",
+      signal: new AbortController().signal,
+    });
+
+    expect(manager.getQualityLedger!({ ...auth, sessionId: info.sessionId })).toMatchObject({
+      testCases: [qualityCase],
+      validation: null,
+      evaluation: null,
+    });
+
+    await manager.stop({ ...auth, sessionId: info.sessionId });
+    expect(() => manager.getQualityLedger!({ ...auth, sessionId: info.sessionId }))
+      .toThrowError("Sesi workspace tidak ditemukan.");
+  });
 });
 
 describe("CreatorWorkspaceManager shell promotion and atomicity", () => {

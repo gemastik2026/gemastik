@@ -180,7 +180,10 @@ function scenarioStep(scenario: string, session: SessionState, userMessage: stri
           command: `node -e 'const fs=require("node:fs"); fs.appendFileSync("SKILL.md", ${JSON.stringify(suffix)})'`,
         })]) });
       }
-      if (step >= 4) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("report_ready", {
+      if (step === 4) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("define_test_cases", { testCases: [testCaseFixture()] })]) });
+      if (step === 5) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("run_validation", {})]) });
+      if (step === 6) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("run_behavioral_evaluation", { testCaseIds: [] })]) });
+      if (step >= 7) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("report_ready", {
         summary: "Koreksi admin telah diterapkan.", caveats: [],
       })]) });
       break;
@@ -191,6 +194,9 @@ function scenarioStep(scenario: string, session: SessionState, userMessage: stri
 
     case "E2E_PROVIDER_RETRY":
       if (step === 1) return Promise.resolve({ status: 503, body: { error: "fixture provider unavailable" } });
+      if (step === 2) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("define_test_cases", { testCases: [testCaseFixture()] })]) });
+      if (step === 3) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("run_validation", {})]) });
+      if (step === 4) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("run_behavioral_evaluation", { testCaseIds: [] })]) });
       return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("report_ready", {
         summary: "Draft siap setelah retry.", caveats: [],
       })]) });
@@ -206,6 +212,9 @@ function scenarioStep(scenario: string, session: SessionState, userMessage: stri
     case "E2E_FAILED_SHELL":
       if (step === 1) return Promise.resolve({ status: 200, body: chatResponse("SHELL_CREATE_OK BASH_CREATE", [toolCall("exec_shell", { command: bashCreateCommand(`failed-${token}`) })]) });
       if (step === 2) return Promise.resolve({ status: 200, body: chatResponse("SHELL_FAILURE_EXPECTED", [toolCall("exec_shell", { command: failedShellCommand() })]) });
+      if (step === 3) return Promise.resolve({ status: 200, body: chatResponse("Draft tetap pada checkpoint terakhir.", [toolCall("define_test_cases", { testCases: [testCaseFixture()] })]) });
+      if (step === 4) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("run_validation", {})]) });
+      if (step === 5) return Promise.resolve({ status: 200, body: chatResponse("", [toolCall("run_behavioral_evaluation", { testCaseIds: [] })]) });
       return Promise.resolve({ status: 200, body: chatResponse("Draft tetap pada checkpoint terakhir.", [toolCall("report_ready", {
         summary: "Draft tetap pada checkpoint terakhir.", caveats: ["Perintah shell gagal; tidak ada perubahan dipromosikan."],
       })]) });

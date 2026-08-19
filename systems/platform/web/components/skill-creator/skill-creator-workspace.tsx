@@ -99,6 +99,7 @@ export function SkillCreatorWorkspace({
   const stateRef = useRef(state);
   const dispatchRef = useRef(dispatch);
   const controllerRef = useRef<CreatorStreamController | null>(null);
+  const pendingComposerInstructionsRef = useRef<string[]>([]);
   const sessionGenerationRef = useRef(0);
   const summaryRef = useRef<HTMLDivElement>(null);
   const scopeRef = useRef(scope);
@@ -177,6 +178,11 @@ export function SkillCreatorWorkspace({
     });
     controllerRef.current = controller;
     controller.start("");
+    // The composer is intentionally available while the session/controller
+    // effect is settling. Preserve an early admin submission instead of
+    // dropping it when the ref has not been populated yet.
+    const pendingInstructions = pendingComposerInstructionsRef.current.splice(0);
+    for (const instruction of pendingInstructions) controller.queue(instruction);
     const handlePageHide = () => controller.stop("page_unload");
     window.addEventListener("pagehide", handlePageHide);
     return () => window.removeEventListener("pagehide", handlePageHide);
@@ -376,7 +382,10 @@ export function SkillCreatorWorkspace({
     const instruction = composerValue.trim();
     if (instruction.length === 0) return;
     setComposerValue("");
-    if (stateRef.current.status === "running") {
+    const controller = controllerRef.current;
+    if (controller === null) {
+      pendingComposerInstructionsRef.current.push(instruction);
+    } else if (stateRef.current.status === "running") {
       controllerRef.current?.queue(instruction);
     } else {
       controllerRef.current?.start(instruction);

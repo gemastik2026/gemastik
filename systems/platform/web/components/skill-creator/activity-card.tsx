@@ -22,6 +22,26 @@ const CAPABILITY_LABELS: Record<CreatorToolName, string> = {
   report_ready: "Melaporkan kesiapan",
 };
 
+const ERROR_LABELS: Record<string, string> = {
+  CREATOR_SHELL_TIMEOUT: "Pemeriksaan workspace terlalu lama; asisten akan mencoba cara lain.",
+  CREATOR_SHELL_RESOURCE_LIMIT: "Pemeriksaan workspace membutuhkan resource lebih besar; asisten akan mencoba cara lain.",
+  CREATOR_SHELL_OUTPUT_LIMIT: "Hasil pemeriksaan workspace terlalu besar; asisten akan mencoba cara yang lebih ringkas.",
+  CREATOR_SHELL_COMMAND_FAILED: "Pemeriksaan workspace gagal; asisten akan memperbaikinya.",
+  CREATOR_WORKSPACE_POLICY_DENIED: "Perubahan berada di luar batas workspace; asisten akan menyesuaikannya.",
+  CREATOR_WORKSPACE_CONFLICT: "Workspace berubah; asisten akan memuat checkpoint terbaru.",
+  CREATOR_WORKSPACE_VERSION_GAP: "Checkpoint workspace perlu disegarkan sebelum melanjutkan.",
+  CREATOR_SNAPSHOT_INVALID: "Checkpoint workspace belum dapat diverifikasi; asisten akan mencoba lagi.",
+  CREATOR_MAX_TURNS: "Asisten melanjutkan pemeriksaan pada langkah berikutnya.",
+  CREATOR_PROVIDER_REFUSAL: "Asisten belum mendapat respons model dan akan menunggu arahan berikutnya.",
+  CREATOR_PROVIDER_FAILURE: "Respons model belum selesai; asisten dapat dicoba lagi.",
+  CREATOR_SESSION_GONE: "Sesi workspace sudah berakhir; mulai ulang dari draft tersimpan.",
+  CREATOR_NOT_READY: "Bukti pengujian belum lengkap; asisten akan memperbaiki draft.",
+};
+
+function friendlyErrorMessage(code: string): string {
+  return ERROR_LABELS[code] ?? "Langkah ini belum selesai; asisten akan mencoba memperbaikinya.";
+}
+
 function countOperations(diff: { created: string[]; updated: string[]; renamed: unknown[]; deleted: string[] }): string[] {
   const counts = { create: 0, update: 0, rename: 0, delete: 0 };
   counts.create = diff.created.length;
@@ -58,7 +78,7 @@ export function ActivityCard({
       return (
         <CardShell>
           <CardHeading>Workflow Creator aktif</CardHeading>
-          <CardBody>Revisi workflow {event.workflowRevisionId} dipatok untuk sesi ini.</CardBody>
+          <CardBody>Asisten siap membantu menyusun dan menguji Skill.</CardBody>
         </CardShell>
       );
 
@@ -95,7 +115,7 @@ export function ActivityCard({
         <CardShell>
           <CardHeading>{event.title}</CardHeading>
           <Badge variant="destructive">{CAPABILITY_LABELS[event.capability]}</Badge>
-          <CardBody>{event.errorCode}</CardBody>
+          <CardBody>{friendlyErrorMessage(event.errorCode)}</CardBody>
         </CardShell>
       );
 
@@ -171,9 +191,11 @@ export function ActivityCard({
     case "evaluation_result":
       return (
         <CardShell>
-          <CardHeading>Hasil evaluasi kandidat vs baseline</CardHeading>
+          <CardHeading>Pengujian Skill</CardHeading>
           <CardBody>
-            {event.comparison.improved ? "Kandidat lebih baik dari baseline." : "Belum ada peningkatan dibanding baseline."}
+            {event.comparison.candidatePassed
+              ? "Kasus uji ini berhasil dilalui."
+              : "Kasus uji ini belum berhasil; asisten akan mencoba memperbaikinya."}
           </CardBody>
           <Button
             type="button"
@@ -189,8 +211,14 @@ export function ActivityCard({
     case "ready":
       return (
         <CardShell>
-          <CardHeading>Draft siap ditinjau</CardHeading>
+          <CardHeading>Skill siap ditinjau</CardHeading>
+          {event.quality?.skillName ? <CardBody>Nama Skill: {event.quality.skillName}</CardBody> : null}
           <CardBody>{shortSummary(event.summary)}</CardBody>
+          {event.quality ? (
+            <CardBody>
+              Validasi: Lolos · Pengujian: {event.quality.passedTests} dari {event.quality.totalTests} kasus berhasil.
+            </CardBody>
+          ) : null}
           {event.caveats.length > 0 ? (
             <ul className="mt-2 list-disc pl-4 text-xs text-muted-foreground">
               {event.caveats.map((caveat, index) => (
@@ -219,7 +247,7 @@ export function ActivityCard({
         >
           <CardHeading>{event.message}</CardHeading>
           <CardBody>
-            <span className="font-mono text-xs">{event.code}</span>
+            {friendlyErrorMessage(event.code)}
           </CardBody>
           {savedTargetExists ? (
             <div className="mt-2 flex flex-wrap gap-2">
