@@ -1,12 +1,11 @@
 import "server-only";
 
-import { MaxTurnsExceededError, ModelRefusalError, RunState, run, type AgentInputItem, type Session } from "@openai/agents";
+import { ModelRefusalError, RunState, run, type AgentInputItem, type Session } from "@openai/agents";
 import { ensureGovAgentSdkBootstrap } from "./sdk-bootstrap";
 import {
   buildGovConversationAgent,
   type AgentFactoryDeps,
   type RunControl,
-  shouldForceKnowledgeSearch,
 } from "./agent-factory";
 import {
   handleMutationInterruption,
@@ -129,8 +128,6 @@ export type TurnRunnerDeps = {
   }>;
   loadHistory: (conversationId: string) => Promise<StoredConversationMessage[]>;
 };
-
-const MAX_TURNS_PER_CITIZEN_TURN = 10;
 
 // NIK is accepted in the citizen's own message, but it must never be copied
 // into an assistant message or the persisted conversation projection. The
@@ -520,11 +517,6 @@ export async function runGovAgentTurn(input: {
     turn: input.turn,
     attachments,
   });
-  const routeToKnowledge = input.turn.type === "message"
-    && input.runState === null
-    && attachments.length === 0
-    && availableAttachments.length === 0
-    && shouldForceKnowledgeSearch(input.turn.text);
   const gateRef = { current: gate };
   const submitToolNames = new Set(
     live.tools
@@ -540,7 +532,6 @@ export async function runGovAgentTurn(input: {
     signal,
     sink: { emit },
     control,
-    forceKnowledgeSearch: routeToKnowledge,
     deps: {
       dispatch: deps.dispatch,
       answerInformation: deps.answerInformation,
@@ -612,10 +603,14 @@ export async function runGovAgentTurn(input: {
   const driveRun = async (
     runInput: string | RunState<unknown, never> | AgentInputItem[],
   ): Promise<void> => {
-    let stream = await run(built.agent, runInput as never, {
-      stream: true,
+    const runOptions = {
+      stream: true as const,
       session,
-      ...(typeof runInput === "string" ? { maxTurns: MAX_TURNS_PER_CITIZEN_TURN } : {}),
+      maxTurns: null,
+      signal,
+    };
+    let stream = await run(built.agent, runInput as never, {
+      ...runOptions,
     });
     for await (const sdkEvent of stream) {
       consumeSdkEvent(sdkEvent);
@@ -653,7 +648,7 @@ export async function runGovAgentTurn(input: {
         });
         if (validation.status !== "valid") {
           stream.state.reject(interruption, { message: validation.message });
-          stream = await run(built.agent, stream.state, { stream: true, session });
+          stream = await run(built.agent, stream.state, runOptions);
           for await (const sdkEvent of stream) {
             consumeSdkEvent(sdkEvent);
           }
@@ -699,7 +694,7 @@ export async function runGovAgentTurn(input: {
           // arguments before the next mutation.
         }
       }
-      stream = await run(built.agent, stream.state, { stream: true, session });
+      stream = await run(built.agent, stream.state, runOptions);
       for await (const sdkEvent of stream) {
         consumeSdkEvent(sdkEvent);
       }
@@ -918,7 +913,7 @@ export async function runGovAgentTurn(input: {
     if (error instanceof SnapshotInvalidError) {
       return failSnapshotInvalid();
     }
-    if (error instanceof MaxTurnsExceededError || error instanceof ModelRefusalError) {
+    if (error instanceof ModelRefusalError) {
       if (lastStatusPage) {
         terminal = true;
         publicState = "active";

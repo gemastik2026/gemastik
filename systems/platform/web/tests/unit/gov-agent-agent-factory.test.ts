@@ -2,7 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import { run } from "@openai/agents";
 import {
   buildGovConversationAgent,
-  shouldForceKnowledgeSearch,
   type RunControl,
 } from "@/lib/gov-agent/agent-factory";
 import { initialGateState } from "@/lib/gov-agent/gatekeeper";
@@ -63,7 +62,7 @@ function live(): LiveGovAgent {
   };
 }
 
-function harness(forceKnowledgeSearch = false) {
+function harness() {
   const events: StreamEvent[] = [];
   const control: RunControl = {
     handoffRequested: null,
@@ -80,7 +79,6 @@ function harness(forceKnowledgeSearch = false) {
     signal: new AbortController().signal,
     sink: { emit: (event) => events.push(event) },
     control,
-    forceKnowledgeSearch,
     deps: {
       answerInformation: async ({ onToken, onCitation }) => {
         onToken("Jawaban ");
@@ -133,24 +131,16 @@ describe("buildGovConversationAgent", () => {
   });
 
   it.each([
-    ["jelaskan alur permohonan informasi", true],
-    ["apa persyaratan dokumen PPID?", true],
-    ["bagaimana cara mengajukan keberatan informasi?", true],
-    ["apa syarat untuk mengajukan permohonan informasi?", true],
-    ["berikan analisis anggaran terbaru", true],
-    ["1. Budi Uji 2. 3201234567890001 3. Jalan Uji 4. Pekerjaan", false],
-    ["saya ingin mengajukan permohonan", false],
-    ["cek status permohonan saya", false],
-    ["halo", false],
-  ])("routes %s to knowledge search=%s", (text, expected) => {
-    expect(shouldForceKnowledgeSearch(text)).toBe(expected);
-  });
-
-  it("forces the information tool when the turn is routed as an information query", () => {
-    const { built } = harness(true);
-    expect(built.agent.modelSettings.toolChoice).toBe("knowledge_search");
-    expect(String(built.agent.instructions)).toContain(
-      "Panggil tool knowledge_search sekarang sebelum menulis teks apa pun.",
+    "jelaskan alur permohonan informasi",
+    "apa persyaratan dokumen PPID?",
+    "cek status permohonan saya",
+    "halo",
+  ])("keeps tool selection agentic for %s", (text) => {
+    void text;
+    const { built } = harness();
+    expect(built.agent.modelSettings.toolChoice).toBe("auto");
+    expect(String(built.agent.instructions)).not.toContain(
+      "Panggil tool knowledge_search sekarang",
     );
   });
 
@@ -266,9 +256,9 @@ describe("buildGovConversationAgent", () => {
 
     const result = await tool.execute({ query: "Siapa bupati Bojonegoro saat ini?" });
 
-    expect(result).toMatch(/fallback prompt/i);
-    expect(result).toMatch(/jangan.*mengarang|jangan.*pengetahuan umum/i);
-    expect(result).not.toBe("");
+    expect(result).toBe("Bukti dari sumber resmi belum ditemukan untuk query ini.");
+    expect(result).not.toMatch(/jangan.*knowledge_search lagi/i);
+    expect(result).not.toMatch(/fallback prompt/i);
     expect(result).not.toBe(live().fallbackMessage);
     expect(control.knowledgeAnswer).toEqual({ text: "", citations: [] });
     expect(events.filter((event) => event.type === "citation")).toHaveLength(0);
@@ -308,8 +298,9 @@ describe("buildGovConversationAgent", () => {
 
     const result = await tool.execute({ query: "berikan analisis anggaran terbaru" });
 
-    expect(result).toMatch(/fallback prompt/i);
-    expect(result).toMatch(/jangan.*pengetahuan umum|jangan.*mengarang/i);
+    expect(result).toBe("Bukti dari sumber resmi belum ditemukan untuk query ini.");
+    expect(result).not.toMatch(/jangan.*knowledge_search lagi/i);
+    expect(result).not.toMatch(/fallback prompt/i);
     expect(control.knowledgeAnswer).toEqual({ text: "", citations: [] });
     expect(events).toContainEqual({
       version: 1,

@@ -15,7 +15,7 @@ import type { TurnAttachment } from "./attachments/runtime";
 import { isUnreadableAttachmentContext, UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
 import {
   compileGovAgentInstructions,
-  NO_EVIDENCE_FALLBACK_PROMPT,
+  KNOWLEDGE_SEARCH_NO_EVIDENCE_STATUS,
 } from "./agent-instructions";
 import { GOV_AGENT_MODEL } from "./sdk-bootstrap";
 import { buildSubmitTools } from "./skill-tools";
@@ -87,35 +87,6 @@ function mcpUnavailableError(cause: unknown): Error & { code: "MCP_UNAVAILABLE" 
   });
   error.name = "McpUnavailableError";
   return error;
-}
-
-const INFORMATION_REQUEST_PATTERN =
-  /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|informasi|alur|prosedur|syarat|persyaratan|ketentuan|regulasi|kontak|alamat|jam|tarif|biaya|layanan|permohonan informasi|analisis|anggaran|terbaru)\b/i;
-const INFORMATION_QUESTION_PATTERN =
-  /\b(apa|apakah|bagaimana|bisakah|cara|jelaskan|syarat|persyaratan|ketentuan|alur|prosedur|regulasi|kontak|alamat|jam|tarif|biaya)\b/i;
-const WORKFLOW_REQUEST_PATTERN =
-  /\b(ajukan|mengajukan|daftar|kirim|submit|buat(?:kan)?|mulai pengajuan|isi formulir|proses(?:kan)?|cek status|lacak|tracking|nomor tiket)\b/i;
-
-/**
- * Local models can answer an information question directly even when the
- * system prompt requires knowledge_search. Keep workflow and status requests
- * on the general agent path, but make the evidence-producing path explicit for
- * information questions so a response cannot silently lose its citations.
- */
-export function shouldForceKnowledgeSearch(text: string): boolean {
-  const normalized = text.trim();
-  if (!normalized) return false;
-
-  const asksForInformation = INFORMATION_REQUEST_PATTERN.test(normalized);
-  const asksHowTo = INFORMATION_QUESTION_PATTERN.test(normalized)
-    || /[?؟]\s*$/.test(normalized);
-
-  // A question about how to submit is still an information request. Only
-  // imperative/action-oriented workflow requests should bypass the evidence
-  // path and continue to the mutation-capable agent.
-  if (asksForInformation && asksHowTo) return true;
-  if (WORKFLOW_REQUEST_PATTERN.test(normalized)) return false;
-  return asksForInformation || /[?؟]\s*$/.test(normalized);
 }
 
 function defaultMcpServerFactory(endpoint: McpEndpointConfig, allowedTools: string[]): MCPServer {
@@ -193,7 +164,6 @@ export function buildGovConversationAgent(input: {
   sink: TurnEventSink;
   control: RunControl;
   deps: AgentFactoryDeps;
-  forceKnowledgeSearch?: boolean;
 }): BuiltGovConversationAgent {
   const {
     live,
@@ -205,7 +175,6 @@ export function buildGovConversationAgent(input: {
     sink,
     control,
     deps,
-    forceKnowledgeSearch = false,
   } = input;
   const answerInfo = deps.answerInformation ?? answerInformation;
   const availableAttachmentById = new Map(
@@ -229,14 +198,14 @@ export function buildGovConversationAgent(input: {
         });
         control.knowledgeAnswer = { text: result.text, citations: result.citations };
         if (result.text.trim().length === 0 && result.citations.length === 0) {
-          return NO_EVIDENCE_FALLBACK_PROMPT;
+          return KNOWLEDGE_SEARCH_NO_EVIDENCE_STATUS;
         }
         return `${result.text}\n\n[Jawaban beserta sitasi sudah ditampilkan kepada warga kata demi kata. Jangan mengulanginya; cukup tutup dengan satu kalimat singkat.]`;
       } catch (error) {
         if (isRetrievalEmpty(error)) {
           control.knowledgeAnswer = { text: "", citations: [] };
           sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "succeeded" });
-          return NO_EVIDENCE_FALLBACK_PROMPT;
+          return KNOWLEDGE_SEARCH_NO_EVIDENCE_STATUS;
         }
         sink.emit({ version: 1, type: "tool_status", tool: "knowledge_search", status: "failed" });
         sink.emit({ version: 1, type: "error", code: "OLLAMA_UNAVAILABLE", retryable: true });
@@ -403,25 +372,15 @@ export function buildGovConversationAgent(input: {
     compileGovAgentInstructions(live),
     attachmentCapabilityInstructions(availableAttachments),
   ].join("\n\n");
-  const agentInstructions = forceKnowledgeSearch
-    ? [
-      instructions,
-      "## ATURAN TURN SAAT INI",
-      "Pertanyaan warga pada turn ini harus dijawab melalui knowledge_search.",
-      "Panggil tool knowledge_search sekarang sebelum menulis teks apa pun.",
-      "Jangan menjawab langsung, meminta data layanan, atau memanggil submit_* terlebih dahulu.",
-      "Setelah hasil tool kembali, gunakan hasilnya dan citation apa adanya.",
-    ].join("\n\n")
-    : instructions;
 
   const agent = new Agent({
     name: "gov-conversation-agent",
-    instructions: agentInstructions,
+    instructions,
     model: deps.model ?? GOV_AGENT_MODEL,
     modelSettings: {
       temperature: 0,
       parallelToolCalls: false,
-      toolChoice: forceKnowledgeSearch ? "knowledge_search" : "auto",
+      toolChoice: "auto",
     },
     tools: [...platformTools, ...submitTools] as never,
     mcpServers,

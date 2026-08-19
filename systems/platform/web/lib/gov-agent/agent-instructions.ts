@@ -3,15 +3,8 @@ import { toGovAgentModelToolName } from "./tool-names";
 import { submitToolName } from "./skill-tools";
 import { UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
 
-export const NO_EVIDENCE_FALLBACK_PROMPT = [
-  "FALLBACK PROMPT: hasil knowledge_search tidak menemukan bukti dari sumber resmi yang tersedia untuk pertanyaan ini.",
-  "Tulis respons baru kepada warga dalam Bahasa Indonesia yang natural dan sopan.",
-  "Jangan menjawab berdasarkan pengetahuan umum, asumsi, atau informasi yang tidak muncul dari sumber resmi.",
-  "Jangan membuat atau melengkapi nama, tanggal, angka, jabatan, status, atau detail lain yang tidak terverifikasi.",
-  "Jangan memanggil knowledge_search lagi pada turn ini.",
-  "Jangan menyebut istilah internal, tool, prompt, LightRAG, atau no_evidence kepada warga.",
-  "Jelaskan keterbatasan informasi secara singkat dan sesuaikan redaksi dengan pertanyaan warga tanpa memakai kalimat jawaban yang dipaksakan.",
-].join("\n");
+export const KNOWLEDGE_SEARCH_NO_EVIDENCE_STATUS =
+  "Bukti dari sumber resmi belum ditemukan untuk query ini.";
 
 function describeField(field: LiveGovAgent["skills"][number]["fields"][number]): string {
   const parts: string[] = [
@@ -276,7 +269,7 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
   sections.push(
     [
       "## Cara bekerja",
-      "1. Untuk pertanyaan tentang isi lampiran, ikuti ATTACHMENT ROUTING dan gunakan read_turn_attachments terlebih dahulu. Untuk pertanyaan informasi resmi yang tidak dijawab oleh lampiran, gunakan knowledge_search dan sertakan sitasi yang diberikan tool apa adanya. Jika knowledge_search menyatakan bukti tidak ditemukan, ikuti instruksi fallback dari tool, jangan gunakan pengetahuan umum, dan susun respons dalam Bahasa Indonesia yang natural tanpa klaim yang tidak didukung.",
+      "1. Untuk pertanyaan tentang isi lampiran, ikuti ATTACHMENT ROUTING dan gunakan read_turn_attachments terlebih dahulu. Untuk pertanyaan informasi resmi yang tidak dijawab oleh lampiran, gunakan knowledge_search dan sertakan sitasi yang diberikan tool apa adanya. Jika knowledge_search mengembalikan status bahwa bukti belum ditemukan, nilai apakah query yang berbeda secara substantif layak dicoba; jika tidak, jelaskan keterbatasan bukti dalam Bahasa Indonesia yang natural. Jangan memakai pengetahuan umum atau membuat klaim yang tidak didukung.",
       "2. Untuk pertanyaan status layanan, gunakan tool baca (read-only) yang tersedia dari sistem instansi.",
       "3. Untuk pengajuan: kumpulkan nilai field wajib lewat percakapan biasa terlebih dahulu (satu per satu, dengan bahasa natural). Setiap field baru atau perubahan field wajib segera dikirim ke validator MCP terkait; validator boleh dipanggil dengan draft parsial dan harus dipanggil lagi setelah perubahan.",
       "4. Setelah validator menyatakan draft lengkap dan valid, siapkan lampiran bila diperlukan lalu panggil submit_* untuk menampilkan satu ringkasan lengkap. Jika warga menyetujui ringkasan, jangan bertanya lagi: platform langsung mengirim dan menangani feedback MCP sampai berhasil atau perlu handoff.",
