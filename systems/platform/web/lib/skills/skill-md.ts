@@ -1,8 +1,26 @@
 import { parseDocument, stringify } from "yaml";
+import { z } from "zod";
 import { skillDescriptionSchema, skillInstructionsSchema, skillNameSchema } from "./schema";
 import type { SkillMarkdownDocument, SkillProjection } from "./types";
 
 const FRONTMATTER = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)([\s\S]*)$/;
+
+const compatibilityNameSchema = z.string()
+  .trim()
+  .min(1, "Nama Skill wajib diisi.")
+  .max(120, "Nama Skill maksimal 120 karakter untuk paket kompatibilitas.")
+  .regex(/^[^\u0000\r\n]+$/, "Nama Skill mengandung karakter yang tidak aman.");
+
+export type SkillCompatibilityDiagnostic = {
+  code: string;
+  message: string;
+  path: string | null;
+};
+
+export type CompatibleSkillMarkdownResult = {
+  document: SkillMarkdownDocument;
+  warnings: SkillCompatibilityDiagnostic[];
+};
 
 export function normalizeSkillName(value: string) {
   const normalized = value
@@ -36,6 +54,118 @@ export function parseSkillMarkdown(markdown: string): SkillMarkdownDocument {
   };
 }
 
+function recoverSafeScalarFrontmatter(source: string) {
+  let recovered = false;
+  const lines = source.split(/\r?\n/).map((line) => {
+    const match = /^( *)([A-Za-z][A-Za-z0-9_-]*):(\s+)(.+)$/.exec(line);
+    if (!match) return line;
+    const value = match[4];
+    // A colon in an unquoted top-level scalar is a common cross-client
+    // incompatibility. Collections, comments, and already quoted values are
+    // deliberately left untouched so malformed YAML is not silently changed.
+    if (
+      !value.includes(":")
+      || /^["']/.test(value)
+      || /^[\[\]{}|>-]/.test(value)
+      || /\s+#/.test(value)
+    ) return line;
+    recovered = true;
+    return `${match[1]}${match[2]}: ${JSON.stringify(value)}`;
+  });
+  return { source: lines.join("\n"), recovered };
+}
+
+function compatibilityWarning(code: string, message: string, path: string | null = "SKILL.md") {
+  return { code, message, path } satisfies SkillCompatibilityDiagnostic;
+}
+
+/**
+ * Parse an Agent Skills-compatible SKILL.md while keeping canonical Studio
+ * parsing strict. Recovery is intentionally narrow and returns diagnostics so
+ * callers can show the user what was normalized or retained.
+ */
+export function parseCompatibleSkillMarkdown(
+  markdown: string,
+  parentDirectory?: string,
+): CompatibleSkillMarkdownResult {
+  const normalized = markdown.replace(/^\uFEFF/, "");
+  const match = FRONTMATTER.exec(normalized);
+  if (!match) throw new Error("SKILL.md wajib memiliki YAML frontmatter.");
+
+  let frontmatterSource = match[1];
+  let document = parseDocument(frontmatterSource, { uniqueKeys: true });
+  const warnings: SkillCompatibilityDiagnostic[] = [];
+  if (document.errors.length > 0) {
+    const recovered = recoverSafeScalarFrontmatter(frontmatterSource);
+    if (!recovered.recovered) throw new Error("Frontmatter SKILL.md tidak valid.");
+    frontmatterSource = recovered.source;
+    document = parseDocument(frontmatterSource, { uniqueKeys: true });
+    if (document.errors.length > 0) throw new Error("Frontmatter SKILL.md tidak valid.");
+    warnings.push(compatibilityWarning(
+      "FRONTMATTER_RECOVERED",
+      "Frontmatter dipulihkan dari scalar YAML yang tidak dikutip.",
+    ));
+  }
+
+  const value = document.toJS();
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Frontmatter SKILL.md harus berupa object.");
+  }
+  const frontmatter = value as Record<string, unknown>;
+  const rawName = compatibilityNameSchema.parse(frontmatter.name);
+  const description = skillDescriptionSchema.parse(frontmatter.description);
+  const body = match[2].replace(/\s+$/, "");
+  skillInstructionsSchema.parse(body);
+
+  for (const key of ["license", "compatibility", "allowed-tools"] as const) {
+    if (frontmatter[key] !== undefined && typeof frontmatter[key] !== "string") {
+      warnings.push(compatibilityWarning(
+        "OPTIONAL_FRONTMATTER_SHAPE",
+        `Frontmatter '${key}' bukan scalar string; nilainya dipertahankan sebagai metadata.`,
+      ));
+    }
+  }
+  if (
+    frontmatter.metadata !== undefined
+    && (!frontmatter.metadata || typeof frontmatter.metadata !== "object" || Array.isArray(frontmatter.metadata))
+  ) {
+    warnings.push(compatibilityWarning(
+      "OPTIONAL_FRONTMATTER_SHAPE",
+      "Frontmatter 'metadata' bukan object; nilainya dipertahankan sebagai metadata.",
+    ));
+  }
+
+  if (!skillNameSchema.safeParse(rawName).success) {
+    warnings.push(compatibilityWarning(
+      "NAME_NON_CANONICAL",
+      "Nama Skill dipertahankan untuk kompatibilitas, tetapi belum memenuhi format canonical.",
+    ));
+  }
+  if (parentDirectory) {
+    const directory = parentDirectory.replaceAll("\\", "/").split("/").filter(Boolean).at(-1);
+    if (directory && directory !== rawName) {
+      warnings.push(compatibilityWarning(
+        "NAME_DIRECTORY_MISMATCH",
+        "Nama Skill tidak sama dengan nama direktori paket dan dipertahankan apa adanya.",
+      ));
+    }
+  }
+  if (body.length > 20_000 || body.split(/\r?\n/).length > 500) {
+    warnings.push(compatibilityWarning(
+      "SKILL_BODY_RECOMMENDED_LIMIT",
+      "Instruksi Skill melampaui ukuran rekomendasi 20.000 karakter atau 500 baris.",
+    ));
+  }
+
+  return {
+    document: {
+      frontmatter: { ...frontmatter, name: rawName, description },
+      body,
+    },
+    warnings,
+  };
+}
+
 export function serializeSkillMarkdown(document: SkillMarkdownDocument) {
   const { name, description, ...unknown } = document.frontmatter;
   const ordered = {
@@ -52,6 +182,15 @@ export function projectSkillMarkdown(markdown: string): SkillProjection {
     name: parsed.frontmatter.name,
     description: parsed.frontmatter.description,
     instructions: parsed.body.trim(),
+  };
+}
+
+export function projectCompatibleSkillMarkdown(markdown: string): SkillProjection {
+  const parsed = parseCompatibleSkillMarkdown(markdown);
+  return {
+    name: parsed.document.frontmatter.name,
+    description: parsed.document.frontmatter.description,
+    instructions: parsed.document.body.trim(),
   };
 }
 

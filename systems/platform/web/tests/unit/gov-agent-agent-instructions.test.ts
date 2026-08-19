@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileGovAgentInstructions } from "@/lib/gov-agent/agent-instructions";
+import { createGovSkillRegistry } from "@/lib/gov-agent/skill-runtime";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
 function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
@@ -62,6 +63,31 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
 }
 
 describe("compileGovAgentInstructions", () => {
+  it("uses metadata-only catalog and active wrappers for progressive disclosure", () => {
+    const base = live();
+    const registry = createGovSkillRegistry({
+      ...base,
+      skills: [{
+        ...base.skills[0]!,
+        name: "pdf-processing",
+        description: "Bantu membaca PDF",
+        instructions: "RAHASIA-INSTRUKSI",
+        resources: [{ path: "references/alur.md", mimeType: "text/markdown", byteSize: 10, checksum: "a".repeat(64), isText: true }],
+      }],
+    });
+    const initial = compileGovAgentInstructions({ ...base, skills: [{ ...base.skills[0]!, name: "pdf-processing", description: "Bantu membaca PDF", instructions: "RAHASIA-INSTRUKSI" }] }, registry);
+    expect(initial).toContain("<name>pdf-processing</name>");
+    expect(initial).toContain("Bantu membaca PDF");
+    expect(initial).not.toContain("RAHASIA-INSTRUKSI");
+    expect(initial).not.toContain("references/alur.md");
+    expect(initial).not.toContain("fieldKey: nik");
+
+    registry.activate("pdf-processing", 3);
+    const active = compileGovAgentInstructions(base, registry);
+    expect(active).toContain("RAHASIA-INSTRUKSI");
+    expect(active).toContain("references/alur.md");
+  });
+
   it("includes persona and citation rules", () => {
     const prompt = compileGovAgentInstructions(live());
     expect(prompt).toContain("Agen PPID");

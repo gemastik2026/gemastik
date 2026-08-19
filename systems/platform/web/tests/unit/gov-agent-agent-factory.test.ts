@@ -8,6 +8,9 @@ import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { StreamEvent } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
+import { createGovSkillRegistry } from "@/lib/gov-agent/skill-runtime";
+import { createSkillResourceReader } from "@/lib/gov-agent/skill-resource-repository";
+import { sha256 } from "@/lib/skills/checksum";
 
 function live(): LiveGovAgent {
   return {
@@ -100,6 +103,45 @@ function harness() {
 }
 
 describe("buildGovConversationAgent", () => {
+  it("registers activation and guarded resource tools only for a runtime catalog", async () => {
+    const base = live();
+    const body = new TextEncoder().encode("referensi layanan");
+    const skillId = "00000000-0000-4000-8000-000000000099";
+    const revisionId = "00000000-0000-4000-8000-000000000098";
+    const runtime = createGovSkillRegistry({
+      ...base,
+      skills: [{
+        ...base.skills[0]!, id: skillId, name: "pdf-processing", description: "Baca PDF",
+        instructions: "Ikuti referensi.", packageRevisionId: revisionId,
+        resources: [{ path: "references/alur.md", mimeType: "text/markdown", byteSize: body.byteLength, checksum: sha256(body), isText: true }],
+      }],
+    });
+    const reader = createSkillResourceReader({
+      locations: [{ skillId, revisionId, path: "references/alur.md", mimeType: "text/markdown", byteSize: body.byteLength, checksum: sha256(body), isText: true, storageKey: "resource" }],
+      isActive: (id, revision) => runtime.isActive(id, revision),
+      downloadObject: async () => body,
+    });
+    const events: StreamEvent[] = [];
+    const built = buildGovConversationAgent({
+      live: { ...base, skills: [{ ...base.skills[0]!, id: skillId, name: "pdf-processing", description: "Baca PDF", instructions: "Ikuti referensi.", packageRevisionId: revisionId }] },
+      conversationId: "conv-skill",
+      gate: { current: initialGateState() }, attachments: [], signal: new AbortController().signal,
+      sink: { emit: (event) => events.push(event) },
+      control: { handoffRequested: null, knowledgeAnswer: null, attachmentAnswer: null, mutationOutcome: null, mutationResult: null },
+      deps: { dispatch: async () => ({ outcome: "submitted", message: "ok" }), skillRuntime: runtime, skillResourceReader: reader },
+    });
+    const names = (built.agent.tools as Array<{ name: string }>).map((tool) => tool.name);
+    expect(names).toContain("activate_skill");
+    expect(names).toContain("read_skill_resource");
+    const activation = (built.agent.tools as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }>).find((tool) => tool.name === "activate_skill")!;
+    await expect(activation.execute({ name: "pdf-processing" })).resolves.toContain("Ikuti referensi.");
+    const resource = (built.agent.tools as Array<{ name: string; execute: (args: Record<string, unknown>) => Promise<unknown> }>).find((tool) => tool.name === "read_skill_resource")!;
+    await expect(resource.execute({ skillId, revisionId, path: "references/alur.md", offset: 0, limit: 100 })).resolves.toContain("referensi layanan");
+    expect(events).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "tool_status", tool: "activate_skill", status: "succeeded" }),
+    ]));
+  });
+
   it("serializes side-effectful tool calls instead of allowing parallel mutations", () => {
     const built = buildGovConversationAgent({
       live: live(),

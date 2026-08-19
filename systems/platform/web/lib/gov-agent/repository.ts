@@ -3,9 +3,11 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createClient } from "@supabase/supabase-js";
 import { serverEnv } from "@/lib/env";
-import type { Database } from "@/lib/supabase/database.types";
+import type { Database, Json } from "@/lib/supabase/database.types";
 import {
   gateStateSchema,
+  skillActivationStateSchema,
+  type SkillActivationState,
   type ConversationView,
   type GateState,
   type PublicWorkflowState,
@@ -41,6 +43,7 @@ export interface PersistedTurn {
 export interface StoredSnapshot {
   gateState: GateState;
   runState: string | null;
+  skillState: SkillActivationState;
   conversationVersion: number;
 }
 
@@ -97,6 +100,7 @@ export interface GovAgentRepository {
     state: PublicWorkflowState;
     gateState: GateState;
     runState: string | null;
+    skillState?: SkillActivationState;
     messages: NewSafeMessage[];
     event: SafeAuditEvent;
   }): Promise<{ version: number; messageIds: string[] }>;
@@ -533,9 +537,9 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
   async loadSnapshot(conversationId: string): Promise<StoredSnapshot | null> {
     const { data, error } = await looseFrom(this.client, "agent_workflow_snapshots")
-      .select("gate_state, run_state, conversation_version")
+      .select("gate_state, run_state, skill_state, conversation_version")
       .eq("conversation_id", conversationId)
-      .maybeSingle<{ gate_state: unknown; run_state: unknown; conversation_version: number }>();
+      .maybeSingle<{ gate_state: unknown; run_state: unknown; skill_state?: unknown; conversation_version: number }>();
 
     if (error || !data) return null;
 
@@ -543,10 +547,15 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     if (!parsed.success) {
       throw new Error("SNAPSHOT_INVALID");
     }
+    const skillState = skillActivationStateSchema.safeParse(data.skill_state ?? { schemaVersion: 1, activations: [] });
+    if (!skillState.success) {
+      throw new Error("SNAPSHOT_INVALID");
+    }
 
     return {
       gateState: parsed.data,
       runState: typeof data.run_state === "string" ? data.run_state : null,
+      skillState: skillState.data,
       conversationVersion: data.conversation_version as number,
     };
   }
@@ -558,6 +567,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     state: PublicWorkflowState;
     gateState: GateState;
     runState: string | null;
+    skillState?: SkillActivationState;
     messages: NewSafeMessage[];
     event: SafeAuditEvent;
   }): Promise<{ version: number; messageIds: string[] }> {
@@ -592,6 +602,39 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
           code: "ATTACHMENT_SCOPE_VIOLATION",
         });
       }
+    }
+
+    // New callers must use the transactionally atomic boundary RPC so
+    // messages, workflow snapshots, activation state, and the conversation
+    // version cannot diverge. The legacy branch remains solely for callers
+    // compiled against the pre-activation interface during migration reads.
+    if (input.skillState !== undefined) {
+      const parsedGate = gateStateSchema.parse(gateState);
+      const parsedSkillState = skillActivationStateSchema.parse(input.skillState);
+      const { data, error } = await this.client.rpc("commit_agent_workflow_boundary", {
+        p_conversation_id: conversationId,
+        p_turn_id: turnId,
+        p_expected_version: expectedVersion,
+        p_state: state,
+        p_gate_state: parsedGate as unknown as Json,
+        p_run_state: runState,
+        p_skill_state: parsedSkillState,
+        p_messages: input.messages.map((message) => ({
+          id: message.id,
+          role: message.role,
+          content: message.content,
+          citations: message.citations,
+          attachment_ids: message.attachmentIds,
+        })),
+        p_event_type: event.action,
+        p_event_outcome: event.state,
+        p_event_metadata: { state: event.state, timestamp: event.timestamp },
+        p_correlation_id: event.correlationId || crypto.randomUUID(),
+      });
+      if (error) throw error;
+      const result = data?.[0];
+      if (!result) throw new Error("COMMIT_BOUNDARY_FAILED");
+      return { version: result.new_version, messageIds: result.message_ids ?? [] };
     }
 
     // Atomically bump version. The remote may still have a pre-cutover

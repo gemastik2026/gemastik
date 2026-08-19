@@ -179,6 +179,14 @@ Body
     expect(parsed.files[0]).toMatchObject({ path: "SKILL.md", text: skill });
   });
 
+  it("accepts a package containing only the required SKILL.md", async () => {
+    const bytes = await zip([{ path: "SKILL.md", body: skill }]);
+    const parsed = await parseSkillUpload({ fileName: "minimal.zip", bytes });
+
+    expect(parsed.files.map((file) => file.path)).toEqual(["SKILL.md"]);
+    expect(parsed.validation.errors).toEqual([]);
+  });
+
   it("accepts .skill file as plain UTF-8 text, not ZIP", async () => {
     const parsed = await parseSkillUpload({ fileName: "my-skill.skill", bytes: Buffer.from(skill) });
     expect(parsed.files).toHaveLength(2);

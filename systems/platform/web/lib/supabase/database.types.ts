@@ -637,6 +637,7 @@ export type Database = {
           gate_state: Json
           run_state: string | null
           schema_version: number
+          skill_state: Json
           updated_at: string
         }
         Insert: {
@@ -646,6 +647,7 @@ export type Database = {
           gate_state: Json
           run_state?: string | null
           schema_version: number
+          skill_state?: Json
           updated_at?: string
         }
         Update: {
@@ -655,6 +657,7 @@ export type Database = {
           gate_state?: Json
           run_state?: string | null
           schema_version?: number
+          skill_state?: Json
           updated_at?: string
         }
         Relationships: [
@@ -3339,7 +3342,8 @@ export type Database = {
           p_expected_version: number
           p_gate_state: Json
           p_messages: Json
-          p_run_state: string
+          p_run_state: string | null
+          p_skill_state: Json
           p_state: string
           p_turn_id: string
         }

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { sha256 } from "./checksum";
 import type { GenerationModel } from "@/lib/ai/types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { createManualOpenAiYaml, createSkillMarkdownFromProjection, normalizeSkillName } from "./skill-md";
+import { createManualOpenAiYaml, createSkillMarkdownFromProjection, normalizeSkillName, projectCompatibleSkillMarkdown } from "./skill-md";
 import { exportSkillPackage } from "./exporter";
 import { projectSkillMarkdown, parseSkillMarkdown } from "./skill-md";
 import { skillStorageKey, type ResourceScope, type SkillMutationContext } from "@/lib/resources/scope";
@@ -84,7 +84,9 @@ export function createSkillRevisionService(repository: SkillRepository) {
       const skillFile = validated.package.files.find((f) => f.path === "SKILL.md")!;
       let projection: ReturnType<typeof projectSkillMarkdown>;
       try {
-        projection = projectSkillMarkdown(skillFile.text!);
+        projection = input.source === "import" || input.source === "migration"
+          ? projectCompatibleSkillMarkdown(skillFile.text!)
+          : projectSkillMarkdown(skillFile.text!);
       } catch (error) {
         return packageValidationFailure(error);
       }
@@ -341,7 +343,9 @@ export function createSkillLifecycleService(repository: SkillRepository) {
     const rawFiles = params.files.map((f) => ({ id: randomUUID(), path: f.path, bytes: f.bytes }));
     const validated = validatePackageFilesWithBytes(rawFiles);
     const skillFile = validated.package.files.find((f) => f.path === "SKILL.md")!;
-    const projection = projectSkillMarkdown(skillFile.text!);
+    const projection = params.source === "import" || params.source === "migration"
+      ? projectCompatibleSkillMarkdown(skillFile.text!)
+      : projectSkillMarkdown(skillFile.text!);
 
     const revisionId = randomUUID();
     const uploadId = randomUUID();

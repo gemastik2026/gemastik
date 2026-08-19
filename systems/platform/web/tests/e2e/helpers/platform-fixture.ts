@@ -265,10 +265,11 @@ async function removeBucketObjects(storage: FixtureStorage, bucketName: string, 
     return files;
   }
   for (const prefix of prefixes) {
+    const platformSkillPrefix = /^platform\/skills\/[0-9a-f-]{36}$/.test(prefix);
     const fixtureId = prefix.startsWith("web-scrape/")
       ? prefix.slice("web-scrape/".length)
       : prefix;
-    if (!UUID.test(fixtureId) || (prefix !== fixtureId && prefix !== `web-scrape/${fixtureId}`)) {
+    if (!platformSkillPrefix && (!UUID.test(fixtureId) || (prefix !== fixtureId && prefix !== `web-scrape/${fixtureId}`))) {
       throw new Error("Refusing Storage cleanup for an invalid fixture prefix.");
     }
     const files = await filesBelow(prefix);
@@ -402,7 +403,7 @@ export async function createPlatformFixture() {
 
   async function commitSkillRevision(
     agentId: string, institutionId: string | null, actorId: string,
-    input: { name: string; description: string; source?: string; rootChecksum?: string; fileManifest?: Array<{ path: string; mime_type: string; byte_size: number; checksum: string; is_text: boolean; storage_key: string }> },
+    input: { name: string; description: string; instructions?: string; source?: string; rootChecksum?: string; fileManifest?: Array<{ path: string; mime_type: string; byte_size: number; checksum: string; is_text: boolean; storage_key: string }> },
     skillId?: string,
     expectedLockVersion?: number,
     ownerScope: ResourceScope = "institution",
@@ -425,12 +426,21 @@ export async function createPlatformFixture() {
       p_expected_lock_version: expectedLockVersion ?? 0,
       p_name: input.name,
       p_description: input.description,
+      p_instructions: input.instructions ?? "",
       p_source: input.source ?? "manual",
       p_root_checksum: input.rootChecksum ?? "0".repeat(64),
       p_file_manifest: input.fileManifest ?? [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "0".repeat(64), is_text: true, storage_key: `${ownerScope === "platform" ? "platform" : institutionId}/${agentId}/test.md` }],
     }).retry(false);
     if (error) throw error;
-    return data as { skill_id: string; revision_id: string; package_id: string; publication_status: string; lock_version: number };
+    const row = (data ?? {}) as Record<string, unknown>;
+    return {
+      ...row,
+      skill_id: row.skill_id as string,
+      revision_id: (row.revision_id ?? row.package_revision_id) as string,
+      package_id: row.package_id as string,
+      publication_status: row.publication_status as string,
+      lock_version: row.lock_version as number,
+    };
   }
 
   async function setSkillPublication(skillId: string, actorId: string, lockVersion: number, targetStatus: "published" | "unpublished") {
@@ -481,6 +491,68 @@ export async function createPlatformFixture() {
           const pub = await setSkillPublication(result.skill_id, userIds[0], result.lock_version, "published");
         }
         return { skillId: result.skill_id, revisionId: result.revision_id, storagePrefix };
+      })();
+      return fn;
+    },
+    createProgressiveDisclosureSkill: (input: {
+      name: string;
+      description?: string;
+      instructions?: string;
+      resources?: Array<{ path: string; text: string }>;
+      published?: boolean;
+    }) => {
+      const fn = (async () => {
+        if (!platformAgentId) throw new Error("Platform agent not initialized");
+        const skillId = crypto.randomUUID();
+        const instructions = input.instructions ?? "Gunakan referensi resmi Skill ini.";
+        const skillMarkdown = `---\nname: ${input.name}\ndescription: ${input.description ?? "Skill untuk uji progressive disclosure."}\n---\n${instructions}\n`;
+        const entries = [
+          { path: "SKILL.md", text: skillMarkdown },
+          ...(input.resources ?? []),
+        ];
+        const storagePrefix = `platform/skills/${skillId}`;
+        const fileManifest = entries.map((entry) => {
+          const bytes = Buffer.from(entry.text, "utf8");
+          return {
+            path: entry.path,
+            mime_type: entry.path.endsWith(".md") ? "text/markdown" : "text/plain",
+            byte_size: bytes.byteLength,
+            checksum: createHash("sha256").update(bytes).digest("hex"),
+            is_text: true,
+            storage_key: `${storagePrefix}/${entry.path}`,
+          };
+        });
+        for (const entry of entries) {
+          const upload = await admin.storage.from("skill-packages").upload(
+            `${storagePrefix}/${entry.path}`,
+            new Blob([Buffer.from(entry.text, "utf8")], { type: entry.path.endsWith(".md") ? "text/markdown" : "text/plain" }),
+            { contentType: entry.path.endsWith(".md") ? "text/markdown" : "text/plain", upsert: true },
+          );
+          if (upload.error) throw upload.error;
+        }
+        const rootChecksum = createHash("sha256")
+          .update(fileManifest.map((file) => `${file.path}\0${file.checksum}\0${file.byte_size}\n`).sort().join(""))
+          .digest("hex");
+        const result = await commitSkillRevision(
+          platformAgentId, null, userIds[0],
+          {
+            name: input.name,
+            description: input.description ?? "Skill untuk uji progressive disclosure.",
+            instructions,
+            source: "import",
+            rootChecksum,
+            fileManifest,
+          },
+          skillId, 0, "platform",
+        );
+        platformSkillIds.push(result.skill_id);
+        storagePrefixes.push(storagePrefix);
+        let publicationStatus = result.publication_status;
+        if (input.published !== false) {
+          const published = await setSkillPublication(result.skill_id, userIds[0], result.lock_version, "published");
+          publicationStatus = published.publication_status;
+        }
+        return { skillId: result.skill_id, revisionId: result.revision_id, storagePrefix, lockVersion: result.lock_version, publicationStatus };
       })();
       return fn;
     },
@@ -594,11 +666,7 @@ export async function createPlatformFixture() {
     async cleanup() {
       try {
         await removeFixtureStorageObjects(admin.storage, institutionIds);
-        for (const prefix of storagePrefixes) {
-          if (!/^platform\/skills\/[0-9a-f-]{36}$/.test(prefix)) throw new Error("Refusing Storage cleanup for an invalid platform prefix.");
-          const { error } = await admin.storage.from("skill-packages").remove([prefix]);
-          if (error) throw error;
-        }
+        await removeBucketObjects(admin.storage, "skill-packages", storagePrefixes);
         if (process.env.RUN_PLATFORM_E2E_CLEANUP === "true" && process.env.SUPABASE_DB_URL) {
           await cleanupDatabase(institutionIds);
           if (platformSkillIds.length || mcpConnectionIds.length) {

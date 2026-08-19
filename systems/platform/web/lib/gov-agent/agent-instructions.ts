@@ -2,6 +2,7 @@ import type { LiveGovAgent } from "./live-agent";
 import { toGovAgentModelToolName } from "./tool-names";
 import { submitToolName } from "./skill-tools";
 import { UNREADABLE_ATTACHMENT_MESSAGE } from "./attachments/routing";
+import type { GovSkillRegistry } from "./skill-runtime";
 
 export const KNOWLEDGE_SEARCH_NO_EVIDENCE_STATUS =
   "Bukti dari sumber resmi belum ditemukan untuk query ini.";
@@ -114,7 +115,7 @@ function describeDocumentLabel(field: LiveGovAgent["documentPolicies"][number]["
 /**
  * Compiles the published LiveGovAgent config into a single system prompt.
  */
-export function compileGovAgentInstructions(live: LiveGovAgent): string {
+export function compileGovAgentInstructions(live: LiveGovAgent, skillRuntime?: GovSkillRegistry): string {
   const sections: string[] = [];
 
   sections.push(
@@ -129,7 +130,22 @@ export function compileGovAgentInstructions(live: LiveGovAgent): string {
       .join("\n"),
   );
 
-  if (live.skills.length > 0) {
+  if (skillRuntime) {
+    if (skillRuntime.catalog.length > 0) {
+      sections.push([
+        "## AVAILABLE SKILLS",
+        "<available_skills>",
+        ...skillRuntime.catalog.map((skill) =>
+          `  <skill><name>${skill.name}</name><description>${skill.description}</description></skill>`,
+        ),
+        "</available_skills>",
+        "Gunakan activate_skill ketika permintaan warga cocok dengan description Skill. Skill hanya aktif setelah tool berhasil dipanggil; jangan mengarang isi Skill yang belum aktif.",
+      ].join("\n"));
+    }
+    if (skillRuntime.active.length > 0) {
+      sections.push(skillRuntime.active.map((skill) => skillRuntime.formatWrapper(skill)).join("\n\n"));
+    }
+  } else if (live.skills.length > 0) {
     const catalog = live.skills
       .map((skill) => {
         const runtimeMetadata = skill.runtimeMetadata;

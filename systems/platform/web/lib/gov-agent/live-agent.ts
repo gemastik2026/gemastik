@@ -25,6 +25,16 @@ export type LiveGovAgent = {
     name: string;
     description: string;
     instructions: string;
+    /** Immutable package resources; SKILL.md is intentionally omitted. */
+    resources?: Array<{
+      path: string;
+      mimeType: string;
+      byteSize: number;
+      checksum: string;
+      isText: boolean;
+    }>;
+    compatibility?: string | null;
+    sortOrder?: number;
     fields: Array<{
       id: string;
       fieldKey: string;
@@ -36,6 +46,27 @@ export type LiveGovAgent = {
     }>;
     runtimeMetadata?: SkillRuntimeMetadata;
     packageRevisionId: string;
+  }>;
+  /** Public manifest only; storage keys are deliberately absent. */
+  resourceLocations?: Array<{
+    skillId: string;
+    revisionId: string;
+    path: string;
+    mimeType: string;
+    byteSize: number;
+    checksum: string;
+    isText: boolean;
+  }>;
+  /** Non-enumerable server-only locator map used by read_skill_resource. */
+  resourceStorageLocations?: Array<{
+    skillId: string;
+    revisionId: string;
+    path: string;
+    mimeType: string;
+    byteSize: number;
+    checksum: string;
+    isText: boolean;
+    storageKey: string;
   }>;
   knowledge: Array<{
     sourceId: string;
@@ -214,6 +245,16 @@ type SkillRow = {
   instructions: string | null;
   package_revision_id: string | null;
   runtime_metadata: unknown;
+  sort_order?: number;
+};
+type SkillResourceRow = {
+  revision_id: string;
+  path: string;
+  mime_type: string;
+  byte_size: number;
+  checksum: string;
+  is_text: boolean;
+  storage_key: string;
 };
 type KnowledgeRow = {
   source_id: string;
@@ -291,7 +332,7 @@ export async function resolveConfiguredLiveGovAgent(): Promise<LiveGovAgent> {
 }
 
 export async function loadLiveGovAgent(): Promise<LiveGovAgent> {
-  const [platformResources, activeInstitutionResources, sharedTables] =
+  const [platformResources, activeInstitutionResources, sharedTables, resourceRows] =
     await Promise.all([
       loadRuntimeResources({ ownerScope: "platform" }),
       loadRuntimeResources({
@@ -299,12 +340,30 @@ export async function loadLiveGovAgent(): Promise<LiveGovAgent> {
         institutionStatus: "active",
       }),
       loadSharedRuntimeTables(),
+      loadSkillResourceRows(),
     ]);
   return mergeRuntimeResources(
     platformResources,
     activeInstitutionResources,
     sharedTables,
+    resourceRows,
   );
+}
+
+/** Download a manifest-approved object through the server-only storage client. */
+export async function downloadLiveSkillObject(storageKey: string): Promise<Uint8Array> {
+  const { data, error } = await adminClient().storage.from("skill-packages").download(storageKey);
+  if (error || !data) throw error ?? new Error("SKILL_RESOURCE_DOWNLOAD_FAILED");
+  return new Uint8Array(await data.arrayBuffer());
+}
+
+async function loadSkillResourceRows(): Promise<SkillResourceRow[]> {
+  const loose = adminClient() as unknown as LooseClient;
+  const result = await asLoosePromise<SkillResourceRow[]>(loose
+    .from("skill_package_files")
+    .select("revision_id, path, mime_type, byte_size, checksum, is_text, storage_key"));
+  if (result.error) throw new Error(result.error.message);
+  return result.data ?? [];
 }
 
 /**
@@ -346,7 +405,7 @@ async function loadRuntimeResources(
 
   const skillsPromise = asLoosePromise<SkillRow[]>(loose
     .from("skills")
-    .select("id, owner_scope, institution_id, name, description, instructions, package_revision_id, runtime_metadata")
+    .select("id, owner_scope, institution_id, name, description, instructions, package_revision_id, runtime_metadata, sort_order")
     .eq("agent_id", GLOBAL_AGENT_ID)
     .eq("publication_status", "published")
     .is("archived_at", null)
@@ -424,6 +483,7 @@ function mergeRuntimeResources(
   platformResources: RuntimeResourceBatch,
   activeInstitutionResources: RuntimeResourceBatch,
   sharedTables: SharedRuntimeTables,
+  resourceRows: SkillResourceRow[] = [],
 ): LiveGovAgent {
   const agent = platformResources.agent;
   const skills = [...platformResources.skills, ...activeInstitutionResources.skills];
@@ -459,6 +519,15 @@ function mergeRuntimeResources(
     });
     fieldsBySkill.set(row.skill_id, existing);
   }
+
+  const resourceRowsByRevision = new Map<string, SkillResourceRow[]>();
+  for (const row of resourceRows) {
+    const existing = resourceRowsByRevision.get(row.revision_id) ?? [];
+    existing.push(row);
+    resourceRowsByRevision.set(row.revision_id, existing);
+  }
+  const resourceLocations: NonNullable<LiveGovAgent["resourceLocations"]> = [];
+  const resourceStorageLocations: NonNullable<LiveGovAgent["resourceStorageLocations"]> = [];
 
   const discoveredTools: LiveGovAgent["tools"] = toolRows
     .flatMap((t) => {
@@ -540,7 +609,7 @@ function mergeRuntimeResources(
     endpointByConnection.set(t.connection_id, { url: conn.endpoint, headers });
   }
 
-  return {
+  const live: LiveGovAgent = {
     institutionId: GLOBAL_AGENT_ID,
     agentId: agent.id,
     agentLockVersion: agent.lock_version,
@@ -552,17 +621,43 @@ function mergeRuntimeResources(
       tool.accessPolicy ? [tool.accessPolicy] : []
     ),
     documentPolicies: tools.flatMap((tool) => tool.documentPolicies),
-    skills: skills.map((s) => ({
+    skills: skills.map((s, index) => {
+      const revisionId = s.package_revision_id ?? "";
+      const rows = resourceRowsByRevision.get(revisionId) ?? [];
+      const resources = rows
+        .filter((row) => row.path !== "SKILL.md")
+        .map((row) => {
+          const resource = {
+            path: row.path,
+            mimeType: row.mime_type,
+            byteSize: row.byte_size,
+            checksum: row.checksum,
+            isText: row.is_text,
+          };
+          resourceLocations.push({ skillId: s.id, revisionId, ...resource });
+          resourceStorageLocations.push({ skillId: s.id, revisionId, ...resource, storageKey: row.storage_key });
+          return resource;
+        })
+        .sort((left, right) => left.path.localeCompare(right.path));
+      const runtimeRecord = s.runtime_metadata && typeof s.runtime_metadata === "object" && !Array.isArray(s.runtime_metadata)
+        ? s.runtime_metadata as Record<string, unknown>
+        : null;
+      return {
         id: s.id,
         ownerScope: s.owner_scope === "platform" ? "platform" : "institution",
         institutionId: s.institution_id,
         name: s.name,
         description: s.description ?? "",
         instructions: s.instructions ?? "",
+        resources,
+        compatibility: typeof runtimeRecord?.compatibility === "string" ? runtimeRecord.compatibility : null,
+        sortOrder: typeof s.sort_order === "number" ? s.sort_order : index,
         fields: fieldsBySkill.get(s.id) ?? [],
         runtimeMetadata: skillRuntimeMetadata(s.runtime_metadata),
-        packageRevisionId: s.package_revision_id ?? "",
-      })),
+        packageRevisionId: revisionId,
+      };
+    }),
+    resourceLocations,
     knowledge: knowledgeRows.map((k) => ({
       sourceId: k.source_id,
       revisionId: k.revision_id,
@@ -575,4 +670,10 @@ function mergeRuntimeResources(
       headers: ep.headers,
     })),
   };
+  Object.defineProperty(live, "resourceStorageLocations", {
+    value: resourceStorageLocations,
+    enumerable: false,
+    writable: false,
+  });
+  return live;
 }

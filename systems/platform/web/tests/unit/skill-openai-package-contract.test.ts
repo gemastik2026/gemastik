@@ -78,7 +78,7 @@ describe("OpenAI Skill package contract", () => {
     expect(parsed.files.map((file) => file.path)).toEqual(["SKILL.md", "agents/openai.yaml"]);
   });
 
-  it("rejects duplicate case-insensitive entrypoints and missing or mismatched openai metadata", async () => {
+  it("rejects duplicate case-insensitive entrypoints but accepts missing OpenAI metadata", async () => {
     const duplicate = await zip([
       { path: "skill.md", body: SKILL_MD },
       { path: "SKILL.md", body: SKILL_MD },
@@ -87,9 +87,9 @@ describe("OpenAI Skill package contract", () => {
     await expect(parseSkillUpload({ fileName: "duplicate.zip", bytes: duplicate }))
       .rejects.toMatchObject({ code: "DUPLICATE_PATH" });
 
-    expectCode(() => validatePackageFilesWithBytes([
+    expect(() => validatePackageFilesWithBytes([
       raw("SKILL.md", Buffer.from(SKILL_MD)),
-    ]), "OPENAI_YAML_MISSING");
+    ])).not.toThrow();
 
     expectCode(() => validatePackageFilesWithBytes([
       raw("SKILL.md", Buffer.from(SKILL_MD)),
