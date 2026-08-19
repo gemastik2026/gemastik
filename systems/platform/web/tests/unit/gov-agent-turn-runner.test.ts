@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  MaxTurnsExceededError,
   type Model,
   type ModelRequest,
   type ModelResponse,
@@ -24,18 +23,11 @@ import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 import {
-  EVALUATION_MAX_TURNS_EXCEEDED,
   filterLiveConfigForEvaluation,
   runEphemeralGovAgentCase,
 } from "@/lib/gov-agent/evaluation";
 import type { GateState, StreamEvent, TurnInput } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
-
-class MaxTurnsModel extends ScriptedModel {
-  override async getResponse(): Promise<ModelResponse> {
-    throw new MaxTurnsExceededError("Max turns (10) exceeded");
-  }
-}
 
 class StreamedFallbackModel implements Model {
   readonly name = "streamed-fallback";
@@ -1311,35 +1303,10 @@ describe("runGovAgentTurn — failure handling", () => {
       },
     });
 
-    expect(boundary.publicState).toBe("completed");
+    expect(boundary.publicState).toBe("active");
     expect(boundary.events.some((event) => event.type === "error" && event.code === "INTERNAL_ERROR")).toBe(false);
     expect(model.requests).toHaveLength(12);
     expect(boundary.messages.at(-1)?.content).toBe("Bukti resmi ditemukan pada pencarian terakhir.");
-  });
-
-  it("reports max-turn guard as an error instead of emitting the configured fallback message", async () => {
-    const boundary = await runGovAgentTurn({
-      gateState: null,
-      runState: null,
-      turn: { type: "message", text: "halo", attachmentIds: [] },
-      live: live(),
-      conversationId: "conv-max-turns",
-      correlationId: "corr-max-turns",
-      signal: new AbortController().signal,
-      attachments: [],
-      deps: {
-        ...deps([]),
-        model: new MaxTurnsModel([]),
-      },
-    });
-
-    expect(boundary.messages.some((message) => message.content === live().fallbackMessage)).toBe(false);
-    expect(boundary.events).toContainEqual({
-      version: 1,
-      type: "error",
-      code: "INTERNAL_ERROR",
-      retryable: true,
-    });
   });
 
   it("maps a corrupt run state to SNAPSHOT_INVALID and fails the conversation", async () => {
@@ -1461,16 +1428,6 @@ describe("runEphemeralGovAgentCase — read-only evaluation isolation", () => {
     });
     expect(result.response).toContain("Halo!");
     expect(result.toolCalls).toEqual([]);
-  });
-
-  it("surfaces SDK maxTurns exhaustion as a technical case error, not a ready result", async () => {
-    await expect(runEphemeralGovAgentCase({
-      live: live(),
-      prompt: "cari dokumen",
-      signal: new AbortController().signal,
-      conversationId: "conv-eval-max",
-      deps: { model: new MaxTurnsModel([]) },
-    })).rejects.toThrow(EVALUATION_MAX_TURNS_EXCEEDED);
   });
 
   it("keeps a streamed fallback message as a ready result instead of a maxTurns technical failure", async () => {

@@ -20,16 +20,13 @@ export type EphemeralGovAgentCaseResult = {
   toolCalls: string[];
 };
 
-/**
- * Surfaces when the per-citizen-turn SDK maxTurns or model-refusal guard
- * prevents the evaluation from producing a response.
- */
-export const EVALUATION_MAX_TURNS_EXCEEDED = "CREATOR_EVALUATOR_MAX_TURNS_EXCEEDED" as const;
+/** Surfaces when a technical guard prevents an evaluation from producing a response. */
+export const EVALUATION_RUN_FAILED = "CREATOR_EVALUATOR_RUN_FAILED" as const;
 
-export class EvaluationMaxTurnsExceededError extends Error {
-  constructor(readonly code: typeof EVALUATION_MAX_TURNS_EXCEEDED) {
+export class EvaluationRunFailedError extends Error {
+  constructor(readonly code: typeof EVALUATION_RUN_FAILED) {
     super(code);
-    this.name = "EvaluationMaxTurnsExceededError";
+    this.name = "EvaluationRunFailedError";
   }
 }
 
@@ -122,7 +119,7 @@ export async function runEphemeralGovAgentCase(input: {
   )) {
     // Operational guards are technical limits, not behavior. Surface them as
     // an evaluation error instead of treating an empty response as ready.
-    throw new EvaluationMaxTurnsExceededError(EVALUATION_MAX_TURNS_EXCEEDED);
+    throw new EvaluationRunFailedError(EVALUATION_RUN_FAILED);
   }
   return { response, toolCalls: toolCallsFromEvents(boundary.events) };
 }
