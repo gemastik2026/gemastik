@@ -144,9 +144,12 @@ type SafeStatusPage = {
     service_code: string;
     status: string;
     applicant?: string;
+    rincian_informasi?: string;
     created_at?: string;
     submitted_at?: string;
     updated_at?: string;
+    processed_at?: string;
+    admin_response?: string;
   }>;
   page: number;
   page_size: number;
@@ -178,6 +181,21 @@ function parseStatusPageOutput(value: unknown): SafeStatusPage | null {
     && typeof (parsed as { text?: unknown }).text === "string") {
     return parseStatusPageOutput((parsed as { text: string }).text);
   }
+  // The MCP SDK returns a CallToolResult object in production, while the
+  // gateway/tests may expose its content blocks as a bare array. Unwrap both
+  // representations before validating the trusted status-page envelope.
+  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
+    const result = parsed as { content?: unknown; structuredContent?: unknown };
+    if (Array.isArray(result.content)) {
+      const text = result.content
+        .flatMap((entry) => entry && typeof entry === "object" && "text" in entry && typeof entry.text === "string" ? [entry.text] : [])
+        .join("");
+      if (text) return parseStatusPageOutput(text);
+    }
+    if (result.structuredContent !== undefined) {
+      return parseStatusPageOutput(result.structuredContent);
+    }
+  }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const envelope = parsed as Record<string, unknown>;
   const data = envelope.success === true && envelope.data && typeof envelope.data === "object"
@@ -191,15 +209,28 @@ function parseStatusPageOutput(value: unknown): SafeStatusPage | null {
   for (const candidate of page.items) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
     const item = candidate as Record<string, unknown>;
-    if (typeof item.ticket_number !== "string" || typeof item.service_code !== "string" || typeof item.status !== "string") return null;
+    // Institution adapters do not all expose the same service discriminator.
+    // The PPID adapter identifies records with `record_type` and returns the
+    // requested information in `rincian_informasi`; normalize that safe shape
+    // to the common status-page contract instead of discarding a valid result.
+    if (typeof item.ticket_number !== "string" || typeof item.status !== "string") return null;
+    const serviceCode = typeof item.service_code === "string"
+      ? item.service_code
+      : typeof item.record_type === "string"
+        ? item.record_type
+        : null;
+    if (!serviceCode) return null;
     items.push({
       ticket_number: item.ticket_number,
-      service_code: item.service_code,
+      service_code: serviceCode,
       status: item.status,
       ...(typeof item.applicant === "string" ? { applicant: item.applicant } : {}),
+      ...(typeof item.rincian_informasi === "string" ? { rincian_informasi: item.rincian_informasi } : {}),
       ...(typeof item.created_at === "string" ? { created_at: item.created_at } : {}),
       ...(typeof item.submitted_at === "string" ? { submitted_at: item.submitted_at } : {}),
       ...(typeof item.updated_at === "string" ? { updated_at: item.updated_at } : {}),
+      ...(typeof item.processed_at === "string" ? { processed_at: item.processed_at } : {}),
+      ...(typeof item.admin_response === "string" ? { admin_response: item.admin_response } : {}),
     });
   }
   if (page.total_items > 0 && items.length === 0) return null;
@@ -285,18 +316,38 @@ function statusAnswerMatchesPage(text: string, page: SafeStatusPage): boolean {
 }
 
 function formatStatusPage(page: SafeStatusPage): string {
+  const statusLabels: Record<string, string> = {
+    approved: "Disetujui",
+    submitted: "Diterima",
+    pending: "Menunggu pemeriksaan",
+    processing: "Sedang diproses",
+    rejected: "Ditolak",
+    completed: "Selesai",
+  };
+  const formatTimestamp = (value: string): string => {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return value;
+    return new Intl.DateTimeFormat("id-ID", {
+      dateStyle: "long",
+      timeStyle: "short",
+      timeZone: "Asia/Jakarta",
+    }).format(date);
+  };
   const lines = [
-    `Berikut riwayat status yang ditemukan (halaman ${page.page} dari ${page.total_pages}):`,
+    `Berikut status permohonan yang ditemukan (halaman ${page.page} dari ${page.total_pages}):`,
   ];
   if (page.items.length === 0) {
     lines.push("Tidak ditemukan riwayat status pada pencarian ini.");
     return lines.join("\n");
   }
   for (const item of page.items) {
-    lines.push(`- Nomor Tiket: ${item.ticket_number}`);
-    lines.push(`  Status: ${item.status}`);
+    lines.push(`- Nomor tiket: ${item.ticket_number}`);
+    lines.push(`  Status: ${statusLabels[item.status.toLowerCase()] ?? item.status}.`);
+    if (item.rincian_informasi) lines.push(`  Informasi yang diminta: ${item.rincian_informasi}.`);
     const submittedAt = item.submitted_at ?? item.created_at ?? item.updated_at;
-    if (submittedAt) lines.push(`  Waktu pengajuan: ${submittedAt}`);
+    if (submittedAt) lines.push(`  Diajukan: ${formatTimestamp(submittedAt)} WIB.`);
+    if (item.processed_at) lines.push(`  Diproses: ${formatTimestamp(item.processed_at)} WIB.`);
+    if (item.admin_response) lines.push(`  Keterangan PPID: ${item.admin_response}`);
   }
   if (page.page < page.total_pages) {
     lines.push("Masih ada riwayat di halaman berikutnya. Saya dapat menampilkannya jika Anda mau.");
