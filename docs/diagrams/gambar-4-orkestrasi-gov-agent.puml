@@ -1,0 +1,20 @@
+@startuml
+skinparam defaultFontSize 14
+skinparam ArrowColor #3B5B7A
+
+start
+:Warga menyampaikan kebutuhan\nmelalui Antarmuka Percakapan;
+:Gov-Agent memahami maksud,\nkonteks, dan tujuan;
+:Orkestrator memilih satu atau beberapa\nService Skill dari ekosistem terfederasi;
+:Service Skill mengorkestrasi sumber pengetahuan,\ntool institusi, workflow, validasi, konfirmasi,\ndan operasi terotorisasi;
+
+if (Dapat ditangani sesuai kebijakan?) then (ya)
+  :Jalankan alur pelayanan publik\nsesuai konteks permintaan;
+  :Kembalikan jawaban atau hasil\nkepada warga;
+else (tidak)
+  :Eskalasi kepada petugas atau\nlayanan pendamping;
+endif
+
+:Catat tindakan untuk audit\ndan umpan balik;
+stop
+@enduml
