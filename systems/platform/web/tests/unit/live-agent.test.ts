@@ -335,6 +335,24 @@ describe("loadLiveGovAgent", () => {
     });
   });
 
+  it("projects resource manifests without exposing storage locators", async () => {
+    const revision = `revision-${platformSkillId}`;
+    install(baseTables({
+      skills: [listBuilder([skillRow(platformSkillId, "platform", null)]), emptyBuilder()],
+      skill_package_files: listBuilder([
+        { revision_id: revision, path: "SKILL.md", mime_type: "text/markdown", byte_size: 20, checksum: "a".repeat(64), is_text: true, storage_key: "private/skill-md" },
+        { revision_id: revision, path: "references/alur.md", mime_type: "text/markdown", byte_size: 10, checksum: "b".repeat(64), is_text: true, storage_key: "private/reference" },
+      ]),
+    }));
+    const agent = await loadLiveGovAgent();
+    expect(agent.skills[0]?.resources).toEqual([expect.objectContaining({ path: "references/alur.md" })]);
+    expect(agent.skills[0]?.resources?.[0]).not.toHaveProperty("storageKey");
+    expect(JSON.stringify(agent.skills)).not.toContain("private/reference");
+    expect(agent.resourceLocations?.[0]).not.toHaveProperty("storageKey");
+    expect(JSON.stringify(agent)).not.toContain("private/reference");
+    expect(agent.resourceStorageLocations?.[0]).toHaveProperty("storageKey", "private/reference");
+  });
+
   it("loads explicit Skill and tool capability metadata into the live runtime", async () => {
     const skillMetadata = {
       serviceCode: "research_clearance",

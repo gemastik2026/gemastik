@@ -3,7 +3,7 @@ import yauzl, { type Entry, type ZipFile } from "yauzl";
 import { SKILL_PACKAGE_LIMITS } from "./schema";
 import { validatePackageFilesWithBytes, type RawSkillFile } from "./validator";
 import { SkillPackageError } from "./errors";
-import { parseSkillMarkdown } from "./skill-md";
+import { parseCompatibleSkillMarkdown } from "./skill-md";
 import { stringify } from "yaml";
 
 export type SkillUploadInput = { fileName: string; bytes: Uint8Array };
@@ -139,8 +139,8 @@ async function readZip(bytes: Uint8Array): Promise<RawSkillFile[]> {
 
 function generatedOpenAiYaml(markdown: Uint8Array): Uint8Array | null {
   try {
-    const projection = parseSkillMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(markdown));
-    const name = projection.frontmatter.name;
+    const projection = parseCompatibleSkillMarkdown(new TextDecoder("utf-8", { fatal: true }).decode(markdown));
+    const name = projection.document.frontmatter.name;
     return new TextEncoder().encode(stringify({
       interface: {
         display_name: name,

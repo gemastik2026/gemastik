@@ -3,6 +3,7 @@ import {
   createManualSkillMarkdown,
   createSkillMarkdownFromProjection,
   normalizeSkillName,
+  parseCompatibleSkillMarkdown,
   parseSkillMarkdown,
   projectSkillMarkdown,
   serializeSkillMarkdown,
@@ -40,6 +41,38 @@ Gunakan sumber resmi.
     expect(normalizeSkillName(" Layanan Aduan Warga! ")).toBe("layanan-aduan-warga");
     expect(normalizeSkillName("ÆØÅ")).toBe("a");
     expect(() => parseSkillMarkdown("---\nname: [\n---\n")).toThrow("Frontmatter SKILL.md tidak valid.");
+  });
+
+  it("recovers a safe unquoted-colon description in compatibility mode", () => {
+    const parsed = parseCompatibleSkillMarkdown(`---
+name: pdf-processing
+description: Use this skill when: handling PDF documents
+---
+Read the reference.
+`);
+
+    expect(parsed.document.frontmatter.description).toBe("Use this skill when: handling PDF documents");
+    expect(parsed.warnings).toContainEqual(expect.objectContaining({ code: "FRONTMATTER_RECOVERED" }));
+  });
+
+  it("keeps the specification description limit and accepts a body beyond the legacy limit", () => {
+    const description = "d".repeat(1_024);
+    const body = "line\n".repeat(1_401);
+    const parsed = parseSkillMarkdown(`---
+name: long-skill
+description: ${description}
+---
+${body}`);
+
+    expect(parsed.frontmatter.description).toHaveLength(1_024);
+    expect(parsed.body.length).toBeGreaterThan(6_000);
+  });
+
+  it("retains a safe noncanonical imported name within the database boundary", () => {
+    const name = "Imported Skill With Spaces And A Long Compatibility Name";
+    const parsed = parseCompatibleSkillMarkdown(`---\nname: ${name}\ndescription: Imported package\n---\nbody`);
+    expect(parsed.document.frontmatter.name).toBe(name);
+    expect(parsed.warnings).toContainEqual(expect.objectContaining({ code: "NAME_NON_CANONICAL" }));
   });
 
   it("handles empty body and body with only whitespace", () => {
