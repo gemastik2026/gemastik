@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
 import {
-  MaxTurnsExceededError,
   type Model,
   type ModelRequest,
   type ModelResponse,
@@ -24,18 +23,11 @@ import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 import {
-  EVALUATION_MAX_TURNS_EXCEEDED,
   filterLiveConfigForEvaluation,
   runEphemeralGovAgentCase,
 } from "@/lib/gov-agent/evaluation";
 import type { GateState, StreamEvent, TurnInput } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
-
-class MaxTurnsModel extends ScriptedModel {
-  override async getResponse(): Promise<ModelResponse> {
-    throw new MaxTurnsExceededError("Max turns (10) exceeded");
-  }
-}
 
 class StreamedFallbackModel implements Model {
   readonly name = "streamed-fallback";
@@ -1213,21 +1205,28 @@ describe("runGovAgentTurn — submission journey", () => {
 });
 
 describe("runGovAgentTurn — failure handling", () => {
-  it("asks the model for a natural response after empty knowledge retrieval", async () => {
+  it("lets the model retry knowledge search after an empty retrieval", async () => {
     const model = new ScriptedModel([
       {
         kind: "tool_call",
         tool: "knowledge_search",
-        arguments: { query: "berikan analisis anggaran terbaru" },
+        arguments: { query: "anggaran terbaru" },
+      },
+      {
+        kind: "tool_call",
+        tool: "knowledge_search",
+        arguments: { query: "anggaran APBD 2026 resmi" },
       },
       {
         kind: "text",
-        text: "Belum ada sumber resmi yang cukup untuk menjawab pertanyaan itu secara terverifikasi.",
+        text: "APBD 2026 tercantum dalam sumber resmi.",
       },
     ]);
     const retrievalError = Object.assign(new Error("RETRIEVAL_EMPTY"), {
       code: "RETRIEVAL_EMPTY",
     });
+    let calls = 0;
+    const queries: string[] = [];
 
     const boundary = await runGovAgentTurn({
       gateState: null,
@@ -1245,45 +1244,69 @@ describe("runGovAgentTurn — failure handling", () => {
       deps: {
         ...deps([]),
         model,
-        answerInformation: async () => {
-          throw retrievalError;
+        answerInformation: async ({ query, onCitation }) => {
+          queries.push(query);
+          calls += 1;
+          if (calls === 1) throw retrievalError;
+          const citation = { sourceId: "source-2", title: "APBD 2026", location: {} };
+          onCitation(citation);
+          return { text: "APBD 2026 tercantum dalam sumber resmi.", citations: [citation] };
         },
       },
     });
 
     expect(boundary.messages.at(-1)).toMatchObject({
       role: "assistant",
-      content: "Belum ada sumber resmi yang cukup untuk menjawab pertanyaan itu secara terverifikasi.",
+      content: "APBD 2026 tercantum dalam sumber resmi.",
+      citations: [{ sourceId: "source-2", title: "APBD 2026", location: {} }],
     });
     expect(boundary.events.some((event) => event.type === "error" && event.code === "RETRIEVAL_EMPTY")).toBe(false);
     expect(boundary.messages.some((message) => message.content === live().fallbackMessage)).toBe(false);
-    expect(model.requests.length).toBeGreaterThan(1);
+    expect(queries).toEqual(["anggaran terbaru", "anggaran APBD 2026 resmi"]);
+    expect(model.requests).toHaveLength(3);
     expect(boundary.runState).toBeNull();
   });
 
-  it("reports max-turn guard as an error instead of emitting the configured fallback message", async () => {
+  it("continues past ten model turns when the agent keeps searching", async () => {
+    const searchSteps = Array.from({ length: 11 }, (_, index) => ({
+      kind: "tool_call" as const,
+      tool: "knowledge_search",
+      arguments: { query: `query ${index + 1}` },
+    }));
+    const model = new ScriptedModel([
+      ...searchSteps,
+      { kind: "text", text: "Bukti resmi ditemukan pada pencarian terakhir." },
+    ]);
+    let calls = 0;
+
     const boundary = await runGovAgentTurn({
       gateState: null,
       runState: null,
-      turn: { type: "message", text: "halo", attachmentIds: [] },
+      turn: {
+        type: "message",
+        text: "cari bukti resmi",
+        attachmentIds: [],
+      },
       live: live(),
-      conversationId: "conv-max-turns",
-      correlationId: "corr-max-turns",
+      conversationId: "conv-unbounded-knowledge",
+      correlationId: "corr-unbounded-knowledge",
       signal: new AbortController().signal,
       attachments: [],
       deps: {
         ...deps([]),
-        model: new MaxTurnsModel([]),
+        model,
+        answerInformation: async () => {
+          calls += 1;
+          if (calls < 11) return { text: "", citations: [] };
+          return { text: "Bukti resmi ditemukan pada pencarian terakhir.", citations: [] };
+        },
       },
     });
 
-    expect(boundary.messages.some((message) => message.content === live().fallbackMessage)).toBe(false);
-    expect(boundary.events).toContainEqual({
-      version: 1,
-      type: "error",
-      code: "INTERNAL_ERROR",
-      retryable: true,
-    });
+    expect(boundary.publicState).toBe("active");
+    expect(boundary.events.some((event) => event.type === "error" && event.code === "INTERNAL_ERROR")).toBe(false);
+    expect(model.requests).toHaveLength(12);
+    expect(boundary.messages.at(-1)?.content).toBe("Bukti resmi ditemukan pada pencarian terakhir.");
   });
 
   it("maps a corrupt run state to SNAPSHOT_INVALID and fails the conversation", async () => {
@@ -1405,16 +1428,6 @@ describe("runEphemeralGovAgentCase — read-only evaluation isolation", () => {
     });
     expect(result.response).toContain("Halo!");
     expect(result.toolCalls).toEqual([]);
-  });
-
-  it("surfaces SDK maxTurns exhaustion as a technical case error, not a ready result", async () => {
-    await expect(runEphemeralGovAgentCase({
-      live: live(),
-      prompt: "cari dokumen",
-      signal: new AbortController().signal,
-      conversationId: "conv-eval-max",
-      deps: { model: new MaxTurnsModel([]) },
-    })).rejects.toThrow(EVALUATION_MAX_TURNS_EXCEEDED);
   });
 
   it("keeps a streamed fallback message as a ready result instead of a maxTurns technical failure", async () => {
