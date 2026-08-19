@@ -92,6 +92,7 @@ function request(overrides: Partial<CreatorRunRequest> = {}): CreatorRunRequest 
     testCases: [],
     evaluationResults: [],
     boundaryInstruction: "Buat draft skill.",
+    runReason: "admin_instruction",
     ...overrides,
   };
 }
@@ -224,7 +225,7 @@ describe("Skill Creator Agents SDK runner", () => {
   it("parks an empty handshake without invoking the provider or changing the workspace", async () => {
     const deps = fakeDeps(stream());
     const { events, result } = await collect(baseInput({
-      request: request({ boundaryInstruction: null }),
+      request: request({ boundaryInstruction: null, runReason: "handshake" }),
       runnerDeps: deps,
     }));
 
@@ -274,11 +275,56 @@ describe("Skill Creator Agents SDK runner", () => {
     const readyCapture: { context?: CreatorRunContext } = {};
     const readyDeps = fakeDeps(stream(), readyCapture);
     readyDeps.run = vi.fn(async () => {
-      readyCapture.context!.terminalIntent = { kind: "ready", summary: "Siap.", caveats: [] };
+      readyCapture.context!.terminalIntent = {
+        kind: "ready",
+        summary: "Siap.",
+        caveats: [],
+        quality: { validation: "valid", passedTests: 1, totalTests: 1 },
+      };
       return stream() as never;
     });
     const ready = await collect(baseInput({ runnerDeps: readyDeps }));
     expect(ready.result).toMatchObject({ status: "ready", continue: false });
+  });
+
+  it("does not turn terminal tool JSON into an assistant message", async () => {
+    const capture: { context?: CreatorRunContext } = {};
+    const deps = fakeDeps(stream([], JSON.stringify({ kind: "ready", status: "ready", summary: "Siap." })), capture);
+    deps.run = vi.fn(async () => {
+      capture.context!.terminalIntent = {
+        kind: "ready",
+        summary: "Siap.",
+        caveats: [],
+        quality: { validation: "valid", passedTests: 1, totalTests: 1 },
+      };
+      return stream([], JSON.stringify({ kind: "ready", status: "ready", summary: "Siap." })) as never;
+    });
+    const { events, result } = await collect(baseInput({ runnerDeps: deps }));
+    expect(events.some((event) => event.type === "assistant_message")).toBe(false);
+    expect(result.status).toBe("ready");
+  });
+
+  it("keeps denied tool transport JSON out of the admin transcript", async () => {
+    const deps = fakeDeps(stream([], JSON.stringify({
+      kind: "denied",
+      status: "continue",
+      code: "CREATOR_NOT_READY",
+      message: "Belum siap.",
+    })));
+    const { events } = await collect(baseInput({ runnerDeps: deps }));
+    expect(events.some((event) => event.type === "assistant_message")).toBe(false);
+  });
+
+  it("continues an automatic boundary without treating it as the initial handshake", async () => {
+    const deps = fakeDeps(stream([
+      { type: "run_item_stream_event", name: "tool_called", item: { rawItem: { name: "run_validation" } } },
+    ]));
+    const { result } = await collect(baseInput({
+      request: request({ boundaryInstruction: null, runReason: "automatic_continuation" }),
+      runnerDeps: deps,
+    }));
+    expect(deps.run).toHaveBeenCalledTimes(1);
+    expect(result.continue).toBe(true);
   });
 
   it.each([
@@ -288,6 +334,20 @@ describe("Skill Creator Agents SDK runner", () => {
     const { events, result } = await collect(baseInput({ runnerDeps: fakeDeps(error) }));
     expect(events.some((event) => event.type === "error" && event.code === code)).toBe(true);
     expect(result).toMatchObject({ status: "error", continue: false });
+  });
+
+  it("continues across a max-turn boundary after quality progress even without a normalized tool-call event", async () => {
+    const capture: { context?: CreatorRunContext } = {};
+    const deps = fakeDeps(new MaxTurnsExceededError("too many"), capture);
+    deps.run = vi.fn(async () => {
+      capture.context!.emit?.({ type: "test_cases_defined", testCases: [] });
+      throw new MaxTurnsExceededError("too many");
+    });
+
+    const { events, result } = await collect(baseInput({ runnerDeps: deps }));
+
+    expect(events.some((event) => event.type === "test_cases_defined")).toBe(true);
+    expect(result).toMatchObject({ status: "running", continue: true });
   });
 
   it("returns the latest promoted snapshot when a provider fails after a tool changed the workspace", async () => {

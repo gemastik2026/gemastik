@@ -22,6 +22,7 @@ import {
   type CreatorWorkspaceSeedFile,
   type CreatorWorkspaceSnapshot,
   type CreatorWorkspaceTarget,
+  type CreatorQualityLedger,
 } from "./workspace-contracts";
 import {
   applyWorkspacePatch,
@@ -75,6 +76,7 @@ type SessionEntry = {
   createdAt: Date;
   cleanupRetry: boolean;
   agentSession: CreatorMemorySession;
+  quality: CreatorQualityLedger;
 };
 
 type OutcomeParts = {
@@ -133,6 +135,20 @@ function collectChangedPaths(diff: CreatorWorkspaceDiff): string[] {
     paths.add(renamed.to);
   }
   return [...paths].sort();
+}
+
+function emptyQualityLedger(): CreatorQualityLedger {
+  return {
+    testCases: [],
+    testFingerprint: null,
+    validation: null,
+    evaluation: null,
+    toolErrors: [],
+  };
+}
+
+function cloneQualityLedger(value: CreatorQualityLedger): CreatorQualityLedger {
+  return structuredClone(value);
 }
 
 function extractErrorCode(error: unknown): CreatorWorkspaceErrorCode | null {
@@ -321,6 +337,8 @@ export function createCreatorWorkspaceManager(
     entry.version += 1;
     entry.manifest = newManifest;
     entry.rootChecksum = newManifest.rootChecksum;
+    entry.quality.validation = null;
+    entry.quality.evaluation = null;
     entry.lastActivityAt = nowFn();
     await rm(previousCheckpoint, { recursive: true, force: true }).catch(() => undefined);
     return {
@@ -417,6 +435,7 @@ export function createCreatorWorkspaceManager(
         createdAt: now,
         cleanupRetry: false,
         agentSession: new CreatorMemorySession(sessionId),
+        quality: emptyQualityLedger(),
       };
       registry.set(sessionId, entry);
       ensureSweeper();
@@ -451,6 +470,76 @@ export function createCreatorWorkspaceManager(
     if (entry.actorHash !== hashActor(input.actorId)) return;
     if (entry.scope !== normalizeScope(input.scope)) return;
     entry.agentSession.dispose();
+  }
+
+  function getQualityLedger(input: CreatorSessionAuth): CreatorQualityLedger {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    return cloneQualityLedger(entry.quality);
+  }
+
+  function replaceQualityTestCases(input: CreatorSessionAuth & {
+    testCases: CreatorQualityLedger["testCases"];
+    testFingerprint: string;
+  }): CreatorQualityLedger {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    entry.quality = {
+      ...emptyQualityLedger(),
+      testCases: structuredClone(input.testCases),
+      testFingerprint: input.testFingerprint,
+    };
+    return cloneQualityLedger(entry.quality);
+  }
+
+  function recordQualityValidation(input: CreatorSessionAuth & {
+    rootChecksum: string;
+    result: NonNullable<CreatorQualityLedger["validation"]>["result"];
+  }): CreatorQualityLedger {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    entry.quality.validation = {
+      rootChecksum: input.rootChecksum,
+      result: structuredClone(input.result),
+    };
+    return cloneQualityLedger(entry.quality);
+  }
+
+  function recordQualityEvaluation(input: CreatorSessionAuth & {
+    rootChecksum: string;
+    testFingerprint: string;
+    results: NonNullable<CreatorQualityLedger["evaluation"]>["results"];
+  }): CreatorQualityLedger {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    entry.quality.evaluation = {
+      rootChecksum: input.rootChecksum,
+      testFingerprint: input.testFingerprint,
+      results: structuredClone(input.results),
+    };
+    return cloneQualityLedger(entry.quality);
+  }
+
+  function recordQualityToolError(input: CreatorSessionAuth & { code: string }): CreatorQualityLedger {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    if (!entry.quality.toolErrors.includes(input.code)) entry.quality.toolErrors.push(input.code);
+    return cloneQualityLedger(entry.quality);
+  }
+
+  function clearQualityToolErrors(input: CreatorSessionAuth): CreatorQualityLedger {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    entry.quality.toolErrors = [];
+    return cloneQualityLedger(entry.quality);
+  }
+
+  function invalidateQualityEvidence(input: CreatorSessionAuth): CreatorQualityLedger {
+    const entry = assertActiveOwned(input);
+    entry.lastActivityAt = nowFn();
+    entry.quality.validation = null;
+    entry.quality.evaluation = null;
+    return cloneQualityLedger(entry.quality);
   }
 
   async function withStablePackage<T>(input: CreatorSessionAuth & {
@@ -632,6 +721,13 @@ export function createCreatorWorkspaceManager(
     getSession,
     getAgentSession,
     disposeAgentSession,
+    getQualityLedger,
+    replaceQualityTestCases,
+    recordQualityValidation,
+    recordQualityEvaluation,
+    recordQualityToolError,
+    clearQualityToolErrors,
+    invalidateQualityEvidence,
     readStablePackage,
     withStablePackage,
     executeShell,

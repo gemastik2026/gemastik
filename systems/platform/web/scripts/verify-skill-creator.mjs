@@ -95,6 +95,7 @@ const creatorUnitTests = [
 ];
 const creatorComponentTests = [
   "tests/components/skill-creator-accessibility.test.tsx",
+  "tests/components/skill-creator-activity-stream.test.tsx",
   "tests/components/skill-creator-pages.test.tsx",
   "tests/components/skill-creator-reducer.test.ts",
   "tests/components/skill-creator-stream-client.test.ts",
@@ -158,6 +159,9 @@ assertFileContains("docs/operations/skill-creator.md", [
   "Bubblewrap",
   "default exec_shell revision",
   "20260803090000_skill_creator_exec_shell_workflow.sql",
+  "20260816120000_skill_creator_evaluation_loop.sql",
+  "unbounded quality loop",
+  "RUN_PLATFORM_LIVE_E2E=true",
   "SKILL_CREATOR_ENABLED=false",
   "tidak dapat memulihkan workspace ephemeral yang hilang",
 ]);
@@ -166,6 +170,13 @@ assertFileContains("systems/platform/README.md", ["platform-web", "Bubblewrap", 
 assertFileContains("systems/platform/web/tests/e2e/skill-creator-workspace.spec.ts", ["/api/skill-creator/sessions", "sessionId", "expectedWorkspaceVersion"]);
 assertFileContains("systems/platform/web/tests/e2e/skill-creator-recovery.spec.ts", ["CREATOR_SESSION_GONE", "expectedWorkspaceVersion"]);
 assertFileContains("systems/platform/web/supabase/migrations/20260803090000_skill_creator_exec_shell_workflow.sql", ["exec_shell"]);
+assertFileContains("systems/platform/web/supabase/migrations/20260816120000_skill_creator_evaluation_loop.sql", [
+  "define_test_cases", "run_behavioral_evaluation", "unbounded quality loop", "report_ready only",
+]);
+assertFileContains("systems/platform/web/playwright.live.config.ts", ["ai-plane-tunnel"], ["creator-model-server.ts"]);
+assertFileContains("systems/platform/web/tests/e2e/skill-creator-ppid-live.spec.ts", [
+  "RUN_PLATFORM_LIVE_E2E", "createPpidInstitutionAdmin", "automatic_continuation", "Skill siap ditinjau",
+]);
 assertFileContains("systems/platform/web/Dockerfile", ["skills-reference/openai-skill-creator", "/opt/skill-creator-toolkit"]);
 assertFileContains("systems/platform/web/lib/skill-creator/agent-factory.ts", ["@openai/agents", "SKILL_CREATOR_TOOLKIT_MOUNT"]);
 assertFileContains("systems/platform/web/lib/skill-creator/toolkit.ts", ["/opt/skill-creator-toolkit", "CREATOR_TOOLKIT_UNAVAILABLE"]);
@@ -188,6 +199,15 @@ if (process.env.RUN_PLATFORM_E2E === "true") {
     "tests/e2e/skill-creator-recovery.spec.ts"]);
 } else {
   console.log("\n[creator e2e tests] SKIPPED (RUN_PLATFORM_E2E is not 'true')");
+}
+
+if (process.env.RUN_PLATFORM_LIVE_E2E === "true") {
+  run("creator live PPID e2e", "npx", [
+    "playwright", "test", "--config", "playwright.live.config.ts",
+    "tests/e2e/skill-creator-ppid-live.spec.ts", "--project=desktop-chromium",
+  ]);
+} else {
+  console.log("\n[creator live PPID e2e] SKIPPED (RUN_PLATFORM_LIVE_E2E is not 'true')");
 }
 
 console.log("\nverify:skill-creator passed.");

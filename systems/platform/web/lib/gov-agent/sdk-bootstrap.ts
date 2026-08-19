@@ -191,8 +191,13 @@ function differsByAtMostOneCharacter(left: string, right: string): boolean {
 
 function canonicalToolName(rawName: string, availableNames: string[]): string {
   if (availableNames.includes(rawName)) return rawName;
-  const closeMatches = availableNames.filter((name) => differsByAtMostOneCharacter(rawName, name));
-  return closeMatches.length === 1 ? closeMatches[0]! : rawName;
+  // Small local models occasionally emit a stray non-ASCII byte in a tool
+  // name (for example `define_test_Âcases`). Treat that as wire noise, not a
+  // new capability; the available tool registry remains authoritative.
+  const asciiName = rawName.normalize("NFKC").replace(/[^\x20-\x7e]/g, "");
+  if (availableNames.includes(asciiName)) return asciiName;
+  const closeMatches = availableNames.filter((name) => differsByAtMostOneCharacter(asciiName, name));
+  return closeMatches.length === 1 ? closeMatches[0]! : asciiName;
 }
 
 function toolCallsFromNative(value: unknown, availableNames: string[] = []): Array<JsonRecord> {
@@ -287,6 +292,7 @@ function openAiStreamFromNative(response: JsonRecord, model: string): string {
 export function createBoundedOllamaFetch(
   baseUrl: string,
   fetchImpl: typeof fetch = fetch,
+  options: { thinkForToolCalls?: boolean } = {},
 ): typeof fetch {
   return async (input, init) => {
     const url = requestUrl(input);
@@ -305,7 +311,7 @@ export function createBoundedOllamaFetch(
       });
     }
 
-    const options: JsonRecord = {
+    const chatOptions: JsonRecord = {
       num_ctx: GOV_AGENT_CONTEXT_TOKENS,
       num_predict: 4_096,
     };
@@ -317,7 +323,7 @@ export function createBoundedOllamaFetch(
       ["max_tokens", "num_predict"],
     ] as const) {
       const value = asFiniteNumber(body[source]);
-      if (value !== undefined) options[target] = value;
+      if (value !== undefined) chatOptions[target] = value;
     }
 
     const nativeBody: JsonRecord = {
@@ -325,13 +331,13 @@ export function createBoundedOllamaFetch(
       messages: nativeMessagesFromOpenAi(body.messages),
       stream: false,
       keep_alive: "5m",
-      options,
+      options: chatOptions,
     };
     for (const key of ["tools", "tool_choice"] as const) {
       if (body[key] !== undefined) nativeBody[key] = body[key];
     }
     if (body.tools !== undefined) nativeBody.tools = nativeToolsFromOpenAi(body.tools);
-    if (body.tool_choice !== undefined) {
+    if (body.tool_choice !== undefined && options.thinkForToolCalls !== false) {
       // Preserve Ollama's reasoning alongside tool calls so the next turn can
       // replay the complete assistant message through the native chat API.
       nativeBody.think = true;
@@ -445,6 +451,8 @@ export function ensureAgentsSdkBootstrap(options: { creator?: boolean } = {}): v
     dangerouslyAllowBrowser: process.env.NODE_ENV === "test",
     fetch: createBoundedOllamaFetch(
       providerOptions.baseURL.replace(/\/v1$/, ""),
+      fetch,
+      { thinkForToolCalls: !options.creator },
     ),
   });
   setDefaultModelProvider(

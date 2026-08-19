@@ -175,7 +175,11 @@ export function skillCreatorReducer(
       }
 
       if (event.type === "operation_completed") {
-        if (!Number.isInteger(event.workspaceVersion) || event.workspaceVersion < state.workspaceVersion || event.workspaceVersion > state.workspaceVersion + 1) {
+        // One SDK boundary may promote several checkpoints (for example a
+        // repair loop can write SKILL.md, regenerate openai.yaml, and then
+        // clean up a helper file). The full, checksum-verified snapshot is
+        // authoritative; only a stale/backward version is a conflict.
+        if (!Number.isInteger(event.workspaceVersion) || event.workspaceVersion < state.workspaceVersion) {
           return {
             ...state,
             status: "error",
@@ -231,7 +235,13 @@ export function skillCreatorReducer(
         canRecoverSession: false,
       };
 
-      if (event.type === "validation_result") {
+      if (event.type === "working_files_changed") {
+        next = {
+          ...next,
+          evaluationResults: [],
+          studio: { ...next.studio, validation: null },
+        };
+      } else if (event.type === "validation_result") {
         const validation: SkillValidationResult = {
           status: event.status,
           errors: event.errors,
@@ -239,7 +249,7 @@ export function skillCreatorReducer(
         };
         next = { ...next, studio: { ...next.studio, validation } };
       } else if (event.type === "test_cases_defined") {
-        next = { ...next, testCases: event.testCases };
+        next = { ...next, testCases: event.testCases, evaluationResults: [] };
       } else if (event.type === "evaluation_result") {
         const result: CreatorEvaluationResult = {
           id: event.id,

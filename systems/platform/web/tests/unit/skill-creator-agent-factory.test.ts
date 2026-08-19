@@ -7,9 +7,31 @@ import {
   CREATOR_TOOL_NAMES,
   type CreatorToolPorts,
 } from "@/lib/skill-creator/tools";
+import type { CreatorEvaluationResult, CreatorTestCase } from "@/lib/skill-creator/contracts";
 import type { PinnedCreatorWorkflow } from "@/lib/skill-creator/workflow";
 
 const WORKFLOW_REVISION_ID = "00000000-0000-4000-8000-000000000001";
+const TEST_CASE_ID = "00000000-0000-4000-8000-000000000010";
+const EVALUATION_ID = "00000000-0000-4000-8000-000000000011";
+
+function qualityTestCase(): CreatorTestCase {
+  return {
+    id: TEST_CASE_ID,
+    name: "Kasus dasar",
+    prompt: "Jawab dengan OK.",
+    criteria: [{ kind: "contains", value: "OK" }],
+  };
+}
+
+function qualityEvaluation(): CreatorEvaluationResult {
+  return {
+    id: EVALUATION_ID,
+    testCaseId: TEST_CASE_ID,
+    candidate: { configuration: "candidate", response: "OK", toolCalls: [], criteria: [], passed: true, errorCode: null },
+    baseline: { configuration: "baseline", response: "Tidak", toolCalls: [], criteria: [], passed: false, errorCode: null },
+    comparison: { candidatePassed: true, baselinePassed: false, improved: true, summary: "Lolos." },
+  };
+}
 
 function workflow(): PinnedCreatorWorkflow {
   return {
@@ -40,9 +62,9 @@ function runContext(): CreatorRunContext {
     sessionId: "creator-session-0001",
     workspaceVersion: 1,
     snapshot: {} as CreatorRunContext["snapshot"],
-    validation: null,
-    testCases: [],
-    evaluationResults: [],
+    validation: { status: "valid", errors: [], warnings: [] },
+    testCases: [qualityTestCase()],
+    evaluationResults: [qualityEvaluation()],
     target: { skillId: null, baselineRevisionId: null },
     terminalIntent: null,
   };
@@ -101,8 +123,8 @@ describe("Creator Agents SDK factory", () => {
     expect(instructions).toContain("SKILL.md must keep YAML frontmatter");
     expect(instructions).toContain("name: brainstorming-poem");
     expect(instructions).toContain("one exec_shell call to write both complete root files");
-    expect(instructions).toContain("exactly quick_validate, then run_validation, then report_ready");
-    expect(instructions).toContain("Use only the exact quick_validate command as the follow-up shell check");
+    expect(instructions).toContain("quick_validate command");
+    expect(instructions).toContain("never replaces run_validation or run_behavioral_evaluation");
     expect(instructions).toContain("run_validation");
     expect(instructions).toContain("report_ready");
     expect(instructions).toContain("one new Skill package");
@@ -158,10 +180,15 @@ describe("Creator Agents SDK factory", () => {
     );
 
     expect(JSON.parse(String(ready))).toMatchObject({ kind: "ready", status: "ready" });
-    expect(context.terminalIntent).toEqual({
+    expect(context.terminalIntent).toMatchObject({
       kind: "ready",
       summary: "Siap ditinjau.",
       caveats: ["Perlu approval admin."],
+    });
+    expect(context.terminalIntent).toHaveProperty("quality", {
+      validation: "valid",
+      passedTests: 1,
+      totalTests: 1,
     });
   });
 
@@ -229,11 +256,11 @@ describe("Creator Agents SDK factory", () => {
           timedOut: false,
           resourceLimit: "none" as const,
         },
-        promoted: true,
-        workspaceVersion: 2,
-        snapshot: nextSnapshot,
-        rootChecksum: nextSnapshot.rootChecksum,
-        changedPaths: ["SKILL.md"],
+        promoted: false,
+        workspaceVersion: 1,
+        snapshot: context.snapshot,
+        rootChecksum: context.snapshot.rootChecksum,
+        changedPaths: [],
         diff: {} as never,
         errorCode: null,
       })),

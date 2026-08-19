@@ -112,6 +112,10 @@ export function createCreatorStreamController(input: {
   let disposed = false;
   let isFetching = false;
   let activeController: AbortController | null = null;
+  // React state/ref commits are asynchronous. Keep a transport-local copy of
+  // submissions made while a boundary is in flight so a terminal response
+  // cannot observe an empty reducer queue and silently park the instruction.
+  let pendingBoundaryInstructions: string[] = [];
 
   async function responseErrorCode(response: Response): Promise<string> {
     try {
@@ -142,23 +146,41 @@ export function createCreatorStreamController(input: {
       if (sessionId === null) return;
       if (stateBefore.status === "error") input.dispatch({ type: "RETRY" });
 
-      const boundaryInstruction = stateBefore.queuedBoundaryInstructions.length > 0
-        ? stateBefore.queuedBoundaryInstructions.join("\n").slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES)
+      // Each local pending instruction also dispatches COMPOSER_SUBMITTED.
+      // Prefer the reducer copy once it has committed; append only entries
+      // that React has not committed yet, avoiding duplicate boundaries.
+      const queuedInstructions = stateBefore.queuedBoundaryInstructions.length >= pendingBoundaryInstructions.length
+        ? stateBefore.queuedBoundaryInstructions
+        : [
+          ...stateBefore.queuedBoundaryInstructions,
+          ...pendingBoundaryInstructions.slice(stateBefore.queuedBoundaryInstructions.length),
+        ];
+      const boundaryInstruction = queuedInstructions.length > 0
+        ? queuedInstructions.join("\n").slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES)
         : submittedInstruction.length > 0 ? submittedInstruction.slice(0, MAX_BOUNDARY_INSTRUCTION_BYTES) : null;
+      if (queuedInstructions.length > 0) pendingBoundaryInstructions = [];
+      const runReason = boundaryInstruction !== null
+        ? "admin_instruction" as const
+        : stateBefore.events.length === 0 && stateBefore.transcript.length === 0
+          ? "handshake" as const
+          : "automatic_continuation" as const;
       // React commits reducer state after the event handler returns. When a
       // user submits while the controller is idle, `COMPOSER_SUBMITTED` may
       // therefore not be visible through stateRef yet. Keep that instruction
       // on the wire immediately; the reducer action will still commit the
       // canonical transcript entry on the next render.
+      const transcriptInstruction = submittedInstruction.length > 0
+        ? immediateInstruction
+        : boundaryInstruction ?? "";
       const lastTranscript = stateBefore.transcript.at(-1);
-      const requestTranscript = submittedInstruction.length > 0
-        && !(lastTranscript?.role === "admin" && lastTranscript.content === immediateInstruction)
+      const requestTranscript = transcriptInstruction.length > 0
+        && !(lastTranscript?.role === "admin" && lastTranscript.content === transcriptInstruction)
         ? [
           ...stateBefore.transcript,
           {
             id: crypto.randomUUID(),
             role: "admin" as const,
-            content: immediateInstruction,
+            content: transcriptInstruction,
             createdAt: new Date().toISOString(),
           },
         ]
@@ -178,6 +200,7 @@ export function createCreatorStreamController(input: {
         testCases: stateBefore.testCases,
         evaluationResults: stateBefore.evaluationResults,
         boundaryInstruction,
+        runReason,
       };
 
       const controller = new AbortController();
@@ -244,7 +267,10 @@ export function createCreatorStreamController(input: {
       }
 
       const beforeVersion = input.getState().workspaceVersion;
-      if (completion.workspaceVersion < beforeVersion || completion.workspaceVersion > beforeVersion + 1) {
+      // A single server operation can contain multiple promoted shell edits.
+      // Accept any forward checkpoint because the complete snapshot and its
+      // checksum are verified immediately below; reject only stale snapshots.
+      if (completion.workspaceVersion < beforeVersion) {
         const currentSessionId = input.getState().sessionId;
         if (currentSessionId !== null) {
           try {
@@ -266,7 +292,11 @@ export function createCreatorStreamController(input: {
       for (const event of bufferedTerminalEvents) input.dispatch({ type: "EVENT", event });
 
       if (completion.continue) {
-        queueMicrotask(() => void runNextBoundary());
+        // React may not have committed the completion snapshot when this
+        // microtask runs. The server completion is authoritative, including
+        // multi-edit workspace versions, so carry that version into the next
+        // automatic request instead of replaying the stale stateRef value.
+        queueMicrotask(() => void runNextBoundary(true, "", completion.workspaceVersion));
       } else {
         const after = input.getState();
         // An admin can submit while the automatic handshake is still in
@@ -274,7 +304,7 @@ export function createCreatorStreamController(input: {
         // reaches a terminal-looking state (for example, an over-eager model
         // reports ready without an admin request), then run it as the next
         // explicit boundary.
-        if (after.queuedBoundaryInstructions.length > 0) {
+        if (pendingBoundaryInstructions.length > 0 || after.queuedBoundaryInstructions.length > 0) {
           // Let React commit the completion snapshot/version before building
           // the queued request; a microtask can run before stateRef updates.
           // The completion carries the authoritative version, so use it even
@@ -295,6 +325,7 @@ export function createCreatorStreamController(input: {
     // transcript message to contain content.
     if (instruction.trim().length > 0) {
       input.dispatch({ type: "COMPOSER_SUBMITTED", instruction });
+      if (isFetching) pendingBoundaryInstructions.push(instruction);
     }
     void runNextBoundary(false, instruction);
   }
@@ -305,6 +336,7 @@ export function createCreatorStreamController(input: {
     stop(reason = "admin") {
       if (disposed && reason !== "page_unload") return;
       disposed = true;
+      pendingBoundaryInstructions = [];
       input.dispatch({ type: "SESSION_STOPPING" });
       activeController?.abort();
       const sessionId = input.getState().sessionId;

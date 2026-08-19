@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { normalizedSkillPathSchema } from "@/lib/skills/schema";
-import type { ResourceScope } from "@/lib/skills/types";
+import type { ResourceScope, SkillValidationResult } from "@/lib/skills/types";
+import type { CreatorEvaluationResult, CreatorTestCase } from "./contracts";
 import type { CreatorMemorySession } from "./session";
 
 export const CREATOR_WORKSPACE_LIMITS = {
@@ -124,6 +125,21 @@ export type CreatorSessionAuth = {
   sessionId: string;
 };
 
+export type CreatorQualityLedger = {
+  testCases: CreatorTestCase[];
+  testFingerprint: string | null;
+  validation: {
+    rootChecksum: string;
+    result: SkillValidationResult;
+  } | null;
+  evaluation: {
+    rootChecksum: string;
+    testFingerprint: string;
+    results: CreatorEvaluationResult[];
+  } | null;
+  toolErrors: string[];
+};
+
 export type CreatorWorkspaceCommandOutcome = {
   execution: CreatorShellExecutionResult;
   promoted: boolean;
@@ -152,6 +168,23 @@ export type CreatorWorkspaceManager = {
   /** Process-local Agents SDK history bound to the active workspace session. */
   getAgentSession?(input: CreatorSessionAuth): CreatorMemorySession;
   disposeAgentSession?(input: CreatorSessionAuth): void;
+  getQualityLedger?(input: CreatorSessionAuth): CreatorQualityLedger;
+  replaceQualityTestCases?(input: CreatorSessionAuth & {
+    testCases: CreatorTestCase[];
+    testFingerprint: string;
+  }): CreatorQualityLedger;
+  recordQualityValidation?(input: CreatorSessionAuth & {
+    rootChecksum: string;
+    result: SkillValidationResult;
+  }): CreatorQualityLedger;
+  recordQualityEvaluation?(input: CreatorSessionAuth & {
+    rootChecksum: string;
+    testFingerprint: string;
+    results: CreatorEvaluationResult[];
+  }): CreatorQualityLedger;
+  recordQualityToolError?(input: CreatorSessionAuth & { code: string }): CreatorQualityLedger;
+  clearQualityToolErrors?(input: CreatorSessionAuth): CreatorQualityLedger;
+  invalidateQualityEvidence?(input: CreatorSessionAuth): CreatorQualityLedger;
   readStablePackage(input: CreatorSessionAuth & { expectedWorkspaceVersion: number }): Promise<CreatorStablePackage>;
   withStablePackage<T>(
     input: CreatorSessionAuth & { expectedWorkspaceVersion: number },
