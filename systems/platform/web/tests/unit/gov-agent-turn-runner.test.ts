@@ -296,6 +296,71 @@ describe("runGovAgentTurn — information flow", () => {
     expect(boundary.messages.at(-1)?.content).not.toContain("T-MODEL-HALLUCINATED");
   });
 
+  it("normalizes the PPID record_type status shape returned by the live adapter", async () => {
+    const server = {
+      name: "ppid-record-status-server",
+      cacheToolsList: false,
+      connect: async () => {},
+      close: async () => {},
+      listTools: async () => [{
+        name: "ppid.lookup_status",
+        description: "Cek status permohonan.",
+        inputSchema: { type: "object" as const },
+      }],
+      callTool: async () => ({
+        content: [{
+          type: "text",
+          text: JSON.stringify({
+            success: true,
+            data: {
+              items: [{
+                record_type: "information_request",
+                ticket_number: "050/PPID/VIII/2026",
+                rincian_informasi: "Rekapitulasi layanan informasi publik semester pertama 2026",
+                status: "approved",
+                created_at: "2026-08-17T06:27:40.118777Z",
+                processed_at: "2026-08-17T06:28:19.171435Z",
+                admin_response: "Permohonan disetujui.",
+              }],
+              page: 1,
+              page_size: 10,
+              total_items: 1,
+              total_pages: 1,
+            },
+          }),
+        }],
+        isError: false,
+      }),
+      invalidateToolsCache: async () => {},
+    };
+    const boundary = await runGovAgentTurn({
+      gateState: null,
+      runState: null,
+      turn: {
+        type: "message",
+        text: "Tolong cek status permohonan 050/PPID/VIII/2026 atas nama Nabila Rahmawati.",
+        attachmentIds: [],
+      },
+      live: liveWithStatusTool(),
+      conversationId: "conv-status-ppid-record",
+      correlationId: "corr-status-ppid-record",
+      signal: new AbortController().signal,
+      attachments: [],
+      deps: {
+        ...deps([
+          { kind: "tool_call", tool: "ppid_lookup_status", arguments: { ticket_number: "050/PPID/VIII/2026" } },
+          { kind: "text", text: "Permohonan Anda sudah disetujui." },
+        ]),
+        mcpServerFactory: () => server as never,
+      },
+    });
+
+    expect(boundary.messages.at(-1)?.content).toContain("050/PPID/VIII/2026");
+    expect(boundary.messages.at(-1)?.content).toContain("Disetujui");
+    expect(boundary.messages.at(-1)?.content).toContain("Permohonan disetujui.");
+    expect(boundary.messages.at(-1)?.content).not.toContain("belum dapat diverifikasi");
+  });
+
   it("rejects malformed status pages instead of persisting model prose", async () => {
     const server = {
       name: "malformed-status-server",
