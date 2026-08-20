@@ -67,7 +67,7 @@ begin
     pg_catalog.convert_to('SKILL.md', 'UTF8') || decode('00', 'hex')
       || pg_catalog.convert_to(v_file_checksum, 'UTF8') || decode('00', 'hex')
       || pg_catalog.convert_to(octet_length(v_bytes)::text, 'UTF8')
-      || pg_catalog.convert_to(E'\n', 'UTF8'), 'sha256');
+      || pg_catalog.convert_to(E'\n', 'UTF8'), 'sha256'), 'hex');
 
   select exists (
     select 1 from public.skill_package_revisions revision

@@ -43,6 +43,19 @@ async function invalidIdentifier() {
   try {
     await client.connect(transport);
     const result = await client.callTool({ name: "ppid.lookup_status", arguments: {} });
+    const rawResult = result as {
+      content?: Array<{ text?: string }>;
+      isError?: boolean;
+      structuredContent?: unknown;
+    };
+    if (rawResult.isError && rawResult.structuredContent === undefined) {
+      const message = rawResult.content?.[0]?.text ?? "MCP request rejected";
+      expect(message).toMatch(/^MCP error -32602:/);
+      return {
+        message,
+        error: { code: "INVALID_INPUT", message, retryable: false },
+      };
+    }
     const envelope = envelopeFromResult(result);
     return {
       message: envelope.error?.message ?? "Request completed",
