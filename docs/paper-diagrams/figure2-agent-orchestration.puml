@@ -1,0 +1,85 @@
+﻿@startuml figure2-agent-orchestration
+!pragma useVerticalIf on
+skinparam backgroundColor white
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 20
+skinparam ArrowColor #42637F
+skinparam activity {
+  BackgroundColor #F1F1F1
+  BorderColor #777777
+  FontColor #111111
+  DiamondBackgroundColor #E5E5E5
+  DiamondBorderColor #444444
+  StartColor #222222
+  EndColor #222222
+  BarColor #777777
+}
+
+title FIGURE 2. Agent orchestration workflow
+
+start
+:Citizen submits a request;
+:Gov-Agent interprets intent\nand identifies a service;
+
+switch (Request type?)
+case (Official information)
+  :Retrieve official evidence through LightRAG\nor an available official read-only search;
+  if (Evidence returned?) then (Yes)
+    :Return a cited answer grounded\nin retrieved evidence;
+  else (No)
+    :Clarify the query or explain\nthe evidence limit;
+  endif
+case (Status inquiry)
+  :Call the applicable institutional\nread-only status tool;
+  :Present the returned status\nor report a lookup failure;
+case (Service submission)
+  :Select and load the matching Service Skill;\nfollow its procedure and use its bound tools;
+  :Collect required fields\nand supporting documents;
+  repeat
+    :Validate fields and documents\nwith the bound institutional validator tool;
+    if (Draft valid?) then (Yes)
+      :Draft passes validation;
+    else (No)
+      :Request missing fields or corrections;
+      :Collect corrected information;
+    endif
+  repeat while (Corrections made?) is (Yes)
+  :Prepare attachments and check the draft;
+  :Present the platform-generated action summary;
+
+  while (Citizen requests a revision?) is (Yes)
+    :Invalidate previous checks and approval;
+    :Collect revised request data;
+    repeat
+      :Revalidate revised fields\nand supporting documents;
+      if (Revised draft valid?) then (Yes)
+        :Revised draft passes validation;
+      else (No)
+        :Request missing fields or corrections;
+        :Collect corrected information;
+      endif
+    repeat while (Corrections made?) is (Yes)
+    :Present a renewed action summary;
+  endwhile (No)
+
+  if (Citizen approves the summary?) then (Yes)
+    :Explicit citizen approval authorizes\nthe guarded submission;
+    :Verify approval against the request and validation state\nthen lock reviewed attachments;
+    :Dispatch the approved MCP write\nto the institutional adapter;
+    if (Backend returns a result?) then (Ticket or status)
+      :Present the returned ticket, status,\nor transaction result;
+    else (Error or uncertain)
+      :Report the backend error and hand off\nwhen the outcome is uncertain;
+    endif
+  else (Cancel)
+    :Cancel the pending write\nwithout an institutional write call;
+    :Return cancellation to the citizen;
+  endif
+case (Unsupported request)
+  :Clarify the unsupported request\nor offer a human-officer handoff;
+endswitch
+
+:Return a response to the citizen;
+stop
+@enduml
