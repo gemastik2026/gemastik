@@ -30,6 +30,7 @@ const SITEMAP_MODES: Array<{ value: MapOptions["sitemap"]; label: string }> = [
 
 export function MapRequestForm({ value, errors, disabled, onChange }: MapRequestFormProps) {
   const fieldErrors = (key: string) => errors[`options.${key}`] ?? [];
+  const sourceUrlErrors = errors.sourceUrl ?? [];
   const update = (options: MapOptions) => {
     onChange({ ...value, options });
   };
@@ -37,7 +38,7 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
   return (
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
-        <Field data-invalid={Boolean(errors.sourceUrl.length)}>
+        <Field data-invalid={Boolean(sourceUrlErrors.length)}>
           <FieldLabel htmlFor="map-source-url">Base URL</FieldLabel>
           <Input
             id="map-source-url"
@@ -50,7 +51,7 @@ export function MapRequestForm({ value, errors, disabled, onChange }: MapRequest
           <FieldDescription id="map-source-url-description">
             Public site whose links should be discovered.
           </FieldDescription>
-          <FieldError errors={errors.sourceUrl.map((message) => ({ message }))} />
+          <FieldError errors={sourceUrlErrors.map((message) => ({ message }))} />
         </Field>
 
         <Field data-invalid={Boolean(fieldErrors("search").length)}>

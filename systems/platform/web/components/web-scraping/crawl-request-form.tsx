@@ -33,6 +33,7 @@ const SITEMAP_MODES: Array<{ value: CrawlOptions["sitemap"]; label: string }> = 
 
 export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlRequestFormProps) {
   const fieldErrors = (key: string) => errors[`options.${key}`] ?? [];
+  const sourceUrlErrors = errors.sourceUrl ?? [];
   const update = (options: CrawlOptions) => {
     onChange({ ...value, options });
   };
@@ -40,7 +41,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
   return (
     <FieldSet disabled={disabled}>
       <FieldGroup className="gap-4">
-        <Field data-invalid={Boolean(errors.sourceUrl.length)}>
+        <Field data-invalid={Boolean(sourceUrlErrors.length)}>
           <FieldLabel htmlFor="crawl-source-url">Base URL</FieldLabel>
           <Input
             id="crawl-source-url"
@@ -56,7 +57,7 @@ export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlReq
           <FieldDescription>
             Successful Crawl documents are indexed and published automatically.
           </FieldDescription>
-          <FieldError errors={errors.sourceUrl.map((message) => ({ message }))} />
+          <FieldError errors={sourceUrlErrors.map((message) => ({ message }))} />
         </Field>
 
         <MultiValueField
