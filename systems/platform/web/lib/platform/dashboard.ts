@@ -3,7 +3,7 @@ import "server-only";
 import { authorizePlatform } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 import type { SummaryActivityState } from "@/lib/management/summary";
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { apiServerRequest } from "@/lib/api/server-request";
 
 export type DashboardMetric = number | null;
 
@@ -46,21 +46,31 @@ type DashboardDependencies = {
   now: () => Date;
 };
 
+type PlatformDashboardApi = {
+  institutions: { total: number; active: number };
+  skills: { total: number; published: number };
+  knowledge: { total: number; serving: number };
+  mcp: { total: number; healthy: number; unknown: number };
+  activity: PlatformActivityItem[];
+};
+
 async function defaultCount(
   table: string,
   filters: Record<string, unknown> = {},
 ): Promise<number | null> {
   try {
-    const supabase = createAdminSupabase();
-    let query = supabase.from(table as never).select("id", { count: "exact", head: true });
-    for (const [column, value] of Object.entries(filters)) {
-      query = value === null
-        ? query.is(column as never, null)
-        : query.eq(column as never, value as never);
+    const result = await apiServerRequest<PlatformDashboardApi>("/api/platform/dashboard");
+    if (!result.ok || !result.data) return null;
+    const data = result.data;
+    if (table === "institutions") return filters.status === "active" ? data.institutions.active : data.institutions.total;
+    if (table === "skills") return filters.publication_status === "published" ? data.skills.published : data.skills.total;
+    if (table === "knowledge_sources") return filters.serving_state === "serving" ? data.knowledge.serving : data.knowledge.total;
+    if (table === "mcp_connections") {
+      if (filters.status === "healthy") return data.mcp.healthy;
+      if (filters.status === "unknown") return data.mcp.unknown;
+      return data.mcp.total;
     }
-    const result = await query;
-    if (result.error) return null;
-    return result.count ?? 0;
+    return null;
   } catch {
     return null;
   }
@@ -68,38 +78,9 @@ async function defaultCount(
 
 async function defaultLoadActivity(): Promise<PlatformActivityItem[] | null> {
   try {
-    const supabase = createAdminSupabase();
-    const { data: events, error: eventsError } = await supabase
-      .from("audit_events")
-      .select("id,institution_id,action,object_type,result,created_at")
-      .order("created_at", { ascending: false })
-      .order("id", { ascending: false })
-      .limit(8);
-    if (eventsError) return null;
-
-    const institutionIds = [...new Set((events ?? [])
-      .map((event) => event.institution_id)
-      .filter((institutionId): institutionId is string => institutionId !== null))];
-    const institutionNames = new Map<string, string>();
-    if (institutionIds.length > 0) {
-      const { data: institutions, error: institutionsError } = await supabase
-        .from("institutions")
-        .select("id,name")
-        .in("id", institutionIds);
-      if (institutionsError) return null;
-      for (const institution of institutions ?? []) institutionNames.set(institution.id, institution.name);
-    }
-
-    return (events ?? []).map((event) => ({
-      id: event.id,
-      action: event.action,
-      objectType: event.object_type,
-      result: event.result,
-      createdAt: event.created_at,
-      ownerLabel: event.institution_id === null
-        ? "Platform"
-        : institutionNames.get(event.institution_id) ?? "Instansi tidak tersedia",
-    }));
+    const result = await apiServerRequest<PlatformDashboardApi>("/api/platform/dashboard");
+    if (!result.ok || !result.data) return null;
+    return result.data.activity;
   } catch {
     return null;
   }

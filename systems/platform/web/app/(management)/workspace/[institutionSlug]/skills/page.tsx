@@ -2,8 +2,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { SkillCollection } from "@/components/agents/skill-collection";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
-import { getAgentSkillCollection } from "@/lib/agents/service";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
+import { getSkillCollection } from "@/lib/skills/queries";
 import { loadSkillCollectionAction, publishSkillAction, unpublishSkillAction, archiveSkillAction, restoreSkillAction, hardDeleteSkillAction, duplicateSkillAction } from "./actions";
 
 export default async function WorkspaceSkillsPage({
@@ -15,12 +14,13 @@ export default async function WorkspaceSkillsPage({
   const management = await requireInstitutionManagementContext(institutionSlug);
   let data;
   try {
-    data = await getAgentSkillCollection(management, GLOBAL_AGENT_ID);
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && (error as { code: string }).code === "PGRST116") {
-      notFound();
-    }
-    throw error;
+    data = await getSkillCollection({
+      management,
+      ownerFilter: { kind: "institution", institutionId: management.scope.institutionId },
+      cursor: null,
+    });
+  } catch {
+    notFound();
   }
   const skillsBasePath = `/workspace/${institutionSlug}/skills`;
   return (
@@ -32,7 +32,6 @@ export default async function WorkspaceSkillsPage({
       <SkillCollection
         items={data.skills}
         skillsBasePath={skillsBasePath}
-        creatorEnabled={process.env.SKILL_CREATOR_ENABLED === "true"}
         onReloadCollection={loadSkillCollectionAction.bind(null, institutionSlug)}
         onPublish={publishSkillAction.bind(null, institutionSlug)}
         onUnpublish={unpublishSkillAction.bind(null, institutionSlug)}

@@ -1,59 +1,34 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { apiServerFetch } from "@/lib/api/server-request";
 import { sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
-import { createWorkspaceKnowledgeContext, loadKnowledgeSpaceForResource } from "@/lib/knowledge/context";
-
-const bucket = "knowledge-files";
 
 export async function GET(
-  request: NextRequest,
+  _request: Request,
   { params }: { params: Promise<{ institutionSlug: string; sourceId: string }> },
 ) {
   const { institutionSlug, sourceId } = await params;
-  const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
-  let space;
-  try {
-    space = await loadKnowledgeSpaceForResource({ context, sourceId });
-  } catch {
-    return NextResponse.json({ error: "Not found" }, { status: 404 });
+  await requireInstitutionAdmin(institutionSlug);
+  const response = await apiServerFetch(
+    `/api/workspaces/${institutionSlug}/knowledge/${sourceId}/original`,
+  );
+  if (!response.ok) return NextResponse.json({ error: "Not found" }, { status: 404 });
+
+  const contentType = response.headers.get("content-type") ?? "application/octet-stream";
+  if (contentType.startsWith("text/html")) {
+    return new NextResponse(sanitizeKnowledgeHtml(await response.text()), {
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "content-security-policy": "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
+        "x-content-type-options": "nosniff",
+        "content-disposition": "inline",
+      },
+    });
   }
-
-  const supabase = createAdminSupabase();
-  const { data: source } = await supabase
-    .from("knowledge_sources")
-    .select("id, kind, mime_type, storage_path")
-    .eq("id", sourceId)
-    .eq("knowledge_space_id", space.id)
-    .eq("is_active", true)
-    .maybeSingle();
-
-  if (!source || !source.storage_path) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  if (source.mime_type !== "text/html") {
-    const { data: signed } = await supabase.storage
-      .from(bucket)
-      .createSignedUrl(source.storage_path, 60);
-
-    if (!signed?.signedUrl) return NextResponse.json({ error: "Not found" }, { status: 404 });
-    return NextResponse.redirect(signed.signedUrl);
-  }
-
-  const { data: blob } = await supabase.storage
-    .from(bucket)
-    .download(source.storage_path);
-
-  if (!blob) return NextResponse.json({ error: "Not found" }, { status: 404 });
-
-  const html = await blob.text();
-  const sanitized = sanitizeKnowledgeHtml(html);
-
-  return new NextResponse(sanitized, {
+  return new NextResponse(response.body, {
     headers: {
-      "content-type": "text/html; charset=utf-8",
-      "content-security-policy": "default-src 'none'; style-src 'none'; img-src 'none'; frame-ancestors 'none'",
-      "x-content-type-options": "nosniff",
-      "content-disposition": "inline",
+      "content-type": contentType,
+      "content-disposition": response.headers.get("content-disposition") ?? "attachment",
     },
   });
 }

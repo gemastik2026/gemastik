@@ -37,17 +37,6 @@ const serverSchema = publicSchema.extend({
     (value) => Buffer.from(value, "base64").byteLength === 32,
     "LIGHTRAG_WORKSPACE_SECRET must decode to 32 bytes",
   ),
-  SKILL_CREATOR_ENABLED: z.enum(["true", "false"]).default("false")
-    .transform((value) => value === "true"),
-}).superRefine((value, context) => {
-  if (!value.SKILL_CREATOR_ENABLED) return;
-  const ollamaUrl = new URL(value.OLLAMA_BASE_URL);
-  if (ollamaUrl.hostname === "ai-plane-tunnel" && ollamaUrl.port === "11434") return;
-  context.addIssue({
-    code: "custom",
-    path: ["OLLAMA_BASE_URL"],
-    message: "SKILL_CREATOR_ENABLED requires OLLAMA_BASE_URL=http://ai-plane-tunnel:11434",
-  });
 });
 
 export function publicEnv() {
@@ -72,7 +61,6 @@ export function serverEnv() {
     LIGHTRAG_SERVICE_TOKEN: process.env.LIGHTRAG_SERVICE_TOKEN,
     LIGHTRAG_SIGNING_SECRET: process.env.LIGHTRAG_SIGNING_SECRET,
     LIGHTRAG_WORKSPACE_SECRET: process.env.LIGHTRAG_WORKSPACE_SECRET,
-    SKILL_CREATOR_ENABLED: process.env.SKILL_CREATOR_ENABLED,
   });
 }
 
@@ -92,6 +80,5 @@ export function scrapingWorkerEnv() {
     ...serverEnv(),
     FIRECRAWL_BASE_URL: process.env.FIRECRAWL_BASE_URL,
     SCRAPING_GLOBAL_CONCURRENCY: process.env.SCRAPING_GLOBAL_CONCURRENCY,
-    SKILL_CREATOR_ENABLED: process.env.SKILL_CREATOR_ENABLED,
   });
 }

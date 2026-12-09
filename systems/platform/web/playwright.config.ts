@@ -6,9 +6,6 @@ for (const [key, value] of Object.entries(localEnv)) {
   if (process.env[key] === undefined) process.env[key] = value;
 }
 
-const CREATOR_OLLAMA_URL = "http://127.0.0.1:11435";
-const CREATOR_MCP_PORT = 11436;
-
 export default defineConfig({
   testDir: "./tests/e2e",
   timeout: 600_000,
@@ -44,25 +41,6 @@ export default defineConfig({
       url: "http://localhost:3000",
       reuseExistingServer: true,
       timeout: 120_000,
-      env: {
-        SKILL_CREATOR_ENABLED: "true",
-        OLLAMA_BASE_URL: CREATOR_OLLAMA_URL,
-        OLLAMA_MODEL: "gemma4:26b",
-      },
-    },
-    {
-      // Creator shell isolation is exercised by platform-web's Bubblewrap
-      // runtime; Playwright only supplies the model and read-only MCP fixtures.
-      command: "tsx tests/e2e/helpers/creator-model-server.ts",
-      wait: { stdout: /CREATOR_MODEL_READY/ },
-      reuseExistingServer: false,
-      timeout: 30_000,
-    },
-    {
-      command: "tsx tests/e2e/helpers/evaluation-mcp-server.ts",
-      wait: { stdout: /EVALUATION_MCP_READY/ },
-      reuseExistingServer: false,
-      timeout: 30_000,
     },
   ],
 });

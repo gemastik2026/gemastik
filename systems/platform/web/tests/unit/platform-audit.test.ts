@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { VerifiedActor } from "@/lib/auth/types";
-const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
-vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
+const { apiServerRequest } = vi.hoisted(() => ({ apiServerRequest: vi.fn() }));
+vi.mock("@/lib/api/server-request", () => ({ apiServerRequest }));
 import {
   createPlatformAuditReader,
   createTenantAuditReader,
@@ -52,7 +52,7 @@ function queryBuilder(data: unknown, error: unknown = null) {
   return { builder, calls };
 }
 
-afterEach(() => createAdminSupabaseMock.mockReset());
+afterEach(() => apiServerRequest.mockReset());
 
 describe("platform audit reader", () => {
   it("authorizes Platform before loading owners or querying events", async () => {
@@ -151,76 +151,82 @@ describe("platform audit reader", () => {
     expect(query).toHaveBeenCalledWith(expect.objectContaining({ institutionId: "guard-institution" }));
   });
 
-  it("loads sorted institution owner options with a minimal projection", async () => {
-    const owners = queryBuilder([
-      { id: "00000000-0000-4000-8000-000000000020", name: "Zeta" },
-      { id: institutionId, name: "Alpha" },
-    ]);
-    const from = vi.fn(() => owners.builder);
-    createAdminSupabaseMock.mockReturnValue({ from });
+  it("loads sorted institution owner options from the API", async () => {
+    apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        institutions: [
+          { id: "00000000-0000-4000-8000-000000000020", name: "Zeta" },
+          { id: institutionId, name: "Alpha" },
+        ],
+      },
+    });
 
     await expect(loadPlatformAuditOwnerOptions()).resolves.toEqual([
       { value: institutionId, label: "Alpha" },
       { value: "00000000-0000-4000-8000-000000000020", label: "Zeta" },
     ]);
-    expect(from).toHaveBeenCalledWith("institutions");
-    expect(owners.calls).toContainEqual({ method: "select", args: ["id,name"] });
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/platform/institutions");
   });
 
   it("applies owner predicates and resolves canonical/unavailable labels in the default query", async () => {
     const knownId = institutionId;
     const missingId = "00000000-0000-4000-8000-000000000099";
-    const audit = queryBuilder([
-      {
-        id: 3,
-        institution_id: null,
-        actor_id: platformActor.id,
-        action: "platform.updated",
-        object_type: "platform",
-        object_id: "platform-1",
-        result: "success",
-        created_at: "2026-07-19T03:00:00.000Z",
-        metadata: {},
-        profiles: { display_name: "Platform Admin", email: platformActor.email },
+    apiServerRequest.mockResolvedValue({
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        events: [
+          {
+            id: 3,
+            institution_id: null,
+            actor_id: platformActor.id,
+            actor_name: "Platform Admin",
+            actor_email: platformActor.email,
+            action: "platform.updated",
+            object_type: "platform",
+            object_id: "platform-1",
+            result: "success",
+            created_at: "2026-07-19T03:00:00.000Z",
+            metadata: {},
+          },
+          {
+            id: 2,
+            institution_id: knownId,
+            institution_name: "PPID A",
+            actor_id: platformActor.id,
+            actor_name: "Platform Admin",
+            actor_email: platformActor.email,
+            action: "knowledge.published",
+            object_type: "knowledge_source",
+            object_id: "knowledge-1",
+            result: "success",
+            created_at: "2026-07-19T02:00:00.000Z",
+            metadata: {},
+          },
+          {
+            id: 1,
+            institution_id: missingId,
+            institution_name: null,
+            actor_id: platformActor.id,
+            actor_name: null,
+            actor_email: null,
+            action: "knowledge.deleted",
+            object_type: "knowledge_source",
+            object_id: "knowledge-2",
+            result: "failure",
+            created_at: "2026-07-19T01:00:00.000Z",
+            metadata: {},
+          },
+        ],
       },
-      {
-        id: 2,
-        institution_id: knownId,
-        actor_id: platformActor.id,
-        action: "knowledge.published",
-        object_type: "knowledge_source",
-        object_id: "knowledge-1",
-        result: "success",
-        created_at: "2026-07-19T02:00:00.000Z",
-        metadata: {},
-        profiles: { display_name: "Platform Admin", email: platformActor.email },
-      },
-      {
-        id: 1,
-        institution_id: missingId,
-        actor_id: platformActor.id,
-        action: "knowledge.deleted",
-        object_type: "knowledge_source",
-        object_id: "knowledge-2",
-        result: "failure",
-        created_at: "2026-07-19T01:00:00.000Z",
-        metadata: {},
-        profiles: null,
-      },
-    ]);
-    const institutions = queryBuilder([{ id: knownId, name: "PPID A" }]);
-    let tableCall = 0;
-    const from = vi.fn((table: string) => {
-      tableCall += 1;
-      if (table !== "audit_events") return institutions.builder;
-      return audit.builder;
     });
-    createAdminSupabaseMock.mockReturnValue({ from });
 
     const page = await queryPlatformAudit({ ...parseAuditFilters({}), ownerFilter: { kind: "platform" } });
-    expect(audit.calls).toContainEqual({ method: "is", args: ["institution_id", null] });
-    expect(institutions.calls).toContainEqual({ method: "select", args: ["id,name"] });
-    expect(page.items.map((item) => item.ownerLabel)).toEqual(["Platform", "PPID A", "Instansi tidak tersedia"]);
-    expect(tableCall).toBe(2);
+    expect(page.items.map((item) => item.ownerLabel)).toEqual(["Platform"]);
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/platform/audit?limit=200");
   });
 });

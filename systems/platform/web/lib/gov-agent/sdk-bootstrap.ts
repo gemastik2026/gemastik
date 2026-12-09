@@ -406,45 +406,18 @@ export function createGovAgentProviderOptions(baseUrl: string): {
   };
 }
 
-/**
- * Creator inference is a deployment boundary, not a generic local Ollama
- * consumer. Aggregate Compose exposes the AI server only through the private
- * `ai-plane-tunnel` service, so a live Creator provider must use that host.
- */
-export function createCreatorProviderOptions(baseUrl: string): {
-  baseURL: string;
-  apiKey: string;
-  useResponses: false;
-} {
-  const options = createGovAgentProviderOptions(baseUrl);
-  const hostname = new URL(options.baseURL).hostname;
-  if (hostname !== "ai-plane-tunnel") {
-    throw new Error("CREATOR_AI_PLANE_REQUIRED");
-  }
-  return options;
-}
-
 let bootstrapped = false;
-let bootstrappedHost: string | null = null;
 
 /**
  * Configures the OpenAI Agents SDK for the Gov-Agent runtime. Idempotent.
  * No citizen data leaves the infrastructure: chat_completions API against
- * the configured Ollama endpoint, with Creator pinned to the private
- * AI-plane tunnel and tracing disabled.
+ * the configured Ollama endpoint with tracing disabled.
  */
-export function ensureAgentsSdkBootstrap(options: { creator?: boolean } = {}): void {
-  if (bootstrapped) {
-    if (options.creator && bootstrappedHost !== "ai-plane-tunnel") {
-      throw new Error("CREATOR_AI_PLANE_REQUIRED");
-    }
-    return;
-  }
+export function ensureAgentsSdkBootstrap(): void {
+  if (bootstrapped) return;
   setOpenAIAPI("chat_completions");
   setTracingDisabled(true);
-  const providerOptions = options.creator
-    ? createCreatorProviderOptions(serverEnv().OLLAMA_BASE_URL)
-    : createGovAgentProviderOptions(serverEnv().OLLAMA_BASE_URL);
+  const providerOptions = createGovAgentProviderOptions(serverEnv().OLLAMA_BASE_URL);
   const openAiClient = new OpenAI({
     apiKey: providerOptions.apiKey,
     baseURL: providerOptions.baseURL,
@@ -452,7 +425,7 @@ export function ensureAgentsSdkBootstrap(options: { creator?: boolean } = {}): v
     fetch: createBoundedOllamaFetch(
       providerOptions.baseURL.replace(/\/v1$/, ""),
       fetch,
-      { thinkForToolCalls: !options.creator },
+      { thinkForToolCalls: true },
     ),
   });
   setDefaultModelProvider(
@@ -465,12 +438,6 @@ export function ensureAgentsSdkBootstrap(options: { creator?: boolean } = {}): v
     }),
   );
   bootstrapped = true;
-  bootstrappedHost = new URL(providerOptions.baseURL).hostname;
-}
-
-/** Enforces the private AI-plane host for Creator inference and evaluation. */
-export function ensureCreatorAgentsSdkBootstrap(): void {
-  ensureAgentsSdkBootstrap({ creator: true });
 }
 
 /** Backwards-compatible name for existing Gov-Agent call sites. */

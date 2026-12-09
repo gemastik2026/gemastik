@@ -409,7 +409,6 @@ async function loadRuntimeResources(
     .eq("agent_id", GLOBAL_AGENT_ID)
     .eq("publication_status", "published")
     .is("archived_at", null)
-    .is("system_role", null)
     .eq("owner_scope", filter.ownerScope)
     .order("sort_order", { ascending: true }));
 
