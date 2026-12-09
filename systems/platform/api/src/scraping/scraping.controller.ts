@@ -17,7 +17,11 @@ import {
   requirePlatformAdmin,
 } from "../common/access";
 import { idempotencyKey } from "../common/idempotency";
-import { ScrapingService, type ScrapeScope } from "./scraping.service";
+import {
+  ScrapingService,
+  type ScrapeCollectionQuery,
+  type ScrapeScope,
+} from "./scraping.service";
 
 @Controller("workspaces/:slug/scrape-jobs")
 export class WorkspaceScrapingController {
@@ -63,6 +67,26 @@ export class WorkspaceScrapingController {
       body,
       idempotencyKey(request),
     );
+  }
+
+  @Get("collection")
+  async collection(
+    @Param("slug") slug: string,
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.scraping.collection(this.scope(actor, slug), query);
+  }
+
+  @Get("status-counts")
+  async statusCounts(
+    @Param("slug") slug: string,
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return {
+      counts: await this.scraping.stateCounts(this.scope(actor, slug), query),
+    };
   }
 
   @Get(":jobId")
@@ -206,6 +230,24 @@ export class PlatformScrapingController {
     @Req() request: Request,
   ) {
     return this.scraping.create(this.scope(actor), body, idempotencyKey(request));
+  }
+
+  @Get("collection")
+  async collection(
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.scraping.collection(this.scope(actor), query);
+  }
+
+  @Get("status-counts")
+  async statusCounts(
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return {
+      counts: await this.scraping.stateCounts(this.scope(actor), query),
+    };
   }
 
   @Get(":jobId")

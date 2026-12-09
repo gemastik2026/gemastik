@@ -3,6 +3,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import sanitizeHtml from "sanitize-html";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { appendAuditEvent } from "@/lib/audit/writer";
 import { stableFailureCode } from "@/lib/audit/sanitize";
@@ -27,7 +28,6 @@ import type {
 import { assertKnowledgeAdminAccess } from "./access";
 import {
   ensureKnowledgeSpaceForCreate,
-  findKnowledgeSpaceForScope,
   knowledgeStoragePath,
   loadKnowledgeSpaceForResource,
   type KnowledgeAuthorizationContext,
@@ -647,34 +647,44 @@ export async function getKnowledgeItemDetail(context: KnowledgeAuthorizationCont
 }
 
 export async function getKnowledgeIntakeQueue(context: KnowledgeAuthorizationContext): Promise<KnowledgeIntakeListItem[]> {
-  const supabase = createAdminSupabase();
-  const space = await findKnowledgeSpaceForScope(context, supabase);
-  if (!space) return [];
-  const [{ data, error }] = await Promise.all([
-    supabase.from("knowledge_sources")
-      .select("id,title,kind,status,updated_at")
-      .eq("knowledge_space_id", space.id)
-      .eq("is_active", true)
-      .is("indexed_revision_id", null)
-      .in("kind", ["file", "text", "url"])
-      .order("updated_at", { ascending: false })
-      .limit(25),
-  ]);
-  if (error) throw new Error("Antrean intake tidak dapat dimuat.");
+  const params = new URLSearchParams();
+  let apiBasePath: string;
+  if (context.portal === "platform") {
+    apiBasePath = "/api/platform/knowledge";
+    params.set("owner", context.contextInstitutionId ?? "platform");
+  } else {
+    if (!context.contextInstitutionSlug) {
+      throw new Error("Antrean intake tidak dapat dimuat.");
+    }
+    apiBasePath = `/api/workspaces/${encodeURIComponent(context.contextInstitutionSlug)}/knowledge`;
+  }
+
+  const result = await apiServerRequest<{
+    items: Array<{
+      id: string;
+      title: string;
+      kind: KnowledgeIntakeListItem["kind"];
+      status: string;
+      updated_at: string;
+    }>;
+  }>(`${apiBasePath}/intake?${params.toString()}`);
+  if (!result.ok || !result.data) {
+    throw new Error("Antrean intake tidak dapat dimuat.");
+  }
+
   const basePath = context.portal === "platform"
     ? "/platform/knowledge"
     : `/workspace/${context.contextInstitutionSlug}/knowledge`;
-  const rows = (data ?? []) as Array<Record<string, unknown>>;
-  return rows.map((row) => {
-    const status = row.status as string;
+  return result.data.items.map((row) => {
+    const status = row.status;
     const reviewHref = reviewableStatuses.has(status) ? `${basePath}/${row.id}/review` : null;
     return {
-      id: row.id as string,
-      title: row.title as string,
-      kind: row.kind as KnowledgeIntakeListItem["kind"],
+      id: row.id,
+      title: row.title,
+      kind: row.kind,
       processingState: processingStateLabels[status] ?? status,
       reviewHref,
-      updatedAt: row.updated_at as string,
+      updatedAt: row.updated_at,
     };
   });
 }

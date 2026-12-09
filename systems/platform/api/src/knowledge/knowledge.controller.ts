@@ -4,6 +4,7 @@ import {
   HttpCode,
   Param,
   Post,
+  Query,
   Req,
   Res,
 } from "@nestjs/common";
@@ -13,7 +14,10 @@ import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin } from "../common/access";
 import { idempotencyKey } from "../common/idempotency";
 import { AppError } from "../common/errors";
-import { KnowledgeService } from "./knowledge.service";
+import {
+  KnowledgeService,
+  type KnowledgeCollectionQuery,
+} from "./knowledge.service";
 
 @Controller("workspaces/:slug/knowledge")
 export class WorkspaceKnowledgeController {
@@ -27,6 +31,60 @@ export class WorkspaceKnowledgeController {
     const { user, membership } = requireInstitutionAdmin(actor, slug);
     return {
       sources: await this.knowledge.listSources({
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      }),
+    };
+  }
+
+  @Get("collection")
+  async collection(
+    @Param("slug") slug: string,
+    @Query() query: KnowledgeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return this.knowledge.collection(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      query,
+    );
+  }
+
+  @Get("status-counts")
+  async statusCounts(
+    @Param("slug") slug: string,
+    @Query() query: KnowledgeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return {
+      counts: await this.knowledge.statusCounts(
+        {
+          actorId: user.userId,
+          portal: "workspace",
+          institutionId: membership.institutionId,
+          institutionSlug: slug,
+        },
+        query,
+      ),
+    };
+  }
+
+  @Get("intake")
+  async intake(
+    @Param("slug") slug: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return {
+      items: await this.knowledge.intakeQueue({
         actorId: user.userId,
         portal: "workspace",
         institutionId: membership.institutionId,
@@ -117,6 +175,61 @@ export class PlatformKnowledgeController {
         institutionId: null,
         institutionSlug: null,
       }),
+    };
+  }
+
+  @Get("collection")
+  async collection(
+    @Query() query: KnowledgeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return this.knowledge.collection(
+      {
+        actorId: user,
+        portal: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      },
+      query,
+    );
+  }
+
+  @Get("status-counts")
+  async statusCounts(
+    @Query() query: KnowledgeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return {
+      counts: await this.knowledge.statusCounts(
+        {
+          actorId: user,
+          portal: "platform",
+          institutionId: null,
+          institutionSlug: null,
+        },
+        query,
+      ),
+    };
+  }
+
+  @Get("intake")
+  async intake(
+    @Query() query: KnowledgeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return {
+      items: await this.knowledge.intakeQueue(
+        {
+          actorId: user,
+          portal: "platform",
+          institutionId: null,
+          institutionSlug: null,
+        },
+        query.owner,
+      ),
     };
   }
 

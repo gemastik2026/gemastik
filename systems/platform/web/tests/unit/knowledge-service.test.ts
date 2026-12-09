@@ -9,8 +9,12 @@ import {
 } from "@/lib/knowledge/service";
 import { createSystemKnowledgeContext } from "@/lib/knowledge/context";
 
-const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
+const { createAdminSupabaseMock, apiServerRequestMock } = vi.hoisted(() => ({
+  createAdminSupabaseMock: vi.fn(),
+  apiServerRequestMock: vi.fn(),
+}));
 vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
+vi.mock("@/lib/api/server-request", () => ({ apiServerRequest: apiServerRequestMock }));
 
 type Row = Record<string, unknown>;
 type Recorded = { table: string; col: string; op: string; value: unknown };
@@ -424,14 +428,17 @@ describe("getKnowledgeItemDetail", () => {
 });
 
 describe("getKnowledgeIntakeQueue", () => {
-  it("returns a bounded pre-index queue with review links only when review is available", async () => {
-    const { filters, limits } = mockSupabase({
-      knowledge_spaces: spaceRow,
-      institutions: institutionRow,
-      knowledge_sources: [
-        { id: "i1", title: "Draft A", kind: "file", status: "awaiting_review", updated_at: "2026-08-02T00:00:00Z" },
-        { id: "i2", title: "Draft B", kind: "text", status: "indexing", updated_at: "2026-08-02T00:01:00Z" },
-      ],
+  it("loads the bounded pre-index queue from the workspace API and adds review links", async () => {
+    apiServerRequestMock.mockResolvedValue({
+      status: 200,
+      ok: true,
+      error: null,
+      data: {
+        items: [
+          { id: "i1", title: "Draft A", kind: "file", status: "awaiting_review", updated_at: "2026-08-02T00:00:00Z" },
+          { id: "i2", title: "Draft B", kind: "text", status: "indexing", updated_at: "2026-08-02T00:01:00Z" },
+        ],
+      },
     });
 
     const queue = await getKnowledgeIntakeQueue(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }));
@@ -439,10 +446,6 @@ describe("getKnowledgeIntakeQueue", () => {
       { id: "i1", title: "Draft A", kind: "file", processingState: "Menunggu review", reviewHref: "/workspace/acme/knowledge/i1/review", updatedAt: "2026-08-02T00:00:00Z" },
       { id: "i2", title: "Draft B", kind: "text", processingState: "Mengindeks", reviewHref: null, updatedAt: "2026-08-02T00:01:00Z" },
     ]);
-    expect(filters).toContainEqual({ table: "knowledge_sources", col: "knowledge_space_id", op: "eq", value: spaceId });
-    expect(filters).toContainEqual({ table: "knowledge_sources", col: "is_active", op: "eq", value: true });
-    expect(filters).toContainEqual({ table: "knowledge_sources", col: "indexed_revision_id", op: "is", value: null });
-    expect(filters).toContainEqual({ table: "knowledge_sources", col: "kind", op: "in", value: ["file", "text", "url"] });
-    expect(limits).toContainEqual({ table: "knowledge_sources", limit: 25 });
+    expect(apiServerRequestMock).toHaveBeenCalledWith("/api/workspaces/acme/knowledge/intake?");
   });
 });

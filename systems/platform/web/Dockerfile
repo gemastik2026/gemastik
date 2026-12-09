@@ -38,7 +38,6 @@ COPY systems/platform/web/supabase systems/platform/web/supabase
 COPY systems/platform/web/proxy.ts systems/platform/web/
 COPY systems/platform/web/atlassian.design.md systems/platform/web/
 
-COPY contracts contracts
 COPY .env.example .env.example
 
 # Make the copied app tree writable for Next's dev cache and npm install.
@@ -55,7 +54,6 @@ EXPOSE 3000
 FROM base AS builder
 
 COPY systems/platform/web systems/platform/web
-COPY contracts contracts
 
 WORKDIR /usr/src/app/systems/platform/web
 RUN npm run build --workspace @gemastik/platform-web
@@ -68,7 +66,6 @@ WORKDIR /usr/src/app
 COPY --from=builder /usr/src/app/systems/platform/web/.next/standalone ./
 COPY --from=builder /usr/src/app/systems/platform/web/.next/static ./systems/platform/web/.next/static
 COPY --from=builder /usr/src/app/systems/platform/web/public ./systems/platform/web/public
-COPY --from=builder /usr/src/app/contracts ./contracts
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 
@@ -92,7 +89,6 @@ COPY systems/platform/web/worker worker
 COPY systems/platform/web/lib lib
 COPY systems/platform/web/supabase supabase
 COPY systems/platform/web/tsconfig.json tsconfig.json
-COPY contracts contracts
 
 RUN addgroup -S appgroup && adduser -S appuser -G appgroup
 

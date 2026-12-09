@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { z } from "zod";
 import { AppError } from "../common/errors";
 
 export type ScrapeScope = {
@@ -10,6 +11,57 @@ export type ScrapeScope = {
   institutionId: string | null;
   institutionSlug: string | null;
 };
+
+export type ScrapeCollectionQuery = {
+  owner?: string;
+  operation?: string;
+  state?: string;
+  search?: string;
+  cursor?: string;
+  limit?: string;
+};
+
+const SCRAPE_JOB_STATES = [
+  "queued", "scraping", "needs_review", "failed", "cancelled", "retrying",
+  "indexing", "purging", "completed",
+] as const;
+
+const SCRAPE_JOB_OPERATIONS = ["scrape", "crawl", "map"] as const;
+
+const ownerParameter = z.union([z.literal("all"), z.literal("platform"), z.uuid()]);
+
+type OwnerFilter =
+  | { kind: "all" }
+  | { kind: "platform" }
+  | { kind: "institution"; institutionId: string };
+
+type SqlFilter = { sql: string; params: unknown[] };
+
+function escapeLike(value: string) {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+function stringParameter(value: string | string[] | undefined) {
+  return typeof value === "string" ? value : undefined;
+}
+
+function decodeJobCursor(value: string | undefined) {
+  if (!value) return null;
+  try {
+    const decoded = Buffer.from(value, "base64url").toString("utf8");
+    const separator = decoded.indexOf("\x00");
+    if (separator <= 0) return null;
+    const createdAt = decoded.slice(0, separator);
+    const id = decoded.slice(separator + 1);
+    if (!z.iso.datetime({ offset: true }).safeParse(createdAt).success) {
+      return null;
+    }
+    if (!z.uuid().safeParse(id).success) return null;
+    return { createdAt, id };
+  } catch {
+    return null;
+  }
+}
 
 type CreateBody = {
   operation?: string;
@@ -71,6 +123,117 @@ export class ScrapingService {
         limit,
       ],
     );
+  }
+
+  private ownerFilter(scope: ScrapeScope, owner?: string): OwnerFilter {
+    if (scope.portal === "workspace") {
+      if (!scope.institutionId) throw new AppError(403, "WORKSPACE_REQUIRED");
+      return { kind: "institution", institutionId: scope.institutionId };
+    }
+    const normalized = owner?.trim();
+    if (!normalized) return { kind: "all" };
+    const parsed = ownerParameter.safeParse(normalized);
+    if (!parsed.success || parsed.data === "all") return { kind: "all" };
+    if (parsed.data === "platform") return { kind: "platform" };
+    return { kind: "institution", institutionId: parsed.data };
+  }
+
+  private collectionFilter(
+    owner: OwnerFilter,
+    query: Pick<ScrapeCollectionQuery, "operation" | "state" | "search">,
+  ): SqlFilter {
+    const clauses = ["j.deleted_at is null"];
+    const params: unknown[] = [];
+    const push = (value: unknown) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+
+    if (owner.kind === "platform") {
+      clauses.push("ks.owner_scope = 'platform'");
+    } else if (owner.kind === "institution") {
+      clauses.push("ks.owner_scope = 'institution'");
+      clauses.push(`ks.institution_id = ${push(owner.institutionId)}::uuid`);
+    }
+
+    if (query.operation && (SCRAPE_JOB_OPERATIONS as readonly string[]).includes(query.operation)) {
+      clauses.push(`j.operation::text = ${push(query.operation)}`);
+    }
+    if (query.state && (SCRAPE_JOB_STATES as readonly string[]).includes(query.state)) {
+      clauses.push(`j.state::text = ${push(query.state)}`);
+    }
+    if (query.search) {
+      clauses.push(`j.source_url ilike ${push(`%${escapeLike(query.search)}%`)}`);
+    }
+
+    return { sql: clauses.join(" and "), params };
+  }
+
+  async collection(scope: ScrapeScope, query: ScrapeCollectionQuery) {
+    const normalizedQuery = {
+      operation: stringParameter(query.operation),
+      state: stringParameter(query.state),
+      search: stringParameter(query.search),
+    };
+    const filter = this.collectionFilter(
+      this.ownerFilter(scope, stringParameter(query.owner)),
+      normalizedQuery,
+    );
+    const cursor = decodeJobCursor(stringParameter(query.cursor));
+    const requestedLimit = Number.parseInt(stringParameter(query.limit) ?? "", 10);
+    const limit = Number.isFinite(requestedLimit)
+      ? Math.min(Math.max(requestedLimit, 1), 100)
+      : 25;
+
+    const cursorSql = cursor
+      ? ` and (j.created_at, j.id) < ($${filter.params.length + 1}::timestamptz, $${filter.params.length + 2}::uuid)`
+      : "";
+    const cursorParams = cursor ? [cursor.createdAt, cursor.id] : [];
+    const limitParameter = `$${filter.params.length + cursorParams.length + 1}`;
+
+    const items = await this.dataSource.query(
+      `select j.id, j.knowledge_space_id, j.operation::text as operation,
+              j.source_url, j.state::text as state, j.attempt_count, j.counts,
+              j.last_error_code, j.last_error_summary, j.options_purged_at,
+              j.reviewed_at, j.terminal_at, j.created_at, j.updated_at,
+              ks.owner_scope::text as owner_scope, ks.institution_id,
+              inst.slug::text as institution_slug, inst.name as institution_name,
+              inst.status::text as institution_status
+         from public.web_scrape_jobs j
+         join public.knowledge_spaces ks on ks.id = j.knowledge_space_id
+         left join public.institutions inst on inst.id = ks.institution_id
+        where ${filter.sql}${cursorSql}
+        order by j.created_at desc, j.id desc
+        limit ${limitParameter}`,
+      [...filter.params, ...cursorParams, limit],
+    );
+
+    return { items: items as Array<Record<string, unknown>> };
+  }
+
+  async stateCounts(scope: ScrapeScope, query: ScrapeCollectionQuery) {
+    const filter = this.collectionFilter(
+      this.ownerFilter(scope, stringParameter(query.owner)),
+      {},
+    );
+    const rows = await this.dataSource.query<Array<{ state: string; count: string }>>(
+      `select j.state::text as state, count(*)::text as count
+         from public.web_scrape_jobs j
+         join public.knowledge_spaces ks on ks.id = j.knowledge_space_id
+        where ${filter.sql}
+        group by j.state`,
+      filter.params,
+    );
+    const counts = Object.fromEntries(
+      SCRAPE_JOB_STATES.map((state) => [state, 0]),
+    ) as Record<(typeof SCRAPE_JOB_STATES)[number], number>;
+    for (const row of rows) {
+      if ((SCRAPE_JOB_STATES as readonly string[]).includes(row.state)) {
+        counts[row.state as (typeof SCRAPE_JOB_STATES)[number]] =
+          Number.parseInt(row.count, 10);
+      }
+    }
+    return counts;
   }
 
   async get(scope: ScrapeScope, jobId: string) {
