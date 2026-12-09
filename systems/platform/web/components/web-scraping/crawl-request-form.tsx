@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   Field,
@@ -33,7 +33,7 @@ const SITEMAP_MODES: Array<{ value: CrawlOptions["sitemap"]; label: string }> = 
 
 export function CrawlRequestForm({ value, errors, disabled, onChange }: CrawlRequestFormProps) {
   const fieldErrors = (key: string) => errors[`options.${key}`] ?? [];
-  const sourceUrlErrors = errors.sourceUrl ?? [];
+  const sourceUrlErrors = (errors as Record<string, string[] | undefined>).sourceUrl ?? [];
   const update = (options: CrawlOptions) => {
     onChange({ ...value, options });
   };

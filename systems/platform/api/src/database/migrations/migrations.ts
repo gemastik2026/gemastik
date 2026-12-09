@@ -67,9 +67,22 @@ export class RemoveInvitationsAndEmail1700000000004 implements MigrationInterfac
   }
 }
 
+export class KnowledgePublicationClaim1700000000005 implements MigrationInterface {
+  name = "KnowledgePublicationClaim1700000000005";
+
+  async up(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(readSql("0005-knowledge-publication-claim.sql"));
+  }
+
+  down(): Promise<void> {
+    return Promise.reject(new Error("The publication claim repair is not reversible."));
+  }
+}
+
 export const migrations = [
   Baseline1700000000001,
   LocalIdentity1700000000002,
   RemoveSkillCreator1700000000003,
   RemoveInvitationsAndEmail1700000000004,
+  KnowledgePublicationClaim1700000000005,
 ];

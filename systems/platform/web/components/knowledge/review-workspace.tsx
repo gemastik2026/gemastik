@@ -16,7 +16,7 @@ type Props = {
     markdown: string;
     expectedVersion: number;
   }) => Promise<{ newVersion: number }>;
-  onReset: (input: { draftId: string }) => Promise<void>;
+  onReset: (input: { draftId: string }) => Promise<{ markdown: string | null; version: number }>;
   onReject: (input: { draftId: string }) => Promise<void>;
   onApprove: (input: {
     draftId: string;
@@ -53,7 +53,7 @@ export function ReviewWorkspace({
   }, [version]);
 
   const doSave = useCallback(
-    async (text: string, ver: number) => {
+    async (text: string, ver: number): Promise<number | null> => {
       setSaveStatus("saving");
       try {
         const result = await onSave({
@@ -63,8 +63,10 @@ export function ReviewWorkspace({
         });
         setVersion(result.newVersion);
         setSaveStatus("saved");
+        return result.newVersion;
       } catch {
         setSaveStatus("error");
+        return null;
       }
     },
     [detail.draftId, onSave],
@@ -87,9 +89,12 @@ export function ReviewWorkspace({
   }, [markdown, version, doSave]);
 
   const handleReset = useCallback(async () => {
-    await onReset({ draftId: detail.draftId });
-    setVersion(version + 1);
-  }, [detail.draftId, onReset, version]);
+    if (timerRef.current) clearTimeout(timerRef.current);
+    const reset = await onReset({ draftId: detail.draftId });
+    setMarkdown(reset.markdown ?? "");
+    setVersion(reset.version);
+    setSaveStatus("idle");
+  }, [detail.draftId, onReset]);
 
   const handleReject = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
@@ -99,8 +104,9 @@ export function ReviewWorkspace({
 
   const handleApprove = useCallback(async () => {
     if (timerRef.current) clearTimeout(timerRef.current);
-    await doSave(markdown, version);
-    await onApprove({ draftId: detail.draftId, expectedVersion: version, markdown });
+    const savedVersion = await doSave(markdown, version);
+    if (savedVersion === null) return;
+    await onApprove({ draftId: detail.draftId, expectedVersion: savedVersion, markdown });
   }, [detail.draftId, markdown, version, doSave, onApprove]);
 
   const isEditable =

@@ -1,5 +1,16 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Query, Req } from "@nestjs/common";
-import type { Request } from "express";
+import {
+  Body,
+  Controller,
+  Delete,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Req,
+  Res,
+} from "@nestjs/common";
+import type { Request, Response } from "express";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
 import { requireInstitutionAdmin, requirePlatformAdmin } from "../common/access";
@@ -67,6 +78,27 @@ export class WorkspaceScrapingController {
     return {
       counts: await this.scraping.stateCounts(this.scope(actor, slug), query),
     };
+  }
+
+  @Get(":jobId/artifacts/:resultId/:artifact")
+  async artifact(
+    @Param("slug") slug: string,
+    @Param("jobId") jobId: string,
+    @Param("resultId") resultId: string,
+    @Param("artifact") artifact: string,
+    @CurrentActor() actor: RequestActor | undefined,
+    @Res() response: Response,
+  ) {
+    const result = await this.scraping.artifact({
+      scope: this.scope(actor, slug),
+      jobId,
+      resultId,
+      artifact,
+    });
+    response.setHeader("Content-Type", result.contentType);
+    response.setHeader("Cache-Control", "private, no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.send(result.body);
   }
 
   @Get(":jobId")
@@ -220,6 +252,26 @@ export class PlatformScrapingController {
     return {
       counts: await this.scraping.stateCounts(this.scope(actor), query),
     };
+  }
+
+  @Get(":jobId/artifacts/:resultId/:artifact")
+  async artifact(
+    @Param("jobId") jobId: string,
+    @Param("resultId") resultId: string,
+    @Param("artifact") artifact: string,
+    @CurrentActor() actor: RequestActor | undefined,
+    @Res() response: Response,
+  ) {
+    const result = await this.scraping.artifact({
+      scope: this.scope(actor),
+      jobId,
+      resultId,
+      artifact,
+    });
+    response.setHeader("Content-Type", result.contentType);
+    response.setHeader("Cache-Control", "private, no-store");
+    response.setHeader("X-Content-Type-Options", "nosniff");
+    response.send(result.body);
   }
 
   @Get(":jobId")

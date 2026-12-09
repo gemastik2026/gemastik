@@ -1,10 +1,8 @@
-import "server-only";
-import { createHash } from "node:crypto";
+﻿import "server-only";
 import { apiServerRequest } from "@/lib/api/server-request";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { assertKnowledgeAdminAccess } from "./access";
 import {
-  knowledgeStoragePath,
   loadKnowledgeSpaceForResource,
   type KnowledgeAuthorizationContext,
   type KnowledgeSpace,
@@ -14,7 +12,6 @@ import { createKnowledgeSnapshot } from "./snapshots";
 import { uploadThenTransactKnowledgeSnapshot } from "./editing";
 import type { KnowledgeReviewDetail } from "./types";
 
-const BUCKET = "knowledge-files";
 type KnowledgeRpcArgs = Record<string, string | number | null>;
 
 function contextRpcArgs(context: KnowledgeAuthorizationContext): KnowledgeRpcArgs {
@@ -24,24 +21,6 @@ function contextRpcArgs(context: KnowledgeAuthorizationContext): KnowledgeRpcArg
     p_context_institution_id: context.contextInstitutionId,
     p_context_institution_slug: context.contextInstitutionSlug,
   };
-}
-
-async function assertReviewAccess(
-  context: KnowledgeAuthorizationContext,
-  sourceId: string,
-  requireActiveSource = false,
-): Promise<{ supabase: ReturnType<typeof createAdminSupabase>; space: KnowledgeSpace }> {
-  const { supabase, space } = await assertKnowledgeAdminAccess({
-    context,
-    sourceId,
-    requireActiveSource,
-  });
-  if (!space) throw new Error("Sumber tidak ditemukan.");
-  return { supabase, space };
-}
-
-function sha256(bytes: Uint8Array): string {
-  return createHash("sha256").update(Buffer.from(bytes)).digest("hex");
 }
 
 function reviewOriginalPath(context: KnowledgeAuthorizationContext, sourceId: string): string {
@@ -102,69 +81,38 @@ export async function saveKnowledgeDraft(input: {
 }): Promise<{ newVersion: number }> {
   sourceIdSchema.parse(input.sourceId);
   sourceIdSchema.parse(input.draftId);
-  const { supabase, space } = await assertReviewAccess(input.context, input.sourceId, true);
-
   const normalized = input.markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
-  const bytes = new TextEncoder().encode(normalized);
-  if (bytes.byteLength > 20_971_520) throw new Error("Markdown terlalu besar.");
-
-  const checksum = sha256(bytes);
-  const nextVersion = input.expectedVersion + 1;
-  const storagePath = knowledgeStoragePath(
-    space,
-    input.sourceId,
-    `edited-v${String(nextVersion)}-${checksum}.md`,
-  );
-
-  const { error: uploadError } = await supabase.storage.from(BUCKET).upload(storagePath, bytes, {
-    contentType: "text/markdown",
-    upsert: false,
-  });
-  if (uploadError) throw new Error("DRAFT_STORAGE_UPLOAD_FAILED");
-
-  try {
-    const rpc = supabase.rpc.bind(supabase) as unknown as (
-      name: string,
-      args: KnowledgeRpcArgs,
-    ) => Promise<{ data: unknown; error: { message: string } | null }>;
-
-    const { data, error } = await rpc("save_knowledge_draft", {
-      ...contextRpcArgs(input.context),
-      p_draft_id: input.draftId,
-      p_edited_markdown_path: storagePath,
-      p_expected_version: input.expectedVersion,
-    });
-
-    if (error) throw sanitizedReviewError(error, "DRAFT_SAVE_FAILED");
-    return { newVersion: data as number };
-  } catch (error) {
-    await supabase.storage
-      .from(BUCKET)
-      .remove([storagePath])
-      .catch(() => undefined);
-    throw sanitizedReviewError(error, "DRAFT_SAVE_FAILED");
+  if (new TextEncoder().encode(normalized).byteLength > 20_971_520) {
+    throw new Error("Markdown terlalu besar.");
   }
+  const response = await apiServerRequest<{ newVersion: number }>(
+    `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/save`,
+    {
+      method: "POST",
+      body: {
+        draftId: input.draftId,
+        markdown: normalized,
+        expectedVersion: input.expectedVersion,
+      },
+    },
+  );
+  if (!response.ok || !response.data) throw new Error("DRAFT_SAVE_FAILED");
+  return response.data;
 }
 
 export async function resetKnowledgeDraft(input: {
   context: KnowledgeAuthorizationContext;
   sourceId: string;
   draftId: string;
-}): Promise<void> {
+}): Promise<{ markdown: string | null; version: number }> {
   sourceIdSchema.parse(input.sourceId);
   sourceIdSchema.parse(input.draftId);
-  const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
-
-  const rpc = supabase.rpc.bind(supabase) as unknown as (
-    name: string,
-    args: KnowledgeRpcArgs,
-  ) => Promise<{ error: { message: string } | null }>;
-
-  const { error } = await rpc("reset_knowledge_draft", {
-    ...contextRpcArgs(input.context),
-    p_draft_id: input.draftId,
-  });
-  if (error) throw sanitizedReviewError(error, "DRAFT_RESET_FAILED");
+  const response = await apiServerRequest<{ markdown: string | null; version: number }>(
+    `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/reset`,
+    { method: "POST", body: { draftId: input.draftId } },
+  );
+  if (!response.ok || !response.data) throw new Error("DRAFT_RESET_FAILED");
+  return response.data;
 }
 
 export async function rejectKnowledgeDraft(input: {
@@ -176,20 +124,11 @@ export async function rejectKnowledgeDraft(input: {
 }): Promise<void> {
   sourceIdSchema.parse(input.sourceId);
   sourceIdSchema.parse(input.draftId);
-  const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
-
-  const rpc = supabase.rpc.bind(supabase) as unknown as (
-    name: string,
-    args: KnowledgeRpcArgs,
-  ) => Promise<{ error: { message: string } | null }>;
-
-  const { error } = await rpc("reject_knowledge_draft", {
-    ...contextRpcArgs(input.context),
-    p_draft_id: input.draftId,
-    p_error_code: input.errorCode ?? "REJECTED_BY_ADMIN",
-    p_error_message: input.errorMessage ?? "Draft ditolak.",
-  });
-  if (error) throw sanitizedReviewError(error, "DRAFT_REJECT_FAILED");
+  const response = await apiServerRequest(
+    `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/reject`,
+    { method: "POST", body: { draftId: input.draftId } },
+  );
+  if (!response.ok) throw new Error("DRAFT_REJECT_FAILED");
 }
 
 export type ApproveKnowledgeDraftInput = {
@@ -337,7 +276,7 @@ export function productionApprovalPorts(): ApproveKnowledgeDraftPorts {
 
 export async function approveKnowledgeDraft(
   input: ApproveKnowledgeDraftInput,
-  ports: ApproveKnowledgeDraftPorts = productionApprovalPorts(),
+  ports?: ApproveKnowledgeDraftPorts,
 ): Promise<ApproveKnowledgeDraftResult> {
   try {
     sourceIdSchema.parse(input.sourceId);
@@ -347,6 +286,22 @@ export async function approveKnowledgeDraft(
     }
   } catch {
     throw new Error("Data yang dikirim tidak valid.");
+  }
+
+  if (!ports) {
+    const response = await apiServerRequest<ApproveKnowledgeDraftResult>(
+      `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/approve`,
+      {
+        method: "POST",
+        body: {
+          draftId: input.draftId,
+          expectedVersion: input.expectedVersion,
+          markdown: input.markdown,
+        },
+      },
+    );
+    if (!response.ok || !response.data) throw new Error("DRAFT_APPROVE_FAILED");
+    return response.data;
   }
 
   const space = await ports.assertAccess({
@@ -409,22 +364,12 @@ export async function reparseKnowledgeSource(input: {
   contentChecksum: string;
 }): Promise<{ draftId: string; jobId: string }> {
   sourceIdSchema.parse(input.sourceId);
-  const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
-
-  const rpc = supabase.rpc.bind(supabase) as unknown as (
-    name: string,
-    args: KnowledgeRpcArgs,
-  ) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
-
-  const { data, error } = await rpc("reparse_knowledge_source", {
-    ...contextRpcArgs(input.context),
-    p_source_id: input.sourceId,
-    p_checksum: input.contentChecksum,
-  });
-
-  if (error || !data?.[0]) throw sanitizedReviewError(error, "REPARSE_FAILED");
-  const result = data[0] as { draft_id: string; job_id: string };
-  return { draftId: result.draft_id, jobId: result.job_id };
+  const response = await apiServerRequest<{ draftId: string; jobId: string }>(
+    `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/reparse`,
+    { method: "POST", body: { contentChecksum: input.contentChecksum } },
+  );
+  if (!response.ok || !response.data) throw new Error("REPARSE_FAILED");
+  return response.data;
 }
 
 export async function retryKnowledgeParse(input: {
@@ -432,18 +377,10 @@ export async function retryKnowledgeParse(input: {
   sourceId: string;
 }): Promise<{ jobId: string }> {
   sourceIdSchema.parse(input.sourceId);
-  const { supabase } = await assertReviewAccess(input.context, input.sourceId, true);
-
-  const rpc = supabase.rpc.bind(supabase) as unknown as (
-    name: string,
-    args: KnowledgeRpcArgs,
-  ) => Promise<{ data: unknown[] | null; error: { message: string } | null }>;
-
-  const { data, error } = await rpc("retry_knowledge_parse", {
-    ...contextRpcArgs(input.context),
-    p_source_id: input.sourceId,
-  });
-
-  if (error || !data?.[0]) throw sanitizedReviewError(error, "RETRY_PARSE_FAILED");
-  return { jobId: data[0] as unknown as string };
+  const response = await apiServerRequest<{ jobId: string }>(
+    `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/draft/retry`,
+    { method: "POST", body: {} },
+  );
+  if (!response.ok || !response.data) throw new Error("RETRY_PARSE_FAILED");
+  return response.data;
 }

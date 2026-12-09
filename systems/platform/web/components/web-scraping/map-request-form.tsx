@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import {
   Field,
@@ -30,7 +30,7 @@ const SITEMAP_MODES: Array<{ value: MapOptions["sitemap"]; label: string }> = [
 
 export function MapRequestForm({ value, errors, disabled, onChange }: MapRequestFormProps) {
   const fieldErrors = (key: string) => errors[`options.${key}`] ?? [];
-  const sourceUrlErrors = errors.sourceUrl ?? [];
+  const sourceUrlErrors = (errors as Record<string, string[] | undefined>).sourceUrl ?? [];
   const update = (options: MapOptions) => {
     onChange({ ...value, options });
   };

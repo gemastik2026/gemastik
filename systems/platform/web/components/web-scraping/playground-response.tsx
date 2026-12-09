@@ -132,8 +132,9 @@ function artifactHref(
   resultId: string,
   kind: ResultArtifactKind,
 ): string {
-  const query = new URLSearchParams({ resultId, artifact: kind });
-  return `${apiBasePath}/${encodeURIComponent(jobId)}?${query}`;
+  return `${apiBasePath}/${encodeURIComponent(jobId)}/artifacts/${encodeURIComponent(
+    resultId,
+  )}/${encodeURIComponent(kind)}`;
 }
 
 async function copyText(text: string): Promise<boolean> {

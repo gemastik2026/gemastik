@@ -150,20 +150,19 @@ function validateSubdomains(subdomains: readonly string[]): string[] {
 
 function validateScrapeOptions(options: ScrapeOptions): Record<string, string[]> {
   const fieldErrors: Record<string, string[]> = {};
+  const formatErrors: string[] = [];
+  const attributeErrors: string[] = [];
   if (
     options.additionalFormats.includes("screenshot") &&
     options.additionalFormats.includes("fullPageScreenshot")
   ) {
-    fieldErrors.additionalFormats = ["Choose one screenshot mode."];
+    formatErrors.push("Choose one screenshot mode.");
   }
   if (options.attributes.length > 0 && !options.additionalFormats.includes("attributes")) {
-    fieldErrors.attributes = ["Enable the attributes format."];
+    attributeErrors.push("Enable the attributes format.");
   }
   if (options.additionalFormats.length > 8) {
-    fieldErrors.additionalFormats = [
-      ...fieldErrors.additionalFormats,
-      "Choose at most 8 additional formats.",
-    ];
+    formatErrors.push("Choose at most 8 additional formats.");
   }
   if (
     !Number.isInteger(options.waitMs) ||
@@ -188,11 +187,12 @@ function validateScrapeOptions(options: ScrapeOptions): Record<string, string[]>
   const excludeErrors = validateSelectors(options.excludeSelectors);
   if (excludeErrors.length > 0) fieldErrors.excludeSelectors = excludeErrors;
   if (options.attributes.length > SCRAPE_JOB_POLICY.attributes.maxItems) {
-    fieldErrors.attributes = [
-      ...fieldErrors.attributes,
+    attributeErrors.push(
       `At most ${String(SCRAPE_JOB_POLICY.attributes.maxItems)} attributes are allowed.`,
-    ];
+    );
   }
+  if (formatErrors.length > 0) fieldErrors.additionalFormats = formatErrors;
+  if (attributeErrors.length > 0) fieldErrors.attributes = attributeErrors;
   return fieldErrors;
 }
 

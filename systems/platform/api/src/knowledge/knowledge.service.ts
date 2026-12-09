@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+﻿import { createHash, randomUUID } from "node:crypto";
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
@@ -821,7 +821,9 @@ export class KnowledgeService {
     }
 
     const failure =
-      source.last_error && typeof source.last_error === "object" && !Array.isArray(source.last_error)
+      source.last_error &&
+      typeof source.last_error === "object" &&
+      !Array.isArray(source.last_error)
         ? (source.last_error as { code?: unknown; message?: unknown })
         : {};
     const publicationJobFailed = publicationJob?.status === "failed";
@@ -987,6 +989,205 @@ export class KnowledgeService {
     };
   }
 
+  private reviewArgs(scope: KnowledgeScope): unknown[] {
+    return [scope.actorId, scope.portal, scope.institutionId, scope.institutionSlug];
+  }
+
+  private reviewError(error: unknown, fallback: string): AppError {
+    const message = error instanceof Error ? error.message : "";
+    for (const code of [
+      "DRAFT_NOT_FOUND",
+      "DRAFT_NOT_REVIEWABLE",
+      "DRAFT_VERSION_CONFLICT",
+      "KNOWLEDGE_DRAFT_STORAGE_PATH_INVALID",
+      "KNOWLEDGE_PARSE_JOB_NOT_FOUND",
+      "KNOWLEDGE_SOURCE_NOT_FOUND",
+      "REVISION_ID_CONFLICT",
+    ]) {
+      if (message.includes(code)) {
+        return new AppError(code === "KNOWLEDGE_SOURCE_NOT_FOUND" ? 404 : 409, code);
+      }
+    }
+    if (/^VERSION_CONFLICT:\d+$/.test(message)) {
+      return new AppError(409, "DRAFT_VERSION_CONFLICT");
+    }
+    return new AppError(500, fallback);
+  }
+
+  async saveDraft(
+    scope: KnowledgeScope,
+    input: { sourceId: string; draftId: string; markdown: string; expectedVersion: number },
+  ) {
+    const spaceId = await this.spaceId(scope);
+    const drafts = await this.dataSource.query<Array<{ id: string }>>(
+      `select id from public.knowledge_parse_drafts
+        where id = $1 and source_id = $2 and knowledge_space_id = $3`,
+      [input.draftId, input.sourceId, spaceId],
+    );
+    if (!drafts[0]) throw new AppError(404, "KNOWLEDGE_DRAFT_NOT_FOUND");
+    const normalized = input.markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const bytes = new TextEncoder().encode(normalized);
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const path = `${this.storagePrefix(scope)}/${input.sourceId}/edited-v${String(
+      input.expectedVersion + 1,
+    )}-${checksum}.md`;
+    await this.storage.putObject({
+      bucket: this.storage.buckets.knowledge,
+      key: path,
+      body: Buffer.from(bytes),
+      contentType: "text/markdown",
+    });
+    try {
+      const rows = await this.dataSource.query<Array<{ version: number }>>(
+        `select public.save_knowledge_draft(
+           $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::text, $7::int
+         ) as version`,
+        [...this.reviewArgs(scope), input.draftId, path, input.expectedVersion],
+      );
+      return { newVersion: rows[0]?.version ?? input.expectedVersion + 1 };
+    } catch (error) {
+      await this.storage.deleteObject(this.storage.buckets.knowledge, path).catch(() => undefined);
+      throw this.reviewError(error, "DRAFT_SAVE_FAILED");
+    }
+  }
+
+  async resetDraft(
+    scope: KnowledgeScope,
+    input: { sourceId: string; draftId: string },
+  ): Promise<void> {
+    const spaceId = await this.spaceId(scope);
+    const drafts = await this.dataSource.query<Array<{ id: string }>>(
+      `select id from public.knowledge_parse_drafts
+        where id = $1 and source_id = $2 and knowledge_space_id = $3`,
+      [input.draftId, input.sourceId, spaceId],
+    );
+    if (!drafts[0]) throw new AppError(404, "KNOWLEDGE_DRAFT_NOT_FOUND");
+    try {
+      await this.dataSource.query(
+        `select public.reset_knowledge_draft(
+           $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid
+         )`,
+        [...this.reviewArgs(scope), input.draftId],
+      );
+    } catch (error) {
+      throw this.reviewError(error, "DRAFT_RESET_FAILED");
+    }
+  }
+
+  async rejectDraft(
+    scope: KnowledgeScope,
+    input: { sourceId: string; draftId: string },
+  ): Promise<void> {
+    const spaceId = await this.spaceId(scope);
+    const drafts = await this.dataSource.query<Array<{ id: string }>>(
+      `select id from public.knowledge_parse_drafts
+        where id = $1 and source_id = $2 and knowledge_space_id = $3`,
+      [input.draftId, input.sourceId, spaceId],
+    );
+    if (!drafts[0]) throw new AppError(404, "KNOWLEDGE_DRAFT_NOT_FOUND");
+    try {
+      await this.dataSource.query(
+        `select public.reject_knowledge_draft(
+           $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::text, $7::text
+         )`,
+        [...this.reviewArgs(scope), input.draftId, "REJECTED_BY_ADMIN", "Draft ditolak."],
+      );
+    } catch (error) {
+      throw this.reviewError(error, "DRAFT_REJECT_FAILED");
+    }
+  }
+
+  async approveDraft(
+    scope: KnowledgeScope,
+    input: {
+      sourceId: string;
+      draftId: string;
+      expectedVersion: number;
+      markdown: string;
+    },
+  ) {
+    const spaceId = await this.spaceId(scope);
+    const drafts = await this.dataSource.query<
+      Array<{ revision_id: string | null; version: number; title: string }>
+    >(
+      `select d.revision_id, d.version, s.title
+         from public.knowledge_parse_drafts d
+         join public.knowledge_sources s
+           on s.id = d.source_id and s.knowledge_space_id = d.knowledge_space_id
+        where d.id = $1 and d.source_id = $2 and d.knowledge_space_id = $3`,
+      [input.draftId, input.sourceId, spaceId],
+    );
+    const draft = drafts.at(0);
+    if (!draft) throw new AppError(404, "KNOWLEDGE_DRAFT_NOT_FOUND");
+    if (draft.version !== input.expectedVersion) {
+      throw new AppError(409, "DRAFT_VERSION_CONFLICT");
+    }
+    const normalized = input.markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const bytes = new TextEncoder().encode(normalized);
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const revisionId = draft.revision_id ?? randomUUID();
+    const path = `${this.storagePrefix(scope)}/${input.sourceId}/revisions/${revisionId}/${checksum}.md`;
+    await this.storage.putObject({
+      bucket: this.storage.buckets.knowledge,
+      key: path,
+      body: Buffer.from(bytes),
+      contentType: "text/markdown",
+    });
+    try {
+      const rows = await this.dataSource.query<
+        Array<{ revision_id: string; edit_version: number; job_id: string; status: string }>
+      >(
+        `select * from public.approve_knowledge_parse_draft(
+           $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid, $7::int,
+           $8::uuid, $9::text, $10::text, $11::text, $12::text
+         )`,
+        [
+          ...this.reviewArgs(scope),
+          input.sourceId,
+          input.draftId,
+          input.expectedVersion,
+          revisionId,
+          draft.title,
+          this.storage.buckets.knowledge,
+          path,
+          checksum,
+        ],
+      );
+      const row = rows.at(0);
+      if (!row) throw new Error("DRAFT_APPROVE_NO_RESULT");
+      return {
+        revisionId: row.revision_id,
+        editVersion: row.edit_version,
+        jobId: row.job_id,
+        status: "indexing" as const,
+        checksum,
+      };
+    } catch (error) {
+      throw this.reviewError(error, "DRAFT_APPROVE_FAILED");
+    }
+  }
+
+  async reparseSource(scope: KnowledgeScope, input: { sourceId: string; contentChecksum: string }) {
+    const rows = await this.dataSource.query<Array<{ draft_id: string; job_id: string }>>(
+      `select * from public.reparse_knowledge_source(
+         $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::text
+       )`,
+      [...this.reviewArgs(scope), input.sourceId, input.contentChecksum],
+    );
+    if (!rows[0]) throw new AppError(500, "REPARSE_FAILED");
+    return { draftId: rows[0].draft_id, jobId: rows[0].job_id };
+  }
+
+  async retryParse(scope: KnowledgeScope, input: { sourceId: string }) {
+    const rows = await this.dataSource.query<Array<{ job_id: string }>>(
+      `select public.retry_knowledge_parse(
+         $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid
+       ) as job_id`,
+      [...this.reviewArgs(scope), input.sourceId],
+    );
+    if (!rows[0]) throw new AppError(500, "RETRY_PARSE_FAILED");
+    return { jobId: rows[0].job_id };
+  }
   private collectionFilter(
     owner: OwnerFilter,
     query: Pick<KnowledgeCollectionQuery, "search" | "type" | "status">,

@@ -1,4 +1,4 @@
-import "server-only";
+﻿import "server-only";
 
 import { createHash } from "node:crypto";
 import sanitizeHtml from "sanitize-html";
@@ -212,7 +212,7 @@ function ownerFromJobRow(row: ScrapeJobApiRow): ResourceOwnerSummary {
   };
 }
 
-async function loadJobOwners(
+async function _loadJobOwners(
   supabase: ReturnType<typeof createAdminSupabase>,
   spaceIds: string[],
 ): Promise<Map<string, ResourceOwnerSummary>> {
@@ -599,7 +599,7 @@ async function loadKnowledgeLinksForIds(
   }));
 }
 
-async function loadSafeJob(
+async function _loadSafeJob(
   supabase: ReturnType<typeof createAdminSupabase>,
   spaceIds: string[],
   jobId: string,
@@ -623,7 +623,7 @@ function applyRange<T>(builder: T, from: number, to: number): T {
   return typeof ranged.range === "function" ? ranged.range(from, to) : ranged.limit(to - from + 1);
 }
 
-async function loadSafeAttempts(
+async function _loadSafeAttempts(
   supabase: ReturnType<typeof createAdminSupabase>,
   spaceIds: string[],
   jobId: string,
@@ -669,7 +669,7 @@ async function loadSafeAttempts(
   };
 }
 
-async function loadSafeResultsPage(
+async function _loadSafeResultsPage(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
   spaceIds: string[],
@@ -714,7 +714,7 @@ async function loadSafeResultsPage(
   };
 }
 
-async function loadAllDiscoveryResults(
+async function _loadAllDiscoveryResults(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
   spaceIds: string[],
@@ -747,7 +747,7 @@ async function loadAllDiscoveryResults(
   return rows.map((row) => mapResultSummary(row, links));
 }
 
-async function loadKnowledgeLinksPage(
+async function _loadKnowledgeLinksPage(
   supabase: ReturnType<typeof createAdminSupabase>,
   context: KnowledgeAuthorizationContext,
   spaceIds: string[],
@@ -863,58 +863,21 @@ export async function getScrapeJobDetail(input: {
   query: ScrapeJobDetailQuery;
 }): Promise<ScrapeJobDetailView | null> {
   assertTrustedContext(input.context);
-  const supabase = createAdminSupabase();
   const jobId = z.uuid().parse(input.jobId);
-  const spaceIds = await resolveSpaceIds(supabase, input.context);
-  const [job, attempts, results, discoveries, allDiscoveries, knowledgeLinks] = await Promise.all([
-    loadSafeJob(supabase, spaceIds, jobId),
-    loadSafeAttempts(supabase, spaceIds, jobId, input.query.attemptsPage ?? 1),
-    loadSafeResultsPage(
-      supabase,
-      input.context,
-      spaceIds,
-      jobId,
-      "content",
-      input.query.resultsPage ?? 1,
-    ),
-    loadSafeResultsPage(
-      supabase,
-      input.context,
-      spaceIds,
-      jobId,
-      "discovery",
-      input.query.discoveriesPage ?? 1,
-    ),
-    loadAllDiscoveryResults(supabase, input.context, spaceIds, jobId),
-    loadKnowledgeLinksPage(
-      supabase,
-      input.context,
-      spaceIds,
-      jobId,
-      input.query.knowledgeLinksPage ?? 1,
-    ),
-  ]);
-  if (!job) return null;
-  const owners = await loadJobOwners(
-    supabase,
-    typeof job.knowledge_space_id === "string" ? [job.knowledge_space_id] : [],
+  const params = new URLSearchParams({
+    resultsPage: String(input.query.resultsPage ?? 1),
+    discoveriesPage: String(input.query.discoveriesPage ?? 1),
+    attemptsPage: String(input.query.attemptsPage ?? 1),
+    pageSize: String(DEFAULT_PAGE_SIZE),
+  });
+  const result = await apiServerRequest<ScrapeJobDetailView>(
+    `${scrapeApiBasePath(input.context)}/${encodeURIComponent(jobId)}?${params.toString()}`,
   );
-  const owner = owners.get(job.knowledge_space_id as string);
-  if (!owner) throw new Error("RESOURCE_OWNER_INVALID");
-  return {
-    ...mapJobSummary(job, owner),
-    attempts: attempts.items,
-    attemptsPage: attempts,
-    results,
-    resultsPage: results,
-    discoveries,
-    discoveriesPage: discoveries,
-    allDiscoveries,
-    knowledgeLinks: knowledgeLinks.items,
-    knowledgeLinksPage: knowledgeLinks,
-    reviewedAt: (job.reviewed_at as string | null) ?? null,
-    terminalAt: (job.terminal_at as string | null) ?? null,
-  };
+  if (result.status === 404) return null;
+  if (!result.ok || !result.data) {
+    throw new Error("Detail pekerjaan tidak dapat dimuat.");
+  }
+  return result.data;
 }
 
 export async function loadOwnedDiscoveries(

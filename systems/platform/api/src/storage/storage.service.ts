@@ -56,6 +56,7 @@ export class StorageService implements OnModuleInit {
       attachments: this.config.STORAGE_BUCKET_ATTACHMENTS,
       staging: this.config.STORAGE_BUCKET_STAGING,
       knowledge: this.config.STORAGE_BUCKET_KNOWLEDGE,
+      scrape: this.config.STORAGE_BUCKET_WEB_SCRAPE,
       skills: this.config.STORAGE_BUCKET_SKILLS,
       logos: this.config.STORAGE_BUCKET_LOGOS,
     } as const;

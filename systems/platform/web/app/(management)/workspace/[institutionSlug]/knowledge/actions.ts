@@ -85,8 +85,9 @@ export async function resetDraftAction(
     await requireInstitutionAdmin(institutionSlug),
     institutionSlug,
   );
-  await resetKnowledgeDraft({ ...input, context });
+  const result = await resetKnowledgeDraft({ ...input, context });
   refresh(institutionSlug, workspaceScope(context), input.sourceId);
+  return result;
 }
 
 export async function rejectDraftAction(
