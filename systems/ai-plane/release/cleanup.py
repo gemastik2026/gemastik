@@ -41,43 +41,61 @@ def inventory(root: Path, active_sha: str) -> dict:
 
     stopped = _run(
         [
-            "docker", "ps", "-a", "--filter", f"label={CONTAINER_LABEL}",
-            "--format", "{{.ID}}\t{{.Image}}\t{{.Status}}",
+            "docker",
+            "ps",
+            "-a",
+            "--filter",
+            f"label={CONTAINER_LABEL}",
+            "--format",
+            "{{.ID}}\t{{.Image}}\t{{.Status}}",
         ]
     )
     if stopped.returncode == 0 and stopped.stdout.strip():
         for line in stopped.stdout.strip().split("\n"):
             parts = line.split("\t")
             if len(parts) == 3:
-                report["containers"].append({
-                    "id": parts[0], "image": parts[1], "status": parts[2],
-                })
+                report["containers"].append(
+                    {
+                        "id": parts[0],
+                        "image": parts[1],
+                        "status": parts[2],
+                    }
+                )
 
     images = _run(
         [
-            "docker", "images", "--filter", f"label={IMAGE_LABEL}",
-            "--format", "{{.ID}}\t{{.Repository}}\t{{.Tag}}\t{{.Size}}",
+            "docker",
+            "images",
+            "--filter",
+            f"label={IMAGE_LABEL}",
+            "--format",
+            "{{.ID}}\t{{.Repository}}\t{{.Tag}}\t{{.Size}}",
         ]
     )
     if images.returncode == 0 and images.stdout.strip():
         for line in images.stdout.strip().split("\n"):
             parts = line.split("\t")
             if len(parts) >= 3:
-                report["images"].append({
-                    "id": parts[0], "repository": parts[1], "tag": parts[2],
-                    "size": parts[3] if len(parts) > 3 else "",
-                })
+                report["images"].append(
+                    {
+                        "id": parts[0],
+                        "repository": parts[1],
+                        "tag": parts[2],
+                        "size": parts[3] if len(parts) > 3 else "",
+                    }
+                )
 
     index_slots = root / "data" / "index-slots"
     if index_slots.is_dir():
         for child in sorted(index_slots.iterdir()):
             if child.is_dir() and child.name != active_sha and SLOT_PATTERN.match(child.name):
-                size = sum(
-                    f.stat().st_size for f in child.rglob("*") if f.is_file()
+                size = sum(f.stat().st_size for f in child.rglob("*") if f.is_file())
+                report["directories"].append(
+                    {
+                        "path": str(child),
+                        "size": size,
+                    }
                 )
-                report["directories"].append({
-                    "path": str(child), "size": size,
-                })
                 report["total_bytes"] += size
 
     for data_dir in ["evaluator", "office-converter"]:
@@ -91,9 +109,12 @@ def inventory(root: Path, active_sha: str) -> dict:
     if mineru_output.is_dir():
         for child in mineru_output.iterdir():
             if child.is_dir():
-                report["directories"].append({
-                    "path": str(child), "size": 0,
-                })
+                report["directories"].append(
+                    {
+                        "path": str(child),
+                        "size": 0,
+                    }
+                )
 
     report["inventory_sha256"] = _sha256(report)
     return report
@@ -103,7 +124,9 @@ def apply_inventory(inventory_path: Path, confirm_digest: str) -> list[dict]:
     report = json.loads(inventory_path.read_text())
     current_digest = _sha256(report)
     if current_digest != confirm_digest:
-        raise CleanupRefused(f"confirmation digest mismatch: {current_digest[:16]}... != {confirm_digest[:16]}...")
+        raise CleanupRefused(
+            f"confirmation digest mismatch: {current_digest[:16]}... != {confirm_digest[:16]}..."
+        )
     removed: list[dict] = []
     for entry in report.get("directories", []):
         p = Path(entry["path"])

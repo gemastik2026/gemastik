@@ -38,19 +38,14 @@ class ResetError(RuntimeError):
 def require_confirmation() -> None:
     if os.getenv(CONFIRM_FLAG) != "true":
         raise ResetError(
-            f"Setel {CONFIRM_FLAG}=true untuk menghapus objek PPID lama "
-            "di schema public"
+            f"Setel {CONFIRM_FLAG}=true untuk menghapus objek PPID lama di schema public"
         )
 
 
 def owner_dsn() -> str:
     if not settings.DATABASE_MIGRATION_URL:
-        raise ResetError(
-            "DATABASE_MIGRATION_URL owner wajib diatur untuk reset schema"
-        )
-    return database_dsn(
-        settings.database_connection_url(migration=True), require_ssl=True
-    )
+        raise ResetError("DATABASE_MIGRATION_URL owner wajib diatur untuk reset schema")
+    return database_dsn(settings.database_connection_url(migration=True), require_ssl=True)
 
 
 def assert_named_tables(cursor) -> list[str]:
@@ -71,8 +66,7 @@ def assert_named_tables(cursor) -> list[str]:
             continue
         if row[0] != "r":
             raise ResetError(
-                f"Objek public.{name} bukan tabel biasa (relkind={row[0]!r}); "
-                "reset dibatalkan"
+                f"Objek public.{name} bukan tabel biasa (relkind={row[0]!r}); reset dibatalkan"
             )
         existing.append(name)
     return existing
@@ -87,9 +81,7 @@ def reset() -> list[str]:
             cursor.execute("SELECT current_user")
             current_user = cursor.fetchone()[0]
             if current_user == "ppid_app":
-                raise ResetError(
-                    "Reset wajib memakai koneksi owner, bukan ppid_app"
-                )
+                raise ResetError("Reset wajib memakai koneksi owner, bukan ppid_app")
             existing = assert_named_tables(cursor)
             for name in existing:
                 cursor.execute(f'DROP TABLE IF EXISTS public."{name}"')

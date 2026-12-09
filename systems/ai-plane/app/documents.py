@@ -41,10 +41,30 @@ OFFICE_TYPES = {
     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": ".xlsx",
     "application/vnd.openxmlformats-officedocument.presentationml.presentation": ".pptx",
 }
-BLOCKED_OFFICE_SUFFIXES = frozenset({
-    ".exe", ".dll", ".so", ".dylib", ".bat", ".cmd", ".ps1", ".vbs", ".js", ".jar",
-    ".class", ".swf", ".wsf", ".sh", ".bash", ".py", ".rb", ".hta", ".msi", ".msp",
-})
+BLOCKED_OFFICE_SUFFIXES = frozenset(
+    {
+        ".exe",
+        ".dll",
+        ".so",
+        ".dylib",
+        ".bat",
+        ".cmd",
+        ".ps1",
+        ".vbs",
+        ".js",
+        ".jar",
+        ".class",
+        ".swf",
+        ".wsf",
+        ".sh",
+        ".bash",
+        ".py",
+        ".rb",
+        ".hta",
+        ".msi",
+        ".msp",
+    }
+)
 OFFICE_CONTAINER_MAGIC_TYPES = frozenset({"application/zip", "application/x-zip-compressed"})
 
 MEDIA_EXTENSIONS = {
@@ -117,7 +137,7 @@ ATTACHED_TEMPLATE_RELATIONSHIP_TYPE = (
 
 def is_windows_local_file_target(target: str) -> bool:
     prefix = "file:///"
-    path = target[len(prefix):] if target.casefold().startswith(prefix) else ""
+    path = target[len(prefix) :] if target.casefold().startswith(prefix) else ""
     return len(path) >= 3 and path[0].isalpha() and path[1] == ":" and path[2] in "/\\"
 
 
@@ -153,7 +173,11 @@ def inspect_office(
         total += info.file_size
         if total > max_expanded_bytes:
             raise DocumentError("DOCUMENT_LIMIT_EXCEEDED")
-        if "vbaproject.bin" in name.lower() or "embeddings/" in name.lower() or "oleobject" in name.lower():
+        if (
+            "vbaproject.bin" in name.lower()
+            or "embeddings/" in name.lower()
+            or "oleobject" in name.lower()
+        ):
             has_macro = True
         if "EncryptedPackage" in name or "EncryptionInfo" in name:
             has_encrypted = True
@@ -455,9 +479,7 @@ class DocumentService:
         if state == "processed":
             chunk_ids = list(row.get("chunks_list") or [])
             full_doc, text_rows, vector_rows = await asyncio.gather(
-                rag.full_docs.get_by_id(
-                    self.internal_id(metadata.documentKey, metadata.mediaType)
-                ),
+                rag.full_docs.get_by_id(self.internal_id(metadata.documentKey, metadata.mediaType)),
                 rag.text_chunks.get_by_ids(chunk_ids),
                 rag.chunks_vdb.get_by_ids(chunk_ids),
             )

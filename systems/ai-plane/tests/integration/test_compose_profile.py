@@ -10,7 +10,10 @@ def test_compose_has_exactly_four_services() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     assert compose["name"] == "faishal-gemastik-ai-plane"
     assert set(compose["services"]) == {
-        "lightrag-adapter", "lightrag-postgres", "mineru-api", "ai-inference",
+        "lightrag-adapter",
+        "lightrag-postgres",
+        "mineru-api",
+        "ai-inference",
     }
 
 
@@ -41,14 +44,15 @@ def test_ai_inference_uses_gpu_1() -> None:
 
 def test_mineru_api_and_ai_inference_share_image() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
-    assert compose["services"]["mineru-api"]["image"] == compose["services"]["ai-inference"]["image"]
+    assert (
+        compose["services"]["mineru-api"]["image"] == compose["services"]["ai-inference"]["image"]
+    )
 
 
 def test_network_membership() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     networks = {
-        name: set(service.get("networks", []))
-        for name, service in compose["services"].items()
+        name: set(service.get("networks", [])) for name, service in compose["services"].items()
     }
     assert networks == {
         "lightrag-adapter": {"storage", "documents", "inference", "ollama-egress"},
@@ -62,7 +66,10 @@ def test_lightrag_adapter_ollama_egress_is_not_internal() -> None:
     compose = yaml.safe_load((ROOT / "compose.yml").read_text())
     assert compose["networks"]["ollama-egress"]["internal"] is False
     assert set(compose["services"]["lightrag-adapter"]["networks"]) == {
-        "storage", "documents", "inference", "ollama-egress",
+        "storage",
+        "documents",
+        "inference",
+        "ollama-egress",
     }
 
 
@@ -91,7 +98,10 @@ def test_mineru_api_mounts_locked_pipeline_snapshot() -> None:
     pipeline_volume = next(volume for volume in volumes if ":/models/mineru-pipeline:ro" in volume)
     revision = lock["mineru"]["opendatalab/PDF-Extract-Kit-1.0"]
 
-    assert f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline:ro" in pipeline_volume
+    assert (
+        f"/data/models/mineru-pipeline/snapshots/{revision}:/models/mineru-pipeline:ro"
+        in pipeline_volume
+    )
 
 
 def test_mineru_parser_and_vllm_use_separate_python_dependency_views() -> None:

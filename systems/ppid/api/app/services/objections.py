@@ -42,10 +42,7 @@ def _objection_ticket_number(objection_id: int, created_at: datetime) -> str:
     if created_at.tzinfo is None:
         created_at = created_at.replace(tzinfo=timezone.utc)
     local_created_at = created_at.astimezone(JAKARTA_TZ)
-    return (
-        f"{objection_id:03d}/KBR/"
-        f"{ROMAN_MONTHS[local_created_at.month]}/{local_created_at.year}"
-    )
+    return f"{objection_id:03d}/KBR/{ROMAN_MONTHS[local_created_at.month]}/{local_created_at.year}"
 
 
 def _normalize_required(value: str) -> str:
@@ -150,9 +147,7 @@ class ObjectionService:
             )
 
         existing = session.exec(
-            select(KeberatanInformasi.id).where(
-                KeberatanInformasi.permohonan_id == request.id
-            )
+            select(KeberatanInformasi.id).where(KeberatanInformasi.permohonan_id == request.id)
         ).first()
         if existing is not None:
             issue = "Keberatan untuk permohonan ini sudah terdaftar"
@@ -186,14 +181,10 @@ class ObjectionService:
             )
 
         existing = session.exec(
-            select(KeberatanInformasi.id).where(
-                KeberatanInformasi.permohonan_id == request.id
-            )
+            select(KeberatanInformasi.id).where(KeberatanInformasi.permohonan_id == request.id)
         ).first()
         if existing is not None:
-            raise ObjectionAlreadyExistsError(
-                "Keberatan untuk permohonan ini sudah terdaftar"
-            )
+            raise ObjectionAlreadyExistsError("Keberatan untuk permohonan ini sudah terdaftar")
 
         created_at = utc_now()
         objection = KeberatanInformasi(

@@ -1,0 +1,17 @@
+.git/
+**/node_modules/
+**/.next/
+**/out/
+**/build/
+**/dist/
+**/coverage/
+**/playwright-report/
+**/test-results/
+**/.playwright/
+**/.playwright-cli/
+**/.cache/
+**/.venv/
+**/.ruff_cache/
+**/.worktrees/
+**/__pycache__/
+**/.data/

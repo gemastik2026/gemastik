@@ -35,6 +35,14 @@ def test_log_filter_removes_stage_timer_dimensions() -> None:
     )
     assert RedactingFilter().filter(record)
     rendered = record.getMessage()
-    for forbidden in ["prompt", "document", "image", "embedding", "workspace_key", "authorization", "signing"]:
+    for forbidden in [
+        "prompt",
+        "document",
+        "image",
+        "embedding",
+        "workspace_key",
+        "authorization",
+        "signing",
+    ]:
         assert forbidden not in rendered
     assert rendered == "[REDACTED]"

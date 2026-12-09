@@ -10,8 +10,14 @@ pytest_plugins = ["tests.helpers"]
 
 MODEL_TAGS_RESPONSE = {
     "models": [
-        {"name": "gemma4:26b", "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c"},
-        {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
+        {
+            "name": "gemma4:26b",
+            "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c",
+        },
+        {
+            "name": "bge-m3:latest",
+            "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+        },
     ]
 }
 
@@ -59,14 +65,22 @@ def test_parse_routes_do_not_acquire_workspace_cache(test_settings, fake_runtime
     headers = signed_headers(
         method="POST",
         path=f"/v1/workspaces/{'a' * 64}/parse-jobs",
-        body=b'{"parseJobKey":"' + b'c' * 64 + b'","filename":"test.txt","mediaType":"text/plain","inputChecksum":"' + b'a' * 64 + b'"}',
+        body=b'{"parseJobKey":"'
+        + b"c" * 64
+        + b'","filename":"test.txt","mediaType":"text/plain","inputChecksum":"'
+        + b"a" * 64
+        + b'"}',
         workspace="a" * 64,
         settings=test_settings,
     )
     with TestClient(app) as client:
         client.post(
             f"/v1/workspaces/{'a' * 64}/parse-jobs",
-            content=b'{"parseJobKey":"' + b'c' * 64 + b'","filename":"test.txt","mediaType":"text/plain","inputChecksum":"' + b'a' * 64 + b'"}',
+            content=b'{"parseJobKey":"'
+            + b"c" * 64
+            + b'","filename":"test.txt","mediaType":"text/plain","inputChecksum":"'
+            + b"a" * 64
+            + b'"}',
             headers={**headers, "content-type": "application/json"},
         )
     assert fake_runtime.cache.acquire.calls == 0
@@ -104,10 +118,21 @@ def test_ready_reports_mineru_api_and_reranker_without_vlm(test_settings, fake_r
     )
     mock_get = AsyncMock(
         side_effect=lambda url, **kw: (
-            httpx.Response(200, json={"models": [
-                {"name": "gemma4:26b", "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c"},
-                {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
-            ]})
+            httpx.Response(
+                200,
+                json={
+                    "models": [
+                        {
+                            "name": "gemma4:26b",
+                            "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c",
+                        },
+                        {
+                            "name": "bge-m3:latest",
+                            "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+                        },
+                    ]
+                },
+            )
             if "/api/tags" in str(url)
             else httpx.Response(200)
         )

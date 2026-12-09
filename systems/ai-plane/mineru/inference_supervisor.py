@@ -14,12 +14,8 @@ from pathlib import Path
 from typing import Any
 
 READINESS_MARKER = Path("/tmp/ai-inference-ready")
-PID_FILES = (
-    Path("/tmp/bge-reranker.pid"),
-)
-HEALTH_ENDPOINTS = (
-    "http://127.0.0.1:8001/health",
-)
+PID_FILES = (Path("/tmp/bge-reranker.pid"),)
+HEALTH_ENDPOINTS = ("http://127.0.0.1:8001/health",)
 LOCKED_SETTINGS = {
     "RERANKER_MODEL_PATH": "/models/bge-reranker-v2-m3",
     "RERANKER_SERVED_MODEL": "BAAI/bge-reranker-v2-m3",
@@ -160,9 +156,7 @@ def supervise(commands: Sequence[Sequence[str]]) -> int:
     processes: list[subprocess.Popen] = []
     try:
         for command in commands:
-            processes.append(
-                subprocess.Popen(list(command), start_new_session=True)
-            )
+            processes.append(subprocess.Popen(list(command), start_new_session=True))
     except OSError:
         _terminate_children(processes)
         _remove_runtime_files()
@@ -189,8 +183,7 @@ def supervise(commands: Sequence[Sequence[str]]) -> int:
             warmup_error.append(error)
 
     previous_handlers = {
-        signum: signal.signal(signum, handle_signal)
-        for signum in (signal.SIGTERM, signal.SIGINT)
+        signum: signal.signal(signum, handle_signal) for signum in (signal.SIGTERM, signal.SIGINT)
     }
     try:
         while True:

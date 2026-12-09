@@ -10,7 +10,6 @@ from jose import JWTError, jwt
 from passlib.context import CryptContext
 from sqlmodel import Session, select
 
-from .config import settings
 from .models import AdminUser
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
@@ -44,7 +43,9 @@ def require_trusted_origin(request: Request) -> None:
     normalized = _origin(submitted)
     allowed = {_origin(value) for value in request.app.state.admin_origins}
     if normalized is None or normalized not in allowed:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Origin permintaan tidak diizinkan")
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail="Origin permintaan tidak diizinkan"
+        )
 
 
 def get_password_hash(password: str) -> str:
@@ -81,7 +82,9 @@ def bootstrap_admin(engine, username: str, password: str) -> None:
 def check_login_rate_limit(request: Request) -> None:
     now = time.monotonic()
     key = request.client.host if request.client else "unknown"
-    attempts = [stamp for stamp in request.app.state.login_attempts.get(key, []) if now - stamp < 60]
+    attempts = [
+        stamp for stamp in request.app.state.login_attempts.get(key, []) if now - stamp < 60
+    ]
     if len(attempts) >= request.app.state.login_rate_limit_per_minute:
         raise HTTPException(status_code=429, detail="Terlalu banyak percobaan login")
     attempts.append(now)
@@ -89,7 +92,9 @@ def check_login_rate_limit(request: Request) -> None:
 
 
 def get_current_admin(request: Request) -> AdminUser:
-    credentials_error = HTTPException(status_code=401, detail="Sesi tidak valid atau telah berakhir")
+    credentials_error = HTTPException(
+        status_code=401, detail="Sesi tidak valid atau telah berakhir"
+    )
     token = request.cookies.get("access_token")
     if not token:
         raise credentials_error

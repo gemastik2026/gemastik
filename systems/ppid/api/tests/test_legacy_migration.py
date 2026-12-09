@@ -31,10 +31,7 @@ def test_find_source_file_rebases_container_and_windows_absolute_paths(tmp_path:
     expected.parent.mkdir(parents=True)
     expected.write_bytes(b"%PDF-test")
 
-    assert (
-        find_source_file("/app/uploads/applications/42/ktp.pdf", tmp_path)
-        == expected.resolve()
-    )
+    assert find_source_file("/app/uploads/applications/42/ktp.pdf", tmp_path) == expected.resolve()
     assert (
         find_source_file("C:/legacy/uploads/applications/42/ktp.pdf", tmp_path)
         == expected.resolve()
@@ -64,9 +61,7 @@ def test_target_dsn_safely_quotes_reserved_password_characters(monkeypatch) -> N
 
 
 def test_target_dsn_prefers_direct_migration_url(monkeypatch) -> None:
-    direct_url = (
-        "postgresql://owner:password@db.kaeqhpuzgmbohriyoftc.supabase.co/postgres"
-    )
+    direct_url = "postgresql://owner:password@db.kaeqhpuzgmbohriyoftc.supabase.co/postgres"
     monkeypatch.setenv("DATABASE_URL", "postgresql://runtime:password@pooler.test/postgres")
     monkeypatch.setenv("DATABASE_MIGRATION_URL", direct_url)
 

@@ -3,9 +3,13 @@ from __future__ import annotations
 from .test_integration import valid_research_request
 
 
-def test_mcp_integration_and_admin_workspace_are_the_only_operational_channels(client, integration_headers):
+def test_mcp_integration_and_admin_workspace_are_the_only_operational_channels(
+    client, integration_headers
+):
     request = valid_research_request()
-    validate = client.post("/integration/v1/research_clearance/validate", headers=integration_headers, json=request)
+    validate = client.post(
+        "/integration/v1/research_clearance/validate", headers=integration_headers, json=request
+    )
     assert validate.status_code == 200
     assert validate.json()["valid"] is True
 
@@ -18,18 +22,29 @@ def test_mcp_integration_and_admin_workspace_are_the_only_operational_channels(c
     submission = created.json()
 
     assert client.get("/integration/v1/services", headers=integration_headers).status_code == 200
-    assert client.get("/integration/v1/services/research_clearance/requirements", headers=integration_headers).status_code == 200
-    assert client.post(
-        "/integration/v1/status",
-        headers=integration_headers,
-        json={"ticket_number": submission["ticket_number"]},
-    ).json()["items"][0]["status"] == "submitted"
+    assert (
+        client.get(
+            "/integration/v1/services/research_clearance/requirements", headers=integration_headers
+        ).status_code
+        == 200
+    )
+    assert (
+        client.post(
+            "/integration/v1/status",
+            headers=integration_headers,
+            json={"ticket_number": submission["ticket_number"]},
+        ).json()["items"][0]["status"]
+        == "submitted"
+    )
 
-    assert client.post(
-        "/api/auth/login",
-        headers={"Origin": "http://testserver"},
-        json={"username": "admin-test", "password": "password-test-123"},
-    ).status_code == 200
+    assert (
+        client.post(
+            "/api/auth/login",
+            headers={"Origin": "http://testserver"},
+            json={"username": "admin-test", "password": "password-test-123"},
+        ).status_code
+        == 200
+    )
     listing = client.get("/api/admin/applications", params={"page_size": 50})
     assert listing.status_code == 200
     assert listing.json()["items"][0]["ticket_number"] == submission["ticket_number"]
@@ -42,7 +57,9 @@ def test_mcp_integration_and_admin_workspace_are_the_only_operational_channels(c
         json={"status": "under_review", "reason": "Pemeriksaan awal"},
     )
     assert decision.status_code == 200
-    assert next(event for event in decision.json()["events"] if event["status"] == "under_review")["actor_admin_id"]
+    assert next(event for event in decision.json()["events"] if event["status"] == "under_review")[
+        "actor_admin_id"
+    ]
 
     after_decision = client.post(
         "/integration/v1/status",
@@ -54,4 +71,9 @@ def test_mcp_integration_and_admin_workspace_are_the_only_operational_channels(c
 
     assert client.get("/api/services").status_code == 404
     assert client.post("/api/public/status", json={}).status_code == 404
-    assert client.get("/api/officer/applications", headers={"X-Officer-Token": "not-a-runtime-path"}).status_code == 404
+    assert (
+        client.get(
+            "/api/officer/applications", headers={"X-Officer-Token": "not-a-runtime-path"}
+        ).status_code
+        == 404
+    )

@@ -12,10 +12,7 @@ def test_adapter_uses_exact_lightrag_release() -> None:
     dependencies = project["project"]["dependencies"]
 
     assert "lightrag-hku[api]==1.5.4" in dependencies
-    assert all(
-        "offline-llm" not in item and "offline-storage" not in item
-        for item in dependencies
-    )
+    assert all("offline-llm" not in item and "offline-storage" not in item for item in dependencies)
 
 
 def test_every_build_input_is_immutable() -> None:
@@ -44,7 +41,9 @@ def test_lightrag_patch_supports_pipeline_without_forcing_vlm_server() -> None:
 
 
 def test_lightrag_patch_hunk_counts_are_valid() -> None:
-    patch_lines = (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text().splitlines()
+    patch_lines = (
+        (ROOT / "patches/lightrag-1.5.4-mineru-http-client.patch").read_text().splitlines()
+    )
     hunk_pattern = re.compile(r"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@")
 
     for index, line in enumerate(patch_lines):
@@ -55,7 +54,7 @@ def test_lightrag_patch_hunk_counts_are_valid() -> None:
         new_count = int(match.group(4) or "1")
         old_seen = 0
         new_seen = 0
-        for content in patch_lines[index + 1:]:
+        for content in patch_lines[index + 1 :]:
             if content.startswith(("@@ ", "--- ", "+++ ")):
                 break
             if content.startswith((" ", "-")):

@@ -69,7 +69,9 @@ def remove_persisted_documents(root: Path, documents: list[dict[str, object]]) -
             continue
 
 
-def persist_documents(root: Path, application_id: str, documents: list[DocumentInput]) -> list[dict[str, object]]:
+def persist_documents(
+    root: Path, application_id: str, documents: list[DocumentInput]
+) -> list[dict[str, object]]:
     root.mkdir(parents=True, exist_ok=True)
     stored: list[dict[str, object]] = []
     try:
@@ -86,7 +88,9 @@ def persist_documents(root: Path, application_id: str, documents: list[DocumentI
             if destination is None:
                 raise DocumentInputError("Berkas tidak valid")
             destination.parent.mkdir(parents=True, exist_ok=True)
-            file_descriptor, temporary_name = tempfile.mkstemp(prefix=f".{document_id}.", dir=destination.parent)
+            file_descriptor, temporary_name = tempfile.mkstemp(
+                prefix=f".{document_id}.", dir=destination.parent
+            )
             try:
                 with os.fdopen(file_descriptor, "wb") as handle:
                     handle.write(content)
@@ -99,12 +103,14 @@ def persist_documents(root: Path, application_id: str, documents: list[DocumentI
                 except FileNotFoundError:
                     pass
                 raise
-            stored.append({
-                **metadata,
-                "document_id": document_id,
-                "storage_key": storage_key,
-                "sha256": document.sha256.lower(),
-            })
+            stored.append(
+                {
+                    **metadata,
+                    "document_id": document_id,
+                    "storage_key": storage_key,
+                    "sha256": document.sha256.lower(),
+                }
+            )
     except Exception as error:
         remove_persisted_documents(root, stored)
         if isinstance(error, DocumentInputError):

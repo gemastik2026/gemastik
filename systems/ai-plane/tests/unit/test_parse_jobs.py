@@ -36,6 +36,7 @@ def fake_mineru(markdown_text: str):
     class FakeMinerU:
         async def download_into(self, raw_dir, source_path, upload_name=None):
             (raw_dir / "content.md").write_text(markdown_text)
+
     return FakeMinerU()
 
 
@@ -119,15 +120,12 @@ async def test_manifest_includes_quality_statistics(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(
-    tmp_path, monkeypatch
-):
+async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(tmp_path, monkeypatch):
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     calls: list[str] = []
 
     class HybridMinerU:
-
         async def download_into(self, raw_dir, source_path, upload_name=None):
             calls.append("hybrid")
             raise AssertionError("pipeline parsing must not start the hybrid client")
@@ -169,9 +167,7 @@ async def test_pdf_pipeline_failure_does_not_fallback_to_hybrid(
 
 
 @pytest.mark.asyncio
-async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(
-    tmp_path, monkeypatch
-):
+async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(tmp_path, monkeypatch):
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     calls: list[str] = []
@@ -187,8 +183,7 @@ async def test_production_pdf_profile_uses_mineru_pipeline_before_hybrid(
         async def download_into(self, raw_dir, source_path, upload_name=None):
             calls.append("pipeline")
             (raw_dir / "content.md").write_text(
-                "# Masterplan\n\n"
-                "Hasil OCR MinerU pipeline untuk dokumen PDF yang cukup panjang."
+                "# Masterplan\n\nHasil OCR MinerU pipeline untuk dokumen PDF yang cukup panjang."
             )
 
     monkeypatch.setattr(
@@ -233,9 +228,7 @@ async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(tmp_path, monke
 
     def fast_mineru():
         calls.append("chat-fast")
-        return fake_mineru(
-            "# Fast parser\n\nThis is the chat pipeline output with enough text."
-        )
+        return fake_mineru("# Fast parser\n\nThis is the chat pipeline output with enough text.")
 
     monkeypatch.setattr(
         "app.documents.magic.from_buffer",
@@ -267,9 +260,7 @@ async def test_chat_fast_profile_uses_the_non_vlm_mineru_factory(tmp_path, monke
 
 
 @pytest.mark.asyncio
-async def test_knowledge_image_appends_visual_description_to_ocr_markdown(
-    tmp_path, monkeypatch
-):
+async def test_knowledge_image_appends_visual_description_to_ocr_markdown(tmp_path, monkeypatch):
     image_body = base64.b64decode(
         "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk"
         "YAAAAAYAAjCB0C8AAAAASUVORK5CYII="
@@ -322,9 +313,7 @@ async def test_office_parse_forwards_original_bytes_to_mineru(
     tmp_path,
     monkeypatch,
 ):
-    media_type = (
-        "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-    )
+    media_type = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     output = io.BytesIO()
     with zipfile.ZipFile(output, "w") as archive:
         archive.writestr("word/document.xml", b"<document/>")
@@ -398,17 +387,15 @@ async def test_quality_floor_rejects_almost_empty_output(tmp_path):
 
 
 @pytest.mark.asyncio
-async def test_quality_floor_rejects_pdf_output_with_only_image_references(
-    tmp_path, monkeypatch
-):
+async def test_quality_floor_rejects_pdf_output_with_only_image_references(tmp_path, monkeypatch):
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     image_only_markdown = (
         "SI408 – Software Testing Module Designation and Responsible Lecturer\n\n"
         "![](images/page-1.jpg)\n\n"
-        "<img src=\"images/page-2.jpg\" alt=\"\">\n\n"
+        '<img src="images/page-2.jpg" alt="">\n\n'
         "![Page 3][page-three]\n\n"
-        "[page-three]: images/page-3.jpg \"Page scan\"\n"
+        '[page-three]: images/page-3.jpg "Page scan"\n'
     )
     monkeypatch.setattr(
         "app.documents.magic.from_buffer",
@@ -438,9 +425,7 @@ async def test_quality_floor_rejects_pdf_output_with_only_image_references(
 
 
 @pytest.mark.asyncio
-async def test_quality_floor_accepts_pdf_table_content_alongside_images(
-    tmp_path, monkeypatch
-):
+async def test_quality_floor_accepts_pdf_table_content_alongside_images(tmp_path, monkeypatch):
     pdf_body = valid_pdf()
     pdf_checksum = hashlib.sha256(pdf_body).hexdigest()
     table_markdown = (

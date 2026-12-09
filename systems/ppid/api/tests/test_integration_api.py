@@ -35,7 +35,9 @@ OBJECTION_DRAFT = {
 AUTH = {"Authorization": f"Bearer {INTEGRATION_TOKEN}"}
 
 
-def _integration_post(client: TestClient, path: str, json: dict, headers: dict | None = None) -> dict:
+def _integration_post(
+    client: TestClient, path: str, json: dict, headers: dict | None = None
+) -> dict:
     merged = {**AUTH}
     if headers:
         merged.update(headers)
@@ -359,8 +361,7 @@ def test_create_objection_is_idempotent_and_lookup_supports_objection(
     assert lookup["json"]["items"][0]["objection_type"] == draft["jenis_keberatan"]
     assert lookup["json"]["items"][0]["objection_reason"] == draft["alasan_keberatan"]
     assert not (
-        {"nik", "nama_lengkap", "email", "alamat", "no_telpon"}
-        & set(lookup["json"]["items"][0])
+        {"nik", "nama_lengkap", "email", "alamat", "no_telpon"} & set(lookup["json"]["items"][0])
     )
 
 
@@ -469,9 +470,7 @@ def test_create_objection_with_two_optional_documents_via_multipart(
             )
         ).one()
         files = session.exec(
-            select(BerkasKeberatan).where(
-                BerkasKeberatan.keberatan_id == objection.id
-            )
+            select(BerkasKeberatan).where(BerkasKeberatan.keberatan_id == objection.id)
         ).all()
         assert {file.jenis_berkas for file in files} == {"ktp", "dokumen_pendukung"}
 

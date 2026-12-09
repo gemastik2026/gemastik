@@ -158,12 +158,8 @@ async def validated_vllm_rerank(
     valid_indices = all(
         type(index) is int and 0 <= index < len(documents) for index in indices
     ) and len(indices) == len(set(indices))
-    valid_scores = all(
-        type(score) in (int, float) and math.isfinite(score) for score in scores
-    )
-    ordered = valid_scores and all(
-        left >= right for left, right in zip(scores, scores[1:])
-    )
+    valid_scores = all(type(score) in (int, float) and math.isfinite(score) for score in scores)
+    ordered = valid_scores and all(left >= right for left, right in zip(scores, scores[1:]))
     if not results or not valid_indices or not valid_scores or not ordered:
         raise DependencyFailure("RERANKER_UNAVAILABLE")
     return results
@@ -228,9 +224,7 @@ def create_lightrag(
                 timeout=600 if role in {"extract", "vlm"} else settings.query_timeout_seconds,
                 num_ctx=int(values.get("num_ctx", 32768)),
                 max_output=(
-                    int(values["max_output"])
-                    if values.get("max_output") is not None
-                    else None
+                    int(values["max_output"]) if values.get("max_output") is not None else None
                 ),
                 lease_coordinator=lease_coordinator,
                 workload="ingestion" if role in {"extract", "vlm"} else "query",

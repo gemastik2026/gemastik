@@ -5,12 +5,8 @@ import urllib.request
 from pathlib import Path
 
 READINESS_MARKER = Path("/tmp/ai-inference-ready")
-PID_FILES = (
-    Path("/tmp/bge-reranker.pid"),
-)
-HEALTH_ENDPOINTS = (
-    "http://127.0.0.1:8001/health",
-)
+PID_FILES = (Path("/tmp/bge-reranker.pid"),)
+HEALTH_ENDPOINTS = ("http://127.0.0.1:8001/health",)
 
 
 def _pid_is_alive(pid_file: Path) -> bool:

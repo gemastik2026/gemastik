@@ -64,13 +64,13 @@ class FakePool:
         if workload in ("evaluation", "ingestion"):
             if any(w["workload"] == "query" for w in self.waiters.values()):
                 return False
-            if any(l["workload"] in ("query", "evaluation") for l in self.leases.values()):
+            if any(lease["workload"] in ("query", "evaluation") for lease in self.leases.values()):
                 return False
         elif workload == "query":
-            if any(l["workload"] == "evaluation" for l in self.leases.values()):
+            if any(lease["workload"] == "evaluation" for lease in self.leases.values()):
                 if not (owner_id in self.leases and self.leases[owner_id]["workload"] == "query"):
                     return False
-            if sum(1 for l in self.leases.values() if l["workload"] == "query") >= 5:
+            if sum(1 for lease in self.leases.values() if lease["workload"] == "query") >= 5:
                 return False
 
         self.leases[owner_id] = {

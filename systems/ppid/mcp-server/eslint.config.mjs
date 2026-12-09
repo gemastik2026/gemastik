@@ -1,15 +1,3 @@
-import tseslint from "typescript-eslint";
+import { createNodeConfig } from "../../../eslint.config.mjs";
 
-export default tseslint.config(
-  { ignores: ["dist", "node_modules"] },
-  {
-    files: ["src/**/*.ts", "tests/**/*.ts"],
-    extends: [...tseslint.configs.recommended],
-    rules: {
-      "@typescript-eslint/no-unused-vars": [
-        "error",
-        { argsIgnorePattern: "^_", varsIgnorePattern: "^_" },
-      ],
-    },
-  },
-);
+export default createNodeConfig(import.meta.dirname);

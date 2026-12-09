@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 def _default_factory(workspace: str) -> Any:
     from app.models import create_lightrag
+
     return create_lightrag(workspace)
 
 

@@ -45,8 +45,7 @@ def _revoke_supabase_roles() -> None:
 def upgrade() -> None:
     op.execute("ALTER TABLE ppid.integration_idempotency ENABLE ROW LEVEL SECURITY")
     op.execute(
-        "DROP POLICY IF EXISTS integration_idempotency_ppid_app_all "
-        "ON ppid.integration_idempotency"
+        "DROP POLICY IF EXISTS integration_idempotency_ppid_app_all ON ppid.integration_idempotency"
     )
     op.execute(
         "CREATE POLICY integration_idempotency_ppid_app_all "
@@ -62,9 +61,10 @@ def upgrade() -> None:
 
 def downgrade() -> None:
     op.execute(
-        "DROP POLICY IF EXISTS integration_idempotency_ppid_app_all "
-        "ON ppid.integration_idempotency"
+        "DROP POLICY IF EXISTS integration_idempotency_ppid_app_all ON ppid.integration_idempotency"
     )
     op.execute("REVOKE ALL PRIVILEGES ON TABLE ppid.integration_idempotency FROM ppid_app")
-    op.execute("REVOKE ALL PRIVILEGES ON SEQUENCE ppid.integration_idempotency_id_seq FROM ppid_app")
+    op.execute(
+        "REVOKE ALL PRIVILEGES ON SEQUENCE ppid.integration_idempotency_id_seq FROM ppid_app"
+    )
     op.execute("ALTER TABLE ppid.integration_idempotency DISABLE ROW LEVEL SECURITY")

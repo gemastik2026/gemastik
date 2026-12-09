@@ -6,7 +6,7 @@ import secrets
 from datetime import datetime, timezone
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from sqlalchemy import func
@@ -14,10 +14,22 @@ from sqlmodel import Session, select
 
 from .config import settings
 from .db import build_engine, init_db
-from .documents import DocumentInputError, document_path, persist_documents, remove_persisted_documents
+from .documents import (
+    DocumentInputError,
+    document_path,
+    persist_documents,
+    remove_persisted_documents,
+)
 from .domain import SERVICE_CATALOG, service_definition, validate_draft
 from .models import AdminUser, Application, ApplicationEvent, now_utc
-from .schemas import AdminApplicationPage, AdminDecision, AdminRead, DraftRequest, LoginRequest, StatusRequest
+from .schemas import (
+    AdminApplicationPage,
+    AdminDecision,
+    AdminRead,
+    DraftRequest,
+    LoginRequest,
+    StatusRequest,
+)
 from .security import (
     bootstrap_admin,
     check_login_rate_limit,
@@ -30,7 +42,11 @@ from .security import (
 
 
 def _request_hash(service_code: str, body: DraftRequest) -> str:
-    canonical = json.dumps({"service_code": service_code, **body.model_dump(mode="json")}, sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(
+        {"service_code": service_code, **body.model_dump(mode="json")},
+        sort_keys=True,
+        separators=(",", ":"),
+    )
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -50,7 +66,13 @@ def _event_payload(event: ApplicationEvent, include_actor: bool = False) -> dict
     return result
 
 
-def _safe_application(application: Application, events: list[ApplicationEvent], *, detail: bool = False, admin: AdminUser | None = None) -> dict[str, object]:
+def _safe_application(
+    application: Application,
+    events: list[ApplicationEvent],
+    *,
+    detail: bool = False,
+    admin: AdminUser | None = None,
+) -> dict[str, object]:
     payload = json.loads(application.payload_json)
     result: dict[str, object] = {
         "ticket_number": application.ticket_number,
@@ -65,7 +87,10 @@ def _safe_application(application: Application, events: list[ApplicationEvent], 
         result["payload"] = payload
         result["documents"] = [
             {
-                **{key: document.get(key) for key in ("field_key", "filename", "mime_type", "size_bytes")},
+                **{
+                    key: document.get(key)
+                    for key in ("field_key", "filename", "mime_type", "size_bytes")
+                },
                 **({"document_id": document["document_id"]} if document.get("document_id") else {}),
             }
             for document in json.loads(application.documents_json)
@@ -96,11 +121,13 @@ def _status_page(
 
 
 def _application_events(session: Session, application_id: str) -> list[ApplicationEvent]:
-    return list(session.exec(
-        select(ApplicationEvent)
-        .where(ApplicationEvent.application_id == application_id)
-        .order_by(ApplicationEvent.created_at, ApplicationEvent.id)
-    ).all())
+    return list(
+        session.exec(
+            select(ApplicationEvent)
+            .where(ApplicationEvent.application_id == application_id)
+            .order_by(ApplicationEvent.created_at, ApplicationEvent.id)
+        ).all()
+    )
 
 
 def _lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
@@ -121,13 +148,15 @@ def _lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
         total_items = session.exec(
             select(func.count(Application.id)).where(Application.nik == nik)
         ).one()
-        applications = list(session.exec(
-            select(Application)
-            .where(Application.nik == nik)
-            .order_by(Application.created_at.desc(), Application.id.desc())
-            .offset((page - 1) * page_size)
-            .limit(page_size)
-        ).all())
+        applications = list(
+            session.exec(
+                select(Application)
+                .where(Application.nik == nik)
+                .order_by(Application.created_at.desc(), Application.id.desc())
+                .offset((page - 1) * page_size)
+                .limit(page_size)
+            ).all()
+        )
         return _status_page(
             applications,
             page=page,
@@ -137,7 +166,9 @@ def _lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
         )
 
 
-def _create_application(request: Request, service_code: str, body: DraftRequest) -> dict[str, object]:
+def _create_application(
+    request: Request, service_code: str, body: DraftRequest
+) -> dict[str, object]:
     if service_definition(service_code) is None:
         raise HTTPException(status_code=404, detail="Layanan tidak ditemukan")
     idempotency_key = request.headers.get("Idempotency-Key", "").strip()
@@ -145,17 +176,27 @@ def _create_application(request: Request, service_code: str, body: DraftRequest)
         raise HTTPException(status_code=400, detail="Idempotency-Key wajib diisi")
     request_hash = _request_hash(service_code, body)
     with Session(request.app.state.engine) as session:
-        existing = session.exec(select(Application).where(Application.idempotency_key == idempotency_key)).first()
+        existing = session.exec(
+            select(Application).where(Application.idempotency_key == idempotency_key)
+        ).first()
         if existing:
             if existing.request_hash != request_hash:
-                raise HTTPException(status_code=409, detail="Idempotency-Key sudah dipakai untuk payload lain")
+                raise HTTPException(
+                    status_code=409, detail="Idempotency-Key sudah dipakai untuk payload lain"
+                )
             return {"status": "duplicate", "ticket_number": existing.ticket_number}
-        validation = validate_draft(service_code, body.payload, [document.model_dump() for document in body.documents])
+        validation = validate_draft(
+            service_code, body.payload, [document.model_dump() for document in body.documents]
+        )
         if not validation["valid"]:
             raise HTTPException(status_code=422, detail=validation)
         ticket = f"DKP-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
         nik = body.payload.get("nik")
-        stored_nik = nik.strip() if isinstance(nik, str) and len(nik.strip()) == 16 and nik.strip().isdigit() else None
+        stored_nik = (
+            nik.strip()
+            if isinstance(nik, str) and len(nik.strip()) == 16 and nik.strip().isdigit()
+            else None
+        )
         application = Application(
             ticket_number=ticket,
             service_code=service_code,
@@ -167,10 +208,16 @@ def _create_application(request: Request, service_code: str, body: DraftRequest)
         )
         stored_documents: list[dict[str, object]] = []
         try:
-            stored_documents = persist_documents(request.app.state.document_storage_dir, application.id, body.documents)
+            stored_documents = persist_documents(
+                request.app.state.document_storage_dir, application.id, body.documents
+            )
             application.documents_json = json.dumps(stored_documents, sort_keys=True)
             session.add(application)
-            session.add(ApplicationEvent(application_id=application.id, status="submitted", reason="Pengajuan diterima"))
+            session.add(
+                ApplicationEvent(
+                    application_id=application.id, status="submitted", reason="Pengajuan diterima"
+                )
+            )
             session.commit()
         except DocumentInputError as error:
             remove_persisted_documents(request.app.state.document_storage_dir, stored_documents)
@@ -209,7 +256,9 @@ def create_app(
     app.state.admin_password = settings.admin_password if admin_password is None else admin_password
     app.state.session_secret = session_secret or settings.session_secret
     app.state.session_expire_minutes = session_expire_minutes or settings.session_expire_minutes
-    app.state.admin_origins = list(admin_origins if admin_origins is not None else settings.admin_origins)
+    app.state.admin_origins = list(
+        admin_origins if admin_origins is not None else settings.admin_origins
+    )
     app.state.cookie_secure = settings.cookie_secure if cookie_secure is None else cookie_secure
     app.state.cookie_samesite = cookie_samesite or settings.cookie_samesite
     app.state.cookie_domain = cookie_domain if cookie_domain is not None else settings.cookie_domain
@@ -224,14 +273,26 @@ def create_app(
     def health() -> dict[str, str]:
         return {"status": "ok"}
 
-    @app.post("/api/auth/login", response_model=AdminRead, dependencies=[Depends(require_trusted_origin)])
+    @app.post(
+        "/api/auth/login", response_model=AdminRead, dependencies=[Depends(require_trusted_origin)]
+    )
     def login(body: LoginRequest, request: Request, response: Response) -> AdminRead:
         check_login_rate_limit(request)
         with Session(request.app.state.engine) as session:
-            admin = session.exec(select(AdminUser).where(AdminUser.username == body.username.strip())).first()
-            if admin is None or not admin.is_active or not verify_password(body.password, admin.hashed_password):
+            admin = session.exec(
+                select(AdminUser).where(AdminUser.username == body.username.strip())
+            ).first()
+            if (
+                admin is None
+                or not admin.is_active
+                or not verify_password(body.password, admin.hashed_password)
+            ):
                 raise HTTPException(status_code=401, detail="Username atau password salah")
-            token = create_access_token(admin.username, request.app.state.session_secret, request.app.state.session_expire_minutes)
+            token = create_access_token(
+                admin.username,
+                request.app.state.session_secret,
+                request.app.state.session_expire_minutes,
+            )
             response.set_cookie(
                 "access_token",
                 token,
@@ -262,18 +323,28 @@ def create_app(
 
     @app.get("/integration/v1/services", dependencies=[Depends(require_integration_token)])
     def services() -> list[dict[str, object]]:
-        return [{key: value for key, value in service.items() if key not in {"fields", "documents"}} for service in SERVICE_CATALOG]
+        return [
+            {key: value for key, value in service.items() if key not in {"fields", "documents"}}
+            for service in SERVICE_CATALOG
+        ]
 
-    @app.get("/integration/v1/services/{service_code}/requirements", dependencies=[Depends(require_integration_token)])
+    @app.get(
+        "/integration/v1/services/{service_code}/requirements",
+        dependencies=[Depends(require_integration_token)],
+    )
     def requirements(service_code: str) -> dict[str, object]:
         service = service_definition(service_code)
         if service is None:
             raise HTTPException(status_code=404, detail="Layanan tidak ditemukan")
         return service
 
-    @app.post("/integration/v1/{service_code}/validate", dependencies=[Depends(require_integration_token)])
+    @app.post(
+        "/integration/v1/{service_code}/validate", dependencies=[Depends(require_integration_token)]
+    )
     def validate(service_code: str, request: DraftRequest) -> dict[str, object]:
-        return validate_draft(service_code, request.payload, [document.model_dump() for document in request.documents])
+        return validate_draft(
+            service_code, request.payload, [document.model_dump() for document in request.documents]
+        )
 
     @app.post("/integration/v1/status", dependencies=[Depends(require_integration_token)])
     def lookup_status(request: Request, body: StatusRequest) -> dict[str, object]:
@@ -298,7 +369,11 @@ def create_app(
                 "rejected": counts["rejected"],
             }
 
-    @app.get("/api/admin/applications", response_model=AdminApplicationPage, dependencies=[Depends(get_current_admin)])
+    @app.get(
+        "/api/admin/applications",
+        response_model=AdminApplicationPage,
+        dependencies=[Depends(get_current_admin)],
+    )
     def admin_applications(
         request: Request,
         status_filter: str | None = Query(default=None, alias="status"),
@@ -320,7 +395,8 @@ def create_app(
                 applications = [
                     application
                     for application in applications
-                    if needle in application.ticket_number.lower() or needle in _safe_name(json.loads(application.payload_json)).lower()
+                    if needle in application.ticket_number.lower()
+                    or needle in _safe_name(json.loads(application.payload_json)).lower()
                 ]
             total = len(applications)
             start = (page - 1) * page_size
@@ -331,22 +407,45 @@ def create_app(
             return {"items": items, "total": total, "page": page, "page_size": page_size}
 
     @app.get("/api/admin/applications/{ticket_number}", dependencies=[Depends(get_current_admin)])
-    def admin_application_detail(request: Request, ticket_number: str, admin: AdminUser = Depends(get_current_admin)) -> dict[str, object]:
+    def admin_application_detail(
+        request: Request, ticket_number: str, admin: AdminUser = Depends(get_current_admin)
+    ) -> dict[str, object]:
         with Session(request.app.state.engine) as session:
-            application = session.exec(select(Application).where(Application.ticket_number == ticket_number.strip().upper())).first()
+            application = session.exec(
+                select(Application).where(
+                    Application.ticket_number == ticket_number.strip().upper()
+                )
+            ).first()
             if application is None:
                 raise HTTPException(status_code=404, detail="Permohonan tidak ditemukan")
-            events = session.exec(select(ApplicationEvent).where(ApplicationEvent.application_id == application.id).order_by(ApplicationEvent.created_at)).all()
+            events = session.exec(
+                select(ApplicationEvent)
+                .where(ApplicationEvent.application_id == application.id)
+                .order_by(ApplicationEvent.created_at)
+            ).all()
             return _safe_application(application, list(events), detail=True, admin=admin)
 
-    @app.get("/api/admin/applications/{ticket_number}/documents/{document_id}", dependencies=[Depends(get_current_admin)])
-    def admin_application_document(request: Request, ticket_number: str, document_id: str) -> FileResponse:
+    @app.get(
+        "/api/admin/applications/{ticket_number}/documents/{document_id}",
+        dependencies=[Depends(get_current_admin)],
+    )
+    def admin_application_document(
+        request: Request, ticket_number: str, document_id: str
+    ) -> FileResponse:
         with Session(request.app.state.engine) as session:
-            application = session.exec(select(Application).where(Application.ticket_number == ticket_number.strip().upper())).first()
+            application = session.exec(
+                select(Application).where(
+                    Application.ticket_number == ticket_number.strip().upper()
+                )
+            ).first()
             if application is None:
                 raise HTTPException(status_code=404, detail="Berkas tidak ditemukan")
             document = next(
-                (candidate for candidate in json.loads(application.documents_json) if candidate.get("document_id") == document_id),
+                (
+                    candidate
+                    for candidate in json.loads(application.documents_json)
+                    if candidate.get("document_id") == document_id
+                ),
                 None,
             )
             if document is None:
@@ -360,7 +459,10 @@ def create_app(
                 filename=str(document.get("filename", "lampiran")),
             )
 
-    @app.post("/api/admin/applications/{ticket_number}/decision", dependencies=[Depends(require_trusted_origin)])
+    @app.post(
+        "/api/admin/applications/{ticket_number}/decision",
+        dependencies=[Depends(require_trusted_origin)],
+    )
     def admin_decision(
         request: Request,
         ticket_number: str,
@@ -372,7 +474,11 @@ def create_app(
         if len(reason) < 3:
             raise HTTPException(status_code=422, detail={"reason": "Alasan wajib diisi"})
         with Session(request.app.state.engine) as session:
-            application = session.exec(select(Application).where(Application.ticket_number == ticket_number.strip().upper())).first()
+            application = session.exec(
+                select(Application).where(
+                    Application.ticket_number == ticket_number.strip().upper()
+                )
+            ).first()
             if application is None:
                 raise HTTPException(status_code=404, detail="Permohonan tidak ditemukan")
             allowed = {"submitted": {"under_review"}, "under_review": {"approved", "rejected"}}
@@ -381,9 +487,20 @@ def create_app(
             application.status = decision.status
             application.updated_at = now_utc()
             session.add(application)
-            session.add(ApplicationEvent(application_id=application.id, status=decision.status, reason=reason, actor_admin_id=admin.id))
+            session.add(
+                ApplicationEvent(
+                    application_id=application.id,
+                    status=decision.status,
+                    reason=reason,
+                    actor_admin_id=admin.id,
+                )
+            )
             session.commit()
-            events = session.exec(select(ApplicationEvent).where(ApplicationEvent.application_id == application.id).order_by(ApplicationEvent.created_at)).all()
+            events = session.exec(
+                select(ApplicationEvent)
+                .where(ApplicationEvent.application_id == application.id)
+                .order_by(ApplicationEvent.created_at)
+            ).all()
             return _safe_application(application, list(events), detail=True, admin=admin)
 
     return app

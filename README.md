@@ -38,23 +38,148 @@ publik.
 
 ## Quick Start
 
-| Perintah | Keterangan |
-|---|---|
-| `npm run dev` | Aggregate development stack |
-| `npm run dev:platform` | Platform only |
-| `npm run dev:ppid` | PPID only |
-| `npm run dev:dukcapil` | Dukcapil only |
-| `npm run dev:dpmptsp` | DPMPTSP only |
-| `npm run up` | Aggregate production |
-| `npm run up:platform` | Platform production |
-| `npm run up:ai-plane` | AI Plane production (dengan Firecrawl) |
-| `npm run up:ppid` | PPID production |
-| `npm run build` | Build all images |
-| `npm run lint` | Lint all workspaces |
-| `npm run typecheck` | Typecheck all workspaces |
-| `npm test` | Run all tests |
-| `npm run test:ppid-api` | PPID API tests only |
-| `npm run verify` | Full verification suite |
+| Perintah                      | Keterangan                                                      |
+| ----------------------------- | --------------------------------------------------------------- |
+| `npm run dev`                 | Aggregate development stack                                     |
+| `npm run dev:platform`        | Platform only                                                   |
+| `npm run dev:ppid`            | PPID only                                                       |
+| `npm run dev:dukcapil`        | Dukcapil only                                                   |
+| `npm run dev:dpmptsp`         | DPMPTSP only                                                    |
+| `npm run up`                  | Aggregate production                                            |
+| `npm run up:platform`         | Platform production                                             |
+| `npm run up:ai-plane`         | AI Plane production (dengan Firecrawl)                          |
+| `npm run up:ppid`             | PPID production                                                 |
+| `npm run build`               | Build all images                                                |
+| `npm run lint`                | Lint all workspaces                                             |
+| `npm run typecheck`           | Typecheck all workspaces                                        |
+| `npm run format`              | Tulis ulang format Prettier                                     |
+| `npm run format:check`        | Periksa format tanpa menulis                                    |
+| `npm run lint:python`         | Lint seluruh berkas Python dengan Ruff                          |
+| `npm run format:python`       | Tulis ulang format Python dengan Ruff                           |
+| `npm run format:check:python` | Periksa format Python tanpa menulis                             |
+| `npm run lint:sql`            | Lint seluruh berkas SQL dengan SQLFluff                         |
+| `npm run lint:docker`         | Lint seluruh Dockerfile dengan Hadolint                         |
+| `npm run quality`             | Lint/typecheck JS/TS, format, Python, SQL, dan Docker sekaligus |
+| `npm test`                    | Run all tests                                                   |
+| `npm run test:ppid-api`       | PPID API tests only                                             |
+| `npm run verify`              | Full verification suite                                         |
+
+## Pemeriksaan Kualitas
+
+`npm run quality` menjalankan seluruh pemeriksaan statis yang wajib lolos:
+`lint`, `typecheck`, `format:check`, `lint:python`, `format:check:python`,
+`lint:sql`, dan `lint:docker`. `npm run verify` memakai `quality` sebagai
+pengganti pemanggilan lint dan typecheck yang terpisah. Lint dijalankan tanpa
+cache agar perubahan tipe lintas berkas tetap terdeteksi, dan setiap workspace
+memakai `eslint . --max-warnings 0` sehingga warning diperlakukan sebagai
+kegagalan.
+
+Pemeriksaan Python, SQL, dan Docker memindai filesystem, bukan hanya berkas Git
+yang sudah di-stage. Berkas baru yang belum di-track tetap ikut diperiksa.
+Seluruh perintah dirancang portabel dan dapat dijalankan dari PowerShell
+(Windows) maupun shell POSIX (Linux).
+
+### TypeScript, ESLint, dan Prettier
+
+Versi tooling dikunci di `package.json` dan `package-lock.json`:
+
+- TypeScript `6.0.3`
+- ESLint `9.39.5`
+- typescript-eslint `8.64.0`
+- Prettier `3.10.2`
+
+Konfigurasi ESLint bersama berada di `eslint.config.mjs` dan dipakai oleh
+delapan workspace. Berkas TypeScript/TSX memakai `strictTypeChecked` dengan
+`projectService`; berkas JavaScript/MJS/CJS memakai aturan `recommended`.
+Workspace Next.js memakai aturan Next.js/React, sedangkan workspace Vite memakai
+aturan React, React Hooks, dan React Refresh.
+
+Prettier memakai double quotes, semicolon, lebar 100 kolom, dan LF. Output build,
+cache, lockfile, serta tipe hasil generate dikecualikan melalui `.prettierignore`.
+
+### Pemasangan Ruff 0.14.0
+
+Ruff adalah satu-satunya alat lint dan format Python yang dipakai di repositori
+ini. Versi yang dipatok sama dengan versi di AI Plane:
+
+```bash
+# Linux/macOS (disarankan)
+pipx install ruff==0.14.0
+
+# Alternatif dengan Python
+python -m pip install --user ruff==0.14.0
+```
+
+Dependensi Ruff juga tercatat di `requirements-dev.txt` setiap API Python dan di
+`[project.optional-dependencies]` AI Plane, sehingga lingkungan pengembangan
+dapat memasangnya dengan dependensi pengujian. Pastikan direktori script Python
+(misalnya
+`~/.local/bin` atau `%APPDATA%\Python\Python3xx\Scripts`) ada di `PATH`, lalu
+verifikasi:
+
+```bash
+ruff --version
+# ruff 0.14.0
+```
+
+Konfigurasi memakai aturan lint bawaan Ruff dengan `line-length = 100` dan
+berada di `ruff.toml` pada root setiap sistem. `systems/ai-plane/ruff.toml` dan
+`systems/ppid/ruff.toml` menargetkan `py313`, sedangkan
+`systems/dukcapil/ruff.toml` dan `systems/dpmptsp/ruff.toml` menargetkan
+`py312`. Ruff menemukan konfigurasi terdekat secara hierarkis, sehingga satu
+pemanggilan `ruff check .` dari root tetap memakai target versi Python yang
+benar untuk setiap sistem. Cakupannya meliputi source, test, skrip, dan migrasi
+Alembic Python.
+
+### Pemasangan SQLFluff 4.6.0
+
+```bash
+# Linux/macOS (disarankan)
+pipx install sqlfluff==4.6.0
+
+# Alternatif dengan Python
+python -m pip install --user sqlfluff==4.6.0
+```
+
+Pastikan direktori script Python (misalnya `~/.local/bin` atau
+`%APPDATA%\Python\Python3xx\Scripts`) ada di `PATH`, lalu verifikasi:
+
+```bash
+sqlfluff --version
+# sqlfluff, version 4.6.0
+```
+
+Konfigurasi ada di `.sqlfluff`: dialek `postgres`, templater `raw`, aturan
+`CV01`, `CV05`, dan `LT12`, serta `large_file_skip_byte_limit = 0` agar berkas
+SQL besar tetap diperiksa. `.sqlfluffignore` mengecualikan output build dan
+dependency.
+
+### Pemasangan Hadolint 2.16.1
+
+Unduh binary rilis `v2.16.1` dari
+<https://github.com/hadolint/hadolint/releases/tag/v2.16.1>, lalu letakkan
+`hadolint` (Windows: `hadolint.exe`) di `PATH`.
+
+```bash
+# Linux x86_64
+curl -fsSL -o hadolint https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Linux-x86_64
+chmod +x hadolint && sudo mv hadolint /usr/local/bin/
+
+# Windows (PowerShell), lalu tambahkan folder tujuan ke PATH
+Invoke-WebRequest -Uri https://github.com/hadolint/hadolint/releases/download/v2.16.1/hadolint-Windows-x86_64.exe -OutFile hadolint.exe
+```
+
+Verifikasi:
+
+```bash
+hadolint --version
+# Haskell Dockerfile Linter 2.16.1
+```
+
+Konfigurasi ada di `.hadolint.yaml` dengan `failure-threshold: style`.
+`npm run lint:docker` memakai `scripts/lint-dockerfiles.mjs` untuk menemukan
+`Dockerfile`, `*.Dockerfile`, dan `Dockerfile.*` secara portabel di Windows dan
+Linux, termasuk berkas yang belum di-stage.
 
 ## Workspace Structure
 
@@ -70,20 +195,20 @@ publik.
 
 ## Service Ownership
 
-| Service | Owner | Container port | Public exposure |
-| --- | --- | ---: | --- |
-| `platform-web` | Platform | 3000 | Platform ingress |
-| `platform-scraping-worker` | Platform production | (host/worker profile) | — |
-| `ppid-web` | PPID | 8080 | PPID TLS ingress |
-| `ppid-api` | PPID | 8000 | private network only |
-| `ppid-mcp-server` | PPID | 8001 | PPID ingress `/mcp`; host port only in development |
-| `dukcapil-web` | Dukcapil admin workspace | 8080 | admin ingress only |
-| `dukcapil-api` | Dukcapil | 8000 | private network only |
-| `dukcapil-mcp-server` | Dukcapil | 8101 | Dukcapil ingress `/mcp`; host port only in development |
-| `dpmptsp-web` | DPMPTSP admin workspace | 8080 | admin ingress only |
-| `dpmptsp-api` | DPMPTSP | 8000 | private network only |
-| `dpmptsp-mcp-server` | DPMPTSP | 8201 | DPMPTSP ingress `/mcp`; host port only in development |
-| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; local OpenSSH tunnel (`127.0.0.1:13002`) |
+| Service                       | Owner                    |        Container port | Public exposure                                              |
+| ----------------------------- | ------------------------ | --------------------: | ------------------------------------------------------------ |
+| `platform-web`                | Platform                 |                  3000 | Platform ingress                                             |
+| `platform-scraping-worker`    | Platform production      | (host/worker profile) | —                                                            |
+| `ppid-web`                    | PPID                     |                  8080 | PPID TLS ingress                                             |
+| `ppid-api`                    | PPID                     |                  8000 | private network only                                         |
+| `ppid-mcp-server`             | PPID                     |                  8001 | PPID ingress `/mcp`; host port only in development           |
+| `dukcapil-web`                | Dukcapil admin workspace |                  8080 | admin ingress only                                           |
+| `dukcapil-api`                | Dukcapil                 |                  8000 | private network only                                         |
+| `dukcapil-mcp-server`         | Dukcapil                 |                  8101 | Dukcapil ingress `/mcp`; host port only in development       |
+| `dpmptsp-web`                 | DPMPTSP admin workspace  |                  8080 | admin ingress only                                           |
+| `dpmptsp-api`                 | DPMPTSP                  |                  8000 | private network only                                         |
+| `dpmptsp-mcp-server`          | DPMPTSP                  |                  8201 | DPMPTSP ingress `/mcp`; host port only in development        |
+| Firecrawl module (5 services) | AI Plane                 |  3002 (loopback only) | AI-server loopback; local OpenSSH tunnel (`127.0.0.1:13002`) |
 
 ## Migration Ownership
 
@@ -119,18 +244,18 @@ the Supabase Data API and unreachable through Platform credentials.
 
 ## Secret Ownership
 
-| Secret | Platform | PPID |
-|---|---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | web | — |
-| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web | — |
-| `SUPABASE_SECRET_KEY` | web, knowledge-worker | — |
-| `APP_URL` | web, knowledge-worker | — |
-| `POSTGRES_*` | — | ppid-api only |
-| `SECRET_KEY` | — | ppid-api |
-| `PPID_INTEGRATION_TOKEN` | — | ppid-api, ppid-mcp-server |
-| `PPID_MCP_ACCESS_TOKEN` | web (credential value) | ppid-mcp-server |
-| `PPID_MCP_ACCESS_TOKEN_NEXT` | — | ppid-mcp-server |
-| `DATABASE_MIGRATION_URL` | — | ppid-api (one-shot) |
+| Secret                                 | Platform               | PPID                      |
+| -------------------------------------- | ---------------------- | ------------------------- |
+| `NEXT_PUBLIC_SUPABASE_URL`             | web                    | —                         |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | web                    | —                         |
+| `SUPABASE_SECRET_KEY`                  | web, knowledge-worker  | —                         |
+| `APP_URL`                              | web, knowledge-worker  | —                         |
+| `POSTGRES_*`                           | —                      | ppid-api only             |
+| `SECRET_KEY`                           | —                      | ppid-api                  |
+| `PPID_INTEGRATION_TOKEN`               | —                      | ppid-api, ppid-mcp-server |
+| `PPID_MCP_ACCESS_TOKEN`                | web (credential value) | ppid-mcp-server           |
+| `PPID_MCP_ACCESS_TOKEN_NEXT`           | —                      | ppid-mcp-server           |
+| `DATABASE_MIGRATION_URL`               | —                      | ppid-api (one-shot)       |
 
 Database credentials (`POSTGRES_*`, `DATABASE_*`) appear only on `ppid-api`.
 
@@ -138,10 +263,10 @@ Database credentials (`POSTGRES_*`, `DATABASE_*`) appear only on `ppid-api`.
 
 Two distinct credentials control PPID MCP access:
 
-| Credential | Purpose | Owner |
-|---|---|---|
-| `PPID_MCP_ACCESS_TOKEN` | Platform-to-PPID MCP authentication | Platform web stores encrypted; PPID MCP server validates |
-| `PPID_INTEGRATION_TOKEN` | PPID MCP server-to-PPID API authentication | PPID MCP server and PPID API share |
+| Credential               | Purpose                                    | Owner                                                    |
+| ------------------------ | ------------------------------------------ | -------------------------------------------------------- |
+| `PPID_MCP_ACCESS_TOKEN`  | Platform-to-PPID MCP authentication        | Platform web stores encrypted; PPID MCP server validates |
+| `PPID_INTEGRATION_TOKEN` | PPID MCP server-to-PPID API authentication | PPID MCP server and PPID API share                       |
 
 ### Active/Next Overlap Rotation
 
@@ -279,18 +404,18 @@ Salin env contoh, lalu isi nilai khusus host:
 cp systems/ai-plane/.env.example systems/ai-plane/.env
 ```
 
-| Variabel | Keterangan |
-|---|---|
-| `AI_PLANE_HOME` | Direktori data absolut di host (mis. `/srv/ai-plane`) yang dapat ditulis oleh `AI_PLANE_UID`/`AI_PLANE_GID`; menyimpan model, index slot, dan data Firecrawl. |
-| `AI_PLANE_RELEASE_SHA` | Commit rilis 40 karakter; dipakai sebagai tag image dan argumen build. |
-| `AI_PLANE_UID` / `AI_PLANE_GID` | UID dan GID host yang menjalankan container; isi dengan output `id -u` dan `id -g`. |
-| `AI_PLANE_INDEX_SLOT` | Slot index aktif, mis. `default`. |
-| `AI_PLANE_OLLAMA_URL` | Endpoint Ollama yang dapat dijangkau container, default `http://host.docker.internal:11434`. |
-| `AI_PLANE_SERVICE_TOKEN` | Token layanan minimal 32 karakter acak. |
-| `AI_PLANE_SIGNING_SECRET` | Kunci penandatanganan base64 dari 32 byte acak. |
-| `POSTGRES_PASSWORD` | Kata sandi PostgreSQL LightRAG yang panjang dan acak. |
-| `FIRECRAWL_POSTGRES_PASSWORD` | Kata sandi PostgreSQL Firecrawl, minimal 32 karakter acak. |
-| `FIRECRAWL_BULL_AUTH_KEY` | Secret acak 32 karakter yang berbeda dari kata sandi. |
+| Variabel                        | Keterangan                                                                                                                                                    |
+| ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AI_PLANE_HOME`                 | Direktori data absolut di host (mis. `/srv/ai-plane`) yang dapat ditulis oleh `AI_PLANE_UID`/`AI_PLANE_GID`; menyimpan model, index slot, dan data Firecrawl. |
+| `AI_PLANE_RELEASE_SHA`          | Commit rilis 40 karakter; dipakai sebagai tag image dan argumen build.                                                                                        |
+| `AI_PLANE_UID` / `AI_PLANE_GID` | UID dan GID host yang menjalankan container; isi dengan output `id -u` dan `id -g`.                                                                           |
+| `AI_PLANE_INDEX_SLOT`           | Slot index aktif, mis. `default`.                                                                                                                             |
+| `AI_PLANE_OLLAMA_URL`           | Endpoint Ollama yang dapat dijangkau container, default `http://host.docker.internal:11434`.                                                                  |
+| `AI_PLANE_SERVICE_TOKEN`        | Token layanan minimal 32 karakter acak.                                                                                                                       |
+| `AI_PLANE_SIGNING_SECRET`       | Kunci penandatanganan base64 dari 32 byte acak.                                                                                                               |
+| `POSTGRES_PASSWORD`             | Kata sandi PostgreSQL LightRAG yang panjang dan acak.                                                                                                         |
+| `FIRECRAWL_POSTGRES_PASSWORD`   | Kata sandi PostgreSQL Firecrawl, minimal 32 karakter acak.                                                                                                    |
+| `FIRECRAWL_BULL_AUTH_KEY`       | Secret acak 32 karakter yang berbeda dari kata sandi.                                                                                                         |
 
 ### Menjalankan dan memverifikasi
 
@@ -336,11 +461,11 @@ npm run ai:tunnel
 The command uses the existing `ai-server` SSH alias (including its Cloudflare
 `ProxyCommand`) and binds only to loopback:
 
-| Host tunnel | AI-server loopback | Service |
-| --- | --- | --- |
-| `127.0.0.1:19621` | `127.0.0.1:9621` | LightRAG |
-| `127.0.0.1:13002` | `127.0.0.1:3002` | Firecrawl |
-| `127.0.0.1:21434` | `127.0.0.1:11434` | Ollama |
+| Host tunnel       | AI-server loopback | Service   |
+| ----------------- | ------------------ | --------- |
+| `127.0.0.1:19621` | `127.0.0.1:9621`   | LightRAG  |
+| `127.0.0.1:13002` | `127.0.0.1:3002`   | Firecrawl |
+| `127.0.0.1:21434` | `127.0.0.1:11434`  | Ollama    |
 
 Containers consume the tunnel through `host.docker.internal` with those local
 ports. Processes that run directly on the host use `127.0.0.1` with the same

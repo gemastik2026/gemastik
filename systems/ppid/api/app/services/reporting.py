@@ -103,11 +103,7 @@ class ReportingService:
         ).all()
         years = sorted(
             {
-                (
-                    value.replace(tzinfo=timezone.utc)
-                    if value.tzinfo is None
-                    else value
-                )
+                (value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value)
                 .astimezone(JAKARTA_TZ)
                 .year
                 for value in processed_values
@@ -128,17 +124,13 @@ class ReportingService:
         def count_requests(request_status: str | None = None) -> int:
             statement = select(func.count(PermohonanInformasi.id))
             if request_status:
-                statement = statement.where(
-                    PermohonanInformasi.status == request_status
-                )
+                statement = statement.where(PermohonanInformasi.status == request_status)
             return int(session.exec(statement).one())
 
         def count_objections(objection_status: str | None = None) -> int:
             statement = select(func.count(KeberatanInformasi.id))
             if objection_status:
-                statement = statement.where(
-                    KeberatanInformasi.status == objection_status
-                )
+                statement = statement.where(KeberatanInformasi.status == objection_status)
             return int(session.exec(statement).one())
 
         return DashboardSummary(

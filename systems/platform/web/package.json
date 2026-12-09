@@ -6,7 +6,7 @@
     "dev": "sh scripts/dev-with-cache-recovery.sh --webpack",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint .",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
@@ -83,12 +83,13 @@
     "@types/yauzl": "^3.4.0",
     "@types/yazl": "^3.3.1",
     "@vitejs/plugin-react": "^6.0.3",
-    "eslint": "^9.39.5",
+    "eslint": "9.39.5",
     "eslint-config-next": "^16.2.10",
+    "typescript-eslint": "8.64.0",
     "jsdom": "^29.1.1",
     "playwright": "^1.61.1",
     "tsx": "4.23.1",
-    "typescript": "^6.0.3",
+    "typescript": "6.0.3",
     "vitest": "^4.1.10"
   }
 }

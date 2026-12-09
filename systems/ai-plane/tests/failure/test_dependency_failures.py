@@ -97,15 +97,16 @@ async def test_old_revision_serves_during_failed_insertion(live_adapter):
     old_doc = {"documentKey": "v" * 64, "mediaType": "text/plain", "filename": "revision-v1.txt"}
     await live_adapter.ingest_document(FAULTY_WORKSPACE, old_doc)
     events = await live_adapter.query(FAULTY_WORKSPACE, "test revision serving")
-    assert any(
-        e.get("type") == "references" or e.get("references") is not None
-        for e in events
-    )
+    assert any(e.get("type") == "references" or e.get("references") is not None for e in events)
 
 
 @pytest.mark.asyncio
 async def test_pending_deactivation_serves_until_confirmed(live_adapter):
-    del_doc = {"documentKey": "d" * 64, "mediaType": "text/plain", "filename": "deactivate-test.txt"}
+    del_doc = {
+        "documentKey": "d" * 64,
+        "mediaType": "text/plain",
+        "filename": "deactivate-test.txt",
+    }
     await live_adapter.ingest_document(FAULTY_WORKSPACE, del_doc)
     await live_adapter.delete_document(FAULTY_WORKSPACE, del_doc)
     events = await live_adapter.query(FAULTY_WORKSPACE, "deactivation test")

@@ -13,15 +13,33 @@ SERVICE_CATALOG: list[dict[str, Any]] = [
         "handoff_message": "",
         "fields": [
             {"key": "applicant_name", "label": "Nama pemohon", "type": "text", "required": True},
-            {"key": "applicant_type", "label": "Jenis pemohon", "type": "select", "required": True, "options": ["individual", "organization"]},
+            {
+                "key": "applicant_type",
+                "label": "Jenis pemohon",
+                "type": "select",
+                "required": True,
+                "options": ["individual", "organization"],
+            },
             {"key": "project_title", "label": "Judul kegiatan", "type": "text", "required": True},
             {"key": "location", "label": "Lokasi kegiatan", "type": "textarea", "required": True},
             {"key": "start_date", "label": "Tanggal mulai", "type": "date", "required": True},
             {"key": "end_date", "label": "Tanggal selesai", "type": "date", "required": True},
         ],
         "documents": [
-            {"field_key": "research_letter", "label": "Surat pengantar", "required": True, "mime_types": ["application/pdf"], "max_bytes": 5_242_880},
-            {"field_key": "proposal", "label": "Proposal kegiatan", "required": True, "mime_types": ["application/pdf"], "max_bytes": 10_485_760},
+            {
+                "field_key": "research_letter",
+                "label": "Surat pengantar",
+                "required": True,
+                "mime_types": ["application/pdf"],
+                "max_bytes": 5_242_880,
+            },
+            {
+                "field_key": "proposal",
+                "label": "Proposal kegiatan",
+                "required": True,
+                "mime_types": ["application/pdf"],
+                "max_bytes": 10_485_760,
+            },
         ],
     },
     {
@@ -32,14 +50,36 @@ SERVICE_CATALOG: list[dict[str, Any]] = [
         "handoff_message": "",
         "fields": [
             {"key": "applicant_name", "label": "Nama pemohon", "type": "text", "required": True},
-            {"key": "business_name", "label": "Nama usaha atau organisasi", "type": "text", "required": True},
-            {"key": "placement", "label": "Lokasi pemasangan", "type": "textarea", "required": True},
+            {
+                "key": "business_name",
+                "label": "Nama usaha atau organisasi",
+                "type": "text",
+                "required": True,
+            },
+            {
+                "key": "placement",
+                "label": "Lokasi pemasangan",
+                "type": "textarea",
+                "required": True,
+            },
             {"key": "dimensions", "label": "Ukuran reklame", "type": "text", "required": True},
             {"key": "duration", "label": "Durasi pemasangan", "type": "text", "required": True},
         ],
         "documents": [
-            {"field_key": "design", "label": "Desain reklame", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 10_485_760},
-            {"field_key": "location_photo", "label": "Foto lokasi", "required": True, "mime_types": ["image/jpeg", "image/png"], "max_bytes": 5_242_880},
+            {
+                "field_key": "design",
+                "label": "Desain reklame",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 10_485_760,
+            },
+            {
+                "field_key": "location_photo",
+                "label": "Foto lokasi",
+                "required": True,
+                "mime_types": ["image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
         ],
     },
     {
@@ -49,16 +89,56 @@ SERVICE_CATALOG: list[dict[str, Any]] = [
         "external_handoff": True,
         "handoff_message": "Tahap lanjutan dapat memerlukan OSS atau sistem nasional terkait; sistem ini tidak mengklaim tahap eksternal berhasil.",
         "fields": [
-            {"key": "applicant_name", "label": "Nama tenaga kesehatan", "type": "text", "required": True},
-            {"key": "nik", "label": "NIK", "type": "text", "required": True, "pattern": r"^[0-9]{16}$"},
-            {"key": "profession", "label": "Profesi", "type": "select", "required": True, "options": ["nurse", "midwife", "pharmacist", "doctor", "other"]},
+            {
+                "key": "applicant_name",
+                "label": "Nama tenaga kesehatan",
+                "type": "text",
+                "required": True,
+            },
+            {
+                "key": "nik",
+                "label": "NIK",
+                "type": "text",
+                "required": True,
+                "pattern": r"^[0-9]{16}$",
+            },
+            {
+                "key": "profession",
+                "label": "Profesi",
+                "type": "select",
+                "required": True,
+                "options": ["nurse", "midwife", "pharmacist", "doctor", "other"],
+            },
             {"key": "facility_name", "label": "Nama fasilitas", "type": "text", "required": True},
-            {"key": "service_address", "label": "Alamat praktik", "type": "textarea", "required": True},
+            {
+                "key": "service_address",
+                "label": "Alamat praktik",
+                "type": "textarea",
+                "required": True,
+            },
         ],
         "documents": [
-            {"field_key": "identity", "label": "Identitas pemohon", "required": True, "mime_types": ["application/pdf", "image/jpeg", "image/png"], "max_bytes": 5_242_880},
-            {"field_key": "diploma", "label": "Ijazah atau sertifikat profesi", "required": True, "mime_types": ["application/pdf"], "max_bytes": 10_485_760},
-            {"field_key": "practice_recommendation", "label": "Rekomendasi praktik", "required": True, "mime_types": ["application/pdf"], "max_bytes": 5_242_880},
+            {
+                "field_key": "identity",
+                "label": "Identitas pemohon",
+                "required": True,
+                "mime_types": ["application/pdf", "image/jpeg", "image/png"],
+                "max_bytes": 5_242_880,
+            },
+            {
+                "field_key": "diploma",
+                "label": "Ijazah atau sertifikat profesi",
+                "required": True,
+                "mime_types": ["application/pdf"],
+                "max_bytes": 10_485_760,
+            },
+            {
+                "field_key": "practice_recommendation",
+                "label": "Rekomendasi praktik",
+                "required": True,
+                "mime_types": ["application/pdf"],
+                "max_bytes": 5_242_880,
+            },
         ],
     },
 ]
@@ -68,10 +148,17 @@ def service_definition(service_code: str) -> dict[str, Any] | None:
     return next((service for service in SERVICE_CATALOG if service["code"] == service_code), None)
 
 
-def validate_draft(service_code: str, payload: dict[str, Any], documents: list[dict[str, Any]]) -> dict[str, Any]:
+def validate_draft(
+    service_code: str, payload: dict[str, Any], documents: list[dict[str, Any]]
+) -> dict[str, Any]:
     service = service_definition(service_code)
     if service is None:
-        return {"valid": False, "missing_fields": [], "missing_documents": [], "issues": ["Layanan tidak ditemukan"]}
+        return {
+            "valid": False,
+            "missing_fields": [],
+            "missing_documents": [],
+            "issues": ["Layanan tidak ditemukan"],
+        }
     missing_fields: list[str] = []
     missing_documents: list[str] = []
     issues: list[str] = []

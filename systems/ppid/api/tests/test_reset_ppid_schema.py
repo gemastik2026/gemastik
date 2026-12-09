@@ -56,8 +56,11 @@ OWNER_SETTINGS = SimpleNamespace(
 )
 
 
-def _responder(current_user: str = "postgres", existing: set[str] | None = None,
-               relkinds: dict[str, str] | None = None):
+def _responder(
+    current_user: str = "postgres",
+    existing: set[str] | None = None,
+    relkinds: dict[str, str] | None = None,
+):
     existing = existing if existing is not None else set(LEGACY_TABLES)
     relkinds = relkinds or {}
 
@@ -74,13 +77,14 @@ def _responder(current_user: str = "postgres", existing: set[str] | None = None,
     return respond
 
 
-def _patch(monkeypatch: pytest.MonkeyPatch, connection: _FakeConnection,
-           settings: SimpleNamespace = OWNER_SETTINGS) -> None:
+def _patch(
+    monkeypatch: pytest.MonkeyPatch,
+    connection: _FakeConnection,
+    settings: SimpleNamespace = OWNER_SETTINGS,
+) -> None:
     monkeypatch.setenv(CONFIRM_FLAG, "true")
     monkeypatch.setattr(reset_ppid_schema, "settings", settings)
-    monkeypatch.setattr(
-        reset_ppid_schema.psycopg, "connect", lambda dsn: connection
-    )
+    monkeypatch.setattr(reset_ppid_schema.psycopg, "connect", lambda dsn: connection)
 
 
 def test_requires_confirmation_flag(monkeypatch: pytest.MonkeyPatch) -> None:

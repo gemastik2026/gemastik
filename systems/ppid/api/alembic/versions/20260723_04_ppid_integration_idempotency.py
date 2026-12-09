@@ -64,7 +64,15 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.drop_index("ix_integration_idempotency_created_at", table_name="integration_idempotency", schema="ppid")
-    op.drop_index("ix_integration_idempotency_permohonan_id", table_name="integration_idempotency", schema="ppid")
-    op.drop_index("ix_integration_idempotency_operation", table_name="integration_idempotency", schema="ppid")
+    op.drop_index(
+        "ix_integration_idempotency_created_at", table_name="integration_idempotency", schema="ppid"
+    )
+    op.drop_index(
+        "ix_integration_idempotency_permohonan_id",
+        table_name="integration_idempotency",
+        schema="ppid",
+    )
+    op.drop_index(
+        "ix_integration_idempotency_operation", table_name="integration_idempotency", schema="ppid"
+    )
     op.drop_table("integration_idempotency", schema="ppid")

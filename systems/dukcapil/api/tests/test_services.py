@@ -47,7 +47,9 @@ def test_invalid_nik_is_rejected_without_creating_application(client, integratio
 
 
 def test_requirements_are_owned_by_service_catalog(client, integration_headers):
-    response = client.get("/integration/v1/services/birth_certificate/requirements", headers=integration_headers)
+    response = client.get(
+        "/integration/v1/services/birth_certificate/requirements", headers=integration_headers
+    )
 
     assert response.status_code == 200
     body = response.json()

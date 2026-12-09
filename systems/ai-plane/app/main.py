@@ -37,9 +37,9 @@ from app.visual_description import OllamaVisualDescriptionClient
 
 def error_response(code: str, retryable: bool, correlation_id: UUID, status: int):
     return JSONResponse(
-        ErrorResponse(
-            code=code, retryable=retryable, correlationId=correlation_id
-        ).model_dump(mode="json"),
+        ErrorResponse(code=code, retryable=retryable, correlationId=correlation_id).model_dump(
+            mode="json"
+        ),
         status_code=status,
     )
 
@@ -94,7 +94,9 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             }
             for required in ("gemma4:26b", "bge-m3"):
                 resolved = required if ":" in required else f"{required}:latest"
-                digest = available_model_digests.get(required) or available_model_digests.get(resolved)
+                digest = available_model_digests.get(required) or available_model_digests.get(
+                    resolved
+                )
                 if digest is not None:
                     app.state.model_digests[required] = digest
         except Exception:
@@ -237,41 +239,44 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         )
         ready_state = all(v == "healthy" for v in deps.values())
         snapshot = request.app.state.cache.snapshot()
-        return JSONResponse({
-            "status": "ready" if ready_state else "not_ready",
-            "apiVersion": "1",
-            "lightragCommit": LIGHTRAG_COMMIT,
-            "schemaVersion": settings.schema_version,
-            "pipelineHash": settings.pipeline_hash,
-            "workspace": {
-                "algorithm": "hmac-sha256-v1",
-                "cacheLimit": settings.workspace_cache_limit,
-                "cacheSize": snapshot["size"],
+        return JSONResponse(
+            {
+                "status": "ready" if ready_state else "not_ready",
+                "apiVersion": "1",
+                "lightragCommit": LIGHTRAG_COMMIT,
+                "schemaVersion": settings.schema_version,
+                "pipelineHash": settings.pipeline_hash,
+                "workspace": {
+                    "algorithm": "hmac-sha256-v1",
+                    "cacheLimit": settings.workspace_cache_limit,
+                    "cacheSize": snapshot["size"],
+                },
+                "storage": {
+                    "kv": "PGKVStorage",
+                    "vector": "PGVectorStorage",
+                    "graph": "PGGraphStorage",
+                    "documentStatus": "PGDocStatusStorage",
+                },
+                "models": {
+                    "extract": settings.extract_model,
+                    "query": settings.query_model,
+                    "keyword": settings.keyword_model,
+                    "vlm": settings.vlm_model,
+                    "reranker": settings.reranker_model,
+                },
+                "embedding": {
+                    "model": settings.embedding_model,
+                    "dimensions": 1024,
+                    "prefixPolicy": "none",
+                    "fingerprint": settings.embedding_fingerprint(
+                        request.app.state.model_digests.get("bge-m3", "")
+                    ),
+                },
+                "dependencies": dict(deps),
+                "queue": request.app.state.admission.snapshot(),
             },
-            "storage": {
-                "kv": "PGKVStorage",
-                "vector": "PGVectorStorage",
-                "graph": "PGGraphStorage",
-                "documentStatus": "PGDocStatusStorage",
-            },
-            "models": {
-                "extract": settings.extract_model,
-                "query": settings.query_model,
-                "keyword": settings.keyword_model,
-                "vlm": settings.vlm_model,
-                "reranker": settings.reranker_model,
-            },
-            "embedding": {
-                "model": settings.embedding_model,
-                "dimensions": 1024,
-                "prefixPolicy": "none",
-                "fingerprint": settings.embedding_fingerprint(
-                    request.app.state.model_digests.get("bge-m3", "")
-                ),
-            },
-            "dependencies": dict(deps),
-            "queue": request.app.state.admission.snapshot(),
-        }, status_code=200 if ready_state else 503)
+            status_code=200 if ready_state else 503,
+        )
 
     @app.post("/v1/workspaces/{workspace_key}/documents", status_code=202)
     async def create_document(workspace_key: str, request: Request):
@@ -299,11 +304,10 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             await cache_lease.__aexit__(None, None, None)
 
         try:
+
             async def operation():
                 nonlocal lease_transferred
-                await register_document(
-                    request.app.state.pool, workspace_key, metadata
-                )
+                await register_document(request.app.state.pool, workspace_key, metadata)
                 result = await request.app.state.documents.enqueue(
                     rag,
                     metadata,
@@ -326,8 +330,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
     @app.get("/v1/workspaces/{workspace_key}/documents/{document_key}")
     async def get_document(workspace_key: str, document_key: str, request: Request):
         metadata, deleted = await document_metadata(
-            request.app.state.pool,
-            workspace_key, document_key
+            request.app.state.pool, workspace_key, document_key
         )
         if deleted:
             return DocumentStatusResponse(
@@ -344,8 +347,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
     @app.delete("/v1/workspaces/{workspace_key}/documents/{document_key}", status_code=202)
     async def delete_document(workspace_key: str, document_key: str, request: Request):
         metadata, deleted = await document_metadata(
-            request.app.state.pool,
-            workspace_key, document_key
+            request.app.state.pool, workspace_key, document_key
         )
         if deleted:
             return DocumentMutationResponse(
@@ -353,6 +355,7 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
             ).model_dump(mode="json")
         async with request.app.state.admission.ingestion():
             async with request.app.state.cache.acquire(workspace_key) as rag:
+
                 async def operation():
                     result = await request.app.state.documents.delete(rag, metadata)
                     await request.app.state.pool.execute(
@@ -419,12 +422,14 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         async def operation():
             return await request.app.state.parse_jobs.create(workspace_key, metadata, body)
 
-        return (await run_idempotent(
-            request.app.state.ledger,
-            request.state.security,
-            operation,
-            ParseJobResponse,
-        )).model_dump(mode="json")
+        return (
+            await run_idempotent(
+                request.app.state.ledger,
+                request.state.security,
+                operation,
+                ParseJobResponse,
+            )
+        ).model_dump(mode="json")
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}")
     async def get_parse_job(workspace_key: str, parse_job_key: str, request: Request):
@@ -436,12 +441,14 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         async def operation():
             return await request.app.state.parse_jobs.delete(workspace_key, parse_job_key)
 
-        return (await run_idempotent(
-            request.app.state.ledger,
-            request.state.security,
-            operation,
-            ParseJobResponse,
-        )).model_dump(mode="json")
+        return (
+            await run_idempotent(
+                request.app.state.ledger,
+                request.state.security,
+                operation,
+                ParseJobResponse,
+            )
+        ).model_dump(mode="json")
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/manifest")
     async def get_parse_manifest(workspace_key: str, parse_job_key: str, request: Request):
@@ -449,7 +456,9 @@ def create_app(settings: Settings | None = None, runtime=None) -> FastAPI:
         return result.model_dump(mode="json")
 
     @app.get("/v1/workspaces/{workspace_key}/parse-jobs/{parse_job_key}/artifacts/{artifact_name}")
-    async def get_parse_artifact(workspace_key: str, parse_job_key: str, artifact_name: str, request: Request):
+    async def get_parse_artifact(
+        workspace_key: str, parse_job_key: str, artifact_name: str, request: Request
+    ):
         path, media_type = await request.app.state.parse_jobs.artifact(
             workspace_key, parse_job_key, artifact_name
         )

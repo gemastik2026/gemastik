@@ -1,5 +1,6 @@
 """Shared FastAPI dependencies."""
 
+import os
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -22,8 +23,6 @@ def _origin(value: str) -> str | None:
         return None
     return f"{parsed.scheme.lower()}://{parsed.netloc.lower()}"
 
-
-import os
 
 def require_trusted_origin(request: Request) -> None:
     """Block cross-origin state changes made with an administrator cookie."""

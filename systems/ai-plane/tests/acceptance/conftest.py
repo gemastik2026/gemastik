@@ -43,15 +43,11 @@ def load_golden_cases():
         category_counts[cat] += 1
         records.append(record)
     if len(records) != EXPECTED_TOTAL:
-        raise ValueError(
-            f"Expected {EXPECTED_TOTAL} golden cases, got {len(records)}"
-        )
+        raise ValueError(f"Expected {EXPECTED_TOTAL} golden cases, got {len(records)}")
     for cat, expected in EXPECTED_DISTRIBUTION.items():
         actual = category_counts.get(cat, 0)
         if actual != expected:
-            raise ValueError(
-                f"Category {cat!r}: expected {expected} cases, got {actual}"
-            )
+            raise ValueError(f"Category {cat!r}: expected {expected} cases, got {actual}")
     return records
 
 
@@ -176,6 +172,7 @@ def adapter():
 @pytest.fixture(scope="session")
 def settings():
     from app.config import get_settings
+
     return get_settings()
 
 
@@ -193,9 +190,7 @@ async def live_adapter(adapter, settings):
     for workspace, docs in FIXTURE_DOCUMENTS.items():
         for doc in docs:
             result = await adapter.delete_document(workspace, doc)
-            assert result["status"] == "deleted", (
-                f"Failed to delete {doc['documentKey']}: {result}"
-            )
+            assert result["status"] == "deleted", f"Failed to delete {doc['documentKey']}: {result}"
 
 
 def pytest_configure(config):

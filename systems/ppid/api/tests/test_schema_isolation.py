@@ -72,9 +72,7 @@ def test_ppid_tables_only_exist_in_ppid_schema(ppid_app_connection) -> None:
             "SELECT to_regclass(%s)", (f"public.{name}",)
         ).fetchone()
         assert legacy[0] is None, f"public.{name} masih ada"
-        moved = ppid_app_connection.execute(
-            "SELECT to_regclass(%s)", (f"ppid.{name}",)
-        ).fetchone()
+        moved = ppid_app_connection.execute("SELECT to_regclass(%s)", (f"ppid.{name}",)).fetchone()
         assert moved[0] is not None, f"ppid.{name} tidak ditemukan"
 
 
@@ -102,7 +100,6 @@ def test_users_round_trip_matches_grant_matrix(ppid_app_connection) -> None:
     assert row[0] == 1
     with pytest.raises(psycopg.errors.InsufficientPrivilege):
         ppid_app_connection.execute(
-            "UPDATE ppid.users SET hashed_password = 'x' "
-            "WHERE username = 'isolation-probe'"
+            "UPDATE ppid.users SET hashed_password = 'x' WHERE username = 'isolation-probe'"
         )
     ppid_app_connection.rollback()

@@ -41,9 +41,7 @@ def test_database_error_does_not_log_nik(
         app.dependency_overrides.pop(get_db, None)
 
     assert response.status_code == 503
-    assert response.json() == {
-        "detail": "Layanan sementara tidak tersedia. Silakan coba lagi."
-    }
+    assert response.json() == {"detail": "Layanan sementara tidak tersedia. Silakan coba lagi."}
     assert nik not in caplog.text
 
 
@@ -94,13 +92,9 @@ def test_submit_returns_unique_persistent_ticket_and_private_status(
         json={**lookup, "ticket_number": "999/PPID/I/2000"},
     )
     assert wrong_nik.status_code == wrong_ticket.status_code == 404
-    assert wrong_nik.json() == wrong_ticket.json() == {
-        "detail": "Permohonan tidak ditemukan"
-    }
+    assert wrong_nik.json() == wrong_ticket.json() == {"detail": "Permohonan tidak ditemukan"}
 
-    admin_detail = authenticated_client.get(
-        f"/api/admin/permohonan/{first_payload['id']}"
-    ).json()
+    admin_detail = authenticated_client.get(f"/api/admin/permohonan/{first_payload['id']}").json()
     ktp_id = next(item["id"] for item in admin_detail["berkas"] if item["jenis_berkas"] == "ktp")
     forbidden_file = client.post(
         f"/api/public/permohonan/hasil/{ktp_id}/download",
@@ -125,14 +119,10 @@ def test_submit_validates_text_identity_methods_and_uploads(
     for overrides in invalid_values:
         assert submit_request(**overrides).status_code == 422
 
-    fake_pdf = submit_request(
-        ktp=("ktp.pdf", b"<html>bukan PDF</html>", "application/pdf")
-    )
+    fake_pdf = submit_request(ktp=("ktp.pdf", b"<html>bukan PDF</html>", "application/pdf"))
     assert fake_pdf.status_code == 422
 
-    mismatched_mime = submit_request(
-        ktp=("ktp.pdf", pdf_bytes, "image/jpeg")
-    )
+    mismatched_mime = submit_request(ktp=("ktp.pdf", pdf_bytes, "image/jpeg"))
     assert mismatched_mime.status_code == 422
 
     oversized = submit_request(
@@ -165,9 +155,7 @@ def test_submit_accepts_safe_tor_and_sanitizes_traversal_filename(
         ),
     )
     assert response.status_code == 201
-    detail = authenticated_client.get(
-        f"/api/admin/permohonan/{response.json()['id']}"
-    ).json()
+    detail = authenticated_client.get(f"/api/admin/permohonan/{response.json()['id']}").json()
     names = {item["jenis_berkas"]: item["nama_file_asli"] for item in detail["berkas"]}
     assert names == {"ktp": "identitas.pdf", "tor": "kerangka.docx"}
     assert all(".." not in name and "/" not in name for name in names.values())
@@ -201,9 +189,11 @@ def test_objection_submission_links_identity_safely_and_is_unique(
     wrong_name = submit_objection(nama_lengkap="Orang Lain")
     wrong_email = submit_objection(email="orang-lain@example.com")
     assert wrong_name.status_code == wrong_email.status_code == 404
-    assert wrong_name.json() == wrong_email.json() == {
-        "detail": "Permohonan tidak ditemukan atau data pengaju tidak sesuai"
-    }
+    assert (
+        wrong_name.json()
+        == wrong_email.json()
+        == {"detail": "Permohonan tidak ditemukan atau data pengaju tidak sesuai"}
+    )
 
 
 def test_objection_validates_declaration_type_text_and_upload(
@@ -214,13 +204,9 @@ def test_objection_validates_declaration_type_text_and_upload(
     assert submit_objection(jenis_keberatan="Jenis sembarang").status_code == 422
     assert submit_objection(alasan_keberatan="pendek").status_code == 422
     assert submit_objection(no_telpon="abc").status_code == 422
-    fake = submit_objection(
-        file_pendukung=("pendukung.pdf", b"bukan pdf", "application/pdf")
-    )
+    fake = submit_objection(file_pendukung=("pendukung.pdf", b"bukan pdf", "application/pdf"))
     assert fake.status_code == 422
-    mismatched = submit_objection(
-        file_pendukung=("pendukung.pdf", pdf_bytes, "image/jpeg")
-    )
+    mismatched = submit_objection(file_pendukung=("pendukung.pdf", pdf_bytes, "image/jpeg"))
     assert mismatched.status_code == 422
     oversized = submit_objection(
         file_pendukung=(
@@ -264,8 +250,7 @@ def test_completed_request_archive_filters_and_never_exposes_identity(
     }
     assert all(set(item) == safe_fields for item in payload["items"])
     assert all(
-        not ({"admin_response", "rejection_reason"} & set(item))
-        for item in payload["items"]
+        not ({"admin_response", "rejection_reason"} & set(item)) for item in payload["items"]
     )
     serialized = response.text.lower()
     assert "pemohon uji" not in serialized
@@ -283,6 +268,9 @@ def test_completed_request_archive_filters_and_never_exposes_identity(
     ).json()
     assert approved["total"] == 1
     assert approved["items"][0]["status"] == "approved"
-    assert authenticated_client.get(
-        "/api/public/data-permohonan", params={"decision": "invalid"}
-    ).status_code == 422
+    assert (
+        authenticated_client.get(
+            "/api/public/data-permohonan", params={"decision": "invalid"}
+        ).status_code
+        == 422
+    )

@@ -28,7 +28,9 @@ async def test_nonce_and_idempotency_survive_new_ledger_instances() -> None:
         assert await first.begin_mutation(key, request_hash) == ("new", None, None)
         await first.finish_mutation(key, request_hash, 202, {"status": "pending"})
         assert await second.begin_mutation(key, request_hash) == (
-            "completed", 202, {"status": "pending"},
+            "completed",
+            202,
+            {"status": "pending"},
         )
         with pytest.raises(SecurityError, match="IDEMPOTENCY_CONFLICT"):
             await second.begin_mutation(key, hashlib.sha256(b"different").hexdigest())

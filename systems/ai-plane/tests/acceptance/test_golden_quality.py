@@ -17,29 +17,17 @@ async def test_golden_retrieval_and_answers(live_adapter, golden_cases):
     for case in golden_cases:
         events = await live_adapter.query(case["workspaceFixture"], case["query"])
         references = events[0].get("references", [])
-        text = "".join(
-            event.get("delta", "")
-            for event in events
-            if event.get("type") == "token"
-        )
+        text = "".join(event.get("delta", "") for event in events if event.get("type") == "token")
         if case["category"] == "no_evidence":
             assert references == [], f"no_evidence case {case['id']} returned references"
             finish = events[-1].get("finishReason") if events else ""
-            assert finish == "no_evidence", (
-                f"no_evidence case {case['id']} finishReason={finish}"
-            )
+            assert finish == "no_evidence", f"no_evidence case {case['id']} finishReason={finish}"
             continue
         returned = {ref.get("documentKey", "") for ref in references}
-        retrieval_hits += int(
-            set(case.get("requiredDocumentKeys", [])).issubset(returned)
-        )
-        facts_ok = all(
-            fact.casefold() in text.casefold()
-            for fact in case.get("requiredFacts", [])
-        )
+        retrieval_hits += int(set(case.get("requiredDocumentKeys", [])).issubset(returned))
+        facts_ok = all(fact.casefold() in text.casefold() for fact in case.get("requiredFacts", []))
         forbidden_ok = all(
-            fact.casefold() not in text.casefold()
-            for fact in case.get("forbiddenFacts", [])
+            fact.casefold() not in text.casefold() for fact in case.get("forbiddenFacts", [])
         )
         answer_hits += int(facts_ok and forbidden_ok)
     retrieval_rate = retrieval_hits / len(scored)

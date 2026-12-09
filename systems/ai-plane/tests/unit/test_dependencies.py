@@ -25,8 +25,14 @@ pytest_plugins = ["tests.helpers"]
 
 MODEL_TAGS_RESPONSE = {
     "models": [
-        {"name": "gemma4:26b", "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c"},
-        {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
+        {
+            "name": "gemma4:26b",
+            "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c",
+        },
+        {
+            "name": "bge-m3:latest",
+            "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+        },
     ]
 }
 
@@ -68,6 +74,7 @@ def mock_pool():
 def _signed_ready(app, settings=None):
     if settings is None:
         from app.config import get_settings
+
         settings = get_settings()
     headers = signed_headers(
         method="GET",
@@ -130,12 +137,17 @@ async def test_probe_ollama_missing_model(mock_http, test_settings):
 @pytest.mark.asyncio
 async def test_probe_ollama_digest_mismatch(mock_http, test_settings):
     def _bad_digest(*args: object, **kwargs: object):
-        return _ok_response(json_data={
-            "models": [
-                {"name": "gemma4:26b", "digest": "bad_digest"},
-                {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
-            ]
-        })
+        return _ok_response(
+            json_data={
+                "models": [
+                    {"name": "gemma4:26b", "digest": "bad_digest"},
+                    {
+                        "name": "bge-m3:latest",
+                        "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+                    },
+                ]
+            }
+        )
 
     mock_http.get = MagicMock(side_effect=_bad_digest)
     assert await probe_ollama(mock_http, test_settings) is False
@@ -258,12 +270,17 @@ def test_readiness_digest_mismatch(runtime_client, test_settings):
     )
 
     def _bad_digest(*args: object, **kwargs: object):
-        return _ok_response(json_data={
-            "models": [
-                {"name": "gemma4:26b", "digest": "bad_digest"},
-                {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
-            ]
-        })
+        return _ok_response(
+            json_data={
+                "models": [
+                    {"name": "gemma4:26b", "digest": "bad_digest"},
+                    {
+                        "name": "bge-m3:latest",
+                        "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab",
+                    },
+                ]
+            }
+        )
 
     with TestClient(runtime_client) as client:
         client.app.state.http.get = AsyncMock(side_effect=_bad_digest)

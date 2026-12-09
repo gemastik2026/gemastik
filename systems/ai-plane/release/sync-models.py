@@ -35,7 +35,9 @@ def chmod_recursive(path: Path, mode: int = 0o755) -> None:
 
 def sync_models(ai_plane_home: Path, lock_file: Path) -> None:
     if snapshot_download is None:
-        raise RuntimeError("huggingface_hub package is required for downloading models. Run: pip install huggingface_hub")
+        raise RuntimeError(
+            "huggingface_hub package is required for downloading models. Run: pip install huggingface_hub"
+        )
 
     lock = json.loads(lock_file.read_text())
     models_dir = ai_plane_home / "data" / "models"
@@ -47,7 +49,9 @@ def sync_models(ai_plane_home: Path, lock_file: Path) -> None:
     pipeline_dest = models_dir / "mineru-pipeline" / "snapshots" / pipeline_rev
     if not pipeline_dest.is_dir() or not any(pipeline_dest.iterdir()):
         print(f"Downloading {pipeline_repo} (revision {pipeline_rev})...")
-        snapshot_download(repo_id=pipeline_repo, revision=pipeline_rev, local_dir=str(pipeline_dest))
+        snapshot_download(
+            repo_id=pipeline_repo, revision=pipeline_rev, local_dir=str(pipeline_dest)
+        )
         chmod_recursive(models_dir / "mineru-pipeline")
 
     # 2. bge-reranker-v2-m3
@@ -56,7 +60,9 @@ def sync_models(ai_plane_home: Path, lock_file: Path) -> None:
     reranker_dest = models_dir / "bge-reranker-v2-m3" / "snapshots" / reranker_rev
     if not reranker_dest.is_dir() or not any(reranker_dest.iterdir()):
         print(f"Downloading {reranker_repo} (revision {reranker_rev})...")
-        snapshot_download(repo_id=reranker_repo, revision=reranker_rev, local_dir=str(reranker_dest))
+        snapshot_download(
+            repo_id=reranker_repo, revision=reranker_rev, local_dir=str(reranker_dest)
+        )
         chmod_recursive(models_dir / "bge-reranker-v2-m3")
 
     chmod_recursive(models_dir)
@@ -65,7 +71,11 @@ def sync_models(ai_plane_home: Path, lock_file: Path) -> None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Sync HuggingFace runtime models for AI-plane")
-    parser.add_argument("--root", type=Path, default=Path(os.environ.get("AI_PLANE_HOME", str(Path.home() / "gemastik-ai-plane"))))
+    parser.add_argument(
+        "--root",
+        type=Path,
+        default=Path(os.environ.get("AI_PLANE_HOME", str(Path.home() / "gemastik-ai-plane"))),
+    )
     parser.add_argument("--lock", type=Path, default=Path("models.lock.json"))
     args = parser.parse_args()
     try:

@@ -4,8 +4,11 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent.parent
 
 FORBIDDEN = [
-    "app/evaluator", "evaluator.Dockerfile", "sandbox-seccomp.json",
-    "scripts/compile-sandbox-seccomp.py", "tests/unit/evaluator",
+    "app/evaluator",
+    "evaluator.Dockerfile",
+    "sandbox-seccomp.json",
+    "scripts/compile-sandbox-seccomp.py",
+    "tests/unit/evaluator",
     "tests/contract/test_evaluator_api.py",
     "tests/contract/test_evaluator_openapi.py",
 ]

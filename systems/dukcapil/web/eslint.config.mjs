@@ -1,2 +1,3 @@
-import tseslint from "typescript-eslint";
-export default tseslint.config({ ignores: ["dist/**", "node_modules/**"] }, ...tseslint.configs.recommended);
+import { createReactConfig } from "../../../eslint.config.mjs";
+
+export default createReactConfig(import.meta.dirname);

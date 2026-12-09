@@ -27,9 +27,7 @@ def runtime_password() -> str:
 
 def provision() -> None:
     if not settings.DATABASE_MIGRATION_URL:
-        raise RuntimeError(
-            "DATABASE_MIGRATION_URL owner wajib diatur untuk provisioning role"
-        )
+        raise RuntimeError("DATABASE_MIGRATION_URL owner wajib diatur untuk provisioning role")
 
     owner_dsn = database_dsn(
         settings.database_connection_url(migration=True),
@@ -39,9 +37,7 @@ def provision() -> None:
 
     with psycopg.connect(owner_dsn) as connection:
         with connection.cursor() as cursor:
-            cursor.execute(
-                "SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user"
-            )
+            cursor.execute("SELECT rolcreaterole FROM pg_roles WHERE rolname = current_user")
             current_role = cursor.fetchone()
             if not current_role or not current_role[0]:
                 raise RuntimeError("Koneksi migrasi tidak memiliki hak CREATEROLE")

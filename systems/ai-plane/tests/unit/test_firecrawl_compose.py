@@ -28,13 +28,13 @@ def test_production_firecrawl_is_exactly_five_digest_pinned_services() -> None:
     lock = load("firecrawl/images.lock.json")
     assert set(compose["services"]) == FIRECRAWL
     assert all(DIGEST.fullmatch(service["image"]) for service in compose["services"].values())
-    assert {
-        name: service["image"] for name, service in compose["services"].items()
-    } == {
+    assert {name: service["image"] for name, service in compose["services"].items()} == {
         name: image["reference"] for name, image in lock["images"].items()
     }
     assert compose["services"]["firecrawl-api"]["command"] == [
-        "node", "dist/src/harness.js", "--start-docker",
+        "node",
+        "dist/src/harness.js",
+        "--start-docker",
     ]
 
 
@@ -63,7 +63,9 @@ def test_runtime_limits_health_logging_and_persistence_are_bounded() -> None:
     postgres_mounts = compose["services"]["firecrawl-postgres"]["volumes"]
     assert "${AI_PLANE_HOME}/data/firecrawl-postgres:/var/lib/postgresql/data" in postgres_mounts
     assert compose["services"]["firecrawl-redis"]["tmpfs"] == ["/data:size=256m"]
-    assert any("/var/lib/rabbitmq" in item for item in compose["services"]["firecrawl-rabbitmq"]["tmpfs"])
+    assert any(
+        "/var/lib/rabbitmq" in item for item in compose["services"]["firecrawl-rabbitmq"]["tmpfs"]
+    )
     assert sum(float(service["cpus"]) for service in compose["services"].values()) == 4.75
     api_environment = compose["services"]["firecrawl-api"]["environment"]
     assert api_environment["CRAWL_CONCURRENT_REQUESTS"] == "4"

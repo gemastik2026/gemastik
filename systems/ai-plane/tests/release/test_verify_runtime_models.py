@@ -40,10 +40,7 @@ def test_verify_uses_candidate_lock_before_current_release(tmp_path, monkeypatch
     _write_lock(current_release / "models.lock.json", "gemma4:e4b-it-qat")
     _write_lock(candidate_release / "models.lock.json", "gemma4:26b")
 
-    pipeline = (
-        root
-        / "data/models/mineru-pipeline/snapshots/pipeline-revision/models"
-    )
+    pipeline = root / "data/models/mineru-pipeline/snapshots/pipeline-revision/models"
     pipeline.mkdir(parents=True)
     (pipeline / "weights.bin").write_text("model")
     reranker = root / "data/models/bge-reranker-v2-m3/snapshots/reranker-revision"
@@ -54,9 +51,7 @@ def test_verify_uses_candidate_lock_before_current_release(tmp_path, monkeypatch
     monkeypatch.setattr(
         VERIFY_RUNTIME_MODELS,
         "ollama_models",
-        lambda _url: {
-            "gemma4:26b": {"digest": "sha256:model", "size": 123}
-        },
+        lambda _url: {"gemma4:26b": {"digest": "sha256:model", "size": 123}},
     )
 
     VERIFY_RUNTIME_MODELS.verify(

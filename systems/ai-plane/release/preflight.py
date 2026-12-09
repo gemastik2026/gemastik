@@ -66,19 +66,25 @@ def check_ollama(ollama_url: str = "http://127.0.0.1:11434") -> dict:
     if not models:
         return fail("OLLAMA_NO_MODELS", "no models in ollama")
     digests = {m["name"]: m.get("digest", "unknown") for m in models}
-    return pass_check("OLLAMA", f"reachable, {len(models)} models: {json.dumps(digests, sort_keys=True)}")
+    return pass_check(
+        "OLLAMA", f"reachable, {len(models)} models: {json.dumps(digests, sort_keys=True)}"
+    )
 
 
 def check_gpu_vram(device_id: int = 1) -> dict:
     try:
         import pynvml
+
         pynvml.nvmlInit()
         handle = pynvml.nvmlDeviceGetHandleByIndex(device_id)
         info = pynvml.nvmlDeviceGetMemoryInfo(handle)
         free_gb = info.free / 1024**3
         total_gb = info.total / 1024**3
         pct = info.used / info.total * 100
-        return pass_check("GPU_VRAM", f"GPU {device_id}: {free_gb:.1f}GiB free / {total_gb:.1f}GiB total ({pct:.0f}% used)")
+        return pass_check(
+            "GPU_VRAM",
+            f"GPU {device_id}: {free_gb:.1f}GiB free / {total_gb:.1f}GiB total ({pct:.0f}% used)",
+        )
     except ImportError:
         return pass_check("GPU_VRAM_WARN", "nvidia-ml-py not available, VRAM check skipped")
     except Exception as e:
@@ -96,13 +102,16 @@ def check_http_health(url: str, label: str, timeout: int = 10) -> dict:
 
 
 def check_rerank(url: str = "http://127.0.0.1:8001/v1/rerank") -> dict:
-    payload = json.dumps({
-        "model": "BAAI/bge-reranker-v2-m3",
-        "query": "what is the capital of France",
-        "documents": ["Paris is the capital of France.", "Berlin is the capital of Germany."],
-    }).encode()
+    payload = json.dumps(
+        {
+            "model": "BAAI/bge-reranker-v2-m3",
+            "query": "what is the capital of France",
+            "documents": ["Paris is the capital of France.", "Berlin is the capital of Germany."],
+        }
+    ).encode()
     req = urllib.request.Request(
-        url, data=payload,
+        url,
+        data=payload,
         headers={"Content-Type": "application/json"},
         method="POST",
     )
@@ -183,7 +192,11 @@ def build_report(
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="AI-plane preflight checks")
-    parser.add_argument("--ai-plane-home", type=Path, default=Path(os.environ.get("AI_PLANE_HOME", str(Path.home() / "gemastik-ai-plane"))))
+    parser.add_argument(
+        "--ai-plane-home",
+        type=Path,
+        default=Path(os.environ.get("AI_PLANE_HOME", str(Path.home() / "gemastik-ai-plane"))),
+    )
     parser.add_argument("--slot", default=os.environ.get("AI_PLANE_INDEX_SLOT", "default"))
     parser.add_argument("--compose-file", type=Path, default=Path("compose.yml"))
     args = parser.parse_args()

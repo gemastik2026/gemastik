@@ -98,9 +98,7 @@ def upgrade() -> None:
     # The browser never talks to Supabase's Data API. Only the least-privileged
     # ppid_app backend role receives policies; anon/authenticated receive none.
     for table_name in (*APP_TABLES, "alembic_version"):
-        op.execute(
-            f"ALTER TABLE ppid.{table_name} ENABLE ROW LEVEL SECURITY"
-        )
+        op.execute(f"ALTER TABLE ppid.{table_name} ENABLE ROW LEVEL SECURITY")
 
     # Alembic's internal version table must never be reachable through the
     # Data API. A restrictive deny policy keeps the intent explicit and avoids
@@ -113,17 +111,9 @@ def upgrade() -> None:
 
     op.execute("GRANT USAGE ON SCHEMA ppid TO ppid_app")
     op.execute("GRANT SELECT, INSERT ON TABLE ppid.users TO ppid_app")
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "
-        "ppid.public_information TO ppid_app"
-    )
-    op.execute(
-        "GRANT SELECT, INSERT, UPDATE ON TABLE "
-        "ppid.permohonan_informasi TO ppid_app"
-    )
-    op.execute(
-        "GRANT SELECT, INSERT ON TABLE ppid.berkas_dokumen TO ppid_app"
-    )
+    op.execute("GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE ppid.public_information TO ppid_app")
+    op.execute("GRANT SELECT, INSERT, UPDATE ON TABLE ppid.permohonan_informasi TO ppid_app")
+    op.execute("GRANT SELECT, INSERT ON TABLE ppid.berkas_dokumen TO ppid_app")
     op.execute(
         "GRANT USAGE, SELECT ON SEQUENCE "
         "ppid.users_id_seq, ppid.public_information_id_seq, "
@@ -195,15 +185,9 @@ def upgrade() -> None:
 def downgrade() -> None:
     # Privileges/default privileges remain revoked deliberately. Re-granting
     # broad Data API access during a downgrade could expose applicant data.
-    op.execute(
-        "DROP POLICY IF EXISTS alembic_version_no_access "
-        "ON ppid.alembic_version"
-    )
+    op.execute("DROP POLICY IF EXISTS alembic_version_no_access ON ppid.alembic_version")
     for table_name in APP_TABLES:
-        op.execute(
-            f"DROP POLICY IF EXISTS {table_name}_ppid_app_all "
-            f"ON ppid.{table_name}"
-        )
+        op.execute(f"DROP POLICY IF EXISTS {table_name}_ppid_app_all ON ppid.{table_name}")
     op.execute(
         "REVOKE ALL PRIVILEGES ON TABLE "
         "ppid.users, ppid.public_information, "
@@ -219,9 +203,7 @@ def downgrade() -> None:
     op.execute("ALTER ROLE ppid_app RESET search_path")
 
     for table_name in (*APP_TABLES, "alembic_version"):
-        op.execute(
-            f"ALTER TABLE ppid.{table_name} DISABLE ROW LEVEL SECURITY"
-        )
+        op.execute(f"ALTER TABLE ppid.{table_name} DISABLE ROW LEVEL SECURITY")
 
     op.drop_index(
         "ix_public_information_category_published_id",

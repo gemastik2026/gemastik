@@ -33,10 +33,19 @@ def signed_request(
     nonce = str(uuid.uuid4())
     correlation = str(uuid.uuid4())
     path = f"/v1/workspaces/{workspace}/query/stream"
-    canonical = "\n".join([
-        "POST", path, hashlib.sha256(body).hexdigest(), timestamp, nonce,
-        correlation, workspace, idempotency, "1",
-    ])
+    canonical = "\n".join(
+        [
+            "POST",
+            path,
+            hashlib.sha256(body).hexdigest(),
+            timestamp,
+            nonce,
+            correlation,
+            workspace,
+            idempotency,
+            "1",
+        ]
+    )
     signature = hmac.new(secret, canonical.encode(), "sha256").hexdigest()
     headers = {
         "authorization": f"Bearer {'s' * 40}",
@@ -52,7 +61,11 @@ def signed_request(
         "signing_secret": base64.b64encode(secret).decode(),
     }
     return headers, {
-        "method": "POST", "path": path, "workspace": workspace, "body": body, "config": config,
+        "method": "POST",
+        "path": path,
+        "workspace": workspace,
+        "body": body,
+        "config": config,
     }
 
 

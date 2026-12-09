@@ -6,9 +6,16 @@ import pytest
 FIXTURES = Path(__file__).resolve().parent.parent / "fixtures" / "generated"
 
 APPROVED_FIXTURES = [
-    "native.pdf", "kebijakan.txt", "sop.md", "halaman.html",
-    "gambar.png", "foto.jpg", "image.webp",
-    "dokumen.docx", "data.xlsx", "slide.pptx",
+    "native.pdf",
+    "kebijakan.txt",
+    "sop.md",
+    "halaman.html",
+    "gambar.png",
+    "foto.jpg",
+    "image.webp",
+    "dokumen.docx",
+    "data.xlsx",
+    "slide.pptx",
 ]
 
 
