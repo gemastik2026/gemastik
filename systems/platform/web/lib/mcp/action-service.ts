@@ -1,20 +1,11 @@
 import { revalidatePath } from "next/cache";
-import type { McpAdminContext, McpCallResult, McpHealth } from "./types";
+import type { McpAdminContext, McpCallResult, McpConnectionDetail, McpHealth } from "./types";
 import type { McpCollectionPage, McpCollectionQuery } from "./queries";
-import { getMcpConnectionPage } from "./queries";
+import { getMcpConnectionPage, mcpApiPath } from "./queries";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import { resourceScopeFromOwner } from "@/lib/resources/scope";
 import type { ResourceScope } from "@/lib/resources/scope";
-import {
-  getMcpConnectionDetail,
-  saveConnection as saveConnectionSvc,
-  checkConnection as checkConnectionSvc,
-  discoverConnectionTools as discoverConnectionToolsSvc,
-  setToolActive as setToolActiveSvc,
-  deleteConnection as deleteConnectionSvc,
-  testTool as testToolSvc,
-  type McpConnectionDetail,
-} from "./service";
+import { apiServerRequest } from "@/lib/api/server-request";
 
 const errorMap: Record<string, string> = {
   MCP_CONNECTION_NOT_FOUND: "Koneksi MCP tidak ditemukan.",
@@ -22,21 +13,41 @@ const errorMap: Record<string, string> = {
   MCP_DISCOVERY_FAILED: "Discovery MCP gagal. Coba lagi.",
   MCP_HEALTH_FAILED: "Pemeriksaan kesehatan gagal. Coba lagi.",
   MCP_SCOPE_FORBIDDEN: "Koneksi MCP tidak ditemukan.",
+  MCP_CREDENTIAL_REQUIRED: "Bearer token diperlukan.",
+  MCP_TOOL_NOT_FOUND: "Tool MCP tidak ditemukan.",
+  TOOL_INACTIVE: "Tool MCP sedang tidak aktif.",
+  TOOL_SCHEMA_INVALID: "Input tool tidak sesuai schema.",
+  PLATFORM_OWNER_INVALID: "Instansi tujuan tidak ditemukan.",
+  PLATFORM_OWNER_INACTIVE: "Instansi tujuan tidak aktif.",
 };
 
-function mapError(error: unknown): never {
-  if (error && typeof error === "object") {
-    const msg = (error as { message?: string }).message;
-    if (msg && errorMap[msg]) throw new Error(errorMap[msg]);
-  }
-  throw error;
+function connectionPath(ctx: McpAdminContext, connectionId?: string) {
+  const path = `${mcpApiPath(ctx.management)}/connections`;
+  return connectionId ? `${path}/${encodeURIComponent(connectionId)}` : path;
 }
+
+async function request<T>(path: string, init: Parameters<typeof apiServerRequest<T>>[1]) {
+  const response = await apiServerRequest<T>(path, init);
+  if (!response.ok || !response.data) {
+    const code = response.error ?? "REQUEST_FAILED";
+    throw new Error(errorMap[code] ?? code);
+  }
+  return response.data;
+}
+
+type ApiHealth = {
+  status: McpHealth["status"];
+  checkedAt: string;
+  toolCount?: number;
+  latencyMs?: number;
+  code?: string;
+};
 
 /** Revalidates the Platform MCP collection/detail and, for an institution-owned
  * connection, the actual owner's workspace after a mutation. Falls back to
  * Platform-only paths when the owner cannot be resolved (e.g. just deleted). */
 async function revalidateMcpConnection(ctx: McpAdminContext, connectionId: string, ownerScopeHint?: McpConnectionDetail["connection"]["owner"]) {
-  const owner = ownerScopeHint ?? (await getMcpConnectionDetail({ management: ctx.management, connectionId }))?.connection.owner ?? null;
+  const owner = ownerScopeHint ?? (await getDetail(ctx.management, connectionId))?.connection.owner ?? null;
   const scope = owner ? resourceScopeFromOwner(owner) : null;
   for (const path of resourceRevalidationPaths({
     domain: "mcp",
@@ -56,10 +67,13 @@ export async function getPage(input: {
 }
 
 export async function getDetail(
-  management: Parameters<typeof getMcpConnectionDetail>[0]["management"],
+  management: McpAdminContext["management"],
   connectionId: string,
 ): Promise<McpConnectionDetail | null> {
-  return getMcpConnectionDetail({ management, connectionId });
+  const response = await apiServerRequest<McpConnectionDetail>(connectionPath({ management }, connectionId));
+  if (response.status === 404) return null;
+  if (!response.ok || !response.data) throw new Error("Detail koneksi MCP tidak dapat dimuat.");
+  return response.data;
 }
 
 export async function saveConnection(
@@ -74,73 +88,67 @@ export async function saveConnection(
     targetScope?: ResourceScope;
   },
 ): Promise<{ id: string }> {
-  try {
-    const result = await saveConnectionSvc({ ...ctx, ...input });
-    await revalidateMcpConnection(ctx, result.id);
-    return result;
-  } catch (error) {
-    return mapError(error);
-  }
+  const { id, targetScope = ctx.targetScope, ...connection } = input;
+  const result = await request<{ id: string; owner: McpConnectionDetail["connection"]["owner"] }>(
+    connectionPath(ctx, id),
+    {
+      method: id ? "PATCH" : "POST",
+      body: {
+        ...connection,
+        ...(!id && ctx.management.kind === "platform_admin" && targetScope?.kind === "institution"
+          ? { institutionId: targetScope.institutionId }
+          : {}),
+      },
+    },
+  );
+  await revalidateMcpConnection(ctx, result.id, result.owner);
+  return { id: result.id };
 }
 
-export async function checkConnection(
-  ctx: McpAdminContext,
-  connectionId: string,
-): Promise<McpHealth> {
-  try {
-    const result = await checkConnectionSvc({ ...ctx, connectionId });
-    await revalidateMcpConnection(ctx, connectionId);
-    return result;
-  } catch (error) {
-    return mapError(error);
-  }
+export async function checkConnection(ctx: McpAdminContext, connectionId: string): Promise<McpHealth> {
+  const { status, checkedAt, ...metadata } = await request<ApiHealth>(
+    `${connectionPath(ctx, connectionId)}/test`, { method: "POST" },
+  );
+  await revalidateMcpConnection(ctx, connectionId);
+  return { status, checkedAt, metadata };
 }
 
 export async function discoverConnectionTools(
   ctx: McpAdminContext,
   connectionId: string,
 ): Promise<{ revision: number; toolCount: number }> {
-  try {
-    const result = await discoverConnectionToolsSvc({ ...ctx, connectionId });
-    await revalidateMcpConnection(ctx, connectionId);
-    return result;
-  } catch (error) {
-    return mapError(error);
-  }
+  const result = await request<{ revision: number; tools: unknown[] }>(
+    `${connectionPath(ctx, connectionId)}/discover`, { method: "POST" },
+  );
+  await revalidateMcpConnection(ctx, connectionId);
+  return { revision: result.revision, toolCount: result.tools.length };
 }
 
 export async function setToolActive(
   ctx: McpAdminContext,
   input: { connectionId: string; toolId: string; active: boolean },
 ): Promise<void> {
-  try {
-    await setToolActiveSvc({ ...ctx, ...input });
-    await revalidateMcpConnection(ctx, input.connectionId);
-  } catch (error) {
-    return mapError(error);
-  }
+  await request(`${mcpApiPath(ctx.management)}/tools/${encodeURIComponent(input.toolId)}/active`, {
+    body: { connectionId: input.connectionId, isActive: input.active },
+  });
+  await revalidateMcpConnection(ctx, input.connectionId);
 }
 
 export async function deleteConnection(
   ctx: McpAdminContext,
   input: { connectionId: string },
 ): Promise<void> {
-  try {
-    const detail = await getMcpConnectionDetail({ management: ctx.management, connectionId: input.connectionId });
-    await deleteConnectionSvc({ ...ctx, ...input });
-    await revalidateMcpConnection(ctx, input.connectionId, detail?.connection.owner);
-  } catch (error) {
-    return mapError(error);
-  }
+  const detail = await getDetail(ctx.management, input.connectionId);
+  await request(connectionPath(ctx, input.connectionId), { method: "DELETE" });
+  if (detail) await revalidateMcpConnection(ctx, input.connectionId, detail.connection.owner);
 }
 
 export async function testTool(
   ctx: McpAdminContext,
   input: { toolId: string; input: unknown; idempotencyKey?: string },
 ): Promise<McpCallResult> {
-  try {
-    return await testToolSvc({ ...ctx, ...input });
-  } catch (error) {
-    return mapError(error);
-  }
+  return request(`${mcpApiPath(ctx.management)}/tools/${encodeURIComponent(input.toolId)}/test`, {
+    body: { arguments: input.input },
+    headers: input.idempotencyKey ? { "idempotency-key": input.idempotencyKey } : undefined,
+  });
 }

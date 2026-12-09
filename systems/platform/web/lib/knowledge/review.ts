@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { assertKnowledgeAdminAccess } from "./access";
 import { findKnowledgeSpaceForScope, knowledgeStoragePath, loadKnowledgeSpaceForResource, type KnowledgeAuthorizationContext, type KnowledgeSpace } from "./context";
@@ -64,76 +65,27 @@ function sanitizedReviewError(error: unknown, fallback: string): Error {
   return new Error(fallback);
 }
 
+type KnowledgeParsePreviewResponse = Omit<KnowledgeReviewDetail, "originalPreviewUrl">;
+
+function knowledgeApiBasePath(context: KnowledgeAuthorizationContext): string {
+  if (context.portal === "platform") return "/api/platform/knowledge";
+  if (!context.contextInstitutionSlug) throw new Error("Draft tidak ditemukan.");
+  return `/api/workspaces/${encodeURIComponent(context.contextInstitutionSlug)}/knowledge`;
+}
+
 export async function getKnowledgeReviewDetail(input: {
   context: KnowledgeAuthorizationContext;
   sourceId: string;
 }): Promise<KnowledgeReviewDetail> {
   sourceIdSchema.parse(input.sourceId);
-  const { supabase, space } = await assertReviewAccess(input.context, input.sourceId);
-
-  const { data: source, error: sourceError } = await supabase
-    .from("knowledge_sources")
-    .select("id, title, status, mime_type, indexed_revision_id, active_revision_id")
-    .eq("id", input.sourceId)
-    .eq("knowledge_space_id", space.id)
-    .single();
-
-  if (sourceError || !source) throw new Error("Sumber tidak ditemukan.");
-
-  const { data: revision } = await supabase
-    .from("knowledge_source_revisions")
-    .select("content_checksum")
-    .eq("source_id", input.sourceId)
-    .eq("knowledge_space_id", space.id)
-    .order("revision_number", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  const { data: drafts, error } = await supabase
-    .from("knowledge_parse_drafts")
-    .select("id, source_id, review_status, version, parser_version, pipeline_version, " +
-      "parser_markdown_path, edited_markdown_path, parse_statistics, warnings, " +
-      "error_code, error_message, approved_by, approved_at, final_markdown_path, " +
-      "final_markdown_checksum, created_at")
-    .eq("source_id", input.sourceId)
-    .eq("knowledge_space_id", space.id)
-    .order("created_at", { ascending: false })
-    .limit(1);
-
-  if (error || !drafts?.[0]) throw new Error("Draft tidak ditemukan.");
-  const d = drafts[0] as unknown as UnknownRow;
-  const sourceRow = source as unknown as UnknownRow;
-
-  let markdown: string | null = null;
-  const markdownPath = stringValue(d, "edited_markdown_path") ?? stringValue(d, "parser_markdown_path");
-  const sourcePrefix = knowledgeStoragePath(space, input.sourceId, "");
-  if (markdownPath?.startsWith(sourcePrefix)) {
-    const { data: blob } = await supabase.storage.from(BUCKET).download(markdownPath);
-    if (blob) markdown = new TextDecoder().decode(await blob.arrayBuffer());
-  }
-
+  const response = await apiServerRequest<KnowledgeParsePreviewResponse>(
+    `${knowledgeApiBasePath(input.context)}/${encodeURIComponent(input.sourceId)}/parse`,
+  );
+  if (response.status === 404) throw new Error("Draft tidak ditemukan.");
+  if (!response.ok || !response.data) throw new Error("Hasil parsing tidak dapat dimuat.");
   return {
-    sourceId: stringValue(d, "source_id") ?? input.sourceId,
-    draftId: stringValue(d, "id") ?? input.sourceId,
-    title: source.title,
-    mediaType: source.mime_type ?? "application/pdf",
-    reviewStatus: stringValue(d, "review_status") as KnowledgeReviewDetail["reviewStatus"],
-    sourceStatus: source.status ?? "unknown",
-    version: typeof d.version === "number" ? d.version : 0,
-    markdown,
+    ...response.data,
     originalPreviewUrl: reviewOriginalPath(input.context, input.sourceId),
-    parserVersion: stringValue(d, "parser_version"),
-    pipelineVersion: stringValue(d, "pipeline_version"),
-    statistics: d.parse_statistics as KnowledgeReviewDetail["statistics"],
-    warnings: Array.isArray(d.warnings) ? d.warnings.filter((value): value is string => typeof value === "string") : [],
-    error: stringValue(d, "error_code")
-      ? { code: stringValue(d, "error_code") as string, message: stringValue(d, "error_message") ?? "" }
-      : null,
-    approvedAt: stringValue(d, "approved_at"),
-    finalChecksum: stringValue(d, "final_markdown_checksum"),
-    sourceChecksum: revision?.content_checksum ?? null,
-    indexedRevisionId: stringValue(sourceRow, "indexed_revision_id"),
-    activeRevisionId: stringValue(sourceRow, "active_revision_id"),
   };
 }
 

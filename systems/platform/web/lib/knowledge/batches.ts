@@ -1,5 +1,6 @@
 import "server-only";
 import { createHash } from "node:crypto";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { validateKnowledgeBatch, validateKnowledgeFile } from "./schema";
 import { assertKnowledgeAdminAccess } from "./access";
@@ -227,49 +228,20 @@ export async function createFileBatch(input: {
   return { batchId, files: fileResults };
 }
 
+function knowledgeApiBasePath(context: KnowledgeAuthorizationContext): string {
+  if (context.portal === "platform") return "/api/platform/knowledge";
+  if (!context.contextInstitutionSlug) throw new Error("Batch tidak ditemukan.");
+  return `/api/workspaces/${encodeURIComponent(context.contextInstitutionSlug)}/knowledge`;
+}
+
 export async function getKnowledgeBatchDetail(input: {
   context: KnowledgeAuthorizationContext;
   batchId: string;
 }): Promise<KnowledgeBatchDetail> {
-  const { supabase } = await assertKnowledgeAdminAccess({ context: input.context });
-
-  const { data: batch, error: batchError } = await supabase
-    .from("knowledge_upload_batches")
-    .select("*")
-    .eq("id", input.batchId)
-    .maybeSingle();
-
-  if (batchError || !batch) throw new Error("Batch tidak ditemukan.");
-  const space = await loadKnowledgeSpaceById(supabase, batch.knowledge_space_id);
-  if (!space || !canManageKnowledgeSpace(input.context, space)) {
-    throw new Error("Batch tidak ditemukan.");
-  }
-  if (batch.knowledge_space_id !== space.id) throw new Error("Batch tidak ditemukan.");
-
-  const { data: drafts, error: draftsError } = await supabase
-    .from("knowledge_parse_drafts")
-    .select("id, source_id, review_status, error_code, error_message, knowledge_sources!inner(title, status)")
-    .eq("batch_id", input.batchId);
-
-  const { data: jobs } = await supabase
-    .from("knowledge_jobs")
-    .select("draft_id, progress")
-    .in("draft_id", drafts?.map(d => d.id) ?? []);
-
-  const jobProgress = new Map((jobs ?? []).map(j => [j.draft_id, j.progress]));
-
-  return {
-    batchId: input.batchId,
-    aggregateStatus: batch.aggregate_status,
-    fileCount: batch.file_count,
-    totalBytes: batch.total_bytes,
-    files: (drafts ?? []).map(d => ({
-      sourceId: d.source_id,
-      title: d.knowledge_sources?.title ?? "Unknown",
-      sourceStatus: d.knowledge_sources?.status ?? "unknown",
-      reviewStatus: d.review_status,
-      progress: jobProgress.get(d.id) ?? null,
-      error: d.error_code ? `${d.error_code}: ${d.error_message ?? ""}` : null,
-    })),
-  };
+  const response = await apiServerRequest<KnowledgeBatchDetail>(
+    `${knowledgeApiBasePath(input.context)}/batches/${encodeURIComponent(input.batchId)}`,
+  );
+  if (response.status === 404) throw new Error("Batch tidak ditemukan.");
+  if (!response.ok || !response.data) throw new Error("Batch tidak dapat dimuat.");
+  return response.data;
 }

@@ -3,8 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createWorkspaceKnowledgeContext, type KnowledgeAuthorizationContext } from "@/lib/knowledge/context";
-import { createFileSource, createTextSource } from "@/lib/knowledge/service";
-import { createFileBatch } from "@/lib/knowledge/batches";
+import { uploadKnowledgeSource } from "@/lib/knowledge/upload-client";
 import {
   getKnowledgeReviewDetail,
   saveKnowledgeDraft,
@@ -37,18 +36,11 @@ function refresh(slug: string, scope: ResourceScope, sourceId?: string) {
 export async function addSourceAction(institutionSlug: string, input: AddSourceInput) {
   const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
   const context = createWorkspaceKnowledgeContext({ actor, membership }, institutionSlug);
-  if (input.kind === "file") {
-    if (input.files.length === 1) {
-      await createFileSource({ context, title: input.title, file: input.files[0]! });
-    } else {
-      const batch = await createFileBatch({ context, files: input.files });
-      refresh(institutionSlug, workspaceScope(context));
-      return batch;
-    }
-  } else {
-    await createTextSource({ context, title: input.title, text: input.text });
-  }
+  const result = input.kind === "file"
+    ? await uploadKnowledgeSource({ context, title: input.title, files: input.files })
+    : await uploadKnowledgeSource({ context, title: input.title, text: input.text });
   refresh(institutionSlug, workspaceScope(context));
+  return result;
 }
 
 export async function getReviewDetailAction(institutionSlug: string, sourceId: string) {
@@ -114,4 +106,25 @@ export async function retryParseAction(institutionSlug: string, input: { sourceI
   const result = await retryKnowledgeParse({ ...input, context });
   refresh(institutionSlug, workspaceScope(context), input.sourceId);
   return result;
+}
+
+export async function saveReviewDraftAction(institutionSlug: string, sourceId: string, input: { draftId: string; markdown: string; expectedVersion: number }) {
+  return saveDraftAction(institutionSlug, { sourceId, ...input });
+}
+
+export async function resetReviewDraftAction(institutionSlug: string, sourceId: string, input: { draftId: string }) {
+  return resetDraftAction(institutionSlug, { sourceId, ...input });
+}
+
+export async function rejectReviewDraftAction(institutionSlug: string, sourceId: string, input: { draftId: string }) {
+  return rejectDraftAction(institutionSlug, { sourceId, ...input });
+}
+
+export async function approveReviewDraftAction(institutionSlug: string, sourceId: string, input: { draftId: string; expectedVersion: number; markdown: string }) {
+  return approveDraftAction(institutionSlug, { sourceId, ...input });
+}
+
+export async function reparseReviewSourceAction(institutionSlug: string, sourceId: string, contentChecksum: string | null) {
+  if (!contentChecksum) throw new Error("Checksum konten tidak tersedia.");
+  await reparseSourceAction(institutionSlug, { sourceId, contentChecksum });
 }

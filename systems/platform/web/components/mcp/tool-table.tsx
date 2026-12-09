@@ -15,7 +15,7 @@ export function ToolTable({ tools, onSetActive, onTest }: {
   onTest: (input: TestToolInput) => Promise<McpCallResult>;
 }) {
   return <Card>
-    <CardHeader><CardTitle>Tool aktif</CardTitle><CardDescription>Schema ditampilkan sebagai JSON terformat dan selalu di-escape.</CardDescription></CardHeader>
+    <CardHeader><CardTitle>Tool discovery</CardTitle><CardDescription>Tool dari revisi discovery terbaru. Schema ditampilkan sebagai JSON terformat dan selalu di-escape.</CardDescription></CardHeader>
     <CardContent>{tools.length ? <Table>
       <TableHeader><TableRow><TableHead>Tool</TableHead><TableHead>Nama kualifikasi</TableHead><TableHead>Schema input</TableHead><TableHead>Aktif</TableHead><TableHead>Pengujian</TableHead></TableRow></TableHeader>
       <TableBody>{tools.map((tool) => <TableRow key={tool.id}>

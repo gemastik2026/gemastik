@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { StatusBadge, type VisibleStatus } from "@/components/admin/status-badge";
 import {
@@ -25,12 +26,13 @@ export type AddSourceInput =
   | { kind: "file"; title: string; files: File[]; owner?: PlatformOwnerRequest }
   | { kind: "text"; title: string; text: string; owner?: PlatformOwnerRequest };
 
-export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete, ownerOptions = [] }: {
+export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete, ownerOptions = [], batchBasePath }: {
   onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
   status?: VisibleStatus;
   allowDelete?: boolean;
   onDelete?: () => Promise<unknown> | unknown;
   ownerOptions?: PlatformOwnerOption[];
+  batchBasePath?: string;
 }) {
   const [kind, setKind] = useState<AddSourceInput["kind"]>("file");
   const [error, setError] = useState("");
@@ -98,7 +100,11 @@ export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete,
         {successCount} file berhasil diunggah. {errorCount > 0 && errorCount + " file gagal."}
       </p>
       {result.batchId && (
-        <p className="text-sm">ID batch: <code className="rounded bg-muted px-1 py-0.5">{result.batchId}</code></p>
+        <p className="text-sm">
+          ID batch: {batchBasePath
+            ? <Link className="text-primary underline underline-offset-4" href={`${batchBasePath}/${result.batchId}`}>{result.batchId}</Link>
+            : <code className="rounded bg-muted px-1 py-0.5">{result.batchId}</code>}
+        </p>
       )}
       {result.files.filter((item) => item.error).map((item) => (
         <p key={item.name} className="text-sm text-destructive">{item.name}: {item.error}</p>

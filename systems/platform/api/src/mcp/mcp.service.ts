@@ -1,9 +1,11 @@
+import { z } from "zod";
 import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
 import type { AppConfig } from "../config/configuration";
 import { AppError } from "../common/errors";
+import { resolveActiveInstitution } from "../common/resource-owner";
 import {
   callTool,
   checkConnection,
@@ -14,7 +16,7 @@ import {
   credentialKeyFromBase64,
   encryptCredential,
 } from "./mcp.crypto";
-import { validateMcpEndpoint, mcpEndpointOptions } from "./mcp.endpoint";
+import { validateMcpEndpoint, mcpEndpointOptions, McpEndpointError } from "./mcp.endpoint";
 
 type ConnectionRow = {
   id: string;
@@ -35,6 +37,71 @@ type ConnectionRow = {
   updated_at: Date;
 };
 
+export type McpCollectionQuery = {
+  search?: string;
+  owner?: string;
+  health?: string;
+  cursorValue?: string;
+  cursorId?: string;
+  cursorDirection?: string;
+  limit?: string;
+};
+
+type ManagedConnectionRow = Omit<ConnectionRow, "encrypted_credential" | "credential_iv" | "credential_tag"> & {
+  credential_stored: boolean;
+  institution_slug: string | null;
+  institution_name: string | null;
+  institution_status: "active" | "inactive" | null;
+};
+
+const managedConnections = `
+  select c.id, c.name, c.endpoint, c.reference_adapter, c.auth_type, c.status,
+         c.discovery_revision, c.last_checked_at, c.owner_scope, c.institution_id,
+         c.created_at, c.updated_at, c.health_metadata,
+         c.encrypted_credential is not null as credential_stored,
+         i.slug::text as institution_slug, i.name as institution_name,
+         i.status as institution_status
+    from public.mcp_connections c
+    left join public.institutions i on i.id = c.institution_id`;
+
+function connectionItem(row: ManagedConnectionRow) {
+  return {
+    id: row.id,
+    name: row.name,
+    endpoint: row.endpoint,
+    authType: row.auth_type,
+    status: row.status,
+    discoveryRevision: row.discovery_revision,
+    lastCheckedAt: row.last_checked_at,
+    owner: {
+      ownerScope: row.owner_scope,
+      institutionId: row.institution_id,
+      institutionSlug: row.institution_slug,
+      institutionName: row.institution_name,
+      institutionStatus: row.institution_status,
+    },
+  };
+}
+
+const collectionQuery = z.object({
+  search: z.string().trim().max(120).optional(),
+  owner: z.union([z.literal("platform"), z.literal("all"), z.uuid()]).optional(),
+  health: z.enum(["unknown", "healthy", "unhealthy"]).optional(),
+  cursorValue: z.string().min(1).max(300).optional(),
+  cursorId: z.uuid().optional(),
+  cursorDirection: z.enum(["next", "previous"]).optional(),
+  limit: z.coerce.number().int().min(1).max(100).default(26),
+});
+
+async function validateEndpoint(endpoint: string, referenceAdapter: boolean) {
+  try {
+    return (await validateMcpEndpoint(endpoint, mcpEndpointOptions(referenceAdapter))).toString();
+  } catch (error) {
+    if (error instanceof McpEndpointError) throw new AppError(400, error.code);
+    throw error;
+  }
+}
+
 @Injectable()
 export class McpService {
   private readonly config: AppConfig;
@@ -46,6 +113,73 @@ export class McpService {
   ) {
     this.config = configService.getOrThrow<AppConfig>("app");
     this.key = credentialKeyFromBase64(this.config.MCP_CREDENTIAL_KEY_BASE64);
+  }
+
+  async collection(institutionId: string | null, input: McpCollectionQuery) {
+    const query = collectionQuery.parse(input);
+    const params: unknown[] = [];
+    const filters: string[] = [];
+    const bind = (value: unknown) => {
+      params.push(value);
+      return `$${params.length}`;
+    };
+    const owner = institutionId ?? query.owner;
+    if (owner === "platform") {
+      filters.push("c.owner_scope = 'platform'");
+    } else if (owner && owner !== "all") {
+      filters.push(`c.owner_scope = 'institution' and c.institution_id = ${bind(owner)}`);
+    }
+    if (query.search) {
+      filters.push(`c.name ilike ${bind("%" + query.search.replace(/[\\%_]/g, "\\$&") + "%")}`);
+    }
+    if (query.health) filters.push(`c.status = ${bind(query.health)}`);
+    const where = filters.length ? `where ${filters.join(" and ")}` : "";
+    const countParams = [...params];
+    const backwards = query.cursorDirection === "previous";
+    const order = backwards ? "desc" : "asc";
+    const comparison = backwards ? "<" : ">";
+    if (query.cursorId && query.cursorValue) {
+      filters.push(`(c.name, c.id) ${comparison} (${bind(query.cursorValue)}, ${bind(query.cursorId)})`);
+    }
+    const pageWhere = filters.length ? `where ${filters.join(" and ")}` : "";
+    const limit = bind(query.limit);
+    const [rows, [total]] = await Promise.all([
+      this.dataSource.query<ManagedConnectionRow[]>(
+        `${managedConnections} ${pageWhere} order by c.name ${order}, c.id ${order} limit ${limit}`,
+        params,
+      ),
+      this.dataSource.query<Array<{ count: number }>>(
+        `select count(*)::int as count from public.mcp_connections c ${where}`,
+        countParams,
+      ),
+    ]);
+    return { items: rows.map(connectionItem), totalCount: total.count };
+  }
+
+  resolveInstitution(institutionId?: string) {
+    return resolveActiveInstitution(this.dataSource, institutionId);
+  }
+
+  async detail(institutionId: string | null, connectionId: string) {
+    const row = await this.managedConnection(institutionId, connectionId);
+    const tools = await this.dataSource.query(
+      `select id, name, qualified_name as "qualifiedName", description,
+              input_schema as "inputSchema", capability_metadata as "capabilityMetadata",
+              discovery_revision as "discoveryRevision", is_active as active
+         from public.mcp_tools
+        where connection_id = $1 and discovery_revision = $2
+        order by name`,
+      [connectionId, row.discovery_revision],
+    );
+    return {
+      connection: {
+        ...connectionItem(row),
+        referenceAdapter: row.reference_adapter,
+        credentialStored: row.credential_stored,
+        healthMetadata: row.health_metadata,
+      },
+      tools,
+    };
   }
 
   async listConnections(institutionId: string) {
@@ -150,25 +284,26 @@ export class McpService {
 
   async createConnection(input: {
     actorId: string;
-    institutionId: string;
-    institutionSlug: string;
+    institutionId: string | null;
+    institutionSlug: string | null;
+    portal?: "platform" | "workspace";
     name: string;
     endpoint: string;
     referenceAdapter: boolean;
     authType: "none" | "bearer_token";
     bearerToken?: string;
   }) {
-    await validateMcpEndpoint(
-      input.endpoint,
-      mcpEndpointOptions(input.referenceAdapter),
-    );
+    const endpoint = await validateEndpoint(input.endpoint, input.referenceAdapter);
+    if (input.authType === "bearer_token" && !input.bearerToken) {
+      throw new AppError(400, "MCP_CREDENTIAL_REQUIRED");
+    }
     const encrypted =
       input.authType === "bearer_token" && input.bearerToken
         ? encryptCredential(input.bearerToken, this.key)
         : null;
     const rows = await this.dataSource.query<Array<{ create_mcp_connection: string }>>(
       `select public.create_mcp_connection(
-         $1::uuid, 'workspace', $2::uuid, $3::text, $4::text, $5::text,
+         $1::uuid, $11::text, $2::uuid, $3::text, $4::text, $5::text,
          $6::boolean, $7::public.mcp_auth_type, $8::bytea, $9::bytea, $10::bytea
        ) as create_mcp_connection`,
       [
@@ -176,21 +311,22 @@ export class McpService {
         input.institutionId,
         input.institutionSlug,
         input.name,
-        input.endpoint,
+        endpoint,
         input.referenceAdapter,
         input.authType,
         encrypted?.ciphertext ?? null,
         encrypted?.iv ?? null,
         encrypted?.tag ?? null,
+        input.portal ?? "workspace",
       ],
     );
     const id = rows[0]?.create_mcp_connection;
-    return this.getConnection(institutionIdOrThrow(input.institutionId), id);
+    return this.getConnection(input.institutionId, id);
   }
 
   async updateConnection(input: {
     actorId: string;
-    institutionId: string;
+    institutionId: string | null;
     connectionId: string;
     name: string;
     endpoint: string;
@@ -198,11 +334,8 @@ export class McpService {
     authType: "none" | "bearer_token";
     bearerToken?: string;
   }) {
-    await this.assertOwned(input.institutionId, input.connectionId);
-    await validateMcpEndpoint(
-      input.endpoint,
-      mcpEndpointOptions(input.referenceAdapter),
-    );
+    await this.managedConnection(input.institutionId, input.connectionId);
+    const endpoint = await validateEndpoint(input.endpoint, input.referenceAdapter);
     const replace = input.authType === "bearer_token" && Boolean(input.bearerToken);
     const encrypted = replace
       ? encryptCredential(input.bearerToken!, this.key)
@@ -216,7 +349,7 @@ export class McpService {
         input.actorId,
         input.connectionId,
         input.name,
-        input.endpoint,
+        endpoint,
         input.referenceAdapter,
         input.authType,
         replace,
@@ -230,10 +363,10 @@ export class McpService {
 
   async deleteConnection(input: {
     actorId: string;
-    institutionId: string;
+    institutionId: string | null;
     connectionId: string;
   }) {
-    await this.assertOwned(input.institutionId, input.connectionId);
+    await this.managedConnection(input.institutionId, input.connectionId);
     await this.dataSource.query(
       `select public.delete_mcp_connection($1::uuid, $2::uuid)`,
       [input.actorId, input.connectionId],
@@ -242,7 +375,7 @@ export class McpService {
 
   async discover(input: {
     actorId: string;
-    institutionId: string;
+    institutionId: string | null;
     connectionId: string;
   }) {
     const secret = await this.loadSecret(input.institutionId, input.connectionId);
@@ -278,7 +411,7 @@ export class McpService {
 
   async testConnection(input: {
     actorId: string;
-    institutionId: string;
+    institutionId: string | null;
     connectionId: string;
   }) {
     const secret = await this.loadSecret(input.institutionId, input.connectionId);
@@ -297,16 +430,20 @@ export class McpService {
 
   async setToolActive(input: {
     actorId: string;
-    institutionId: string;
+    institutionId: string | null;
     toolId: string;
+    connectionId?: string;
     isActive: boolean;
   }) {
     const rows = await this.dataSource.query<Array<{ connection_id: string }>>(
       `select t.connection_id
          from public.mcp_tools t
          join public.mcp_connections c on c.id = t.connection_id
-        where t.id = $1 and c.institution_id = $2 and c.owner_scope = 'institution'`,
-      [input.toolId, input.institutionId],
+        where t.id = $1
+          and t.discovery_revision = c.discovery_revision
+          and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))
+          and ($3::uuid is null or c.id = $3)`,
+      [input.toolId, input.institutionId, input.connectionId ?? null],
     );
     if (!rows[0]) throw new AppError(404, "MCP_TOOL_NOT_FOUND");
     await this.dataSource.query(
@@ -314,6 +451,42 @@ export class McpService {
       [input.actorId, rows[0].connection_id, input.toolId, input.isActive],
     );
     return { ok: true };
+  }
+
+  async testTool(input: {
+    institutionId: string | null;
+    toolId: string;
+    args: Record<string, unknown>;
+  }) {
+    const [tool] = await this.dataSource.query<Array<{
+      name: string;
+      connection_id: string;
+      is_active: boolean;
+      input_schema: Record<string, unknown>;
+    }>>(
+      `select t.name, t.connection_id, t.is_active, t.input_schema
+         from public.mcp_tools t
+         join public.mcp_connections c on c.id = t.connection_id
+        where t.id = $1 and t.discovery_revision = c.discovery_revision
+          and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))`,
+      [input.toolId, input.institutionId],
+    );
+    if (!tool) throw new AppError(404, "MCP_TOOL_NOT_FOUND");
+    if (!tool.is_active) throw new AppError(409, "TOOL_INACTIVE");
+    try {
+      const { AjvJsonSchemaValidator } = await import("@modelcontextprotocol/sdk/validation/ajv");
+      const validate = new AjvJsonSchemaValidator().getValidator(tool.input_schema);
+      if (!validate(input.args).valid) throw new Error("Invalid arguments");
+    } catch {
+      throw new AppError(400, "TOOL_SCHEMA_INVALID");
+    }
+    const secret = await this.loadSecret(input.institutionId, tool.connection_id);
+    try {
+      const result = await callTool(secret, this.key, tool.name, input.args);
+      return { status: (result as { isError?: boolean }).isError ? "error" : "success", result, retryable: false };
+    } catch {
+      return { status: "unknown", error: "MCP_UNAVAILABLE", retryable: false };
+    }
   }
 
   async callToolById(input: {
@@ -335,23 +508,23 @@ export class McpService {
     return callTool(secret, this.key, rows[0].name, input.args);
   }
 
-  private async getConnection(institutionId: string, connectionId: string) {
-    const rows = await this.dataSource.query<ConnectionRow[]>(
-      `select * from public.mcp_connections where id = $1 and institution_id = $2`,
+  private async managedConnection(institutionId: string | null, connectionId: string) {
+    const [row] = await this.dataSource.query<ManagedConnectionRow[]>(
+      `${managedConnections}
+        where c.id = $1
+          and ($2::uuid is null or (c.institution_id = $2 and c.owner_scope = 'institution'))`,
       [connectionId, institutionId],
     );
-    const row = rows[0];
     if (!row) throw new AppError(404, "MCP_CONNECTION_NOT_FOUND");
+    return row;
+  }
+
+  private async getConnection(institutionId: string | null, connectionId: string) {
+    const row = await this.managedConnection(institutionId, connectionId);
     return {
-      id: row.id,
-      name: row.name,
-      endpoint: row.endpoint,
+      ...connectionItem(row),
       referenceAdapter: row.reference_adapter,
-      authType: row.auth_type,
-      status: row.status,
       healthMetadata: row.health_metadata,
-      discoveryRevision: row.discovery_revision,
-      lastCheckedAt: row.last_checked_at,
       ownerScope: row.owner_scope,
       institutionId: row.institution_id,
       createdAt: row.created_at,
@@ -359,22 +532,14 @@ export class McpService {
     };
   }
 
-  private async assertOwned(institutionId: string, connectionId: string) {
-    const rows = await this.dataSource.query<Array<{ id: string }>>(
-      `select id from public.mcp_connections
-        where id = $1 and institution_id = $2 and owner_scope = 'institution'`,
-      [connectionId, institutionId],
-    );
-    if (!rows[0]) throw new AppError(404, "MCP_CONNECTION_NOT_FOUND");
-  }
-
   private async loadSecret(
-    institutionId: string,
+    institutionId: string | null,
     connectionId: string,
   ): Promise<McpConnectionSecret> {
     const rows = await this.dataSource.query<ConnectionRow[]>(
       `select * from public.mcp_connections
-        where id = $1 and institution_id = $2 and owner_scope = 'institution'`,
+        where id = $1
+          and ($2::uuid is null or (institution_id = $2 and owner_scope = 'institution'))`,
       [connectionId, institutionId],
     );
     const row = rows[0];
@@ -389,9 +554,4 @@ export class McpService {
       credentialTag: row.credential_tag,
     };
   }
-}
-
-function institutionIdOrThrow(value: string): string {
-  if (!value) throw new AppError(500, "INSTITUTION_ID_MISSING");
-  return value;
 }

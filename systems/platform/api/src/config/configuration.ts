@@ -50,7 +50,7 @@ const schema = z.object({
   STORAGE_FORCE_PATH_STYLE: bool.default(true),
   STORAGE_BUCKET_ATTACHMENTS: z.string().min(3).default("attachments"),
   STORAGE_BUCKET_STAGING: z.string().min(3).default("attachments-staging"),
-  STORAGE_BUCKET_KNOWLEDGE: z.string().min(3).default("knowledge"),
+  STORAGE_BUCKET_KNOWLEDGE: z.string().min(3).default("knowledge-files"),
   STORAGE_BUCKET_SKILLS: z.string().min(3).default("skill-packages"),
   STORAGE_BUCKET_LOGOS: z.string().min(3).default("institution-logos"),
   STORAGE_URL_TTL_SECONDS: z.coerce.number().int().positive().default(300),

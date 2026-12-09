@@ -86,6 +86,7 @@ export default async function PlatformKnowledgePage({ searchParams }: {
         description="Kelola sumber pengetahuan milik Platform dan institusi sesuai pemilik aktualnya."
         action={<AddSourceSurface
           onSubmit={addSourceAction}
+          batchBasePath="/platform/knowledge/batches"
           ownerOptions={[
             { value: "platform", label: "Platform" },
             ...ownerOptions

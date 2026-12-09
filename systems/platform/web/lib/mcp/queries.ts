@@ -1,12 +1,10 @@
 import "server-only";
 
 import { z } from "zod";
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { apiServerRequest } from "@/lib/api/server-request";
 import {
   cursorPage,
-  escapePostgrestLike,
   parseCursor,
-  quotePostgrestValue,
   readSearchParam,
   validateCursor,
   type CursorPage,
@@ -55,52 +53,6 @@ export type McpOwnerFilterOption = {
 
 const healthValues = new Set<McpCollectionHealth>(["unknown", "healthy", "unhealthy"]);
 
-type ConnectionRow = {
-  id: string;
-  name: string;
-  endpoint: string;
-  auth_type: "none" | "bearer_token";
-  status: McpCollectionHealth;
-  discovery_revision: number;
-  last_checked_at: string | null;
-  owner_scope: "platform" | "institution";
-  institution_id: string | null;
-};
-
-type InstitutionRow = {
-  id: string;
-  slug: string;
-  name: string;
-  status: "active" | "inactive";
-};
-
-type LooseQueryResult<T> = {
-  data: T;
-  error: { message: string } | null;
-  count?: number | null;
-};
-type LooseQuery = {
-  select(columns: string, options?: { count?: "exact"; head?: boolean }): LooseQuery;
-  eq(column: string, value: unknown): LooseQuery;
-  is(column: string, value: null): LooseQuery;
-  in(column: string, values: string[]): LooseQuery;
-  ilike(column: string, value: string): LooseQuery;
-  or(expression: string): LooseQuery;
-  order(column: string, options?: { ascending?: boolean }): LooseQuery;
-  limit(count: number): LooseQuery;
-  then<TResult1 = LooseQueryResult<unknown>, TResult2 = never>(
-    onfulfilled?: ((value: LooseQueryResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
-    onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
-  ): PromiseLike<TResult1 | TResult2>;
-};
-
-function looseFrom(
-  client: ReturnType<typeof createAdminSupabase>,
-  table: string,
-): LooseQuery {
-  return client.from(table as never) as unknown as LooseQuery;
-}
-
 function effectiveOwnerFilter(
   management: ManagementActorContext,
   requested: ResourceOwnerFilter,
@@ -125,100 +77,13 @@ function ownerMatches(
     && owner.institutionId === filter.institutionId;
 }
 
-function ownerSummary(
-  row: Pick<ConnectionRow, "owner_scope" | "institution_id">,
-  institutions: Map<string, InstitutionRow>,
-): ResourceOwnerSummary {
-  if (row.owner_scope === "platform" && row.institution_id === null) {
-    return {
-      ownerScope: "platform",
-      institutionId: null,
-      institutionSlug: null,
-      institutionName: null,
-      institutionStatus: null,
-    };
+export function mcpApiPath(management: ManagementActorContext): string {
+  if (!isTrustedManagementActorContext(management)) {
+    throw new Error("MANAGEMENT_CONTEXT_INVALID");
   }
-  const institution = row.institution_id
-    ? institutions.get(row.institution_id)
-    : undefined;
-  if (row.owner_scope !== "institution" || !row.institution_id || !institution) {
-    throw new Error("RESOURCE_OWNER_INVALID");
-  }
-  return {
-    ownerScope: "institution",
-    institutionId: row.institution_id,
-    institutionSlug: institution.slug,
-    institutionName: institution.name,
-    institutionStatus: institution.status,
-  };
-}
-
-async function loadInstitutions(
-  supabase: ReturnType<typeof createAdminSupabase>,
-  institutionIds: string[],
-): Promise<Map<string, InstitutionRow>> {
-  if (institutionIds.length === 0) return new Map();
-  const { data, error } = await looseFrom(supabase, "institutions")
-    .select("id,slug,name,status")
-    .in("id", [...new Set(institutionIds)])
-    .order("name", { ascending: true });
-  if (error) throw new Error("Label pemilik MCP tidak dapat dimuat.");
-  return new Map(((data ?? []) as InstitutionRow[]).map((row) => [row.id, row]));
-}
-
-function createSupabaseMcpConnectionQueryPort(): McpConnectionQueryPort {
-  const supabase = createAdminSupabase();
-  return {
-    async list(input) {
-      let request = looseFrom(supabase, "mcp_connections")
-        .select(
-          "id,name,endpoint,auth_type,status,discovery_revision,last_checked_at,owner_scope,institution_id",
-          { count: "exact" },
-        );
-      if (input.ownerFilter.kind === "platform") {
-        request = request.eq("owner_scope", "platform").is("institution_id", null);
-      } else if (input.ownerFilter.kind === "institution") {
-        request = request
-          .eq("owner_scope", "institution")
-          .eq("institution_id", input.ownerFilter.institutionId);
-      }
-      if (input.search) {
-        request = request.ilike("name", `%${escapePostgrestLike(input.search)}%`);
-      }
-      if (input.health) request = request.eq("status", input.health);
-      if (input.cursor) {
-        const backwards = input.cursor.direction === "previous";
-        const operator = backwards ? "lt" : "gt";
-        const value = quotePostgrestValue(input.cursor.value);
-        request = request.or(
-          `name.${operator}.${value},and(name.eq.${value},id.${operator}.${input.cursor.id})`,
-        );
-      }
-      for (const order of input.order) {
-        request = request.order(order.column, { ascending: order.ascending });
-      }
-      const { data, error, count } = await request.limit(input.limit);
-      if (error) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
-      const rows = (data ?? []) as ConnectionRow[];
-      const institutions = await loadInstitutions(
-        supabase,
-        rows.flatMap((row) => row.institution_id ? [row.institution_id] : []),
-      );
-      return {
-        items: rows.map((row) => ({
-          id: row.id,
-          name: row.name,
-          endpoint: row.endpoint,
-          authType: row.auth_type,
-          status: row.status,
-          discoveryRevision: row.discovery_revision,
-          lastCheckedAt: row.last_checked_at,
-          owner: ownerSummary(row, institutions),
-        })),
-        totalCount: typeof count === "number" ? count : rows.length,
-      };
-    },
-  };
+  return management.kind === "platform_admin"
+    ? "/api/platform/mcp"
+    : `/api/workspaces/${encodeURIComponent(management.scope.institutionSlug)}/mcp`;
 }
 
 export function parseMcpCollectionQuery(input: Record<string, SearchParamValue>): McpCollectionQuery {
@@ -299,7 +164,25 @@ export async function getMcpConnectionPage(input: {
 }): Promise<McpCollectionPage> {
   return queryMcpConnectionPage({
     ...input,
-    port: createSupabaseMcpConnectionQueryPort(),
+    port: {
+      async list({ ownerFilter, search, health, cursor, limit }) {
+        const params = new URLSearchParams({ limit: String(limit) });
+        if (ownerFilter.kind === "institution") params.set("owner", ownerFilter.institutionId);
+        if (ownerFilter.kind === "platform") params.set("owner", "platform");
+        if (search) params.set("search", search);
+        if (health) params.set("health", health);
+        if (cursor) {
+          params.set("cursorValue", cursor.value);
+          params.set("cursorId", cursor.id);
+          params.set("cursorDirection", cursor.direction);
+        }
+        const response = await apiServerRequest<{ items: McpConnectionListItem[]; totalCount: number }>(
+          `${mcpApiPath(input.management)}/collection?${params}`,
+        );
+        if (!response.ok || !response.data) throw new Error("Daftar koneksi MCP tidak dapat dimuat.");
+        return response.data;
+      },
+    },
   });
 }
 
@@ -310,11 +193,11 @@ export async function getMcpOwnerFilterOptions(
     throw new Error("MANAGEMENT_CONTEXT_INVALID");
   }
   if (management.kind !== "platform_admin") return [];
-  const { data, error } = await looseFrom(createAdminSupabase(), "institutions")
-    .select("id,slug,name,status")
-    .order("name", { ascending: true });
-  if (error) throw new Error("Daftar pemilik MCP tidak dapat dimuat.");
-  return ((data ?? []) as InstitutionRow[]).map((institution) => ({
+  const response = await apiServerRequest<{
+    institutions: Array<{ id: string; slug: string; name: string; status: "active" | "inactive" }>;
+  }>("/api/platform/institutions");
+  if (!response.ok || !response.data) throw new Error("Daftar pemilik MCP tidak dapat dimuat.");
+  return response.data.institutions.map((institution) => ({
     filter: { kind: "institution", institutionId: institution.id },
     owner: {
       ownerScope: "institution",

@@ -4,9 +4,7 @@ const mocks = vi.hoisted(() => ({
   requirePlatformAdmin: vi.fn(),
   createPlatformKnowledgeContext: vi.fn(),
   loadKnowledgeSpaceForResource: vi.fn(),
-  createFileSource: vi.fn(),
-  createTextSource: vi.fn(),
-  createFileBatch: vi.fn(),
+  uploadKnowledgeSource: vi.fn(),
   resourceRevalidationPaths: vi.fn(() => []),
   revalidatePath: vi.fn(),
   approveKnowledgeDraft: vi.fn(),
@@ -23,11 +21,7 @@ vi.mock("@/lib/knowledge/context", () => ({
   createPlatformKnowledgeContext: mocks.createPlatformKnowledgeContext,
   loadKnowledgeSpaceForResource: mocks.loadKnowledgeSpaceForResource,
 }));
-vi.mock("@/lib/knowledge/batches", () => ({ createFileBatch: mocks.createFileBatch }));
-vi.mock("@/lib/knowledge/service", () => ({
-  createFileSource: mocks.createFileSource,
-  createTextSource: mocks.createTextSource,
-}));
+vi.mock("@/lib/knowledge/upload-client", () => ({ uploadKnowledgeSource: mocks.uploadKnowledgeSource }));
 vi.mock("@/lib/knowledge/review", () => ({
   approveKnowledgeDraft: mocks.approveKnowledgeDraft,
   rejectKnowledgeDraft: mocks.rejectKnowledgeDraft,
@@ -44,10 +38,13 @@ import { addSourceAction } from "@/app/(management)/platform/knowledge/actions";
 
 const trusted = {
   actorId: "actor-1",
+  portal: "platform" as const,
   management: {
     kind: "platform_admin" as const,
     scope: { kind: "platform" as const },
   },
+  contextInstitutionId: null,
+  contextInstitutionSlug: null,
 };
 
 describe("knowledge source upload actions", () => {
@@ -57,25 +54,26 @@ describe("knowledge source upload actions", () => {
     mocks.createPlatformKnowledgeContext.mockReturnValue(trusted);
   });
 
-  it("uses the single-file source operation for one selected file", async () => {
+  it("forwards a single selected file to the Platform upload API", async () => {
     const file = new File(["x"], "sop.pdf", { type: "application/pdf" });
-    mocks.createFileSource.mockResolvedValue({ sourceId: "source-1", jobId: "job-1" });
+    const uploaded = { batchId: "", files: [{ name: "sop.pdf", sourceId: "source-1" }] };
+    mocks.uploadKnowledgeSource.mockResolvedValue(uploaded);
 
-    await addSourceAction({
+    const result = await addSourceAction({
       kind: "file",
       title: "SOP Pelayanan",
       files: [file],
     } as never);
 
-    expect(mocks.createFileSource).toHaveBeenCalledWith({
+    expect(mocks.uploadKnowledgeSource).toHaveBeenCalledWith({
       context: trusted,
       title: "SOP Pelayanan",
-      file,
+      files: [file],
     });
-    expect(mocks.createFileBatch).not.toHaveBeenCalled();
+    expect(result).toEqual(uploaded);
   });
 
-  it("uses the batch operation and returns its result for multiple files", async () => {
+  it("forwards a multi-file batch to the Platform upload API and returns its result", async () => {
     const files = [
       new File(["a"], "pertama.pdf", { type: "application/pdf" }),
       new File(["b"], "kedua.txt", { type: "text/plain" }),
@@ -84,7 +82,7 @@ describe("knowledge source upload actions", () => {
       batchId: "batch-1",
       files: [{ name: "pertama.pdf", sourceId: "source-1" }],
     };
-    mocks.createFileBatch.mockResolvedValue(batch);
+    mocks.uploadKnowledgeSource.mockResolvedValue(batch);
 
     const result = await addSourceAction({
       kind: "file",
@@ -92,8 +90,29 @@ describe("knowledge source upload actions", () => {
       files,
     } as never);
 
-    expect(mocks.createFileSource).not.toHaveBeenCalled();
-    expect(mocks.createFileBatch).toHaveBeenCalledWith({ context: trusted, files });
+    expect(mocks.uploadKnowledgeSource).toHaveBeenCalledWith({
+      context: trusted,
+      title: "Abaikan untuk beberapa file",
+      files,
+    });
     expect(result).toEqual(batch);
+  });
+
+  it("forwards pasted text without touching the file path", async () => {
+    const uploaded = { sourceId: "source-2", revisionId: "revision-1", jobId: "job-1", kind: "text" };
+    mocks.uploadKnowledgeSource.mockResolvedValue(uploaded);
+
+    const result = await addSourceAction({
+      kind: "text",
+      title: "Pengumuman",
+      text: "Isi pengumuman",
+    } as never);
+
+    expect(mocks.uploadKnowledgeSource).toHaveBeenCalledWith({
+      context: trusted,
+      title: "Pengumuman",
+      text: "Isi pengumuman",
+    });
+    expect(result).toEqual(uploaded);
   });
 });

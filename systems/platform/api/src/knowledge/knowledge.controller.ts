@@ -1,23 +1,57 @@
 import {
+  Body,
   Controller,
   Get,
   HttpCode,
   Param,
+  ParseUUIDPipe,
   Post,
   Query,
   Req,
   Res,
+  UploadedFiles,
+  UseInterceptors,
 } from "@nestjs/common";
+import { FilesInterceptor } from "@nestjs/platform-express";
+import { Transform } from "class-transformer";
+import { IsOptional, IsString, IsUUID, MaxLength } from "class-validator";
 import type { Request, Response } from "express";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
-import { requireInstitutionAdmin } from "../common/access";
+import { requireInstitutionAdmin, requirePlatformAdmin } from "../common/access";
 import { idempotencyKey } from "../common/idempotency";
 import { AppError } from "../common/errors";
 import {
   KnowledgeService,
+  MAX_KNOWLEDGE_FILES,
+  MAX_KNOWLEDGE_FILE_BYTES,
   type KnowledgeCollectionQuery,
+  type UploadedKnowledgeFile,
 } from "./knowledge.service";
+
+const knowledgeUploadInterceptor = FilesInterceptor("files", MAX_KNOWLEDGE_FILES, {
+  limits: {
+    files: MAX_KNOWLEDGE_FILES,
+    fileSize: MAX_KNOWLEDGE_FILE_BYTES,
+  },
+});
+
+class KnowledgeUploadDto {
+  @IsOptional()
+  @IsString()
+  @Transform(({ value }) => typeof value === "string" ? value.trim() : value)
+  @MaxLength(200)
+  title?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2_000_000)
+  text?: string;
+
+  @IsOptional()
+  @IsUUID()
+  institutionId?: string;
+}
 
 @Controller("workspaces/:slug/knowledge")
 export class WorkspaceKnowledgeController {
@@ -37,6 +71,26 @@ export class WorkspaceKnowledgeController {
         institutionSlug: slug,
       }),
     };
+  }
+
+  @Post()
+  @UseInterceptors(knowledgeUploadInterceptor)
+  async upload(
+    @Param("slug") slug: string,
+    @UploadedFiles() files: UploadedKnowledgeFile[],
+    @Body() body: KnowledgeUploadDto,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return this.knowledge.upload(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      { title: body.title, text: body.text, files: files ?? [] },
+    );
   }
 
   @Get("collection")
@@ -91,6 +145,42 @@ export class WorkspaceKnowledgeController {
         institutionSlug: slug,
       }),
     };
+  }
+
+  @Get("batches/:batchId")
+  async batch(
+    @Param("slug") slug: string,
+    @Param("batchId", ParseUUIDPipe) batchId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return this.knowledge.batchDetail(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      batchId,
+    );
+  }
+
+  @Get(":sourceId/parse")
+  async parse(
+    @Param("slug") slug: string,
+    @Param("sourceId", ParseUUIDPipe) sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return this.knowledge.parsePreview(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      sourceId,
+    );
   }
 
   @Get(":sourceId/original")
@@ -178,6 +268,26 @@ export class PlatformKnowledgeController {
     };
   }
 
+  @Post()
+  @UseInterceptors(knowledgeUploadInterceptor)
+  async upload(
+    @UploadedFiles() files: UploadedKnowledgeFile[],
+    @Body() body: KnowledgeUploadDto,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdmin(actor);
+    const target = await this.knowledge.resolveInstitution(body.institutionId);
+    return this.knowledge.upload(
+      {
+        actorId: user.userId,
+        portal: "platform",
+        institutionId: target.institutionId,
+        institutionSlug: target.institutionSlug,
+      },
+      { title: body.title, text: body.text, files: files ?? [] },
+    );
+  }
+
   @Get("collection")
   async collection(
     @Query() query: KnowledgeCollectionQuery,
@@ -231,6 +341,40 @@ export class PlatformKnowledgeController {
         query.owner,
       ),
     };
+  }
+
+  @Get("batches/:batchId")
+  async batch(
+    @Param("batchId", ParseUUIDPipe) batchId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return this.knowledge.batchDetail(
+      {
+        actorId: user,
+        portal: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      },
+      batchId,
+    );
+  }
+
+  @Get(":sourceId/parse")
+  async parse(
+    @Param("sourceId", ParseUUIDPipe) sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return this.knowledge.parsePreview(
+      {
+        actorId: user,
+        portal: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      },
+      sourceId,
+    );
   }
 
   @Get(":sourceId/original")

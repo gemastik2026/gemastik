@@ -8,9 +8,10 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from "@/co
 import { AddSourceForm, type AddSourceInput } from "@/components/knowledge/add-source-form";
 import type { PlatformOwnerOption } from "@/components/admin/platform-owner-select";
 
-export function AddSourceSurface({ onSubmit, ownerOptions = [] }: {
+export function AddSourceSurface({ onSubmit, ownerOptions = [], batchBasePath }: {
   onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
   ownerOptions?: PlatformOwnerOption[];
+  batchBasePath?: string;
 }) {
   const desktop = useMediaQuery("(min-width: 1024px)");
   if (desktop) {
@@ -18,7 +19,7 @@ export function AddSourceSurface({ onSubmit, ownerOptions = [] }: {
       <DialogTrigger render={<Button><Plus aria-hidden="true" />Tambah sumber</Button>} />
       <DialogContent>
         <DialogHeader><DialogTitle>Tambahkan sumber</DialogTitle></DialogHeader>
-        <AddSourceForm onSubmit={onSubmit} ownerOptions={ownerOptions} />
+        <AddSourceForm onSubmit={onSubmit} ownerOptions={ownerOptions} batchBasePath={batchBasePath} />
       </DialogContent>
     </Dialog>;
   }
@@ -26,7 +27,7 @@ export function AddSourceSurface({ onSubmit, ownerOptions = [] }: {
     <SheetTrigger render={<Button><Plus aria-hidden="true" />Tambah sumber</Button>} />
     <SheetContent side="bottom">
       <SheetHeader><SheetTitle>Tambahkan sumber</SheetTitle></SheetHeader>
-      <AddSourceForm onSubmit={onSubmit} ownerOptions={ownerOptions} />
+      <AddSourceForm onSubmit={onSubmit} ownerOptions={ownerOptions} batchBasePath={batchBasePath} />
     </SheetContent>
   </Sheet>;
 }
