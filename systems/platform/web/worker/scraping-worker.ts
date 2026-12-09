@@ -440,7 +440,7 @@ export class ScrapingWorker {
         await persistAcquiredDocument(input, {
           validatePublicUrl: (url, hosts) => validatePublicUrlPort(url, hosts),
           normalize: (value) => normalizeAcquiredContent(value),
-          downloadScreenshot: (url, signal) =>
+          downloadScreenshot: (url, _signal) =>
             fetchPublicDocumentBytes({ url }, {}).then((bytes) => bytes),
           upsertPage: (page) => db.upsertJobPage({
             ref: {

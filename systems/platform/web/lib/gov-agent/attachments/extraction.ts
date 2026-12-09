@@ -48,7 +48,7 @@ function maskFieldValue(fieldKey: string, value: string): string {
 export async function suggestFieldsFromAttachments(
   input: SuggestFieldsInput,
 ): Promise<SuggestedField[]> {
-  const { allowedAttachments, fieldDescriptors, secret, conversationId, client, vaultPut, signal } = input;
+  const { fieldDescriptors, secret, conversationId, client, vaultPut, signal } = input;
   const workspaceKey = deriveSessionWorkspaceKey({ secret, conversationId });
 
   const fieldLabels = fieldDescriptors.map((f) => f.label).join(", ");
@@ -72,7 +72,7 @@ export async function suggestFieldsFromAttachments(
     for (const [key, value] of Object.entries(parsed)) {
       if (!allowedKeys.has(key)) continue;
       if (typeof value !== "string" || value.length === 0) continue;
-      const ref = await vaultPut(key, value);
+      await vaultPut(key, value);
       results.push({ fieldKey: key, maskedValue: maskFieldValue(key, value) });
     }
   } catch {

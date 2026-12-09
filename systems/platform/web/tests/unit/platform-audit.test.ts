@@ -39,19 +39,6 @@ const tenantActor: VerifiedActor = {
 
 const emptyPage = { items: [], previousCursor: null, nextCursor: null };
 
-function queryBuilder(data: unknown, error: unknown = null) {
-  const calls: Array<{ method: string; args: unknown[] }> = [];
-  const builder: Record<string, unknown> = {};
-  for (const method of ["select", "order", "limit", "is", "eq", "gte", "lte", "or", "in"]) {
-    builder[method] = vi.fn((...args: unknown[]) => {
-      calls.push({ method, args });
-      return builder;
-    });
-  }
-  builder.then = (resolve: (value: unknown) => unknown, reject: (reason: unknown) => unknown) => Promise.resolve({ data, error }).then(resolve, reject);
-  return { builder, calls };
-}
-
 afterEach(() => apiServerRequest.mockReset());
 
 describe("platform audit reader", () => {

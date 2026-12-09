@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, it } from "vitest";
 
 const skip = !process.env.SUPABASE_TEST_TARGET_CONFIRMED;
 const itIf = skip ? it.skip : it;

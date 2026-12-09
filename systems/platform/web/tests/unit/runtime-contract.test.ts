@@ -7,7 +7,6 @@ import {
   publicDocumentViewSchema,
   publicUploadIntentViewSchema,
   type RuntimeCommand,
-  type RuntimeState,
 } from "@/lib/runtime/types";
 
 describe("RuntimeCommand discriminants", () => {

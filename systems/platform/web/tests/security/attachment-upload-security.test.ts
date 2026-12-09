@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { AttachmentInspectionError } from "@/lib/gov-agent/attachments/inspection";
 import { inspectAttachment } from "@/lib/gov-agent/attachments/inspection";
 import { AttachmentServiceImpl } from "@/lib/gov-agent/attachments/service";
 import type { AttachmentRecord, AttachmentRepository } from "@/lib/gov-agent/attachments/repository";

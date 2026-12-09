@@ -204,7 +204,7 @@ describe("callRuntimeMcpTool", () => {
 
   it("filters the runtime tool lookup to Platform or active-institution owners", async () => {
     const builder = query("mcp_tools", toolRow());
-    fixtures.from.mockImplementation((table: string) => builder);
+    fixtures.from.mockImplementation((_table: string) => builder);
 
     await callRuntimeMcpTool({
       qualifiedName: "pemkab/published-tool",

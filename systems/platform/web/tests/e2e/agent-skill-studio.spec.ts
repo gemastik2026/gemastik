@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import { writeFile, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -167,7 +166,6 @@ test.describe("Workspace Skills Studio E2E", () => {
       });
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
-      const base = `/workspace/lifecycle-${fixture.tag}`;
 
       const result = await fixture.commitSkillRevision(
         GLOBAL_AGENT_ID, institutionId, fixture.userIds[1],
@@ -195,7 +193,6 @@ test.describe("Workspace Skills Studio E2E", () => {
       });
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
-      const base = `/workspace/harddel-${fixture.tag}`;
 
       const result = await fixture.commitSkillRevision(
         GLOBAL_AGENT_ID, institutionId, fixture.userIds[1],

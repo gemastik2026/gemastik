@@ -1,9 +1,6 @@
-import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
-import { createClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/supabase/database.types";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { adminClient, anonymousClient, authenticatedClient, integrationEnabled, queryTable, rpcCall } from "./helpers/supabase";
+import { adminClient, authenticatedClient, integrationEnabled, queryTable, rpcCall } from "./helpers/supabase";
 import { insertInstitutionWithDefaultAgent } from "../helpers/workspace-agent";
 
 const dbUrl = process.env.SUPABASE_DB_URL;

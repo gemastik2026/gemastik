@@ -340,10 +340,6 @@ export function createSkillLifecycleService(repository: SkillRepository) {
   ): Promise<LifecycleResult> {
     const rawFiles = params.files.map((f) => ({ id: randomUUID(), path: f.path, bytes: f.bytes }));
     const validated = validatePackageFilesWithBytes(rawFiles);
-    const skillFile = validated.package.files.find((f) => f.path === "SKILL.md")!;
-    const projection = params.source === "import" || params.source === "migration"
-      ? projectCompatibleSkillMarkdown(skillFile.text!)
-      : projectSkillMarkdown(skillFile.text!);
 
     const revisionId = randomUUID();
     const uploadId = randomUUID();

@@ -5,8 +5,6 @@ import { KNOWLEDGE_SNAPSHOT_BUCKET } from "@/lib/knowledge/snapshots";
 
 const suite = integrationEnabled ? describe : describe.skip;
 
-const GLOBAL_AGENT_ID = "00000000-0000-4000-8000-000000000001";
-
 function sha256(value: string): string {
   return createHash("sha256").update(value).digest("hex");
 }

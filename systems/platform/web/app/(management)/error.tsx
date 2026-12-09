@@ -3,7 +3,7 @@
 import { Button } from "@/components/ui/button";
 import { PageState } from "@/components/admin/page-state";
 
-export default function ManagementError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+export default function ManagementError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   return <PageState
     kind="error"
     title="Halaman tidak dapat dimuat"

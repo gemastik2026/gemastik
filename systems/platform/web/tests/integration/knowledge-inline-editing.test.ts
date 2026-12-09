@@ -284,7 +284,7 @@ suite("knowledge inline editing services", () => {
   it("reports content_unavailable when the snapshot object is missing", async () => {
     const fixture = await createEditableFixture();
     cleanup = fixture.cleanup;
-    const { db, institutionId, sourceId } = fixture;
+    const { db, sourceId } = fixture;
     await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).remove([fixture.path]);
 
     const detail = await getKnowledgeSourceDetail({
@@ -299,7 +299,7 @@ suite("knowledge inline editing services", () => {
   it("reports content_unavailable when the downloaded checksum mismatches", async () => {
     const fixture = await createEditableFixture();
     cleanup = fixture.cleanup;
-    const { db, institutionId, sourceId } = fixture;
+    const { db, sourceId } = fixture;
     await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).update(
       fixture.path,
       new Blob(["# Isi B\n"], { type: "text/markdown" }),
@@ -318,7 +318,7 @@ suite("knowledge inline editing services", () => {
   it("reports content_unavailable for a legacy row without a stored result", async () => {
     const fixture = await createEditableFixture();
     cleanup = fixture.cleanup;
-    const { db, institutionId, sourceId, latestRevisionId, activeRevisionId } = fixture;
+    const { db, sourceId, latestRevisionId, activeRevisionId } = fixture;
     await db.storage.from(KNOWLEDGE_SNAPSHOT_BUCKET).remove([fixture.path]);
     await db.from("knowledge_source_revisions")
       .update({

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { createSkillLifecycleService } from "@/lib/skills/service";
-import type { SkillRepository, SkillMutationReceipt, HardDeleteReceipt } from "@/lib/skills/repository";
+import type { SkillRepository } from "@/lib/skills/repository";
 import type { SkillPublicationStatus } from "@/lib/skills/types";
 
 function createMockRepo(): SkillRepository {

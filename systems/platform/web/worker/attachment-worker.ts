@@ -62,10 +62,6 @@ function safeMessage(error: unknown): string {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type RpcResult = { data: any; error: any };
 
-function rpcResult(data: unknown, error: unknown): RpcResult {
-  return { data, error };
-}
-
 export class AttachmentWorker {
   private stopping = false;
   private active: Promise<void> | undefined;

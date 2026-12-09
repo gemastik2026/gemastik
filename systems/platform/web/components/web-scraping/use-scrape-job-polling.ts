@@ -37,6 +37,9 @@ export function useScrapeJobPolling(input: {
     // A route change replaces the server snapshot used as the polling base.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setView(initial);
+    // The snapshot object is recreated by the server component on every render;
+    // keying on its identity would clobber in-flight polling state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialId, jobId]);
 
   const enabled = jobId !== null && view !== null && ACTIVE_JOB_STATES.has(view.state);

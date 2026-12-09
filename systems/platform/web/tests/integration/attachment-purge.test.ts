@@ -1,7 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
-import { createClient } from "@supabase/supabase-js";
 import { adminClient, integrationEnabled } from "./helpers/supabase";
-import type { Database } from "@/lib/supabase/database.types";
 import { purgeExpiredSessionAttachments } from "@/lib/gov-agent/attachments/cleanup";
 
 const suite = integrationEnabled ? describe : describe.skip;

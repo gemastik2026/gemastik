@@ -104,12 +104,11 @@ function fakeDb(
   return {
     from: (table: string) => buildChain(table, handlers, calls),
     storage: {
-      from: (bucket: string) => ({ download }),
+      from: (_bucket: string) => ({ download }),
     },
   };
 }
 
-const publicDns = vi.fn(async () => [{ address: "8.8.8.8", family: 4 }]);
 vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
 vi.mock("node:dns/promises", () => ({ default: { lookup: dnsLookup }, lookup: dnsLookup }));
 

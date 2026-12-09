@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { validateDocumentPolicyDocument, validateDocumentPolicy } from "@/lib/mcp/document-policy";
+import { validateDocumentPolicy } from "@/lib/mcp/document-policy";
 
 describe("document-policy-publication integration", () => {
   it("validates a document policy end-to-end", () => {

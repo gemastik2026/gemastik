@@ -36,7 +36,7 @@ export default async function McpConnectionPage({ params }: { params: Promise<{ 
       </AlertDialog>
     </div>
     <ConnectionDetailSections connection={connection} />
-    <ConnectionEditSection connection={connection}>
+    <ConnectionEditSection>
       <ConnectionForm connection={connection} allowReferenceAdapter={process.env.NODE_ENV === "development"} onSubmit={saveConnectionAction.bind(null, institutionSlug)} />
     </ConnectionEditSection>
     {tools.length

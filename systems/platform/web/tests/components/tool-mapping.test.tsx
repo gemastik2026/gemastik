@@ -4,7 +4,6 @@ import { describe, expect, it, vi } from "vitest";
 import { TestToolDialog } from "@/components/mcp/test-tool-dialog";
 import { ToolTable } from "@/components/mcp/tool-table";
 
-const skill = { id: "00000000-0000-4000-8000-000000000201", name: "Permohonan informasi" };
 const tool = { id: "00000000-0000-4000-8000-000000000202", name: "create_test_application" };
 
 describe("ToolTable", () => {

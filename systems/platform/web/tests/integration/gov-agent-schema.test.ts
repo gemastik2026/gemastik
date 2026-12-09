@@ -7,7 +7,6 @@ import type { Database } from "@/lib/supabase/database.types";
 const suite = integrationEnabled ? describe : describe.skip;
 const suffix = crypto.randomUUID();
 const password = "Only-for-confirmed-development-42!";
-const vector = `[${Array.from({ length: 768 }, (_, index) => index === 0 ? 1 : 0).join(",")}]`;
 
 suite("hosted Gov-Agent schema and tenant isolation", () => {
   const admin = integrationEnabled ? adminClient() : null;
@@ -15,7 +14,6 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
   const institutions: string[] = [];
   let institutionA = "";
   let agentA = "";
-  let versionA = "";
   let sourceA = "";
   let revisionA = "";
 
@@ -63,7 +61,6 @@ suite("hosted Gov-Agent schema and tenant isolation", () => {
       if (label === "A") {
         institutionA = tenant.institutionId;
         agentA = tenant.agentId;
-        versionA = version.id;
         sourceA = sourceId;
         revisionA = revisionId;
       }

@@ -5,7 +5,6 @@ import { GovAgentRepositoryImpl } from "@/lib/gov-agent/repository";
 import { GovAgentServiceImpl } from "@/lib/gov-agent/service";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import { runGovAgentTurn } from "@/lib/gov-agent/turn-runner";
-import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import type { TurnInput, GateState } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
@@ -67,7 +66,6 @@ suite("Gov-Agent Agents SDK integration", () => {
 
   const admin = adminClient();
   let institutionId: string;
-  let agentId: string;
   let bindingHash: string;
   let repo: GovAgentRepositoryImpl;
   let svc: GovAgentServiceImpl;
@@ -85,7 +83,6 @@ suite("Gov-Agent Agents SDK integration", () => {
       createdBy: userId,
     });
     institutionId = tenant.institutionId;
-    agentId = tenant.agentId;
 
     bindingHash = crypto.randomUUID();
     repo = new GovAgentRepositoryImpl(admin);
@@ -126,7 +123,7 @@ suite("Gov-Agent Agents SDK integration", () => {
 
   it("2. full submission journey through consent, review, confirmation", async () => {
     const conversation = await svc.newConversation(bindingHash);
-    const live = makeLive({
+    makeLive({
       tools: [{
         id: crypto.randomUUID(),
         ownerScope: "institution",

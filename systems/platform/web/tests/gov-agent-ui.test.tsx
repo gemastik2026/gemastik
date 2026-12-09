@@ -186,7 +186,6 @@ describe("Gov-Agent UI", () => {
   it("uses distinct landing chat control treatments", () => {
     render(
       <Hero
-        openAgent={vi.fn()}
         submitHeroMessage={vi.fn()}
         openHeroAttachmentPicker={vi.fn()}
         heroEntryRef={{ current: null }}

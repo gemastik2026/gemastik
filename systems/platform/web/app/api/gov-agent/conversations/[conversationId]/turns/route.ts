@@ -7,7 +7,6 @@ import {
   getBindingCookie,
   refreshBindingCookie,
   checkOrigin,
-  getClientIp,
   parseRequestBody,
 } from "@/lib/gov-agent/http";
 
@@ -63,7 +62,6 @@ export async function POST(
     );
   }
 
-  const clientIp = getClientIp(request) ?? "unknown";
   const correlationId = crypto.randomUUID();
   const signal = new AbortController().signal;
 

@@ -22,7 +22,7 @@ vi.mock("@/lib/mcp/endpoint-policy", () => ({
   mcpEndpointOptions: vi.fn().mockReturnValue({}),
 }));
 
-import { callMcpTool, checkMcpConnection } from "@/lib/mcp/gateway";
+import { callMcpTool } from "@/lib/mcp/gateway";
 
 describe("MCP gateway resilience", () => {
   it("reports unhealthy from a remote MCP failure without breaking /api/health", async () => {

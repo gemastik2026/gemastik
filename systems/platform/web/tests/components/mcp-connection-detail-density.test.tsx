@@ -20,7 +20,7 @@ describe("MCP connection detail density", () => {
     render(
       <>
         <ConnectionDetailSections connection={connection} />
-        <ConnectionEditSection connection={connection}>
+        <ConnectionEditSection>
           <div>Form koneksi</div>
         </ConnectionEditSection>
       </>,

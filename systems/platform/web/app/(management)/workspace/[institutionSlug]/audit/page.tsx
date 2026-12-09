@@ -6,7 +6,7 @@ import { requireInstitutionAdmin } from "@/lib/auth/access";
 export default async function AuditPage({ params, searchParams }: { params: Promise<{ institutionSlug: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { institutionSlug } = await params;
   const raw = await searchParams;
-  const { actor, membership } = await requireInstitutionAdmin(institutionSlug);
+  const { actor } = await requireInstitutionAdmin(institutionSlug);
   const filters = parseAuditFilters(raw);
   const page = await listTenantAuditEvents(actor, institutionSlug, raw);
   const pathname = `/workspace/${institutionSlug}/audit`;

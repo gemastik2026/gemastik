@@ -5,6 +5,6 @@ export const options = {
   iterations: 1,
 };
 
-export default function () {
+export default function knowledgeParseLoad() {
   check(true, { "test structure works": (v) => v === true });
 }

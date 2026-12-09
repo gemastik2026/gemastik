@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import {
-  login, platformE2EEnabled, platformScopeEnabled, queryTable, rpcCall, withPlatformFixture,
+  login, platformE2EEnabled, platformScopeEnabled, queryTable, withPlatformFixture,
   type PlatformFixture,
 } from "./helpers/platform-fixture";
 

@@ -16,7 +16,7 @@ import { initialGateState } from "@/lib/gov-agent/gatekeeper";
 import { fingerprintArguments } from "@/lib/gov-agent/argument-fingerprint";
 import { ScriptedModel } from "@/lib/gov-agent/scripted-model";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
-import type { GateState, StreamEvent, TurnInput } from "@/lib/gov-agent/contracts";
+import type { GateState, TurnInput } from "@/lib/gov-agent/contracts";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 
 function live(): LiveGovAgent {

@@ -24,7 +24,6 @@ suite("Gov-Agent HTTP integration", () => {
 
   const admin = adminClient();
   let institutionId: string;
-  let agentId: string;
   beforeAll(async () => {
     const userId = crypto.randomUUID();
     await admin.from("profiles").upsert({
@@ -38,7 +37,6 @@ suite("Gov-Agent HTTP integration", () => {
       createdBy: userId,
     });
     institutionId = tenant.institutionId;
-    agentId = tenant.agentId;
 
     await admin.from("institution_members").insert({
       institution_id: institutionId,

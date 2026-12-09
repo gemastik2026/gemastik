@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useReducer, useRef, useState, useTransition } from "react";
+import { useCallback, useReducer, useState, useTransition } from "react";
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes";
 import { skillStudioReducer } from "@/lib/skills/editor-state";
 import type { SkillStudioState, SkillWorkingFile, SkillValidationResult } from "@/lib/skills/types";
@@ -57,11 +57,7 @@ export function SkillStudio({
   const [outcome, setOutcome] = useState<ManagementActionResult<SkillSaveData> | null>(null);
   const [conflict, setConflict] = useState<SkillStudioConflict | null>(null);
   const [pending, startTransition] = useTransition();
-  const originalFilesRef = useRef(new Map<string, File>());
   useUnsavedChanges(state.dirty);
-
-  const hasSkillMd = state.files.some((f) => f.path === "SKILL.md");
-  const validationStatus = state.validation?.status;
 
   // The extracted surface resolves conflicts by dispatching LOAD_STATE; clearing
   // the parent-held conflict/outcome state here keeps both views in agreement.

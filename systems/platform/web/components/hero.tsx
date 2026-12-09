@@ -6,14 +6,12 @@ import { type FormEvent, type RefObject, useCallback, useState } from "react";
 import { SiteHeader } from "./site-header";
 
 type HeroProps = {
-  openAgent: (trigger?: HTMLElement | null) => void;
   submitHeroMessage: (text: string, trigger?: HTMLElement | null) => void;
   openHeroAttachmentPicker: (trigger?: HTMLElement | null) => void;
   heroEntryRef: RefObject<HTMLFormElement | null>;
 };
 
 export function Hero({
-  openAgent,
   submitHeroMessage,
   openHeroAttachmentPicker,
   heroEntryRef,

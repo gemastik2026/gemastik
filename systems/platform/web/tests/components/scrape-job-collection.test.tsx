@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ScrapeJobCollection, type ScrapeJobCollectionQuery } from "@/components/web-scraping/scrape-job-collection";
 import type { CursorPage, ScrapeJobCounts, ScrapeJobState, ScrapeJobSummary } from "@/lib/web-scraping/job-types";

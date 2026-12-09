@@ -63,7 +63,7 @@ async function main() {
   // 3. Create institution
   console.log(`[3/3] Creating institution: ${INSTITUTION_NAME} (${INSTITUTION_SLUG})`);
   let institutionId: string;
-  const { data: existingInst, error: instLookupError } = await supabase
+  const { data: existingInst } = await supabase
     .from("institutions")
     .select("id")
     .eq("slug", INSTITUTION_SLUG)

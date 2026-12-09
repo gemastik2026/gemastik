@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { apiServerRequest } from "@/lib/api/server-request";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { assertKnowledgeAdminAccess } from "./access";
-import { findKnowledgeSpaceForScope, knowledgeStoragePath, loadKnowledgeSpaceForResource, type KnowledgeAuthorizationContext, type KnowledgeSpace } from "./context";
+import { knowledgeStoragePath, loadKnowledgeSpaceForResource, type KnowledgeAuthorizationContext, type KnowledgeSpace } from "./context";
 import { knowledgeEditSchema, sourceIdSchema } from "./schema";
 import { createKnowledgeSnapshot } from "./snapshots";
 import { uploadThenTransactKnowledgeSnapshot } from "./editing";
@@ -11,12 +11,6 @@ import type { KnowledgeReviewDetail } from "./types";
 
 const BUCKET = "knowledge-files";
 type KnowledgeRpcArgs = Record<string, string | number | null>;
-type UnknownRow = Record<string, unknown>;
-
-function stringValue(row: UnknownRow, key: string): string | null {
-  const value = row[key];
-  return typeof value === "string" ? value : null;
-}
 
 function contextRpcArgs(context: KnowledgeAuthorizationContext): KnowledgeRpcArgs {
   return {

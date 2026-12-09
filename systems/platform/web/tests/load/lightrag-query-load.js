@@ -21,7 +21,7 @@ function randomSession() {
   return crypto.sha256(`${__VU}:${__ITER}:${Date.now()}`, "hex");
 }
 
-export default function () {
+export default function lightragQueryLoad() {
   const sessionId = randomSession();
   const baseUrl = __ENV.GOV_AGENT_URL || "http://127.0.0.1:3000";
   const conversationId = __ENV.CONVERSATION_ID || `test-load-${sessionId.slice(0, 12)}`;

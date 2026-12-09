@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, expect, it, vi } from "vitest";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
-import type { SkillStudioState, SkillWorkingFile, SkillFileOrigin } from "@/lib/skills/types";
+import type { SkillStudioState, SkillFileOrigin } from "@/lib/skills/types";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 

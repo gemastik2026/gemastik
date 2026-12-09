@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { mapSdkStreamEvent } from "@/lib/gov-agent/stream-mapper";
-import type { StreamEvent } from "@/lib/gov-agent/contracts";
 
 describe("mapSdkStreamEvent", () => {
   it("maps chat-completions text deltas to token events", () => {

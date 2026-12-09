@@ -853,7 +853,7 @@ test.describe("Secure scrape job lifecycles", () => {
     });
   });
 
-  test("desktop and mobile surfaces expose no legacy or cross-domain controls", async ({ page }, testInfo) => {
+  test("desktop and mobile surfaces expose no legacy or cross-domain controls", async ({ page }, _testInfo) => {
     await withPlatformFixture(async (fixture) => {
       const { base } = await createInstitutionAndMembership(page, fixture);
       await page.context().clearCookies();

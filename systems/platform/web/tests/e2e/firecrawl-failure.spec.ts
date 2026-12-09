@@ -436,7 +436,7 @@ test.describe("Firecrawl failure and recovery", () => {
   test("purge retry is idempotent until the job reaches completed", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium", "Serial desktop Chromium only.");
     await withPlatformFixture(async (fixture) => {
-      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      const { institutionId } = await createInstitutionAndMembership(page, fixture);
       const tenant = await fixture.browserClient(fixture.emails.tenantA);
       const actor = await tenant.auth.getUser();
       if (actor.error || !actor.data?.user) throw actor.error ?? new Error("tenant user missing");

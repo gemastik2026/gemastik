@@ -37,17 +37,8 @@ export function ConnectionDetailSections({
 }
 
 export function ConnectionEditSection({
-  connection,
   children,
 }: {
-  connection: {
-    endpoint: string;
-    authType: string;
-    credentialStored: boolean;
-    status: string;
-    name: string;
-    referenceAdapter: boolean;
-  };
   children: ReactNode;
 }) {
   return <Card size="sm">

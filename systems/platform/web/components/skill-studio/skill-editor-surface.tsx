@@ -8,7 +8,6 @@ import type { SkillStudioAction } from "@/lib/skills/editor-state";
 import type {
   SkillImportPreview,
   SkillStudioState,
-  SkillValidationResult,
   SkillWorkingFile,
 } from "@/lib/skills/types";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";

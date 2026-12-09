@@ -350,7 +350,7 @@ describe("ensureKnowledgeSpaceForCreate", () => {
         name: "Dinas Kominfo",
         status: "active",
       }],
-      insert: (row: SpaceRow) => {
+      insert: (_row: SpaceRow) => {
         spaces.unshift(winner);
         return { data: null, error: { code: "23505", message: "duplicate key" } };
       },

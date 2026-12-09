@@ -9,7 +9,6 @@ import {
   validateEnvelopeSchema,
   createInformationRequestInputSchema,
   createResultSchema,
-  createEnvelopeSchema,
   reconcileInputSchema,
   reconcileEnvelopeSchema,
   ppidToolEnvelope,

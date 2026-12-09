@@ -5,7 +5,6 @@ import {
   mutateScrapeJob,
   reviewScrapeJob,
 } from "@/lib/web-scraping/job-service";
-import { requireInstitutionAdmin } from "@/lib/auth/access";
 import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
 import { toSafeApiError } from "@/lib/api/idempotency";
 

@@ -8,9 +8,7 @@ import {
   knowledgeEditSchema,
   knowledgeMarkdownBytes,
   normalizeKnowledgeMarkdown,
-  MAX_KNOWLEDGE_FILES,
   MAX_KNOWLEDGE_FILE_BYTES,
-  MAX_KNOWLEDGE_BATCH_BYTES,
   KNOWLEDGE_UPLOAD_ACCEPT,
 } from "@/lib/knowledge/schema";
 import {

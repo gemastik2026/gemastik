@@ -30,7 +30,7 @@ export function ReviewWorkspace({ detail, onSave, onReset, onReject, onApprove, 
   const [markdown, setMarkdown] = useState(detail.markdown ?? "");
   const [version, setVersion] = useState(detail.version);
   const [saveStatus, setSaveStatus] = useState<"idle" | "saving" | "saved" | "error">("idle");
-  const [isPending, startTransition] = useTransition();
+  const [isPending] = useTransition();
   const versionRef = useRef(version);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {

@@ -15,37 +15,6 @@ function fail(msg) {
   process.exit(1);
 }
 
-function run(label, cmd, args, opts = {}) {
-  console.log(`[${label}] ${cmd} ${args.join(" ")}`);
-  const result = spawnSync(cmd, args, {
-    stdio: "inherit",
-    env: { ...process.env, ...opts.env },
-    cwd: opts.cwd ?? GOV_REPO,
-    shell: opts.shell ?? false,
-  });
-  if (result.status !== 0) {
-    fail(`${label} exited with status ${result.status}`);
-  }
-  return result;
-}
-
-function runJsonOutput(label, cmd, args, opts = {}) {
-  const outFlagIdx = args.indexOf("--reporter=json");
-  const result = spawnSync(cmd, args, {
-    encoding: "utf8",
-    env: { ...process.env, ...opts.env },
-    cwd: opts.cwd ?? GOV_REPO,
-  });
-  if (result.status !== 0) {
-    fail(`${label} exited with status ${result.status}`);
-  }
-  try {
-    return JSON.parse(result.stdout);
-  } catch {
-    fail(`${label} produced invalid JSON output`);
-  }
-}
-
 function gitSha(repoPath) {
   const result = spawnSync("git", ["rev-parse", "HEAD"], {
     encoding: "utf8",

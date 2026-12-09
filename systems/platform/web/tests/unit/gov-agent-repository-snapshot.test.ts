@@ -387,7 +387,7 @@ describe("attachment repository capability and review reads", () => {
       },
     ];
     const { client } = attachmentClientStub({ links });
-    (client as unknown as { from: unknown }).from = (table: string) => {
+    (client as unknown as { from: unknown }).from = (_table: string) => {
       const chain: Record<string, unknown> = {};
       for (const method of ["select", "eq", "is", "not", "order", "limit"]) {
         chain[method] = (..._args: unknown[]) => chain;

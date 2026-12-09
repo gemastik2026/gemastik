@@ -45,7 +45,7 @@ export default async function PlatformMcpConnectionPage({
       </AlertDialog>
     </div>
     <ConnectionDetailSections connection={connection} />
-    <ConnectionEditSection connection={connection}>
+    <ConnectionEditSection>
       <ConnectionForm connection={connection} allowReferenceAdapter={process.env.NODE_ENV === "development"} onSubmit={saveConnectionAction} />
     </ConnectionEditSection>
     {tools.length

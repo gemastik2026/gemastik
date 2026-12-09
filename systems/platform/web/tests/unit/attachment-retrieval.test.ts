@@ -153,8 +153,6 @@ describe("answerFromAttachments", () => {
 });
 
 describe("resolveTurnAttachments", () => {
-  const convId = uid("conv-resolve");
-
   it("returns capability view with transport and context fields", () => {
     // This test requires database mocking; validate the type contract
     const attachment: TurnAttachment = {

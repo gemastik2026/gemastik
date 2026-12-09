@@ -83,11 +83,7 @@ export type PlaygroundResponseState =
   | { kind: "job"; job: ScrapeJobDetailView; selectedResultId: string | null }
   | { kind: "error"; error: SafeApiError };
 
-const TAB_ORDER = [
-  "preview", "markdown", "html", "links", "images",
-  "screenshot", "metadata", "json",
-] as const;
-type ResponseTab = (typeof TAB_ORDER)[number];
+type ResponseTab = "preview" | "markdown" | "html" | "links" | "images" | "screenshot" | "metadata" | "json";
 
 const TAB_LABELS: Record<ResponseTab, string> = {
   preview: "Preview",
@@ -283,6 +279,9 @@ function ResultTabs({
     // Result changes can change the available tab set.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveTab(tabs[0] ?? "preview");
+    // The tab list is derived from the result; depending on its array identity
+    // would reset the user's selection on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result.id]);
 
   const href = (kind: ResultArtifactKind) => artifactHref(apiBasePath, job.id, result.id, kind);
@@ -317,6 +316,7 @@ function ResultTabs({
       ) : null}
       {tabs.includes("screenshot") ? (
         <TabsContent value="screenshot">
+          {/* eslint-disable-next-line @next/next/no-img-element -- artifact screenshots are served from the authenticated API, not a static asset */}
           <img
             src={href("screenshot")}
             alt="Stored result screenshot"
@@ -375,6 +375,9 @@ function JobView({
     // Keep selection valid when the server returns a different result set.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setSelectedId(selectedResultId ?? results[0]?.id ?? null);
+    // Results are refetched as a new array on every poll; depending on its
+    // identity would override the user's selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedResultId, job.id]);
   const selected = results.find((result) => result.id === selectedId) ?? results[0] ?? null;
 
@@ -402,14 +405,13 @@ function JobView({
         </Empty>
       ) : (
         <div className="flex flex-col gap-4">
-          <div role="list" aria-label="Results" className="flex flex-col gap-2">
+          <div role="group" aria-label="Results" className="flex flex-col gap-2">
             {results.map((result) => {
               const label = result.title ?? result.canonicalUrl;
               return (
                 <button
                   key={result.id}
                   type="button"
-                  role="listitem"
                   aria-pressed={result.id === selected?.id}
                   onClick={() => setSelectedId(result.id)}
                   className="flex min-w-0 items-center gap-2 rounded-lg border border-input px-3 py-2 text-left text-sm transition-colors hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5"

@@ -366,10 +366,10 @@ export class KnowledgeWorker {
 
   private async process(job: ClaimedJob) {
     const supabase = createAdminSupabase();
-    const controller = new AbortController(); let leaseLost = false;
+    const controller = new AbortController();
     const renew = async () => {
       const { data, error } = await supabase.rpc("renew_knowledge_job_lease", { job_id: job.id, worker_id: this.workerId, lease_seconds: LEASE_SECONDS });
-      if (error || data !== true) { leaseLost = true; controller.abort(new Error("Knowledge job lease lost")); }
+      if (error || data !== true) { controller.abort(new Error("Knowledge job lease lost")); }
     };
     let renewal: ReturnType<typeof setInterval> | undefined;
     try {
@@ -669,7 +669,7 @@ export class KnowledgeWorker {
   /** Processes a claimed publication job (publish or unpublish) under its own
    * lease. Terminal failures are routed to the reconciliation RPCs; this method
    * never throws. */
-  async processPublication(publication: ClaimedPublicationJob, db: SupabaseClient<Database>, signal: AbortSignal): Promise<void> {
+  async processPublication(publication: ClaimedPublicationJob, db: SupabaseClient<Database>, _signal: AbortSignal): Promise<void> {
     const controller = new AbortController();
     const renew = async () => {
       const { data, error } = await db.rpc("renew_knowledge_publication_lease", {

@@ -43,8 +43,6 @@ test.describe("Gov-Agent Attachments", () => {
 
     await openGovAgent(page);
 
-    const attachmentList = page.locator(".attachment-list");
-    const attachmentCard = page.locator(".attachment-card");
     const composerFileInput = page.locator(".gov-agent-composer__file-input");
 
     await expect(composerFileInput).toBeHidden();

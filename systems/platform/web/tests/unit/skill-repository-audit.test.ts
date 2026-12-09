@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { institutionScope, platformScope } from "@/lib/resources/scope";
+import { institutionScope } from "@/lib/resources/scope";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import {
   createInstitutionManagementContext,

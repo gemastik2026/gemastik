@@ -10,7 +10,6 @@ import {
   parseJobMetadataSchema,
   parseJobResponseSchema,
   parseManifestSchema,
-  type AdapterMediaType,
   type DocumentMetadata,
   type AdapterStreamEvent,
   type ParseJobMetadata,

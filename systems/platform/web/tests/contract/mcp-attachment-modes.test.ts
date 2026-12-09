@@ -3,7 +3,6 @@ import { z } from "zod";
 
 describe("MCP attachment transfer mode contract", () => {
   const transferModeSchema = z.enum(["direct", "upload_intent", "opaque_reference"]);
-  type TransferMode = z.infer<typeof transferModeSchema>;
 
   it("validates three known transfer modes", () => {
     expect(transferModeSchema.parse("direct")).toBe("direct");

@@ -487,7 +487,7 @@ export async function createPlatformFixture() {
         const storagePrefix = `platform/skills/${result.skill_id}`;
         storagePrefixes.push(storagePrefix);
         if (input.published) {
-          const pub = await setSkillPublication(result.skill_id, userIds[0], result.lock_version, "published");
+          await setSkillPublication(result.skill_id, userIds[0], result.lock_version, "published");
         }
         return { skillId: result.skill_id, revisionId: result.revision_id, storagePrefix };
       })();

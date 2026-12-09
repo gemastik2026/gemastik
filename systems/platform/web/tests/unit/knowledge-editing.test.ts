@@ -73,15 +73,6 @@ const institutionSpace: KnowledgeSpace = {
   institutionStatus: "active",
 };
 
-const platformSpace: KnowledgeSpace = {
-  id: "50000000-0000-4000-8000-000000000002",
-  ownerScope: "platform",
-  institutionId: null,
-  institutionSlug: null,
-  institutionName: null,
-  institutionStatus: null,
-};
-
 const input: SaveKnowledgeSourceInput = {
   context,
   sourceId,

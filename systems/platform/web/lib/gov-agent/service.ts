@@ -2,7 +2,6 @@ import "server-only";
 
 import type { GovAgentRepository, ConversationRecord, PersistedTurn } from "./repository";
 import { loadLiveGovAgent, resolveConfiguredLiveGovAgent } from "./live-agent";
-import type { LiveGovAgent } from "./live-agent";
 import { sessionExpiry } from "./session";
 import type {
   TurnRequest,
@@ -23,7 +22,6 @@ import {
   buildValidationArguments,
   createDispatchMutationFn,
 } from "./mutation-dispatch";
-import { initialGateState } from "./gatekeeper";
 import { deleteConversationAttachmentObjects } from "./attachments/cleanup";
 import { AttachmentRepositoryImpl } from "./attachments/repository";
 import { validateRuntimeMcpTool } from "@/lib/mcp/service";

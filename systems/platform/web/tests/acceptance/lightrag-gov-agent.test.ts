@@ -38,7 +38,6 @@ interface RuntimePorts {
 }
 
 function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
-  let lightragCallCount = 0;
   const store = new Map<string, unknown>();
   const vault = new Map<string, string>();
 
@@ -112,7 +111,6 @@ function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
     generateId: () => `idem_lr_${Math.random().toString(36).slice(2, 8)}`,
 
     lightragQuery: async (_workspace, query) => {
-      lightragCallCount++;
       const lower = query.toLowerCase();
       if (lower.includes("tidak ada") || lower.includes("nonexistent")) {
         return { references: [], answer: "Maaf, informasi tidak ditemukan dalam dokumen yang tersedia.", finishReason: "no_evidence" };
@@ -140,11 +138,7 @@ function mockLightragPorts(overrides?: Partial<RuntimePorts>): RuntimePorts {
   };
 }
 
-function parseEvents(body: string): Array<Record<string, unknown>> {
-  return body.split("\n").filter(Boolean).map((line) => JSON.parse(line));
-}
-
-async function runConversation(ports: RuntimePorts, message: string, state?: string, context?: Record<string, unknown>) {
+async function runConversation(ports: RuntimePorts, message: string) {
   const redacted = await ports.vaultRedact(message);
   const response = await ports.lightragQuery(INSTITUTION_ID, redacted);
   return {
@@ -217,7 +211,6 @@ describe("LightRAG Gov-Agent acceptance", () => {
 
   describe("UC-5: NIK redaction in informational queries", () => {
     it("redacts NIK before AI call in informational sentences", async () => {
-      const modelInput = "";
       let lightragCalls = 0;
       const ports = mockLightragPorts({
         lightragQuery: async (_ws, query) => {
@@ -326,7 +319,7 @@ describe("LightRAG Gov-Agent acceptance", () => {
     it("repeated LightRAG ingest with same key returns replayed status", async () => {
       let callCount = 0;
       const ports = mockLightragPorts({
-        lightragIngest: async (_ws, doc) => {
+        lightragIngest: async (_ws, _doc) => {
           callCount++;
           return { status: callCount === 1 ? "pending" : "processed" };
         },

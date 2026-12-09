@@ -22,6 +22,7 @@ type RecordedFilter = { col: string; op: string; value: unknown };
 type QueryWithMeta = { __selected: string[]; __filters: RecordedFilter[] };
 
 declare module "vitest" {
+  // eslint-disable-next-line @typescript-eslint/no-unused-vars -- mirrors Vitest's generic Assertion<T> declaration
   interface Assertion<T> {
     toHaveSelectedColumns(columns: string): void;
     toHaveFilter(col: string, op: string, value: unknown): void;
@@ -65,7 +66,6 @@ function makeChain(rows: Row[] = [], count: number | null = null) {
 }
 
 const platformSpaceId = "00000000-0000-4000-8000-000000000001";
-const institutionSpaceId = "00000000-0000-4000-8000-000000000002";
 const institutionId = "00000000-0000-4000-8000-000000000010";
 
 const platformActor: VerifiedActor = {

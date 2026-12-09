@@ -1,10 +1,10 @@
 import { act, fireEvent, render, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { FirecrawlPlayground } from "@/components/web-scraping/firecrawl-playground";
 import { useScrapeJobPolling } from "@/components/web-scraping/use-scrape-job-polling";
 import { POLL_DELAYS_MS } from "@/hooks/use-visibility-polling";
-import type { ScrapeJobDetailView, ScrapeJobCounts, ScrapeResultSummary } from "@/lib/web-scraping/job-types";
+import type { ScrapeJobDetailView, ScrapeJobCounts } from "@/lib/web-scraping/job-types";
 
 const ZERO_COUNTS: ScrapeJobCounts = {
   discovered: 0,
@@ -34,28 +34,6 @@ function makeJob(overrides: Partial<ScrapeJobDetailView> = {}): ScrapeJobDetailV
     knowledgeLinks: [],
     reviewedAt: null,
     terminalAt: null,
-    ...overrides,
-  };
-}
-
-function makeResult(overrides: Partial<ScrapeResultSummary> = {}): ScrapeResultSummary {
-  return {
-    id: "result-1",
-    kind: "content",
-    state: "needs_review",
-    canonicalUrl: "https://example.go.id/informasi",
-    finalUrl: "https://example.go.id/informasi",
-    title: "Informasi terkini",
-    description: null,
-    mediaType: "text/html",
-    byteSize: 1234,
-    normalizedChecksum: "abc123",
-    availableArtifacts: ["preview", "markdown", "html", "screenshot", "json"],
-    retryable: false,
-    failure: null,
-    knowledgeItem: null,
-    createdAt: "2026-08-01T00:00:00Z",
-    updatedAt: "2026-08-01T00:00:00Z",
     ...overrides,
   };
 }

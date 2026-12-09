@@ -110,12 +110,6 @@ export type Citation = {
   location: Record<string, unknown>;
 };
 
-const citationSchema = z.object({
-  sourceId: z.string().min(1),
-  title: z.string().min(1),
-  location: z.record(z.string(), z.unknown()),
-}).strict();
-
 export type PublicDocumentView = {
   reference: string;
   title: string;
@@ -267,54 +261,3 @@ export type PromptUnion =
   | { type: "review"; fields: Array<{ key: string; label: string; displayValue: string }> }
   | { type: "confirmation"; confirmationId: string; summary: string }
   | { type: "handoff"; reason: string };
-
-const clarificationPromptSchema = z.object({
-  type: z.literal("clarification"),
-  question: z.string().min(1),
-}).strict();
-
-const consentPromptSchema = z.object({
-  type: z.literal("consent"),
-  consentId: z.string().min(1),
-  purpose: z.string().min(1),
-  fields: z.array(z.string()),
-}).strict();
-
-const fieldPromptSchema = z.object({
-  type: z.literal("field"),
-  key: z.string().min(1),
-  label: z.string().min(1),
-  fieldType: z.string().min(1),
-  required: z.boolean(),
-}).strict();
-
-const reviewPromptSchema = z.object({
-  type: z.literal("review"),
-  fields: z.array(z.object({
-    key: z.string().min(1),
-    label: z.string().min(1),
-    displayValue: z.string(),
-  }).strict()),
-}).strict();
-
-const confirmationPromptSchema = z.object({
-  type: z.literal("confirmation"),
-  confirmationId: z.string().min(1),
-  summary: z.string().min(1),
-}).strict();
-
-const handoffPromptSchema = z.object({
-  type: z.literal("handoff"),
-  reason: z.string().min(1),
-}).strict();
-
-const promptSchema = z.discriminatedUnion("type", [
-  clarificationPromptSchema,
-  consentPromptSchema,
-  fieldPromptSchema,
-  reviewPromptSchema,
-  confirmationPromptSchema,
-  handoffPromptSchema,
-]);
-
-

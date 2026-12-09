@@ -26,6 +26,7 @@ import type { ConversationAttachmentSummary } from "@/lib/gov-agent/contracts";
 
 vi.mock("next/image", () => ({
   default: ({ alt, ...props }: { alt: string; [key: string]: unknown }) => (
+    // eslint-disable-next-line @next/next/no-img-element -- test double standing in for next/image
     <img alt={alt} {...props} />
   ),
 }));

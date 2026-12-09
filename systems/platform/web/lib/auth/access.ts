@@ -15,7 +15,6 @@ import {
   createInstitutionManagementContext,
   createPlatformManagementContext,
   type InstitutionManagementActorContext,
-  type ManagementActorContext,
   type PlatformManagementActorContext,
 } from "@/lib/resources/management-context";
 

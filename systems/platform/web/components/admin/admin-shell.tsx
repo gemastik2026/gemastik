@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { ComponentType, ReactNode } from "react";
 import {
-  Activity, Bot, Boxes, CircleHelp, Database,
+  Activity, Bot, CircleHelp, Database,
   HeartPulse, Home, Landmark, PlugZap, ScrollText,
 } from "lucide-react";
 import { AccountMenu } from "@/components/admin/account-menu";
@@ -72,6 +72,7 @@ export function AdminShell({ scope, actor, institution, children }: AdminShellPr
           <Link href={scope === "platform" ? "/platform" : `/workspace/${institution!.slug}`} className="flex min-w-0 items-center gap-3">
             <span className={`management-institution-mark${scope === "platform" ? " management-institution-mark--platform" : ""}`}>
               {scope === "workspace" && institution!.logoUrl ? (
+                /* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */
                 <img src={institution!.logoUrl} alt={`Logo ${institution!.name}`} />
               ) : <Activity aria-hidden="true" />}
             </span>

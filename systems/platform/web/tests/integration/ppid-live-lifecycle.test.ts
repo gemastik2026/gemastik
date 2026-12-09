@@ -1,5 +1,5 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { integrationEnabled, adminClient } from "./helpers/supabase";
+import { describe, it } from "vitest";
+import { integrationEnabled } from "./helpers/supabase";
 
 const suite = integrationEnabled ? describe : describe.skip;
 

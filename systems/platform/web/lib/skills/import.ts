@@ -36,7 +36,7 @@ export async function inspectSkillImport(file: File): Promise<SkillImportPreview
   }
 
   if (ext === ".zip") {
-    const { package: pkg, bytesByPath } = await parseSkillUploadWithBytes({ fileName: file.name, bytes });
+    const { package: pkg } = await parseSkillUploadWithBytes({ fileName: file.name, bytes });
     const workingFiles: SkillWorkingFile[] = pkg.files.map((f) => ({
       ...f,
       origin: { kind: "import", importId, sourcePath: file.name, checksum: f.checksum },
@@ -59,7 +59,8 @@ export async function resolveSkillImport(
   workingFiles: SkillWorkingFile[],
   existingFiles: SkillPackageFile[],
 ): Promise<SkillPackage> {
-  const preview = await inspectSkillImport(sourceFile);
+  // Validate the uploaded source format before merging working files.
+  await inspectSkillImport(sourceFile);
   const merged: SkillPackageFile[] = [...existingFiles];
   for (const wf of workingFiles) {
     const idx = merged.findIndex((f) => f.path === wf.path);

@@ -187,10 +187,6 @@ export const getPlatformHealth = createPlatformHealthService({
   checkScraping: defaultScrapingCheck,
 });
 
-function subsystemStatus(health: SubsystemHealth): "healthy" | "degraded" | "unhealthy" {
-  return health.status;
-}
-
 function overallFrom(subsystems: SubsystemHealth[]): "healthy" | "degraded" | "unhealthy" {
   if (subsystems.every((s) => s.status === "healthy")) return "healthy";
   if (subsystems.some((s) => s.status === "unhealthy")) return "unhealthy";

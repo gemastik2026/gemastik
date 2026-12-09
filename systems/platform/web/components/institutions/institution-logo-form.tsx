@@ -42,6 +42,7 @@ export function InstitutionLogoForm({ institutionId, institutionName, logoUrl }:
     >
       <FieldGroup className="max-w-xl">
         <div className="management-logo-preview">
+          {/* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */}
           <img src={logoUrl} alt={`Logo ${institutionName}`} />
         </div>
         <Field data-invalid={Boolean(error)}>

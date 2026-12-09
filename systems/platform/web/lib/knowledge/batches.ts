@@ -5,10 +5,8 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { validateKnowledgeBatch, validateKnowledgeFile } from "./schema";
 import { assertKnowledgeAdminAccess } from "./access";
 import {
-  canManageKnowledgeSpace,
   ensureKnowledgeSpaceForCreate,
   knowledgeStoragePath,
-  loadKnowledgeSpaceById,
   type KnowledgeAuthorizationContext,
 } from "./context";
 import type { KnowledgeBatchResult, KnowledgeBatchDetail } from "./types";

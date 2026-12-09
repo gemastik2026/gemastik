@@ -19,7 +19,6 @@ suite("skill package security boundaries", () => {
   let adminAId = "";
   let adminBId = "";
   let institutionAId = "";
-  let institutionBId = "";
   let agentAId = "";
   let agentBId = "";
 
@@ -47,7 +46,7 @@ suite("skill package security boundaries", () => {
       institutionIds.push(instId);
       agentIds.push(agentId);
       if (idx === 0) { institutionAId = instId; agentAId = agentId; }
-      else { institutionBId = instId; agentBId = agentId; }
+      else { agentBId = agentId; }
 
       const { error: instError } = await admin!.from("institutions").insert({
         id: instId, name: `Sec Tenant ${idx} ${suffix}`, slug: `sec-${idx}-${suffix}`,
@@ -118,10 +117,6 @@ suite("skill package security boundaries", () => {
   });
 
   it("preserves package projection in save_live_agent_config", async () => {
-    const skillId = crypto.randomUUID();
-    const packageId = crypto.randomUUID();
-    const revisionId = crypto.randomUUID();
-
     // Create package first using commit_skill_revision
     const { error: commitError } = await admin!.rpc("commit_skill_revision", {
       p_actor_id: adminAId,

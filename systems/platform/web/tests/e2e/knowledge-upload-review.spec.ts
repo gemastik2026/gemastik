@@ -18,7 +18,7 @@ test.describe("knowledge upload and review", () => {
   test("workspace knowledge portals expose no owner filter or selector", async ({ page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
-      const { base, institutionId } = await createInstitutionAndMembership(page, fixture);
+      const { base } = await createInstitutionAndMembership(page, fixture);
       await page.context().clearCookies();
       await login(page, fixture.emails.tenantA);
 

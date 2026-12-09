@@ -3,7 +3,6 @@ import { GovAgentServiceImpl } from "@/lib/gov-agent/service";
 import type { GovAgentRepository } from "@/lib/gov-agent/repository";
 import type { TurnRequest, ConversationView } from "@/lib/gov-agent/contracts";
 import { runGovAgentTurn } from "@/lib/gov-agent/turn-runner";
-import type { TurnBoundary } from "@/lib/gov-agent/turn-runner";
 import {
   loadLiveGovAgent,
   resolveConfiguredLiveGovAgent,

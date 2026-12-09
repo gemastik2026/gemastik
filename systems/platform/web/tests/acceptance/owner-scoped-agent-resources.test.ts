@@ -1,6 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/supabase/database.types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import {
@@ -10,7 +8,7 @@ import {
 } from "@/lib/skills/queries";
 import { queryKnowledgeCollection } from "@/lib/knowledge/queries";
 import { getScrapeJobCollection } from "@/lib/web-scraping/queries";
-import { createPlatformKnowledgeContext, createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
 import { createPlatformManagementContext, createInstitutionManagementContext } from "@/lib/resources/management-context";
 import type { VerifiedActor } from "@/lib/auth/types";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
@@ -134,20 +132,14 @@ function skillSummary(overrides: Partial<SkillSummary> & { id: string }): SkillS
   };
 }
 
-function knowledgeItem(overrides: {
+type KnowledgeItemRow = {
   id: string;
   title: string;
+  kind: "text";
+  status: "ready";
+  updatedAt: string;
   owner: ResourceOwnerSummary;
-}) {
-  return {
-    id: overrides.id,
-    title: overrides.title,
-    kind: "text" as const,
-    status: "ready" as const,
-    updatedAt: "2026-08-05T00:00:00.000Z",
-    owner: overrides.owner,
-  };
-}
+};
 
 type Thenable = {
   then: (onfulfilled?: (value: unknown) => unknown) => Promise<unknown>;
@@ -175,7 +167,7 @@ function skillQueryPortFixture(rows: SkillSummary[]): SkillQueryPort {
 }
 
 function knowledgePortFixture(
-  rows: Array<ReturnType<typeof knowledgeItem>>,
+  rows: KnowledgeItemRow[],
 ): KnowledgeCollectionPort {
   return {
     async list() {
@@ -269,29 +261,6 @@ function skillRow(id: string, ownerScope: "platform" | "institution", institutio
   };
 }
 
-function toolRow(id: string, ownerScope: string, institutionId: string | null, status = "healthy") {
-  return {
-    id,
-    connection_id: `connection-${id}`,
-    name: `Tool ${id}`,
-    qualified_name: `qualified/${id}`,
-    description: "",
-    input_schema: { type: "object", properties: {} },
-    capability_metadata: { annotations: { readOnlyHint: true } },
-    is_active: true,
-    mcp_connections: {
-      owner_scope: ownerScope,
-      institution_id: institutionId,
-      status,
-      endpoint: `https://mcp-${id}.test/mcp`,
-      auth_type: "none",
-      encrypted_credential: null,
-      credential_iv: null,
-      credential_tag: null,
-    },
-  };
-}
-
 function knowledgeRow(documentKey: string, ownerScope: string, institutionId: string | null) {
   return {
     source_id: `source-${documentKey}`,
@@ -325,13 +294,6 @@ function runtimeTables(overrides: Record<string, unknown | unknown[]> = {}) {
     skill_fields: emptyBuilder(),
     ...overrides,
   };
-}
-
-function spaceRows() {
-  return listBuilder([
-    { id: PLATFORM_SPACE_ID },
-    { id: INSTITUTION_SPACE_ID },
-  ]);
 }
 
 describe("owner-scoped agent resource acceptance", () => {

@@ -13,7 +13,6 @@ const fixtures = vi.hoisted(() => ({
 const actorId = "00000000-0000-4000-8000-000000000501";
 const institutionId = "00000000-0000-4000-8000-000000000502";
 const connectionId = "00000000-0000-4000-8000-000000000503";
-const skillId = "00000000-0000-4000-8000-000000000504";
 const toolId = "00000000-0000-4000-8000-000000000505";
 
 const membership = {

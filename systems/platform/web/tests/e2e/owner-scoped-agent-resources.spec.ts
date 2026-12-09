@@ -24,7 +24,7 @@ const hex64 = () => (crypto.randomUUID() + crypto.randomUUID()).replace(/-/g, ""
  * database after fixture-driven creation and Platform management actions.
  */
 test.describe("Owner-scoped agent resource acceptance E2E", () => {
-  test("SC-1: empty post-cutover state", async ({ page }, testInfo) => {
+  test("SC-1: empty post-cutover state", async ({ page: _page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       // Exactly one Platform Space exists, institution Spaces are owner-shaped,
@@ -48,7 +48,7 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-2: created resources carry a real institution owner for workspace visibility", async ({ page }, testInfo) => {
+  test("SC-2: created resources carry a real institution owner for workspace visibility", async ({ page: _page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const tenantId = crypto.randomUUID();
@@ -74,7 +74,7 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-3: Platform skill is runtime-eligible after publication and archive removes it", async ({ page }, testInfo) => {
+  test("SC-3: Platform skill is runtime-eligible after publication and archive removes it", async ({ page: _page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const skill = await fixture.createPlatformSkill({
@@ -98,7 +98,7 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-4: Platform cross-owner edits are recorded in the owner-scoped audit", async ({ page }, testInfo) => {
+  test("SC-4: Platform cross-owner edits are recorded in the owner-scoped audit", async ({ page: _page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const skill = await fixture.createPlatformSkill({
@@ -118,7 +118,7 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-5: one Agent owns the aggregated skills", async ({ page }, testInfo) => {
+  test("SC-5: one Agent owns the aggregated skills", async ({ page: _page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const skill = await fixture.createPlatformSkill({
@@ -142,7 +142,7 @@ test.describe("Owner-scoped agent resource acceptance E2E", () => {
     });
   });
 
-  test("SC-7: scraping promotion preserves the job Space", async ({ page }, testInfo) => {
+  test("SC-7: scraping promotion preserves the job Space", async ({ page: _page }, testInfo) => {
     test.skip(testInfo.project.name !== "desktop-chromium");
     await withPlatformFixture(async (fixture) => {
       const platformSpaceId = await platformSpaceIdOf(fixture);
