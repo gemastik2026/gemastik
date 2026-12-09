@@ -15,17 +15,23 @@ function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClie
       { code: "e_ktp", name: "KTP-el" },
       { code: "migration", name: "Pindah Datang Penduduk" },
     ]),
-    getRequirements: vi.fn().mockResolvedValue({ service_code: "birth_certificate", fields: [], documents: [] }),
-    validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
+    getRequirements: vi
+      .fn()
+      .mockResolvedValue({ service_code: "birth_certificate", fields: [], documents: [] }),
+    validate: vi
+      .fn()
+      .mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
     submit: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "DUK-2026-0001" }),
     status: vi.fn().mockResolvedValue({
-      items: [{
-        ticket_number: "DUK-2026-0001",
-        service_code: "birth_certificate",
-        status: "under_review",
-        submitted_at: "2026-08-14T00:00:00Z",
-        updated_at: "2026-08-14T00:00:00Z",
-      }],
+      items: [
+        {
+          ticket_number: "DUK-2026-0001",
+          service_code: "birth_certificate",
+          status: "under_review",
+          submitted_at: "2026-08-14T00:00:00Z",
+          updated_at: "2026-08-14T00:00:00Z",
+        },
+      ],
       page: 1,
       page_size: 5,
       total_items: 1,
@@ -63,11 +69,15 @@ describe("Dukcapil MCP contract", () => {
       expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
       const submit = listed.tools.find((tool) => tool.name === "dukcapil.submit_birth_certificate");
       expect(submit?.annotations?.readOnlyHint).toBe(false);
-      expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe("dukcapil.validate_birth_certificate");
+      expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe(
+        "dukcapil.validate_birth_certificate",
+      );
       expect(submit?._meta?.["gov.gemastik/documentPolicy"]).toBeDefined();
       expect(submit?._meta?.["gov.gemastik/serviceCode"]).toBe("birth_certificate");
       expect(submit?._meta?.["gov.gemastik/operationRole"]).toBe("submission");
-      const validate = listed.tools.find((tool) => tool.name === "dukcapil.validate_birth_certificate");
+      const validate = listed.tools.find(
+        (tool) => tool.name === "dukcapil.validate_birth_certificate",
+      );
       expect(validate?._meta?.["gov.gemastik/serviceCode"]).toBe("birth_certificate");
       expect(validate?._meta?.["gov.gemastik/operationRole"]).toBe("validation");
     } finally {
@@ -82,14 +92,23 @@ describe("Dukcapil MCP contract", () => {
     try {
       const services = await mcpClient.callTool({ name: "dukcapil.list_services", arguments: {} });
       expect((services.structuredContent as { data: unknown[] }).data).toHaveLength(3);
-      await mcpClient.callTool({ name: "dukcapil.get_requirements", arguments: { service_code: "birth_certificate" } });
+      await mcpClient.callTool({
+        name: "dukcapil.get_requirements",
+        arguments: { service_code: "birth_certificate" },
+      });
       await mcpClient.callTool({
         name: "dukcapil.get_application_status",
         arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
       expect(client.listServices).toHaveBeenCalledTimes(1);
-      expect(client.getRequirements).toHaveBeenCalledWith("birth_certificate", expect.any(AbortSignal));
-      expect(client.status).toHaveBeenCalledWith({ nik: "1234567890123456", page: 2, page_size: 5 }, expect.any(AbortSignal));
+      expect(client.getRequirements).toHaveBeenCalledWith(
+        "birth_certificate",
+        expect.any(AbortSignal),
+      );
+      expect(client.status).toHaveBeenCalledWith(
+        { nik: "1234567890123456", page: 2, page_size: 5 },
+        expect.any(AbortSignal),
+      );
     } finally {
       await mcpClient.close();
       await server.close();
@@ -132,12 +151,25 @@ describe("Dukcapil MCP contract", () => {
         name: "dukcapil.submit_e_ktp",
         arguments: {
           payload: { nik: "1234567890123456", nama_lengkap: "Budi Santoso" },
-          documents: [{ field_key: "kk", filename: "kk.pdf", mime_type: "application/pdf", size_bytes: 2, data: "AQI=", sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222" }],
+          documents: [
+            {
+              field_key: "kk",
+              filename: "kk.pdf",
+              mime_type: "application/pdf",
+              size_bytes: 2,
+              data: "AQI=",
+              sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222",
+            },
+          ],
           idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
         },
       });
       expect(result.isError).not.toBe(true);
-      expect(client.validate).toHaveBeenCalledWith("e_ktp", expect.objectContaining({ payload: expect.any(Object) }), expect.any(AbortSignal));
+      expect(client.validate).toHaveBeenCalledWith(
+        "e_ktp",
+        expect.objectContaining({ payload: expect.any(Object) }),
+        expect.any(AbortSignal),
+      );
       expect(client.validate).not.toHaveBeenCalledWith(
         "e_ktp",
         expect.objectContaining({ idempotency_key: expect.any(String) }),
@@ -158,7 +190,9 @@ describe("Dukcapil MCP contract", () => {
         expect.any(String),
         expect.any(AbortSignal),
       );
-      expect((result.structuredContent as { data: { ticket_number: string } }).data.ticket_number).toBe("DUK-2026-0001");
+      expect(
+        (result.structuredContent as { data: { ticket_number: string } }).data.ticket_number,
+      ).toBe("DUK-2026-0001");
     } finally {
       await mcpClient.close();
       await server.close();
@@ -173,7 +207,9 @@ describe("Dukcapil MCP contract", () => {
         name: "dukcapil.submit_e_ktp",
         arguments: {
           payload: { nik: "1234567890123456", nama_lengkap: "Budi Santoso" },
-          documents: [{ field_key: "kk", filename: "kk.pdf", mime_type: "application/pdf", size_bytes: 3 }],
+          documents: [
+            { field_key: "kk", filename: "kk.pdf", mime_type: "application/pdf", size_bytes: 3 },
+          ],
           idempotency_key: "223e4567-e89b-12d3-a456-426614174000",
         },
       });

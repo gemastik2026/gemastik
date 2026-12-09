@@ -4,11 +4,7 @@ import { validatePublicJobUrl } from "@/lib/web-scraping/job-policy";
 import { fetchPublicDocumentBytes } from "@/lib/web-scraping/assets";
 import { allowedHostsForSource } from "@/worker/scraping-worker";
 import { sanitizeKnowledgeHtml } from "@/lib/knowledge/service";
-import {
-  sanitizeAuditMetadata,
-  stableFailureCode,
-  escapeCsvText,
-} from "@/lib/audit/sanitize";
+import { sanitizeAuditMetadata, stableFailureCode, escapeCsvText } from "@/lib/audit/sanitize";
 import {
   safeWebScrapeEvent,
   scrapeAuditRecord,
@@ -58,14 +54,26 @@ describe("web scraping security boundaries", () => {
   describe("address validation", () => {
     const cases: Array<{ url: string; domain: string; expected: string }> = [
       { url: "https://example.go.id/faq", domain: "example.go.id", expected: "allowed" },
-      { url: "https://private.example.com/private", domain: "private.example.com", expected: "URL address is not public." },
-      { url: "https://169.254.169.254/metadata", domain: "169.254.169.254", expected: "URL address is not public." },
+      {
+        url: "https://private.example.com/private",
+        domain: "private.example.com",
+        expected: "URL address is not public.",
+      },
+      {
+        url: "https://169.254.169.254/metadata",
+        domain: "169.254.169.254",
+        expected: "URL address is not public.",
+      },
     ];
 
     for (const { url, domain, expected } of cases) {
       it(`${expected === "allowed" ? "allows" : "rejects"} ${url}`, async () => {
         try {
-          await assertUrlAllowed(url, { allowedDomains: [domain], includePaths: [], excludePaths: [] }, { dnsLookup });
+          await assertUrlAllowed(
+            url,
+            { allowedDomains: [domain], includePaths: [], excludePaths: [] },
+            { dnsLookup },
+          );
           expect(expected).toBe("allowed");
         } catch (e) {
           const msg = (e as Error).message;
@@ -85,8 +93,13 @@ describe("web scraping security boundaries", () => {
         { url: "https://example.go.id:8443/admin", domain: "example.go.id" },
       ];
       for (const { url, domain } of blocked) {
-        await expect(assertUrlAllowed(url, { allowedDomains: [domain], includePaths: [], excludePaths: [] }, { dnsLookup }))
-          .rejects.toThrow(/URL (is invalid|address is not public|port is not allowed)\./);
+        await expect(
+          assertUrlAllowed(
+            url,
+            { allowedDomains: [domain], includePaths: [], excludePaths: [] },
+            { dnsLookup },
+          ),
+        ).rejects.toThrow(/URL (is invalid|address is not public|port is not allowed)\./);
       }
     });
 
@@ -96,25 +109,33 @@ describe("web scraping security boundaries", () => {
         "https://user%3Apass@example.go.id/faq",
         "https://admin%40127.0.0.1@example.go.id/faq",
       ]) {
-        await expect(assertUrlAllowed(url, { allowedDomains: ["example.go.id"], includePaths: [], excludePaths: [] }, { dnsLookup }))
-          .rejects.toThrow("URL credentials are not allowed.");
+        await expect(
+          assertUrlAllowed(
+            url,
+            { allowedDomains: ["example.go.id"], includePaths: [], excludePaths: [] },
+            { dnsLookup },
+          ),
+        ).rejects.toThrow("URL credentials are not allowed.");
       }
     });
   });
 
   it("rejects DNS rebinding where resolution includes private addresses", async () => {
-    await expect(assertUrlAllowed(
-      "https://rebind.example.com/attack",
-      { allowedDomains: ["rebind.example.com"], includePaths: [], excludePaths: [] },
-      { dnsLookup },
-    )).rejects.toThrow("URL address is not public.");
+    await expect(
+      assertUrlAllowed(
+        "https://rebind.example.com/attack",
+        { allowedDomains: ["rebind.example.com"], includePaths: [], excludePaths: [] },
+        { dnsLookup },
+      ),
+    ).rejects.toThrow("URL address is not public.");
   });
 
   it("fetchPublicDocumentBytes rejects private/loopback targets before any fetch", async () => {
     const fetchImpl = vi.fn();
     for (const url of ["http://169.254.169.254/latest/meta-data/", "http://127.0.0.1/private"]) {
-      await expect(fetchPublicDocumentBytes({ url }, { dnsLookup, fetchImpl: fetchImpl as never }))
-        .rejects.toThrow("URL address is not public.");
+      await expect(
+        fetchPublicDocumentBytes({ url }, { dnsLookup, fetchImpl: fetchImpl as never }),
+      ).rejects.toThrow("URL address is not public.");
     }
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -122,22 +143,23 @@ describe("web scraping security boundaries", () => {
   it("rejects redirect-to-private document targets at the Firecrawl boundary", async () => {
     // A Firecrawl document whose final URL lands on a private address is
     // rejected before persistence (mirrors the /redirect/private fixture).
-    await expect(validatePublicJobUrl(
-      "http://169.254.169.254/latest/meta-data/",
-      { allowedHosts: [] },
-    )).rejects.toThrow("URL address is not public.");
+    await expect(
+      validatePublicJobUrl("http://169.254.169.254/latest/meta-data/", { allowedHosts: [] }),
+    ).rejects.toThrow("URL address is not public.");
   });
 
   describe("strict host authority for crawl/map discovery", () => {
     it("keeps only the source host and strict DNS descendants, never siblings", () => {
-      expect(allowedHostsForSource("example.go.id", [
-        "sub.example.go.id",
-        "sibling.example.go.id",
-        "example.go.id",
-        "example.com",
-        "attacker.example.net",
-        "example.co.id",
-      ])).toEqual(["example.go.id", "sub.example.go.id", "sibling.example.go.id"]);
+      expect(
+        allowedHostsForSource("example.go.id", [
+          "sub.example.go.id",
+          "sibling.example.go.id",
+          "example.go.id",
+          "example.com",
+          "attacker.example.net",
+          "example.co.id",
+        ]),
+      ).toEqual(["example.go.id", "sub.example.go.id", "sibling.example.go.id"]);
     });
 
     it("rejects sibling and external hosts outside the derived allowlist", async () => {
@@ -147,11 +169,13 @@ describe("web scraping security boundaries", () => {
         "https://example.com/attack",
         "https://example.co.id/attack",
       ]) {
-        await expect(validatePublicJobUrl(url, { allowedHosts: allowed }))
-          .rejects.toThrow("URL domain is outside the configuration.");
+        await expect(validatePublicJobUrl(url, { allowedHosts: allowed })).rejects.toThrow(
+          "URL domain is outside the configuration.",
+        );
       }
-      await expect(validatePublicJobUrl("https://sub.example.go.id/berita", { allowedHosts: allowed }))
-        .resolves.toBeInstanceOf(URL);
+      await expect(
+        validatePublicJobUrl("https://sub.example.go.id/berita", { allowedHosts: allowed }),
+      ).resolves.toBeInstanceOf(URL);
     });
   });
 
@@ -180,7 +204,7 @@ describe("web scraping security boundaries", () => {
   it("escapes spreadsheet-formula style discovery exports for text/CSV export", () => {
     const discoveries = [
       "https://example.go.id/berita/1",
-      "=HYPERLINK(\"http://evil.invalid\")",
+      '=HYPERLINK("http://evil.invalid")',
       "+cmd|'/C calc'!A0",
       "-2+3",
       "@SUM(A1:A2)",
@@ -193,7 +217,7 @@ describe("web scraping security boundaries", () => {
     expect(csv).not.toContain(",-2+3");
     expect(csv).not.toContain(",@SUM");
     expect(csv).not.toContain(",\t1");
-    expect(escapeCsvText("=HYPERLINK(\"x\")")).toContain("'=HYPERLINK");
+    expect(escapeCsvText('=HYPERLINK("x")')).toContain("'=HYPERLINK");
     expect(escapeCsvText("+cmd")).toMatch(/^'/);
     expect(escapeCsvText("-2+3")).toMatch(/^'/);
     expect(escapeCsvText("@SUM(A1)")).toMatch(/^'/);
@@ -247,16 +271,26 @@ describe("web scraping security boundaries", () => {
       operation: "scrape",
       state: "needs_review",
       sourceUrl: "https://example.go.id/berita",
-      counts: { discovered: 0, acquired: 1, failed: 0, needsReview: 1, indexing: 0, indexed: 0, rejected: 0 },
+      counts: {
+        discovered: 0,
+        acquired: 1,
+        failed: 0,
+        needsReview: 1,
+        indexing: 0,
+        indexed: 0,
+        rejected: 0,
+      },
       allowedActions: ["review", "fail"],
       failure: null,
       optionsPurgedAt: null,
     });
-    const auditJson = JSON.stringify(scrapeAuditRecord({
-      action: "web_scrape.job_created",
-      objectType: "web_scrape_job",
-      event,
-    }));
+    const auditJson = JSON.stringify(
+      scrapeAuditRecord({
+        action: "web_scrape.job_created",
+        objectType: "web_scrape_job",
+        event,
+      }),
+    );
     const loggerJson = JSON.stringify(event);
     const metricText = scrapeMetricLines("web_scrape.job_created", event).join("\n");
     const renderedHtml = sanitizeKnowledgeHtml("<p>Berita</p>");
@@ -314,8 +348,9 @@ describe("web scraping security boundaries", () => {
     // sanitizeAuditMetadata is a key-based filter: it drops secret keys but
     // keeps generic values, which is why the allowlist builders are the
     // primary defense for scrape telemetry.
-    expect(sanitizeAuditMetadata({ message: "502 bad gateway", password: "hunter2", note: "ok" }))
-      .toEqual({ message: "502 bad gateway", note: "ok" });
+    expect(
+      sanitizeAuditMetadata({ message: "502 bad gateway", password: "hunter2", note: "ok" }),
+    ).toEqual({ message: "502 bad gateway", note: "ok" });
   });
 
   it("drops signed URLs, remote errors, and raw payload keys from audit metadata", () => {
@@ -324,12 +359,16 @@ describe("web scraping security boundaries", () => {
       signedUrl: "https://storage.example/signed?token=hunter2",
       external_error: "upstream 502 bad gateway",
       externalError: "upstream 502 bad gateway",
-      tool_payload: "{\"prompt\":\"secret\"}",
+      tool_payload: '{"prompt":"secret"}',
       raw_content: "<html>secret</html>",
       safe_owner: "institution",
       cache_tags: ["knowledge:platform"],
       safe: "ok",
     });
-    expect(sanitized).toEqual({ safe_owner: "institution", cache_tags: ["knowledge:platform"], safe: "ok" });
+    expect(sanitized).toEqual({
+      safe_owner: "institution",
+      cache_tags: ["knowledge:platform"],
+      safe: "ok",
+    });
   });
 });

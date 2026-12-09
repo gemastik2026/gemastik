@@ -77,7 +77,14 @@ type RenderOptions = {
 
 function renderDetail(options: RenderOptions = {}) {
   const mergedDetail = { ...detail, ...options.detail } as Detail;
-  const saveAction = options.saveAction ?? vi.fn().mockResolvedValue({ revisionId: "rev-4", editVersion: 4, jobId: "job-4", status: "indexing" });
+  const saveAction =
+    options.saveAction ??
+    vi.fn().mockResolvedValue({
+      revisionId: "rev-4",
+      editVersion: 4,
+      jobId: "job-4",
+      status: "indexing",
+    });
   const detailAction = options.detailAction ?? vi.fn().mockResolvedValue(mergedDetail);
   const statusAction = options.statusAction ?? vi.fn().mockResolvedValue(statusSnapshot);
   const deleteAction = options.deleteAction ?? vi.fn().mockResolvedValue(undefined);
@@ -258,7 +265,9 @@ describe("KnowledgeSourceDetail", () => {
       });
       expect(statusAction).toHaveBeenCalledWith("source-1");
       expect(screen.getByText("Progres indeks: 45%")).toBeVisible();
-      expect(screen.getByRole("textbox", { name: "Markdown Knowledge" })).toHaveValue("# Draft lokal");
+      expect(screen.getByRole("textbox", { name: "Markdown Knowledge" })).toHaveValue(
+        "# Draft lokal",
+      );
       expect(screen.getByRole("textbox", { name: "Judul Knowledge" })).toHaveValue("Judul awal");
       expect(screen.getByText("Belum disimpan")).toBeVisible();
 
@@ -266,7 +275,9 @@ describe("KnowledgeSourceDetail", () => {
         await vi.advanceTimersByTimeAsync(2_000);
       });
       expect(statusAction).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole("textbox", { name: "Markdown Knowledge" })).toHaveValue("# Draft lokal");
+      expect(screen.getByRole("textbox", { name: "Markdown Knowledge" })).toHaveValue(
+        "# Draft lokal",
+      );
     } finally {
       vi.useRealTimers();
     }
@@ -279,7 +290,12 @@ describe("KnowledgeSourceDetail", () => {
       try {
         const latestJob =
           terminal === "failed"
-            ? { id: "job-3", status: "failed", progress: 0, error: { code: "INDEX_FAILED", message: "Boom" } }
+            ? {
+                id: "job-3",
+                status: "failed",
+                progress: 0,
+                error: { code: "INDEX_FAILED", message: "Boom" },
+              }
             : terminal === "ready"
               ? { id: "job-3", status: "ready", progress: 100, error: null }
               : { id: "job-3", status: "superseded", progress: 0, error: null };
@@ -331,7 +347,11 @@ describe("KnowledgeSourceDetail", () => {
     await user.type(markdown, "Draft lokal saya");
     await user.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     deferred.resolve({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 6 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 6,
+      },
     });
 
     expect(await screen.findByRole("alert")).toHaveTextContent("Konten berubah di sesi lain");
@@ -356,22 +376,28 @@ describe("KnowledgeSourceDetail", () => {
     await user.type(markdown, "Versi saya");
     await user.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     first.resolve({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 5 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 5,
+      },
     });
 
     await user.click(await screen.findByRole("button", { name: "Timpa dengan perubahan saya" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByRole("heading", { name: "Timpa dengan perubahan saya?" })).toBeInTheDocument();
+    expect(
+      within(dialog).getByRole("heading", { name: "Timpa dengan perubahan saya?" }),
+    ).toBeInTheDocument();
 
     await user.click(within(dialog).getByRole("button", { name: "Timpa sekarang" }));
-    await waitFor(() =>
+    await waitFor(() => {
       expect(saveAction).toHaveBeenLastCalledWith({
         sourceId: "source-1",
         expectedEditVersion: 5,
         title: "Judul awal",
         markdown: "Versi saya",
-      }),
-    );
+      });
+    });
 
     second.resolve({ revisionId: "rev-5", editVersion: 5, jobId: "job-5", status: "indexing" });
     expect(await screen.findByDisplayValue("Versi saya")).toBeVisible();
@@ -391,20 +417,36 @@ describe("KnowledgeSourceDetail", () => {
     await user.type(markdown, " Versi saya");
     await user.click(screen.getByRole("button", { name: "Simpan & indeks ulang" }));
     first.resolve({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 5 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 5,
+      },
     });
 
     await user.click(await screen.findByRole("button", { name: "Timpa dengan perubahan saya" }));
-    await user.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Timpa sekarang" }));
-    await waitFor(() => expect(saveAction).toHaveBeenCalledTimes(2));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", {
+        name: "Timpa sekarang",
+      }),
+    );
+    await waitFor(() => {
+      expect(saveAction).toHaveBeenCalledTimes(2);
+    });
 
     second.resolve({
-      error: { code: "VERSION_CONFLICT", message: "Konten berubah di sesi lain", currentEditVersion: 6 },
+      error: {
+        code: "VERSION_CONFLICT",
+        message: "Konten berubah di sesi lain",
+        currentEditVersion: 6,
+      },
     });
     expect(await screen.findByRole("alert")).toHaveTextContent("Konten berubah di sesi lain");
     expect(saveAction).toHaveBeenCalledTimes(2);
     expect(screen.getByRole("button", { name: "Timpa dengan perubahan saya" })).toBeInTheDocument();
-    await waitFor(() => expect(saveAction).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(saveAction).toHaveBeenCalledTimes(2);
+    });
   });
 
   it("confirms deletion in a separate danger-zone dialog from the save actions", async () => {
@@ -419,7 +461,11 @@ describe("KnowledgeSourceDetail", () => {
     expect(within(dialog).queryByText("Simpan & indeks ulang")).toBeNull();
 
     await user.click(within(dialog).getByRole("button", { name: "Hapus item" }));
-    await waitFor(() => expect(deleteAction).toHaveBeenCalledWith("source-1"));
-    await waitFor(() => expect(push).toHaveBeenCalledWith("/workspace/acme/knowledge"));
+    await waitFor(() => {
+      expect(deleteAction).toHaveBeenCalledWith("source-1");
+    });
+    await waitFor(() => {
+      expect(push).toHaveBeenCalledWith("/workspace/acme/knowledge");
+    });
   });
 });

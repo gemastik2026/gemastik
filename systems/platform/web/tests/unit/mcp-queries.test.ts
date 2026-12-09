@@ -65,10 +65,13 @@ const alphaActor: VerifiedActor = {
   disabled: false,
   memberships: [alphaMembership],
 };
-const alphaManagement = createInstitutionManagementContext({
-  actor: alphaActor,
-  membership: alphaMembership,
-}, "alpha");
+const alphaManagement = createInstitutionManagementContext(
+  {
+    actor: alphaActor,
+    membership: alphaMembership,
+  },
+  "alpha",
+);
 
 function item(id: string, name: string, owner: ResourceOwnerSummary): McpConnectionListItem {
   return {
@@ -86,11 +89,13 @@ function item(id: string, name: string, owner: ResourceOwnerSummary): McpConnect
 function port(rows: McpConnectionListItem[]): McpConnectionQueryPort {
   return {
     list: vi.fn(async ({ ownerFilter }) => {
-      const items = rows.filter((row) => (
-        ownerFilter.kind === "all"
-        || (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform")
-        || (ownerFilter.kind === "institution" && row.owner.institutionId === ownerFilter.institutionId)
-      ));
+      const items = rows.filter(
+        (row) =>
+          ownerFilter.kind === "all" ||
+          (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform") ||
+          (ownerFilter.kind === "institution" &&
+            row.owner.institutionId === ownerFilter.institutionId),
+      );
       return { items, totalCount: items.length };
     }),
   };
@@ -101,13 +106,17 @@ const query = { search: undefined, health: undefined, cursor: null, limit: 25 } 
 describe("MCP collection query", () => {
   it("normalizes URL filters and fixes page size at 25", () => {
     expect(parseMcpCollectionQuery({ search: "  pembayaran ", health: "healthy" })).toEqual({
-      search: "pembayaran", health: "healthy", cursor: null, limit: 25,
+      search: "pembayaran",
+      health: "healthy",
+      cursor: null,
+      limit: 25,
     });
   });
 
   it("normalizes non-allowlisted health and malformed cursors to the first page", () => {
     expect(parseMcpCollectionQuery({ health: "offline", cursor: "broken" })).toMatchObject({
-      health: undefined, cursor: null,
+      health: undefined,
+      cursor: null,
     });
   });
 
@@ -133,11 +142,7 @@ describe("MCP collection query", () => {
       port: queryPort,
     });
 
-    expect(page.items.map((row) => row.owner)).toEqual([
-      platformOwner,
-      alphaOwner,
-      betaOwner,
-    ]);
+    expect(page.items.map((row) => row.owner)).toEqual([platformOwner, alphaOwner, betaOwner]);
     expect(page.totalCount).toBe(3);
     expect(page.filtered).toBe(false);
     expect(JSON.stringify(page.items)).not.toContain("credential");
@@ -158,9 +163,11 @@ describe("MCP collection query", () => {
 
     expect(page.items).toHaveLength(1);
     expect(page.items[0]?.owner).toEqual(betaOwner);
-    expect(queryPort.list).toHaveBeenCalledWith(expect.objectContaining({
-      ownerFilter: { kind: "institution", institutionId: betaId },
-    }));
+    expect(queryPort.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerFilter: { kind: "institution", institutionId: betaId },
+      }),
+    );
     expect(page.filtered).toBe(true);
   });
 
@@ -182,19 +189,23 @@ describe("MCP collection query", () => {
       port: queryPort,
     });
 
-    expect(queryPort.list).toHaveBeenCalledWith(expect.objectContaining({
-      ownerFilter: { kind: "institution", institutionId: alphaId },
-    }));
+    expect(queryPort.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerFilter: { kind: "institution", institutionId: alphaId },
+      }),
+    );
     expect(page.items.map((row) => row.owner.institutionId)).toEqual([alphaId]);
     expect(page.totalCount).toBe(1);
   });
 
   it("rejects a forged management context", async () => {
-    await expect(queryMcpConnectionPage({
-      management: { ...platformManagement },
-      ownerFilter: { kind: "all" },
-      query,
-      port: port([]),
-    })).rejects.toThrow("MANAGEMENT_CONTEXT_INVALID");
+    await expect(
+      queryMcpConnectionPage({
+        management: { ...platformManagement },
+        ownerFilter: { kind: "all" },
+        query,
+        port: port([]),
+      }),
+    ).rejects.toThrow("MANAGEMENT_CONTEXT_INVALID");
   });
 });

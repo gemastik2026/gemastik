@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { decryptCredential, encryptCredential, fromPostgresBytea, toPostgresBytea } from "@/lib/mcp/crypto";
+import {
+  decryptCredential,
+  encryptCredential,
+  fromPostgresBytea,
+  toPostgresBytea,
+} from "@/lib/mcp/crypto";
 
 describe("MCP credential encryption", () => {
   const key = Buffer.alloc(32, 7);
@@ -16,11 +21,15 @@ describe("MCP credential encryption", () => {
     const encrypted = encryptCredential("secret-token", key);
     const tamperedTag = Buffer.from(encrypted.tag);
     tamperedTag[0] ^= 1;
-    expect(() => decryptCredential({ ...encrypted, tag: tamperedTag }, key)).toThrow("credential authentication failed");
+    expect(() => decryptCredential({ ...encrypted, tag: tamperedTag }, key)).toThrow(
+      "credential authentication failed",
+    );
   });
 
   it("requires a 32 byte credential key", () => {
-    expect(() => encryptCredential("secret-token", Buffer.alloc(31))).toThrow("MCP credential key must be exactly 32 bytes");
+    expect(() => encryptCredential("secret-token", Buffer.alloc(31))).toThrow(
+      "MCP credential key must be exactly 32 bytes",
+    );
   });
 
   it("round-trips encrypted credentials through the canonical PostgreSQL bytea representation", () => {
@@ -32,11 +41,16 @@ describe("MCP credential encryption", () => {
     };
 
     expect(stored.ciphertext).toMatch(/^\\x[0-9a-f]+$/);
-    expect(decryptCredential({
-      ciphertext: fromPostgresBytea(stored.ciphertext),
-      iv: fromPostgresBytea(stored.iv),
-      tag: fromPostgresBytea(stored.tag),
-    }, key)).toBe("hosted-round-trip-token");
+    expect(
+      decryptCredential(
+        {
+          ciphertext: fromPostgresBytea(stored.ciphertext),
+          iv: fromPostgresBytea(stored.iv),
+          tag: fromPostgresBytea(stored.tag),
+        },
+        key,
+      ),
+    ).toBe("hosted-round-trip-token");
   });
 
   it("rejects non-hex database bytea values instead of decoding ambiguous base64 text", () => {

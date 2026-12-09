@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import type { Server } from "node:http";
 import { describe, expect, it, vi, beforeAll, afterAll } from "vitest";
 import { z } from "zod";
 import express from "express";
@@ -7,13 +8,20 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { checkMcpConnection, callMcpTool } from "@/lib/mcp/gateway";
 import type { McpConnectionSecret } from "@/lib/mcp/types";
 
-beforeAll(() => { vi.stubEnv("NODE_ENV", "development"); });
-afterAll(() => { vi.unstubAllEnvs(); });
+beforeAll(() => {
+  vi.stubEnv("NODE_ENV", "development");
+});
+afterAll(() => {
+  vi.unstubAllEnvs();
+});
 
 async function startMcpServer(port?: number) {
   const app = express();
   app.use(express.json());
-  const sessions = new Map<string, { server: McpServer; transport: StreamableHTTPServerTransport }>();
+  const sessions = new Map<
+    string,
+    { server: McpServer; transport: StreamableHTTPServerTransport }
+  >();
 
   app.all("/mcp", async (req, res) => {
     const sessionId = req.headers["mcp-session-id"] as string | undefined;
@@ -22,14 +30,24 @@ async function startMcpServer(port?: number) {
       await active.transport.handleRequest(req, res, req.body);
       return;
     }
-    if (sessionId) { res.sendStatus(404); return; }
-    if (req.method !== "POST" || req.body?.method !== "initialize") { res.sendStatus(400); return; }
+    if (sessionId) {
+      res.sendStatus(404);
+      return;
+    }
+    if (req.method !== "POST" || req.body?.method !== "initialize") {
+      res.sendStatus(400);
+      return;
+    }
 
     const server = new McpServer({ name: "test", version: "1.0.0" });
-    server.registerTool("test_tool", {
-      description: "A test tool",
-      inputSchema: z.object({}),
-    }, async () => ({ content: [{ type: "text", text: "OK" }] }));
+    server.registerTool(
+      "test_tool",
+      {
+        description: "A test tool",
+        inputSchema: z.object({}),
+      },
+      async () => ({ content: [{ type: "text", text: "OK" }] }),
+    );
     const transport = new StreamableHTTPServerTransport({
       sessionIdGenerator: randomUUID,
       enableJsonResponse: true,
@@ -44,8 +62,10 @@ async function startMcpServer(port?: number) {
     if (transport.sessionId) sessions.set(transport.sessionId, { server, transport });
   });
 
-  const httpServer = await new Promise<import("http").Server>((resolve, reject) => {
-    const s = app.listen(port ?? 0, "127.0.0.1", () => resolve(s));
+  const httpServer = await new Promise<Server>((resolve, reject) => {
+    const s = app.listen(port ?? 0, "127.0.0.1", () => {
+      resolve(s);
+    });
     s.once("error", reject);
   });
   const address = httpServer.address();
@@ -58,7 +78,11 @@ async function startMcpServer(port?: number) {
         await session.server.close().catch(() => {});
       }
       sessions.clear();
-      await new Promise<void>((res) => httpServer.close(() => res()));
+      await new Promise<void>((res) =>
+        httpServer.close(() => {
+          res();
+        }),
+      );
     },
   };
 }

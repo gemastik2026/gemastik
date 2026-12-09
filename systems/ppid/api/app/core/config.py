@@ -36,8 +36,7 @@ class Settings(BaseSettings):
 
     ENVIRONMENT: Literal["development", "test", "production"] = "development"
     CORS_ORIGINS: str = (
-        "http://localhost:5173,http://localhost:5174,"
-        "http://localhost:8000,http://localhost"
+        "http://localhost:5173,http://localhost:5174,http://localhost:8000,http://localhost"
     )
     COOKIE_SECURE: bool = False
     COOKIE_SAMESITE: Literal["lax", "strict", "none"] = "strict"
@@ -100,9 +99,7 @@ class Settings(BaseSettings):
                 or parsed.query
                 or parsed.fragment
             ):
-                raise ValueError(
-                    "Setiap CORS origin wajib berupa origin http(s) tanpa path"
-                )
+                raise ValueError("Setiap CORS origin wajib berupa origin http(s) tanpa path")
         if self.ENVIRONMENT == "production":
             if any(not origin.startswith("https://") for origin in origins):
                 raise ValueError("CORS_ORIGINS production wajib menggunakan HTTPS")
@@ -115,21 +112,15 @@ class Settings(BaseSettings):
                 connection_kinds.append(True)
             for migration in connection_kinds:
                 try:
-                    database_url = make_url(
-                        self.database_connection_url(migration=migration)
-                    )
+                    database_url = make_url(self.database_connection_url(migration=migration))
                 except Exception as exc:
                     raise ValueError("Konfigurasi database production tidak lengkap") from exc
                 label = "migrasi" if migration else "runtime"
                 if database_url.get_backend_name() != "postgresql":
-                    raise ValueError(
-                        f"Database {label} production wajib PostgreSQL"
-                    )
+                    raise ValueError(f"Database {label} production wajib PostgreSQL")
                 sslmode = str(database_url.query.get("sslmode", ""))
                 if sslmode not in {"require", "verify-ca", "verify-full"}:
-                    raise ValueError(
-                        f"Koneksi PostgreSQL {label} production wajib menggunakan SSL"
-                    )
+                    raise ValueError(f"Koneksi PostgreSQL {label} production wajib menggunakan SSL")
                 if database_url.port == 6543:
                     raise ValueError(
                         "Gunakan direct connection atau Supavisor session mode port "
@@ -140,9 +131,7 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> list[str]:
         origins = [
-            origin.strip().rstrip("/")
-            for origin in self.CORS_ORIGINS.split(",")
-            if origin.strip()
+            origin.strip().rstrip("/") for origin in self.CORS_ORIGINS.split(",") if origin.strip()
         ]
         vercel_url = os.environ.get("VERCEL_URL")
         if vercel_url:

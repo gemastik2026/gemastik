@@ -22,10 +22,9 @@ import {
 
 type Fixtures = Awaited<ReturnType<typeof initializeFixtures>>;
 let f: Fixtures;
-const realDocxFixture = new Uint8Array(readFileSync(resolve(
-  process.cwd(),
-  "../../ai-plane/tests/fixtures/multimodal-policy.docx",
-)));
+const realDocxFixture = new Uint8Array(
+  readFileSync(resolve(process.cwd(), "../../ai-plane/tests/fixtures/multimodal-policy.docx")),
+);
 
 beforeAll(async () => {
   f = await initializeFixtures();
@@ -49,13 +48,15 @@ describe("attachment inspection", () => {
     ["oversized image", hugeDimensionPng, "IMAGE_LIMIT_EXCEEDED"],
     ["invalid UTF-8", invalidUtf8, "INVALID_TEXT_ENCODING"],
   ])("rejects %s safely", (_label, bytes, code) => {
-    expect(() => inspectAttachment(bytes, "application/octet-stream"))
-      .toThrowError(expect.objectContaining({ code }));
+    expect(() => inspectAttachment(bytes, "application/octet-stream")).toThrow(
+      expect.objectContaining({ code }),
+    );
   });
 
   it("rejects spoofed extension (PNG declared as PDF)", () => {
-    expect(() => inspectAttachment(spoofedPdf, "application/pdf"))
-      .toThrowError(expect.objectContaining({ code: "MIME_MISMATCH" }));
+    expect(() => inspectAttachment(spoofedPdf, "application/pdf")).toThrow(
+      expect.objectContaining({ code: "MIME_MISMATCH" }),
+    );
   });
 });
 
@@ -78,7 +79,8 @@ describe("attachment inspection - office formats", () => {
     ["zip traversal", () => f.traversalDocx, "UNSAFE_OFFICE_ARCHIVE"],
     ["decompression bomb", () => f.bombXlsx, "ARCHIVE_LIMIT_EXCEEDED"],
   ])("rejects %s safely", (_label, getBytes, code) => {
-    expect(() => inspectAttachment(getBytes(), "application/octet-stream"))
-      .toThrowError(expect.objectContaining({ code }));
+    expect(() => inspectAttachment(getBytes(), "application/octet-stream")).toThrow(
+      expect.objectContaining({ code }),
+    );
   });
 });

@@ -22,18 +22,21 @@ function makeRpc() {
 const rpc = makeRpc();
 
 vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabase: () => ({ from: () => ({
-    select: vi.fn().mockReturnThis(),
-    eq: vi.fn().mockReturnThis(),
-    is: vi.fn().mockReturnThis(),
-    insert: vi.fn().mockReturnThis(),
-    single: vi.fn().mockResolvedValue({ data: {}, error: null }),
-    maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-    order: vi.fn().mockReturnThis(),
-    limit: vi.fn().mockReturnThis(),
-    ilike: vi.fn().mockReturnThis(),
-    or: vi.fn().mockReturnThis(),
-  }), rpc }),
+  createAdminSupabase: () => ({
+    from: () => ({
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      insert: vi.fn().mockReturnThis(),
+      single: vi.fn().mockResolvedValue({ data: {}, error: null }),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockReturnThis(),
+      ilike: vi.fn().mockReturnThis(),
+      or: vi.fn().mockReturnThis(),
+    }),
+    rpc,
+  }),
 }));
 
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
@@ -75,7 +78,10 @@ const management = createInstitutionManagementContext({ actor, membership }, "te
 
 describe("remove_skill_mcp_tools migration", () => {
   it("drops skill_mcp_tools table and replace_mcp_tool_mappings function", () => {
-    const sql = readFileSync(path.resolve("supabase/migrations/20260725224000_remove_skill_mcp_tools.sql"), "utf8").toLowerCase();
+    const sql = readFileSync(
+      path.resolve("supabase/migrations/20260725224000_remove_skill_mcp_tools.sql"),
+      "utf8",
+    ).toLowerCase();
     expect(sql).toContain("drop table if exists public.skill_mcp_tools");
     expect(sql).toContain("drop function if exists public.replace_mcp_tool_mappings");
   });
@@ -83,14 +89,16 @@ describe("remove_skill_mcp_tools migration", () => {
 
 describe("saveConnection bearer token validation", () => {
   it("rejects a 31-character bearer token before encryption", async () => {
-    await expect(saveConnection({
-      management,
-      name: "Test Adapter",
-      endpoint: "https://test.example.test/mcp",
-      authType: "bearer_token",
-      bearerToken: "a".repeat(31),
-      referenceAdapter: false,
-    })).rejects.toThrow(/at least 31|at least 32|min/);
+    await expect(
+      saveConnection({
+        management,
+        name: "Test Adapter",
+        endpoint: "https://test.example.test/mcp",
+        authType: "bearer_token",
+        bearerToken: "a".repeat(31),
+        referenceAdapter: false,
+      }),
+    ).rejects.toThrow(/at least 31|at least 32|min/);
   });
 
   it("encrypts and saves a 32-character bearer token", async () => {
@@ -115,11 +123,14 @@ describe("saveConnection bearer token validation", () => {
       referenceAdapter: false,
     });
     expect(result.id).toBeDefined();
-    expect(rpc).toHaveBeenCalledWith("create_mcp_connection", expect.objectContaining({
-      p_actor_id: bearerTestIds.actorId,
-      p_portal: "workspace",
-      p_context_institution_id: bearerTestIds.institutionId,
-      p_context_institution_slug: "test-institution",
-    }));
+    expect(rpc).toHaveBeenCalledWith(
+      "create_mcp_connection",
+      expect.objectContaining({
+        p_actor_id: bearerTestIds.actorId,
+        p_portal: "workspace",
+        p_context_institution_id: bearerTestIds.institutionId,
+        p_context_institution_slug: "test-institution",
+      }),
+    );
   });
 });

@@ -18,7 +18,9 @@ suite("attachment schema, RLS, and lifecycle", () => {
     const email = `attachment-${suffix}@example.invalid`;
     const password = "Only-for-confirmed-development-42!";
     const { data: user, error: userError } = await admin!.auth.admin.createUser({
-      email, password, email_confirm: true,
+      email,
+      password,
+      email_confirm: true,
     });
     if (userError) throw userError;
     users.push(user.user.id);
@@ -38,7 +40,10 @@ suite("attachment schema, RLS, and lifecycle", () => {
     institutionId = institution.id;
 
     await admin!.from("institution_members").insert({
-      institution_id: institutionId, user_id: user.user.id, role: "institution_admin", status: "active",
+      institution_id: institutionId,
+      user_id: user.user.id,
+      role: "institution_admin",
+      status: "active",
     });
 
     for (let i = 0; i < 2; i++) {
@@ -93,7 +98,9 @@ suite("attachment schema, RLS, and lifecycle", () => {
   it("blocks anon read on agent_attachments", async () => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-    const anon = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const anon = createClient<Database>(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const { data, error } = await anon.from("agent_attachments").select("id");
     expect(data).toBeNull();
     expect(error).not.toBeNull();
@@ -102,7 +109,9 @@ suite("attachment schema, RLS, and lifecycle", () => {
   it("blocks anon write on agent_attachments", async () => {
     const url = process.env.NEXT_PUBLIC_SUPABASE_URL!;
     const key = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!;
-    const anon = createClient<Database>(url, key, { auth: { persistSession: false, autoRefreshToken: false } });
+    const anon = createClient<Database>(url, key, {
+      auth: { persistSession: false, autoRefreshToken: false },
+    });
     const { error } = await anon.from("agent_attachments").insert({
       conversation_id: conversationIds[0],
       display_name: "anon-test.pdf",
@@ -126,7 +135,7 @@ suite("attachment schema, RLS, and lifecycle", () => {
         display_name: "cascade-test.pdf",
         declared_mime: "text/plain",
         byte_size: 42,
-      checksum: crypto.randomUUID().replace(/-/g, "").repeat(2),
+        checksum: crypto.randomUUID().replace(/-/g, "").repeat(2),
         state: "ready",
         object_ref: `attachments/${crypto.randomUUID()}/original`,
         object_iv: "111111111111111111111111",
@@ -162,9 +171,9 @@ suite("attachment schema, RLS, and lifecycle", () => {
       .eq("conversation_id", convId);
     expect(atts).not.toBeNull();
     for (const att of atts!) {
-      expect(Math.abs(
-        new Date(att.expires_at).getTime() - new Date(conv!.expires_at).getTime(),
-      )).toBeLessThan(1_000);
+      expect(
+        Math.abs(new Date(att.expires_at).getTime() - new Date(conv!.expires_at).getTime()),
+      ).toBeLessThan(1_000);
     }
   });
 
@@ -208,13 +217,11 @@ suite("attachment schema, RLS, and lifecycle", () => {
       retrieval_namespace: null,
     });
 
-    const { error: duplicateError } = await admin!
-      .from("agent_attachment_artifacts")
-      .insert({
-        attachment_id: attachment!.id,
-        processing_state: "pending",
-        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-      });
+    const { error: duplicateError } = await admin!.from("agent_attachment_artifacts").insert({
+      attachment_id: attachment!.id,
+      processing_state: "pending",
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    });
     expect(duplicateError?.code).toBe("23505");
   });
 
@@ -250,9 +257,7 @@ suite("attachment schema, RLS, and lifecycle", () => {
         field_key: "attachment",
         created_at: new Date().toISOString(),
       })
-      .select(
-        "id, conversation_id, review_version, locked_at, locked_checksum, invalidated_at",
-      )
+      .select("id, conversation_id, review_version, locked_at, locked_checksum, invalidated_at")
       .single();
     expect(error).toBeNull();
     expect(data?.id).toBeDefined();
@@ -312,30 +317,26 @@ suite("attachment schema, RLS, and lifecycle", () => {
     if (!attachment) return;
 
     const idempotencyKey = crypto.randomUUID();
-    const { error: firstError } = await admin!
-      .from("agent_attachment_deliveries")
-      .insert({
-        attachment_id: attachment.id,
-        operation: "ppid_submit",
-        published_version_id: crypto.randomUUID(),
-        idempotency_key: idempotencyKey,
-        transfer_mode: "json_post",
-        status: "pending",
-        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-      });
+    const { error: firstError } = await admin!.from("agent_attachment_deliveries").insert({
+      attachment_id: attachment.id,
+      operation: "ppid_submit",
+      published_version_id: crypto.randomUUID(),
+      idempotency_key: idempotencyKey,
+      transfer_mode: "json_post",
+      status: "pending",
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    });
     expect(firstError).toBeNull();
 
-    const { error: secondError } = await admin!
-      .from("agent_attachment_deliveries")
-      .insert({
-        attachment_id: attachment.id,
-        operation: "ppid_submit",
-        published_version_id: crypto.randomUUID(),
-        idempotency_key: idempotencyKey,
-        transfer_mode: "json_post",
-        status: "pending",
-        expires_at: new Date(Date.now() + 86_400_000).toISOString(),
-      });
+    const { error: secondError } = await admin!.from("agent_attachment_deliveries").insert({
+      attachment_id: attachment.id,
+      operation: "ppid_submit",
+      published_version_id: crypto.randomUUID(),
+      idempotency_key: idempotencyKey,
+      transfer_mode: "json_post",
+      status: "pending",
+      expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    });
     expect(secondError).not.toBeNull();
   });
 
@@ -396,24 +397,20 @@ suite("attachment schema, RLS, and lifecycle", () => {
     if (!attachment) return;
 
     const idempotencyKey = crypto.randomUUID();
-    const { error: firstError } = await admin!
-      .from("agent_attachment_actions")
-      .insert({
-        attachment_id: attachment.id,
-        action: "submit_confirmed",
-        idempotency_key: idempotencyKey,
-        request_hash: crypto.randomUUID().replace(/-/g, ""),
-      });
+    const { error: firstError } = await admin!.from("agent_attachment_actions").insert({
+      attachment_id: attachment.id,
+      action: "submit_confirmed",
+      idempotency_key: idempotencyKey,
+      request_hash: crypto.randomUUID().replace(/-/g, ""),
+    });
     expect(firstError).toBeNull();
 
-    const { error: secondError } = await admin!
-      .from("agent_attachment_actions")
-      .insert({
-        attachment_id: attachment.id,
-        action: "submit_confirmed",
-        idempotency_key: idempotencyKey,
-        request_hash: crypto.randomUUID().replace(/-/g, ""),
-      });
+    const { error: secondError } = await admin!.from("agent_attachment_actions").insert({
+      attachment_id: attachment.id,
+      action: "submit_confirmed",
+      idempotency_key: idempotencyKey,
+      request_hash: crypto.randomUUID().replace(/-/g, ""),
+    });
     expect(secondError).not.toBeNull();
   });
 });

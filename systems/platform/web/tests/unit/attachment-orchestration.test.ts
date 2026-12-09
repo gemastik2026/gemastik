@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { prepareMcpAttachments, readTurnAttachments } from "@/lib/gov-agent/attachments/orchestration";
+import {
+  prepareMcpAttachments,
+  readTurnAttachments,
+} from "@/lib/gov-agent/attachments/orchestration";
 import type { TurnAttachment } from "@/lib/gov-agent/attachments/runtime";
 import type { LiveGovAgent } from "@/lib/gov-agent/live-agent";
 import type { AttachmentRepository } from "@/lib/gov-agent/attachments/repository";
@@ -29,7 +32,7 @@ function makeRepo(): AttachmentRepository {
     loadDelivery: vi.fn(),
     saveDelivery: vi.fn(),
     listLinkedFormAttachments: vi.fn(),
-  } as unknown as AttachmentRepository;
+  };
 }
 
 function makeLive(): LiveGovAgent {
@@ -116,25 +119,29 @@ describe("prepareMcpAttachments", () => {
     const qualifiedOperation = "ppid/ppid.create_information_request";
     const live = {
       ...base,
-      documentPolicies: [{
-        ...base.documentPolicies[0]!,
-        operation: qualifiedOperation,
-      }],
-      tools: [{
-        id: "tool-1",
-        ownerScope: "institution",
-        connectionId: "connection-1",
-        name: "ppid.create_information_request",
-        runtimeName: qualifiedOperation,
-        description: "",
-        inputSchema: {},
-        mutation: true,
-        requiresConfirmation: true,
-        accessPolicy: null,
-        documentPolicies: [],
-        available: true,
-        unavailableReason: null,
-      }],
+      documentPolicies: [
+        {
+          ...base.documentPolicies[0],
+          operation: qualifiedOperation,
+        },
+      ],
+      tools: [
+        {
+          id: "tool-1",
+          ownerScope: "institution",
+          connectionId: "connection-1",
+          name: "ppid.create_information_request",
+          runtimeName: qualifiedOperation,
+          description: "",
+          inputSchema: {},
+          mutation: true,
+          requiresConfirmation: true,
+          accessPolicy: null,
+          documentPolicies: [],
+          available: true,
+          unavailableReason: null,
+        },
+      ],
     } as LiveGovAgent;
 
     const result = await prepareMcpAttachments({

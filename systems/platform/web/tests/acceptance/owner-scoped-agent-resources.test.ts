@@ -1,6 +1,4 @@
 import { describe, expect, it, vi } from "vitest";
-import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database } from "@/lib/supabase/database.types";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { loadLiveGovAgent } from "@/lib/gov-agent/live-agent";
 import {
@@ -10,14 +8,17 @@ import {
 } from "@/lib/skills/queries";
 import { queryKnowledgeCollection } from "@/lib/knowledge/queries";
 import { getScrapeJobCollection } from "@/lib/web-scraping/queries";
-import { createPlatformKnowledgeContext, createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
-import { createPlatformManagementContext, createInstitutionManagementContext } from "@/lib/resources/management-context";
+import { createWorkspaceKnowledgeContext } from "@/lib/knowledge/context";
+import {
+  createPlatformManagementContext,
+  createInstitutionManagementContext,
+} from "@/lib/resources/management-context";
 import type { VerifiedActor } from "@/lib/auth/types";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
 import type { ResourceOwnerSummary } from "@/lib/resources/management-context";
 import type { KnowledgeCollectionPort } from "@/lib/knowledge/queries";
 import type { KnowledgeCollectionQuery } from "@/lib/knowledge/queries";
-import type { SkillQueryPort, SkillTarget } from "@/lib/skills/queries";
+import type { SkillQueryPort } from "@/lib/skills/queries";
 import type { SkillSummary } from "@/lib/skills/types";
 
 vi.mock("server-only", () => ({}));
@@ -75,15 +76,17 @@ function institutionActor(): VerifiedActor {
     displayName: null,
     globalRole: null,
     disabled: false,
-    memberships: [{
-      institutionId: INSTITUTION_ID,
-      institutionSlug: INSTITUTION_SLUG,
-      institutionName: "Dinas Alpha",
-      institutionLogoUrl: "",
-      institutionStatus: "active",
-      membershipStatus: "active",
-      role: "institution_admin",
-    }],
+    memberships: [
+      {
+        institutionId: INSTITUTION_ID,
+        institutionSlug: INSTITUTION_SLUG,
+        institutionName: "Dinas Alpha",
+        institutionLogoUrl: "",
+        institutionStatus: "active",
+        membershipStatus: "active",
+        role: "institution_admin",
+      },
+    ],
   };
 }
 
@@ -134,20 +137,14 @@ function skillSummary(overrides: Partial<SkillSummary> & { id: string }): SkillS
   };
 }
 
-function knowledgeItem(overrides: {
+type KnowledgeItemRow = {
   id: string;
   title: string;
+  kind: "text";
+  status: "ready";
+  updatedAt: string;
   owner: ResourceOwnerSummary;
-}) {
-  return {
-    id: overrides.id,
-    title: overrides.title,
-    kind: "text" as const,
-    status: "ready" as const,
-    updatedAt: "2026-08-05T00:00:00.000Z",
-    owner: overrides.owner,
-  };
-}
+};
 
 type Thenable = {
   then: (onfulfilled?: (value: unknown) => unknown) => Promise<unknown>;
@@ -158,12 +155,15 @@ function skillQueryPortFixture(rows: SkillSummary[]): SkillQueryPort {
     async list(input) {
       const filter = input.ownerFilter;
       if (filter.kind === "platform") {
-        return rows.filter((row) => row.owner.ownerScope === "platform" && row.owner.institutionId === null);
+        return rows.filter(
+          (row) => row.owner.ownerScope === "platform" && row.owner.institutionId === null,
+        );
       }
       if (filter.kind === "institution") {
-        return rows.filter((row) =>
-          row.owner.ownerScope === "institution"
-          && row.owner.institutionId === filter.institutionId
+        return rows.filter(
+          (row) =>
+            row.owner.ownerScope === "institution" &&
+            row.owner.institutionId === filter.institutionId,
         );
       }
       return rows;
@@ -174,15 +174,27 @@ function skillQueryPortFixture(rows: SkillSummary[]): SkillQueryPort {
   };
 }
 
-function knowledgePortFixture(
-  rows: Array<ReturnType<typeof knowledgeItem>>,
-): KnowledgeCollectionPort {
+function knowledgePortFixture(rows: KnowledgeItemRow[]): KnowledgeCollectionPort {
   return {
     async list() {
-      return { items: rows as never, totalCount: rows.length };
+      return { items: rows, totalCount: rows.length };
     },
     async statusCounts() {
-      return { uploaded: 0, parsing: 0, awaiting_review: 0, rejected: 0, approved: 0, indexing: 0, ready: rows.length, parse_failed: 0, index_failed: 0, pending: 0, processing: 0, failed: 0, superseded: 0 };
+      return {
+        uploaded: 0,
+        parsing: 0,
+        awaiting_review: 0,
+        rejected: 0,
+        approved: 0,
+        indexing: 0,
+        ready: rows.length,
+        parse_failed: 0,
+        index_failed: 0,
+        pending: 0,
+        processing: 0,
+        failed: 0,
+        superseded: 0,
+      };
     },
   };
 }
@@ -226,7 +238,7 @@ function emptyBuilder(): QueryListBuilder {
   return listBuilder([]);
 }
 
-function install(tables: Record<string, unknown | unknown[]>) {
+function install(tables: Record<string, unknown>) {
   const counters = new Map<string, number>();
   const from = vi.fn((table: string) => {
     const value = tables[table];
@@ -237,7 +249,7 @@ function install(tables: Record<string, unknown | unknown[]>) {
     }
     return value ?? emptyBuilder();
   });
-  mocks.client = { from } as never;
+  mocks.client = { from };
   return { from };
 }
 
@@ -257,7 +269,11 @@ function agentBuilder() {
   return q;
 }
 
-function skillRow(id: string, ownerScope: "platform" | "institution", institutionId: string | null) {
+function skillRow(
+  id: string,
+  ownerScope: "platform" | "institution",
+  institutionId: string | null,
+) {
   return {
     id,
     owner_scope: ownerScope,
@@ -266,29 +282,6 @@ function skillRow(id: string, ownerScope: "platform" | "institution", institutio
     description: "",
     instructions: "",
     package_revision_id: `revision-${id}`,
-  };
-}
-
-function toolRow(id: string, ownerScope: string, institutionId: string | null, status = "healthy") {
-  return {
-    id,
-    connection_id: `connection-${id}`,
-    name: `Tool ${id}`,
-    qualified_name: `qualified/${id}`,
-    description: "",
-    input_schema: { type: "object", properties: {} },
-    capability_metadata: { annotations: { readOnlyHint: true } },
-    is_active: true,
-    mcp_connections: {
-      owner_scope: ownerScope,
-      institution_id: institutionId,
-      status,
-      endpoint: `https://mcp-${id}.test/mcp`,
-      auth_type: "none",
-      encrypted_credential: null,
-      credential_iv: null,
-      credential_tag: null,
-    },
   };
 }
 
@@ -301,7 +294,7 @@ function knowledgeRow(documentKey: string, ownerScope: string, institutionId: st
   };
 }
 
-function runtimeTables(overrides: Record<string, unknown | unknown[]> = {}) {
+function runtimeTables(overrides: Record<string, unknown> = {}) {
   return {
     agents: agentBuilder(),
     skills: [
@@ -327,13 +320,6 @@ function runtimeTables(overrides: Record<string, unknown | unknown[]> = {}) {
   };
 }
 
-function spaceRows() {
-  return listBuilder([
-    { id: PLATFORM_SPACE_ID },
-    { id: INSTITUTION_SPACE_ID },
-  ]);
-}
-
 describe("owner-scoped agent resource acceptance", () => {
   describe("SC-1: empty post-cutover state", () => {
     it("returns an empty Knowledge collection for a fresh workspace", async () => {
@@ -349,13 +335,16 @@ describe("owner-scoped agent resource acceptance", () => {
     });
 
     it("returns an empty Skill collection for a fresh workspace", async () => {
-      const result = await getSkillCollection({
-        management: workspaceManagement(),
-        ownerFilter: { kind: "institution", institutionId: INSTITUTION_ID },
-        search: undefined,
-        status: undefined,
-        cursor: null,
-      }, skillQueryPortFixture([]));
+      const result = await getSkillCollection(
+        {
+          management: workspaceManagement(),
+          ownerFilter: { kind: "institution", institutionId: INSTITUTION_ID },
+          search: undefined,
+          status: undefined,
+          cursor: null,
+        },
+        skillQueryPortFixture([]),
+      );
       expect(result.skills).toEqual([]);
     });
 
@@ -377,27 +366,37 @@ describe("owner-scoped agent resource acceptance", () => {
   describe("SC-2: institution resources visible only in their workspace plus Platform", () => {
     it("forces an institution admin to its own owner scope for Skills", async () => {
       const spy = vi.fn(async (_input: { ownerFilter: unknown }) => []);
-      const result = await getSkillCollection({
-        management: workspaceManagement(),
-        ownerFilter: { kind: "all" },
-        search: undefined,
-        status: undefined,
-        cursor: null,
-      }, { list: spy, findTarget: async () => null });
+      const result = await getSkillCollection(
+        {
+          management: workspaceManagement(),
+          ownerFilter: { kind: "all" },
+          search: undefined,
+          status: undefined,
+          cursor: null,
+        },
+        { list: spy, findTarget: async () => null },
+      );
       expect(result.skills).toEqual([]);
-      const input = spy.mock.calls[0]?.[0] as { ownerFilter: unknown };
+      const input = spy.mock.calls[0]?.[0];
       expect(input.ownerFilter).toEqual({ kind: "institution", institutionId: INSTITUTION_ID });
     });
 
     it("keeps the institution Skill in its workspace collection", async () => {
-      const row = skillSummary({ id: INSTITUTION_SKILL_ID, name: "Institution Skill", owner: institutionOwner() });
-      const result = await getSkillCollection({
-        management: workspaceManagement(),
-        ownerFilter: { kind: "institution", institutionId: INSTITUTION_ID },
-        search: undefined,
-        status: undefined,
-        cursor: null,
-      }, skillQueryPortFixture([row]));
+      const row = skillSummary({
+        id: INSTITUTION_SKILL_ID,
+        name: "Institution Skill",
+        owner: institutionOwner(),
+      });
+      const result = await getSkillCollection(
+        {
+          management: workspaceManagement(),
+          ownerFilter: { kind: "institution", institutionId: INSTITUTION_ID },
+          search: undefined,
+          status: undefined,
+          cursor: null,
+        },
+        skillQueryPortFixture([row]),
+      );
       expect(result.skills.map((skill) => skill.id)).toEqual([INSTITUTION_SKILL_ID]);
     });
   });
@@ -406,15 +405,22 @@ describe("owner-scoped agent resource acceptance", () => {
     it("never surfaces a Platform Skill in the workspace collection", async () => {
       const rows = [
         skillSummary({ id: PLATFORM_SKILL_ID, name: "Platform Skill", owner: platformOwner() }),
-        skillSummary({ id: INSTITUTION_SKILL_ID, name: "Institution Skill", owner: institutionOwner() }),
+        skillSummary({
+          id: INSTITUTION_SKILL_ID,
+          name: "Institution Skill",
+          owner: institutionOwner(),
+        }),
       ];
-      const result = await getSkillCollection({
-        management: workspaceManagement(),
-        ownerFilter: { kind: "institution", institutionId: INSTITUTION_ID },
-        search: undefined,
-        status: undefined,
-        cursor: null,
-      }, skillQueryPortFixture(rows));
+      const result = await getSkillCollection(
+        {
+          management: workspaceManagement(),
+          ownerFilter: { kind: "institution", institutionId: INSTITUTION_ID },
+          search: undefined,
+          status: undefined,
+          cursor: null,
+        },
+        skillQueryPortFixture(rows),
+      );
       expect(result.skills.map((skill) => skill.id)).toEqual([INSTITUTION_SKILL_ID]);
     });
 
@@ -429,13 +435,20 @@ describe("owner-scoped agent resource acceptance", () => {
 
   describe("SC-4: Platform cross-owner edit visible in workspace and audited", () => {
     it("lets a Platform Admin target an institution-owned Skill", async () => {
-      const row = skillSummary({ id: INSTITUTION_SKILL_ID, name: "Institution Skill", owner: institutionOwner() });
-      const target = await getSkillTarget({
-        management: platformManagement(),
-        skillId: INSTITUTION_SKILL_ID,
-      }, skillQueryPortFixture([row]));
+      const row = skillSummary({
+        id: INSTITUTION_SKILL_ID,
+        name: "Institution Skill",
+        owner: institutionOwner(),
+      });
+      const target = await getSkillTarget(
+        {
+          management: platformManagement(),
+          skillId: INSTITUTION_SKILL_ID,
+        },
+        skillQueryPortFixture([row]),
+      );
       expect(target.skill.id).toBe(INSTITUTION_SKILL_ID);
-      expect((target as SkillTarget).targetScope).toEqual({
+      expect(target.targetScope).toEqual({
         kind: "institution",
         institutionId: INSTITUTION_ID,
         institutionSlug: INSTITUTION_SLUG,
@@ -462,9 +475,11 @@ describe("owner-scoped agent resource acceptance", () => {
     });
 
     it("exposes owner-filter selectors only to Platform admins", async () => {
-      install({ institutions: listBuilder([
-        { id: INSTITUTION_ID, slug: INSTITUTION_SLUG, name: "Dinas Alpha", status: "active" },
-      ]) });
+      install({
+        institutions: listBuilder([
+          { id: INSTITUTION_ID, slug: INSTITUTION_SLUG, name: "Dinas Alpha", status: "active" },
+        ]),
+      });
       const options = await getSkillOwnerFilterOptions(platformManagement());
       expect(options.some((option) => option.institutionId === INSTITUTION_ID)).toBe(true);
     });
@@ -472,13 +487,15 @@ describe("owner-scoped agent resource acceptance", () => {
 
   describe("SC-7: scraping promotion preserves job Space", () => {
     it("scopes the workspace scrape collection to the institution Space", async () => {
-      install(runtimeTables({
-        knowledge_spaces: [
-          listBuilder([{ id: PLATFORM_SPACE_ID }]),
-          listBuilder([{ id: INSTITUTION_SPACE_ID }]),
-        ],
-        web_scrape_jobs: listBuilder([]),
-      }));
+      install(
+        runtimeTables({
+          knowledge_spaces: [
+            listBuilder([{ id: PLATFORM_SPACE_ID }]),
+            listBuilder([{ id: INSTITUTION_SPACE_ID }]),
+          ],
+          web_scrape_jobs: listBuilder([]),
+        }),
+      );
       const context = createWorkspaceKnowledgeContext(
         { actor: institutionActor(), membership: institutionActor().memberships[0] as never },
         INSTITUTION_SLUG,

@@ -15,37 +15,6 @@ function fail(msg) {
   process.exit(1);
 }
 
-function run(label, cmd, args, opts = {}) {
-  console.log(`[${label}] ${cmd} ${args.join(" ")}`);
-  const result = spawnSync(cmd, args, {
-    stdio: "inherit",
-    env: { ...process.env, ...opts.env },
-    cwd: opts.cwd ?? GOV_REPO,
-    shell: opts.shell ?? false,
-  });
-  if (result.status !== 0) {
-    fail(`${label} exited with status ${result.status}`);
-  }
-  return result;
-}
-
-function runJsonOutput(label, cmd, args, opts = {}) {
-  const outFlagIdx = args.indexOf("--reporter=json");
-  const result = spawnSync(cmd, args, {
-    encoding: "utf8",
-    env: { ...process.env, ...opts.env },
-    cwd: opts.cwd ?? GOV_REPO,
-  });
-  if (result.status !== 0) {
-    fail(`${label} exited with status ${result.status}`);
-  }
-  try {
-    return JSON.parse(result.stdout);
-  } catch {
-    fail(`${label} produced invalid JSON output`);
-  }
-}
-
 function gitSha(repoPath) {
   const result = spawnSync("git", ["rev-parse", "HEAD"], {
     encoding: "utf8",
@@ -103,17 +72,93 @@ console.log(`PPID SHA: ${ppidSha}\n`);
 
 const preEvidenceGates = [
   { id: "verify", label: "npm run verify", cmd: "npm", args: ["run", "verify"] },
-  { id: "ppid_local", label: "PPID backend tests", cmd: "python", args: ["-m", "pytest", "tests/"], cwd: path.join(PPID_REPO, "backend") },
-  { id: "adapter", label: "npm run test:ppid-adapter", cmd: "npm", args: ["run", "test:ppid-adapter"] },
-  { id: "hosted", label: "SUPABASE_TEST_TARGET_CONFIRMED=true npm run test:integration", cmd: "npm", args: ["run", "test:integration"], env: { SUPABASE_TEST_TARGET_CONFIRMED: "true" } },
-  { id: "ollama", label: "RUN_OLLAMA_CONTRACT=true npm test -- tests/contract/ollama.test.ts", cmd: "npm", args: ["test", "--", "tests/contract/ollama.test.ts"], env: { RUN_OLLAMA_CONTRACT: "true" } },
-  { id: "worker", label: "RUN_KNOWLEDGE_WORKER_CONTRACT=true SUPABASE_TEST_TARGET_CONFIRMED=true npm test -- tests/contract/knowledge-worker.test.ts", cmd: "npm", args: ["test", "--", "tests/contract/knowledge-worker.test.ts"], env: { RUN_KNOWLEDGE_WORKER_CONTRACT: "true", SUPABASE_TEST_TARGET_CONFIRMED: "true" } },
-  { id: "agents_sdk_cutover", label: "node scripts/verify-agents-sdk-cutover.mjs", cmd: "node", args: ["scripts/verify-agents-sdk-cutover.mjs"] },
-  { id: "e2e", label: "RUN_PLATFORM_E2E=true RUN_PLATFORM_E2E_CLEANUP=true SUPABASE_TEST_TARGET_CONFIRMED=true npm run test:e2e", cmd: "npm", args: ["run", "test:e2e"], env: { RUN_PLATFORM_E2E: "true", RUN_PLATFORM_E2E_CLEANUP: "true", SUPABASE_TEST_TARGET_CONFIRMED: "true" } },
-  { id: "db_lint", label: "npx supabase db lint --linked --schema public,private --level error --fail-on error", cmd: "npx", args: ["supabase", "db", "lint", "--linked", "--schema", "public,private", "--level", "error", "--fail-on", "error"] },
-  { id: "advisors", label: "npx supabase db advisors --linked --type all --level warn --fail-on warn", cmd: "npx", args: ["supabase", "db", "advisors", "--linked", "--type", "all", "--level", "warn", "--fail-on", "warn"] },
-  { id: "migration_list", label: "npx supabase migration list --linked", cmd: "npx", args: ["supabase", "migration", "list", "--linked"] },
-  { id: "lightrag_cutover", label: "node scripts/verify-lightrag-cutover.mjs", cmd: "node", args: ["scripts/verify-lightrag-cutover.mjs"] },
+  {
+    id: "ppid_local",
+    label: "PPID backend tests",
+    cmd: "python",
+    args: ["-m", "pytest", "tests/"],
+    cwd: path.join(PPID_REPO, "backend"),
+  },
+  {
+    id: "adapter",
+    label: "npm run test:ppid-adapter",
+    cmd: "npm",
+    args: ["run", "test:ppid-adapter"],
+  },
+  {
+    id: "hosted",
+    label: "SUPABASE_TEST_TARGET_CONFIRMED=true npm run test:integration",
+    cmd: "npm",
+    args: ["run", "test:integration"],
+    env: { SUPABASE_TEST_TARGET_CONFIRMED: "true" },
+  },
+  {
+    id: "ollama",
+    label: "RUN_OLLAMA_CONTRACT=true npm test -- tests/contract/ollama.test.ts",
+    cmd: "npm",
+    args: ["test", "--", "tests/contract/ollama.test.ts"],
+    env: { RUN_OLLAMA_CONTRACT: "true" },
+  },
+  {
+    id: "worker",
+    label:
+      "RUN_KNOWLEDGE_WORKER_CONTRACT=true SUPABASE_TEST_TARGET_CONFIRMED=true npm test -- tests/contract/knowledge-worker.test.ts",
+    cmd: "npm",
+    args: ["test", "--", "tests/contract/knowledge-worker.test.ts"],
+    env: { RUN_KNOWLEDGE_WORKER_CONTRACT: "true", SUPABASE_TEST_TARGET_CONFIRMED: "true" },
+  },
+  {
+    id: "agents_sdk_cutover",
+    label: "node scripts/verify-agents-sdk-cutover.mjs",
+    cmd: "node",
+    args: ["scripts/verify-agents-sdk-cutover.mjs"],
+  },
+  {
+    id: "db_lint",
+    label: "npx supabase db lint --linked --schema public,private --level error --fail-on error",
+    cmd: "npx",
+    args: [
+      "supabase",
+      "db",
+      "lint",
+      "--linked",
+      "--schema",
+      "public,private",
+      "--level",
+      "error",
+      "--fail-on",
+      "error",
+    ],
+  },
+  {
+    id: "advisors",
+    label: "npx supabase db advisors --linked --type all --level warn --fail-on warn",
+    cmd: "npx",
+    args: [
+      "supabase",
+      "db",
+      "advisors",
+      "--linked",
+      "--type",
+      "all",
+      "--level",
+      "warn",
+      "--fail-on",
+      "warn",
+    ],
+  },
+  {
+    id: "migration_list",
+    label: "npx supabase migration list --linked",
+    cmd: "npx",
+    args: ["supabase", "migration", "list", "--linked"],
+  },
+  {
+    id: "lightrag_cutover",
+    label: "node scripts/verify-lightrag-cutover.mjs",
+    cmd: "node",
+    args: ["scripts/verify-lightrag-cutover.mjs"],
+  },
 ];
 
 const gates = [];

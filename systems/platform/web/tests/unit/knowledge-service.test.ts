@@ -21,7 +21,12 @@ type Recorded = { table: string; col: string; op: string; value: unknown };
 
 function mockSupabase(
   tables: Record<string, Row | Row[] | null>,
-  storageDownload: (path: string) => Promise<{ data: Blob | null; error: Error | null }> = async () => ({ data: null, error: null }),
+  storageDownload: (
+    path: string,
+  ) => Promise<{ data: Blob | null; error: Error | null }> = async () => ({
+    data: null,
+    error: null,
+  }),
 ) {
   const filters: Recorded[] = [];
   const limits: Array<{ table: string; limit: number }> = [];
@@ -30,15 +35,33 @@ function mockSupabase(
     from: (table: string) => {
       const chain = {
         select: () => chain,
-        eq: (col: string, value: unknown) => { filters.push({ table, col, op: "eq", value }); return chain; },
-        not: (col: string, op: string, value: unknown) => { filters.push({ table, col, op: `not.${op}`, value }); return chain; },
-        is: (col: string, value: null) => { filters.push({ table, col, op: "is", value }); return chain; },
-        in: (col: string, value: unknown) => { filters.push({ table, col, op: "in", value }); return chain; },
+        eq: (col: string, value: unknown) => {
+          filters.push({ table, col, op: "eq", value });
+          return chain;
+        },
+        not: (col: string, op: string, value: unknown) => {
+          filters.push({ table, col, op: `not.${op}`, value });
+          return chain;
+        },
+        is: (col: string, value: null) => {
+          filters.push({ table, col, op: "is", value });
+          return chain;
+        },
+        in: (col: string, value: unknown) => {
+          filters.push({ table, col, op: "in", value });
+          return chain;
+        },
         order: () => chain,
-        limit: (n: number) => { limits.push({ table, limit: n }); return chain; },
-        maybeSingle: () => Promise.resolve({ data: (tables[table] ?? null) as Row | null, error: null }),
+        limit: (n: number) => {
+          limits.push({ table, limit: n });
+          return chain;
+        },
+        maybeSingle: () =>
+          Promise.resolve({ data: (tables[table] ?? null) as Row | null, error: null }),
         then: (onfulfilled: (value: { data: Row[] | null; error: null }) => unknown) =>
-          Promise.resolve({ data: (tables[table] ?? []) as Row[] | null, error: null }).then(onfulfilled),
+          Promise.resolve({ data: (tables[table] ?? []) as Row[] | null, error: null }).then(
+            onfulfilled,
+          ),
       };
       return chain;
     },
@@ -88,7 +111,8 @@ describe("cleanupSourceStorageObjects", () => {
     });
 
     it("preserves allowed structural tags with no attributes", () => {
-      const html = '<article><section><h1>Title</h1><p>Content</p><table><tr><td>Cell</td></tr></table></section></article>';
+      const html =
+        "<article><section><h1>Title</h1><p>Content</p><table><tr><td>Cell</td></tr></table></section></article>";
       const result = sanitizeKnowledgeHtml(html);
       expect(result).toContain("<h1>");
       expect(result).toContain("<p>");
@@ -104,11 +128,20 @@ describe("cleanupSourceStorageObjects", () => {
   it("exhaustively removes every object under a source prefix except its current path", async () => {
     const list = vi.fn(async (prefix: string, options: { offset: number }) => {
       if (prefix === "institution/source" && options.offset === 0) {
-        return { data: [{ name: "current.pdf", id: "current" }, { name: "old.pdf", id: "old" }, { name: "nested", id: null }], error: null };
+        return {
+          data: [
+            { name: "current.pdf", id: "current" },
+            { name: "old.pdf", id: "old" },
+            { name: "nested", id: null },
+          ],
+          error: null,
+        };
       }
       if (prefix === "institution/source" && options.offset === 3) return { data: [], error: null };
-      if (prefix === "institution/source/nested" && options.offset === 0) return { data: [{ name: "older.txt", id: "older" }], error: null };
-      if (prefix === "institution/source/nested" && options.offset === 1) return { data: [], error: null };
+      if (prefix === "institution/source/nested" && options.offset === 0)
+        return { data: [{ name: "older.txt", id: "older" }], error: null };
+      if (prefix === "institution/source/nested" && options.offset === 1)
+        return { data: [], error: null };
       throw new Error(`unexpected list ${prefix}/${options.offset}`);
     });
     const remove = vi.fn().mockResolvedValue({ error: null });
@@ -119,7 +152,10 @@ describe("cleanupSourceStorageObjects", () => {
       storage: { list, remove },
     });
 
-    expect(remove).toHaveBeenCalledWith(["institution/source/old.pdf", "institution/source/nested/older.txt"]);
+    expect(remove).toHaveBeenCalledWith([
+      "institution/source/old.pdf",
+      "institution/source/nested/older.txt",
+    ]);
     expect(list).toHaveBeenCalledWith("institution/source", { limit: 1000, offset: 3 });
   });
 });
@@ -133,15 +169,30 @@ describe("cleanupSupersededSourceFiles", () => {
   it("cleans obsolete objects under the Space owner prefix and preserves current and indexed paths", async () => {
     const list = vi.fn(async (prefix: string, options: { offset: number }) => {
       if (prefix === `${institutionId}/${sourceId}` && options.offset === 0) {
-        return { data: [{ name: "old.pdf", id: "old" }, { name: "original", id: null }, { name: "indexed", id: null }, { name: "revisions", id: null }], error: null };
+        return {
+          data: [
+            { name: "old.pdf", id: "old" },
+            { name: "original", id: null },
+            { name: "indexed", id: null },
+            { name: "revisions", id: null },
+          ],
+          error: null,
+        };
       }
-      if (prefix === `${institutionId}/${sourceId}` && options.offset === 4) return { data: [], error: null };
-      if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 0) return { data: [{ name: "current.pdf", id: "current" }], error: null };
-      if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 1) return { data: [], error: null };
-      if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 0) return { data: [{ name: "artifact.md", id: "artifact" }], error: null };
-      if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 1) return { data: [], error: null };
-      if (prefix === `${institutionId}/${sourceId}/revisions` && options.offset === 0) return { data: [{ name: "revision.md", id: "revision" }], error: null };
-      if (prefix === `${institutionId}/${sourceId}/revisions` && options.offset === 1) return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}` && options.offset === 4)
+        return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 0)
+        return { data: [{ name: "current.pdf", id: "current" }], error: null };
+      if (prefix === `${institutionId}/${sourceId}/original` && options.offset === 1)
+        return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 0)
+        return { data: [{ name: "artifact.md", id: "artifact" }], error: null };
+      if (prefix === `${institutionId}/${sourceId}/indexed` && options.offset === 1)
+        return { data: [], error: null };
+      if (prefix === `${institutionId}/${sourceId}/revisions` && options.offset === 0)
+        return { data: [{ name: "revision.md", id: "revision" }], error: null };
+      if (prefix === `${institutionId}/${sourceId}/revisions` && options.offset === 1)
+        return { data: [], error: null };
       throw new Error(`unexpected list ${prefix}/${options.offset}`);
     });
     const remove = vi.fn().mockResolvedValue({ error: null });
@@ -154,21 +205,41 @@ describe("cleanupSupersededSourceFiles", () => {
           not: () => chain,
           maybeSingle: async () => {
             if (table === "knowledge_sources") {
-              return { data: { storage_path: `${institutionId}/${sourceId}/original/current.pdf`, kind: "file", knowledge_space_id: spaceId }, error: null };
+              return {
+                data: {
+                  storage_path: `${institutionId}/${sourceId}/original/current.pdf`,
+                  kind: "file",
+                  knowledge_space_id: spaceId,
+                },
+                error: null,
+              };
             }
             if (table === "knowledge_spaces") {
-              return { data: { id: spaceId, owner_scope: "institution", institution_id: institutionId }, error: null };
+              return {
+                data: { id: spaceId, owner_scope: "institution", institution_id: institutionId },
+                error: null,
+              };
             }
             if (table === "institutions") {
-              return { data: { id: institutionId, slug: "acme", name: "Acme", status: "active" }, error: null };
+              return {
+                data: { id: institutionId, slug: "acme", name: "Acme", status: "active" },
+                error: null,
+              };
             }
             return { data: null, error: null };
           },
-          then: (resolve: (value: { data: Array<Record<string, unknown>>; error: null }) => unknown) =>
+          then: (
+            resolve: (value: { data: Array<Record<string, unknown>>; error: null }) => unknown,
+          ) =>
             Promise.resolve({
-              data: table === "knowledge_indexed_documents"
-                ? [{ artifact_storage_key: `${institutionId}/${sourceId}/indexed/artifact.md` }]
-                : [{ content_storage_path: `${institutionId}/${sourceId}/revisions/revision.md` }],
+              data:
+                table === "knowledge_indexed_documents"
+                  ? [{ artifact_storage_key: `${institutionId}/${sourceId}/indexed/artifact.md` }]
+                  : [
+                      {
+                        content_storage_path: `${institutionId}/${sourceId}/revisions/revision.md`,
+                      },
+                    ],
               error: null,
             }).then(resolve),
         };
@@ -182,20 +253,42 @@ describe("cleanupSupersededSourceFiles", () => {
     await cleanupSupersededSourceFiles({ sourceId, activatedRevisionId });
 
     expect(list).toHaveBeenCalledWith(`${institutionId}/${sourceId}`, { limit: 1000, offset: 0 });
-    expect(list).toHaveBeenCalledWith(`${institutionId}/${sourceId}/indexed`, { limit: 1000, offset: 0 });
+    expect(list).toHaveBeenCalledWith(`${institutionId}/${sourceId}/indexed`, {
+      limit: 1000,
+      offset: 0,
+    });
     expect(remove).toHaveBeenCalledWith([`${institutionId}/${sourceId}/old.pdf`]);
   });
 });
 
-describe("getKnowledgeSources collection boundary", () => {  it("filters the Space collection to items that have completed isolated indexing", async () => {
+describe("getKnowledgeSources collection boundary", () => {
+  it("filters the Space collection to items that have completed isolated indexing", async () => {
     const filters: Array<{ col: string; op: string; value: unknown }> = [];
     const chain: Record<string, unknown> = {
       select: () => chain,
-      eq: (col: string, value: unknown) => { filters.push({ col, op: "eq", value }); return chain; },
-      not: (col: string, op: string, value: unknown) => { filters.push({ col, op: `not.${op}`, value }); return chain; },
+      eq: (col: string, value: unknown) => {
+        filters.push({ col, op: "eq", value });
+        return chain;
+      },
+      not: (col: string, op: string, value: unknown) => {
+        filters.push({ col, op: `not.${op}`, value });
+        return chain;
+      },
       order: () => chain,
       then: (resolve: (value: { data: Array<Record<string, string>>; error: null }) => unknown) =>
-        Promise.resolve({ data: [{ id: "1", title: "x", kind: "text", status: "ready", updated_at: "2026-08-02T00:00:00Z", knowledge_space_id: "browser-supplied" }], error: null }).then(resolve),
+        Promise.resolve({
+          data: [
+            {
+              id: "1",
+              title: "x",
+              kind: "text",
+              status: "ready",
+              updated_at: "2026-08-02T00:00:00Z",
+              knowledge_space_id: "browser-supplied",
+            },
+          ],
+          error: null,
+        }).then(resolve),
     };
     createAdminSupabaseMock.mockReturnValue({ from: () => chain });
 
@@ -220,16 +313,33 @@ describe("getKnowledgeItemDetail", () => {
       }),
       knowledge_spaces: spaceRow,
       institutions: institutionRow,
-      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
-      knowledge_indexed_documents: { artifact_media_type: "text/markdown", artifact_checksum: "cafe1234" },
+      knowledge_source_revisions: {
+        content_checksum: "cafe1234",
+        created_at: "2026-08-01T00:00:00Z",
+      },
+      knowledge_indexed_documents: {
+        artifact_media_type: "text/markdown",
+        artifact_checksum: "cafe1234",
+      },
       web_scrape_item_revisions: {
-        id: "00000000-0000-4000-8000-000000000013", job_id: "00000000-0000-4000-8000-000000000012", canonical_url: "https://example.go.id/laporan",
-        final_url: "https://example.go.id/laporan#final", markdown_excerpt: longExcerpt, media_type: "text/markdown",
+        id: "00000000-0000-4000-8000-000000000013",
+        job_id: "00000000-0000-4000-8000-000000000012",
+        canonical_url: "https://example.go.id/laporan",
+        final_url: "https://example.go.id/laporan#final",
+        markdown_excerpt: longExcerpt,
+        media_type: "text/markdown",
       },
       knowledge_publication_jobs: null,
     });
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+    const view = await getKnowledgeItemDetail(
+      createSystemKnowledgeContext({
+        actorId: institutionId,
+        institutionId,
+        institutionSlug: "acme",
+      }),
+      sourceId,
+    );
     expect(view).toMatchObject({
       id: sourceId,
       title: "Dokumen",
@@ -242,7 +352,10 @@ describe("getKnowledgeItemDetail", () => {
       checksum: "cafe1234",
       indexedAt: "2026-08-01T00:00:00Z",
       updatedAt: "2026-08-02T00:00:00Z",
-      sourceJob: { id: "00000000-0000-4000-8000-000000000012", href: "/workspace/acme/knowledge/web-scraping/jobs/00000000-0000-4000-8000-000000000012" },
+      sourceJob: {
+        id: "00000000-0000-4000-8000-000000000012",
+        href: "/workspace/acme/knowledge/web-scraping/jobs/00000000-0000-4000-8000-000000000012",
+      },
       sourceResultId: "00000000-0000-4000-8000-000000000013",
       canonicalUrl: "https://example.go.id/laporan",
       finalUrl: "https://example.go.id/laporan#final",
@@ -264,16 +377,35 @@ describe("getKnowledgeItemDetail", () => {
       }),
       knowledge_spaces: spaceRow,
       institutions: institutionRow,
-      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
-      knowledge_indexed_documents: { artifact_media_type: "text/plain", artifact_checksum: "cafe1234" },
+      knowledge_source_revisions: {
+        content_checksum: "cafe1234",
+        created_at: "2026-08-01T00:00:00Z",
+      },
+      knowledge_indexed_documents: {
+        artifact_media_type: "text/plain",
+        artifact_checksum: "cafe1234",
+      },
       web_scrape_item_revisions: null,
-      knowledge_publication_jobs: { failure_code: "PUBLISH_FAILED", failure_summary: "Publikasi dibatalkan." },
+      knowledge_publication_jobs: {
+        failure_code: "PUBLISH_FAILED",
+        failure_summary: "Publikasi dibatalkan.",
+      },
     });
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+    const view = await getKnowledgeItemDetail(
+      createSystemKnowledgeContext({
+        actorId: institutionId,
+        institutionId,
+        institutionSlug: "acme",
+      }),
+      sourceId,
+    );
     expect(view.publicationState).toBe("unpublished");
     expect(view.availableAction).toBe("publish");
-    expect(view.publicationFailure).toEqual({ code: "PUBLISH_FAILED", summary: "Publikasi dibatalkan." });
+    expect(view.publicationFailure).toEqual({
+      code: "PUBLISH_FAILED",
+      summary: "Publikasi dibatalkan.",
+    });
     expect(view.sourceJob).toBeNull();
     expect(view.canonicalUrl).toBeNull();
     expect(view.finalUrl).toBeNull();
@@ -289,8 +421,14 @@ describe("getKnowledgeItemDetail", () => {
       }),
       knowledge_spaces: spaceRow,
       institutions: institutionRow,
-      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
-      knowledge_indexed_documents: { artifact_media_type: "text/plain", artifact_checksum: "cafe1234" },
+      knowledge_source_revisions: {
+        content_checksum: "cafe1234",
+        created_at: "2026-08-01T00:00:00Z",
+      },
+      knowledge_indexed_documents: {
+        artifact_media_type: "text/plain",
+        artifact_checksum: "cafe1234",
+      },
       web_scrape_item_revisions: null,
       knowledge_publication_jobs: {
         status: "failed",
@@ -299,7 +437,14 @@ describe("getKnowledgeItemDetail", () => {
       },
     });
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+    const view = await getKnowledgeItemDetail(
+      createSystemKnowledgeContext({
+        actorId: institutionId,
+        institutionId,
+        institutionSlug: "acme",
+      }),
+      sourceId,
+    );
 
     expect(view).toMatchObject({
       publicationState: "published",
@@ -311,32 +456,45 @@ describe("getKnowledgeItemDetail", () => {
 
   it("loads enriched Markdown from the indexed artifact for a file item", async () => {
     const enriched = "# Hasil visual\n\n> Visual: diagram alur PPID dari kiri ke kanan.";
-    const { download } = mockSupabase({
-      knowledge_sources: baseSourceRow({
-        kind: "file",
-        content_text: null,
-        indexed_revision_id: revisionId,
-        active_revision_id: revisionId,
-        publication_action: null,
-        publication_failure_code: null,
-      }),
-      knowledge_spaces: spaceRow,
-      institutions: institutionRow,
-      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
-      knowledge_indexed_documents: {
-        artifact_bucket: "knowledge-files",
-        artifact_storage_key: "institution/source/indexed/revision/enriched.md",
-        artifact_media_type: "text/markdown",
-        artifact_checksum: "cafe1234",
+    const { download } = mockSupabase(
+      {
+        knowledge_sources: baseSourceRow({
+          kind: "file",
+          content_text: null,
+          indexed_revision_id: revisionId,
+          active_revision_id: revisionId,
+          publication_action: null,
+          publication_failure_code: null,
+        }),
+        knowledge_spaces: spaceRow,
+        institutions: institutionRow,
+        knowledge_source_revisions: {
+          content_checksum: "cafe1234",
+          created_at: "2026-08-01T00:00:00Z",
+        },
+        knowledge_indexed_documents: {
+          artifact_bucket: "knowledge-files",
+          artifact_storage_key: "institution/source/indexed/revision/enriched.md",
+          artifact_media_type: "text/markdown",
+          artifact_checksum: "cafe1234",
+        },
+        web_scrape_item_revisions: null,
+        knowledge_publication_jobs: null,
       },
-      web_scrape_item_revisions: null,
-      knowledge_publication_jobs: null,
-    }, async (path) => {
-      expect(path).toBe("institution/source/indexed/revision/enriched.md");
-      return { data: new Blob([enriched], { type: "text/markdown" }), error: null };
-    });
+      async (path) => {
+        expect(path).toBe("institution/source/indexed/revision/enriched.md");
+        return { data: new Blob([enriched], { type: "text/markdown" }), error: null };
+      },
+    );
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+    const view = await getKnowledgeItemDetail(
+      createSystemKnowledgeContext({
+        actorId: institutionId,
+        institutionId,
+        institutionSlug: "acme",
+      }),
+      sourceId,
+    );
 
     expect(view.preview).toEqual({ mediaType: "text/markdown", text: enriched });
     expect(download).toHaveBeenCalledOnce();
@@ -344,58 +502,89 @@ describe("getKnowledgeItemDetail", () => {
 
   it("keeps the complete visual description in an enriched Markdown preview", async () => {
     const enriched = `${"Teks hasil OCR ".repeat(100)}\n\n## Deskripsi visual\n\nAnalisis visual lengkap yang harus tetap terlihat sampai akhir.`;
-    mockSupabase({
-      knowledge_sources: baseSourceRow({
-        kind: "file",
-        content_text: null,
-        indexed_revision_id: revisionId,
-        active_revision_id: revisionId,
-        publication_action: null,
-        publication_failure_code: null,
-      }),
-      knowledge_spaces: spaceRow,
-      institutions: institutionRow,
-      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
-      knowledge_indexed_documents: {
-        artifact_bucket: "knowledge-files",
-        artifact_storage_key: "institution/source/indexed/revision/enriched.md",
-        artifact_media_type: "text/markdown",
-        artifact_checksum: "cafe1234",
+    mockSupabase(
+      {
+        knowledge_sources: baseSourceRow({
+          kind: "file",
+          content_text: null,
+          indexed_revision_id: revisionId,
+          active_revision_id: revisionId,
+          publication_action: null,
+          publication_failure_code: null,
+        }),
+        knowledge_spaces: spaceRow,
+        institutions: institutionRow,
+        knowledge_source_revisions: {
+          content_checksum: "cafe1234",
+          created_at: "2026-08-01T00:00:00Z",
+        },
+        knowledge_indexed_documents: {
+          artifact_bucket: "knowledge-files",
+          artifact_storage_key: "institution/source/indexed/revision/enriched.md",
+          artifact_media_type: "text/markdown",
+          artifact_checksum: "cafe1234",
+        },
+        web_scrape_item_revisions: null,
+        knowledge_publication_jobs: null,
       },
-      web_scrape_item_revisions: null,
-      knowledge_publication_jobs: null,
-    }, async () => ({ data: new Blob([enriched], { type: "text/markdown" }), error: null }));
+      async () => ({ data: new Blob([enriched], { type: "text/markdown" }), error: null }),
+    );
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+    const view = await getKnowledgeItemDetail(
+      createSystemKnowledgeContext({
+        actorId: institutionId,
+        institutionId,
+        institutionSlug: "acme",
+      }),
+      sourceId,
+    );
 
     expect(view.preview.text).toBe(enriched);
-    expect(view.preview.text).toContain("Analisis visual lengkap yang harus tetap terlihat sampai akhir.");
+    expect(view.preview.text).toContain(
+      "Analisis visual lengkap yang harus tetap terlihat sampai akhir.",
+    );
   });
 
   it("does not decode a binary indexed artifact as a text preview", async () => {
-    mockSupabase({
-      knowledge_sources: baseSourceRow({
-        kind: "file",
-        content_text: null,
-        indexed_revision_id: revisionId,
-        active_revision_id: revisionId,
-        publication_action: null,
-        publication_failure_code: null,
-      }),
-      knowledge_spaces: spaceRow,
-      institutions: institutionRow,
-      knowledge_source_revisions: { content_checksum: "cafe1234", created_at: "2026-08-01T00:00:00Z" },
-      knowledge_indexed_documents: {
-        artifact_bucket: "knowledge-files",
-        artifact_storage_key: "institution/source/indexed/revision/original.png",
-        artifact_media_type: "image/png",
-        artifact_checksum: "cafe1234",
+    mockSupabase(
+      {
+        knowledge_sources: baseSourceRow({
+          kind: "file",
+          content_text: null,
+          indexed_revision_id: revisionId,
+          active_revision_id: revisionId,
+          publication_action: null,
+          publication_failure_code: null,
+        }),
+        knowledge_spaces: spaceRow,
+        institutions: institutionRow,
+        knowledge_source_revisions: {
+          content_checksum: "cafe1234",
+          created_at: "2026-08-01T00:00:00Z",
+        },
+        knowledge_indexed_documents: {
+          artifact_bucket: "knowledge-files",
+          artifact_storage_key: "institution/source/indexed/revision/original.png",
+          artifact_media_type: "image/png",
+          artifact_checksum: "cafe1234",
+        },
+        web_scrape_item_revisions: null,
+        knowledge_publication_jobs: null,
       },
-      web_scrape_item_revisions: null,
-      knowledge_publication_jobs: null,
-    }, async () => ({ data: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }), error: null }));
+      async () => ({
+        data: new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], { type: "image/png" }),
+        error: null,
+      }),
+    );
 
-    const view = await getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId);
+    const view = await getKnowledgeItemDetail(
+      createSystemKnowledgeContext({
+        actorId: institutionId,
+        institutionId,
+        institutionSlug: "acme",
+      }),
+      sourceId,
+    );
 
     expect(view.preview.text).toBe("");
   });
@@ -410,20 +599,44 @@ describe("getKnowledgeItemDetail", () => {
       web_scrape_item_revisions: null,
       knowledge_publication_jobs: null,
     });
-    await expect(getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId)).rejects.toThrow("Sumber tidak ditemukan.");
+    await expect(
+      getKnowledgeItemDetail(
+        createSystemKnowledgeContext({
+          actorId: institutionId,
+          institutionId,
+          institutionSlug: "acme",
+        }),
+        sourceId,
+      ),
+    ).rejects.toThrow("Sumber tidak ditemukan.");
   });
 
   it("rejects detail for a source in a foreign Space", async () => {
     mockSupabase({
-      knowledge_sources: baseSourceRow({ knowledge_space_id: "20000000-0000-4000-8000-0000000000ff" }),
-      knowledge_spaces: { id: "20000000-0000-4000-8000-0000000000ff", owner_scope: "platform", institution_id: null },
+      knowledge_sources: baseSourceRow({
+        knowledge_space_id: "20000000-0000-4000-8000-0000000000ff",
+      }),
+      knowledge_spaces: {
+        id: "20000000-0000-4000-8000-0000000000ff",
+        owner_scope: "platform",
+        institution_id: null,
+      },
       institutions: null,
       knowledge_source_revisions: null,
       knowledge_indexed_documents: null,
       web_scrape_item_revisions: null,
       knowledge_publication_jobs: null,
     });
-    await expect(getKnowledgeItemDetail(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }), sourceId)).rejects.toThrow("Sumber tidak ditemukan.");
+    await expect(
+      getKnowledgeItemDetail(
+        createSystemKnowledgeContext({
+          actorId: institutionId,
+          institutionId,
+          institutionSlug: "acme",
+        }),
+        sourceId,
+      ),
+    ).rejects.toThrow("Sumber tidak ditemukan.");
   });
 });
 
@@ -435,16 +648,48 @@ describe("getKnowledgeIntakeQueue", () => {
       error: null,
       data: {
         items: [
-          { id: "i1", title: "Draft A", kind: "file", status: "awaiting_review", updated_at: "2026-08-02T00:00:00Z" },
-          { id: "i2", title: "Draft B", kind: "text", status: "indexing", updated_at: "2026-08-02T00:01:00Z" },
+          {
+            id: "i1",
+            title: "Draft A",
+            kind: "file",
+            status: "awaiting_review",
+            updated_at: "2026-08-02T00:00:00Z",
+          },
+          {
+            id: "i2",
+            title: "Draft B",
+            kind: "text",
+            status: "indexing",
+            updated_at: "2026-08-02T00:01:00Z",
+          },
         ],
       },
     });
 
-    const queue = await getKnowledgeIntakeQueue(createSystemKnowledgeContext({ actorId: institutionId, institutionId, institutionSlug: "acme" }));
+    const queue = await getKnowledgeIntakeQueue(
+      createSystemKnowledgeContext({
+        actorId: institutionId,
+        institutionId,
+        institutionSlug: "acme",
+      }),
+    );
     expect(queue).toEqual([
-      { id: "i1", title: "Draft A", kind: "file", processingState: "Menunggu review", reviewHref: "/workspace/acme/knowledge/i1/review", updatedAt: "2026-08-02T00:00:00Z" },
-      { id: "i2", title: "Draft B", kind: "text", processingState: "Mengindeks", reviewHref: null, updatedAt: "2026-08-02T00:01:00Z" },
+      {
+        id: "i1",
+        title: "Draft A",
+        kind: "file",
+        processingState: "Menunggu review",
+        reviewHref: "/workspace/acme/knowledge/i1/review",
+        updatedAt: "2026-08-02T00:00:00Z",
+      },
+      {
+        id: "i2",
+        title: "Draft B",
+        kind: "text",
+        processingState: "Mengindeks",
+        reviewHref: null,
+        updatedAt: "2026-08-02T00:01:00Z",
+      },
     ]);
     expect(apiServerRequestMock).toHaveBeenCalledWith("/api/workspaces/acme/knowledge/intake?");
   });

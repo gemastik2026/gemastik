@@ -5,7 +5,8 @@ function freshId() {
 }
 
 function move<T>(items: T[], from: number, to: number) {
-  if (from < 0 || from >= items.length || to < 0 || to >= items.length || from === to) return [...items];
+  if (from < 0 || from >= items.length || to < 0 || to >= items.length || from === to)
+    return [...items];
   const next = [...items];
   const [item] = next.splice(from, 1);
   next.splice(to, 0, item);
@@ -13,11 +14,30 @@ function move<T>(items: T[], from: number, to: number) {
 }
 
 export function createField(sortOrder: number): SkillFieldDraft {
-  return { id: freshId(), fieldKey: "field_baru", label: "Field baru", fieldType: "text", required: false, sortOrder, validation: {} };
+  return {
+    id: freshId(),
+    fieldKey: "field_baru",
+    label: "Field baru",
+    fieldType: "text",
+    required: false,
+    sortOrder,
+    validation: {},
+  };
 }
 
 export function createSkill(sortOrder: number): SkillDraft {
-  return { id: freshId(), name: "Skill baru", description: "", instructions: "", active: true, sortOrder, fields: [], knowledge: [], tools: [], packageRevisionId: freshId() };
+  return {
+    id: freshId(),
+    name: "Skill baru",
+    description: "",
+    instructions: "",
+    active: true,
+    sortOrder,
+    fields: [],
+    knowledge: [],
+    tools: [],
+    packageRevisionId: freshId(),
+  };
 }
 
 export function duplicateField(field: SkillFieldDraft, sortOrder: number): SkillFieldDraft {
@@ -41,14 +61,24 @@ export function moveFields(items: SkillFieldDraft[], from: number, to: number) {
 }
 
 export function fieldHasConfiguration(field: SkillFieldDraft) {
-  return field.fieldKey !== "field_baru"
-    || field.label !== "Field baru"
-    || field.fieldType !== "text"
-    || field.required
-    || Object.keys(field.validation).length > 0;
+  return (
+    field.fieldKey !== "field_baru" ||
+    field.label !== "Field baru" ||
+    field.fieldType !== "text" ||
+    field.required ||
+    Object.keys(field.validation).length > 0
+  );
 }
 
 export function skillHasConfiguration(skill: SkillDraft) {
-  return skill.name !== "Skill baru"
-    || Boolean(skill.description || skill.instructions || skill.fields.length || skill.knowledge.length || skill.tools.length);
+  return (
+    skill.name !== "Skill baru" ||
+    Boolean(
+      skill.description ||
+      skill.instructions ||
+      skill.fields.length ||
+      skill.knowledge.length ||
+      skill.tools.length,
+    )
+  );
 }

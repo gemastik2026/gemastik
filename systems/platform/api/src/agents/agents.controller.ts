@@ -1,17 +1,5 @@
-import {
-  Body,
-  Controller,
-  Get,
-  Param,
-  Put,
-} from "@nestjs/common";
-import {
-  IsInt,
-  IsString,
-  MaxLength,
-  Min,
-  MinLength,
-} from "class-validator";
+import { Body, Controller, Get, Param, Put } from "@nestjs/common";
+import { IsInt, IsString, MaxLength, Min, MinLength } from "class-validator";
 import { Type } from "class-transformer";
 import type { RequestActor } from "../common/actor";
 import { CurrentActor } from "../common/current-actor.decorator";
@@ -48,10 +36,7 @@ export class AgentsController {
   constructor(private readonly agents: AgentsService) {}
 
   @Get()
-  async get(
-    @Param("slug") slug: string,
-    @CurrentActor() actor: RequestActor | undefined,
-  ) {
+  async get(@Param("slug") slug: string, @CurrentActor() actor: RequestActor | undefined) {
     const { membership } = requireWorkspace(actor, slug);
     return this.agents.getAgent(membership.institutionId);
   }

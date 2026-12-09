@@ -7,28 +7,33 @@ import type { PpidContractValidators } from "../../src/ppid/contracts.js";
 import { PpidError } from "../../src/ppid/errors.js";
 import { createHash } from "node:crypto";
 
-
 function mockClient(overrides: Partial<PpidClient> = {}): PpidClient {
   return {
     validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [] }),
     validateObjection: vi.fn().mockResolvedValue({ valid: true, missing_fields: [] }),
     create: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
-    createWithDocuments: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
-    createObjection: vi.fn().mockResolvedValue({ status: "submitted" as const, ticket_number: "001/KBR/VII/2026" }),
+    createWithDocuments: vi
+      .fn()
+      .mockResolvedValue({ status: "submitted" as const, ticket_number: "PPID-001" }),
+    createObjection: vi
+      .fn()
+      .mockResolvedValue({ status: "submitted" as const, ticket_number: "001/KBR/VII/2026" }),
     lookup: vi.fn().mockResolvedValue({
-      items: [{
-        record_type: "information_request",
-        ticket_number: "PPID-001",
-        parent_ticket_number: null,
-        rincian_informasi: "Data anggaran",
-        objection_type: null,
-        objection_reason: null,
-        status: "submitted",
-        created_at: "2024-01-01T00:00:00Z",
-        processed_at: null,
-        admin_response: null,
-        rejection_reason: null,
-      }],
+      items: [
+        {
+          record_type: "information_request",
+          ticket_number: "PPID-001",
+          parent_ticket_number: null,
+          rincian_informasi: "Data anggaran",
+          objection_type: null,
+          objection_reason: null,
+          status: "submitted",
+          created_at: "2024-01-01T00:00:00Z",
+          processed_at: null,
+          admin_response: null,
+          rejection_reason: null,
+        },
+      ],
       page: 1,
       page_size: 1,
       total_items: 1,
@@ -83,18 +88,23 @@ describe("createPpidMcpServer", () => {
         "ppid.validate_information_request",
         "ppid.validate_objection",
       ]);
-      expect(Object.fromEntries(
-        listed.tools.map((tool) => [tool.name, tool.description]),
-      )).toEqual({
-        "ppid.validate_information_request": "Panggil tool ini segera ketika field draf tersedia; jangan membalas bahwa validasi akan dilakukan. Tool memvalidasi draf tanpa mengirimkannya. Jika hasil valid=true, validasi sudah selesai: lanjutkan ke persiapan lampiran dan gate pengajuan sesuai skill.",
-        "ppid.create_information_request": "Kirim permohonan informasi atas nama warga",
-        "ppid.create_objection": "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
-        "ppid.validate_objection": "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
-        "ppid.lookup_status": "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
-        "ppid.search_public_information": "Cari arsip publik permohonan informasi PPID yang telah selesai",
-        "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",
-        "ppid.reconcile_information_request": "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
-      });
+      expect(Object.fromEntries(listed.tools.map((tool) => [tool.name, tool.description]))).toEqual(
+        {
+          "ppid.validate_information_request":
+            "Panggil tool ini segera ketika field draf tersedia; jangan membalas bahwa validasi akan dilakukan. Tool memvalidasi draf tanpa mengirimkannya. Jika hasil valid=true, validasi sudah selesai: lanjutkan ke persiapan lampiran dan gate pengajuan sesuai skill.",
+          "ppid.create_information_request": "Kirim permohonan informasi atas nama warga",
+          "ppid.create_objection": "Ajukan keberatan atas permohonan informasi PPID yang sudah ada",
+          "ppid.validate_objection":
+            "Panggil tool ini segera ketika field draf keberatan tersedia; tool memvalidasi kelengkapan dan kecocokan pemohon tanpa mengirim keberatan.",
+          "ppid.lookup_status":
+            "Periksa status permohonan informasi berdasarkan nomor tiket atau NIK. Hasil NIK dipaginasi; panggil tool ini untuk setiap permintaan status, termasuk halaman berikutnya, dan jangan mengarang nomor tiket.",
+          "ppid.search_public_information":
+            "Cari arsip publik permohonan informasi PPID yang telah selesai",
+          "ppid.get_service_statistics": "Tampilkan statistik agregat permohonan dan keberatan",
+          "ppid.reconcile_information_request":
+            "Rekonsiliasi permohonan idempoten yang telah dikirim sebelumnya",
+        },
+      );
       expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
     } finally {
       await mcpClient.close();
@@ -115,9 +125,20 @@ describe("createPpidMcpServer", () => {
         arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
       const envelope = result.structuredContent as {
-        data: { items: Array<Record<string, unknown>>; page: number; page_size: number; total_items: number; total_pages: number };
+        data: {
+          items: Array<Record<string, unknown>>;
+          page: number;
+          page_size: number;
+          total_items: number;
+          total_pages: number;
+        };
       };
-      expect(envelope.data).toMatchObject({ page: 1, page_size: 1, total_items: 1, total_pages: 1 });
+      expect(envelope.data).toMatchObject({
+        page: 1,
+        page_size: 1,
+        total_items: 1,
+        total_pages: 1,
+      });
       expect(envelope.data.items).toHaveLength(1);
       expect(envelope.data.items[0]).not.toHaveProperty("nik");
       expect(client.lookup).toHaveBeenCalledWith(
@@ -194,7 +215,9 @@ describe("createPpidMcpServer", () => {
         name: "ppid.validate_information_request",
         arguments: { nama_lengkap: "Budi Santoso" },
       });
-      const envelope = result.structuredContent as { data: { valid: boolean; missing_fields: string[] } };
+      const envelope = result.structuredContent as {
+        data: { valid: boolean; missing_fields: string[] };
+      };
       expect(envelope.data.valid).toBe(false);
       expect(envelope.data.missing_fields).toContain("nik");
       expect(client.validate).not.toHaveBeenCalled();
@@ -306,7 +329,10 @@ describe("PpidError", () => {
 describe("error mapping", () => {
   it("maps AUTHENTICATION_FAILED", () => {
     const err = new PpidError("AUTHENTICATION_FAILED", "Auth failed", false);
-    const envelope = { success: false as const, error: { code: err.code, message: err.message, retryable: err.retryable } };
+    const envelope = {
+      success: false as const,
+      error: { code: err.code, message: err.message, retryable: err.retryable },
+    };
     expect(envelope.success).toBe(false);
     expect(envelope.error.code).toBe("AUTHENTICATION_FAILED");
   });

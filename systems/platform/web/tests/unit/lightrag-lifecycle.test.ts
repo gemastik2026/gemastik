@@ -52,12 +52,14 @@ function processedClient(states: string[] = ["processed"]) {
   } as unknown as LightRagClient;
 }
 
-function lifecycleDb(opts: {
-  insert?: (table: string, row: unknown) => void;
-  update?: (table: string, set: Record<string, unknown>) => void;
-  mappingRow?: Record<string, unknown> | null;
-  ownerRow?: Record<string, unknown> | null;
-} = {}) {
+function lifecycleDb(
+  opts: {
+    insert?: (table: string, row: unknown) => void;
+    update?: (table: string, set: Record<string, unknown>) => void;
+    mappingRow?: Record<string, unknown> | null;
+    ownerRow?: Record<string, unknown> | null;
+  } = {},
+) {
   const mappingRow = opts.mappingRow ?? {
     id: IDS.mapping,
     knowledge_space_id: IDS.space,
@@ -110,14 +112,24 @@ function lifecycleDb(opts: {
 
 describe("owner-scoped LightRAG keys", () => {
   it("uses the Space id for isolated workspaces and the singleton Agent for serving", () => {
-    const indexWorkspace = deriveKnowledgeIndexWorkspaceKey({ secret: SECRET, spaceKey: IDS.space });
+    const indexWorkspace = deriveKnowledgeIndexWorkspaceKey({
+      secret: SECRET,
+      spaceKey: IDS.space,
+    });
     const indexDocument = deriveKnowledgeIndexDocumentKey({
-      secret: SECRET, spaceKey: IDS.space, sourceId: IDS.source, revisionId: IDS.revision,
+      secret: SECRET,
+      spaceKey: IDS.space,
+      sourceId: IDS.source,
+      revisionId: IDS.revision,
     });
     const servingWorkspace = deriveWorkspaceKey({ secret: SECRET, agentId: GLOBAL_AGENT_ID });
     const servingDocument = deriveDocumentKey({
-      secret: SECRET, spaceKey: IDS.institution, sourceId: IDS.source, revisionId: IDS.revision,
-      pipelineHash: "d".repeat(64), ingestionId: IDS.job,
+      secret: SECRET,
+      spaceKey: IDS.institution,
+      sourceId: IDS.source,
+      revisionId: IDS.revision,
+      pipelineHash: "d".repeat(64),
+      ingestionId: IDS.job,
     });
     expect(indexWorkspace).toMatch(/^[a-f0-9]{64}$/);
     expect(indexDocument).toMatch(/^[a-f0-9]{64}$/);
@@ -126,7 +138,10 @@ describe("owner-scoped LightRAG keys", () => {
     expect(indexDocument).not.toBe(servingDocument);
     expect(indexDocument).not.toBe(
       deriveKnowledgeIndexDocumentKey({
-        secret: SECRET, spaceKey: IDS.institution, sourceId: IDS.source, revisionId: IDS.revision,
+        secret: SECRET,
+        spaceKey: IDS.institution,
+        sourceId: IDS.source,
+        revisionId: IDS.revision,
       }),
     );
   });
@@ -135,7 +150,9 @@ describe("owner-scoped LightRAG keys", () => {
 describe("indexRevisionWithoutServing", () => {
   it("writes the Space-derived artifact and mapping metadata without serving", async () => {
     const inserts: Array<{ table: string; row: Record<string, unknown> }> = [];
-    const db = lifecycleDb({ insert: (table, row) => inserts.push({ table, row: row as Record<string, unknown> }) });
+    const db = lifecycleDb({
+      insert: (table, row) => inserts.push({ table, row: row as Record<string, unknown> }),
+    });
     const result = await indexRevisionWithoutServing({
       db,
       client: processedClient(),
@@ -149,13 +166,15 @@ describe("indexRevisionWithoutServing", () => {
       signal: AbortSignal.timeout(5_000),
     });
     expect(result.contentChecksum).toBe(contentChecksum);
-    expect(inserts).toEqual([{
-      table: "knowledge_indexed_documents",
-      row: expect.objectContaining({
-        knowledge_space_id: IDS.space,
-        artifact_storage_key: `${IDS.institution}/${IDS.source}/indexed/${IDS.revision}/${contentChecksum}`,
-      }),
-    }]);
+    expect(inserts).toEqual([
+      {
+        table: "knowledge_indexed_documents",
+        row: expect.objectContaining({
+          knowledge_space_id: IDS.space,
+          artifact_storage_key: `${IDS.institution}/${IDS.source}/indexed/${IDS.revision}/${contentChecksum}`,
+        }),
+      },
+    ]);
   });
 });
 
@@ -183,14 +202,16 @@ describe("indexDocumentWithoutServing", () => {
       }),
     } as unknown as LightRagClient;
 
-    await expect(indexDocumentWithoutServing({
-      client,
-      workspaceKey: "a".repeat(64),
-      documentKey: "c".repeat(64),
-      mediaType: "text/plain",
-      bytes,
-      signal: AbortSignal.timeout(5_000),
-    })).resolves.toMatchObject({
+    await expect(
+      indexDocumentWithoutServing({
+        client,
+        workspaceKey: "a".repeat(64),
+        documentKey: "c".repeat(64),
+        mediaType: "text/plain",
+        bytes,
+        signal: AbortSignal.timeout(5_000),
+      }),
+    ).resolves.toMatchObject({
       workspaceKey: "a".repeat(64),
       documentKey: "c".repeat(64),
       contentChecksum,
@@ -225,14 +246,16 @@ describe("indexDocumentWithoutServing", () => {
       }),
     } as unknown as LightRagClient;
 
-    await expect(indexDocumentWithoutServing({
-      client,
-      workspaceKey: "a".repeat(64),
-      documentKey: "c".repeat(64),
-      mediaType: "text/plain",
-      bytes,
-      signal: AbortSignal.timeout(5_000),
-    })).resolves.toMatchObject({
+    await expect(
+      indexDocumentWithoutServing({
+        client,
+        workspaceKey: "a".repeat(64),
+        documentKey: "c".repeat(64),
+        mediaType: "text/plain",
+        bytes,
+        signal: AbortSignal.timeout(5_000),
+      }),
+    ).resolves.toMatchObject({
       workspaceKey: "a".repeat(64),
       documentKey: "c".repeat(64),
       contentChecksum,
@@ -262,14 +285,16 @@ describe("indexDocumentWithoutServing", () => {
       })),
     } as unknown as LightRagClient;
 
-    await expect(indexDocumentWithoutServing({
-      client,
-      workspaceKey: "a".repeat(64),
-      documentKey: "c".repeat(64),
-      mediaType: "text/plain",
-      bytes,
-      signal: AbortSignal.timeout(5_000),
-    })).resolves.toEqual({
+    await expect(
+      indexDocumentWithoutServing({
+        client,
+        workspaceKey: "a".repeat(64),
+        documentKey: "c".repeat(64),
+        mediaType: "text/plain",
+        bytes,
+        signal: AbortSignal.timeout(5_000),
+      }),
+    ).resolves.toEqual({
       workspaceKey: "a".repeat(64),
       documentKey: "c".repeat(64),
       contentChecksum,
@@ -283,7 +308,9 @@ describe("indexDocumentWithoutServing", () => {
 describe("stageRevisionForServingScopes", () => {
   it("stages exactly one mapping in the source Space for the singleton global Agent", async () => {
     const inserts: Array<Record<string, unknown>> = [];
-    const db = lifecycleDb({ insert: (_table, row) => inserts.push(row as Record<string, unknown>) });
+    const db = lifecycleDb({
+      insert: (_table, row) => inserts.push(row as Record<string, unknown>),
+    });
     const client = processedClient(["pending", "processed"]);
     const mappings = await stageRevisionForServingScopes({
       db,
@@ -299,10 +326,12 @@ describe("stageRevisionForServingScopes", () => {
     });
     expect(mappings).toHaveLength(1);
     expect(mappings[0]).toMatchObject({ agentId: GLOBAL_AGENT_ID, state: "processed" });
-    expect(inserts).toEqual([expect.objectContaining({
-      knowledge_space_id: IDS.space,
-      agent_id: GLOBAL_AGENT_ID,
-    })]);
+    expect(inserts).toEqual([
+      expect.objectContaining({
+        knowledge_space_id: IDS.space,
+        agent_id: GLOBAL_AGENT_ID,
+      }),
+    ]);
   });
 });
 
@@ -314,15 +343,17 @@ describe("deleteRevisionFromServingScopes", () => {
       db,
       client: processedClient(["deleting", "deleted"]),
       spaceId: IDS.space,
-      mappings: [{
-        id: IDS.mapping,
-        agentId: GLOBAL_AGENT_ID,
-        workspaceKey: "a".repeat(64),
-        documentKey: "b".repeat(64),
-        contentChecksum,
-        pipelineHash: "d".repeat(64),
-        state: "processed" as const,
-      }],
+      mappings: [
+        {
+          id: IDS.mapping,
+          agentId: GLOBAL_AGENT_ID,
+          workspaceKey: "a".repeat(64),
+          documentKey: "b".repeat(64),
+          contentChecksum,
+          pipelineHash: "d".repeat(64),
+          state: "processed" as const,
+        },
+      ],
       publicationJobId: IDS.job,
       signal: AbortSignal.timeout(5_000),
     });
@@ -349,7 +380,7 @@ describe("deleteMappedDocument", () => {
       },
       signal: AbortSignal.timeout(5_000),
     });
-    expect((db.rpc as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(
+    expect(db.rpc as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
       "complete_lightrag_document_delete",
       { job_id: IDS.job, worker_id: "worker-1", mapping_id: IDS.mapping },
     );
@@ -377,7 +408,7 @@ describe("deleteMappedDocument", () => {
       signal: AbortSignal.timeout(5_000),
     });
 
-    expect((db.rpc as ReturnType<typeof vi.fn>)).toHaveBeenCalledWith(
+    expect(db.rpc as ReturnType<typeof vi.fn>).toHaveBeenCalledWith(
       "complete_lightrag_document_delete",
       { job_id: IDS.job, worker_id: "worker-1", mapping_id: IDS.mapping },
     );

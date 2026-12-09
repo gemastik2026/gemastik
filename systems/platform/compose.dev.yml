@@ -29,21 +29,36 @@ services:
   platform-knowledge-worker:
     build:
       target: base
-    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/knowledge-worker.js"]
+    command:
+      [
+        "sh",
+        "-c",
+        "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/knowledge-worker.js",
+      ]
     volumes:
       - ./api:/usr/src/app/systems/platform/api
 
   platform-attachment-worker:
     build:
       target: base
-    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/attachment-worker.js"]
+    command:
+      [
+        "sh",
+        "-c",
+        "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/attachment-worker.js",
+      ]
     volumes:
       - ./api:/usr/src/app/systems/platform/api
 
   platform-scraping-worker:
     build:
       target: base
-    command: ["sh", "-c", "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/scraping-worker.js"]
+    command:
+      [
+        "sh",
+        "-c",
+        "npm run build --workspace @gemastik/platform-api && node systems/platform/api/dist/workers/scraping-worker.js",
+      ]
     volumes:
       - ./api:/usr/src/app/systems/platform/api
 

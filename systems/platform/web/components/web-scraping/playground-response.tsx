@@ -10,19 +10,8 @@ import type {
 } from "@/lib/web-scraping/job-types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Empty, EmptyDescription, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
 import { FieldError } from "@/components/ui/field";
 import { Spinner } from "@/components/ui/spinner";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,26 +25,40 @@ export type SafeApiError = {
 
 const SAFE_GENERIC_MESSAGE = "Permintaan ditolak.";
 
-const safeApiErrorSchema = z.object({
-  code: z.string().min(1).max(100),
-  message: z.string().min(1).max(500),
-  fieldErrors: z.record(z.string(), z.array(z.string().max(300)).max(20)).default({}),
-}).strict();
-
-const apiErrorEnvelopeSchema = z.object({
-  error: z.string().min(1).max(100),
-  errors: z.array(z.object({
-    field: z.string().min(1).max(200),
+const safeApiErrorSchema = z
+  .object({
+    code: z.string().min(1).max(100),
     message: z.string().min(1).max(500),
-  })).max(50).optional(),
-}).strict();
+    fieldErrors: z.record(z.string(), z.array(z.string().max(300)).max(20)).default({}),
+  })
+  .strict();
+
+const apiErrorEnvelopeSchema = z
+  .object({
+    error: z.string().min(1).max(100),
+    errors: z
+      .array(
+        z.object({
+          field: z.string().min(1).max(200),
+          message: z.string().min(1).max(500),
+        }),
+      )
+      .max(50)
+      .optional(),
+  })
+  .strict();
 
 export async function readSafeApiError(response: Response): Promise<SafeApiError> {
   let raw: unknown;
   try {
     raw = await response.json();
   } catch {
-    return { status: response.status, code: "REQUEST_FAILED", message: SAFE_GENERIC_MESSAGE, fieldErrors: {} };
+    return {
+      status: response.status,
+      code: "REQUEST_FAILED",
+      message: SAFE_GENERIC_MESSAGE,
+      fieldErrors: {},
+    };
   }
   const parsed = safeApiErrorSchema.safeParse(raw);
   if (parsed.success) {
@@ -74,7 +77,21 @@ export async function readSafeApiError(response: Response): Promise<SafeApiError
       fieldErrors,
     };
   }
-  return { status: response.status, code: "REQUEST_FAILED", message: SAFE_GENERIC_MESSAGE, fieldErrors: {} };
+  return {
+    status: response.status,
+    code: "REQUEST_FAILED",
+    message: SAFE_GENERIC_MESSAGE,
+    fieldErrors: {},
+  };
+}
+
+/**
+ * Sanitized API error shaped as a real `Error` so it can be thrown without
+ * violating `only-throw-error`.
+ */
+export async function throwSafeApiError(response: Response): Promise<never> {
+  const error = await readSafeApiError(response);
+  throw Object.assign(new Error(error.message), error);
 }
 
 export type PlaygroundResponseState =
@@ -83,11 +100,8 @@ export type PlaygroundResponseState =
   | { kind: "job"; job: ScrapeJobDetailView; selectedResultId: string | null }
   | { kind: "error"; error: SafeApiError };
 
-const TAB_ORDER = [
-  "preview", "markdown", "html", "links", "images",
-  "screenshot", "metadata", "json",
-] as const;
-type ResponseTab = (typeof TAB_ORDER)[number];
+type ResponseTab =
+  "preview" | "markdown" | "html" | "links" | "images" | "screenshot" | "metadata" | "json";
 
 const TAB_LABELS: Record<ResponseTab, string> = {
   preview: "Preview",
@@ -112,7 +126,12 @@ function availableTabs(result: ScrapeResultSummary): ResponseTab[] {
   return tabs;
 }
 
-function artifactHref(apiBasePath: string, jobId: string, resultId: string, kind: ResultArtifactKind): string {
+function artifactHref(
+  apiBasePath: string,
+  jobId: string,
+  resultId: string,
+  kind: ResultArtifactKind,
+): string {
   const query = new URLSearchParams({ resultId, artifact: kind });
   return `${apiBasePath}/${encodeURIComponent(jobId)}?${query}`;
 }
@@ -130,10 +149,20 @@ function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex items-center gap-2">
-      <Button type="button" variant="outline" onClick={async () => setCopied(await copyText(text))}>
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => {
+          void copyText(text).then(setCopied);
+        }}
+      >
         Copy
       </Button>
-      {copied ? <span role="status" className="text-sm text-muted-foreground">Copied</span> : null}
+      {copied ? (
+        <span role="status" className="text-sm text-muted-foreground">
+          Copied
+        </span>
+      ) : null}
     </div>
   );
 }
@@ -183,7 +212,7 @@ function useJsonDetail(href: string | null) {
           setFailed(true);
           return;
         }
-        setDetail(await response.json() as ScrapeResultDetail);
+        setDetail((await response.json()) as ScrapeResultDetail);
       })
       .catch(() => {
         if (!cancelled) setFailed(true);
@@ -198,7 +227,12 @@ function useJsonDetail(href: string | null) {
 function ArtifactText({ href }: { href: string }) {
   const { content, failed } = useArtifactText(href);
   if (failed) return <p role="alert">Could not load this result data.</p>;
-  if (content === null) return <p role="status" aria-label="Loading result">Loading…</p>;
+  if (content === null)
+    return (
+      <p role="status" aria-label="Loading result">
+        Loading…
+      </p>
+    );
   return (
     <pre className="max-h-96 overflow-auto rounded-lg border border-input bg-muted/40 p-3 text-sm whitespace-pre-wrap break-all">
       {content}
@@ -208,7 +242,11 @@ function ArtifactText({ href }: { href: string }) {
 
 function JsonPlaceholder({ failed }: { failed: boolean }) {
   if (failed) return <p role="alert">Could not load this result data.</p>;
-  return <p role="status" aria-label="Loading result">Loading…</p>;
+  return (
+    <p role="status" aria-label="Loading result">
+      Loading…
+    </p>
+  );
 }
 
 function LinksList({ links }: { links: string[] }) {
@@ -255,7 +293,8 @@ function ImagesList({ images }: { images: string[] }) {
 
 function MetadataList({ metadata }: { metadata: ScrapeResultDetail["metadata"] }) {
   const entries = Object.entries(metadata);
-  if (entries.length === 0) return <p className="text-sm text-muted-foreground">No metadata found.</p>;
+  if (entries.length === 0)
+    return <p className="text-sm text-muted-foreground">No metadata found.</p>;
   return (
     <dl className="flex flex-col gap-1.5">
       {entries.map(([key, value]) => (
@@ -283,40 +322,67 @@ function ResultTabs({
     // Result changes can change the available tab set.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setActiveTab(tabs[0] ?? "preview");
+    // The tab list is derived from the result; depending on its array identity
+    // would reset the user's selection on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [result.id]);
 
   const href = (kind: ResultArtifactKind) => artifactHref(apiBasePath, job.id, result.id, kind);
   const jsonTabActive = activeTab === "links" || activeTab === "images" || activeTab === "metadata";
-  const { detail: jsonDetail, failed: jsonFailed } = useJsonDetail(jsonTabActive ? href("json") : null);
+  const { detail: jsonDetail, failed: jsonFailed } = useJsonDetail(
+    jsonTabActive ? href("json") : null,
+  );
 
   return (
-    <Tabs value={activeTab} onValueChange={(value) => setActiveTab(value as ResponseTab)}>
+    <Tabs
+      value={activeTab}
+      onValueChange={(value) => {
+        setActiveTab(value as ResponseTab);
+      }}
+    >
       <TabsList>
         {tabs.map((tab) => (
-          <TabsTrigger key={tab} value={tab}>{TAB_LABELS[tab]}</TabsTrigger>
+          <TabsTrigger key={tab} value={tab}>
+            {TAB_LABELS[tab]}
+          </TabsTrigger>
         ))}
       </TabsList>
       {tabs.includes("preview") ? (
-        <TabsContent value="preview"><ArtifactText href={href("preview")} /></TabsContent>
+        <TabsContent value="preview">
+          <ArtifactText href={href("preview")} />
+        </TabsContent>
       ) : null}
       {tabs.includes("markdown") ? (
-        <TabsContent value="markdown"><ArtifactText href={href("markdown")} /></TabsContent>
+        <TabsContent value="markdown">
+          <ArtifactText href={href("markdown")} />
+        </TabsContent>
       ) : null}
       {tabs.includes("html") ? (
-        <TabsContent value="html"><ArtifactText href={href("html")} /></TabsContent>
+        <TabsContent value="html">
+          <ArtifactText href={href("html")} />
+        </TabsContent>
       ) : null}
       {tabs.includes("links") ? (
         <TabsContent value="links">
-          {jsonDetail ? <LinksList links={jsonDetail.links} /> : <JsonPlaceholder failed={jsonFailed} />}
+          {jsonDetail ? (
+            <LinksList links={jsonDetail.links} />
+          ) : (
+            <JsonPlaceholder failed={jsonFailed} />
+          )}
         </TabsContent>
       ) : null}
       {tabs.includes("images") ? (
         <TabsContent value="images">
-          {jsonDetail ? <ImagesList images={jsonDetail.images} /> : <JsonPlaceholder failed={jsonFailed} />}
+          {jsonDetail ? (
+            <ImagesList images={jsonDetail.images} />
+          ) : (
+            <JsonPlaceholder failed={jsonFailed} />
+          )}
         </TabsContent>
       ) : null}
       {tabs.includes("screenshot") ? (
         <TabsContent value="screenshot">
+          {/* eslint-disable-next-line @next/next/no-img-element -- artifact screenshots are served from the authenticated API, not a static asset */}
           <img
             src={href("screenshot")}
             alt="Stored result screenshot"
@@ -326,11 +392,17 @@ function ResultTabs({
       ) : null}
       {tabs.includes("metadata") ? (
         <TabsContent value="metadata">
-          {jsonDetail ? <MetadataList metadata={jsonDetail.metadata} /> : <JsonPlaceholder failed={jsonFailed} />}
+          {jsonDetail ? (
+            <MetadataList metadata={jsonDetail.metadata} />
+          ) : (
+            <JsonPlaceholder failed={jsonFailed} />
+          )}
         </TabsContent>
       ) : null}
       {tabs.includes("json") ? (
-        <TabsContent value="json"><ArtifactText href={href("json")} /></TabsContent>
+        <TabsContent value="json">
+          <ArtifactText href={href("json")} />
+        </TabsContent>
       ) : null}
     </Tabs>
   );
@@ -369,14 +441,17 @@ function JobView({
 }) {
   const results = job.results.items;
   const [selectedId, setSelectedId] = useState<string | null>(
-    selectedResultId ?? results[0]?.id ?? null,
+    selectedResultId ?? results.at(0)?.id ?? null,
   );
   useEffect(() => {
     // Keep selection valid when the server returns a different result set.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setSelectedId(selectedResultId ?? results[0]?.id ?? null);
+    setSelectedId(selectedResultId ?? results.at(0)?.id ?? null);
+    // Results are refetched as a new array on every poll; depending on its
+    // identity would override the user's selection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedResultId, job.id]);
-  const selected = results.find((result) => result.id === selectedId) ?? results[0] ?? null;
+  const selected = results.find((result) => result.id === selectedId) ?? results.at(0) ?? null;
 
   const terminal = job.state === "completed" || job.state === "failed" || job.state === "cancelled";
 
@@ -402,16 +477,17 @@ function JobView({
         </Empty>
       ) : (
         <div className="flex flex-col gap-4">
-          <div role="list" aria-label="Results" className="flex flex-col gap-2">
+          <div role="group" aria-label="Results" className="flex flex-col gap-2">
             {results.map((result) => {
               const label = result.title ?? result.canonicalUrl;
               return (
                 <button
                   key={result.id}
                   type="button"
-                  role="listitem"
                   aria-pressed={result.id === selected?.id}
-                  onClick={() => setSelectedId(result.id)}
+                  onClick={() => {
+                    setSelectedId(result.id);
+                  }}
                   className="flex min-w-0 items-center gap-2 rounded-lg border border-input px-3 py-2 text-left text-sm transition-colors hover:bg-muted aria-pressed:border-primary aria-pressed:bg-primary/5"
                 >
                   <span className="min-w-0 flex-1 truncate">{label}</span>
@@ -448,7 +524,8 @@ export function PlaygroundResponse({
   institutionSlug: string;
   apiBasePath?: string;
 }) {
-  const resolvedApiBasePath = apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`;
+  const resolvedApiBasePath =
+    apiBasePath ?? `/api/workspaces/${encodeURIComponent(institutionSlug)}/scrape-jobs`;
   if (state.kind === "idle") {
     return (
       <ResponseCard>
@@ -475,13 +552,20 @@ export function PlaygroundResponse({
     const { error } = state;
     return (
       <ResponseCard>
-        <div role="alert" aria-label="Request error" className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+        <div
+          role="alert"
+          aria-label="Request error"
+          className="flex flex-col gap-2 rounded-lg border border-destructive/30 bg-destructive/5 p-4"
+        >
           <p className="text-sm font-medium text-destructive">{error.code}</p>
           <p className="text-sm">{error.message}</p>
           {Object.entries(error.fieldErrors).length > 0 ? (
             <div className="flex flex-col gap-1">
               {Object.entries(error.fieldErrors).map(([field, messages]) => (
-                <FieldError key={field} errors={messages.map((message) => ({ message: `${field}: ${message}` }))} />
+                <FieldError
+                  key={field}
+                  errors={messages.map((message) => ({ message: `${field}: ${message}` }))}
+                />
               ))}
             </div>
           ) : null}
@@ -491,7 +575,11 @@ export function PlaygroundResponse({
   }
   return (
     <ResponseCard>
-      <JobView job={state.job} selectedResultId={state.selectedResultId} apiBasePath={resolvedApiBasePath} />
+      <JobView
+        job={state.job}
+        selectedResultId={state.selectedResultId}
+        apiBasePath={resolvedApiBasePath}
+      />
     </ResponseCard>
   );
 }

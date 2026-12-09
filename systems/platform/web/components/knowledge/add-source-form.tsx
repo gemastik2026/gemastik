@@ -4,8 +4,15 @@ import Link from "next/link";
 import { useRef, useState, useTransition } from "react";
 import { StatusBadge, type VisibleStatus } from "@/components/admin/status-badge";
 import {
-  AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent,
-  AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger,
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -20,17 +27,27 @@ import {
 } from "@/lib/knowledge/schema";
 import type { KnowledgeBatchResult } from "@/lib/knowledge/types";
 import type { PlatformOwnerRequest } from "@/lib/resources/owner-target";
-import { PlatformOwnerSelect, type PlatformOwnerOption } from "@/components/admin/platform-owner-select";
+import {
+  PlatformOwnerSelect,
+  type PlatformOwnerOption,
+} from "@/components/admin/platform-owner-select";
 
 export type AddSourceInput =
   | { kind: "file"; title: string; files: File[]; owner?: PlatformOwnerRequest }
   | { kind: "text"; title: string; text: string; owner?: PlatformOwnerRequest };
 
-export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete, ownerOptions = [], batchBasePath }: {
-  onSubmit: (input: AddSourceInput) => Promise<unknown> | unknown;
+export function AddSourceForm({
+  onSubmit,
+  status,
+  allowDelete = false,
+  onDelete,
+  ownerOptions = [],
+  batchBasePath,
+}: {
+  onSubmit: (input: AddSourceInput) => unknown;
   status?: VisibleStatus;
   allowDelete?: boolean;
-  onDelete?: () => Promise<unknown> | unknown;
+  onDelete?: () => unknown;
   ownerOptions?: PlatformOwnerOption[];
   batchBasePath?: string;
 }) {
@@ -71,65 +88,181 @@ export function AddSourceForm({ onSubmit, status, allowDelete = false, onDelete,
         setError(validation.error);
         setPerFileErrors(validation.errors ?? []);
       } else {
-        payload = { kind, title: currentTitle, files: selectedFiles, ...(ownerOptions.length ? { owner } : {}) };
+        payload = {
+          kind,
+          title: currentTitle,
+          files: selectedFiles,
+          ...(ownerOptions.length ? { owner } : {}),
+        };
       }
-    } else if (kind === "text") {
-      const parsed = textSourceSchema.safeParse({ title: currentTitle, text: text.current?.value ?? "" });
+    } else {
+      const parsed = textSourceSchema.safeParse({
+        title: currentTitle,
+        text: text.current?.value ?? "",
+      });
       if (!parsed.success) setError(parsed.error.issues[0]?.message ?? "Isi sumber tidak valid.");
-      else payload = { kind, ...parsed.data, text: sanitizePastedText(parsed.data.text), ...(ownerOptions.length ? { owner } : {}) };
+      else
+        payload = {
+          kind,
+          ...parsed.data,
+          text: sanitizePastedText(parsed.data.text),
+          ...(ownerOptions.length ? { owner } : {}),
+        };
     }
     if (!payload) return;
     setError("");
     startTransition(async () => {
       try {
         const submitted = await onSubmit(payload);
-        if (submitted && typeof submitted === "object" && "files" in submitted && Array.isArray(submitted.files)) {
+        if (
+          submitted &&
+          typeof submitted === "object" &&
+          "files" in submitted &&
+          Array.isArray(submitted.files)
+        ) {
           setResult(submitted as KnowledgeBatchResult);
         }
         if (file.current) file.current.value = "";
-      } catch { setError("Sumber tidak dapat ditambahkan."); }
+      } catch {
+        setError("Sumber tidak dapat ditambahkan.");
+      }
     });
   }
 
   if (result) {
     const successCount = result.files.filter((item) => item.sourceId).length;
     const errorCount = result.files.filter((item) => item.error).length;
-    return <div className="flex flex-col gap-4">
-      {status && <p className="text-sm">Status: <StatusBadge status={status} /></p>}
-      <p className="text-sm text-muted-foreground">
-        {successCount} file berhasil diunggah. {errorCount > 0 && errorCount + " file gagal."}
-      </p>
-      {result.batchId && (
-        <p className="text-sm">
-          ID batch: {batchBasePath
-            ? <Link className="text-primary underline underline-offset-4" href={`${batchBasePath}/${result.batchId}`}>{result.batchId}</Link>
-            : <code className="rounded bg-muted px-1 py-0.5">{result.batchId}</code>}
+    return (
+      <div className="flex flex-col gap-4">
+        {status && (
+          <p className="text-sm">
+            Status: <StatusBadge status={status} />
+          </p>
+        )}
+        <p className="text-sm text-muted-foreground">
+          {successCount} file berhasil diunggah.{" "}
+          {errorCount > 0 && `${String(errorCount)} file gagal.`}
         </p>
-      )}
-      {result.files.filter((item) => item.error).map((item) => (
-        <p key={item.name} className="text-sm text-destructive">{item.name}: {item.error}</p>
-      ))}
-      <Button variant="outline" onClick={() => setResult(null)}>Unggah lagi</Button>
-    </div>;
+        {result.batchId && (
+          <p className="text-sm">
+            ID batch:{" "}
+            {batchBasePath ? (
+              <Link
+                className="text-primary underline underline-offset-4"
+                href={`${batchBasePath}/${result.batchId}`}
+              >
+                {result.batchId}
+              </Link>
+            ) : (
+              <code className="rounded bg-muted px-1 py-0.5">{result.batchId}</code>
+            )}
+          </p>
+        )}
+        {result.files
+          .filter((item) => item.error)
+          .map((item) => (
+            <p key={item.name} className="text-sm text-destructive">
+              {item.name}: {item.error}
+            </p>
+          ))}
+        <Button
+          variant="outline"
+          onClick={() => {
+            setResult(null);
+          }}
+        >
+          Unggah lagi
+        </Button>
+      </div>
+    );
   }
 
-  return <div className="flex flex-col gap-4">
-    {status && <p className="text-sm">Status: <StatusBadge status={status} /></p>}
-    <Tabs value={kind} onValueChange={(next) => { setKind(next as typeof kind); setError(""); }}>
-      <TabsList><TabsTrigger value="file">File</TabsTrigger><TabsTrigger value="text">Teks</TabsTrigger></TabsList>
-      <div className="space-y-3">
-        <div className="space-y-2"><Label htmlFor="knowledge-title">Judul sumber</Label><Input id="knowledge-title" ref={title} /></div>
-        <TabsContent value="file" className="space-y-2"><Label htmlFor="knowledge-file">File sumber</Label><Input id="knowledge-file" ref={file} type="file" multiple accept={KNOWLEDGE_UPLOAD_ACCEPT} onChange={handleFileChange} disabled={pending} /><p className="text-sm text-muted-foreground">Maksimal 20 file, masing-masing maksimal 100 MiB, total maksimal 100 MB. File diproses dan disimpan dalam bentuk asli. Untuk beberapa file, judul otomatis mengikuti nama file. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.</p></TabsContent>
-        <TabsContent value="text" className="space-y-2"><Label htmlFor="knowledge-text">Isi sumber</Label><Textarea id="knowledge-text" ref={text} rows={8} /></TabsContent>
+  return (
+    <div className="flex flex-col gap-4">
+      {status && (
+        <p className="text-sm">
+          Status: <StatusBadge status={status} />
+        </p>
+      )}
+      <Tabs
+        value={kind}
+        onValueChange={(next) => {
+          setKind(next as typeof kind);
+          setError("");
+        }}
+      >
+        <TabsList>
+          <TabsTrigger value="file">File</TabsTrigger>
+          <TabsTrigger value="text">Teks</TabsTrigger>
+        </TabsList>
+        <div className="space-y-3">
+          <div className="space-y-2">
+            <Label htmlFor="knowledge-title">Judul sumber</Label>
+            <Input id="knowledge-title" ref={title} />
+          </div>
+          <TabsContent value="file" className="space-y-2">
+            <Label htmlFor="knowledge-file">File sumber</Label>
+            <Input
+              id="knowledge-file"
+              ref={file}
+              type="file"
+              multiple
+              accept={KNOWLEDGE_UPLOAD_ACCEPT}
+              onChange={handleFileChange}
+              disabled={pending}
+            />
+            <p className="text-sm text-muted-foreground">
+              Maksimal 20 file, masing-masing maksimal 100 MiB, total maksimal 100 MB. File diproses
+              dan disimpan dalam bentuk asli. Untuk beberapa file, judul otomatis mengikuti nama
+              file. Format: PDF, TXT, Markdown, HTML, PNG, JPG, WEBP, DOCX, XLSX, PPTX.
+            </p>
+          </TabsContent>
+          <TabsContent value="text" className="space-y-2">
+            <Label htmlFor="knowledge-text">Isi sumber</Label>
+            <Textarea id="knowledge-text" ref={text} rows={8} />
+          </TabsContent>
+        </div>
+      </Tabs>
+      {ownerOptions.length ? (
+        <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} />
+      ) : null}
+      {(perFileErrors.length > 0 || error) && (
+        <div role="alert" className="space-y-1 text-sm text-destructive">
+          {perFileErrors.map((item) => (
+            <p key={item.name}>
+              {item.name}: {item.error}
+            </p>
+          ))}
+          {error && <p>{error}</p>}
+        </div>
+      )}
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={pending} onClick={submit}>
+          {pending ? "Menambahkan…" : "Tambahkan sumber"}
+        </Button>
+        {allowDelete && (
+          <AlertDialog>
+            <AlertDialogTrigger render={<Button variant="destructive" disabled={pending} />}>
+              Hapus sumber
+            </AlertDialogTrigger>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Hapus sumber?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Sumber langsung tidak lagi dipakai untuk pencarian dan pekerjaan yang belum
+                  selesai akan dihentikan.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Batal</AlertDialogCancel>
+                <AlertDialogAction variant="destructive" onClick={() => onDelete?.()}>
+                  Hapus sumber
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
+        )}
       </div>
-    </Tabs>
-    {ownerOptions.length ? <PlatformOwnerSelect value={owner} options={ownerOptions} onChange={setOwner} /> : null}
-    {(perFileErrors.length > 0 || error) && <div role="alert" className="space-y-1 text-sm text-destructive">
-      {perFileErrors.map((item) => <p key={item.name}>{item.name}: {item.error}</p>)}
-      {error && <p>{error}</p>}
-    </div>}
-    <div className="flex flex-wrap gap-2"><Button disabled={pending} onClick={submit}>{pending ? "Menambahkan…" : "Tambahkan sumber"}</Button>
-      {allowDelete && <AlertDialog><AlertDialogTrigger render={<Button variant="destructive" disabled={pending} />}>Hapus sumber</AlertDialogTrigger><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus sumber?</AlertDialogTitle><AlertDialogDescription>Sumber langsung tidak lagi dipakai untuk pencarian dan pekerjaan yang belum selesai akan dihentikan.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction variant="destructive" onClick={() => onDelete?.()}>Hapus sumber</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog>}
     </div>
-  </div>;
+  );
 }

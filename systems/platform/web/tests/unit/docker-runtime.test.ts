@@ -8,13 +8,16 @@ const dockerfile = readFileSync(resolve(webDir, "Dockerfile"), "utf8");
 const composeSource = readFileSync(resolve(webDir, "../compose.yml"), "utf8");
 
 const compose = YAML.parse(composeSource) as {
-  services: Record<string, {
-    security_opt?: string[];
-    cap_drop?: string[];
-    volumes?: string[];
-    environment?: Record<string, unknown>;
-    networks?: unknown;
-  }>;
+  services: Record<
+    string,
+    {
+      security_opt?: string[];
+      cap_drop?: string[];
+      volumes?: string[];
+      environment?: Record<string, unknown>;
+      networks?: unknown;
+    }
+  >;
 };
 
 describe("platform-web image without Creator sandbox", () => {
@@ -49,7 +52,11 @@ describe("platform-web Compose hardening", () => {
   it("drops privileges on the web service only", () => {
     expect(compose.services["platform-web"].security_opt).toContain("no-new-privileges:true");
     expect(compose.services["platform-web"].cap_drop).toEqual(["ALL"]);
-    for (const worker of ["platform-knowledge-worker", "platform-attachment-worker", "platform-scraping-worker"]) {
+    for (const worker of [
+      "platform-knowledge-worker",
+      "platform-attachment-worker",
+      "platform-scraping-worker",
+    ]) {
       expect(compose.services[worker].security_opt).toBeUndefined();
       expect(compose.services[worker].cap_drop).toBeUndefined();
     }

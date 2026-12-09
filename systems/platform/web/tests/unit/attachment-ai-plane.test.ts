@@ -9,7 +9,11 @@ import { deriveWorkspaceKey } from "@/lib/lightrag/keys";
 import type { LightRagClient } from "@/lib/lightrag/client";
 
 function uid(label: string): string {
-  const hex = Array.from(label).map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("").slice(0, 12).padEnd(12, "0");
+  const hex = Array.from(label)
+    .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 12)
+    .padEnd(12, "0");
   return `00000000-0000-4000-8000-${hex}`;
 }
 
@@ -19,7 +23,9 @@ describe("deriveSessionWorkspaceKey", () => {
   it("domain-separates session keys from official knowledge", () => {
     const sessionKey = deriveSessionWorkspaceKey({ secret, conversationId: uid("a") });
     const officialKey = deriveWorkspaceKey({
-      secret, institutionId: uid("b"), agentId: uid("c"),
+      secret,
+      institutionId: uid("b"),
+      agentId: uid("c"),
     });
     expect(sessionKey).not.toBe(officialKey);
     expect(sessionKey).toMatch(/^[a-f0-9]{64}$/);
@@ -34,14 +40,20 @@ describe("deriveSessionWorkspaceKey", () => {
 
 describe("deriveSessionDocumentKey", () => {
   it("returns a 64-char hex string", () => {
-    expect(deriveSessionDocumentKey({
-      secret, conversationId: uid("f"), attachmentId: uid("g"),
-    })).toMatch(/^[a-f0-9]{64}$/);
+    expect(
+      deriveSessionDocumentKey({
+        secret,
+        conversationId: uid("f"),
+        attachmentId: uid("g"),
+      }),
+    ).toMatch(/^[a-f0-9]{64}$/);
   });
 
   it("domain-separates from official document keys", () => {
     const sessionDocKey = deriveSessionDocumentKey({
-      secret, conversationId: uid("h"), attachmentId: uid("i"),
+      secret,
+      conversationId: uid("h"),
+      attachmentId: uid("i"),
     });
     expect(sessionDocKey).not.toBe(deriveSessionWorkspaceKey({ secret, conversationId: uid("h") }));
   });
@@ -75,7 +87,8 @@ describe("processAttachment", () => {
     });
     client.uploadDocument = upload;
 
-    const getDoc = vi.fn()
+    const getDoc = vi
+      .fn()
       .mockResolvedValueOnce({
         apiVersion: "1",
         documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId }),
@@ -106,10 +119,12 @@ describe("processAttachment", () => {
 
     expect(result).toEqual({ status: "ready" });
     expect(upload).toHaveBeenCalledOnce();
-    expect(upload.mock.calls[0]?.[1]).toEqual(expect.objectContaining({
-      filename: "policy.txt",
-      pipelineHash: "b".repeat(64),
-    }));
+    expect(upload.mock.calls[0]?.[1]).toEqual(
+      expect.objectContaining({
+        filename: "policy.txt",
+        pipelineHash: "b".repeat(64),
+      }),
+    );
     expect(getDoc).toHaveBeenCalledTimes(2);
   });
 
@@ -201,11 +216,15 @@ describe("parseAttachment", () => {
     const markdown = new TextEncoder().encode("# parsed");
     const checksum = async (value: Uint8Array) =>
       Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", value as BufferSource)))
-        .map((b) => b.toString(16).padStart(2, "0")).join("");
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId }),
-        status: "completed", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId }),
+        status: "completed",
+        replayed: false,
+        failure: null,
       }),
       getParseManifest: vi.fn().mockResolvedValue({
         apiVersion: "1",
@@ -217,7 +236,10 @@ describe("parseAttachment", () => {
         canonicalMediaType: "text/plain",
         sectionCount: 1,
         statistics: {
-          textLength: 8, headingCount: 1, tableCount: 0, formulaCount: 0,
+          textLength: 8,
+          headingCount: 1,
+          tableCount: 0,
+          formulaCount: 0,
           visualDescriptionCount: 0,
         },
         artifacts: { markdown: "markdown", derivative: null },
@@ -240,7 +262,8 @@ describe("parseAttachment", () => {
     expect(parsed).toMatchObject({
       parseJobKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId }),
       parserVersion: "parser-1",
-      locationSummary: "sections=1,textLength=8,headings=1,tables=0,formulas=0,visualDescriptions=0",
+      locationSummary:
+        "sections=1,textLength=8,headings=1,tables=0,formulas=0,visualDescriptions=0",
     });
     expect(parsed.markdown).toEqual(markdown);
     expect(client.createParseJob).toHaveBeenCalledOnce();
@@ -257,64 +280,97 @@ describe("parseAttachment", () => {
   it("surfaces parser quality-floor failures as safe codes", async () => {
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "e".repeat(64), status: "failed", replayed: false,
+        apiVersion: "1",
+        parseJobKey: "e".repeat(64),
+        status: "failed",
+        replayed: false,
         failure: { code: "QUALITY_FLOOR_NOT_MET", retryable: false },
       }),
     } as unknown as LightRagClient;
-    await expect(parseAttachment({
-      bytes: new Uint8Array([1]),
-      mime: "text/plain",
-      conversationId: uid("quality-conv"),
-      attachmentId: uid("quality-att"),
-      secret,
-      client,
-    })).rejects.toMatchObject({ code: "QUALITY_FLOOR_NOT_MET" });
+    await expect(
+      parseAttachment({
+        bytes: new Uint8Array([1]),
+        mime: "text/plain",
+        conversationId: uid("quality-conv"),
+        attachmentId: uid("quality-att"),
+        secret,
+        client,
+      }),
+    ).rejects.toMatchObject({ code: "QUALITY_FLOOR_NOT_MET" });
   });
 
   it("maps parser polling exhaustion to PROCESSING_TIMEOUT", async () => {
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "e".repeat(64), status: "queued", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "e".repeat(64),
+        status: "queued",
+        replayed: false,
+        failure: null,
       }),
       getParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "e".repeat(64), status: "parsing", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "e".repeat(64),
+        status: "parsing",
+        replayed: false,
+        failure: null,
       }),
     } as unknown as LightRagClient;
-    await expect(parseAttachment({
-      bytes: new Uint8Array([1]),
-      mime: "text/plain",
-      conversationId: uid("timeout-conv"),
-      attachmentId: uid("timeout-att"),
-      secret,
-      client,
-      pollIntervalMs: 0,
-      maxPolls: 1,
-    })).rejects.toMatchObject({ code: "PROCESSING_TIMEOUT" });
+    await expect(
+      parseAttachment({
+        bytes: new Uint8Array([1]),
+        mime: "text/plain",
+        conversationId: uid("timeout-conv"),
+        attachmentId: uid("timeout-att"),
+        secret,
+        client,
+        pollIntervalMs: 0,
+        maxPolls: 1,
+      }),
+    ).rejects.toMatchObject({ code: "PROCESSING_TIMEOUT" });
   });
 
   it("rejects an input checksum mismatch before downloading Markdown", async () => {
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "f".repeat(64), status: "completed", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "f".repeat(64),
+        status: "completed",
+        replayed: false,
+        failure: null,
       }),
       getParseManifest: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "f".repeat(64), parserVersion: "parser-1",
-        pipelineVersion: "b".repeat(64), inputChecksum: "0".repeat(64), markdownChecksum: "1".repeat(64),
-        canonicalMediaType: "text/plain", sectionCount: 0,
-        statistics: { textLength: 0, headingCount: 0, tableCount: 0, formulaCount: 0, visualDescriptionCount: 0 },
-        artifacts: { markdown: "markdown", derivative: null }, warnings: [],
+        apiVersion: "1",
+        parseJobKey: "f".repeat(64),
+        parserVersion: "parser-1",
+        pipelineVersion: "b".repeat(64),
+        inputChecksum: "0".repeat(64),
+        markdownChecksum: "1".repeat(64),
+        canonicalMediaType: "text/plain",
+        sectionCount: 0,
+        statistics: {
+          textLength: 0,
+          headingCount: 0,
+          tableCount: 0,
+          formulaCount: 0,
+          visualDescriptionCount: 0,
+        },
+        artifacts: { markdown: "markdown", derivative: null },
+        warnings: [],
         expiresAt: "2026-08-01T00:00:00+00:00",
       }),
       downloadParseMarkdown: vi.fn(),
     } as unknown as LightRagClient;
-    await expect(parseAttachment({
-      bytes: new Uint8Array([1]),
-      mime: "text/plain",
-      conversationId: uid("input-conv"),
-      attachmentId: uid("input-att"),
-      secret,
-      client,
-    })).rejects.toMatchObject({ code: "INPUT_CHECKSUM_MISMATCH" });
+    await expect(
+      parseAttachment({
+        bytes: new Uint8Array([1]),
+        mime: "text/plain",
+        conversationId: uid("input-conv"),
+        attachmentId: uid("input-att"),
+        secret,
+        client,
+      }),
+    ).rejects.toMatchObject({ code: "INPUT_CHECKSUM_MISMATCH" });
     expect(client.downloadParseMarkdown).not.toHaveBeenCalled();
   });
 
@@ -322,28 +378,44 @@ describe("parseAttachment", () => {
     const markdown = new Uint8Array([9, 8, 7]);
     const client = {
       createParseJob: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "1".repeat(64), status: "completed", replayed: false, failure: null,
+        apiVersion: "1",
+        parseJobKey: "1".repeat(64),
+        status: "completed",
+        replayed: false,
+        failure: null,
       }),
       getParseManifest: vi.fn().mockResolvedValue({
-        apiVersion: "1", parseJobKey: "1".repeat(64), parserVersion: "parser-1",
+        apiVersion: "1",
+        parseJobKey: "1".repeat(64),
+        parserVersion: "parser-1",
         pipelineVersion: "b".repeat(64),
         inputChecksum: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
         markdownChecksum: "2".repeat(64),
-        canonicalMediaType: "text/plain", sectionCount: 0,
-        statistics: { textLength: 0, headingCount: 0, tableCount: 0, formulaCount: 0, visualDescriptionCount: 0 },
-        artifacts: { markdown: "markdown", derivative: null }, warnings: [],
+        canonicalMediaType: "text/plain",
+        sectionCount: 0,
+        statistics: {
+          textLength: 0,
+          headingCount: 0,
+          tableCount: 0,
+          formulaCount: 0,
+          visualDescriptionCount: 0,
+        },
+        artifacts: { markdown: "markdown", derivative: null },
+        warnings: [],
         expiresAt: "2026-08-01T00:00:00+00:00",
       }),
       downloadParseMarkdown: vi.fn().mockResolvedValue(markdown),
     } as unknown as LightRagClient;
-    await expect(parseAttachment({
-      bytes: new Uint8Array(),
-      mime: "text/plain",
-      conversationId: uid("markdown-conv"),
-      attachmentId: uid("markdown-att"),
-      secret,
-      client,
-    })).rejects.toMatchObject({ code: "MARKDOWN_CHECKSUM_MISMATCH" });
+    await expect(
+      parseAttachment({
+        bytes: new Uint8Array(),
+        mime: "text/plain",
+        conversationId: uid("markdown-conv"),
+        attachmentId: uid("markdown-att"),
+        secret,
+        client,
+      }),
+    ).rejects.toMatchObject({ code: "MARKDOWN_CHECKSUM_MISMATCH" });
     expect(markdown).toEqual(new Uint8Array([0, 0, 0]));
   });
 });

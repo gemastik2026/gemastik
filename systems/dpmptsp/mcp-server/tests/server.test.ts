@@ -15,17 +15,23 @@ function mockClient(overrides: Partial<InstitutionClient> = {}): InstitutionClie
       { code: "advertisement_permit", name: "Izin Reklame" },
       { code: "health_worker_permit", name: "Izin Tenaga Kesehatan" },
     ]),
-    getRequirements: vi.fn().mockResolvedValue({ service_code: "research_clearance", fields: [], documents: [] }),
-    validate: vi.fn().mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
+    getRequirements: vi
+      .fn()
+      .mockResolvedValue({ service_code: "research_clearance", fields: [], documents: [] }),
+    validate: vi
+      .fn()
+      .mockResolvedValue({ valid: true, missing_fields: [], missing_documents: [], issues: [] }),
     submit: vi.fn().mockResolvedValue({ status: "submitted", ticket_number: "DPM-2026-0001" }),
     status: vi.fn().mockResolvedValue({
-      items: [{
-        ticket_number: "DPM-2026-0001",
-        service_code: "research_clearance",
-        status: "under_review",
-        submitted_at: "2026-08-14T00:00:00Z",
-        updated_at: "2026-08-14T00:00:00Z",
-      }],
+      items: [
+        {
+          ticket_number: "DPM-2026-0001",
+          service_code: "research_clearance",
+          status: "under_review",
+          submitted_at: "2026-08-14T00:00:00Z",
+          updated_at: "2026-08-14T00:00:00Z",
+        },
+      ],
       page: 1,
       page_size: 1,
       total_items: 1,
@@ -61,12 +67,18 @@ describe("DPMPTSP MCP contract", () => {
         "dpmptsp.validate_research_clearance",
       ]);
       expect(listed.tools.every((tool) => tool.outputSchema)).toBe(true);
-      const submit = listed.tools.find((tool) => tool.name === "dpmptsp.submit_health_worker_permit");
+      const submit = listed.tools.find(
+        (tool) => tool.name === "dpmptsp.submit_health_worker_permit",
+      );
       expect(submit?.annotations?.readOnlyHint).toBe(false);
-      expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe("dpmptsp.validate_health_worker_permit");
+      expect(submit?._meta?.["gov.gemastik/validationTool"]).toBe(
+        "dpmptsp.validate_health_worker_permit",
+      );
       expect(submit?._meta?.["gov.gemastik/serviceCode"]).toBe("health_worker_permit");
       expect(submit?._meta?.["gov.gemastik/operationRole"]).toBe("submission");
-      const validate = listed.tools.find((tool) => tool.name === "dpmptsp.validate_health_worker_permit");
+      const validate = listed.tools.find(
+        (tool) => tool.name === "dpmptsp.validate_health_worker_permit",
+      );
       expect(validate?._meta?.["gov.gemastik/serviceCode"]).toBe("health_worker_permit");
       expect(validate?._meta?.["gov.gemastik/operationRole"]).toBe("validation");
     } finally {
@@ -81,14 +93,23 @@ describe("DPMPTSP MCP contract", () => {
     try {
       const services = await mcpClient.callTool({ name: "dpmptsp.list_services", arguments: {} });
       expect((services.structuredContent as { data: unknown[] }).data).toHaveLength(3);
-      await mcpClient.callTool({ name: "dpmptsp.get_requirements", arguments: { service_code: "research_clearance" } });
+      await mcpClient.callTool({
+        name: "dpmptsp.get_requirements",
+        arguments: { service_code: "research_clearance" },
+      });
       await mcpClient.callTool({
         name: "dpmptsp.get_application_status",
         arguments: { nik: "1234567890123456", page: 2, page_size: 5 },
       });
       expect(client.listServices).toHaveBeenCalledTimes(1);
-      expect(client.getRequirements).toHaveBeenCalledWith("research_clearance", expect.any(AbortSignal));
-      expect(client.status).toHaveBeenCalledWith({ nik: "1234567890123456", page: 2, page_size: 5 }, expect.any(AbortSignal));
+      expect(client.getRequirements).toHaveBeenCalledWith(
+        "research_clearance",
+        expect.any(AbortSignal),
+      );
+      expect(client.status).toHaveBeenCalledWith(
+        { nik: "1234567890123456", page: 2, page_size: 5 },
+        expect.any(AbortSignal),
+      );
     } finally {
       await mcpClient.close();
       await server.close();
@@ -97,7 +118,12 @@ describe("DPMPTSP MCP contract", () => {
 
   it("always validates before submitting and blocks an invalid mutation", async () => {
     const client = mockClient({
-      validate: vi.fn().mockResolvedValue({ valid: false, missing_fields: ["nomor_izin"], missing_documents: [], issues: [] }),
+      validate: vi.fn().mockResolvedValue({
+        valid: false,
+        missing_fields: ["nomor_izin"],
+        missing_documents: [],
+        issues: [],
+      }),
     });
     const { server, mcpClient } = await connected(client);
     try {
@@ -126,12 +152,25 @@ describe("DPMPTSP MCP contract", () => {
         name: "dpmptsp.submit_research_clearance",
         arguments: {
           payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
-          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 2, data: "AQI=", sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222" }],
+          documents: [
+            {
+              field_key: "proposal",
+              filename: "proposal.pdf",
+              mime_type: "application/pdf",
+              size_bytes: 2,
+              data: "AQI=",
+              sha256: "a12871fee210fb8619291eaea194581cbd2531e4b23759d225f6806923f63222",
+            },
+          ],
           idempotency_key: "123e4567-e89b-12d3-a456-426614174000",
         },
       });
       expect(result.isError).not.toBe(true);
-      expect(client.validate).toHaveBeenCalledWith("research_clearance", expect.objectContaining({ payload: expect.any(Object) }), expect.any(AbortSignal));
+      expect(client.validate).toHaveBeenCalledWith(
+        "research_clearance",
+        expect.objectContaining({ payload: expect.any(Object) }),
+        expect.any(AbortSignal),
+      );
       expect(client.validate).not.toHaveBeenCalledWith(
         "research_clearance",
         expect.objectContaining({ idempotency_key: expect.any(String) }),
@@ -152,7 +191,9 @@ describe("DPMPTSP MCP contract", () => {
         expect.any(String),
         expect.any(AbortSignal),
       );
-      expect((result.structuredContent as { data: { ticket_number: string } }).data.ticket_number).toBe("DPM-2026-0001");
+      expect(
+        (result.structuredContent as { data: { ticket_number: string } }).data.ticket_number,
+      ).toBe("DPM-2026-0001");
     } finally {
       await mcpClient.close();
       await server.close();
@@ -167,7 +208,14 @@ describe("DPMPTSP MCP contract", () => {
         name: "dpmptsp.submit_research_clearance",
         arguments: {
           payload: { nama_pemohon: "Budi Santoso", judul_penelitian: "Pelayanan publik" },
-          documents: [{ field_key: "proposal", filename: "proposal.pdf", mime_type: "application/pdf", size_bytes: 3 }],
+          documents: [
+            {
+              field_key: "proposal",
+              filename: "proposal.pdf",
+              mime_type: "application/pdf",
+              size_bytes: 3,
+            },
+          ],
           idempotency_key: "223e4567-e89b-12d3-a456-426614174000",
         },
       });

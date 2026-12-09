@@ -92,23 +92,29 @@ export function ServiceSections() {
           <div className="service-promise__copy">
             <h2 id="promise-title">Layanan publik dalam satu percakapan</h2>
             <p>
-              Mulai dari kebutuhan Anda. Gov-Agent membantu menemukan informasi dan
-              alur layanan yang relevan dengan bahasa yang mudah dipahami.
+              Mulai dari kebutuhan Anda. Gov-Agent membantu menemukan informasi dan alur layanan
+              yang relevan dengan bahasa yang mudah dipahami.
             </p>
           </div>
           <div className="promise-list">
             <div>
-              <span><Sparkles aria-hidden="true" /></span>
+              <span>
+                <Sparkles aria-hidden="true" />
+              </span>
               <strong>Bahasa sederhana</strong>
               <small>Tak perlu hafal istilah birokrasi.</small>
             </div>
             <div>
-              <span><TimerReset aria-hidden="true" /></span>
+              <span>
+                <TimerReset aria-hidden="true" />
+              </span>
               <strong>Akses lebih cepat</strong>
               <small>Mulai layanan dari satu pintu.</small>
             </div>
             <div>
-              <span><ShieldCheck aria-hidden="true" /></span>
+              <span>
+                <ShieldCheck aria-hidden="true" />
+              </span>
               <strong>Tetap terkendali</strong>
               <small>Keputusan akhir tetap pada petugas.</small>
             </div>
@@ -122,9 +128,7 @@ export function ServiceSections() {
             <strong>Pemkab Bojonegoro × Gov-Agent</strong>
             <span>Prototipe layanan publik digital.</span>
           </div>
-          <p>
-            Prototipe tidak menyimpan data pribadi atau mengirim percakapan ke server.
-          </p>
+          <p>Prototipe tidak menyimpan data pribadi atau mengirim percakapan ke server.</p>
         </div>
       </footer>
     </>

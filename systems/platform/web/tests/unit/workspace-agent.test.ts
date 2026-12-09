@@ -20,8 +20,9 @@ describe("workspace agent invariant", () => {
     { agents: [] as WorkspaceAgent[], count: 0 },
     { agents: [agent, { ...agent, id: "00000000-0000-4000-8000-000000000103" }], count: 2 },
   ])("rejects an invariant count of $count", ({ agents, count }) => {
-    expect(() => requireSingleWorkspaceAgent(institutionId, agents))
-      .toThrow(WorkspaceAgentInvariantError);
+    expect(() => requireSingleWorkspaceAgent(institutionId, agents)).toThrow(
+      WorkspaceAgentInvariantError,
+    );
     try {
       requireSingleWorkspaceAgent(institutionId, agents);
     } catch (error) {

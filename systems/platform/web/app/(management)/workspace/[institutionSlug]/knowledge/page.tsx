@@ -23,8 +23,19 @@ const typeOptions = [
 ] as const;
 
 const statusOrder: KnowledgeProcessingStatus[] = [
-  "awaiting_review", "ready", "parsing", "indexing", "pending", "processing",
-  "rejected", "parse_failed", "index_failed", "failed", "uploaded", "approved", "superseded",
+  "awaiting_review",
+  "ready",
+  "parsing",
+  "indexing",
+  "pending",
+  "processing",
+  "rejected",
+  "parse_failed",
+  "index_failed",
+  "failed",
+  "uploaded",
+  "approved",
+  "superseded",
 ];
 
 const statusLabels: Record<KnowledgeProcessingStatus, string> = {
@@ -43,7 +54,10 @@ const statusLabels: Record<KnowledgeProcessingStatus, string> = {
   superseded: "Tergantikan",
 };
 
-export default async function KnowledgePage({ params, searchParams }: {
+export default async function KnowledgePage({
+  params,
+  searchParams,
+}: {
   params: Promise<{ institutionSlug: string }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
@@ -71,55 +85,94 @@ export default async function KnowledgePage({ params, searchParams }: {
       <PageHeader
         title="Knowledge Items"
         description="Konten terindeks dan status pemrosesannya. Gunakan Web Scraping untuk sumber dari situs web."
-        action={<AddSourceSurface
-          onSubmit={addSourceAction.bind(null, institutionSlug)}
-          batchBasePath={`/workspace/${institutionSlug}/knowledge/batches`}
-        />}
+        action={
+          <AddSourceSurface
+            onSubmit={addSourceAction.bind(null, institutionSlug)}
+            batchBasePath={`/workspace/${institutionSlug}/knowledge/batches`}
+          />
+        }
       />
       <KnowledgeIntakeQueue institutionSlug={institutionSlug} items={intake} />
       <CollectionToolbar
         search={query.search ?? ""}
         searchLabel="Cari sumber"
-        filters={<>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Jenis
-            <select name="type" defaultValue={query.type ?? ""} className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors">
-              {typeOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
-            </select>
-          </label>
-          <label className="flex flex-col gap-1.5 text-sm font-medium">
-            Status
-            <select name="status" defaultValue={query.status ?? ""} className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors">
-              <option value="">Semua status</option>
-              {statusOrder.map((status) => <option key={status} value={status}>{statusLabels[status]}</option>)}
-            </select>
-          </label>
-        </>}
+        filters={
+          <>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Jenis
+              <select
+                name="type"
+                defaultValue={query.type ?? ""}
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
+              >
+                {typeOptions.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1.5 text-sm font-medium">
+              Status
+              <select
+                name="status"
+                defaultValue={query.status ?? ""}
+                className="flex h-9 w-full rounded-lg border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors"
+              >
+                <option value="">Semua status</option>
+                {statusOrder.map((status) => (
+                  <option key={status} value={status}>
+                    {statusLabels[status]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </>
+        }
       />
       <div role="group" aria-label="Jumlah berdasarkan status" className="flex flex-wrap gap-2">
-        {statusOrder.filter((status) => page.statusCounts[status] > 0).map((status) => (
-          <a
-            key={status}
-            href={hrefWithQuery(pathname, current, { status: status === query.status ? null : status, cursor: null })}
-            className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-input px-3 text-sm font-medium transition-colors ${
-              status === query.status ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
-            }`}
-            aria-current={status === query.status ? "true" : undefined}
-          >
-            {statusLabels[status]} {page.statusCounts[status]}
-          </a>
-        ))}
+        {statusOrder
+          .filter((status) => page.statusCounts[status] > 0)
+          .map((status) => (
+            <a
+              key={status}
+              href={hrefWithQuery(pathname, current, {
+                status: status === query.status ? null : status,
+                cursor: null,
+              })}
+              className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-input px-3 text-sm font-medium transition-colors ${
+                status === query.status
+                  ? "border-primary bg-primary text-primary-foreground"
+                  : "text-muted-foreground hover:bg-muted hover:text-foreground"
+              }`}
+              aria-current={status === query.status ? "true" : undefined}
+            >
+              {statusLabels[status]} {page.statusCounts[status]}
+            </a>
+          ))}
       </div>
-      {page.items.length
-        ? <KnowledgeItemCollection routeContext={routeContext} items={page.items} />
-        : <PageState
-            kind={page.filtered ? "filtered-empty" : "empty"}
-            title={page.filtered ? "Tidak ada Knowledge Items" : "Belum ada Knowledge Items"}
-            description={page.filtered ? "Ubah filter status untuk melihat item lain." : "Indeks sumber terlebih dahulu untuk melihatnya di sini."}
-          />}
+      {page.items.length ? (
+        <KnowledgeItemCollection routeContext={routeContext} items={page.items} />
+      ) : (
+        <PageState
+          kind={page.filtered ? "filtered-empty" : "empty"}
+          title={page.filtered ? "Tidak ada Knowledge Items" : "Belum ada Knowledge Items"}
+          description={
+            page.filtered
+              ? "Ubah filter status untuk melihat item lain."
+              : "Indeks sumber terlebih dahulu untuk melihatnya di sini."
+          }
+        />
+      )}
       <CursorPagination
-        previousHref={page.previousCursor ? hrefWithQuery(pathname, current, { cursor: page.previousCursor }) : null}
-        nextHref={page.nextCursor ? hrefWithQuery(pathname, current, { cursor: page.nextCursor }) : null}
+        previousHref={
+          page.previousCursor
+            ? hrefWithQuery(pathname, current, { cursor: page.previousCursor })
+            : null
+        }
+        nextHref={
+          page.nextCursor ? hrefWithQuery(pathname, current, { cursor: page.nextCursor }) : null
+        }
       />
     </div>
   );

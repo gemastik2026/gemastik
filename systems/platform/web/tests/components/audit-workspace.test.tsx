@@ -18,16 +18,18 @@ const event = {
 
 describe("shared audit workspace", () => {
   it("renders the Platform owner filter, owner column, and owner label", () => {
-    render(<AuditWorkspace
-      scope="platform"
-      filters={{ owner: institutionId }}
-      ownerOptions={[{ value: institutionId, label: "PPID A" }]}
-      events={[{ ...event, ownerLabel: "PPID A" }]}
-      previousCursor={null}
-      nextCursor={null}
-      pathname="/platform/audit"
-      current={{ owner: institutionId }}
-    />);
+    render(
+      <AuditWorkspace
+        scope="platform"
+        filters={{ owner: institutionId }}
+        ownerOptions={[{ value: institutionId, label: "PPID A" }]}
+        events={[{ ...event, ownerLabel: "PPID A" }]}
+        previousCursor={null}
+        nextCursor={null}
+        pathname="/platform/audit"
+        current={{ owner: institutionId }}
+      />,
+    );
 
     expect(screen.getByLabelText("Pemilik aktivitas")).toBeInTheDocument();
     expect(screen.getByRole("columnheader", { name: "Pemilik" })).toBeInTheDocument();
@@ -35,60 +37,71 @@ describe("shared audit workspace", () => {
   });
 
   it("does not render Platform owner controls for workspace audit", () => {
-    render(<AuditWorkspace
-      scope="workspace"
-      filters={{}}
-      events={[event]}
-      previousCursor={null}
-      nextCursor={null}
-      pathname="/workspace/ppid/audit"
-      current={{}}
-    />);
+    render(
+      <AuditWorkspace
+        scope="workspace"
+        filters={{}}
+        events={[event]}
+        previousCursor={null}
+        nextCursor={null}
+        pathname="/workspace/ppid/audit"
+        current={{}}
+      />,
+    );
 
     expect(screen.queryByLabelText("Pemilik aktivitas")).not.toBeInTheDocument();
     expect(screen.queryByRole("columnheader", { name: "Pemilik" })).not.toBeInTheDocument();
   });
 
   it("shows a human-readable owner chip and clears its cursor", () => {
-    render(<AuditWorkspace
-      scope="platform"
-      filters={{ owner: institutionId }}
-      ownerOptions={[{ value: institutionId, label: "PPID A" }]}
-      events={[]}
-      previousCursor={null}
-      nextCursor={null}
-      pathname="/platform/audit"
-      current={{ owner: institutionId, cursor: "opaque-cursor" }}
-    />);
+    render(
+      <AuditWorkspace
+        scope="platform"
+        filters={{ owner: institutionId }}
+        ownerOptions={[{ value: institutionId, label: "PPID A" }]}
+        events={[]}
+        previousCursor={null}
+        nextCursor={null}
+        pathname="/platform/audit"
+        current={{ owner: institutionId, cursor: "opaque-cursor" }}
+      />,
+    );
 
     expect(screen.getByText("Pemilik: PPID A")).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Hapus filter Pemilik" })).toHaveAttribute("href", "/platform/audit");
+    expect(screen.getByRole("link", { name: "Hapus filter Pemilik" })).toHaveAttribute(
+      "href",
+      "/platform/audit",
+    );
   });
 
   it("keeps empty and filtered-empty states distinct", () => {
-    const { unmount } = render(<AuditWorkspace
-      scope="platform"
-      filters={{}}
-      ownerOptions={[]}
-      events={[]}
-      previousCursor={null}
-      nextCursor={null}
-      pathname="/platform/audit"
-      current={{}}
-    />);
+    const { unmount } = render(
+      <AuditWorkspace
+        scope="platform"
+        filters={{}}
+        ownerOptions={[]}
+        events={[]}
+        previousCursor={null}
+        nextCursor={null}
+        pathname="/platform/audit"
+        current={{}}
+      />,
+    );
     expect(screen.getByText("Belum ada aktivitas")).toBeInTheDocument();
     unmount();
 
-    render(<AuditWorkspace
-      scope="platform"
-      filters={{ owner: institutionId }}
-      ownerOptions={[{ value: institutionId, label: "PPID A" }]}
-      events={[]}
-      previousCursor={null}
-      nextCursor={null}
-      pathname="/platform/audit"
-      current={{ owner: institutionId }}
-    />);
+    render(
+      <AuditWorkspace
+        scope="platform"
+        filters={{ owner: institutionId }}
+        ownerOptions={[{ value: institutionId, label: "PPID A" }]}
+        events={[]}
+        previousCursor={null}
+        nextCursor={null}
+        pathname="/platform/audit"
+        current={{ owner: institutionId }}
+      />,
+    );
     expect(screen.getByText("Tidak ada aktivitas yang cocok")).toBeInTheDocument();
   });
 });

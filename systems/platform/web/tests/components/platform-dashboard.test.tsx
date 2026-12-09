@@ -10,14 +10,16 @@ const fixture: PlatformDashboardData = {
   mcp: { total: 4, healthy: 3, attention: 1 },
   activity: {
     status: "loaded",
-    items: [{
-      id: 1,
-      action: "knowledge.published",
-      objectType: "knowledge_source",
-      result: "success",
-      createdAt: "2026-08-12T07:13:57.000Z",
-      ownerLabel: "PPID A",
-    }],
+    items: [
+      {
+        id: 1,
+        action: "knowledge.published",
+        objectType: "knowledge_source",
+        result: "success",
+        createdAt: "2026-08-12T07:13:57.000Z",
+        ownerLabel: "PPID A",
+      },
+    ],
   },
   generatedAt: "2026-08-12T10:00:00.000Z",
 };

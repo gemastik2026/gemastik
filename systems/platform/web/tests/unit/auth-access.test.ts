@@ -18,10 +18,7 @@ import {
   authorizeWorkspace,
   requireInstitutionAdmin,
 } from "@/lib/auth/access";
-import {
-  requireApiInstitutionAdmin,
-  requireApiPlatformAdmin,
-} from "@/lib/api/auth";
+import { requireApiInstitutionAdmin, requireApiPlatformAdmin } from "@/lib/api/auth";
 
 const admin: VerifiedActor = {
   id: "00000000-0000-4000-8000-000000000001",
@@ -29,15 +26,17 @@ const admin: VerifiedActor = {
   displayName: "Admin",
   globalRole: null,
   disabled: false,
-  memberships: [{
-    institutionId: "00000000-0000-4000-8000-000000000010",
-    institutionSlug: "ppid-bojonegoro",
-    institutionName: "PPID Bojonegoro",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  }],
+  memberships: [
+    {
+      institutionId: "00000000-0000-4000-8000-000000000010",
+      institutionSlug: "ppid-bojonegoro",
+      institutionName: "PPID Bojonegoro",
+      institutionLogoUrl: "",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    },
+  ],
 };
 
 const member: VerifiedActor = {
@@ -81,19 +80,30 @@ function mockActor(actor: VerifiedActor | null) {
 describe("authorization", () => {
   it("keeps the two roles mutually exclusive", () => {
     expect(() => authorizePlatform(admin)).toThrow("platform_admin required");
-    expect(authorizeWorkspace(admin, "ppid-bojonegoro").institutionId)
-      .toBe("00000000-0000-4000-8000-000000000010");
+    expect(authorizeWorkspace(admin, "ppid-bojonegoro").institutionId).toBe(
+      "00000000-0000-4000-8000-000000000010",
+    );
   });
 
   it("blocks disabled institutions and memberships", () => {
-    expect(() => authorizeWorkspace({
-      ...admin,
-      memberships: [{ ...admin.memberships[0], institutionStatus: "inactive" }],
-    }, "ppid-bojonegoro")).toThrow("institution inactive");
-    expect(() => authorizeWorkspace({
-      ...admin,
-      memberships: [{ ...admin.memberships[0], membershipStatus: "inactive" }],
-    }, "ppid-bojonegoro")).toThrow("membership inactive");
+    expect(() =>
+      authorizeWorkspace(
+        {
+          ...admin,
+          memberships: [{ ...admin.memberships[0], institutionStatus: "inactive" }],
+        },
+        "ppid-bojonegoro",
+      ),
+    ).toThrow("institution inactive");
+    expect(() =>
+      authorizeWorkspace(
+        {
+          ...admin,
+          memberships: [{ ...admin.memberships[0], membershipStatus: "inactive" }],
+        },
+        "ppid-bojonegoro",
+      ),
+    ).toThrow("membership inactive");
   });
 
   it("rejects an account with more than one active institution membership", () => {
@@ -110,15 +120,17 @@ describe("authorization", () => {
       ],
     };
 
-    expect(() => authorizeWorkspace(ambiguous, "ppid-bojonegoro"))
-      .toThrow("single active institution membership required");
+    expect(() => authorizeWorkspace(ambiguous, "ppid-bojonegoro")).toThrow(
+      "single active institution membership required",
+    );
   });
 
   it("does not treat platform role as tenant membership", () => {
     const platform = { ...admin, globalRole: "platform_admin" as const, memberships: [] };
     expect(authorizePlatform(platform).id).toBe(platform.id);
-    expect(() => authorizeWorkspace(platform, "ppid-bojonegoro"))
-      .toThrow("institution membership required");
+    expect(() => authorizeWorkspace(platform, "ppid-bojonegoro")).toThrow(
+      "institution membership required",
+    );
   });
 });
 
@@ -126,29 +138,40 @@ describe("authorizeInstitutionAdmin", () => {
   it("returns the membership when the active membership role is institution_admin", () => {
     const membership = authorizeInstitutionAdmin(admin, "ppid-bojonegoro");
     expect(membership.role).toBe("institution_admin");
-    expect(membership.institutionId)
-      .toBe("00000000-0000-4000-8000-000000000010");
+    expect(membership.institutionId).toBe("00000000-0000-4000-8000-000000000010");
   });
 
   it("rejects a regular active institution member", () => {
-    expect(() => authorizeInstitutionAdmin(member, "ppid-bojonegoro"))
-      .toThrow("institution admin required");
+    expect(() => authorizeInstitutionAdmin(member, "ppid-bojonegoro")).toThrow(
+      "institution admin required",
+    );
   });
 
   it("still rejects inactive institutions and memberships before the role check", () => {
-    expect(() => authorizeInstitutionAdmin({
-      ...admin,
-      memberships: [{ ...admin.memberships[0], institutionStatus: "inactive" }],
-    }, "ppid-bojonegoro")).toThrow("institution inactive");
-    expect(() => authorizeInstitutionAdmin({
-      ...admin,
-      memberships: [{ ...admin.memberships[0], membershipStatus: "inactive" }],
-    }, "ppid-bojonegoro")).toThrow("membership inactive");
+    expect(() =>
+      authorizeInstitutionAdmin(
+        {
+          ...admin,
+          memberships: [{ ...admin.memberships[0], institutionStatus: "inactive" }],
+        },
+        "ppid-bojonegoro",
+      ),
+    ).toThrow("institution inactive");
+    expect(() =>
+      authorizeInstitutionAdmin(
+        {
+          ...admin,
+          memberships: [{ ...admin.memberships[0], membershipStatus: "inactive" }],
+        },
+        "ppid-bojonegoro",
+      ),
+    ).toThrow("membership inactive");
   });
 
   it("rejects a tenant mismatch for a membership in another workspace", () => {
-    expect(() => authorizeInstitutionAdmin(admin, "other-workspace"))
-      .toThrow("institution membership required");
+    expect(() => authorizeInstitutionAdmin(admin, "other-workspace")).toThrow(
+      "institution membership required",
+    );
   });
 });
 
@@ -159,14 +182,14 @@ describe("requireInstitutionAdmin (page helper)", () => {
 
   it("redirects to login when no verified actor exists", async () => {
     mockActor(null);
-    await expect(requireInstitutionAdmin("ppid-bojonegoro"))
-      .rejects.toThrow("redirect:/login");
+    await expect(requireInstitutionAdmin("ppid-bojonegoro")).rejects.toThrow("redirect:/login");
   });
 
   it("rejects a regular active institution member instead of redirecting to the workspace", async () => {
     mockActor(member);
-    await expect(requireInstitutionAdmin("ppid-bojonegoro"))
-      .rejects.toThrow("redirect:/login?error=workspace-blocked");
+    await expect(requireInstitutionAdmin("ppid-bojonegoro")).rejects.toThrow(
+      "redirect:/login?error=workspace-blocked",
+    );
   });
 
   it("returns the admin actor and membership for an institution admin", async () => {
@@ -184,8 +207,10 @@ describe("requireApiInstitutionAdmin", () => {
 
   it("returns a stable 401 API error when no verified actor exists", async () => {
     mockActor(null);
-    const caught = await requireApiInstitutionAdmin("ppid-bojonegoro")
-      .then(() => null, (error: unknown) => error);
+    const caught = await requireApiInstitutionAdmin("ppid-bojonegoro").then(
+      () => null,
+      (error: unknown) => error,
+    );
     expect(caught).toBeInstanceOf(ApiRequestError);
     expect((caught as ApiRequestError).status).toBe(401);
     expect((caught as ApiRequestError).code).toBe("UNAUTHENTICATED");
@@ -193,8 +218,10 @@ describe("requireApiInstitutionAdmin", () => {
 
   it("rejects a regular active institution member with the established 403 API authorization response", async () => {
     mockActor(member);
-    const caught = await requireApiInstitutionAdmin("ppid-bojonegoro")
-      .then(() => null, (error: unknown) => error);
+    const caught = await requireApiInstitutionAdmin("ppid-bojonegoro").then(
+      () => null,
+      (error: unknown) => error,
+    );
     expect(caught).toBeInstanceOf(ApiRequestError);
     expect((caught as ApiRequestError).status).toBe(403);
     expect((caught as ApiRequestError).code).toBe("INSTITUTION_ADMIN_REQUIRED");
@@ -202,8 +229,10 @@ describe("requireApiInstitutionAdmin", () => {
 
   it("returns the established 403 for a tenant mismatch", async () => {
     mockActor(admin);
-    const caught = await requireApiInstitutionAdmin("other-workspace")
-      .then(() => null, (error: unknown) => error);
+    const caught = await requireApiInstitutionAdmin("other-workspace").then(
+      () => null,
+      (error: unknown) => error,
+    );
     expect(caught).toBeInstanceOf(ApiRequestError);
     expect((caught as ApiRequestError).status).toBe(403);
     expect((caught as ApiRequestError).code).toBe("INSTITUTION_ADMIN_REQUIRED");
@@ -224,8 +253,10 @@ describe("requireApiPlatformAdmin", () => {
 
   it("returns a stable 401 API error when no verified actor exists", async () => {
     mockActor(null);
-    const caught = await requireApiPlatformAdmin()
-      .then(() => null, (error: unknown) => error);
+    const caught = await requireApiPlatformAdmin().then(
+      () => null,
+      (error: unknown) => error,
+    );
     expect(caught).toBeInstanceOf(ApiRequestError);
     expect((caught as ApiRequestError).status).toBe(401);
     expect((caught as ApiRequestError).code).toBe("UNAUTHENTICATED");
@@ -233,8 +264,10 @@ describe("requireApiPlatformAdmin", () => {
 
   it("rejects a verified actor without the platform role", async () => {
     mockActor(admin);
-    const caught = await requireApiPlatformAdmin()
-      .then(() => null, (error: unknown) => error);
+    const caught = await requireApiPlatformAdmin().then(
+      () => null,
+      (error: unknown) => error,
+    );
     expect(caught).toBeInstanceOf(ApiRequestError);
     expect((caught as ApiRequestError).status).toBe(403);
     expect((caught as ApiRequestError).code).toBe("PLATFORM_ADMIN_REQUIRED");

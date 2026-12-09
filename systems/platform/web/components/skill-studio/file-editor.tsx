@@ -20,9 +20,7 @@ export function FileEditor({
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between">
           <label className="text-sm font-medium">{file.path}</label>
-          <span className="text-xs text-muted-foreground">
-            {file.mimeType}
-          </span>
+          <span className="text-xs text-muted-foreground">{file.mimeType}</span>
         </div>
         {readOnly ? (
           <pre
@@ -57,7 +55,14 @@ export function FileEditor({
       </dl>
       <div className="mt-4 flex flex-wrap gap-2">
         {file.byteSize > 0 ? (
-          <Button type="button" variant="outline" size="sm" onClick={() => downloadBinary(file)}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              downloadBinary(file);
+            }}
+          >
             <DownloadIcon />
             Unduh
           </Button>
@@ -89,10 +94,10 @@ function formatBytes(bytes: number) {
   const k = 1024;
   const sizes = ["B", "KB", "MB", "GB"];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
-  return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+  return `${String(parseFloat((bytes / Math.pow(k, i)).toFixed(1)))} ${sizes[i]}`;
 }
 
-async function downloadBinary(file: SkillPackageFile) {
+function downloadBinary(file: SkillPackageFile) {
   // Binary download requires server-side staged content; for now, only staged files
   // can be downloaded. See inspectSkillUploadAction for staging flow.
   if (file.stagedFileToken) {

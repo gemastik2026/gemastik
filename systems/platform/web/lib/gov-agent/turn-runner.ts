@@ -1,24 +1,19 @@
 import "server-only";
 
-import { ModelRefusalError, RunState, run, type AgentInputItem, type Session } from "@openai/agents";
+import {
+  ModelRefusalError,
+  RunState,
+  run,
+  type AgentInputItem,
+  type Session,
+} from "@openai/agents";
 import { ensureGovAgentSdkBootstrap } from "./sdk-bootstrap";
-import {
-  buildGovConversationAgent,
-  type AgentFactoryDeps,
-  type RunControl,
-} from "./agent-factory";
-import {
-  handleMutationInterruption,
-  initialGateState,
-  transitionGate,
-} from "./gatekeeper";
+import { buildGovConversationAgent, type AgentFactoryDeps, type RunControl } from "./agent-factory";
+import { handleMutationInterruption, initialGateState, transitionGate } from "./gatekeeper";
 import { submitToolName } from "./skill-tools";
 import { mapSdkStreamEvent } from "./stream-mapper";
-import {
-  GovConversationSession,
-  type StoredConversationMessage,
-} from "./conversation-session";
-import { answerInformation } from "@/lib/lightrag/information";
+import { GovConversationSession, type StoredConversationMessage } from "./conversation-session";
+import { type answerInformation } from "@/lib/lightrag/information";
 import type { DispatchMutationFn } from "./mutation-dispatch";
 import type { TurnAttachment, PreparedTurnModelInput } from "./attachments/runtime";
 import { buildTurnModelInput } from "./attachments/runtime";
@@ -108,10 +103,7 @@ export type TurnRunnerDeps = {
     operation: string;
     reviewVersion: number;
   }) => Promise<void>;
-  readAttachments: (input: {
-    query: string;
-    attachmentIds: string[];
-  }) => Promise<{
+  readAttachments: (input: { query: string; attachmentIds: string[] }) => Promise<{
     text: string;
     citations: Citation[];
     images?: Array<{
@@ -126,10 +118,13 @@ export type TurnRunnerDeps = {
       attachmentId: string;
       fieldKey: string;
     }>;
-  }) => Promise<string | {
-    message: string;
-    reviewVersion?: number;
-  }>;
+  }) => Promise<
+    | string
+    | {
+        message: string;
+        reviewVersion?: number;
+      }
+  >;
   loadHistory: (conversationId: string) => Promise<StoredConversationMessage[]>;
 };
 
@@ -165,8 +160,12 @@ export function redactNiksFromAssistantText(text: string): string {
 function parseStatusPageOutput(value: unknown): SafeStatusPage | null {
   let parsed = value;
   if (Array.isArray(parsed)) {
-    const text = parsed
-      .flatMap((entry) => entry && typeof entry === "object" && "text" in entry && typeof entry.text === "string" ? [entry.text] : [])
+    const text = (parsed as unknown[])
+      .flatMap((entry) =>
+        entry && typeof entry === "object" && "text" in entry && typeof entry.text === "string"
+          ? [entry.text]
+          : [],
+      )
       .join("");
     parsed = text;
   }
@@ -177,9 +176,13 @@ function parseStatusPageOutput(value: unknown): SafeStatusPage | null {
       return null;
     }
   }
-  if (parsed && typeof parsed === "object" && !Array.isArray(parsed)
-    && (parsed as { type?: unknown }).type === "text"
-    && typeof (parsed as { text?: unknown }).text === "string") {
+  if (
+    parsed &&
+    typeof parsed === "object" &&
+    !Array.isArray(parsed) &&
+    (parsed as { type?: unknown }).type === "text" &&
+    typeof (parsed as { text?: unknown }).text === "string"
+  ) {
     return parseStatusPageOutput((parsed as { text: string }).text);
   }
   // The MCP SDK returns a CallToolResult object in production, while the
@@ -188,8 +191,12 @@ function parseStatusPageOutput(value: unknown): SafeStatusPage | null {
   if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
     const result = parsed as { content?: unknown; structuredContent?: unknown };
     if (Array.isArray(result.content)) {
-      const text = result.content
-        .flatMap((entry) => entry && typeof entry === "object" && "text" in entry && typeof entry.text === "string" ? [entry.text] : [])
+      const text = (result.content as unknown[])
+        .flatMap((entry) =>
+          entry && typeof entry === "object" && "text" in entry && typeof entry.text === "string"
+            ? [entry.text]
+            : [],
+        )
         .join("");
       if (text) return parseStatusPageOutput(text);
     }
@@ -199,13 +206,20 @@ function parseStatusPageOutput(value: unknown): SafeStatusPage | null {
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
   const envelope = parsed as Record<string, unknown>;
-  const data = envelope.success === true && envelope.data && typeof envelope.data === "object"
-    ? envelope.data
-    : parsed;
-  if (!data || typeof data !== "object" || Array.isArray(data)) return null;
+  const data =
+    envelope.success === true && envelope.data && typeof envelope.data === "object"
+      ? envelope.data
+      : parsed;
+  if (typeof data !== "object" || Array.isArray(data)) return null;
   const page = data as Record<string, unknown>;
-  if (!Array.isArray(page.items) || typeof page.page !== "number" || typeof page.page_size !== "number"
-    || typeof page.total_items !== "number" || typeof page.total_pages !== "number") return null;
+  if (
+    !Array.isArray(page.items) ||
+    typeof page.page !== "number" ||
+    typeof page.page_size !== "number" ||
+    typeof page.total_items !== "number" ||
+    typeof page.total_pages !== "number"
+  )
+    return null;
   const items: SafeStatusPage["items"] = [];
   for (const candidate of page.items) {
     if (!candidate || typeof candidate !== "object" || Array.isArray(candidate)) return null;
@@ -215,18 +229,21 @@ function parseStatusPageOutput(value: unknown): SafeStatusPage | null {
     // requested information in `rincian_informasi`; normalize that safe shape
     // to the common status-page contract instead of discarding a valid result.
     if (typeof item.ticket_number !== "string" || typeof item.status !== "string") return null;
-    const serviceCode = typeof item.service_code === "string"
-      ? item.service_code
-      : typeof item.record_type === "string"
-        ? item.record_type
-        : null;
+    const serviceCode =
+      typeof item.service_code === "string"
+        ? item.service_code
+        : typeof item.record_type === "string"
+          ? item.record_type
+          : null;
     if (!serviceCode) return null;
     items.push({
       ticket_number: item.ticket_number,
       service_code: serviceCode,
       status: item.status,
       ...(typeof item.applicant === "string" ? { applicant: item.applicant } : {}),
-      ...(typeof item.rincian_informasi === "string" ? { rincian_informasi: item.rincian_informasi } : {}),
+      ...(typeof item.rincian_informasi === "string"
+        ? { rincian_informasi: item.rincian_informasi }
+        : {}),
       ...(typeof item.created_at === "string" ? { created_at: item.created_at } : {}),
       ...(typeof item.submitted_at === "string" ? { submitted_at: item.submitted_at } : {}),
       ...(typeof item.updated_at === "string" ? { updated_at: item.updated_at } : {}),
@@ -266,19 +283,28 @@ function statusToolForHistory(
   live: LiveGovAgent,
   history: StoredConversationMessage[],
 ): LiveGovAgent["tools"][number] | null {
-  const candidates = live.tools.filter((tool) =>
-    tool.available
-    && (tool.operationRole === "status" || /status|lookup/i.test(`${tool.name} ${tool.runtimeName}`)),
+  const candidates = live.tools.filter(
+    (tool) =>
+      tool.available &&
+      (tool.operationRole === "status" ||
+        /status|lookup/i.test(`${tool.name} ${tool.runtimeName}`)),
   );
-  const historyText = history.map((message) => message.content).join(" ").toLowerCase();
+  const historyText = history
+    .map((message) => message.content)
+    .join(" ")
+    .toLowerCase();
   if (candidates.length === 0) return null;
   if (candidates.length === 1) {
     const candidateAliases = statusToolAliases(candidates[0]);
     const historySignals = live.tools
       .filter((tool) => /status|lookup/i.test(`${tool.name} ${tool.runtimeName}`))
       .flatMap(statusToolAliases)
-      .filter((alias, index, aliases) => aliases.indexOf(alias) === index && historyText.includes(alias));
-    return historySignals.some((signal) => !candidateAliases.includes(signal)) ? null : candidates[0];
+      .filter(
+        (alias, index, aliases) => aliases.indexOf(alias) === index && historyText.includes(alias),
+      );
+    return historySignals.some((signal) => !candidateAliases.includes(signal))
+      ? null
+      : candidates[0];
   }
   const matches = candidates.filter((tool) =>
     statusToolAliases(tool).some((alias) => historyText.includes(alias)),
@@ -291,13 +317,18 @@ type StatusPageEventResult = { isStatusTool: boolean; page: SafeStatusPage | nul
 function statusPageFromEvent(event: unknown, live: LiveGovAgent): StatusPageEventResult {
   if (!event || typeof event !== "object") return { isStatusTool: false, page: null };
   const candidate = event as { type?: unknown; name?: unknown; item?: unknown };
-  if (candidate.type !== "run_item_stream_event" || candidate.name !== "tool_output") return { isStatusTool: false, page: null };
+  if (candidate.type !== "run_item_stream_event" || candidate.name !== "tool_output")
+    return { isStatusTool: false, page: null };
   const item = candidate.item as { output?: unknown } | undefined;
   const toolName = statusToolNameOf(item);
   if (!toolName) return { isStatusTool: false, page: null };
-  const statusTool = live.tools.find((tool) =>
-    (tool.operationRole === "status" || /status|lookup/i.test(`${tool.name} ${tool.runtimeName}`))
-      && (tool.name === toolName || toGovAgentModelToolName(tool.name) === toolName || tool.runtimeName === toolName),
+  const statusTool = live.tools.find(
+    (tool) =>
+      (tool.operationRole === "status" ||
+        /status|lookup/i.test(`${tool.name} ${tool.runtimeName}`)) &&
+      (tool.name === toolName ||
+        toGovAgentModelToolName(tool.name) === toolName ||
+        tool.runtimeName === toolName),
   );
   if (!statusTool) return { isStatusTool: false, page: null };
   return { isStatusTool: true, page: parseStatusPageOutput(item?.output) };
@@ -305,12 +336,16 @@ function statusPageFromEvent(event: unknown, live: LiveGovAgent): StatusPageEven
 
 function statusAnswerMatchesPage(text: string, page: SafeStatusPage): boolean {
   const knownTickets = new Set(page.items.map((item) => item.ticket_number));
-  const mentionedTickets = [...text.matchAll(/(?:nomor tiket|ticket(?: number)?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)/gi)]
+  const mentionedTickets = [
+    ...text.matchAll(/(?:nomor tiket|ticket(?: number)?)\s*[:#-]?\s*([A-Z0-9][A-Z0-9/_-]*)/gi),
+  ]
     .map((match) => match[1])
     .filter((ticket): ticket is string => typeof ticket === "string");
   if (page.items.length === 0 && page.total_items === 0) {
-    return mentionedTickets.length === 0
-      && /\b(tidak ditemukan|tidak ada|belum ada|tidak memiliki)\b/i.test(text);
+    return (
+      mentionedTickets.length === 0 &&
+      /\b(tidak ditemukan|tidak ada|belum ada|tidak memiliki)\b/i.test(text)
+    );
   }
   if (page.items.some((item) => !text.includes(item.ticket_number))) return false;
   return mentionedTickets.every((ticket) => knownTickets.has(ticket));
@@ -335,7 +370,7 @@ function formatStatusPage(page: SafeStatusPage): string {
     }).format(date);
   };
   const lines = [
-    `Berikut status permohonan yang ditemukan (halaman ${page.page} dari ${page.total_pages}):`,
+    `Berikut status permohonan yang ditemukan (halaman ${String(page.page)} dari ${String(page.total_pages)}):`,
   ];
   if (page.items.length === 0) {
     lines.push("Tidak ditemukan riwayat status pada pencarian ini.");
@@ -386,7 +421,7 @@ function lastNikFromHistory(history: StoredConversationMessage[]): string | null
 
 function parseApprovalArguments(raw: unknown): Record<string, unknown> {
   try {
-    const parsed = typeof raw === "string" ? JSON.parse(raw) : raw;
+    const parsed = typeof raw === "string" ? (JSON.parse(raw) as unknown) : raw;
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
       : {};
@@ -411,10 +446,7 @@ function newMessage(
   };
 }
 
-function finalMutationMessage(
-  result: RunControl["mutationResult"],
-  modelText: string,
-): string {
+function finalMutationMessage(result: RunControl["mutationResult"], modelText: string): string {
   if (!result) return modelText;
   if (result.outcome === "handoff") return result.message;
   if (result.outcome === "submitted" && result.ticketNumber) {
@@ -427,12 +459,12 @@ function shouldRefuseUnreadableAttachmentRead(input: {
   turn: TurnInput;
   attachments: TurnAttachment[];
 }): boolean {
-  return input.turn.type === "message"
-    && input.attachments.length > 0
-    && isUnreadableAttachmentReadRequest(input.turn.text)
-    && input.attachments.every((attachment) =>
-      isUnreadableAttachmentContext(attachment.contextState),
-    );
+  return (
+    input.turn.type === "message" &&
+    input.attachments.length > 0 &&
+    isUnreadableAttachmentReadRequest(input.turn.text) &&
+    input.attachments.every((attachment) => isUnreadableAttachmentContext(attachment.contextState))
+  );
 }
 
 export async function runGovAgentTurn(input: {
@@ -477,6 +509,12 @@ export async function runGovAgentTurn(input: {
   let lastFinalOutput: unknown = "";
   let lastStatusPage: SafeStatusPage | null = null;
   let statusLookupInvalid = false;
+
+  // Read through closures so control-flow analysis does not assume these are
+  // still at their initial values: both are assigned inside async callbacks
+  // (driveRun/consumeSdkEvent) that run earlier in this turn.
+  const runStateNotSerialized = () => serializedRunState === null;
+  const statusPageNotLoaded = () => lastStatusPage === null;
 
   const finish = (overrides?: Partial<TurnBoundary>): TurnBoundary => ({
     gateState: gate,
@@ -569,12 +607,17 @@ export async function runGovAgentTurn(input: {
       skillActivationVersion: input.skillActivationVersion,
     },
   });
-  const session = deps.session ?? new GovConversationSession({
-    sessionId: conversationId,
-    load: () => deps.loadHistory(conversationId),
-  });
+  const session =
+    deps.session ??
+    new GovConversationSession({
+      sessionId: conversationId,
+      load: () => deps.loadHistory(conversationId),
+    });
 
-  const recoverStatusContinuation = async (): Promise<{ attempted: boolean; page: SafeStatusPage | null }> => {
+  const recoverStatusContinuation = async (): Promise<{
+    attempted: boolean;
+    page: SafeStatusPage | null;
+  }> => {
     if (input.turn.type !== "message" || !isStatusContinuationRequest(input.turn.text)) {
       return { attempted: false, page: null };
     }
@@ -583,7 +626,9 @@ export async function runGovAgentTurn(input: {
     if (!nik) return { attempted: true, page: null };
     const statusTool = statusToolForHistory(live, history);
     if (!statusTool) return { attempted: true, page: null };
-    const endpointIndex = live.mcpEndpoints.findIndex((endpoint) => endpoint.connectionId === statusTool.connectionId);
+    const endpointIndex = live.mcpEndpoints.findIndex(
+      (endpoint) => endpoint.connectionId === statusTool.connectionId,
+    );
     const server = endpointIndex >= 0 ? built.mcpServers[endpointIndex] : undefined;
     if (!server) return { attempted: true, page: null };
     try {
@@ -612,7 +657,8 @@ export async function runGovAgentTurn(input: {
   ): Promise<void> => {
     let state: RunState<unknown, never>;
     try {
-      state = await RunState.fromString(built.agent as never, input.runState!);
+      if (input.runState === null) throw new SnapshotInvalidError();
+      state = await RunState.fromString(built.agent as never, input.runState);
     } catch {
       throw new SnapshotInvalidError();
     }
@@ -658,9 +704,7 @@ export async function runGovAgentTurn(input: {
           message: "Tool ini tidak tersedia untuk warga.",
         });
       } else {
-        const args = parseApprovalArguments(
-          (interruption as { arguments?: unknown }).arguments,
-        );
+        const args = parseApprovalArguments((interruption as { arguments?: unknown }).arguments);
         const prepared = await deps.listPreparedAttachments({
           conversationId,
           operation,
@@ -696,13 +740,25 @@ export async function runGovAgentTurn(input: {
         });
         gateRef.current = updated;
         if (decision.kind === "reject") {
-          emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(interruption.name ?? "submit"), status: "started" });
+          emit({
+            version: 1,
+            type: "tool_status",
+            tool: toGovAgentStreamToolName(interruption.name ?? "submit"),
+            status: "started",
+          });
           stream.state.reject(interruption, { message: decision.message });
         } else if (decision.kind === "prompt") {
-          emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(interruption.name ?? "submit"), status: "started" });
+          emit({
+            version: 1,
+            type: "tool_status",
+            tool: toGovAgentStreamToolName(interruption.name ?? "submit"),
+            status: "started",
+          });
           emitState(decision.publicState);
           emitPrompt(decision.prompt);
-          serializedRunState = serializeRunStateWithoutBinary({ toString: () => stream.state.toString() });
+          serializedRunState = serializeRunStateWithoutBinary({
+            toString: () => stream.state.toString(),
+          });
           return;
         } else if (decision.kind === "approve-and-resume") {
           emitState("executing_tool");
@@ -736,9 +792,9 @@ export async function runGovAgentTurn(input: {
     try {
       let preparedForTransition: PreparedAttachment[] | undefined;
       if (
-        (gateRef.current.pendingPrompt?.kind === "review_consent"
-          || gateRef.current.pendingPrompt?.kind === "consent")
-        && gateRef.current.operation
+        (gateRef.current.pendingPrompt?.kind === "review_consent" ||
+          gateRef.current.pendingPrompt?.kind === "consent") &&
+        gateRef.current.operation
       ) {
         preparedForTransition = await deps.listPreparedAttachments({
           conversationId,
@@ -821,18 +877,18 @@ export async function runGovAgentTurn(input: {
       } else if (transition.kind === "reject-and-resume") {
         // Invalidate review on rejection/edit.
         if (
-          gateRef.current.operation
-          && gateRef.current.reviewVersion > 0
-          && (
-            gateRef.current.pendingPrompt?.kind === "review"
-            || gateRef.current.pendingPrompt?.kind === "review_consent"
-          )
+          gateRef.current.operation &&
+          gateRef.current.reviewVersion > 0 &&
+          (gateRef.current.pendingPrompt?.kind === "review" ||
+            gateRef.current.pendingPrompt?.kind === "review_consent")
         ) {
-          await deps.invalidateAttachmentReview({
-            conversationId,
-            operation: gateRef.current.operation,
-            reviewVersion: gateRef.current.reviewVersion,
-          }).catch(() => {});
+          await deps
+            .invalidateAttachmentReview({
+              conversationId,
+              operation: gateRef.current.operation,
+              reviewVersion: gateRef.current.reviewVersion,
+            })
+            .catch(() => {});
         }
         await resumeWithDecision({ rejectWith: transition.message });
       } else {
@@ -843,7 +899,7 @@ export async function runGovAgentTurn(input: {
           if (refuseUnreadableAttachmentRead) {
             messages.push(newMessage("assistant", UNREADABLE_ATTACHMENT_MESSAGE));
           } else if (attachments.length > 0 || availableAttachments.length > 0) {
-            const preparedInput: PreparedTurnModelInput = await buildTurnModelInput({
+            const preparedInput: PreparedTurnModelInput = buildTurnModelInput({
               text: input.turn.text,
               conversationId,
               attachments,
@@ -851,7 +907,7 @@ export async function runGovAgentTurn(input: {
               currentTurnAttachmentIds: input.turn.attachmentIds,
             });
             try {
-              await driveRun(preparedInput.input as AgentInputItem[]);
+              await driveRun(preparedInput.input);
             } finally {
               preparedInput.cleanup();
             }
@@ -859,14 +915,14 @@ export async function runGovAgentTurn(input: {
             await driveRun(input.turn.text);
           }
 
-          if (serializedRunState === null && gateRef.current.pendingPrompt !== null) {
+          if (runStateNotSerialized() && gateRef.current.pendingPrompt !== null) {
             emitState(publicStateFor(gateRef.current.pendingPrompt));
             serializedRunState = preservedRunState;
           }
         }
       }
 
-      if (!lastStatusPage) {
+      if (statusPageNotLoaded()) {
         const recovery = await recoverStatusContinuation();
         if (recovery.attempted) {
           statusLookupInvalid = recovery.page === null;
@@ -879,25 +935,48 @@ export async function runGovAgentTurn(input: {
       }
 
       if (control.handoffRequested) {
-        emit({ version: 1, type: "prompt", prompt: { kind: "handoff", reason: control.handoffRequested.reason } });
+        emit({
+          version: 1,
+          type: "prompt",
+          prompt: { kind: "handoff", reason: control.handoffRequested.reason },
+        });
         emitState("handoff");
         terminal = true;
       } else if (control.mutationOutcome === "submitted") {
-        emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(gateRef.current.operation ?? "submit"), status: "succeeded" });
+        emit({
+          version: 1,
+          type: "tool_status",
+          tool: toGovAgentStreamToolName(gateRef.current.operation ?? "submit"),
+          status: "succeeded",
+        });
         emitState("completed");
         terminal = true;
         mutationOutcome = "known";
       } else if (control.mutationOutcome === "handoff") {
-        emit({ version: 1, type: "tool_status", tool: toGovAgentStreamToolName(gateRef.current.operation ?? "submit"), status: "unknown" });
+        emit({
+          version: 1,
+          type: "tool_status",
+          tool: toGovAgentStreamToolName(gateRef.current.operation ?? "submit"),
+          status: "unknown",
+        });
         emit({ version: 1, type: "error", code: "MUTATION_UNKNOWN", retryable: false });
-        emit({ version: 1, type: "prompt", prompt: { kind: "handoff", reason: "Hasil pengajuan tidak dapat dipastikan; diteruskan ke petugas." } });
+        emit({
+          version: 1,
+          type: "prompt",
+          prompt: {
+            kind: "handoff",
+            reason: "Hasil pengajuan tidak dapat dipastikan; diteruskan ke petugas.",
+          },
+        });
         emitState("handoff");
         terminal = true;
         mutationOutcome = "unknown";
       }
 
       const cancelled =
-        transition.kind === "reject-and-resume" && control.mutationOutcome === null && !control.handoffRequested;
+        transition.kind === "reject-and-resume" &&
+        control.mutationOutcome === null &&
+        !control.handoffRequested;
       if (cancelled) {
         emitState("completed");
         terminal = true;
@@ -905,13 +984,15 @@ export async function runGovAgentTurn(input: {
 
       const modelText = typeof lastFinalOutput === "string" ? lastFinalOutput : "";
       const groundedStatusText = lastStatusPage
-        ? (!statusAnswerMatchesPage(modelText, lastStatusPage) ? formatStatusPage(lastStatusPage) : modelText)
+        ? !statusAnswerMatchesPage(modelText, lastStatusPage)
+          ? formatStatusPage(lastStatusPage)
+          : modelText
         : statusLookupInvalid
           ? statusLookupUnavailableMessage()
           : modelText;
       const assistantText = redactNiksFromAssistantText(
-        control.knowledgeAnswer?.text
-          || finalMutationMessage(control.mutationResult, groundedStatusText),
+        control.knowledgeAnswer?.text ||
+          finalMutationMessage(control.mutationResult, groundedStatusText),
       );
 
       const citations: NewSafeMessage["citations"] = [];
@@ -924,9 +1005,7 @@ export async function runGovAgentTurn(input: {
       }
 
       if (assistantText.trim().length > 0 || citations.length > 0) {
-        messages.push(
-          newMessage("assistant", assistantText, citations),
-        );
+        messages.push(newMessage("assistant", assistantText, citations));
       }
 
       if (terminal || cancelled) {
@@ -945,7 +1024,9 @@ export async function runGovAgentTurn(input: {
       if (lastStatusPage) {
         terminal = true;
         publicState = "active";
-        messages.push(newMessage("assistant", redactNiksFromAssistantText(formatStatusPage(lastStatusPage))));
+        messages.push(
+          newMessage("assistant", redactNiksFromAssistantText(formatStatusPage(lastStatusPage))),
+        );
         return finish({ runState: null });
       }
       if (statusLookupInvalid) {
@@ -985,8 +1066,9 @@ function isRetryableDependencyError(error: unknown): boolean {
       ? (error as { code?: unknown }).code
       : undefined;
   const message = error instanceof Error ? error.message : String(error);
-  return code === "DEPENDENCY_UNAVAILABLE"
-    || message.toUpperCase().includes("DEPENDENCY_UNAVAILABLE");
+  return (
+    code === "DEPENDENCY_UNAVAILABLE" || message.toUpperCase().includes("DEPENDENCY_UNAVAILABLE")
+  );
 }
 
 class SnapshotInvalidError extends Error {}

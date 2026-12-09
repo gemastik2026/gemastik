@@ -40,10 +40,19 @@ def test_settings(monkeypatch):
 def signed_headers(*, method, path, body, workspace, settings):
     timestamp = str(int(time.time()))
     nonce, correlation = str(uuid.uuid4()), str(uuid.uuid4())
-    canonical = "\n".join([
-        method, path, hashlib.sha256(body).hexdigest(), timestamp, nonce,
-        correlation, workspace, "", "1",
-    ])
+    canonical = "\n".join(
+        [
+            method,
+            path,
+            hashlib.sha256(body).hexdigest(),
+            timestamp,
+            nonce,
+            correlation,
+            workspace,
+            "",
+            "1",
+        ]
+    )
     signature = hmac.new(
         base64.b64decode(
             settings.signing_secret.get_secret_value(),
@@ -70,10 +79,12 @@ def fake_runtime(test_settings):
     rag = AsyncMock()
     rag.aquery_llm.return_value = {
         "data": {
-            "references": [{
-                "reference_id": "1",
-                "file_path": f"{'b' * 64}.txt",
-            }],
+            "references": [
+                {
+                    "reference_id": "1",
+                    "file_path": f"{'b' * 64}.txt",
+                }
+            ],
         },
         "llm_response": {
             "is_streaming": True,
@@ -101,6 +112,7 @@ def fake_runtime(test_settings):
             @asynccontextmanager
             async def _impl(_workspace):
                 yield rag
+
             return _impl
 
         def snapshot(self):

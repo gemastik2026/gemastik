@@ -8,7 +8,9 @@ import { hrefWithQuery } from "@/lib/management/query";
 import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import type { AuditListItem, AuditOwnerOption } from "@/lib/audit/service";
 
-type FilterValues = Partial<Record<"actor" | "action" | "object" | "result" | "owner" | "start" | "end", string>>;
+type FilterValues = Partial<
+  Record<"actor" | "action" | "object" | "result" | "owner" | "start" | "end", string>
+>;
 
 export function AuditWorkspace({
   scope = "workspace",
@@ -34,44 +36,53 @@ export function AuditWorkspace({
   pageInfo?: PageMeta;
 }) {
   const showOwner = scope === "platform";
-  const ownerLabels = Object.fromEntries([
-    ["owner:platform", "Platform"],
-    ...(ownerOptions ?? []).map((option) => [`owner:${option.value}`, option.label]),
+  const ownerLabels: Record<string, string> = Object.fromEntries([
+    ["owner:platform", "Platform"] as const,
+    ...(ownerOptions ?? []).map((option) => [`owner:${option.value}`, option.label] as const),
   ]);
-  return <div className="flex flex-col gap-6">
-    <AuditFilters values={filters} ownerOptions={showOwner ? ownerOptions ?? [] : undefined} />
-    <AuditActiveFilters
-      pathname={pathname}
-      values={filters}
-      valueLabels={showOwner ? ownerLabels : undefined}
-      current={new URLSearchParams(
-        Object.entries(current).filter(([, v]) => v !== undefined) as [string, string][],
-      )}
-    />
-    {events.length > 0
-      ? <AuditTable events={events} showOwner={showOwner} />
-      : <PageState
-          kind={Object.values(filters).some((v) => v !== undefined && v !== "") ? "filtered-empty" : "empty"}
-          title={
-            Object.values(filters).some((v) => v !== undefined && v !== "")
-              ? "Tidak ada aktivitas yang cocok"
-              : "Belum ada aktivitas"
-          }
+  const hasActiveFilters = Object.values(filters).some((value) => Boolean(value));
+  return (
+    <div className="flex flex-col gap-6">
+      <AuditFilters values={filters} ownerOptions={showOwner ? (ownerOptions ?? []) : undefined} />
+      <AuditActiveFilters
+        pathname={pathname}
+        values={filters}
+        valueLabels={showOwner ? ownerLabels : undefined}
+        current={
+          new URLSearchParams(
+            Object.entries(current).filter(([, v]) => v !== undefined) as [string, string][],
+          )
+        }
+      />
+      {events.length > 0 ? (
+        <AuditTable events={events} showOwner={showOwner} />
+      ) : (
+        <PageState
+          kind={hasActiveFilters ? "filtered-empty" : "empty"}
+          title={hasActiveFilters ? "Tidak ada aktivitas yang cocok" : "Belum ada aktivitas"}
           description={
-            Object.values(filters).some((v) => v !== undefined && v !== "")
+            hasActiveFilters
               ? "Ubah filter untuk melihat aktivitas lain."
               : "Aktivitas administratif akan muncul di sini."
           }
-        />}
-    {pageInfo ? <NumberedPagination
-      page={pageInfo.page}
-      pageSize={pageInfo.pageSize}
-      totalItems={pageInfo.totalItems}
-      hrefForPage={(page) => paginationHref(pathname, current, "page", page)}
-      showSinglePage
-    /> : <CursorPagination
-      previousHref={previousCursor ? hrefWithQuery(pathname, current, { cursor: previousCursor }) : null}
-      nextHref={nextCursor ? hrefWithQuery(pathname, current, { cursor: nextCursor }) : null}
-    />}
-  </div>;
+        />
+      )}
+      {pageInfo ? (
+        <NumberedPagination
+          page={pageInfo.page}
+          pageSize={pageInfo.pageSize}
+          totalItems={pageInfo.totalItems}
+          hrefForPage={(page) => paginationHref(pathname, current, "page", page)}
+          showSinglePage
+        />
+      ) : (
+        <CursorPagination
+          previousHref={
+            previousCursor ? hrefWithQuery(pathname, current, { cursor: previousCursor }) : null
+          }
+          nextHref={nextCursor ? hrefWithQuery(pathname, current, { cursor: nextCursor }) : null}
+        />
+      )}
+    </div>
+  );
 }

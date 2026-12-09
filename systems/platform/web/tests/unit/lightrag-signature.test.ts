@@ -18,7 +18,8 @@ describe("LightRAG request signatures", () => {
     };
     const canonical = canonicalSignatureInput(input);
     const expected = createHmac("sha256", Buffer.from(input.signingSecret, "base64"))
-      .update(canonical).digest("hex");
+      .update(canonical)
+      .digest("hex");
     const headers = signAdapterRequest(input);
     expect(headers["X-Gemastik-Signature"]).toBe(`v1=${expected}`);
     expect(canonical.split("\n")).toHaveLength(9);

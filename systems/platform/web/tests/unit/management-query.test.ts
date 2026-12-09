@@ -27,7 +27,11 @@ describe("management query contract", () => {
   it("round-trips an opaque cursor and rejects malformed cursors", () => {
     const encoded = encodeCursor({ value: rows[1].updatedAt, id: rows[1].id, direction: "next" });
     expect(encoded).not.toContain(rows[1].updatedAt);
-    expect(parseCursor(encoded)).toEqual({ value: rows[1].updatedAt, id: rows[1].id, direction: "next" });
+    expect(parseCursor(encoded)).toEqual({
+      value: rows[1].updatedAt,
+      id: rows[1].id,
+      direction: "next",
+    });
     expect(() => parseCursor("not-a-cursor")).toThrow("Cursor tidak valid.");
   });
 
@@ -48,18 +52,26 @@ describe("management query contract", () => {
   });
 
   it("preserves filters while resetting or replacing the cursor", () => {
-    expect(hrefWithQuery("/workspace/instansi/skills", {
-      search: "layanan",
-      status: "draft",
-      cursor: "old",
-    }, { status: "published", cursor: null })).toBe(
-      "/workspace/instansi/skills?search=layanan&status=published",
-    );
+    expect(
+      hrefWithQuery(
+        "/workspace/instansi/skills",
+        {
+          search: "layanan",
+          status: "draft",
+          cursor: "old",
+        },
+        { status: "published", cursor: null },
+      ),
+    ).toBe("/workspace/instansi/skills?search=layanan&status=published");
   });
 
   it("rejects a decoded cursor that does not match an adapter's order types", () => {
-    const decoded = parseCursor(encodeCursor({ value: "created_at.gt.1900", id: "x,or(id.gt.0)", direction: "next" }));
-    expect(validateCursor(decoded, { value: z.iso.datetime({ offset: true }), id: z.uuid() })).toBeNull();
+    const decoded = parseCursor(
+      encodeCursor({ value: "created_at.gt.1900", id: "x,or(id.gt.0)", direction: "next" }),
+    );
+    expect(
+      validateCursor(decoded, { value: z.iso.datetime({ offset: true }), id: z.uuid() }),
+    ).toBeNull();
   });
 
   it("quotes reserved PostgREST filter characters", () => {

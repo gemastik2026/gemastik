@@ -9,17 +9,19 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 
 const baseId = "00000000-0000-4000-8000-0000000000";
 
-function item(overrides: Partial<{
-  id: string;
-  name: string;
-  description: string;
-  publicationStatus: "published" | "unpublished";
-  archivedAt: string | null;
-  activePackageRevisionId: string;
-  lockVersion: number;
-  updatedAt: string;
-  owner: ResourceOwnerSummary;
-}> = {}) {
+function item(
+  overrides: Partial<{
+    id: string;
+    name: string;
+    description: string;
+    publicationStatus: "published" | "unpublished";
+    archivedAt: string | null;
+    activePackageRevisionId: string;
+    lockVersion: number;
+    updatedAt: string;
+    owner: ResourceOwnerSummary;
+  }> = {},
+) {
   return {
     id: overrides.id ?? `${baseId}11`,
     name: overrides.name ?? "Layanan PPID",
@@ -42,15 +44,39 @@ function unpublished(...overrides: Parameters<typeof item>) {
 }
 
 function archived(...overrides: Parameters<typeof item>) {
-  return item({ publicationStatus: "unpublished", archivedAt: "2025-06-15T00:00:00.000Z", ...overrides[0] });
+  return item({
+    publicationStatus: "unpublished",
+    archivedAt: "2025-06-15T00:00:00.000Z",
+    ...overrides[0],
+  });
 }
 
 const sampleItems = [
-  published({ id: `${baseId}01`, name: "Layanan PPID", description: "Menjawab pertanyaan layanan PPID" }),
-  unpublished({ id: `${baseId}02`, name: "Pengaduan", description: "Menangani pengaduan masyarakat" }),
-  published({ id: `${baseId}03`, name: "Informasi Publik", description: "Menyediakan informasi publik" }),
-  archived({ id: `${baseId}04`, name: "Legacy Skill", description: "Skill lama yang sudah tidak dipakai" }),
-  published({ id: `${baseId}05`, name: "Permohonan", description: "Memproses permohonan informasi" }),
+  published({
+    id: `${baseId}01`,
+    name: "Layanan PPID",
+    description: "Menjawab pertanyaan layanan PPID",
+  }),
+  unpublished({
+    id: `${baseId}02`,
+    name: "Pengaduan",
+    description: "Menangani pengaduan masyarakat",
+  }),
+  published({
+    id: `${baseId}03`,
+    name: "Informasi Publik",
+    description: "Menyediakan informasi publik",
+  }),
+  archived({
+    id: `${baseId}04`,
+    name: "Legacy Skill",
+    description: "Skill lama yang sudah tidak dipakai",
+  }),
+  published({
+    id: `${baseId}05`,
+    name: "Permohonan",
+    description: "Memproses permohonan informasi",
+  }),
   unpublished({ id: `${baseId}06`, name: "Draf Skill", description: "Skill dalam pengembangan" }),
 ];
 
@@ -74,7 +100,7 @@ describe("SkillCollection", () => {
   it("opens the manual Skill editor from the collection", async () => {
     render(
       <SkillCollection
-        items={[sampleItems[0]!]}
+        items={[sampleItems[0]]}
         skillsBasePath="/platform/skills"
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
@@ -85,12 +111,17 @@ describe("SkillCollection", () => {
       />,
     );
 
-    expect(screen.getByRole("button", { name: "Tambah Skill" })).toHaveAttribute("href", "/platform/skills/new");
+    expect(screen.getByRole("button", { name: "Tambah Skill" })).toHaveAttribute(
+      "href",
+      "/platform/skills/new",
+    );
     expect(screen.queryByRole("button", { name: "Skill Creator" })).not.toBeInTheDocument();
 
     await openMenu("Layanan PPID");
     expect(await screen.findByRole("menuitem", { name: "Buka" })).toBeInTheDocument();
-    expect(screen.queryByRole("menuitem", { name: "Buka di Skill Creator" })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("menuitem", { name: "Buka di Skill Creator" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows Platform and inactive institution owner labels", () => {
@@ -152,10 +183,15 @@ describe("SkillCollection", () => {
       />,
     );
 
-    const filter = screen.getByLabelText("Pemilik") as HTMLSelectElement;
+    const filter = screen.getByLabelText("Pemilik");
     expect(filter).toHaveValue(`${baseId}41`);
     const options = Array.from(filter.options).map((option) => option.textContent);
-    expect(options).toEqual(["Semua", "Platform", "PPID Kota · Aktif", "Arsip Daerah · Tidak aktif"]);
+    expect(options).toEqual([
+      "Semua",
+      "Platform",
+      "PPID Kota · Aktif",
+      "Arsip Daerah · Tidak aktif",
+    ]);
   });
 
   it("does not render an owner filter without owner options (workspace Skills portal)", () => {
@@ -546,7 +582,9 @@ describe("SkillCollection", () => {
     await clickMenuItem("Layanan PPID", "Hapus permanen");
     await userEvent.click(screen.getByRole("button", { name: "Konfirmasi hapus permanen" }));
 
-    expect(await screen.findByText("Pembersihan penyimpanan sedang berlangsung.")).toBeInTheDocument();
+    expect(
+      await screen.findByText("Pembersihan penyimpanan sedang berlangsung."),
+    ).toBeInTheDocument();
   });
 
   it("status badges show correct labels", () => {

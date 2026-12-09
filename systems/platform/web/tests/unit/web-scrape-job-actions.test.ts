@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
-import {
-  allowedActionsForJob,
-  selectRetryTargets,
-} from "@/lib/web-scraping/job-state";
-import type { ScrapeJobAction, ScrapeJobState, ScrapeResultSummary } from "@/lib/web-scraping/job-types";
+import { allowedActionsForJob, selectRetryTargets } from "@/lib/web-scraping/job-state";
+import type {
+  ScrapeJobAction,
+  ScrapeJobState,
+  ScrapeResultSummary,
+} from "@/lib/web-scraping/job-types";
 
 const uuid = "00000000-0000-4000-8000-000000000001";
 

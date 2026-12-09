@@ -39,7 +39,9 @@ def login(
 ) -> LoginResponse:
     user = get_user_by_username(session, username=payload.username)
     if not user or not verify_password(payload.password, user.hashed_password):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Username atau password salah")
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED, detail="Username atau password salah"
+        )
 
     token = create_access_token(
         subject=user.username,

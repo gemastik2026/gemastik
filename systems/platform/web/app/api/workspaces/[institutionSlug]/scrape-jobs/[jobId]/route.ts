@@ -1,6 +1,6 @@
 import "server-only";
 
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import {
   PRIVATE_NO_STORE_HEADERS,
   apiErrorResponse,
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest, context: JobRouteContext) {
     );
     const parsedJobId = uuidSchema.parse(jobId);
     if (query.resultId !== null && query.artifact !== null) {
-      return loadResultArtifact({
+      return await loadResultArtifact({
         context: knowledgeContext,
         jobId: parsedJobId,
         resultId: query.resultId,
@@ -71,7 +71,11 @@ export async function DELETE(request: NextRequest, context: JobRouteContext) {
       action: "delete",
       idempotencyKey,
     });
-    revalidateResourcePortals({ domain: "scraping", scope: { kind: "institution", institutionId: membership.institutionId, institutionSlug }, resourceId: uuidSchema.parse(jobId) });
+    revalidateResourcePortals({
+      domain: "scraping",
+      scope: { kind: "institution", institutionId: membership.institutionId, institutionSlug },
+      resourceId: uuidSchema.parse(jobId),
+    });
     if (job === null) {
       return new NextResponse(null, {
         status: 204,

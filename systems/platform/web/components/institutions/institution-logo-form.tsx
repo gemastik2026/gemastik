@@ -13,7 +13,11 @@ type InstitutionLogoFormProps = {
   logoUrl: string;
 };
 
-export function InstitutionLogoForm({ institutionId, institutionName, logoUrl }: InstitutionLogoFormProps) {
+export function InstitutionLogoForm({
+  institutionId,
+  institutionName,
+  logoUrl,
+}: InstitutionLogoFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -42,6 +46,7 @@ export function InstitutionLogoForm({ institutionId, institutionName, logoUrl }:
     >
       <FieldGroup className="max-w-xl">
         <div className="management-logo-preview">
+          {/* eslint-disable-next-line @next/next/no-img-element -- institution logos are uploaded at runtime and cannot be declared as static Next image sources */}
           <img src={logoUrl} alt={`Logo ${institutionName}`} />
         </div>
         <Field data-invalid={Boolean(error)}>
@@ -55,10 +60,14 @@ export function InstitutionLogoForm({ institutionId, institutionName, logoUrl }:
             required
             type="file"
           />
-          <FieldDescription id="institution-logo-help">PNG, JPEG, atau WebP hingga 2 MiB.</FieldDescription>
+          <FieldDescription id="institution-logo-help">
+            PNG, JPEG, atau WebP hingga 2 MiB.
+          </FieldDescription>
         </Field>
         {error ? <FieldError>{error}</FieldError> : null}
-        <Button disabled={isPending} type="submit">{isPending ? "Mengunggah..." : "Simpan logo"}</Button>
+        <Button disabled={isPending} type="submit">
+          {isPending ? "Mengunggah..." : "Simpan logo"}
+        </Button>
       </FieldGroup>
     </form>
   );

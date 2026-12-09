@@ -30,8 +30,15 @@ function signedQueryRequest(workspaceKey, query) {
   const nonce = uuid();
   const correlation = uuid();
   const canonical = [
-    "POST", path, crypto.sha256(body, "hex"), timestamp, nonce,
-    correlation, workspaceKey, "", "1",
+    "POST",
+    path,
+    crypto.sha256(body, "hex"),
+    timestamp,
+    nonce,
+    correlation,
+    workspaceKey,
+    "",
+    "1",
   ].join("\n");
   const signature = crypto.hmac(
     "sha256",
@@ -56,7 +63,10 @@ function signedQueryRequest(workspaceKey, query) {
 
 export default function () {
   const request = signedQueryRequest(__ENV.WORKSPACE_KEY, "Apa aturan layanan contoh?");
-  const response = http.post(request.url, request.body, { headers: request.headers, timeout: "21s" });
+  const response = http.post(request.url, request.body, {
+    headers: request.headers,
+    timeout: "21s",
+  });
   check(response, {
     "references first": (r) => r.body.split("\n")[0].includes('"type":"references"'),
     "done last": (r) => r.body.trimEnd().split("\n").at(-1).includes('"type":"done"'),

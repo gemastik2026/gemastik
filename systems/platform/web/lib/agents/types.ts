@@ -1,4 +1,7 @@
-import type { OperationAccessPolicy, RuntimeResourceDeclaration } from "@/lib/runtime/access-policy";
+import type {
+  OperationAccessPolicy,
+  RuntimeResourceDeclaration,
+} from "@/lib/runtime/access-policy";
 import type { GenerationModel } from "@/lib/ai/types";
 
 export type SkillFieldDraft = {
@@ -28,7 +31,12 @@ export type SkillDraft = {
   sortOrder: number;
   fields: SkillFieldDraft[];
   knowledge: Array<{ sourceId: string; required: boolean }>;
-  tools: Array<{ toolId: string; required: boolean; mutation: boolean; requiresConfirmation: boolean }>;
+  tools: Array<{
+    toolId: string;
+    required: boolean;
+    mutation: boolean;
+    requiresConfirmation: boolean;
+  }>;
   intentExamples?: string[];
   outputSchema?: Record<string, unknown>;
   humanHandoff?: { enabled: boolean; reason: string };
@@ -53,7 +61,10 @@ export type AgentDraft = {
       uploadMode: "disabled" | "adapter_direct" | "platform_staging";
       maxBytes: number;
       mimeTypes: string[];
-      fields?: Record<string, { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }>;
+      fields?: Record<
+        string,
+        { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }
+      >;
     };
   };
 };
@@ -69,7 +80,10 @@ export type NormalizedAgentDraft = Omit<AgentDraft, "skills" | "runtime"> & {
   runtime: NonNullable<AgentDraft["runtime"]>;
 };
 
-export type AgentVersionSnapshotV1 = Omit<AgentDraft, "lockVersion" | "institutionId" | "runtime" | "skills"> & {
+export type AgentVersionSnapshotV1 = Omit<
+  AgentDraft,
+  "lockVersion" | "institutionId" | "runtime" | "skills"
+> & {
   schemaVersion: 1;
   model: GenerationModel;
   embeddingModel: "bge-m3";
@@ -86,7 +100,10 @@ export type AgentVersionSnapshotV2 = Omit<AgentVersionSnapshotV1, "schemaVersion
       uploadMode: "disabled" | "adapter_direct" | "platform_staging";
       maxBytes: number;
       mimeTypes: string[];
-      fields?: Record<string, { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }>;
+      fields?: Record<
+        string,
+        { required: boolean; maxBytes: number; mimeTypes: string[]; maxFiles: number }
+      >;
     };
   };
 };
@@ -125,7 +142,12 @@ export type AgentVersionSnapshotV5 = Omit<AgentVersionSnapshotV4, "schemaVersion
   };
 };
 
-export type AgentVersionSnapshot = AgentVersionSnapshotV1 | AgentVersionSnapshotV2 | AgentVersionSnapshotV3 | AgentVersionSnapshotV4 | AgentVersionSnapshotV5;
+export type AgentVersionSnapshot =
+  | AgentVersionSnapshotV1
+  | AgentVersionSnapshotV2
+  | AgentVersionSnapshotV3
+  | AgentVersionSnapshotV4
+  | AgentVersionSnapshotV5;
 
 export type AgentLiveConfig = {
   id: string;

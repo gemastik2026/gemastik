@@ -48,18 +48,31 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
         instructions: "",
         fields: [
           {
-            id: "f1", fieldKey: "nik", label: "NIK", fieldType: "text",
-            required: true, sortOrder: 1,
+            id: "f1",
+            fieldKey: "nik",
+            label: "NIK",
+            fieldType: "text",
+            required: true,
+            sortOrder: 1,
             validation: { minLength: 16, maxLength: 16, pattern: "^[0-9]{16}$" },
           },
           {
-            id: "f2", fieldKey: "nama", label: "Nama Lengkap", fieldType: "text",
-            required: true, sortOrder: 2,
+            id: "f2",
+            fieldKey: "nama",
+            label: "Nama Lengkap",
+            fieldType: "text",
+            required: true,
+            sortOrder: 2,
             validation: { minLength: 1, maxLength: 120 },
           },
           {
-            id: "f3", fieldKey: "catatan", label: "Catatan", fieldType: "textarea",
-            required: false, sortOrder: 3, validation: {},
+            id: "f3",
+            fieldKey: "catatan",
+            label: "Catatan",
+            fieldType: "textarea",
+            required: false,
+            sortOrder: 3,
+            validation: {},
           },
         ],
         runtimeMetadata: {
@@ -71,8 +84,12 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
     knowledge: [],
     tools: [
       {
-        id: "t1", ownerScope: "institution", connectionId: "conn-1",
-        name: "Submit PPID", runtimeName: "ppid_submit_request", description: "",
+        id: "t1",
+        ownerScope: "institution",
+        connectionId: "conn-1",
+        name: "Submit PPID",
+        runtimeName: "ppid_submit_request",
+        description: "",
         inputSchema: {
           type: "object",
           properties: {
@@ -80,8 +97,13 @@ function live(overrides: Partial<LiveGovAgent> = {}): LiveGovAgent {
             nama: { type: "string" },
             catatan: { type: "string" },
           },
-        }, mutation: true, requiresConfirmation: true,
-        accessPolicy: null, documentPolicies: [], available: true, unavailableReason: null,
+        },
+        mutation: true,
+        requiresConfirmation: true,
+        accessPolicy: null,
+        documentPolicies: [],
+        available: true,
+        unavailableReason: null,
       },
     ],
     mcpEndpoints: [],
@@ -97,18 +119,20 @@ describe("handleMutationInterruption", () => {
   it("returns no skill for a mutation with zero schema overlap", () => {
     const base = live();
     const unmatchedTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       runtimeName: "ppid_unmatched",
       inputSchema: { type: "object", properties: { unrelated: { type: "string" } } },
     };
 
-    expect(skillForOperation(live({ tools: [unmatchedTool] }), unmatchedTool.runtimeName)).toBeNull();
+    expect(
+      skillForOperation(live({ tools: [unmatchedTool] }), unmatchedTool.runtimeName),
+    ).toBeNull();
   });
 
   it("rejects a mutation when no skill matches its schema", () => {
     const base = live();
     const unmatchedTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       runtimeName: "ppid_unmatched",
       inputSchema: { type: "object", properties: { unrelated: { type: "string" } } },
     };
@@ -207,7 +231,9 @@ describe("handleMutationInterruption", () => {
     });
 
     expect(result.decision.kind).toBe("prompt");
-    expect((result.decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("review_consent");
+    expect((result.decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe(
+      "review_consent",
+    );
   });
 
   it("keeps incomplete business arguments for MCP validation", () => {
@@ -219,7 +245,9 @@ describe("handleMutationInterruption", () => {
       linkedDocumentFieldKeys: ["ktp"],
     });
     expect(decision.kind).toBe("prompt");
-    expect((decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("review_consent");
+    expect((decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe(
+      "review_consent",
+    );
     expect(gate.checklist.fieldsComplete).toBe(true);
     expect(gate.pendingArguments).toEqual({ nik: "3201234567890001" });
   });
@@ -257,30 +285,48 @@ describe("handleMutationInterruption", () => {
   it("keeps natural values unchanged until MCP validates them", () => {
     const base = live();
     const skill = {
-      ...base.skills[0]!,
+      ...base.skills[0],
       fields: [
         {
-          id: "email", fieldKey: "email", label: "Email", fieldType: "email" as const,
-          required: true, sortOrder: 1, validation: {},
+          id: "email",
+          fieldKey: "email",
+          label: "Email",
+          fieldType: "email" as const,
+          required: true,
+          sortOrder: 1,
+          validation: {},
         },
         {
-          id: "cara", fieldKey: "cara_memperoleh", label: "Cara Memperoleh", fieldType: "select" as const,
-          required: true, sortOrder: 2, validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
+          id: "cara",
+          fieldKey: "cara_memperoleh",
+          label: "Cara Memperoleh",
+          fieldType: "select" as const,
+          required: true,
+          sortOrder: 2,
+          validation: { options: ["melihat_membaca", "mendengarkan", "salinan"] },
         },
         {
-          id: "salinan", fieldKey: "cara_mendapatkan_salinan", label: "Cara Mendapatkan Salinan", fieldType: "select" as const,
-          required: true, sortOrder: 3, validation: { options: ["ambil_langsung", "email", "pos", "kurir"] },
+          id: "salinan",
+          fieldKey: "cara_mendapatkan_salinan",
+          label: "Cara Mendapatkan Salinan",
+          fieldType: "select" as const,
+          required: true,
+          sortOrder: 3,
+          validation: { options: ["ambil_langsung", "email", "pos", "kurir"] },
         },
       ],
     };
     const tool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       inputSchema: {
         type: "object",
         properties: {
           email: { type: "string", format: "email" },
           cara_memperoleh: { type: "string", enum: ["melihat_membaca", "mendengarkan", "salinan"] },
-          cara_mendapatkan_salinan: { type: "string", enum: ["ambil_langsung", "email", "pos", "kurir"] },
+          cara_mendapatkan_salinan: {
+            type: "string",
+            enum: ["ambil_langsung", "email", "pos", "kurir"],
+          },
         },
       },
     };
@@ -306,7 +352,12 @@ describe("handleMutationInterruption", () => {
 
   it("invalidates review and confirmation when MCP retry changes arguments", () => {
     const prior = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: true,
+        confirmationAccepted: true,
+      },
       consentId: crypto.randomUUID(),
       confirmationId: crypto.randomUUID(),
       operation: "ppid_submit_request",
@@ -322,7 +373,9 @@ describe("handleMutationInterruption", () => {
     });
 
     expect(decision.kind).toBe("prompt");
-    expect((decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("review_consent");
+    expect((decision as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe(
+      "review_consent",
+    );
     expect(gate.checklist).toEqual({
       fieldsComplete: true,
       consentRecorded: false,
@@ -335,7 +388,12 @@ describe("handleMutationInterruption", () => {
 
   it("does not reopen the review when persisted argument object keys are reordered", () => {
     const prior = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: true },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: true,
+        confirmationAccepted: true,
+      },
       consentId: crypto.randomUUID(),
       confirmationId: crypto.randomUUID(),
       operation: "ppid_submit_request",
@@ -358,7 +416,12 @@ describe("handleMutationInterruption", () => {
 
   it("shows NIK in the review prompt while retaining the raw arguments", () => {
     const prior = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       consentId: crypto.randomUUID(),
       reviewVersion: 2,
     });
@@ -385,7 +448,7 @@ describe("handleMutationInterruption", () => {
   it("flattens the nested institution payload in the review without stringifying it as an object", () => {
     const base = live();
     const nestedTool = {
-      ...base.tools[0]!,
+      ...base.tools[0],
       name: "dukcapil.submit_birth_certificate",
       runtimeName: "dukcapil/dukcapil.submit_birth_certificate",
       inputSchema: {
@@ -398,7 +461,7 @@ describe("handleMutationInterruption", () => {
       },
     };
     const nestedSkill = {
-      ...base.skills[0]!,
+      ...base.skills[0],
       runtimeMetadata: { submissionTool: nestedTool.runtimeName },
     };
     const { gate, decision } = handleMutationInterruption({
@@ -428,7 +491,12 @@ describe("handleMutationInterruption", () => {
 
   it("adopts the persisted attachment review version before showing review", () => {
     const prior = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       consentId: crypto.randomUUID(),
     });
     const { gate, decision } = handleMutationInterruption({
@@ -437,19 +505,21 @@ describe("handleMutationInterruption", () => {
       operation: "ppid_submit_request",
       args: { nik: "3201234567890001", nama: "Budi" },
       linkedDocumentFieldKeys: ["ktp"],
-      preparedAttachments: [{
-        attachmentId: "att-1",
-        fieldKey: "ktp",
-        operation: "ppid_submit_request",
-        reviewVersion: 1,
-        displayName: "ktp.pdf",
-        detectedMime: "application/pdf",
-        byteSize: 123,
-        checksum: "a".repeat(64),
-        lockedAt: null,
-        lockedChecksum: null,
-        invalidatedAt: null,
-      }],
+      preparedAttachments: [
+        {
+          attachmentId: "att-1",
+          fieldKey: "ktp",
+          operation: "ppid_submit_request",
+          reviewVersion: 1,
+          displayName: "ktp.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 123,
+          checksum: "a".repeat(64),
+          lockedAt: null,
+          lockedChecksum: null,
+          invalidatedAt: null,
+        },
+      ],
     });
 
     expect(decision.kind).toBe("prompt");
@@ -464,7 +534,12 @@ describe("handleMutationInterruption", () => {
 
   it("emits a confirmation prompt once review is acknowledged", () => {
     const prior = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: true,
+        confirmationAccepted: false,
+      },
     });
     const { gate, decision } = handleMutationInterruption({
       gate: prior,
@@ -479,7 +554,12 @@ describe("handleMutationInterruption", () => {
 
   it("resets the checklist when the operation changes mid-flow", () => {
     const prior = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       operation: "other_operation",
     });
     const { gate } = handleMutationInterruption({
@@ -498,7 +578,12 @@ describe("transitionGate (typed turns)", () => {
   it("accepts the review summary as the only consent and approves immediately", () => {
     const consentId = crypto.randomUUID();
     const gate = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: false, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: false,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       consentId,
       operation: "ppid_submit_request",
       pendingArguments: { nik: "3201234567890001", nama: "Budi" },
@@ -533,18 +618,32 @@ describe("transitionGate (typed turns)", () => {
   function pendingConsent(): GateState {
     const consentId = crypto.randomUUID();
     return interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: false, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: false,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       consentId,
       operation: "ppid_submit_request",
       pendingArguments: { nik: "3201234567890001", nama: "Budi" },
-      pendingPrompt: { kind: "consent", consentId, purpose: "Pengajuan PPID", fields: ["nik", "nama"] },
+      pendingPrompt: {
+        kind: "consent",
+        consentId,
+        purpose: "Pengajuan PPID",
+        fields: ["nik", "nama"],
+      },
     });
   }
 
   it("consent accepted advances to a review prompt", () => {
     const gate = pendingConsent();
     const consentId = gate.consentId!;
-    const result = transitionGate({ gate, live: live(), turn: { type: "consent", consentId, accepted: true } });
+    const result = transitionGate({
+      gate,
+      live: live(),
+      turn: { type: "consent", consentId, accepted: true },
+    });
     expect(result.transition.kind).toBe("prompt");
     const prompt = (result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt;
     expect(prompt.kind).toBe("review_consent");
@@ -558,19 +657,21 @@ describe("transitionGate (typed turns)", () => {
       gate,
       live: live(),
       turn: { type: "consent", consentId, accepted: true },
-      preparedAttachments: [{
-        attachmentId: "att-1",
-        fieldKey: "ktp",
-        operation: "ppid_submit_request",
-        reviewVersion: 1,
-        displayName: "ktp.pdf",
-        detectedMime: "application/pdf",
-        byteSize: 123,
-        checksum: "a".repeat(64),
-        lockedAt: null,
-        lockedChecksum: null,
-        invalidatedAt: null,
-      }],
+      preparedAttachments: [
+        {
+          attachmentId: "att-1",
+          fieldKey: "ktp",
+          operation: "ppid_submit_request",
+          reviewVersion: 1,
+          displayName: "ktp.pdf",
+          detectedMime: "application/pdf",
+          byteSize: 123,
+          checksum: "a".repeat(64),
+          lockedAt: null,
+          lockedChecksum: null,
+          invalidatedAt: null,
+        },
+      ],
     });
 
     const prompt = (result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt;
@@ -593,7 +694,8 @@ describe("transitionGate (typed turns)", () => {
   it("consent rejected rejects-and-resumes with a cancellation message", () => {
     const gate = pendingConsent();
     const result = transitionGate({
-      gate, live: live(),
+      gate,
+      live: live(),
       turn: { type: "consent", consentId: gate.consentId!, accepted: false },
     });
     expect(result.transition.kind).toBe("reject-and-resume");
@@ -601,11 +703,21 @@ describe("transitionGate (typed turns)", () => {
 
   it("review accepted advances to a confirmation prompt", () => {
     const gate: GateState = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       operation: "ppid_submit_request",
       pendingArguments: { nik: "3201234567890001", nama: "Budi" },
       reviewVersion: 1,
-      pendingPrompt: { kind: "review", operation: "ppid_submit_request", reviewVersion: 1, fields: [] },
+      pendingPrompt: {
+        kind: "review",
+        operation: "ppid_submit_request",
+        reviewVersion: 1,
+        fields: [],
+      },
     });
     const result = transitionGate({ gate, live: live(), turn: { type: "review", accepted: true } });
     expect(result.transition.kind).toBe("prompt");
@@ -618,18 +730,31 @@ describe("transitionGate (typed turns)", () => {
 
   it("review edit rejects-and-resumes with a corrective message and bumps reviewVersion", () => {
     const gate: GateState = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: false, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: false,
+        confirmationAccepted: false,
+      },
       operation: "ppid_submit_request",
       pendingArguments: { nik: "3201234567890001", nama: "Budi" },
       reviewVersion: 1,
-      pendingPrompt: { kind: "review", operation: "ppid_submit_request", reviewVersion: 1, fields: [] },
+      pendingPrompt: {
+        kind: "review",
+        operation: "ppid_submit_request",
+        reviewVersion: 1,
+        fields: [],
+      },
     });
     const result = transitionGate({
-      gate, live: live(),
+      gate,
+      live: live(),
       turn: { type: "review", accepted: false, editField: "nik" },
     });
     expect(result.transition.kind).toBe("reject-and-resume");
-    expect((result.transition as Extract<GateDecision, { kind: "reject-and-resume" }>).message).toContain("nik");
+    expect(
+      (result.transition as Extract<GateDecision, { kind: "reject-and-resume" }>).message,
+    ).toContain("nik");
     expect(result.gate.reviewVersion).toBe(2);
     expect(result.gate.checklist.consentRecorded).toBe(true);
     expect(result.gate.pendingArguments).toBeNull();
@@ -638,14 +763,26 @@ describe("transitionGate (typed turns)", () => {
   it("confirmation accepted approves-and-resumes", () => {
     const confirmationId = crypto.randomUUID();
     const gate: GateState = interruptionGate({
-      checklist: { fieldsComplete: true, consentRecorded: true, reviewAcknowledged: true, confirmationAccepted: false },
+      checklist: {
+        fieldsComplete: true,
+        consentRecorded: true,
+        reviewAcknowledged: true,
+        confirmationAccepted: false,
+      },
       confirmationId,
       operation: "ppid_submit_request",
       pendingArguments: { nik: "3201234567890001", nama: "Budi" },
-      pendingPrompt: { kind: "confirmation", confirmationId, operation: "ppid_submit_request", reviewVersion: 0, summary: "Ringkasan" },
+      pendingPrompt: {
+        kind: "confirmation",
+        confirmationId,
+        operation: "ppid_submit_request",
+        reviewVersion: 0,
+        summary: "Ringkasan",
+      },
     });
     const result = transitionGate({
-      gate, live: live(),
+      gate,
+      live: live(),
       turn: { type: "confirmation", confirmationId, accepted: true },
     });
     expect(result.transition.kind).toBe("approve-and-resume");
@@ -654,14 +791,24 @@ describe("transitionGate (typed turns)", () => {
 
   it("a free-chat affirmative answers the pending prompt deterministically", () => {
     const gate = pendingConsent();
-    const result = transitionGate({ gate, live: live(), turn: { type: "message", text: "setuju", attachmentIds: [] } });
+    const result = transitionGate({
+      gate,
+      live: live(),
+      turn: { type: "message", text: "setuju", attachmentIds: [] },
+    });
     expect(result.transition.kind).toBe("prompt");
-    expect((result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe("review_consent");
+    expect((result.transition as Extract<GateDecision, { kind: "prompt" }>).prompt.kind).toBe(
+      "review_consent",
+    );
   });
 
   it("a free-chat negative cancels the pending submission", () => {
     const gate = pendingConsent();
-    const result = transitionGate({ gate, live: live(), turn: { type: "message", text: "tidak", attachmentIds: [] } });
+    const result = transitionGate({
+      gate,
+      live: live(),
+      turn: { type: "message", text: "tidak", attachmentIds: [] },
+    });
     expect(result.transition.kind).toBe("reject-and-resume");
   });
 

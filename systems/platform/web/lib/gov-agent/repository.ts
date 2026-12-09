@@ -13,10 +13,7 @@ import {
   type PublicWorkflowState,
 } from "./contracts";
 import { type NewSafeMessage, type SafeAuditEvent } from "./turn-runner";
-import {
-  NATIVE_IMAGE_MIMES,
-  PARSEABLE_DOCUMENT_MIMES,
-} from "./attachments/service";
+import { NATIVE_IMAGE_MIMES, PARSEABLE_DOCUMENT_MIMES } from "./attachments/service";
 
 export interface ConversationRecord {
   id: string;
@@ -119,20 +116,11 @@ export interface GovAgentRepository {
     safeErrorCode: string | null;
   }): Promise<void>;
 
-  touchSession(input: {
-    conversationId: string;
-    bindingHash: string;
-  }): Promise<void>;
+  touchSession(input: { conversationId: string; bindingHash: string }): Promise<void>;
 
-  requestCleanup(input: {
-    conversationId: string;
-    bindingHash: string;
-  }): Promise<void>;
+  requestCleanup(input: { conversationId: string; bindingHash: string }): Promise<void>;
 
-  deleteConversation(input: {
-    conversationId: string;
-    bindingHash: string;
-  }): Promise<boolean>;
+  deleteConversation(input: { conversationId: string; bindingHash: string }): Promise<boolean>;
 }
 
 function adminClient(): SupabaseClient<Database> {
@@ -142,7 +130,7 @@ function adminClient(): SupabaseClient<Database> {
   });
 }
 
-type LooseDatabaseError = { message: string; code?: string };
+type LooseDatabaseError = Error & { code?: string };
 type LooseDatabaseResult<T> = { data: T; error: LooseDatabaseError | null };
 type LooseQuery = {
   select(columns: string): LooseQuery;
@@ -155,7 +143,8 @@ type LooseQuery = {
   maybeSingle<T = unknown>(): Promise<LooseDatabaseResult<T | null>>;
   single<T = unknown>(): Promise<LooseDatabaseResult<T>>;
   then<TResult1 = LooseDatabaseResult<unknown>, TResult2 = never>(
-    onfulfilled?: ((value: LooseDatabaseResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
+    onfulfilled?:
+      ((value: LooseDatabaseResult<unknown>) => TResult1 | PromiseLike<TResult1>) | null,
     onrejected?: ((reason: unknown) => TResult2 | PromiseLike<TResult2>) | null,
   ): PromiseLike<TResult1 | TResult2>;
 };
@@ -227,19 +216,22 @@ type MessageAttachmentArtifactRow = {
   artifact_authentication_tag: string | null;
 };
 
-function safeDisplayName(value: unknown): string {
-  return String(value ?? "lampiran")
-    .normalize("NFKC")
-    .replace(/[<>]/g, "")
-    .replace(/[\u0000-\u001f\u007f]/g, "")
-    .trim()
-    .slice(0, 260) || "lampiran";
+function safeDisplayName(value: string | null | undefined): string {
+  return (
+    (value ?? "lampiran")
+      .normalize("NFKC")
+      .replace(/[<>]/g, "")
+      .replace(/[\u0000-\u001f\u007f]/g, "")
+      .trim()
+      .slice(0, 260) || "lampiran"
+  );
 }
 
 function safeMime(row: MessageAttachmentRow): string {
-  return (row.detected_mime || row.declared_mime || "application/octet-stream")
-    .trim()
-    .slice(0, 127) || "application/octet-stream";
+  return (
+    (row.detected_mime || row.declared_mime || "application/octet-stream").trim().slice(0, 127) ||
+    "application/octet-stream"
+  );
 }
 
 function messageAttachmentSummary(
@@ -257,13 +249,17 @@ function messageAttachmentSummary(
     contextState = "ready";
   } else if (PARSEABLE_DOCUMENT_MIMES.has(detectedMime)) {
     contextKind = "document";
-    if (!artifact || artifact.processing_state === "pending" || artifact.processing_state === "processing") {
+    if (
+      !artifact ||
+      artifact.processing_state === "pending" ||
+      artifact.processing_state === "processing"
+    ) {
       contextState = "pending";
     } else if (
-      artifact.processing_state === "ready"
-      && typeof artifact.encrypted_artifact_ref === "string"
-      && typeof artifact.artifact_iv === "string"
-      && typeof artifact.artifact_authentication_tag === "string"
+      artifact.processing_state === "ready" &&
+      typeof artifact.encrypted_artifact_ref === "string" &&
+      typeof artifact.artifact_iv === "string" &&
+      typeof artifact.artifact_authentication_tag === "string"
     ) {
       contextState = "ready";
     } else {
@@ -324,7 +320,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     });
 
     if (error) throw error;
-    const row = data?.[0];
+    const row = data.at(0);
     if (!row) throw new Error("RESUME_OR_CREATE_FAILED");
 
     return {
@@ -335,10 +331,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     };
   }
 
-  async touchSession(input: {
-    conversationId: string;
-    bindingHash: string;
-  }): Promise<void> {
+  async touchSession(input: { conversationId: string; bindingHash: string }): Promise<void> {
     const { error } = await this.client.rpc("touch_agent_session", {
       conversation_id: input.conversationId,
       binding_hash: input.bindingHash,
@@ -346,10 +339,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     if (error) throw error;
   }
 
-  async requestCleanup(input: {
-    conversationId: string;
-    bindingHash: string;
-  }): Promise<void> {
+  async requestCleanup(input: { conversationId: string; bindingHash: string }): Promise<void> {
     const { error } = await this.client.rpc("request_agent_conversation_cleanup", {
       conversation_id: input.conversationId,
       binding_hash: input.bindingHash,
@@ -419,7 +409,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         .eq("conversation_id", input.conversationId)
         .in("id", referencedAttachmentIds);
 
-      if (!attachmentError && attachmentRows) {
+      if (!attachmentError) {
         const { data: artifactRows, error: artifactError } = await this.client
           .from("agent_attachment_artifacts")
           .select(
@@ -427,10 +417,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
           )
           .in("attachment_id", referencedAttachmentIds);
         const artifactById = new Map(
-          (artifactError ? [] : artifactRows ?? []).map((artifact) => [
-            artifact.attachment_id,
-            artifact,
-          ]),
+          (artifactError ? [] : artifactRows).map((artifact) => [artifact.attachment_id, artifact]),
         );
 
         for (const row of attachmentRows as MessageAttachmentRow[]) {
@@ -459,14 +446,16 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       state: conversation.publicState as PublicWorkflowState,
       messages: messageRows.map((m) => ({
         id: m.id,
-        role: m.role as "user" | "assistant",
+        role: m.role,
         content: m.content,
-        status: m.status as "committed" | "failed",
+        status: m.status,
         citations: m.citations as ConversationView["messages"][0]["citations"],
         attachments: (Array.isArray(m.attachment_ids) ? m.attachment_ids : [])
           .map((id) => attachmentSummaries.get(id))
           .filter(
-            (attachment): attachment is ConversationView["messages"][number]["attachments"][number] =>
+            (
+              attachment,
+            ): attachment is ConversationView["messages"][number]["attachments"][number] =>
               attachment !== undefined,
           ),
       })),
@@ -494,7 +483,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     if (error) throw error;
 
-    const result = data?.[0];
+    const result = data.at(0);
     if (!result) throw new Error("BEGIN_TURN_FAILED");
 
     if (result.kind === "started") {
@@ -504,11 +493,11 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         .eq("id", input.conversationId)
         .single();
 
-      if (convError || !conversation) throw new Error("CONVERSATION_NOT_FOUND");
+      if (convError) throw new Error("CONVERSATION_NOT_FOUND");
 
       return {
         kind: "started",
-        turnId: result.turn_id!,
+        turnId: result.turn_id,
         conversation: toConversationRecord(conversation),
       };
     }
@@ -517,10 +506,10 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       const { data: turnRow, error: turnError } = await this.client
         .from("agent_turns")
         .select("*")
-        .eq("id", result.turn_id!)
+        .eq("id", result.turn_id)
         .single();
 
-      if (turnError || !turnRow) throw new Error("TURN_NOT_FOUND");
+      if (turnError) throw new Error("TURN_NOT_FOUND");
 
       return {
         kind: "existing",
@@ -539,7 +528,12 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     const { data, error } = await looseFrom(this.client, "agent_workflow_snapshots")
       .select("gate_state, run_state, skill_state, conversation_version")
       .eq("conversation_id", conversationId)
-      .maybeSingle<{ gate_state: unknown; run_state: unknown; skill_state?: unknown; conversation_version: number }>();
+      .maybeSingle<{
+        gate_state: unknown;
+        run_state: unknown;
+        skill_state?: unknown;
+        conversation_version: number;
+      }>();
 
     if (error || !data) return null;
 
@@ -547,7 +541,9 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     if (!parsed.success) {
       throw new Error("SNAPSHOT_INVALID");
     }
-    const skillState = skillActivationStateSchema.safeParse(data.skill_state ?? { schemaVersion: 1, activations: [] });
+    const skillState = skillActivationStateSchema.safeParse(
+      data.skill_state ?? { schemaVersion: 1, activations: [] },
+    );
     if (!skillState.success) {
       throw new Error("SNAPSHOT_INVALID");
     }
@@ -556,7 +552,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       gateState: parsed.data,
       runState: typeof data.run_state === "string" ? data.run_state : null,
       skillState: skillState.data,
-      conversationVersion: data.conversation_version as number,
+      conversationVersion: data.conversation_version,
     };
   }
 
@@ -574,30 +570,27 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     const { conversationId, turnId, expectedVersion, state, gateState, runState, event } = input;
 
     // Verify turn exists and is running.
-    const { data: turnRows, error: turnCheckError } = await looseFrom(this.client, "agent_turns")
+    const { error: turnCheckError } = await looseFrom(this.client, "agent_turns")
       .select("id")
       .eq("id", turnId)
       .eq("conversation_id", conversationId)
       .eq("status", "running")
       .single<{ id: string }>();
 
-    if (turnCheckError || !turnRows) {
-      throw Object.assign(
-        new Error(turnCheckError?.message ?? "TURN_NOT_FOUND_OR_NOT_RUNNING"),
-        { code: "02000" },
-      );
+    if (turnCheckError) {
+      throw Object.assign(new Error(turnCheckError.message), {
+        code: "02000",
+      });
     }
 
-    const attachmentIds = [
-      ...new Set(input.messages.flatMap((message) => message.attachmentIds)),
-    ];
+    const attachmentIds = [...new Set(input.messages.flatMap((message) => message.attachmentIds))];
     if (attachmentIds.length > 0) {
       const { data: ownedAttachments, error: attachmentError } = await this.client
         .from("agent_attachments")
         .select("id")
         .eq("conversation_id", conversationId)
         .in("id", attachmentIds);
-      if (attachmentError || !ownedAttachments || ownedAttachments.length !== attachmentIds.length) {
+      if (attachmentError || ownedAttachments.length !== attachmentIds.length) {
         throw Object.assign(new Error("ATTACHMENT_SCOPE_VIOLATION"), {
           code: "ATTACHMENT_SCOPE_VIOLATION",
         });
@@ -632,9 +625,9 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         p_correlation_id: event.correlationId || crypto.randomUUID(),
       });
       if (error) throw error;
-      const result = data?.[0];
+      const result = data.at(0);
       if (!result) throw new Error("COMMIT_BOUNDARY_FAILED");
-      return { version: result.new_version, messageIds: result.message_ids ?? [] };
+      return { version: result.new_version, messageIds: result.message_ids };
     }
 
     // Atomically bump version. The remote may still have a pre-cutover
@@ -642,7 +635,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
     // 'routing'/'answering'/'collecting_fields' with 'active').
     const newVersion = expectedVersion + 1;
     const now = new Date().toISOString();
-    let { data: updatedRows, error: updateError } = await looseFrom(this.client, "agent_conversations")
+    let { error: updateError } = await looseFrom(this.client, "agent_conversations")
       .update({ version: newVersion, public_state: state, updated_at: now })
       .eq("id", conversationId)
       .eq("version", expectedVersion)
@@ -651,7 +644,7 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     if (updateError && updateError.code === "23514" && state === "active") {
       // Pre-cutover constraint — fall back to 'routing'.
-      ({ data: updatedRows, error: updateError } = await looseFrom(this.client, "agent_conversations")
+      ({ error: updateError } = await looseFrom(this.client, "agent_conversations")
         .update({ version: newVersion, public_state: "routing", updated_at: now })
         .eq("id", conversationId)
         .eq("version", expectedVersion)
@@ -659,11 +652,8 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         .single<{ version: number }>());
     }
 
-    if (updateError || !updatedRows) {
-      throw Object.assign(
-        new Error(updateError?.message ?? "VERSION_CONFLICT"),
-        { code: "23514" },
-      );
+    if (updateError) {
+      throw Object.assign(new Error(updateError.message), { code: "23514" });
     }
 
     // Insert messages.
@@ -677,10 +667,13 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
         .single<{ ordinal: number | null }>();
 
       let ordinal = 0;
-      if (!lastMsgError && lastMsg) ordinal = (lastMsg.ordinal ?? 0) + 1;
+      if (!lastMsgError) ordinal = (lastMsg.ordinal ?? 0) + 1;
 
       for (const message of input.messages) {
-        const { data: inserted, error: insertError } = await looseFrom(this.client, "agent_messages")
+        const { data: inserted, error: insertError } = await looseFrom(
+          this.client,
+          "agent_messages",
+        )
           .insert({
             id: message.id,
             conversation_id: conversationId,
@@ -702,29 +695,41 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     // Upsert workflow snapshot — try new column names first, fall back to old.
     const parsedGate = gateStateSchema.parse(gateState);
-    const { error: snapshotError } = await looseFrom(this.client, "agent_workflow_snapshots")
-      .upsert({
+    const { error: snapshotError } = await looseFrom(
+      this.client,
+      "agent_workflow_snapshots",
+    ).upsert(
+      {
         conversation_id: conversationId,
         gate_state: parsedGate,
         run_state: runState,
         schema_version: 1,
         conversation_version: newVersion,
         updated_at: now,
-      }, { onConflict: "conversation_id" });
+      },
+      { onConflict: "conversation_id" },
+    );
 
     if (snapshotError) {
-      if (snapshotError.code === "PGRST202" || snapshotError.code === "PGRST204" || snapshotError.code === "42703") {
-        const { error: oldSnapshotError } = await looseFrom(this.client, "agent_workflow_snapshots")
-          .upsert({
+      if (
+        snapshotError.code === "PGRST202" ||
+        snapshotError.code === "PGRST204" ||
+        snapshotError.code === "42703"
+      ) {
+        const { error: oldSnapshotError } = await looseFrom(
+          this.client,
+          "agent_workflow_snapshots",
+        ).upsert(
+          {
             conversation_id: conversationId,
             workflow_snapshot: parsedGate,
-            workflow_engine_snapshot: typeof runState === "string"
-              ? { serialized: runState }
-              : {},
+            workflow_engine_snapshot: typeof runState === "string" ? { serialized: runState } : {},
             schema_version: 1,
             conversation_version: newVersion,
             updated_at: now,
-          }, { onConflict: "conversation_id" });
+          },
+          { onConflict: "conversation_id" },
+        );
         if (oldSnapshotError) throw oldSnapshotError;
       } else {
         throw snapshotError;
@@ -733,16 +738,15 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
 
     // Insert audit event (best-effort; pre-cutover constraints may reject).
     try {
-      const { error: eventInsertError } = await looseFrom(this.client, "agent_events")
-        .insert({
-          conversation_id: conversationId,
-          correlation_id: input.event.correlationId || crypto.randomUUID(),
-          event_type: event.action,
-          public_state: event.state,
-          outcome: event.state,
-          metadata: { state: event.state, timestamp: event.timestamp },
-          expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
-        });
+      const { error: eventInsertError } = await looseFrom(this.client, "agent_events").insert({
+        conversation_id: conversationId,
+        correlation_id: input.event.correlationId || crypto.randomUUID(),
+        event_type: event.action,
+        public_state: event.state,
+        outcome: event.state,
+        metadata: { state: event.state, timestamp: event.timestamp },
+        expires_at: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString(),
+      });
       if (eventInsertError) {
         // pre-cutover constraint may reject event_type values
       }
@@ -765,13 +769,11 @@ export class GovAgentRepositoryImpl implements GovAgentRepository {
       .limit(input.limit);
 
     if (error || !data) return [];
-    return (data as Array<{ id: string; role: string; content: string }>)
-      .reverse()
-      .map((m) => ({
-        id: m.id,
-        role: m.role as "user" | "assistant",
-        content: m.content,
-      }));
+    return (data as Array<{ id: string; role: string; content: string }>).reverse().map((m) => ({
+      id: m.id,
+      role: m.role as "user" | "assistant",
+      content: m.content,
+    }));
   }
 
   async finishTurn(input: {

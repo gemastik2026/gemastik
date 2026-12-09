@@ -78,14 +78,27 @@ describe("validateDocumentPolicyDocument", () => {
   });
 
   it("rejects unknown MIME types", () => {
-    const result = validateDocumentPolicyDocument({ ...validReq(), allowedMimeTypes: ["application/x-unknown"] });
+    const result = validateDocumentPolicyDocument({
+      ...validReq(),
+      allowedMimeTypes: ["application/x-unknown"],
+    });
     expect(result.valid).toBe(false);
   });
 
   it("accepts all standard MIME types", () => {
     const result = validateDocumentPolicyDocument({
       ...validReq(),
-      allowedMimeTypes: ["image/jpeg", "image/png", "image/gif", "image/webp", "application/pdf", "text/plain", "text/csv", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"],
+      allowedMimeTypes: [
+        "image/jpeg",
+        "image/png",
+        "image/gif",
+        "image/webp",
+        "application/pdf",
+        "text/plain",
+        "text/csv",
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+      ],
     });
     expect(result.valid).toBe(true);
   });

@@ -13,7 +13,10 @@ import {
   XLSX_MIME,
   PPTX_MIME,
 } from "../fixtures/attachment-fixtures";
-import { resolveAttachmentReference, answerFromAttachments } from "@/lib/gov-agent/attachments/retrieval";
+import {
+  resolveAttachmentReference,
+  answerFromAttachments,
+} from "@/lib/gov-agent/attachments/retrieval";
 import { deriveSessionDocumentKey } from "@/lib/gov-agent/attachments/ai-plane";
 import { serializeRunStateWithoutBinary } from "@/lib/gov-agent/run-state-sanitizer";
 import { AttachmentServiceImpl } from "@/lib/gov-agent/attachments/service";
@@ -31,49 +34,89 @@ const uuid = () => crypto.randomUUID();
 
 function nullRepo(): AttachmentRepository {
   return {
-    createAttachment: async () => { throw new Error("unexpected"); },
+    createAttachment: async () => {
+      throw new Error("unexpected");
+    },
     loadOwnedAttachment: async () => null,
-    updateAttachmentState: async () => { throw new Error("unexpected"); },
-    updateAttachment: async () => { throw new Error("unexpected"); },
-    deleteAttachment: async () => { throw new Error("unexpected"); },
-    touchSession: async () => { throw new Error("unexpected"); },
-    enqueueJob: async () => { throw new Error("unexpected"); },
-    lockReview: async () => { throw new Error("unexpected"); },
+    updateAttachmentState: async () => {
+      throw new Error("unexpected");
+    },
+    updateAttachment: async () => {
+      throw new Error("unexpected");
+    },
+    deleteAttachment: async () => {
+      throw new Error("unexpected");
+    },
+    touchSession: async () => {
+      throw new Error("unexpected");
+    },
+    enqueueJob: async () => {
+      throw new Error("unexpected");
+    },
+    lockReview: async () => {
+      throw new Error("unexpected");
+    },
     loadArtifact: async () => null,
     replaceReview: async () => 1,
     listPreparedAttachments: async () => [],
     hasUndeliveredLockedReview: async () => false,
-    linkDelivery: async () => { throw new Error("unexpected"); },
-    invalidateReview: async () => { throw new Error("unexpected"); },
-    upsertPendingArtifact: async () => { throw new Error("unexpected"); },
-    completeArtifact: async () => { throw new Error("unexpected"); },
-    failArtifact: async () => { throw new Error("unexpected"); },
+    linkDelivery: async () => {
+      throw new Error("unexpected");
+    },
+    invalidateReview: async () => {
+      throw new Error("unexpected");
+    },
+    upsertPendingArtifact: async () => {
+      throw new Error("unexpected");
+    },
+    completeArtifact: async () => {
+      throw new Error("unexpected");
+    },
+    failArtifact: async () => {
+      throw new Error("unexpected");
+    },
     loadAttachmentLinks: async () => [],
     getCurrentReviewVersion: async () => 0,
     loadDelivery: async () => null,
-    saveDelivery: async () => { throw new Error("unexpected"); },
+    saveDelivery: async () => {
+      throw new Error("unexpected");
+    },
     listLinkedFormAttachments: async () => [],
   };
 }
 
 function nullStorage(): StorageOps {
   return {
-    createSignedUploadUrl: async () => { throw new Error("unexpected"); },
-    download: async () => { throw new Error("unexpected"); },
-    upload: async () => { throw new Error("unexpected"); },
-    remove: async () => { throw new Error("unexpected"); },
+    createSignedUploadUrl: async () => {
+      throw new Error("unexpected");
+    },
+    download: async () => {
+      throw new Error("unexpected");
+    },
+    upload: async () => {
+      throw new Error("unexpected");
+    },
+    remove: async () => {
+      throw new Error("unexpected");
+    },
   };
 }
 
 function uid(label: string): string {
-  const hex = Array.from(label).map((c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("").slice(0, 12).padEnd(12, "0");
+  const hex = Array.from(label)
+    .map((c) => c.charCodeAt(0).toString(16).padStart(2, "0"))
+    .join("")
+    .slice(0, 12)
+    .padEnd(12, "0");
   return `00000000-0000-4000-8000-${hex}`;
 }
 
 const secret = Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64");
 
 const readyFile = (id: string, name: string) => ({
-  id, state: "ready" as const, displayName: name,
+  id,
+  state: "ready" as const,
+  displayName: name,
 });
 
 beforeAll(async () => {
@@ -86,10 +129,12 @@ describe("attachment observability", () => {
       const malicious = '<script>alert("xss")</script>';
       const a = readyFile(uid("malicious"), malicious);
       const conversationId = uid("conv-sanitize");
-      const refs = [{
-        referenceId: "1",
-        documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: a.id }),
-      }];
+      const refs = [
+        {
+          referenceId: "1",
+          documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: a.id }),
+        },
+      ];
       const stream: AsyncGenerator<AdapterStreamEvent> = (async function* () {
         yield { version: 1 as const, type: "references" as const, references: refs };
         yield { version: 1 as const, type: "token" as const, delta: "safe answer" };
@@ -122,10 +167,12 @@ describe("attachment observability", () => {
       const attA = readyFile(uid("attV"), "valid.doc");
       const attB = readyFile(uid("attX"), "other.doc");
       const conversationId = uid("conv-scope");
-      const refs = [{
-        referenceId: "1",
-        documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: attB.id }),
-      }];
+      const refs = [
+        {
+          referenceId: "1",
+          documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: attB.id }),
+        },
+      ];
       const stream: AsyncGenerator<AdapterStreamEvent> = (async function* () {
         yield { version: 1 as const, type: "references" as const, references: refs };
         yield { version: 1 as const, type: "token" as const, delta: "leaked data" };
@@ -137,22 +184,23 @@ describe("attachment observability", () => {
       const onCitation = vi.fn();
       const onToken = vi.fn();
 
-      await expect(answerFromAttachments({
-        query: "test",
-        allowedAttachments: [attA],
-        secret,
-        conversationId,
-        client,
-        onCitation,
-        onToken,
-      })).rejects.toMatchObject({ code: "ATTACHMENT_SCOPE_VIOLATION" });
+      await expect(
+        answerFromAttachments({
+          query: "test",
+          allowedAttachments: [attA],
+          secret,
+          conversationId,
+          client,
+          onCitation,
+          onToken,
+        }),
+      ).rejects.toMatchObject({ code: "ATTACHMENT_SCOPE_VIOLATION" });
       expect(onToken).not.toHaveBeenCalled();
     });
 
     it("error messages do not contain raw attachment bytes", () => {
       const maliciousBytes = new Uint8Array([
-        0xff, 0xfe, 0x80, 0x00, 0xfe,
-        0x73, 0x65, 0x63, 0x72, 0x65, 0x74,
+        0xff, 0xfe, 0x80, 0x00, 0xfe, 0x73, 0x65, 0x63, 0x72, 0x65, 0x74,
       ]);
       try {
         inspectAttachment(maliciousBytes, "application/octet-stream");
@@ -169,10 +217,12 @@ describe("attachment observability", () => {
       const safeName = "laporan.pdf";
       const a = readyFile(uid("safe"), safeName);
       const conversationId = uid("conv-uuid");
-      const refs = [{
-        referenceId: "1",
-        documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: a.id }),
-      }];
+      const refs = [
+        {
+          referenceId: "1",
+          documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: a.id }),
+        },
+      ];
       const stream: AsyncGenerator<AdapterStreamEvent> = (async function* () {
         yield { version: 1 as const, type: "references" as const, references: refs };
         yield { version: 1 as const, type: "token" as const, delta: "ok" };
@@ -212,10 +262,12 @@ describe("attachment observability", () => {
       const attA = readyFile(uid("attA-scope"), "safe.pdf");
       const attB = readyFile(uid("attB-scope"), "injected.pdf");
       const conversationId = uid("conv-prompt");
-      const refs = [{
-        referenceId: "1",
-        documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: attB.id }),
-      }];
+      const refs = [
+        {
+          referenceId: "1",
+          documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: attB.id }),
+        },
+      ];
       const stream: AsyncGenerator<AdapterStreamEvent> = (async function* () {
         yield { version: 1 as const, type: "references" as const, references: refs };
         yield { version: 1 as const, type: "done" as const, finishReason: "stop" as const };
@@ -226,15 +278,17 @@ describe("attachment observability", () => {
       const onCitation = vi.fn();
       const onToken = vi.fn();
 
-      await expect(answerFromAttachments({
-        query: "test",
-        allowedAttachments: [attA],
-        secret,
-        conversationId,
-        client,
-        onCitation,
-        onToken,
-      })).rejects.toMatchObject({ code: "ATTACHMENT_SCOPE_VIOLATION" });
+      await expect(
+        answerFromAttachments({
+          query: "test",
+          allowedAttachments: [attA],
+          secret,
+          conversationId,
+          client,
+          onCitation,
+          onToken,
+        }),
+      ).rejects.toMatchObject({ code: "ATTACHMENT_SCOPE_VIOLATION" });
       expect(onToken).not.toHaveBeenCalled();
     });
 
@@ -242,10 +296,12 @@ describe("attachment observability", () => {
       const attA = readyFile(uid("attA-scope2"), "safe.pdf");
       const attB = readyFile(uid("attB-scope2"), "injected.pdf");
       const conversationId = uid("conv-scope2");
-      const refs = [{
-        referenceId: "1",
-        documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: attA.id }),
-      }];
+      const refs = [
+        {
+          referenceId: "1",
+          documentKey: deriveSessionDocumentKey({ secret, conversationId, attachmentId: attA.id }),
+        },
+      ];
       const stream: AsyncGenerator<AdapterStreamEvent> = (async function* () {
         yield { version: 1 as const, type: "references" as const, references: refs };
         yield { version: 1 as const, type: "token" as const, delta: "ok" };
@@ -267,21 +323,25 @@ describe("attachment observability", () => {
         onToken,
       });
       expect(onCitation).toHaveBeenCalledTimes(1);
-      expect(onCitation).toHaveBeenCalledWith(expect.objectContaining({
-        sourceId: attA.id,
-        title: "Dokumen Anda: safe.pdf",
-      }));
+      expect(onCitation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          sourceId: attA.id,
+          title: "Dokumen Anda: safe.pdf",
+        }),
+      );
     });
 
     it("deleteAttachment cannot be used on attachment from another conversation", async () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => null;
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.deleteAttachment({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "hash",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.deleteAttachment({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "hash",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
   });
 
@@ -350,34 +410,39 @@ describe("attachment observability", () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => null;
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.deleteAttachment({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "new-binding",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.deleteAttachment({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "new-binding",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
 
     it("expiry cleanup removes storage and DB records", async () => {
       const repo = nullRepo();
       repo.loadOwnedAttachment = async () => null;
       const svc = new AttachmentServiceImpl(repo, nullStorage(), testKey);
-      await expect(svc.deleteAttachment({
-        conversationId: uuid(),
-        attachmentId: uuid(),
-        bindingHash: "expired-session",
-      })).rejects.toThrowError(expect.objectContaining({ code: "NOT_FOUND" }));
+      await expect(
+        svc.deleteAttachment({
+          conversationId: uuid(),
+          attachmentId: uuid(),
+          bindingHash: "expired-session",
+        }),
+      ).rejects.toThrow(expect.objectContaining({ code: "NOT_FOUND" }));
     });
   });
 
   describe("run state serialization", () => {
     it("replaces image data URLs with safe text markers", () => {
       const state = {
-        toString: () => JSON.stringify({
-          history: [{ type: "input_image", image_url: "data:image/png;base64,AAAA" }],
-        }),
+        toString: () =>
+          JSON.stringify({
+            history: [{ type: "input_image", image_url: "data:image/png;base64,AAAA" }],
+          }),
       };
 
-      const serialized = serializeRunStateWithoutBinary(state as never);
+      const serialized = serializeRunStateWithoutBinary(state);
 
       expect(serialized).not.toContain("data:image");
       expect(serialized).not.toContain("base64");
@@ -385,15 +450,20 @@ describe("attachment observability", () => {
 
     it("serialized interruption state contains no image data URL", () => {
       const state = {
-        toString: () => JSON.stringify({
-          lastResponse: { role: "assistant", content: "Baik." },
-          history: [
-            { type: "message", role: "user", content: [{ type: "input_image", image_url: "data:image/png;base64,ZZZ" }] },
-          ],
-        }),
+        toString: () =>
+          JSON.stringify({
+            lastResponse: { role: "assistant", content: "Baik." },
+            history: [
+              {
+                type: "message",
+                role: "user",
+                content: [{ type: "input_image", image_url: "data:image/png;base64,ZZZ" }],
+              },
+            ],
+          }),
       };
 
-      const serialized = serializeRunStateWithoutBinary(state as never);
+      const serialized = serializeRunStateWithoutBinary(state);
 
       expect(serialized).not.toContain("data:image");
       expect(serialized).toContain("Gambar lampiran telah diproses");
@@ -401,9 +471,10 @@ describe("attachment observability", () => {
 
     it("rejects serialization if base64 document bodies remain", () => {
       const state = {
-        toString: () => JSON.stringify({
-          content: "data:application/pdf;base64,AAAA",
-        }),
+        toString: () =>
+          JSON.stringify({
+            content: "data:application/pdf;base64,AAAA",
+          }),
       };
 
       expect(() => serializeRunStateWithoutBinary(state as never)).toThrow(
@@ -413,15 +484,16 @@ describe("attachment observability", () => {
 
     it("ensures no object_ref or IV leaks into serialized state", () => {
       const state = {
-        toString: () => JSON.stringify({
-          history: [
-            { type: "input_text", text: "Safe text" },
-            { type: "input_image", image_url: "data:image/png;base64,AAAA" },
-          ],
-        }),
+        toString: () =>
+          JSON.stringify({
+            history: [
+              { type: "input_text", text: "Safe text" },
+              { type: "input_image", image_url: "data:image/png;base64,AAAA" },
+            ],
+          }),
       };
 
-      const serialized = serializeRunStateWithoutBinary(state as never);
+      const serialized = serializeRunStateWithoutBinary(state);
 
       expect(serialized).not.toContain("image_url");
       expect(serialized).not.toContain("object_ref");
@@ -431,14 +503,13 @@ describe("attachment observability", () => {
 
     it("manifest strings do not contain base64 bodies", () => {
       const state = {
-        toString: () => JSON.stringify({
-          manifest: JSON.stringify([
-            { id: "x", displayName: "test.pdf" },
-          ]),
-        }),
+        toString: () =>
+          JSON.stringify({
+            manifest: JSON.stringify([{ id: "x", displayName: "test.pdf" }]),
+          }),
       };
 
-      const serialized = serializeRunStateWithoutBinary(state as never);
+      const serialized = serializeRunStateWithoutBinary(state);
 
       expect(serialized).not.toContain("base64");
       const parsed = JSON.parse(serialized);

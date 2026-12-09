@@ -1,1 +1,3 @@
 /systems/platform/web/scripts/dev-with-cache-recovery.sh text eol=lf
+/systems/ppid/api/scripts/setup-tests.sh text eol=lf
+/systems/ppid/api/scripts/test.sh text eol=lf

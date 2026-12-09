@@ -10,9 +10,10 @@ export function createRateLimitMiddleware(options: {
     const key = String(response.locals.credentialId ?? "");
     const current = now();
     const previous = windows.get(key);
-    const bucket = !previous || current - previous.startedAt >= 60_000
-      ? { startedAt: current, count: 0 }
-      : previous;
+    const bucket =
+      !previous || current - previous.startedAt >= 60_000
+        ? { startedAt: current, count: 0 }
+        : previous;
     bucket.count += 1;
     windows.set(key, bucket);
     if (bucket.count > options.limitPerMinute) {

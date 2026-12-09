@@ -6,10 +6,16 @@ export type KnowledgeRouteContext = {
 };
 
 export function createPlatformKnowledgeRouteContext(): KnowledgeRouteContext {
-  return { portal: "platform", basePath: "/platform/knowledge", apiBasePath: "/api/platform/knowledge" };
+  return {
+    portal: "platform",
+    basePath: "/platform/knowledge",
+    apiBasePath: "/api/platform/knowledge",
+  };
 }
 
-export function createWorkspaceKnowledgeRouteContext(institutionSlug: string): KnowledgeRouteContext {
+export function createWorkspaceKnowledgeRouteContext(
+  institutionSlug: string,
+): KnowledgeRouteContext {
   return {
     portal: "workspace",
     basePath: `/workspace/${encodeURIComponent(institutionSlug)}/knowledge`,

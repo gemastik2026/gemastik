@@ -10,9 +10,14 @@ function checker(modelNames: string[]) {
   return createAiHealthChecker({
     baseUrl: "http://127.0.0.1:21434",
     portProbe: vi.fn().mockResolvedValue(true),
-    fetchImpl: vi.fn().mockResolvedValue(new Response(JSON.stringify({
-      models: modelNames.map((name) => ({ name })),
-    }), { status: 200 })),
+    fetchImpl: vi.fn().mockResolvedValue(
+      new Response(
+        JSON.stringify({
+          models: modelNames.map((name) => ({ name })),
+        }),
+        { status: 200 },
+      ),
+    ),
     lightragClient: {
       getReadiness: vi.fn().mockResolvedValue({ status: "ready" }),
     } as unknown as LightRagClient,

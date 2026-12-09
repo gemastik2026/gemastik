@@ -36,9 +36,10 @@ export function createHostnameLimiter(input: {
     const elapsed = nowFn() - entry.lastStart;
     const delay = elapsed < minInterval ? minInterval - elapsed : 0;
     const run = () => {
+      const next = entry.queue.shift();
+      if (!next) return;
       entry.active++;
       entry.lastStart = nowFn();
-      const next = entry.queue.shift()!;
       next.resolve();
     };
     if (delay > 0) {
@@ -62,7 +63,7 @@ export function createHostnameLimiter(input: {
       return;
     }
     const queued = new Promise<void>((resolve, reject) => {
-      entry!.queue.push({ resolve, reject });
+      entry.queue.push({ resolve, reject });
     });
     if (entry.active === 0) {
       scheduleNext(hostname, entry);

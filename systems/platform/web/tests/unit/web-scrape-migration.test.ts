@@ -51,7 +51,8 @@ describe("web scraping job cleanup migration", () => {
     ]) {
       expect(sql).toContain(`create or replace function ${fn}`);
     }
-    const recomputeBody = sql.split("create or replace function public.create_web_scrape_job")[0]
+    const recomputeBody = sql
+      .split("create or replace function public.create_web_scrape_job")[0]
       .split("create or replace function private.recompute_web_scrape_job")[1];
     expect(recomputeBody).not.toContain("result_state");
     expect(recomputeBody).toContain("where state = 'failed'");
@@ -67,7 +68,9 @@ describe("web scraping job cleanup migration", () => {
 
   it("retains a non-unique checksum lookup index after dropping legacy uniqueness", () => {
     expect(sql).toContain("web_scrape_item_revisions_normalized_checksum_idx");
-    expect(sql).toContain("create index if not exists web_scrape_item_revisions_normalized_checksum_idx");
+    expect(sql).toContain(
+      "create index if not exists web_scrape_item_revisions_normalized_checksum_idx",
+    );
   });
 
   it("drops configuration-owned tables after verified link migration", () => {

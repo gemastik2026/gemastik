@@ -84,14 +84,20 @@ describe("projectCitations", () => {
         content_checksum: "checksum-1",
         knowledge_space: spaceOwner(),
         source: {
-          id: "source-1", knowledge_space_id: spaceId, title: "Policy", kind: "url",
-          source_url: "https://example.invalid/policy", storage_path: null,
+          id: "source-1",
+          knowledge_space_id: spaceId,
+          title: "Policy",
+          kind: "url",
+          source_url: "https://example.invalid/policy",
+          storage_path: null,
           serving_state: "serving",
         },
         revision: { id: "revision-1", knowledge_space_id: spaceId, serving_state: "serving" },
       },
     ]);
-    await expect(projectCitations(dbClient(db), citationInput())).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
+    await expect(projectCitations(dbClient(db), citationInput())).rejects.toMatchObject({
+      code: "REFERENCE_SCOPE_MISMATCH",
+    });
   });
 
   it("accepts serving and pending-delete mappings without exposing opaque keys", async () => {
@@ -103,7 +109,7 @@ describe("projectCitations", () => {
   });
 
   it("accepts only a pending, processing, or deleted adapter replica of a serving revision", async () => {
-    const serving = citationRows(["serving"])[0]!;
+    const serving = citationRows(["serving"])[0];
     const staleReplica = {
       ...serving,
       document_key: "b".repeat(64),
@@ -116,19 +122,21 @@ describe("projectCitations", () => {
   });
 
   it("rejects a cross-Space mapping where the source lives in another Space", async () => {
-    const row = citationRows(["serving"])[0]!;
+    const row = citationRows(["serving"])[0];
     const crossSpace = {
       ...row,
       source: { ...row.source, knowledge_space_id: "00000000-0000-4000-8000-0000000000ff" },
     };
     const db = fakeCitationDb([crossSpace]);
-    await expect(projectCitations(dbClient(db), {
-      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
-    })).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
+    await expect(
+      projectCitations(dbClient(db), {
+        references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+      }),
+    ).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
   });
 
   it("rejects a legacy global mapping after the owner-scoped cutover", async () => {
-    const row = citationRows(["serving"])[0]!;
+    const row = citationRows(["serving"])[0];
     const legacy = {
       ...row,
       knowledge_space_id: "global",
@@ -137,13 +145,15 @@ describe("projectCitations", () => {
       revision: { ...row.revision, knowledge_space_id: "global" },
     };
     const db = fakeCitationDb([legacy]);
-    await expect(projectCitations(dbClient(db), {
-      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
-    })).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
+    await expect(
+      projectCitations(dbClient(db), {
+        references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+      }),
+    ).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
   });
 
   it("projects the serving revision title, not the pending latest source title", async () => {
-    const row = citationRows(["serving"])[0]!;
+    const row = citationRows(["serving"])[0];
     const beforeCutover = {
       ...row,
       source: { ...row.source, title: "New pending title" },
@@ -167,7 +177,7 @@ describe("projectCitations", () => {
   });
 
   it("serving web mappings expose the canonical page URL", async () => {
-    const row = citationRows(["serving"])[0]!;
+    const row = citationRows(["serving"])[0];
     const webRow = { ...row, source: { ...row.source, kind: "web" as const } };
     const db = fakeCitationDb([webRow]);
     const citations = await projectCitations(dbClient(db), {
@@ -180,22 +190,24 @@ describe("projectCitations", () => {
   });
 
   it("projects document and image URLs from the exact promoted scrape revision", async () => {
-    const row = citationRows(["serving"])[0]!;
+    const row = citationRows(["serving"])[0];
     const webRow = { ...row, source: { ...row.source, kind: "web" as const } };
     const db = fakeCitationDb(
       [webRow],
-      [{
-        knowledge_space_id: spaceId,
-        knowledge_source_id: "source-1",
-        promoted_revision_id: "revision-1",
-        state: "indexed",
-        links: ["https://example.invalid/formulir.pdf", "javascript:alert(1)"],
-        images: [
-          "https://fonts.gstatic.com/s/i/productlogos/translate/v14/24px.svg",
-          "https://example.invalid/alur.png",
-          "https://example.invalid/alur.png",
-        ],
-      }],
+      [
+        {
+          knowledge_space_id: spaceId,
+          knowledge_source_id: "source-1",
+          promoted_revision_id: "revision-1",
+          state: "indexed",
+          links: ["https://example.invalid/formulir.pdf", "javascript:alert(1)"],
+          images: [
+            "https://fonts.gstatic.com/s/i/productlogos/translate/v14/24px.svg",
+            "https://example.invalid/alur.png",
+            "https://example.invalid/alur.png",
+          ],
+        },
+      ],
     );
     const citations = await projectCitations(dbClient(db), {
       references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
@@ -216,14 +228,16 @@ describe("projectCitations", () => {
         ...row,
         source: { ...row.source, kind: "web" as const },
       })),
-      [{
-        knowledge_space_id: spaceId,
-        knowledge_source_id: "source-1",
-        promoted_revision_id: "revision-1",
-        state: "indexed",
-        links: ["https://example.invalid/formulir.pdf"],
-        images: ["https://example.invalid/alur.png"],
-      }],
+      [
+        {
+          knowledge_space_id: spaceId,
+          knowledge_source_id: "source-1",
+          promoted_revision_id: "revision-1",
+          state: "indexed",
+          links: ["https://example.invalid/formulir.pdf"],
+          images: ["https://example.invalid/alur.png"],
+        },
+      ],
     );
     const citations = await projectCitations(dbClient(db), {
       query: "policy 1",
@@ -256,7 +270,7 @@ describe("projectCitations", () => {
       owner_scope: "institution",
       institution_id: "00000000-0000-4000-8000-000000000031",
       institutions: { status: "active" },
-    })[0]!;
+    })[0];
     const db = fakeCitationDb([row]);
     const citations = await projectCitations(dbClient(db), {
       references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
@@ -270,11 +284,13 @@ describe("projectCitations", () => {
       owner_scope: "institution",
       institution_id: "00000000-0000-4000-8000-000000000032",
       institutions: { status: "inactive" },
-    })[0]!;
+    })[0];
     const db = fakeCitationDb([row]);
-    await expect(projectCitations(dbClient(db), {
-      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
-    })).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
+    await expect(
+      projectCitations(dbClient(db), {
+        references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+      }),
+    ).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
   });
 
   it("rejects a pending replica owned by an inactive institution even when a serving replica exists", async () => {
@@ -283,17 +299,19 @@ describe("projectCitations", () => {
         owner_scope: "institution",
         institution_id: "00000000-0000-4000-8000-000000000032",
         institutions: { status: "inactive" },
-      })[0]!,
-      revision: { ...citationRows(["serving"])[0]!.revision, serving_state: "serving" },
+      })[0],
+      revision: { ...citationRows(["serving"])[0].revision, serving_state: "serving" },
     };
     const db = fakeCitationDb([pending]);
-    await expect(projectCitations(dbClient(db), {
-      references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
-    })).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
+    await expect(
+      projectCitations(dbClient(db), {
+        references: [{ referenceId: "1", documentKey: "a".repeat(64) }],
+      }),
+    ).rejects.toMatchObject({ code: "REFERENCE_SCOPE_MISMATCH" });
   });
 
   it("queries the mapping Space owner and institution status", async () => {
-    const row = citationRows(["serving"])[0]!;
+    const row = citationRows(["serving"])[0];
     const db = fakeCitationDb([row]);
     await projectCitations(dbClient(db), {
       references: [{ referenceId: "1", documentKey: "a".repeat(64) }],

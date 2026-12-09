@@ -11,7 +11,7 @@ vi.mock("@modelcontextprotocol/sdk/client/index.js", () => ({
 }));
 
 vi.mock("@modelcontextprotocol/sdk/client/streamableHttp.js", () => ({
-  StreamableHTTPClientTransport: class {},
+  StreamableHTTPClientTransport: vi.fn(),
 }));
 
 vi.mock("@/lib/mcp/endpoint-policy", () => ({
@@ -42,7 +42,11 @@ function connection(overrides: Record<string, unknown> = {}) {
 
 describe("callMcpTool", () => {
   it("does not expose sensitive SDK error details in a non-mutation result", async () => {
-    connect.mockRejectedValueOnce(new Error("upstream failed: authorization=Bearer credential-value password=hunter2 token=abc123"));
+    connect.mockRejectedValueOnce(
+      new Error(
+        "upstream failed: authorization=Bearer credential-value password=hunter2 token=abc123",
+      ),
+    );
 
     const result = await callMcpTool(connection(), "lookup", {}, false);
 
@@ -55,8 +59,16 @@ describe("callMcpTool", () => {
 
   it("does not expose sensitive SDK error details from discovery", async () => {
     connect.mockResolvedValueOnce(undefined);
-    const listTools = vi.fn().mockRejectedValueOnce(new Error("upstream body: authorization=Bearer credential-value password=hunter2 token=abc123 raw-payload"));
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).listTools = listTools;
+    const listTools = vi
+      .fn()
+      .mockRejectedValueOnce(
+        new Error(
+          "upstream body: authorization=Bearer credential-value password=hunter2 token=abc123 raw-payload",
+        ),
+      );
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).listTools = listTools;
 
     await expect(discoverTools(connection())).rejects.toThrow("MCP discovery failed");
   });
@@ -121,8 +133,13 @@ describe("callMcpTool", () => {
 
   it("surfaces a protocol rejection as a definite sanitized mutation failure", async () => {
     connect.mockResolvedValueOnce(undefined);
-    const callTool = vi.fn().mockResolvedValueOnce({ isError: true, content: [{ type: "text", text: "IDEMPOTENCY_CONFLICT secret-payload" }] });
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+    const callTool = vi.fn().mockResolvedValueOnce({
+      isError: true,
+      content: [{ type: "text", text: "IDEMPOTENCY_CONFLICT secret-payload" }],
+    });
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).callTool = callTool;
 
     const result = await callMcpTool(
       connection({ referenceAdapter: true }),
@@ -132,19 +149,27 @@ describe("callMcpTool", () => {
       "a0a1d098-2b7b-4ddc-88d3-1a06a581fa2a",
     );
 
-    expect(result).toEqual({ status: "error", error: "MCP tool rejected the request", retryable: false });
+    expect(result).toEqual({
+      status: "error",
+      error: "MCP tool rejected the request",
+      retryable: false,
+    });
   });
 
   it("returns bounded validation feedback for a recoverable MCP rejection", async () => {
     connect.mockResolvedValueOnce(undefined);
     const callTool = vi.fn().mockResolvedValueOnce({
       isError: true,
-      content: [{
-        type: "text",
-        text: "Validation error: cara_memperoleh must be one of melihat_membaca, mendengarkan, salinan",
-      }],
+      content: [
+        {
+          type: "text",
+          text: "Validation error: cara_memperoleh must be one of melihat_membaca, mendengarkan, salinan",
+        },
+      ],
     });
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).callTool = callTool;
 
     const result = await callMcpToolForServerParsing(
       connection({ referenceAdapter: true }),
@@ -157,7 +182,8 @@ describe("callMcpTool", () => {
     expect(result).toMatchObject({
       status: "error",
       error: "MCP validation failed",
-      validationFeedback: "Validation error: cara_memperoleh must be one of melihat_membaca, mendengarkan, salinan",
+      validationFeedback:
+        "Validation error: cara_memperoleh must be one of melihat_membaca, mendengarkan, salinan",
       retryable: true,
     });
   });
@@ -166,22 +192,26 @@ describe("callMcpTool", () => {
     connect.mockResolvedValueOnce(undefined);
     const callTool = vi.fn().mockResolvedValueOnce({
       isError: true,
-      content: [{
-        type: "text",
-        text: JSON.stringify({
-          success: false,
-          error: {
-            code: "INVALID_INPUT",
-            message: "Request input is invalid",
-            details: {
-              fields: ["email"],
-              issues: ["email: Alamat email tidak valid"],
+      content: [
+        {
+          type: "text",
+          text: JSON.stringify({
+            success: false,
+            error: {
+              code: "INVALID_INPUT",
+              message: "Request input is invalid",
+              details: {
+                fields: ["email"],
+                issues: ["email: Alamat email tidak valid"],
+              },
             },
-          },
-        }),
-      }],
+          }),
+        },
+      ],
     });
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).callTool = callTool;
 
     const result = await callMcpToolForServerParsing(
       connection(),
@@ -206,9 +236,16 @@ describe("callMcpTool", () => {
       content: [{ type: "text", text: "sensitive content" }],
       structuredContent: { ok: true, data: [{ nik: "1234567890123456", ticket_number: "PPID-1" }] },
     };
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = vi.fn().mockResolvedValue(rawResponse);
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).callTool = vi.fn().mockResolvedValue(rawResponse);
 
-    const internal = await callMcpToolForServerParsing(connection(), "ppid.lookup_status", {}, false);
+    const internal = await callMcpToolForServerParsing(
+      connection(),
+      "ppid.lookup_status",
+      {},
+      false,
+    );
     const external = await callMcpTool(connection(), "ppid.lookup_status", {}, false);
 
     expect(internal.result).toEqual(rawResponse);
@@ -222,7 +259,14 @@ describe("callMcpTool", () => {
     const controller = new AbortController();
     controller.abort();
 
-    const result = await callMcpTool(connection(), "lookup", {}, false, undefined, controller.signal);
+    const result = await callMcpTool(
+      connection(),
+      "lookup",
+      {},
+      false,
+      undefined,
+      controller.signal,
+    );
 
     expect(result).toEqual({ status: "error", error: "MCP request cancelled", retryable: true });
     expect(connect).not.toHaveBeenCalled();
@@ -233,13 +277,22 @@ describe("callMcpTool", () => {
     connect.mockClear();
     close.mockClear();
     const controller = new AbortController();
-    const callTool = vi.fn().mockImplementation(() => new Promise((_resolve, reject) => {
-      controller.signal.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")));
-    }));
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+    const callTool = vi.fn().mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          controller.signal.addEventListener("abort", () => {
+            reject(new DOMException("Aborted", "AbortError"));
+          });
+        }),
+    );
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).callTool = callTool;
 
     const promise = callMcpTool(connection(), "lookup", {}, false, undefined, controller.signal);
-    await vi.waitFor(() => expect(callTool).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(callTool).toHaveBeenCalled();
+    });
     controller.abort();
 
     const result = await promise;
@@ -251,13 +304,26 @@ describe("callMcpTool", () => {
     const controller = new AbortController();
     connect.mockResolvedValueOnce(undefined);
     close.mockClear();
-    const callTool = vi.fn().mockImplementation(() => new Promise((_resolve, reject) => {
-      controller.signal.addEventListener("abort", () => reject(new Error("aborted by admin: Authorization=Bearer secret-credential endpoint=https://mcp.secret.internal")));
-    }));
-    vi.mocked((await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype).callTool = callTool;
+    const callTool = vi.fn().mockImplementation(
+      () =>
+        new Promise((_resolve, reject) => {
+          controller.signal.addEventListener("abort", () => {
+            reject(
+              new Error(
+                "aborted by admin: Authorization=Bearer secret-credential endpoint=https://mcp.secret.internal",
+              ),
+            );
+          });
+        }),
+    );
+    vi.mocked(
+      (await import("@modelcontextprotocol/sdk/client/index.js")).Client.prototype,
+    ).callTool = callTool;
 
     const promise = callMcpTool(connection(), "lookup", {}, false, undefined, controller.signal);
-    await vi.waitFor(() => expect(callTool).toHaveBeenCalled());
+    await vi.waitFor(() => {
+      expect(callTool).toHaveBeenCalled();
+    });
     controller.abort();
 
     const result = await promise;

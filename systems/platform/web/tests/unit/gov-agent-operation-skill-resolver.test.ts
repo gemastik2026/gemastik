@@ -78,8 +78,9 @@ describe("resolveSkillForOperation", () => {
   it("resolves a nested institution operation from the explicit Skill binding", () => {
     const current = live();
 
-    expect(resolveSkillForOperation(current, "dukcapil/dukcapil.submit_birth_certificate"))
-      .toBe(current.skills[0]);
+    expect(resolveSkillForOperation(current, "dukcapil/dukcapil.submit_birth_certificate")).toBe(
+      current.skills[0],
+    );
   });
 
   it("does not infer a Skill from root schema overlap", () => {
@@ -87,7 +88,8 @@ describe("resolveSkillForOperation", () => {
       skills: [{ ...live().skills[0], runtimeMetadata: undefined }],
     });
 
-    expect(resolveSkillForOperation(current, "dukcapil/dukcapil.submit_birth_certificate"))
-      .toBeNull();
+    expect(
+      resolveSkillForOperation(current, "dukcapil/dukcapil.submit_birth_certificate"),
+    ).toBeNull();
   });
 });

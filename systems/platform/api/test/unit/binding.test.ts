@@ -16,9 +16,7 @@ describe("citizen conversation binding", () => {
   });
 
   it("reads the binding from a cookie header", () => {
-    expect(readCookie("a=1; __Host-gov-agent=abc", "__Host-gov-agent")).toBe(
-      "abc",
-    );
+    expect(readCookie("a=1; __Host-gov-agent=abc", "__Host-gov-agent")).toBe("abc");
     expect(readCookie(undefined, "__Host-gov-agent")).toBeUndefined();
   });
 

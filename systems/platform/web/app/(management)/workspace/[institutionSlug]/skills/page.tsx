@@ -3,7 +3,15 @@ import { PageHeader } from "@/components/admin/page-header";
 import { SkillCollection } from "@/components/agents/skill-collection";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { getSkillCollection } from "@/lib/skills/queries";
-import { loadSkillCollectionAction, publishSkillAction, unpublishSkillAction, archiveSkillAction, restoreSkillAction, hardDeleteSkillAction, duplicateSkillAction } from "./actions";
+import {
+  loadSkillCollectionAction,
+  publishSkillAction,
+  unpublishSkillAction,
+  archiveSkillAction,
+  restoreSkillAction,
+  hardDeleteSkillAction,
+  duplicateSkillAction,
+} from "./actions";
 
 export default async function WorkspaceSkillsPage({
   params,

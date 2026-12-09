@@ -45,10 +45,13 @@ export function revalidateResourcePortalsFromOwner(input: {
 
 function knowledgeSpaceScope(space: KnowledgeSpace): ResourceScope {
   if (space.ownerScope === "platform") return { kind: "platform" };
+  if (!space.institutionId || !space.institutionSlug) {
+    throw new Error("KNOWLEDGE_SPACE_OWNER_MISSING");
+  }
   return {
     kind: "institution",
-    institutionId: space.institutionId!,
-    institutionSlug: space.institutionSlug!,
+    institutionId: space.institutionId,
+    institutionSlug: space.institutionSlug,
   };
 }
 
@@ -59,9 +62,10 @@ export async function revalidateKnowledgeSourcePortals(
   context: KnowledgeAuthorizationContext,
   sourceId: string,
 ) {
-  let scope: ResourceScope = context.management.kind === "institution_admin"
-    ? context.management.scope
-    : { kind: "platform" };
+  let scope: ResourceScope =
+    context.management.kind === "institution_admin"
+      ? context.management.scope
+      : { kind: "platform" };
   try {
     scope = knowledgeSpaceScope(await loadKnowledgeSpaceForResource({ context, sourceId }));
   } catch {
@@ -69,4 +73,3 @@ export async function revalidateKnowledgeSourcePortals(
   }
   revalidateResourcePortals({ domain: "knowledge", scope, resourceId: sourceId });
 }
-

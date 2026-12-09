@@ -195,7 +195,9 @@ def test_office_zip_magic_is_validated_by_package_inspection(
     metadata_value, body = valid_fixture(
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
     )
-    monkeypatch.setattr("app.documents.magic.from_buffer", lambda *_args, **_kwargs: "application/zip")
+    monkeypatch.setattr(
+        "app.documents.magic.from_buffer", lambda *_args, **_kwargs: "application/zip"
+    )
 
     inspect_document(body, metadata_value, 20_971_520, 500, 500, 25_000_000)
 

@@ -1,10 +1,7 @@
 import { unzipSync } from "fflate";
 import { inflateSync } from "node:zlib";
 
-export function extractText(
-  bytes: Uint8Array,
-  mime: string,
-): string | null {
+export function extractText(bytes: Uint8Array, mime: string): string | null {
   if (mime.startsWith("text/") || mime === "application/json") {
     return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
   }
@@ -12,12 +9,9 @@ export function extractText(
     return extractPdfText(bytes);
   }
   if (
-    mime ===
-      "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
-    mime ===
-      "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
-    mime ===
-      "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+    mime === "application/vnd.openxmlformats-officedocument.wordprocessingml.document" ||
+    mime === "application/vnd.openxmlformats-officedocument.presentationml.presentation" ||
+    mime === "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
   ) {
     return extractOfficeText(bytes);
   }

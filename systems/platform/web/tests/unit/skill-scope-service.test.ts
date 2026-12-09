@@ -5,11 +5,7 @@ import {
   createInstitutionManagementContext,
   createPlatformManagementContext,
 } from "@/lib/resources/management-context";
-import {
-  getSkillCollection,
-  getSkillTarget,
-  type SkillQueryPort,
-} from "@/lib/skills/queries";
+import { getSkillCollection, getSkillTarget, type SkillQueryPort } from "@/lib/skills/queries";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 
 const ACTOR_ID = "10000000-0000-4000-8000-000000000001";
@@ -25,15 +21,17 @@ const institutionActor: VerifiedActor = {
   displayName: "Admin Alpha",
   globalRole: null,
   disabled: false,
-  memberships: [{
-    institutionId: ALPHA_ID,
-    institutionSlug: "alpha",
-    institutionName: "Dinas Alpha",
-    institutionLogoUrl: "",
-    institutionStatus: "active",
-    membershipStatus: "active",
-    role: "institution_admin",
-  }],
+  memberships: [
+    {
+      institutionId: ALPHA_ID,
+      institutionSlug: "alpha",
+      institutionName: "Dinas Alpha",
+      institutionLogoUrl: "",
+      institutionStatus: "active",
+      membershipStatus: "active",
+      role: "institution_admin",
+    },
+  ],
 };
 
 const platformManagement = createPlatformManagementContext({
@@ -41,10 +39,13 @@ const platformManagement = createPlatformManagementContext({
   globalRole: "platform_admin",
   memberships: [],
 });
-const alphaManagement = createInstitutionManagementContext({
-  actor: institutionActor,
-  membership: authorizeInstitutionAdmin(institutionActor, "alpha"),
-}, "alpha");
+const alphaManagement = createInstitutionManagementContext(
+  {
+    actor: institutionActor,
+    membership: authorizeInstitutionAdmin(institutionActor, "alpha"),
+  },
+  "alpha",
+);
 
 const platformOwner = {
   ownerScope: "platform" as const,
@@ -68,7 +69,11 @@ const betaOwner = {
   institutionStatus: "inactive" as const,
 };
 
-function skill(id: string, name: string, owner: typeof platformOwner | typeof alphaOwner | typeof betaOwner) {
+function skill(
+  id: string,
+  name: string,
+  owner: typeof platformOwner | typeof alphaOwner | typeof betaOwner,
+) {
   return {
     id,
     agentId: GLOBAL_AGENT_ID,
@@ -91,11 +96,15 @@ function port(): SkillQueryPort {
     skill(BETA_SKILL_ID, "Beta Skill", betaOwner),
   ];
   return {
-    list: vi.fn(async ({ ownerFilter }) => rows.filter((row) => (
-      ownerFilter.kind === "all"
-      || (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform")
-      || (ownerFilter.kind === "institution" && row.owner.institutionId === ownerFilter.institutionId)
-    ))),
+    list: vi.fn(async ({ ownerFilter }) =>
+      rows.filter(
+        (row) =>
+          ownerFilter.kind === "all" ||
+          (ownerFilter.kind === "platform" && row.owner.ownerScope === "platform") ||
+          (ownerFilter.kind === "institution" &&
+            row.owner.institutionId === ownerFilter.institutionId),
+      ),
+    ),
     findTarget: vi.fn(async (skillId) => rows.find((row) => row.id === skillId) ?? null),
   };
 }
@@ -104,31 +113,35 @@ describe("owner-aware Skill queries", () => {
   it("returns Platform All with active and inactive owner summaries", async () => {
     const queryPort = port();
 
-    const result = await getSkillCollection({
-      management: platformManagement,
-      ownerFilter: { kind: "all" },
-      cursor: null,
-    }, queryPort);
+    const result = await getSkillCollection(
+      {
+        management: platformManagement,
+        ownerFilter: { kind: "all" },
+        cursor: null,
+      },
+      queryPort,
+    );
 
-    expect(result.skills.map((row) => row.owner)).toEqual([
-      platformOwner,
-      alphaOwner,
-      betaOwner,
-    ]);
-    expect(queryPort.list).toHaveBeenCalledWith(expect.objectContaining({
-      ownerFilter: { kind: "all" },
-    }));
+    expect(result.skills.map((row) => row.owner)).toEqual([platformOwner, alphaOwner, betaOwner]);
+    expect(queryPort.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerFilter: { kind: "all" },
+      }),
+    );
   });
 
   it.each([
     [{ kind: "platform" } as const, [PLATFORM_SKILL_ID]],
     [{ kind: "institution", institutionId: BETA_ID } as const, [BETA_SKILL_ID]],
   ])("applies Platform owner filter before returning rows", async (ownerFilter, expectedIds) => {
-    const result = await getSkillCollection({
-      management: platformManagement,
-      ownerFilter,
-      cursor: null,
-    }, port());
+    const result = await getSkillCollection(
+      {
+        management: platformManagement,
+        ownerFilter,
+        cursor: null,
+      },
+      port(),
+    );
 
     expect(result.skills.map((row) => row.id)).toEqual(expectedIds);
   });
@@ -136,23 +149,33 @@ describe("owner-aware Skill queries", () => {
   it("forces workspace collection to its verified institution", async () => {
     const queryPort = port();
 
-    const result = await getSkillCollection({
-      management: alphaManagement,
-      ownerFilter: { kind: "all" },
-      cursor: null,
-    }, queryPort);
+    const result = await getSkillCollection(
+      {
+        management: alphaManagement,
+        ownerFilter: { kind: "all" },
+        cursor: null,
+      },
+      queryPort,
+    );
 
     expect(result.skills.map((row) => row.id)).toEqual([ALPHA_SKILL_ID]);
-    expect(queryPort.list).toHaveBeenCalledWith(expect.objectContaining({
-      ownerFilter: { kind: "institution", institutionId: ALPHA_ID },
-    }));
+    expect(queryPort.list).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ownerFilter: { kind: "institution", institutionId: ALPHA_ID },
+      }),
+    );
   });
 
   it("resolves the actual target owner for Platform mutation", async () => {
-    await expect(getSkillTarget({
-      management: platformManagement,
-      skillId: BETA_SKILL_ID,
-    }, port())).resolves.toMatchObject({
+    await expect(
+      getSkillTarget(
+        {
+          management: platformManagement,
+          skillId: BETA_SKILL_ID,
+        },
+        port(),
+      ),
+    ).resolves.toMatchObject({
       targetScope: {
         kind: "institution",
         institutionId: BETA_ID,
@@ -163,9 +186,14 @@ describe("owner-aware Skill queries", () => {
   });
 
   it("returns the same not-found error for a foreign workspace target", async () => {
-    await expect(getSkillTarget({
-      management: alphaManagement,
-      skillId: BETA_SKILL_ID,
-    }, port())).rejects.toThrow("RESOURCE_NOT_FOUND");
+    await expect(
+      getSkillTarget(
+        {
+          management: alphaManagement,
+          skillId: BETA_SKILL_ID,
+        },
+        port(),
+      ),
+    ).rejects.toThrow("RESOURCE_NOT_FOUND");
   });
 });

@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { GovConversationSession, seededConversationSession } from "@/lib/gov-agent/conversation-session";
+import {
+  GovConversationSession,
+  seededConversationSession,
+} from "@/lib/gov-agent/conversation-session";
 
 describe("GovConversationSession", () => {
   it("maps committed messages to SDK input items, oldest first", async () => {
@@ -14,7 +17,12 @@ describe("GovConversationSession", () => {
     const items = await session.getItems();
     expect(items).toEqual([
       { type: "message", role: "user", content: [{ type: "input_text", text: "Halo" }] },
-      { type: "message", role: "assistant", status: "completed", content: [{ type: "output_text", text: "Selamat datang" }] },
+      {
+        type: "message",
+        role: "assistant",
+        status: "completed",
+        content: [{ type: "output_text", text: "Selamat datang" }],
+      },
     ]);
   });
 
@@ -34,7 +42,9 @@ describe("GovConversationSession", () => {
 
   it("addItems is a deliberate no-op (service layer owns persistence)", async () => {
     const session = new GovConversationSession({ sessionId: "conv-1", load: async () => [] });
-    await session.addItems([{ type: "message", role: "user", content: [{ type: "input_text", text: "x" }] }] as never);
+    await session.addItems([
+      { type: "message", role: "user", content: [{ type: "input_text", text: "x" }] },
+    ] as never);
     expect(await session.getItems()).toEqual([]);
   });
 

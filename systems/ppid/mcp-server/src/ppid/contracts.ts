@@ -1,10 +1,11 @@
 import { createRequire } from "node:module";
 import fs from "node:fs";
+import type { Ajv as AjvInstance } from "ajv";
 import { PpidError } from "./errors.js";
 
 const require = createRequire(import.meta.url);
-const { Ajv } = require("ajv") as typeof import("ajv");
-const addFormats: (ajv: import("ajv").Ajv) => import("ajv").Ajv = require("ajv-formats");
+const { Ajv } = require("ajv") as { Ajv: typeof AjvInstance };
+const addFormats = require("ajv-formats") as (ajv: AjvInstance) => AjvInstance;
 
 export type PpidContractValidators = {
   operationIds(): readonly string[];
@@ -14,17 +15,14 @@ export type PpidContractValidators = {
   assertMcpOutput(toolName: string, value: unknown): void;
 };
 
-function createAjv(): import("ajv").Ajv {
+function createAjv(): AjvInstance {
   const ajv = new Ajv({ strict: true, allErrors: true });
   addFormats(ajv);
   ajv.addKeyword({ keyword: "transient", schemaType: "boolean" });
   return ajv;
 }
 
-function registerDefs(
-  ajv: import("ajv").Ajv,
-  defs: Record<string, unknown> | undefined,
-): void {
+function registerDefs(ajv: AjvInstance, defs: Record<string, unknown> | undefined): void {
   if (!defs) return;
   for (const [key, schema] of Object.entries(defs)) {
     ajv.addSchema(schema as object, `#/$defs/${key}`);
@@ -39,9 +37,7 @@ export function createContractValidators(options: {
     tools?: Array<{ name: string; outputSchema: Record<string, unknown> }>;
     $defs?: Record<string, unknown>;
   };
-  const integrationRaw = JSON.parse(
-    fs.readFileSync(options.integrationContractPath, "utf8"),
-  ) as {
+  const integrationRaw = JSON.parse(fs.readFileSync(options.integrationContractPath, "utf8")) as {
     operations?: Array<{
       operationId: string;
       requestSchema: Record<string, unknown>;
@@ -65,14 +61,8 @@ export function createContractValidators(options: {
   const requestValidators = new Map<string, ReturnType<(typeof integrationAjv)["compile"]>>();
   const responseValidators = new Map<string, ReturnType<(typeof integrationAjv)["compile"]>>();
   for (const op of integrationRaw.operations ?? []) {
-    requestValidators.set(
-      op.operationId,
-      integrationAjv.compile(op.requestSchema as object),
-    );
-    responseValidators.set(
-      op.operationId,
-      integrationAjv.compile(op.responseSchema as object),
-    );
+    requestValidators.set(op.operationId, integrationAjv.compile(op.requestSchema as object));
+    responseValidators.set(op.operationId, integrationAjv.compile(op.responseSchema as object));
   }
 
   function assert(
@@ -95,11 +85,9 @@ export function createContractValidators(options: {
     }
   }
 
-  const toolNames = () =>
-    (mcpRaw.tools ?? []).map((t) => t.name).sort();
+  const toolNames = () => (mcpRaw.tools ?? []).map((t) => t.name).sort();
 
-  const operationIds = () =>
-    (integrationRaw.operations ?? []).map((o) => o.operationId).sort();
+  const operationIds = () => (integrationRaw.operations ?? []).map((o) => o.operationId).sort();
 
   return {
     toolNames,

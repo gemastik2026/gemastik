@@ -34,8 +34,7 @@ export function mcpEndpointOptions(
     referenceAdapter,
     timeoutMs,
     allowAggregateDevelopment:
-      process.env.NODE_ENV === "development" &&
-      process.env.PLATFORM_MCP_AGGREGATE_DEV === "true",
+      process.env.NODE_ENV === "development" && process.env.PLATFORM_MCP_AGGREGATE_DEV === "true",
   };
 }
 
@@ -45,36 +44,22 @@ const fail = (code: string, message: string): never => {
 
 function allowedAddress(address: string) {
   try {
-    return (
-      address !== "169.254.169.254" &&
-      ipaddr.parse(address).range() === "unicast"
-    );
+    return address !== "169.254.169.254" && ipaddr.parse(address).range() === "unicast";
   } catch {
     return false;
   }
 }
 
-async function resolve(
-  lookup: DnsLookup | undefined,
-  hostname: string,
-  timeoutMs: number,
-) {
+async function resolve(lookup: DnsLookup | undefined, hostname: string, timeoutMs: number) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    const resolver: DnsLookup = lookup ?? (nodeLookup as unknown as DnsLookup);
+    const resolver: DnsLookup = lookup ?? nodeLookup;
     return await Promise.race([
       resolver(hostname, { all: true, verbatim: true }),
       new Promise<DnsAddress[]>((_, reject) => {
-        timer = setTimeout(
-          () =>
-            reject(
-              new McpEndpointError(
-                "MCP_DNS_TIMEOUT",
-                "MCP endpoint DNS lookup timed out",
-              ),
-            ),
-          timeoutMs,
-        );
+        timer = setTimeout(() => {
+          reject(new McpEndpointError("MCP_DNS_TIMEOUT", "MCP endpoint DNS lookup timed out"));
+        }, timeoutMs);
       }),
     ]);
   } finally {
@@ -123,16 +108,13 @@ export async function prepareMcpEndpoint(
   if (!devReference && !aggregateDevelopment && endpoint.port) {
     return fail("MCP_PORT_FORBIDDEN", "MCP endpoint port is not allowed");
   }
-  if (
-    !devReference &&
-    (endpoint.hostname === "127.0.0.1" || endpoint.hostname === "localhost")
-  ) {
+  if (!devReference && (endpoint.hostname === "127.0.0.1" || endpoint.hostname === "localhost")) {
     return fail("MCP_LOOPBACK_FORBIDDEN", "Loopback MCP endpoint is not allowed");
   }
   const addresses = devReference
     ? [{ address: "127.0.0.1", family: 4 }]
     : await resolve(options.dnsLookup, endpoint.hostname, options.timeoutMs ?? 10_000).catch(
-        (error) => {
+        (error: unknown) => {
           if (error instanceof McpEndpointError) throw error;
           return fail("MCP_DNS", "MCP endpoint hostname could not be resolved");
         },
@@ -150,8 +132,7 @@ export async function prepareMcpEndpoint(
     connect: {
       lookup: (_host, opts, callback) => {
         const cb = typeof opts === "function" ? opts : callback;
-        const optionsValue =
-          typeof opts === "object" && opts !== null ? opts : {};
+        const optionsValue = typeof opts === "object" ? opts : {};
         if (optionsValue.all) {
           cb(null, [{ address: pinned.address, family: pinned.family }]);
         } else {
@@ -162,11 +143,7 @@ export async function prepareMcpEndpoint(
   });
   const pinnedFetch: typeof fetch = async (input, init) => {
     const requestUrl = new URL(
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.toString()
-          : input.url,
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url,
     );
     if (
       requestUrl.protocol !== endpoint.protocol ||
@@ -189,10 +166,7 @@ export async function prepareMcpEndpoint(
   return { endpoint, fetch: pinnedFetch, close: () => dispatcher.close() };
 }
 
-export async function validateMcpEndpoint(
-  raw: string,
-  options: McpEndpointOptions,
-): Promise<URL> {
+export async function validateMcpEndpoint(raw: string, options: McpEndpointOptions): Promise<URL> {
   const prepared = await prepareMcpEndpoint(raw, options);
   await prepared.close();
   return prepared.endpoint;

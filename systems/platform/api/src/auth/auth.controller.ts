@@ -1,12 +1,4 @@
-import {
-  Body,
-  Controller,
-  Get,
-  HttpCode,
-  Post,
-  Req,
-  Res,
-} from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post, Req, Res } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { Request, Response } from "express";
 import type { AppConfig } from "../config/configuration";
@@ -75,13 +67,8 @@ export class AuthController {
 
   @Post("logout")
   @HttpCode(200)
-  async logout(
-    @Req() request: Request,
-    @Res({ passthrough: true }) response: Response,
-  ) {
-    const token = request.cookies?.[this.config.SESSION_COOKIE_NAME] as
-      | string
-      | undefined;
+  async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const token = request.cookies[this.config.SESSION_COOKIE_NAME] as string | undefined;
     await this.auth.logout(token);
     response.clearCookie(this.config.SESSION_COOKIE_NAME, {
       path: "/",
@@ -97,9 +84,7 @@ export class AuthController {
     if (!actor || actor.kind !== "user") {
       throw new AppError(401, "UNAUTHENTICATED");
     }
-    const active = actor.memberships.filter(
-      (item) => item.membershipStatus === "active",
-    );
+    const active = actor.memberships.filter((item) => item.membershipStatus === "active");
     return {
       user: actor,
       activeInstitution: active[0] ?? null,

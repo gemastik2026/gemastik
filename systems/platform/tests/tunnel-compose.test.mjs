@@ -3,8 +3,12 @@ import { readFileSync } from "node:fs";
 import YAML from "yaml";
 
 const compose = YAML.parse(readFileSync(new URL("../compose.yml", import.meta.url), "utf8"));
-const devCompose = YAML.parse(readFileSync(new URL("../../../compose.dev.yml", import.meta.url), "utf8"));
-const packageJson = JSON.parse(readFileSync(new URL("../../../package.json", import.meta.url), "utf8"));
+const devCompose = YAML.parse(
+  readFileSync(new URL("../../../compose.dev.yml", import.meta.url), "utf8"),
+);
+const packageJson = JSON.parse(
+  readFileSync(new URL("../../../package.json", import.meta.url), "utf8"),
+);
 
 const tunnelCommand = packageJson.scripts["ai:tunnel"];
 assert.equal(typeof tunnelCommand, "string");

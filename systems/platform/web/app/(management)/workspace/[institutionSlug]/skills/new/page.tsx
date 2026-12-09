@@ -21,15 +21,20 @@ export default async function NewSkillPage({
   const management = await requireInstitutionManagementContext(institutionSlug);
 
   const [initialState, mcpConnections, mcpError] = await Promise.all([
-    Promise.resolve(createInitialSkillStudioState({
-      agentId: GLOBAL_AGENT_ID,
-      // A new Skill has no row yet; commit_skill_revision expects lock 0.
-      // The agent context above is only an existence/scope check.
-      lockVersion: 0,
-    })),
+    Promise.resolve(
+      createInitialSkillStudioState({
+        agentId: GLOBAL_AGENT_ID,
+        // A new Skill has no row yet; commit_skill_revision expects lock 0.
+        // The agent context above is only an existence/scope check.
+        lockVersion: 0,
+      }),
+    ),
     queryMcpReference(management).then(
       (c): [McpReferenceConnection[], null] => [c, null],
-      (e): [McpReferenceConnection[], string] => [[], e instanceof Error ? e.message : "Gagal memuat referensi MCP."],
+      (e: unknown): [McpReferenceConnection[], string] => [
+        [],
+        e instanceof Error ? e.message : "Gagal memuat referensi MCP.",
+      ],
     ),
   ]).then(([state, [connections, error]]) => [state, connections, error] as const);
 
@@ -46,7 +51,7 @@ export default async function NewSkillPage({
       onValidate={validateSkillStudioAction.bind(null, institutionSlug)}
       basePath={basePath}
       initialMcpConnections={mcpConnections}
-      onRefreshMcpReference={loadMcpReferenceAction.bind(null, institutionSlug)}
+      onRefreshMcpReference={() => void loadMcpReferenceAction(institutionSlug)}
       mcpReferenceError={mcpError}
     />
   );

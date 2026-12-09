@@ -40,11 +40,30 @@ IMAGE_REFERENCE_DEFINITION = re.compile(
     rb"(?:\s+(?:\"[^\"\r\n]*\"|'[^'\r\n]*'|\([^()\r\n]*\)))?\s*$",
     re.IGNORECASE,
 )
-IGNORED_TITLE_TOKENS = frozenset({
-    "a", "an", "and", "attachment", "copy", "doc", "document", "draft",
-    "file", "final", "for", "in", "of", "on", "policy", "report", "scan",
-    "the", "to", "with",
-})
+IGNORED_TITLE_TOKENS = frozenset(
+    {
+        "a",
+        "an",
+        "and",
+        "attachment",
+        "copy",
+        "doc",
+        "document",
+        "draft",
+        "file",
+        "final",
+        "for",
+        "in",
+        "of",
+        "on",
+        "policy",
+        "report",
+        "scan",
+        "the",
+        "to",
+        "with",
+    }
+)
 
 
 def _meaningful_title_tokens(value: str) -> set[str]:
@@ -99,21 +118,64 @@ def append_visual_description(markdown: str, description: str) -> str:
     first_line = lines[0]
     remaining = "\n".join(lines[1:]).strip()
     detail = f"\n\n{remaining}" if remaining else ""
-    return (
-        f"{markdown.rstrip()}\n\n"
-        "## Deskripsi visual\n\n"
-        f"Visual: {first_line}{detail}\n"
-    )
+    return f"{markdown.rstrip()}\n\n## Deskripsi visual\n\nVisual: {first_line}{detail}\n"
 
 
 class AllowlistHTMLParser(HTMLParser):
-    ALLOWED_TAGS = frozenset({
-        "h1", "h2", "h3", "h4", "h5", "h6", "p", "ul", "ol", "li",
-        "blockquote", "pre", "code", "table", "thead", "tbody", "tr", "th", "td",
-        "strong", "em", "br", "hr", "a", "abbr", "address", "b", "cite", "dd",
-        "del", "details", "dfn", "div", "dl", "dt", "i", "ins", "kbd", "mark",
-        "q", "s", "samp", "small", "span", "sub", "summary", "sup", "time", "u", "var",
-    })
+    ALLOWED_TAGS = frozenset(
+        {
+            "h1",
+            "h2",
+            "h3",
+            "h4",
+            "h5",
+            "h6",
+            "p",
+            "ul",
+            "ol",
+            "li",
+            "blockquote",
+            "pre",
+            "code",
+            "table",
+            "thead",
+            "tbody",
+            "tr",
+            "th",
+            "td",
+            "strong",
+            "em",
+            "br",
+            "hr",
+            "a",
+            "abbr",
+            "address",
+            "b",
+            "cite",
+            "dd",
+            "del",
+            "details",
+            "dfn",
+            "div",
+            "dl",
+            "dt",
+            "i",
+            "ins",
+            "kbd",
+            "mark",
+            "q",
+            "s",
+            "samp",
+            "small",
+            "span",
+            "sub",
+            "summary",
+            "sup",
+            "time",
+            "u",
+            "var",
+        }
+    )
 
     def __init__(self):
         super().__init__()
@@ -255,9 +317,7 @@ class ParseJobService:
             status="queued",
         )
 
-    async def status(
-        self, workspace_key: str, parse_job_key: str
-    ) -> ParseJobResponse:
+    async def status(self, workspace_key: str, parse_job_key: str) -> ParseJobResponse:
         identity = (workspace_key, parse_job_key)
         if identity in self.deleted:
             return ParseJobResponse(
@@ -285,9 +345,7 @@ class ParseJobService:
             failure=failure,
         )
 
-    async def manifest(
-        self, workspace_key: str, parse_job_key: str
-    ) -> ParseManifest:
+    async def manifest(self, workspace_key: str, parse_job_key: str) -> ParseManifest:
         identity = (workspace_key, parse_job_key)
         if identity in self.deleted:
             raise DocumentError("NOT_FOUND")
@@ -300,9 +358,7 @@ class ParseJobService:
         data = json.loads(await asyncio.to_thread(manifest_path.read_text))
         return ParseManifest(**data)
 
-    async def artifact(
-        self, workspace_key: str, parse_job_key: str, name: str
-    ) -> tuple[Path, str]:
+    async def artifact(self, workspace_key: str, parse_job_key: str, name: str) -> tuple[Path, str]:
         identity = (workspace_key, parse_job_key)
         if identity in self.deleted:
             raise DocumentError("NOT_FOUND")
@@ -322,9 +378,7 @@ class ParseJobService:
 
         return path, media_type
 
-    async def delete(
-        self, workspace_key: str, parse_job_key: str
-    ) -> ParseJobResponse:
+    async def delete(self, workspace_key: str, parse_job_key: str) -> ParseJobResponse:
         identity = (workspace_key, parse_job_key)
         if identity in self.deleted:
             return ParseJobResponse(
@@ -356,7 +410,9 @@ class ParseJobService:
         )
         for workspace_dir in workspaces:
             job_dirs = await asyncio.to_thread(
-                lambda wd=workspace_dir: [d for d in wd.iterdir() if d.is_dir()] if wd.exists() else [],
+                lambda wd=workspace_dir: [d for d in wd.iterdir() if d.is_dir()]
+                if wd.exists()
+                else [],
             )
             for job_dir in job_dirs:
                 if not job_dir.is_dir():
@@ -465,7 +521,9 @@ class ParseJobService:
             )
             mineru_factory = (
                 self.fast_mineru_factory
-                if metadata.parseProfile == "chat-fast" or image_knowledge_profile or use_pdf_pipeline
+                if metadata.parseProfile == "chat-fast"
+                or image_knowledge_profile
+                or use_pdf_pipeline
                 else self.mineru_factory
             )
             if mineru_factory is None:
@@ -488,9 +546,7 @@ class ParseJobService:
                     pipeline_source,
                     upload_name=f"{metadata.parseJobKey}{MEDIA_EXTENSIONS[media_type]}",
                 )
-                pipeline_version = getattr(
-                    mineru, "parser_version", "mineru-pipeline-fast-v1"
-                )
+                pipeline_version = getattr(mineru, "parser_version", "mineru-pipeline-fast-v1")
                 return pipeline_version, pipeline_dir
 
             parse_dir = raw_dir

@@ -25,10 +25,12 @@ const connectionSchema = z.object({
   authType: z.enum(["none", "bearer_token"]),
   bearerToken: z.string().trim().min(1).max(8192).optional(),
   referenceAdapter: z.boolean(),
-  owner: z.discriminatedUnion("kind", [
-    z.object({ kind: z.literal("platform") }),
-    z.object({ kind: z.literal("institution"), institutionId: uuid }),
-  ]).optional(),
+  owner: z
+    .discriminatedUnion("kind", [
+      z.object({ kind: z.literal("platform") }),
+      z.object({ kind: z.literal("institution"), institutionId: uuid }),
+    ])
+    .optional(),
 });
 const testInputSchema = z.object({
   toolId: uuid,
@@ -89,8 +91,9 @@ export async function testToolAction(input: TestToolInput) {
   const management = await requirePlatformManagementContext();
   const parsed = testInputSchema.parse(input);
   const explicitKey = parsed.input.idempotencyKey;
-  const idempotencyKey = typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
-    ? explicitKey
-    : randomUUID();
+  const idempotencyKey =
+    typeof explicitKey === "string" && uuid.safeParse(explicitKey).success
+      ? explicitKey
+      : randomUUID();
   return testTool({ management }, { toolId: parsed.toolId, input: parsed.input, idempotencyKey });
 }

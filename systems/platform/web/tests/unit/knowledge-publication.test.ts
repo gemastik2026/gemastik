@@ -118,9 +118,14 @@ describe("requestKnowledgePublication", () => {
 
   it("routes an unpublish request to the dedicated unpublish RPC", async () => {
     const rpc = vi.fn(async () => ({ data: "40000000-0000-4000-8000-000000000009", error: null }));
-    createAdminSupabaseMock.mockReturnValue(rpcDb(rpc, tables({
-      refreshed: { active_revision_id: null, publication_action: "unpublish" },
-    })));
+    createAdminSupabaseMock.mockReturnValue(
+      rpcDb(
+        rpc,
+        tables({
+          refreshed: { active_revision_id: null, publication_action: "unpublish" },
+        }),
+      ),
+    );
 
     const result = await requestKnowledgePublication({
       context,
@@ -147,9 +152,14 @@ describe("requestKnowledgePublication", () => {
 
   it("reports a null pending action when the item is already at the target state", async () => {
     const rpc = vi.fn(async () => ({ data: "40000000-0000-4000-8000-000000000002", error: null }));
-    createAdminSupabaseMock.mockReturnValue(rpcDb(rpc, tables({
-      refreshed: { active_revision_id: revisionId, publication_action: null },
-    })));
+    createAdminSupabaseMock.mockReturnValue(
+      rpcDb(
+        rpc,
+        tables({
+          refreshed: { active_revision_id: revisionId, publication_action: null },
+        }),
+      ),
+    );
 
     const result = await requestKnowledgePublication({
       context,
@@ -189,7 +199,12 @@ describe("requestKnowledgePublication", () => {
     createAdminSupabaseMock.mockReturnValue(rpcDb(vi.fn(), tables()));
     await expect(
       requestKnowledgePublication({
-        context: { actorId, portal: "workspace", contextInstitutionId: institutionId, contextInstitutionSlug: "ppid" } as never,
+        context: {
+          actorId,
+          portal: "workspace",
+          contextInstitutionId: institutionId,
+          contextInstitutionSlug: "ppid",
+        } as never,
         sourceId,
         action: "publish",
         idempotencyKey: "50000000-0000-4000-8000-000000000004",
@@ -199,11 +214,17 @@ describe("requestKnowledgePublication", () => {
 
   it("rejects a foreign source before the publication RPC", async () => {
     const rpc = vi.fn(async () => ({ data: null, error: null }));
-    createAdminSupabaseMock.mockReturnValue(rpcDb(rpc, {
-      ...tables(),
-      space: { id: "20000000-0000-4000-8000-0000000000ff", owner_scope: "platform", institution_id: null },
-      institution: null,
-    }));
+    createAdminSupabaseMock.mockReturnValue(
+      rpcDb(rpc, {
+        ...tables(),
+        space: {
+          id: "20000000-0000-4000-8000-0000000000ff",
+          owner_scope: "platform",
+          institution_id: null,
+        },
+        institution: null,
+      }),
+    );
     await expect(
       requestKnowledgePublication({
         context,
@@ -216,7 +237,10 @@ describe("requestKnowledgePublication", () => {
   });
 
   it("propagates a database RPC failure", async () => {
-    const rpc = vi.fn(async () => ({ data: null, error: new Error("KNOWLEDGE_PUBLICATION_UNINDEXED") }));
+    const rpc = vi.fn(async () => ({
+      data: null,
+      error: new Error("KNOWLEDGE_PUBLICATION_UNINDEXED"),
+    }));
     createAdminSupabaseMock.mockReturnValue(rpcDb(rpc, tables()));
     await expect(
       requestKnowledgePublication({
@@ -231,33 +255,44 @@ describe("requestKnowledgePublication", () => {
 
 describe("claimPublicationJob", () => {
   it("returns null when no publication job is available", async () => {
-    const db = rpcDb(vi.fn(async () => ({ data: [], error: null })), {
-      source: {}, refreshed: {}, space: null, institution: null,
-    });
+    const db = rpcDb(
+      vi.fn(async () => ({ data: [], error: null })),
+      {
+        source: {},
+        refreshed: {},
+        space: null,
+        institution: null,
+      },
+    );
     expect(await claimPublicationJob(db, "worker-1")).toBeNull();
   });
 
   it("maps the claimed row to the server-only ClaimedPublicationJob shape", async () => {
-    const db = rpcDb(vi.fn(async () => ({
-      data: [{
-        id: jobId,
-        knowledge_space_id: spaceId,
-        institution_id: institutionId,
-        source_id: sourceId,
-        revision_id: revisionId,
-        action: "publish",
-        artifact_bucket: "knowledge-files",
-        artifact_storage_key: `indexed/${institutionId}/${sourceId}/${revisionId}/a`,
-        artifact_media_type: "text/markdown",
-        artifact_checksum: "a".repeat(64),
-        expected_mapping_ids: [],
-        attempt: 2,
-        max_attempts: 3,
-        lease_owner: "worker-1",
-        remote_mutation_started_at: null,
-      }],
-      error: null,
-    })), { source: {}, refreshed: {}, space: null, institution: null });
+    const db = rpcDb(
+      vi.fn(async () => ({
+        data: [
+          {
+            id: jobId,
+            knowledge_space_id: spaceId,
+            institution_id: institutionId,
+            source_id: sourceId,
+            revision_id: revisionId,
+            action: "publish",
+            artifact_bucket: "knowledge-files",
+            artifact_storage_key: `indexed/${institutionId}/${sourceId}/${revisionId}/a`,
+            artifact_media_type: "text/markdown",
+            artifact_checksum: "a".repeat(64),
+            expected_mapping_ids: [],
+            attempt: 2,
+            max_attempts: 3,
+            lease_owner: "worker-1",
+            remote_mutation_started_at: null,
+          },
+        ],
+        error: null,
+      })),
+      { source: {}, refreshed: {}, space: null, institution: null },
+    );
     const claimed = await claimPublicationJob(db, "worker-1");
     expect(claimed).toEqual({
       id: jobId,
@@ -278,48 +313,61 @@ describe("claimPublicationJob", () => {
   });
 
   it("resolves the owner Space when the legacy claim RPC omits it", async () => {
-    const db = rpcDb(vi.fn(async () => ({
-      data: [{
-        id: jobId,
-        source_id: sourceId,
-        revision_id: revisionId,
-        action: "publish",
-        artifact_bucket: "web-scrape-files",
-        artifact_storage_key: "scrape/indexed.md",
-        artifact_media_type: "text/markdown",
-        artifact_checksum: "a".repeat(64),
-        expected_mapping_ids: [],
-        attempt: 1,
-        max_attempts: 3,
-        lease_owner: "worker-1",
-        remote_mutation_started_at: null,
-      }],
-      error: null,
-    })), tables());
+    const db = rpcDb(
+      vi.fn(async () => ({
+        data: [
+          {
+            id: jobId,
+            source_id: sourceId,
+            revision_id: revisionId,
+            action: "publish",
+            artifact_bucket: "web-scrape-files",
+            artifact_storage_key: "scrape/indexed.md",
+            artifact_media_type: "text/markdown",
+            artifact_checksum: "a".repeat(64),
+            expected_mapping_ids: [],
+            attempt: 1,
+            max_attempts: 3,
+            lease_owner: "worker-1",
+            remote_mutation_started_at: null,
+          },
+        ],
+        error: null,
+      })),
+      tables(),
+    );
     const claimed = await claimPublicationJob(db, "worker-1");
     expect(claimed?.spaceId).toBe(spaceId);
   });
 
   it("preserves serving mapping ids for an unpublish job", async () => {
-    const db = rpcDb(vi.fn(async () => ({
-      data: [{
-        id: jobId,
-        knowledge_space_id: spaceId,
-        source_id: sourceId,
-        revision_id: revisionId,
-        action: "unpublish",
-        artifact_bucket: "knowledge-files",
-        artifact_storage_key: "indexed/a",
-        artifact_media_type: "text/plain",
-        artifact_checksum: "a".repeat(64),
-        expected_mapping_ids: ["70000000-0000-4000-8000-000000000001", "70000000-0000-4000-8000-000000000002"],
-        attempt: 1,
-        max_attempts: 3,
-        lease_owner: "worker-1",
-        remote_mutation_started_at: "2026-08-02T00:00:00Z",
-      }],
-      error: null,
-    })), { source: {}, refreshed: {}, space: null, institution: null });
+    const db = rpcDb(
+      vi.fn(async () => ({
+        data: [
+          {
+            id: jobId,
+            knowledge_space_id: spaceId,
+            source_id: sourceId,
+            revision_id: revisionId,
+            action: "unpublish",
+            artifact_bucket: "knowledge-files",
+            artifact_storage_key: "indexed/a",
+            artifact_media_type: "text/plain",
+            artifact_checksum: "a".repeat(64),
+            expected_mapping_ids: [
+              "70000000-0000-4000-8000-000000000001",
+              "70000000-0000-4000-8000-000000000002",
+            ],
+            attempt: 1,
+            max_attempts: 3,
+            lease_owner: "worker-1",
+            remote_mutation_started_at: "2026-08-02T00:00:00Z",
+          },
+        ],
+        error: null,
+      })),
+      { source: {}, refreshed: {}, space: null, institution: null },
+    );
     const claimed = await claimPublicationJob(db, "worker-1");
     expect(claimed?.action).toBe("unpublish");
     expect(claimed?.expectedMappingIds).toEqual([
@@ -330,9 +378,15 @@ describe("claimPublicationJob", () => {
   });
 
   it("propagates a claim RPC failure", async () => {
-    const db = rpcDb(vi.fn(async () => ({ data: null, error: new Error("claim failed") })), {
-      source: {}, refreshed: {}, space: null, institution: null,
-    });
+    const db = rpcDb(
+      vi.fn(async () => ({ data: null, error: new Error("claim failed") })),
+      {
+        source: {},
+        refreshed: {},
+        space: null,
+        institution: null,
+      },
+    );
     await expect(claimPublicationJob(db, "worker-1")).rejects.toThrow("claim failed");
   });
 });
@@ -340,13 +394,26 @@ describe("claimPublicationJob", () => {
 describe("publication migration boundary", () => {
   it("keeps publication jobs and indexed documents service-role-only with no authenticated select policy", async () => {
     const migration = await readFile(
-      path.resolve(__dirname, "../../supabase/migrations/20260801100000_knowledge_item_publication.sql"),
+      path.resolve(
+        __dirname,
+        "../../supabase/migrations/20260801100000_knowledge_item_publication.sql",
+      ),
       "utf8",
     );
-    expect(migration).toContain("revoke all on public.knowledge_publication_jobs from anon, authenticated");
-    expect(migration).toContain("grant select, insert, update, delete on public.knowledge_publication_jobs to service_role");
-    expect(migration).toMatch(/alter table public\.knowledge_publication_jobs enable row level security/);
-    expect(migration).toContain("revoke all on function public.request_knowledge_publication(uuid, uuid, uuid, public.knowledge_publication_action, uuid, text) from public, anon, authenticated");
-    expect(migration).toContain("grant execute on function public.request_knowledge_publication(uuid, uuid, uuid, public.knowledge_publication_action, uuid, text) to service_role");
+    expect(migration).toContain(
+      "revoke all on public.knowledge_publication_jobs from anon, authenticated",
+    );
+    expect(migration).toContain(
+      "grant select, insert, update, delete on public.knowledge_publication_jobs to service_role",
+    );
+    expect(migration).toMatch(
+      /alter table public\.knowledge_publication_jobs enable row level security/,
+    );
+    expect(migration).toContain(
+      "revoke all on function public.request_knowledge_publication(uuid, uuid, uuid, public.knowledge_publication_action, uuid, text) from public, anon, authenticated",
+    );
+    expect(migration).toContain(
+      "grant execute on function public.request_knowledge_publication(uuid, uuid, uuid, public.knowledge_publication_action, uuid, text) to service_role",
+    );
   });
 });

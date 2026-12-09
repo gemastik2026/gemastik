@@ -16,7 +16,10 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 
 export default async function ScrapeJobDetailPage({ params, searchParams }: PageProps) {
   const [{ institutionSlug, jobId }, rawQuery] = await Promise.all([params, searchParams]);
-  const context = createWorkspaceKnowledgeContext(await requireInstitutionAdmin(institutionSlug), institutionSlug);
+  const context = createWorkspaceKnowledgeContext(
+    await requireInstitutionAdmin(institutionSlug),
+    institutionSlug,
+  );
   if (!UUID_PATTERN.test(jobId)) notFound();
   const query: ScrapeJobDetailQuery = {
     cursor: readSearchParam(rawQuery.cursor) ?? null,
@@ -27,8 +30,10 @@ export default async function ScrapeJobDetailPage({ params, searchParams }: Page
   const job = await getScrapeJobDetail({ context, jobId, query });
   if (!job) notFound();
 
-  return <div className="flex flex-col gap-6">
-    <PageHeader title="Scrape Job" description={job.sourceUrl} />
-    <ScrapeJobDetail institutionSlug={institutionSlug} job={job} />
-  </div>;
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title="Scrape Job" description={job.sourceUrl} />
+      <ScrapeJobDetail institutionSlug={institutionSlug} job={job} />
+    </div>
+  );
 }

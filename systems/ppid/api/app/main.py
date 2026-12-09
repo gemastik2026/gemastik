@@ -26,6 +26,7 @@ def bootstrap_first_admin() -> None:
         raise RuntimeError("FIRST_ADMIN_USERNAME dan FIRST_ADMIN_PASSWORD harus diatur bersama")
 
     from sqlmodel import SQLModel
+
     try:
         SQLModel.metadata.create_all(engine)
     except Exception as exc:
@@ -40,7 +41,9 @@ def bootstrap_first_admin() -> None:
                 create_user_with_password(session, username=username, password=password)
                 logger.info("Akun administrator pertama berhasil dibuat")
                 return
-            message = "Database belum memiliki admin; atur FIRST_ADMIN_USERNAME dan FIRST_ADMIN_PASSWORD"
+            message = (
+                "Database belum memiliki admin; atur FIRST_ADMIN_USERNAME dan FIRST_ADMIN_PASSWORD"
+            )
             if settings.ENVIRONMENT == "production":
                 raise RuntimeError(message)
             logger.warning(message)

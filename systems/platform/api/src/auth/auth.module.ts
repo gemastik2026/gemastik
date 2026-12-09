@@ -9,4 +9,5 @@ import { OriginGuard } from "./origin.guard";
   providers: [AuthService, AuthGuard, OriginGuard],
   exports: [AuthService],
 })
+// eslint-disable-next-line @typescript-eslint/no-extraneous-class -- NestJS module metadata carrier
 export class AuthModule {}

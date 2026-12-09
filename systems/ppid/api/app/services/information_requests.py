@@ -87,7 +87,6 @@ class CreateInformationRequestCommand(BaseModel):
 
 
 class InformationRequestService:
-
     _FIELD_RULES: dict[str, tuple[int, int]] = {
         "nama_lengkap": (2, 255),
         "alamat": (5, 5000),
@@ -106,8 +105,13 @@ class InformationRequestService:
             missing.append("email")
 
         for field_name in (
-            "nama_lengkap", "nik", "alamat", "pekerjaan", "no_telpon",
-            "rincian_informasi", "tujuan_penggunaan",
+            "nama_lengkap",
+            "nik",
+            "alamat",
+            "pekerjaan",
+            "no_telpon",
+            "rincian_informasi",
+            "tujuan_penggunaan",
         ):
             value = getattr(draft, field_name)
             if not isinstance(value, str) or not value.strip():
@@ -215,9 +219,7 @@ class InformationRequestService:
             ).first()
             if not request:
                 return []
-            result = next(
-                (file for file in request.berkas if file.jenis_berkas == "result"), None
-            )
+            result = next((file for file in request.berkas if file.jenis_berkas == "result"), None)
             result_read = (
                 PublicFileRead.model_validate(result, from_attributes=True)
                 if result and request.status == "approved"
@@ -247,9 +249,7 @@ class InformationRequestService:
             ).all()
             results: list[PublicStatusRead] = []
             for req in items:
-                result = next(
-                    (file for file in req.berkas if file.jenis_berkas == "result"), None
-                )
+                result = next((file for file in req.berkas if file.jenis_berkas == "result"), None)
                 result_read = (
                     PublicFileRead.model_validate(result, from_attributes=True)
                     if result and req.status == "approved"

@@ -62,7 +62,11 @@ function InstitutionStatusAction({ institution }: { institution: PlatformInstitu
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Batal</AlertDialogCancel>
-          <AlertDialogAction disabled={isPending} onClick={update} variant={nextStatus === "inactive" ? "destructive" : "default"}>
+          <AlertDialogAction
+            disabled={isPending}
+            onClick={update}
+            variant={nextStatus === "inactive" ? "destructive" : "default"}
+          >
             {verb}
           </AlertDialogAction>
         </AlertDialogFooter>
@@ -71,7 +75,11 @@ function InstitutionStatusAction({ institution }: { institution: PlatformInstitu
   );
 }
 
-export function InstitutionTable({ institutions }: { institutions: PlatformInstitutionListItem[] }) {
+export function InstitutionTable({
+  institutions,
+}: {
+  institutions: PlatformInstitutionListItem[];
+}) {
   return (
     <Table>
       <TableHeader>
@@ -86,13 +94,20 @@ export function InstitutionTable({ institutions }: { institutions: PlatformInsti
         {institutions.map((institution) => (
           <TableRow key={institution.id}>
             <TableCell className="font-medium">
-              <Link className="underline underline-offset-4" href={`/platform/institutions/${institution.id}`}>
+              <Link
+                className="underline underline-offset-4"
+                href={`/platform/institutions/${institution.id}`}
+              >
                 {institution.name}
               </Link>
             </TableCell>
             <TableCell>{institution.slug}</TableCell>
-            <TableCell><StatusBadge status={institution.status} /></TableCell>
-            <TableCell><InstitutionStatusAction institution={institution} /></TableCell>
+            <TableCell>
+              <StatusBadge status={institution.status} />
+            </TableCell>
+            <TableCell>
+              <InstitutionStatusAction institution={institution} />
+            </TableCell>
           </TableRow>
         ))}
       </TableBody>

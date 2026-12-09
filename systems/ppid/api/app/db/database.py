@@ -2,6 +2,7 @@
 File: backend/app/db/database.py
 Deskripsi: Konfigurasi koneksi database dan session generator.
 """
+
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.engine import make_url
 from sqlmodel import Session, create_engine
@@ -43,6 +44,7 @@ else:
         connect_args=postgres_connect_args(settings),
     )
 engine = create_engine(database_url, **engine_options)
+
 
 def get_db():
     """Generator dependensi database session."""

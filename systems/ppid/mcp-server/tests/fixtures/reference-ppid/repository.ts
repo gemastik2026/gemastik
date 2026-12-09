@@ -2,7 +2,14 @@ import { randomUUID, createHash } from "node:crypto";
 import { mkdir, open, readFile, rename } from "node:fs/promises";
 import path from "node:path";
 
-import type { AdapterData, ApplicationDraft, InformationRequestDraft, PermohonanInfo, PermohonanRecord, TestApplication } from "./types.js";
+import type {
+  AdapterData,
+  ApplicationDraft,
+  InformationRequestDraft,
+  PermohonanInfo,
+  PermohonanRecord,
+  TestApplication,
+} from "./types.js";
 
 export class PpidIdempotencyConflictError extends Error {
   readonly code = "IDEMPOTENCY_CONFLICT";
@@ -32,9 +39,15 @@ export type CreatePermohonanResult = {
 
 export type PpidRepository = {
   create(draft: ApplicationDraft, idempotencyKey: string): Promise<TestApplication>;
-  createWithResult(draft: ApplicationDraft, idempotencyKey: string): Promise<CreateApplicationResult>;
+  createWithResult(
+    draft: ApplicationDraft,
+    idempotencyKey: string,
+  ): Promise<CreateApplicationResult>;
   get(reference: string): Promise<{ status: "not_found" } | TestApplication>;
-  createPermohonan(draft: InformationRequestDraft, idempotencyKey: string): Promise<CreatePermohonanResult>;
+  createPermohonan(
+    draft: InformationRequestDraft,
+    idempotencyKey: string,
+  ): Promise<CreatePermohonanResult>;
   lookupStatus(ticketNumber?: string, nik?: string): Promise<PermohonanInfo[]>;
   reconcile(ticketNumber: string): Promise<PermohonanInfo | null>;
 };
@@ -52,7 +65,9 @@ export function normalizeApplicationDraft(draft: ApplicationDraft): ApplicationD
   };
 }
 
-export function normalizeInformationRequestDraft(draft: InformationRequestDraft): InformationRequestDraft {
+export function normalizeInformationRequestDraft(
+  draft: InformationRequestDraft,
+): InformationRequestDraft {
   return {
     nama_lengkap: normalizeField(draft.nama_lengkap),
     nik: normalizeField(draft.nik),
@@ -79,40 +94,49 @@ function isApplication(value: unknown): value is TestApplication {
   if (!value || typeof value !== "object") return false;
   const application = value as Record<string, unknown>;
   const draft = application.draft as Record<string, unknown> | undefined;
-  return typeof application.reference === "string"
-    && typeof application.idempotencyKey === "string"
-    && typeof application.inputChecksum === "string"
-    && typeof application.createdAt === "string"
-    && typeof application.updatedAt === "string"
-    && (application.status === "submitted" || application.status === "under_review" || application.status === "completed")
-    && !!draft
-    && typeof draft.applicantName === "string"
-    && typeof draft.email === "string"
-    && typeof draft.informationRequested === "string"
-    && typeof draft.purpose === "string";
+  return (
+    typeof application.reference === "string" &&
+    typeof application.idempotencyKey === "string" &&
+    typeof application.inputChecksum === "string" &&
+    typeof application.createdAt === "string" &&
+    typeof application.updatedAt === "string" &&
+    (application.status === "submitted" ||
+      application.status === "under_review" ||
+      application.status === "completed") &&
+    !!draft &&
+    typeof draft.applicantName === "string" &&
+    typeof draft.email === "string" &&
+    typeof draft.informationRequested === "string" &&
+    typeof draft.purpose === "string"
+  );
 }
 
 function isPermohonan(value: unknown): value is PermohonanRecord {
   if (!value || typeof value !== "object") return false;
   const record = value as Record<string, unknown>;
   const draft = record.draft as Record<string, unknown> | undefined;
-  return typeof record.ticket_number === "string"
-    && typeof record.idempotency_key === "string"
-    && typeof record.input_checksum === "string"
-    && typeof record.createdAt === "string"
-    && typeof record.updatedAt === "string"
-    && (record.status === "submitted" || record.status === "under_review" || record.status === "completed" || record.status === "rejected")
-    && !!draft
-    && typeof draft.nama_lengkap === "string"
-    && typeof draft.nik === "string"
-    && typeof draft.alamat === "string"
-    && typeof draft.pekerjaan === "string"
-    && typeof draft.no_telpon === "string"
-    && typeof draft.email === "string"
-    && typeof draft.rincian_informasi === "string"
-    && typeof draft.tujuan_penggunaan === "string"
-    && typeof draft.cara_memperoleh === "string"
-    && typeof draft.cara_mendapatkan_salinan === "string";
+  return (
+    typeof record.ticket_number === "string" &&
+    typeof record.idempotency_key === "string" &&
+    typeof record.input_checksum === "string" &&
+    typeof record.createdAt === "string" &&
+    typeof record.updatedAt === "string" &&
+    (record.status === "submitted" ||
+      record.status === "under_review" ||
+      record.status === "completed" ||
+      record.status === "rejected") &&
+    !!draft &&
+    typeof draft.nama_lengkap === "string" &&
+    typeof draft.nik === "string" &&
+    typeof draft.alamat === "string" &&
+    typeof draft.pekerjaan === "string" &&
+    typeof draft.no_telpon === "string" &&
+    typeof draft.email === "string" &&
+    typeof draft.rincian_informasi === "string" &&
+    typeof draft.tujuan_penggunaan === "string" &&
+    typeof draft.cara_memperoleh === "string" &&
+    typeof draft.cara_mendapatkan_salinan === "string"
+  );
 }
 
 function toPermohonanInfo(record: PermohonanRecord): PermohonanInfo {
@@ -143,9 +167,8 @@ function parseData(value: string): AdapterData {
     throw new PpidRepositoryDataError();
   }
 
-  const permohonans = Array.isArray(data.permohonans) && data.permohonans.every(isPermohonan)
-    ? data.permohonans
-    : [];
+  const permohonans =
+    Array.isArray(data.permohonans) && data.permohonans.every(isPermohonan) ? data.permohonans : [];
 
   return { applications: data.applications, permohonans } as AdapterData;
 }
@@ -161,7 +184,8 @@ export function createPpidRepository(dataFile: string): PpidRepository {
       loadPromise = readFile(dataFile, "utf8")
         .then(parseData)
         .catch((error: unknown) => {
-          if ((error as NodeJS.ErrnoException).code === "ENOENT") return { applications: [], permohonans: [] } as AdapterData;
+          if ((error as NodeJS.ErrnoException).code === "ENOENT")
+            return { applications: [], permohonans: [] } as AdapterData;
           throw error;
         });
     }
@@ -184,73 +208,93 @@ export function createPpidRepository(dataFile: string): PpidRepository {
 
   const enqueue = <T>(operation: () => Promise<T>) => {
     const result = writeQueue.then(operation, operation);
-    writeQueue = result.then(() => undefined, () => undefined);
+    writeQueue = result.then(
+      () => undefined,
+      () => undefined,
+    );
     return result;
   };
 
-  const createWithResult = (draft: ApplicationDraft, idempotencyKey: string) => enqueue(async () => {
-    const persisted = await load();
-    const normalizedDraft = normalizeApplicationDraft(draft);
-    const inputChecksum = checksum(normalizedDraft);
-    const existing = persisted.applications.find((application: TestApplication) => application.idempotencyKey === idempotencyKey);
+  const createWithResult = (draft: ApplicationDraft, idempotencyKey: string) =>
+    enqueue(async () => {
+      const persisted = await load();
+      const normalizedDraft = normalizeApplicationDraft(draft);
+      const inputChecksum = checksum(normalizedDraft);
+      const existing = persisted.applications.find(
+        (application: TestApplication) => application.idempotencyKey === idempotencyKey,
+      );
 
-    if (existing) {
-      if (existing.inputChecksum !== inputChecksum) throw new PpidIdempotencyConflictError();
-      return { application: existing, duplicate: true };
-    }
+      if (existing) {
+        if (existing.inputChecksum !== inputChecksum) throw new PpidIdempotencyConflictError();
+        return { application: existing, duplicate: true };
+      }
 
-    const now = new Date().toISOString();
-    const application: TestApplication = {
-      reference: `PPID-TEST-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
-      draft: normalizedDraft,
-      status: "submitted",
-      idempotencyKey,
-      inputChecksum,
-      createdAt: now,
-      updatedAt: now,
-    };
-    const nextData = { applications: [...persisted.applications, application], permohonans: persisted.permohonans };
-    await writeAtomically(nextData);
-    data = nextData;
-    return { application, duplicate: false };
-  });
+      const now = new Date().toISOString();
+      const application: TestApplication = {
+        reference: `PPID-TEST-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+        draft: normalizedDraft,
+        status: "submitted",
+        idempotencyKey,
+        inputChecksum,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const nextData = {
+        applications: [...persisted.applications, application],
+        permohonans: persisted.permohonans,
+      };
+      await writeAtomically(nextData);
+      data = nextData;
+      return { application, duplicate: false };
+    });
 
-  const createPermohonan = (draft: InformationRequestDraft, idempotencyKey: string) => enqueue(async () => {
-    const persisted = await load();
-    const normalizedDraft = normalizeInformationRequestDraft(draft);
-    const inputChecksum = checksumDraft(normalizedDraft);
-    const existing = persisted.permohonans.find((p: PermohonanRecord) => p.idempotency_key === idempotencyKey);
+  const createPermohonan = (draft: InformationRequestDraft, idempotencyKey: string) =>
+    enqueue(async () => {
+      const persisted = await load();
+      const normalizedDraft = normalizeInformationRequestDraft(draft);
+      const inputChecksum = checksumDraft(normalizedDraft);
+      const existing = persisted.permohonans.find(
+        (p: PermohonanRecord) => p.idempotency_key === idempotencyKey,
+      );
 
-    if (existing) {
-      if (existing.input_checksum !== inputChecksum) throw new PpidIdempotencyConflictError();
-      return { permohonan: existing, duplicate: true };
-    }
+      if (existing) {
+        if (existing.input_checksum !== inputChecksum) throw new PpidIdempotencyConflictError();
+        return { permohonan: existing, duplicate: true };
+      }
 
-    const now = new Date().toISOString();
-    const permohonan: PermohonanRecord = {
-      ticket_number: `PPID-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
-      draft: normalizedDraft,
-      status: "submitted",
-      idempotency_key: idempotencyKey,
-      input_checksum: inputChecksum,
-      createdAt: now,
-      updatedAt: now,
-      processed_at: null,
-      admin_response: null,
-      rejection_reason: null,
-    };
-    const nextData = { applications: persisted.applications, permohonans: [...persisted.permohonans, permohonan] };
-    await writeAtomically(nextData);
-    data = nextData;
-    return { permohonan, duplicate: false };
-  });
+      const now = new Date().toISOString();
+      const permohonan: PermohonanRecord = {
+        ticket_number: `PPID-${randomUUID().replace(/-/g, "").slice(0, 12).toUpperCase()}`,
+        draft: normalizedDraft,
+        status: "submitted",
+        idempotency_key: idempotencyKey,
+        input_checksum: inputChecksum,
+        createdAt: now,
+        updatedAt: now,
+        processed_at: null,
+        admin_response: null,
+        rejection_reason: null,
+      };
+      const nextData = {
+        applications: persisted.applications,
+        permohonans: [...persisted.permohonans, permohonan],
+      };
+      await writeAtomically(nextData);
+      data = nextData;
+      return { permohonan, duplicate: false };
+    });
 
   return {
-    create: async (draft, idempotencyKey) => (await createWithResult(draft, idempotencyKey)).application,
+    create: async (draft, idempotencyKey) =>
+      (await createWithResult(draft, idempotencyKey)).application,
     createWithResult,
     get: async (reference) => {
       const persisted = await load();
-      return persisted.applications.find((application: TestApplication) => application.reference === reference) ?? { status: "not_found" };
+      return (
+        persisted.applications.find(
+          (application: TestApplication) => application.reference === reference,
+        ) ?? { status: "not_found" }
+      );
     },
     createPermohonan,
     lookupStatus: async (ticketNumber, nik) => {
@@ -266,7 +310,9 @@ export function createPpidRepository(dataFile: string): PpidRepository {
     },
     reconcile: async (ticketNumber) => {
       const persisted = await load();
-      const record = persisted.permohonans.find((r: PermohonanRecord) => r.ticket_number === ticketNumber);
+      const record = persisted.permohonans.find(
+        (r: PermohonanRecord) => r.ticket_number === ticketNumber,
+      );
       return record ? toPermohonanInfo(record) : null;
     },
   };

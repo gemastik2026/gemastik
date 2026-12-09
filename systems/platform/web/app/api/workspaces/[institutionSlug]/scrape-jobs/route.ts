@@ -1,6 +1,6 @@
 import "server-only";
 
-import { NextRequest, NextResponse } from "next/server";
+import { type NextRequest, NextResponse } from "next/server";
 import {
   PRIVATE_NO_STORE_HEADERS,
   apiErrorResponse,
@@ -33,7 +33,11 @@ export async function POST(request: NextRequest, context: RouteContext) {
       idempotencyKey,
       body,
     });
-    revalidateResourcePortals({ domain: "scraping", scope: { kind: "institution", institutionId: membership.institutionId, institutionSlug }, resourceId: job.id });
+    revalidateResourcePortals({
+      domain: "scraping",
+      scope: { kind: "institution", institutionId: membership.institutionId, institutionSlug },
+      resourceId: job.id,
+    });
     return NextResponse.json(job, {
       status: 201,
       headers: PRIVATE_NO_STORE_HEADERS,

@@ -25,8 +25,8 @@ function outputItemsFor(step: ScriptedStep, callIndex: number): ModelResponse["o
   return [
     {
       type: "function_call",
-      id: `scripted-item-${callIndex}`,
-      callId: `scripted-call-${callIndex}`,
+      id: `scripted-item-${String(callIndex)}`,
+      callId: `scripted-call-${String(callIndex)}`,
       name: step.tool,
       arguments: JSON.stringify(step.arguments),
       status: "completed",
@@ -44,29 +44,25 @@ export class ScriptedModel implements Model {
     this.script = [...script];
   }
 
-  async getResponse(request: ModelRequest): Promise<ModelResponse> {
+  getResponse(request: ModelRequest): Promise<ModelResponse> {
     this.requests.push(request);
-    const step = this.script[this.cursor];
+    const step = this.script.at(this.cursor);
     if (!step) {
-      throw new Error(
-        `ScriptedModel: script exhausted after ${this.cursor} model call(s)`,
-      );
+      throw new Error(`ScriptedModel: script exhausted after ${String(this.cursor)} model call(s)`);
     }
     this.cursor += 1;
-    return {
+    return Promise.resolve({
       usage: new Usage(),
       output: outputItemsFor(step, this.cursor),
-    };
+    });
   }
 
-  async *getStreamedResponse(
-    request: ModelRequest,
-  ): AsyncIterable<ResponseStreamEvent> {
+  async *getStreamedResponse(request: ModelRequest): AsyncIterable<ResponseStreamEvent> {
     const response = await this.getResponse(request);
     yield {
       type: "response_done",
       response: {
-        id: `scripted-response-${this.cursor}`,
+        id: `scripted-response-${String(this.cursor)}`,
         usage: {
           inputTokens: 0,
           outputTokens: 0,

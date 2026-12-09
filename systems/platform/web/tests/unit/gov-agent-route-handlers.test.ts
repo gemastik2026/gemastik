@@ -82,17 +82,13 @@ describe("POST /api/gov-agent/conversations", () => {
   });
 
   it("returns 201 with ConversationView and sets cookie for new binding", async () => {
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/route"
-    );
+    const { POST } = await import("@/app/api/gov-agent/conversations/route");
     const req = new NextRequest("http://localhost", { method: "POST" });
     const res = await POST(req);
     expect(res.status).toBe(201);
     const body = await res.json();
     expect(body.conversationId).toBe("conv-1");
-    expect(mockServiceInstance.createConversation).toHaveBeenCalledWith(
-      "mock-hash-new",
-    );
+    expect(mockServiceInstance.createConversation).toHaveBeenCalledWith("mock-hash-new");
     expect(mockHttp.generateBindingToken).toHaveBeenCalled();
     expect(mockHttp.applyBindingCookie).toHaveBeenCalled();
   });
@@ -103,15 +99,11 @@ describe("POST /api/gov-agent/conversations", () => {
       .mockReturnValueOnce("existing-hash")
       .mockReturnValueOnce("existing-hash");
 
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/route"
-    );
+    const { POST } = await import("@/app/api/gov-agent/conversations/route");
     const req = new NextRequest("http://localhost", { method: "POST" });
     const res = await POST(req);
     expect(res.status).toBe(201);
-    expect(mockServiceInstance.createConversation).toHaveBeenCalledWith(
-      "existing-hash",
-    );
+    expect(mockServiceInstance.createConversation).toHaveBeenCalledWith("existing-hash");
     expect(mockHttp.generateBindingToken).not.toHaveBeenCalled();
     expect(mockHttp.applyBindingCookie).not.toHaveBeenCalled();
   });
@@ -131,9 +123,7 @@ describe("GET /api/gov-agent/conversations/:id", () => {
   });
 
   it("returns 200 with ConversationView when cookie matches", async () => {
-    const { GET } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/route"
-    );
+    const { GET } = await import("@/app/api/gov-agent/conversations/[conversationId]/route");
     const req = new NextRequest("http://localhost");
     const res = await GET(req, {
       params: Promise.resolve({ conversationId: "conv-1" }),
@@ -141,18 +131,13 @@ describe("GET /api/gov-agent/conversations/:id", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.conversationId).toBe("conv-1");
-    expect(mockServiceInstance.getConversation).toHaveBeenCalledWith(
-      "conv-1",
-      "hash-xyz",
-    );
+    expect(mockServiceInstance.getConversation).toHaveBeenCalledWith("conv-1", "hash-xyz");
   });
 
   it("returns 401 when no binding cookie", async () => {
     mockHttp.getBindingCookie.mockReturnValue(null);
 
-    const { GET } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/route"
-    );
+    const { GET } = await import("@/app/api/gov-agent/conversations/[conversationId]/route");
     const req = new NextRequest("http://localhost");
     const res = await GET(req, {
       params: Promise.resolve({ conversationId: "conv-1" }),
@@ -169,27 +154,20 @@ describe("DELETE /api/gov-agent/conversations/:id", () => {
   });
 
   it("returns 204 without clearing cookie", async () => {
-    const { DELETE } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/route"
-    );
+    const { DELETE } = await import("@/app/api/gov-agent/conversations/[conversationId]/route");
     const req = new NextRequest("http://localhost", { method: "DELETE" });
     const res = await DELETE(req, {
       params: Promise.resolve({ conversationId: "conv-1" }),
     });
     expect(res.status).toBe(204);
-    expect(mockServiceInstance.deleteConversation).toHaveBeenCalledWith(
-      "conv-1",
-      "hash-xyz",
-    );
+    expect(mockServiceInstance.deleteConversation).toHaveBeenCalledWith("conv-1", "hash-xyz");
     expect(mockHttp.clearBindingCookie).not.toHaveBeenCalled();
   });
 
   it("returns 401 when no binding cookie", async () => {
     mockHttp.getBindingCookie.mockReturnValue(null);
 
-    const { DELETE } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/route"
-    );
+    const { DELETE } = await import("@/app/api/gov-agent/conversations/[conversationId]/route");
     const req = new NextRequest("http://localhost", { method: "DELETE" });
     const res = await DELETE(req, {
       params: Promise.resolve({ conversationId: "conv-1" }),
@@ -235,9 +213,7 @@ describe("POST /api/gov-agent/conversations/:id/turns", () => {
   });
 
   it("returns 200 with application/x-ndjson stream on valid turn", async () => {
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/turns/route"
-    );
+    const { POST } = await import("@/app/api/gov-agent/conversations/[conversationId]/turns/route");
     const req = new NextRequest("http://localhost", {
       method: "POST",
       headers: {
@@ -250,9 +226,7 @@ describe("POST /api/gov-agent/conversations/:id/turns", () => {
       params: Promise.resolve({ conversationId: "conv-1" }),
     });
     expect(res.status).toBe(200);
-    expect(res.headers.get("content-type")).toBe(
-      "application/x-ndjson; charset=utf-8",
-    );
+    expect(res.headers.get("content-type")).toBe("application/x-ndjson; charset=utf-8");
     expect(mockServiceInstance.runTurn).toHaveBeenCalledWith(
       expect.objectContaining({
         conversationId: "conv-1",
@@ -264,9 +238,7 @@ describe("POST /api/gov-agent/conversations/:id/turns", () => {
   it("returns 401 when no binding cookie", async () => {
     mockHttp.getBindingCookie.mockReturnValue(null);
 
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/turns/route"
-    );
+    const { POST } = await import("@/app/api/gov-agent/conversations/[conversationId]/turns/route");
     const req = new NextRequest("http://localhost", {
       method: "POST",
       body: JSON.stringify(validTurnRequest),
@@ -280,9 +252,7 @@ describe("POST /api/gov-agent/conversations/:id/turns", () => {
   it("returns 400 when request body is invalid", async () => {
     mockHttp.parseRequestBody.mockRejectedValue(new Error("INVALID_JSON"));
 
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/turns/route"
-    );
+    const { POST } = await import("@/app/api/gov-agent/conversations/[conversationId]/turns/route");
     const req = new NextRequest("http://localhost", {
       method: "POST",
       headers: {
@@ -321,9 +291,7 @@ describe("POST /api/gov-agent/conversations/current", () => {
   });
 
   it("returns 201 with new conversation and sets cookie for new binding", async () => {
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/current/route"
-    );
+    const { POST } = await import("@/app/api/gov-agent/conversations/current/route");
     const req = new NextRequest("http://localhost", { method: "POST" });
     const res = await POST(req);
     expect(res.status).toBe(201);
@@ -337,9 +305,7 @@ describe("POST /api/gov-agent/conversations/current", () => {
   it("returns 200 with resumed conversation for existing binding", async () => {
     mockHttp.getBindingCookie.mockReturnValue("existing-hash");
 
-    const { POST } = await import(
-      "@/app/api/gov-agent/conversations/current/route"
-    );
+    const { POST } = await import("@/app/api/gov-agent/conversations/current/route");
     const req = new NextRequest("http://localhost", { method: "POST" });
     const res = await POST(req);
     expect(res.status).toBe(200);
@@ -365,9 +331,7 @@ describe("GET /api/gov-agent/conversations/current", () => {
   });
 
   it("returns 200 with ConversationView", async () => {
-    const { GET } = await import(
-      "@/app/api/gov-agent/conversations/current/route"
-    );
+    const { GET } = await import("@/app/api/gov-agent/conversations/current/route");
     const req = new NextRequest("http://localhost");
     const res = await GET(req);
     expect(res.status).toBe(200);
@@ -380,9 +344,7 @@ describe("GET /api/gov-agent/conversations/current", () => {
   it("returns 401 when no binding cookie", async () => {
     mockHttp.getBindingCookie.mockReturnValue(null);
 
-    const { GET } = await import(
-      "@/app/api/gov-agent/conversations/current/route"
-    );
+    const { GET } = await import("@/app/api/gov-agent/conversations/current/route");
     const req = new NextRequest("http://localhost");
     const res = await GET(req);
     expect(res.status).toBe(401);
@@ -403,9 +365,7 @@ describe("DELETE /api/gov-agent/conversations/current", () => {
   });
 
   it("requests cleanup without clearing the anonymity binding", async () => {
-    const { DELETE } = await import(
-      "@/app/api/gov-agent/conversations/current/route"
-    );
+    const { DELETE } = await import("@/app/api/gov-agent/conversations/current/route");
     const req = new NextRequest("http://localhost", { method: "DELETE" });
     const res = await DELETE(req);
     expect(res.status).toBe(200);
@@ -422,9 +382,7 @@ describe("DELETE /api/gov-agent/conversations/current", () => {
   it("returns 401 when no binding cookie", async () => {
     mockHttp.getBindingCookie.mockReturnValue(null);
 
-    const { DELETE } = await import(
-      "@/app/api/gov-agent/conversations/current/route"
-    );
+    const { DELETE } = await import("@/app/api/gov-agent/conversations/current/route");
     const req = new NextRequest("http://localhost", { method: "DELETE" });
     const res = await DELETE(req);
     expect(res.status).toBe(401);
@@ -446,9 +404,8 @@ describe("GET /api/gov-agent/conversations/:id/attachments/:attachmentId", () =>
       safeFailureCode: null,
     });
 
-    const { GET } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route"
-    );
+    const { GET } =
+      await import("@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route");
     const res = await GET(new NextRequest("http://localhost"), {
       params: Promise.resolve({ conversationId: "conv-1", attachmentId: "attachment-1" }),
     });
@@ -473,9 +430,8 @@ describe("GET /api/gov-agent/conversations/:id/attachments/:attachmentId", () =>
       safeFailureCode: null,
     });
 
-    const { GET } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route"
-    );
+    const { GET } =
+      await import("@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route");
     const res = await GET(new NextRequest("http://localhost"), {
       params: Promise.resolve({ conversationId: "conv-1", attachmentId: "attachment-1" }),
     });
@@ -496,9 +452,8 @@ describe("GET /api/gov-agent/conversations/:id/attachments/:attachmentId", () =>
       safeFailureCode: null,
     });
 
-    const { GET } = await import(
-      "@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route"
-    );
+    const { GET } =
+      await import("@/app/api/gov-agent/conversations/[conversationId]/attachments/[attachmentId]/route");
     const res = await GET(new NextRequest("http://localhost"), {
       params: Promise.resolve({ conversationId: "conv-1", attachmentId: "attachment-1" }),
     });

@@ -26,7 +26,13 @@ export function FileTree({
       <div className="flex items-center justify-between border-b border-border px-3 py-2">
         <span className="text-sm font-medium">File{readOnly ? " (baca saja)" : ""}</span>
         {!readOnly ? (
-          <Button type="button" variant="ghost" size="icon" onClick={() => onAdd?.()} aria-label="Tambah file">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={() => onAdd?.()}
+            aria-label="Tambah file"
+          >
             <PlusIcon />
           </Button>
         ) : null}
@@ -38,7 +44,9 @@ export function FileTree({
               className={`flex items-center gap-2 px-3 py-2 text-sm cursor-pointer hover:bg-accent ${
                 file.path === activePath ? "bg-accent font-medium" : ""
               }`}
-              onClick={() => onSelect(file.path)}
+              onClick={() => {
+                onSelect(file.path);
+              }}
             >
               {file.isText ? (
                 <FileTextIcon className="h-4 w-4 shrink-0" />
@@ -58,7 +66,14 @@ export function FileTree({
                       if (name && name !== file.path) onRename?.(file.path, name);
                     }}
                   >
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                    <svg
+                      width="12"
+                      height="12"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2"
+                    >
                       <path d="M17 3a2.828 2.828 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z" />
                     </svg>
                   </button>

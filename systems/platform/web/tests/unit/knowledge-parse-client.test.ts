@@ -12,18 +12,28 @@ describe("LightRagParseClient", () => {
   it("creates parse job with multipart form", async () => {
     const fetcher = vi.fn().mockResolvedValue({
       ok: true,
-      arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify({
-        apiVersion: "1",
-        parseJobKey: "c".repeat(64),
-        status: "queued",
-        replayed: false,
-        failure: null,
-      })).buffer),
+      arrayBuffer: () =>
+        Promise.resolve(
+          new TextEncoder().encode(
+            JSON.stringify({
+              apiVersion: "1",
+              parseJobKey: "c".repeat(64),
+              status: "queued",
+              replayed: false,
+              failure: null,
+            }),
+          ).buffer,
+        ),
     });
     const client = new LightRagParseClient(config, fetcher);
     const result = await client.createParseJob(
       "w".repeat(64),
-      { parseJobKey: "c".repeat(64), filename: "test.pdf", mediaType: "application/pdf", inputChecksum: "a".repeat(64) },
+      {
+        parseJobKey: "c".repeat(64),
+        filename: "test.pdf",
+        mediaType: "application/pdf",
+        inputChecksum: "a".repeat(64),
+      },
       new Uint8Array([1, 2, 3]),
       "idem-1",
     );
@@ -37,10 +47,18 @@ describe("LightRagParseClient", () => {
   it("gets parse job status", async () => {
     const fetcher = vi.fn().mockResolvedValue({
       ok: true,
-      arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify({
-        apiVersion: "1", parseJobKey: "c".repeat(64),
-        status: "completed", replayed: false, failure: null,
-      })).buffer),
+      arrayBuffer: () =>
+        Promise.resolve(
+          new TextEncoder().encode(
+            JSON.stringify({
+              apiVersion: "1",
+              parseJobKey: "c".repeat(64),
+              status: "completed",
+              replayed: false,
+              failure: null,
+            }),
+          ).buffer,
+        ),
     });
     const client = new LightRagParseClient(config, fetcher);
     const result = await client.getParseJob("w".repeat(64), "c".repeat(64));
@@ -64,22 +82,37 @@ describe("LightRagParseClient", () => {
       text: () => Promise.resolve("bad request"),
     });
     const client = new LightRagParseClient(config, fetcher);
-    await expect(client.getParseJob("w".repeat(64), "c".repeat(64)))
-      .rejects.toMatchObject({ code: "ADAPTER_ERROR", status: 400 });
+    await expect(client.getParseJob("w".repeat(64), "c".repeat(64))).rejects.toMatchObject({
+      code: "ADAPTER_ERROR",
+      status: 400,
+    });
   });
 
   it("includes idempotency key on create", async () => {
     const fetcher = vi.fn().mockResolvedValue({
       ok: true,
-      arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify({
-        apiVersion: "1", parseJobKey: "c".repeat(64),
-        status: "queued", replayed: false, failure: null,
-      })).buffer),
+      arrayBuffer: () =>
+        Promise.resolve(
+          new TextEncoder().encode(
+            JSON.stringify({
+              apiVersion: "1",
+              parseJobKey: "c".repeat(64),
+              status: "queued",
+              replayed: false,
+              failure: null,
+            }),
+          ).buffer,
+        ),
     });
     const client = new LightRagParseClient(config, fetcher);
     await client.createParseJob(
       "w".repeat(64),
-      { parseJobKey: "c".repeat(64), filename: "test.pdf", mediaType: "application/pdf", inputChecksum: "a".repeat(64) },
+      {
+        parseJobKey: "c".repeat(64),
+        filename: "test.pdf",
+        mediaType: "application/pdf",
+        inputChecksum: "a".repeat(64),
+      },
       new Uint8Array([1, 2, 3]),
       "my-idem-key",
     );
@@ -90,10 +123,18 @@ describe("LightRagParseClient", () => {
   it("keeps the create request body stable for an idempotent retry", async () => {
     const fetcher = vi.fn().mockResolvedValue({
       ok: true,
-      arrayBuffer: () => Promise.resolve(new TextEncoder().encode(JSON.stringify({
-        apiVersion: "1", parseJobKey: "c".repeat(64),
-        status: "queued", replayed: false, failure: null,
-      })).buffer),
+      arrayBuffer: () =>
+        Promise.resolve(
+          new TextEncoder().encode(
+            JSON.stringify({
+              apiVersion: "1",
+              parseJobKey: "c".repeat(64),
+              status: "queued",
+              replayed: false,
+              failure: null,
+            }),
+          ).buffer,
+        ),
     });
     const client = new LightRagParseClient(config, fetcher);
     const metadata = {
@@ -108,10 +149,12 @@ describe("LightRagParseClient", () => {
     await client.createParseJob("w".repeat(64), metadata, bytes, "idem-1");
 
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(Array.from(fetcher.mock.calls[0][1].body as Uint8Array))
-      .toEqual(Array.from(fetcher.mock.calls[1][1].body as Uint8Array));
-    expect(fetcher.mock.calls[0][1].headers["content-type"])
-      .toBe(fetcher.mock.calls[1][1].headers["content-type"]);
+    expect(Array.from(fetcher.mock.calls[0][1].body as Uint8Array)).toEqual(
+      Array.from(fetcher.mock.calls[1][1].body as Uint8Array),
+    );
+    expect(fetcher.mock.calls[0][1].headers["content-type"]).toBe(
+      fetcher.mock.calls[1][1].headers["content-type"],
+    );
   });
 
   it("fetches manifest", async () => {
@@ -124,7 +167,13 @@ describe("LightRagParseClient", () => {
       markdownChecksum: "f".repeat(64),
       canonicalMediaType: "application/pdf",
       sectionCount: 5,
-      statistics: { textLength: 1000, headingCount: 3, tableCount: 0, formulaCount: 0, visualDescriptionCount: 0 },
+      statistics: {
+        textLength: 1000,
+        headingCount: 3,
+        tableCount: 0,
+        formulaCount: 0,
+        visualDescriptionCount: 0,
+      },
       artifacts: { markdown: "markdown", derivative: null },
       warnings: [],
       expiresAt: "2026-01-01T00:00:00Z",

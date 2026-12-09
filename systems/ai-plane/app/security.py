@@ -205,27 +205,39 @@ class SecurityVerifier:
             raise SecurityError("WORKSPACE_MISMATCH")
 
         body_hash = hashlib.sha256(body).hexdigest()
-        canonical = "\n".join([
-            method.upper(), path, body_hash, timestamp, nonce, correlation,
-            signed_workspace, idempotency, "1",
-        ])
-        expected_signature = "v1=" + hmac.new(
-            self.signing_secret, canonical.encode(), hashlib.sha256
-        ).hexdigest()
+        canonical = "\n".join(
+            [
+                method.upper(),
+                path,
+                body_hash,
+                timestamp,
+                nonce,
+                correlation,
+                signed_workspace,
+                idempotency,
+                "1",
+            ]
+        )
+        expected_signature = (
+            "v1=" + hmac.new(self.signing_secret, canonical.encode(), hashlib.sha256).hexdigest()
+        )
         if not hmac.compare_digest(signature, expected_signature):
             raise SecurityError("SIGNATURE_INVALID")
 
-        nonce_fingerprint = hashlib.sha256(
-            f"{authorization}:{nonce}".encode()
-        ).hexdigest()
-        if not await self.ledger.claim_nonce(
-            nonce_fingerprint, int(self.clock()) + 300
-        ):
+        nonce_fingerprint = hashlib.sha256(f"{authorization}:{nonce}".encode()).hexdigest()
+        if not await self.ledger.claim_nonce(nonce_fingerprint, int(self.clock()) + 300):
             raise SecurityError("NONCE_REPLAY")
 
-        stable_request = "\n".join([
-            method.upper(), path, body_hash, signed_workspace, idempotency, "1",
-        ])
+        stable_request = "\n".join(
+            [
+                method.upper(),
+                path,
+                body_hash,
+                signed_workspace,
+                idempotency,
+                "1",
+            ]
+        )
         return VerifiedRequest(
             workspace_key=signed_workspace,
             correlation_id=correlation,

@@ -13,9 +13,7 @@ from app.main import app
 CONTRACT_PATH = Path(
     os.environ.get(
         "PPID_INTEGRATION_CONTRACT_PATH",
-        Path(__file__).resolve().parents[2]
-        / "contracts"
-        / "ppid-integration-v1.json",
+        Path(__file__).resolve().parents[2] / "contracts" / "ppid-integration-v1.json",
     )
 )
 
@@ -49,7 +47,9 @@ def test_contract_operation_paths_and_methods() -> None:
 
     assert "validateInformationRequest" in ops
     assert ops["validateInformationRequest"]["method"] == "POST"
-    assert ops["validateInformationRequest"]["path"] == "/integration/v1/information-requests/validate"
+    assert (
+        ops["validateInformationRequest"]["path"] == "/integration/v1/information-requests/validate"
+    )
 
     assert "createInformationRequest" in ops
     assert ops["createInformationRequest"]["method"] == "POST"
@@ -67,7 +67,10 @@ def test_contract_operation_paths_and_methods() -> None:
 
     assert "lookupInformationRequestStatus" in ops
     assert ops["lookupInformationRequestStatus"]["method"] == "POST"
-    assert ops["lookupInformationRequestStatus"]["path"] == "/integration/v1/information-requests/lookup"
+    assert (
+        ops["lookupInformationRequestStatus"]["path"]
+        == "/integration/v1/information-requests/lookup"
+    )
 
     assert "searchPublicInformation" in ops
     assert ops["searchPublicInformation"]["method"] == "POST"
@@ -79,7 +82,10 @@ def test_contract_operation_paths_and_methods() -> None:
 
     assert "reconcileInformationRequest" in ops
     assert ops["reconcileInformationRequest"]["method"] == "POST"
-    assert ops["reconcileInformationRequest"]["path"] == "/integration/v1/information-requests/reconcile"
+    assert (
+        ops["reconcileInformationRequest"]["path"]
+        == "/integration/v1/information-requests/reconcile"
+    )
 
 
 def test_required_defs_exist() -> None:
@@ -108,7 +114,9 @@ def test_defs_additional_properties_false() -> None:
     contract = _load_contract()
     objects = {k: v for k, v in contract["$defs"].items() if v.get("type") == "object"}
     for name, obj in objects.items():
-        assert obj.get("additionalProperties") is False, f"$defs.{name} must have additionalProperties: false"
+        assert obj.get("additionalProperties") is False, (
+            f"$defs.{name} must have additionalProperties: false"
+        )
 
 
 def test_operations_match_actual_routes() -> None:
@@ -121,4 +129,6 @@ def test_operations_match_actual_routes() -> None:
 
     for op in contract["operations"]:
         key = (op["method"], op["path"])
-        assert key in actual_urls, f"Contract operation {op['operationId']} ({op['method']} {op['path']}) not found in actual routes. Available: {sorted(actual_urls)}"
+        assert key in actual_urls, (
+            f"Contract operation {op['operationId']} ({op['method']} {op['path']}) not found in actual routes. Available: {sorted(actual_urls)}"
+        )
