@@ -11,6 +11,7 @@ import {
   numberedPageOffset,
   parsePageWindow,
 } from "../common/pagination";
+import { StorageService } from "../storage/storage.service";
 
 export type ScrapeScope = {
   actorId: string;
@@ -78,43 +79,6 @@ type ScrapeJobRow = {
   institution_status?: string | null;
 };
 
-type ScrapeJobSummaryRow = Pick<
-  ScrapeJobRow,
-  | "id"
-  | "operation"
-  | "source_url"
-  | "state"
-  | "counts"
-  | "attempt_count"
-  | "last_error_code"
-  | "last_error_summary"
-  | "created_at"
-  | "updated_at"
-> & { state_changed_at: Date };
-
-type ScrapeResultRow = {
-  id: string;
-  canonical_url: string;
-  final_url: string | null;
-  media_type: string | null;
-  title: string | null;
-  state: string;
-  result_kind: string;
-  failure_code: string | null;
-  created_at: Date;
-};
-
-type ScrapeAttemptRow = {
-  id: string;
-  attempt: number;
-  state: string;
-  counts: unknown;
-  failure_code: string | null;
-  failure_summary: string | null;
-  started_at: Date;
-  completed_at: Date | null;
-};
-
 function escapeLike(value: string) {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
@@ -160,21 +124,41 @@ export type ScrapeDetailPages = {
 
 @Injectable()
 export class ScrapingService {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly storage: StorageService,
+  ) {}
 
   private async spaceId(scope: ScrapeScope): Promise<string> {
-    const rows =
-      scope.portal === "workspace"
-        ? await this.dataSource.query<Array<{ id: string }>>(
-            `select id from public.knowledge_spaces
-              where owner_scope = 'institution' and institution_id = $1`,
-            [scope.institutionId],
-          )
-        : await this.dataSource.query<Array<{ id: string }>>(
-            `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
-          );
+    const rows = scope.institutionId
+      ? await this.dataSource.query<Array<{ id: string }>>(
+          `select id from public.knowledge_spaces
+            where owner_scope = 'institution' and institution_id = $1`,
+          [scope.institutionId],
+        )
+      : await this.dataSource.query<Array<{ id: string }>>(
+          `select id from public.knowledge_spaces where owner_scope = 'platform' limit 1`,
+        );
     if (!rows[0]) throw new AppError(404, "KNOWLEDGE_SPACE_NOT_FOUND");
     return rows[0].id;
+  }
+
+  /** Resolves the Space for a job. A Platform admin without an explicit target
+   * context may read and manage jobs owned by any institution, so the job's
+   * own Space is the authorization target. Workspace and explicit-target
+   * contexts stay constrained to their Space. */
+  private async jobSpaceId(scope: ScrapeScope, jobId: string): Promise<string> {
+    if (scope.portal === "workspace" || scope.institutionId) {
+      return this.spaceId(scope);
+    }
+    const rows = await this.dataSource.query<Array<{ knowledge_space_id: string }>>(
+      `select knowledge_space_id from public.web_scrape_jobs
+        where id = $1 and deleted_at is null`,
+      [jobId],
+    );
+    const job = rows.at(0);
+    if (!job) throw new AppError(404, "WEB_SCRAPE_JOB_NOT_FOUND");
+    return job.knowledge_space_id;
   }
 
   async list(
@@ -348,32 +332,61 @@ export class ScrapingService {
     return counts;
   }
 
+  private parseCounts(value: unknown) {
+    const source =
+      value && typeof value === "object" && !Array.isArray(value)
+        ? (value as Record<string, unknown>)
+        : {};
+    const number = (key: string) => (typeof source[key] === "number" ? source[key] : 0);
+    return {
+      discovered: number("discovered"),
+      acquired: number("acquired"),
+      failed: number("failed"),
+      needsReview: number("needsReview"),
+      indexing: number("indexing"),
+      indexed: number("indexed"),
+      rejected: number("rejected"),
+    };
+  }
+
+  private allowedActions(state: string): string[] {
+    switch (state) {
+      case "queued":
+      case "scraping":
+      case "retrying":
+        return ["cancel"];
+      case "needs_review":
+        return ["review", "fail"];
+      case "failed":
+      case "cancelled":
+        return ["retry", "delete"];
+      case "completed":
+        return ["open_knowledge_items"];
+      default:
+        return [];
+    }
+  }
+
   async get(scope: ScrapeScope, jobId: string, pages?: ScrapeDetailPages) {
-    const spaceId = await this.spaceId(scope);
-    const jobs = await this.dataSource.query<ScrapeJobSummaryRow[]>(
-      `select id, operation::text as operation, source_url, state::text as state,
-              counts, attempt_count, last_error_code, last_error_summary,
-              state_changed_at, created_at, updated_at
-         from public.web_scrape_jobs
-        where id = $1 and knowledge_space_id = $2 and deleted_at is null`,
+    const spaceId = await this.jobSpaceId(scope, jobId);
+    const jobs = await this.dataSource.query<Array<Record<string, unknown>>>(
+      `select j.id, j.operation::text as operation, j.source_url, j.state::text as state,
+              j.counts, j.attempt_count, j.last_error_code, j.last_error_summary,
+              j.options_purged_at, j.reviewed_at, j.terminal_at,
+              j.created_at, j.updated_at, j.knowledge_space_id,
+              ks.owner_scope::text as owner_scope, ks.institution_id,
+              inst.slug::text as institution_slug, inst.name as institution_name,
+              inst.status::text as institution_status
+         from public.web_scrape_jobs j
+         join public.knowledge_spaces ks on ks.id = j.knowledge_space_id
+         left join public.institutions inst on inst.id = ks.institution_id
+        where j.id = $1 and j.knowledge_space_id = $2 and j.deleted_at is null`,
       [jobId, spaceId],
     );
     const job = jobs.at(0);
     if (!job) throw new AppError(404, "WEB_SCRAPE_JOB_NOT_FOUND");
-    if (!pages) {
-      const results = await this.dataSource.query<ScrapeResultRow[]>(
-        `select id, canonical_url, final_url, media_type, title, state::text as state,
-                result_kind::text as result_kind, failure_code, created_at
-           from public.web_scrape_item_revisions
-          where job_id = $1 and knowledge_space_id = $2
-          order by created_at desc, id desc
-          limit 100`,
-        [jobId, spaceId],
-      );
-      return { job, results };
-    }
-    const pageSize = Math.min(Math.max(pages.pageSize ?? 25, 1), 100);
 
+    const pageSize = Math.min(Math.max(pages?.pageSize ?? 100, 1), 100);
     const loadPage = async (kind: "content" | "discovery", requestedPage: number) => {
       const totalRows = await this.dataSource.query<Array<{ count: string }>>(
         `select count(*)::text as count
@@ -381,12 +394,13 @@ export class ScrapingService {
           where job_id = $1 and knowledge_space_id = $2 and result_kind::text = $3`,
         [jobId, spaceId, kind],
       );
-      const totalRow = totalRows.at(0);
-      const totalItems = Number.parseInt(totalRow?.count ?? "0", 10);
+      const totalItems = Number.parseInt(totalRows.at(0)?.count ?? "0", 10);
       const page = effectivePage(requestedPage, totalItems, pageSize);
-      const items = await this.dataSource.query<ScrapeResultRow[]>(
-        `select id, canonical_url, final_url, media_type, title, state::text as state,
-                result_kind::text as result_kind, failure_code, created_at
+      const items = await this.dataSource.query<Array<Record<string, unknown>>>(
+        `select id, canonical_url, final_url, media_type, byte_size, title, description,
+                state::text as state, result_kind::text as result_kind, failure_code,
+                failed_phase, retryable, available_artifacts, knowledge_source_id,
+                normalized_checksum, created_at, updated_at
            from public.web_scrape_item_revisions
           where job_id = $1 and knowledge_space_id = $2 and result_kind::text = $3
           order by created_at desc, id desc
@@ -397,8 +411,8 @@ export class ScrapingService {
     };
 
     const [resultsPage, discoveriesPage] = await Promise.all([
-      loadPage("content", pages.resultsPage ?? 1),
-      loadPage("discovery", pages.discoveriesPage ?? 1),
+      loadPage("content", pages?.resultsPage ?? 1),
+      loadPage("discovery", pages?.discoveriesPage ?? 1),
     ]);
 
     const attemptTotalRows = await this.dataSource.query<Array<{ count: string }>>(
@@ -407,10 +421,9 @@ export class ScrapingService {
         where job_id = $1 and knowledge_space_id = $2`,
       [jobId, spaceId],
     );
-    const attemptTotalRow = attemptTotalRows.at(0);
-    const attemptTotal = Number.parseInt(attemptTotalRow?.count ?? "0", 10);
-    const attemptsPageNumber = effectivePage(pages.attemptsPage ?? 1, attemptTotal, pageSize);
-    const attempts = await this.dataSource.query<ScrapeAttemptRow[]>(
+    const attemptTotal = Number.parseInt(attemptTotalRows.at(0)?.count ?? "0", 10);
+    const attemptsPageNumber = effectivePage(pages?.attemptsPage ?? 1, attemptTotal, pageSize);
+    const attempts = await this.dataSource.query<Array<Record<string, unknown>>>(
       `select id, attempt, state::text as state, counts, failure_code,
               failure_summary, started_at, completed_at
          from public.web_scrape_runs
@@ -420,31 +433,337 @@ export class ScrapingService {
       [jobId, spaceId, pageSize, numberedPageOffset(attemptsPageNumber, pageSize)],
     );
 
+    const knowledgeIds = [
+      ...new Set(
+        [...resultsPage.items, ...discoveriesPage.items]
+          .map((row) => row.knowledge_source_id)
+          .filter((value): value is string => typeof value === "string"),
+      ),
+    ];
+    const knowledgeRows = knowledgeIds.length
+      ? await this.dataSource.query<Array<Record<string, unknown>>>(
+          `select id, title, serving_state::text as serving_state, active_revision_id
+             from public.knowledge_sources
+            where knowledge_space_id = $1 and id = any($2::uuid[])`,
+          [spaceId, knowledgeIds],
+        )
+      : [];
+    const knowledgeLinks = knowledgeRows.map((row) => ({
+      sourceId: row.id,
+      title: row.title,
+      href: `${
+        scope.portal === "platform"
+          ? "/platform/knowledge"
+          : `/workspace/${String(scope.institutionSlug)}/knowledge`
+      }/${String(row.id)}`,
+      publicationState: row.active_revision_id ? "published" : "unpublished",
+    }));
+
+    const mapResult = (row: Record<string, unknown>) => {
+      const kind = row.result_kind as string;
+      const stored = Array.isArray(row.available_artifacts)
+        ? (row.available_artifacts as string[])
+        : [];
+      const artifacts = kind === "content" ? [...stored] : stored;
+      if (kind === "content") {
+        if (!artifacts.includes("preview")) artifacts.unshift("preview");
+        if (!artifacts.includes("json")) artifacts.push("json");
+      }
+      const sourceId = typeof row.knowledge_source_id === "string" ? row.knowledge_source_id : null;
+      return {
+        id: row.id,
+        kind,
+        state: row.state,
+        canonicalUrl: row.canonical_url,
+        finalUrl: row.final_url ?? null,
+        title: row.title ?? null,
+        description: row.description ?? null,
+        mediaType: row.media_type ?? null,
+        byteSize: row.byte_size ?? null,
+        normalizedChecksum: (row.normalized_checksum as string | null) ?? null,
+        availableArtifacts: artifacts,
+        retryable: Boolean(row.retryable),
+        failure: row.failure_code
+          ? { code: row.failure_code, summary: (row.failed_phase as string | null) ?? "" }
+          : null,
+        knowledgeItem: sourceId
+          ? (knowledgeLinks.find((link) => link.sourceId === sourceId) ?? null)
+          : null,
+        createdAt: row.created_at,
+        updatedAt: row.updated_at,
+      };
+    };
+
+    const owner =
+      job.owner_scope === "platform" && job.institution_id === null
+        ? {
+            ownerScope: "platform",
+            institutionId: null,
+            institutionSlug: null,
+            institutionName: null,
+            institutionStatus: null,
+          }
+        : {
+            ownerScope: "institution",
+            institutionId: job.institution_id,
+            institutionSlug: job.institution_slug,
+            institutionName: job.institution_name,
+            institutionStatus: job.institution_status,
+          };
+
     return {
-      job,
-      results: resultsPage.items,
-      resultsPage,
-      discoveries: discoveriesPage.items,
-      discoveriesPage,
-      attempts,
+      id: job.id,
+      operation: job.operation,
+      sourceUrl: job.source_url,
+      state: job.state,
+      counts: this.parseCounts(job.counts),
+      attemptCount: job.attempt_count,
+      allowedActions: this.allowedActions(job.state as string),
+      failure: job.last_error_code
+        ? { code: job.last_error_code, summary: job.last_error_summary ?? "" }
+        : null,
+      optionsPurgedAt: job.options_purged_at ?? null,
+      owner,
+      createdAt: job.created_at,
+      updatedAt: job.updated_at,
+      attempts: attempts.map((row) => ({
+        id: row.id,
+        attempt: row.attempt,
+        state: row.state,
+        counts: this.parseCounts(row.counts),
+        failure: row.failure_code
+          ? { code: row.failure_code, summary: row.failure_summary ?? "" }
+          : null,
+        startedAt: row.started_at ?? null,
+        completedAt: row.completed_at ?? null,
+      })),
       attemptsPage: numberedPage({
-        items: attempts,
+        items: [],
         page: attemptsPageNumber,
         pageSize,
         totalItems: attemptTotal,
       }),
+      results: {
+        ...resultsPage,
+        items: resultsPage.items.map(mapResult),
+      },
+      resultsPage: {
+        ...resultsPage,
+        items: resultsPage.items.map(mapResult),
+      },
+      discoveries: {
+        ...discoveriesPage,
+        items: discoveriesPage.items.map(mapResult),
+      },
+      discoveriesPage: {
+        ...discoveriesPage,
+        items: discoveriesPage.items.map(mapResult),
+      },
+      allDiscoveries: discoveriesPage.items.map(mapResult),
+      knowledgeLinks,
+      reviewedAt: job.reviewed_at ?? null,
+      terminalAt: job.terminal_at ?? null,
     };
+  }
+
+  async artifact(input: {
+    scope: ScrapeScope;
+    jobId: string;
+    resultId: string;
+    artifact: string;
+  }): Promise<{ contentType: string; body: Uint8Array | string }> {
+    const spaceId = await this.jobSpaceId(input.scope, input.jobId);
+    const rows = await this.dataSource.query<Array<Record<string, unknown>>>(
+      `select id, canonical_url, final_url, media_type, byte_size, title, description,
+              state::text as state, result_kind::text as result_kind, failure_code,
+              failed_phase, retryable, available_artifacts, knowledge_source_id,
+              normalized_checksum, links, images, attributes, metadata, markdown_excerpt,
+              created_at, updated_at
+         from public.web_scrape_item_revisions
+        where id = $1 and job_id = $2 and knowledge_space_id = $3`,
+      [input.resultId, input.jobId, spaceId],
+    );
+    const result = rows.at(0);
+    if (!result) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
+
+    if (input.artifact === "json") {
+      return {
+        contentType: "application/json",
+        body: JSON.stringify({
+          id: result.id,
+          kind: result.result_kind,
+          state: result.state,
+          canonicalUrl: result.canonical_url,
+          finalUrl: result.final_url,
+          title: result.title,
+          description: result.description,
+          mediaType: result.media_type,
+          byteSize: result.byte_size,
+          normalizedChecksum: result.normalized_checksum ?? null,
+          availableArtifacts: result.available_artifacts,
+          retryable: result.retryable,
+          failure: result.failure_code
+            ? { code: result.failure_code, summary: result.failed_phase ?? "" }
+            : null,
+          markdownExcerpt: result.markdown_excerpt,
+          links: result.links ?? [],
+          images: result.images ?? [],
+          attributes: result.attributes ?? [],
+          metadata: result.metadata ?? {},
+          createdAt: result.created_at,
+          updatedAt: result.updated_at,
+        }),
+      };
+    }
+
+    const formats =
+      input.artifact === "preview"
+        ? ["draft", "markdown"]
+        : input.artifact === "markdown"
+          ? ["markdown"]
+          : input.artifact === "html"
+            ? ["html"]
+            : input.artifact === "raw_html"
+              ? ["raw_html"]
+              : input.artifact === "screenshot"
+                ? ["screenshot"]
+                : [];
+    if (formats.length === 0) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
+    const manifests = await this.dataSource.query<Array<Record<string, unknown>>>(
+      `select storage_key, media_type, checksum, byte_size, format
+         from public.web_scrape_result_artifacts
+        where result_id = $1 and knowledge_space_id = $2 and format = any($3::text[])
+        order by array_position($3::text[], format), created_at, id
+        limit 1`,
+      [input.resultId, spaceId, formats],
+    );
+    const manifest = manifests.at(0);
+    if (!manifest) throw new AppError(404, "WEB_SCRAPE_ARTIFACT_NOT_FOUND");
+    const bytes = await this.storage.getObjectBytes(
+      this.storage.buckets.scrape,
+      manifest.storage_key as string,
+    );
+    if (createHash("sha256").update(bytes).digest("hex") !== manifest.checksum) {
+      throw new AppError(500, "WEB_SCRAPE_ARTIFACT_CHECKSUM_MISMATCH");
+    }
+    return {
+      contentType: manifest.format === "screenshot" ? "image/png" : "text/plain; charset=utf-8",
+      body: manifest.format === "screenshot" ? bytes : bytes.toString("utf8"),
+    };
+  }
+
+  async saveMarkdownDraft(
+    scope: ScrapeScope,
+    jobId: string,
+    resultId: string,
+    body: unknown,
+  ): Promise<{ checksum: string; markdown: string }> {
+    const payload = typeof body === "object" && body !== null ? body : {};
+    const record = payload as {
+      markdown?: unknown;
+      expectedChecksum?: unknown;
+      checksum?: unknown;
+    };
+    const markdown = record.markdown;
+    const expectedChecksum = record.expectedChecksum ?? record.checksum;
+    if (
+      typeof markdown !== "string" ||
+      markdown.trim().length === 0 ||
+      typeof expectedChecksum !== "string" ||
+      !/^[a-f0-9]{64}$/.test(expectedChecksum)
+    ) {
+      throw new AppError(400, "WEB_SCRAPE_MARKDOWN_DRAFT_INVALID");
+    }
+
+    const normalized = markdown.replace(/\r\n/g, "\n").replace(/\r/g, "\n");
+    const bytes = Buffer.from(normalized, "utf8");
+    const checksum = createHash("sha256").update(bytes).digest("hex");
+    const spaceId = await this.jobSpaceId(scope, jobId);
+    const ownerPrefix = await this.ownerPrefix(spaceId);
+    const storageKey = `${ownerPrefix}/${jobId}/${resultId}/draft-${checksum}.md`;
+    await this.storage.putObject({
+      bucket: this.storage.buckets.scrape,
+      key: storageKey,
+      body: bytes,
+      contentType: "text/markdown",
+    });
+
+    try {
+      const rows = await this.dataSource.query<Array<{ checksum: string }>>(
+        `select public.save_web_scrape_markdown_draft(
+           $1::uuid, $2::text, $3::uuid, $4::text, $5::uuid, $6::uuid,
+           $7::text, $8::text, $9::bigint, $10::text
+         ) as checksum`,
+        [
+          scope.actorId,
+          scope.portal,
+          scope.institutionId,
+          scope.institutionSlug,
+          jobId,
+          resultId,
+          storageKey,
+          checksum,
+          bytes.byteLength,
+          expectedChecksum,
+        ],
+      );
+      return { checksum: rows.at(0)?.checksum ?? checksum, markdown: normalized };
+    } catch (error) {
+      await this.storage
+        .deleteObject(this.storage.buckets.scrape, storageKey)
+        .catch(() => undefined);
+      throw this.mapError(error);
+    }
+  }
+
+  private async ownerPrefix(spaceId: string): Promise<string> {
+    const rows = await this.dataSource.query<
+      Array<{ owner_scope: string; institution_id: string | null }>
+    >(
+      `select owner_scope::text as owner_scope, institution_id
+         from public.knowledge_spaces
+        where id = $1`,
+      [spaceId],
+    );
+    const space = rows.at(0);
+    if (!space) throw new AppError(404, "KNOWLEDGE_SPACE_NOT_FOUND");
+    if (space.owner_scope === "platform") return "platform";
+    if (!space.institution_id) throw new AppError(500, "KNOWLEDGE_SPACE_OWNER_MISSING");
+    return space.institution_id;
   }
 
   async create(scope: ScrapeScope, body: unknown, key: string) {
     if (!body || typeof body !== "object") {
       throw new AppError(400, "WEB_SCRAPE_PAYLOAD_INVALID");
     }
-    const payload = body as CreateBody;
+    const record = body as CreateBody & {
+      owner?: { kind?: string; institutionId?: string };
+    };
+    let target = scope;
     if (
-      !["scrape", "crawl", "map"].includes(payload.operation ?? "") ||
-      typeof payload.sourceUrl !== "string" ||
-      !/^https?:\/\//i.test(payload.sourceUrl)
+      scope.portal === "platform" &&
+      record.owner?.kind === "institution" &&
+      typeof record.owner.institutionId === "string"
+    ) {
+      const institutions = await this.dataSource.query<Array<{ id: string; slug: string }>>(
+        `select id, slug from public.institutions
+          where id = $1 and status = 'active'`,
+        [record.owner.institutionId],
+      );
+      const institution = institutions.at(0);
+      if (!institution) throw new AppError(403, "WEB_SCRAPE_OWNER_UNAUTHORIZED");
+      target = {
+        ...scope,
+        institutionId: institution.id,
+        institutionSlug: institution.slug,
+      };
+    }
+    const { owner: _owner, ...payload } = record;
+    const request: CreateBody = payload;
+    if (
+      !["scrape", "crawl", "map"].includes(request.operation ?? "") ||
+      typeof request.sourceUrl !== "string" ||
+      !/^https?:\/\//i.test(request.sourceUrl)
     ) {
       throw new AppError(400, "WEB_SCRAPE_PAYLOAD_INVALID");
     }
@@ -454,16 +773,16 @@ export class ScrapingService {
            $1::uuid, $2::text, $3::uuid, $4::text, $5::jsonb, $6::uuid, $7::text
          ) as create_web_scrape_job`,
         [
-          scope.actorId,
-          scope.portal,
-          scope.institutionId,
-          scope.institutionSlug,
-          JSON.stringify(payload),
+          target.actorId,
+          target.portal,
+          target.institutionId,
+          target.institutionSlug,
+          JSON.stringify(request),
           key,
-          checksum(payload),
+          checksum(request),
         ],
       );
-      return await this.get(scope, rows[0].create_web_scrape_job);
+      return await this.get(target, rows[0].create_web_scrape_job);
     } catch (error) {
       throw this.mapError(error);
     }
@@ -507,15 +826,32 @@ export class ScrapingService {
 
   async review(scope: ScrapeScope, jobId: string, body: unknown, key: string) {
     const payload = typeof body === "object" && body !== null ? body : {};
-    const decisions = (payload as { decisions?: Array<{ resultId: string; decision: string }> })
-      .decisions;
+    const decisions = (
+      payload as {
+        decisions?: Array<{
+          resultId: string;
+          decision: string;
+          checksum?: string;
+          expectedChecksum?: string;
+        }>;
+      }
+    ).decisions;
     if (!Array.isArray(decisions) || decisions.length === 0) {
       throw new AppError(400, "WEB_SCRAPE_REVIEW_BATCH_INVALID");
     }
-    const mapped = decisions.map((decision) => ({
-      result_id: decision.resultId,
-      next_state: decision.decision === "approve" ? "indexing" : "rejected",
-    }));
+    const mapped = decisions.map((decision) => {
+      const checksum = decision.checksum ?? decision.expectedChecksum;
+      if (decision.decision === "approve") {
+        if (typeof checksum !== "string" || !/^[a-f0-9]{64}$/.test(checksum)) {
+          throw new AppError(400, "WEB_SCRAPE_REVIEW_VERSION_REQUIRED");
+        }
+      }
+      return {
+        result_id: decision.resultId,
+        next_state: decision.decision === "approve" ? "indexing" : "rejected",
+        expected_checksum: typeof checksum === "string" ? checksum : null,
+      };
+    });
     try {
       await this.dataSource.query(
         `select public.request_web_scrape_review(
@@ -544,7 +880,7 @@ export class ScrapingService {
     if (!Array.isArray(resultIds) || resultIds.length === 0) {
       throw new AppError(400, "WEB_SCRAPE_MAP_SELECTION_INVALID");
     }
-    const spaceId = await this.spaceId(scope);
+    const spaceId = await this.jobSpaceId(scope, jobId);
     const rows = await this.dataSource.query<Array<{ canonical_url: string }>>(
       `select canonical_url from public.web_scrape_item_revisions
         where job_id = $1 and knowledge_space_id = $2 and id = any($3::uuid[])`,
@@ -570,7 +906,17 @@ export class ScrapingService {
           checksum(targets),
         ],
       );
-      return { jobs: created };
+      const basePath =
+        scope.portal === "platform"
+          ? "/platform/knowledge/web-scraping/jobs"
+          : `/workspace/${String(scope.institutionSlug)}/knowledge/web-scraping/jobs`;
+      return {
+        jobs: created.map((row) => ({
+          id: row.job_id,
+          sourceUrl: row.source_url,
+          href: `${basePath}/${String(row.job_id)}`,
+        })),
+      };
     } catch (error) {
       throw this.mapError(error);
     }
@@ -578,6 +924,24 @@ export class ScrapingService {
 
   private mapError(error: unknown): AppError {
     const message = error instanceof Error ? error.message : "";
+    if (message.includes("WEB_SCRAPE_REVIEW_VERSION_CONFLICT")) {
+      return new AppError(409, "WEB_SCRAPE_REVIEW_VERSION_CONFLICT");
+    }
+    if (message.includes("WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT")) {
+      return new AppError(409, "WEB_SCRAPE_MARKDOWN_DRAFT_CONFLICT");
+    }
+    if (message.includes("WEB_SCRAPE_MARKDOWN_DRAFT_INVALID")) {
+      return new AppError(400, "WEB_SCRAPE_MARKDOWN_DRAFT_INVALID");
+    }
+    if (message.includes("WEB_SCRAPE_RESULT_NOT_FOUND")) {
+      return new AppError(404, "WEB_SCRAPE_RESULT_NOT_FOUND");
+    }
+    if (message.includes("WEB_SCRAPE_REVIEW_STATE_INVALID")) {
+      return new AppError(409, "WEB_SCRAPE_STATE_INVALID");
+    }
+    if (message.includes("RESOURCE_SCOPE_FORBIDDEN")) {
+      return new AppError(404, "WEB_SCRAPE_JOB_NOT_FOUND");
+    }
     if (message.includes("IDEMPOTENCY_CONFLICT")) {
       return new AppError(409, "WEB_SCRAPE_IDEMPOTENCY_CONFLICT");
     }
