@@ -17,7 +17,7 @@ Skill Creator, its session workspace, tool loop, and sandbox have been removed.
 | API | NestJS | 4000 |
 | Web app | Next.js | 3000 |
 | Knowledge worker | Node.js | Profile: `worker` |
-| Scraping worker | Node.js | Profile: `worker` — connects to AI-plane Firecrawl via Tailscale egress |
+| Scraping worker | Node.js | Profile: `worker` — connects to AI-plane Firecrawl via the local SSH tunnel |
 
 ## Architecture
 
@@ -46,12 +46,12 @@ Platform does **not** host Firecrawl services. The five-service Firecrawl module
 `firecrawl-postgres`) runs on the AI server and is owned by the AI-plane operator.
 
 Platform runs only `platform-scraping-worker` (worker profile), which connects to
-the AI-plane Firecrawl API via the private Tailscale egress proxy
-(`ai-plane-tunnel`):
+the AI-plane Firecrawl API through the local OpenSSH tunnel:
 
-- Service URL: `http://ai-plane-tunnel:3002`
-- private Tailscale egress mode; no public or Cloudflare fallback
-- Firecrawl target fetches retain direct outbound mode (no egress proxy)
+- Container URL: `http://host.docker.internal:13002`
+- Host-process URL: `http://127.0.0.1:13002`
+- no public or credential fallback
+- Firecrawl target fetches retain direct outbound mode
 - Loopback-only port 3002 exposed on the AI server
 
 Scrape Jobs are the only user-facing execution aggregate. There are no reusable
@@ -61,39 +61,41 @@ permanently purged after accepted results are indexed (or immediately after Map
 discovery persistence); failed/cancelled jobs retain them for one-click Retry.
 Reviewed and indexed content becomes a Knowledge Item that exposes only
 Publish/Unpublish. Browser traffic stays on authenticated same-origin Next.js
-routes; Firecrawl, Tailscale egress, Storage, and LightRAG settings are
+routes; Firecrawl, SSH tunnel, Storage, and LightRAG settings are
 server-owned.
 See [Firecrawl Admin Scraping](../../docs/operations/firecrawl-admin-scraping.md)
 for operations and cutover runbook sections.
 
-### AI-plane owner and collaborator setup
+### Local SSH tunnel
 
-The owner deploys the host-networked AI-server Tailscale project through the
-operator-only `ssh ai-server` configuration:
-
-```bash
-scripts/ai-plane-tailscale install
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
-```
-
-Share only this node. Grant the collaborator's actual email only TCP `19621`,
-`3002`, and `11434`; exclude `22` and add no tag, subnet route, exit-node,
-SSH, or Funnel capability. The operator SSH configuration is never mounted
-into aggregate containers or distributed to collaborators.
-
-Collaborators authenticate their own local Tailscale identity interactively:
+One OpenSSH session exposes LightRAG, Firecrawl, and Ollama from the AI server.
+Run it in its own terminal before Compose and keep it running:
 
 ```bash
 cd /path/to/gemastik
-cp .env.example .env
-# Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
-./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
-# Complete the printed browser login and accept the machine share.
-./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+npm run ai:tunnel
+```
 
-# Local development: rebuild development targets before starting the client.
+The command uses the existing `ai-server` SSH alias and forwards loopback
+ports only:
+
+| Host tunnel | AI-server loopback | Service |
+| --- | --- | --- |
+| `127.0.0.1:19621` | `127.0.0.1:9621` | LightRAG |
+| `127.0.0.1:13002` | `127.0.0.1:3002` | Firecrawl |
+| `127.0.0.1:21434` | `127.0.0.1:11434` | Ollama |
+
+Containers use `host.docker.internal` with those local ports; processes running
+directly on the host use `127.0.0.1` with the same ports. The SSH command uses
+`BatchMode`, `ExitOnForwardFailure`, and keepalive options. If the session
+drops or a forwarded port is already in use, restart the command before
+starting or relying on AI-backed features.
+
+```bash
+cp .env.example .env
+npm run ai:tunnel
+
+# In another terminal, local development:
 docker compose -f compose.yml -f compose.dev.yml --env-file .env up -d --build --wait
 
 # Open http://localhost:3000 (use localhost, not 127.0.0.1).
@@ -109,9 +111,8 @@ origin settings:
 docker compose -f compose.yml --env-file .env up -d --build --wait
 ```
 
-Absent authentication, a revoked share, or a missing Grant leaves
-`ai-plane-tunnel` unhealthy and fails closed. Restart/recreate may reuse the
-named state volume; rollback must preserve it and must not run `down -v`.
+There is no public or credential fallback. A stopped tunnel fails closed;
+restart `npm run ai:tunnel` to restore the AI-plane endpoints.
 
 ### Local E2E
 
@@ -164,7 +165,7 @@ docker compose -f systems/platform/compose.yml -f systems/platform/compose.dev.y
 |---|---|
 | Platform web | `http://localhost:3000` |
 | Web health | `http://localhost:3000/api/health` |
-| Firecrawl API (via Tailscale egress) | `http://ai-plane-tunnel:3002` |
+| Firecrawl API (via local SSH tunnel) | `http://host.docker.internal:13002` (containers) / `http://127.0.0.1:13002` (host) |
 
 ## Environment
 

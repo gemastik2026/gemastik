@@ -47,6 +47,7 @@ publik.
 | `npm run dev:dpmptsp` | DPMPTSP only |
 | `npm run up` | Aggregate production |
 | `npm run up:platform` | Platform production |
+| `npm run up:ai-plane` | AI Plane production (dengan Firecrawl) |
 | `npm run up:ppid` | PPID production |
 | `npm run build` | Build all images |
 | `npm run lint` | Lint all workspaces |
@@ -82,7 +83,7 @@ publik.
 | `dpmptsp-web` | DPMPTSP admin workspace | 8080 | admin ingress only |
 | `dpmptsp-api` | DPMPTSP | 8000 | private network only |
 | `dpmptsp-mcp-server` | DPMPTSP | 8201 | DPMPTSP ingress `/mcp`; host port only in development |
-| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; private Tailscale egress proxy |
+| Firecrawl module (5 services) | AI Plane | 3002 (loopback only) | AI-server loopback; local OpenSSH tunnel (`127.0.0.1:13002`) |
 
 ## Migration Ownership
 
@@ -240,49 +241,131 @@ cp systems/platform/.env.example systems/platform/.env
 cp systems/ppid/.env.example systems/ppid/.env
 cp systems/dukcapil/.env.example systems/dukcapil/.env
 cp systems/dpmptsp/.env.example systems/dpmptsp/.env
+cp systems/ai-plane/.env.example systems/ai-plane/.env
 ```
 
 Isi nilai sebenarnya pada setiap file `.env`.
 
-## Private AI-plane connectivity
+## AI Plane (mandiri)
 
-The aggregate platform uses `ai-plane-tunnel` as a private Tailscale egress
-proxy. The application-facing URLs remain unchanged:
-`http://ai-plane-tunnel:19621`, `http://ai-plane-tunnel:3002`, and
-`http://ai-plane-tunnel:11434`.
+AI Plane dapat dijalankan secara mandiri tanpa Platform, PPID, Dukcapil, atau
+DPMPTSP. Berkas `systems/ai-plane/compose.yml` sudah menyertakan modul Firecrawl,
+sehingga satu perintah menjalankan layanan AI Plane dan Firecrawl saja.
 
-```text
-platform services -> ai-plane-tunnel (Tailscale egress proxy)
-                 -> shared AI-server Tailscale FQDN
-                 -> private Serve TCP 19621/3002/11434
-                 -> AI-server loopback 9621/3002/11434
-```
+### Persiapan host
 
-The owner prepares the AI server through the existing operator-only SSH
-configuration:
+Prasyarat yang harus disediakan host:
+
+- GPU NVIDIA yang dikonfigurasi sebagai perangkat `1`; layanan `ai-inference`
+  memakai `device_ids: ["1"]`.
+- Model lokal yang sudah tersedia di bawah `${AI_PLANE_HOME}/data/models/`,
+  termasuk snapshot `bge-reranker-v2-m3` dan pipeline MinerU sesuai
+  `systems/ai-plane/models.lock.json`.
+- Ollama yang berjalan dan dapat dijangkau dari container melalui
+  `AI_PLANE_OLLAMA_URL`.
+
+Di host Ollama, siapkan varian MTP yang dikunci AI Plane dengan alias
+`gemma4:26b` yang dipakai aplikasi:
 
 ```bash
-scripts/ai-plane-tailscale install
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml logs -f tailscale'
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale status'
-ssh ai-server 'docker compose -f ~/gemastik-tailscale/compose.yml exec -T tailscale tailscale serve status --json'
+ollama pull gemma4:26b-a4b-it-mtp-q4_K_M
+ollama cp gemma4:26b-a4b-it-mtp-q4_K_M gemma4:26b
+ollama pull bge-m3
 ```
 
-Share only this Tailscale node. Grant the collaborator's actual email only
-TCP `19621`, `3002`, and `11434`; exclude `22` and add no tag, subnet route,
-exit-node, SSH, or Funnel capability.
+Salin env contoh, lalu isi nilai khusus host:
 
-On a collaborator checkout, run the commands from the monorepo root:
+```bash
+cp systems/ai-plane/.env.example systems/ai-plane/.env
+```
+
+| Variabel | Keterangan |
+|---|---|
+| `AI_PLANE_HOME` | Direktori data absolut di host (mis. `/srv/ai-plane`) yang dapat ditulis oleh `AI_PLANE_UID`/`AI_PLANE_GID`; menyimpan model, index slot, dan data Firecrawl. |
+| `AI_PLANE_RELEASE_SHA` | Commit rilis 40 karakter; dipakai sebagai tag image dan argumen build. |
+| `AI_PLANE_UID` / `AI_PLANE_GID` | UID dan GID host yang menjalankan container; isi dengan output `id -u` dan `id -g`. |
+| `AI_PLANE_INDEX_SLOT` | Slot index aktif, mis. `default`. |
+| `AI_PLANE_OLLAMA_URL` | Endpoint Ollama yang dapat dijangkau container, default `http://host.docker.internal:11434`. |
+| `AI_PLANE_SERVICE_TOKEN` | Token layanan minimal 32 karakter acak. |
+| `AI_PLANE_SIGNING_SECRET` | Kunci penandatanganan base64 dari 32 byte acak. |
+| `POSTGRES_PASSWORD` | Kata sandi PostgreSQL LightRAG yang panjang dan acak. |
+| `FIRECRAWL_POSTGRES_PASSWORD` | Kata sandi PostgreSQL Firecrawl, minimal 32 karakter acak. |
+| `FIRECRAWL_BULL_AUTH_KEY` | Secret acak 32 karakter yang berbeda dari kata sandi. |
+
+### Menjalankan dan memverifikasi
+
+```bash
+npm run up:ai-plane
+```
+
+Perintah tersebut setara dengan:
+
+```bash
+docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env up -d --build
+```
+
+Pastikan hanya layanan AI Plane dan Firecrawl yang dipilih:
+
+```bash
+docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env config --services
+```
+
+Hasil yang diharapkan: `ai-inference`, `lightrag-adapter`, `lightrag-postgres`,
+`mineru-api`, `firecrawl-api`, `firecrawl-playwright`, `firecrawl-postgres`,
+`firecrawl-rabbitmq`, dan `firecrawl-redis`. Layanan Platform, PPID, Dukcapil,
+dan DPMPTSP tidak ikut dijalankan.
+
+Setelah stack berjalan, periksa kesehatan layanan dengan env file yang sama:
+
+```bash
+docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env ps
+```
+
+`lightrag-adapter` hanya membuka port loopback `127.0.0.1:9621` dan
+`firecrawl-api` hanya `127.0.0.1:3002`; layanan lain tidak mengekspos port host.
+
+## Private AI-plane connectivity
+
+Compose services reach the AI server through one local OpenSSH session. Start
+the tunnel in its own terminal before Compose and keep that session running:
+
+```bash
+npm run ai:tunnel
+```
+
+The command uses the existing `ai-server` SSH alias (including its Cloudflare
+`ProxyCommand`) and binds only to loopback:
+
+| Host tunnel | AI-server loopback | Service |
+| --- | --- | --- |
+| `127.0.0.1:19621` | `127.0.0.1:9621` | LightRAG |
+| `127.0.0.1:13002` | `127.0.0.1:3002` | Firecrawl |
+| `127.0.0.1:21434` | `127.0.0.1:11434` | Ollama |
+
+Containers consume the tunnel through `host.docker.internal` with those local
+ports. Processes that run directly on the host use `127.0.0.1` with the same
+ports.
+
+```text
+platform containers -> host.docker.internal:19621/13002/21434
+                    -> local OpenSSH forward
+                    -> AI-server loopback 9621/3002/11434
+```
+
+The SSH command uses `BatchMode`, `ExitOnForwardFailure`, and keepalive
+options. It runs in the foreground; if the session drops or a forwarded port is
+already in use, the command exits and must be restarted before AI-backed
+features become reachable again.
+
+On a fresh checkout, copy the example environment and start the tunnel before
+the stack:
 
 ```bash
 cd /path/to/gemastik
 cp .env.example .env
-# Set AI_SERVER_TAILSCALE_FQDN to the shared node's .ts.net FQDN.
-./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
-# Complete the printed browser login and accept the machine share.
-./scripts/tailscale-bootstrap --compose-file compose.yml --env-file .env
+npm run ai:tunnel
 
-# Local development: build the development images before starting the client.
+# In another terminal, local development:
 docker compose -f compose.yml -f compose.dev.yml --env-file .env up -d --build --wait
 
 # Open http://localhost:3000 (use localhost, not 127.0.0.1).
@@ -298,10 +381,8 @@ production HTTPS/origin configuration:
 docker compose -f compose.yml --env-file .env up -d --build --wait
 ```
 
-Missing authentication, a revoked share, or a missing Grant leaves
-`ai-plane-tunnel` unhealthy. There is no public, Cloudflare, or credential
-fallback. Restarts and recreates may reuse the named state volume; rollback
-must stop the Tailscale service without deleting that volume.
+There is no public or credential fallback. If the tunnel is stopped, AI-backed
+features degrade safely until `npm run ai:tunnel` is running again.
 
 ## Documentation
 
@@ -309,7 +390,6 @@ must stop the Tailscale service without deleting that volume.
 - [PPID Integration Guide](docs/operations/ppid-integration.md)
 - [LightRAG AI Plane Operations](docs/operations/lightrag-ai-plane.md)
 - [Firecrawl Admin Scraping](docs/operations/firecrawl-admin-scraping.md)
-- [Tailscale AI-plane Connectivity Acceptance](docs/quality/tailscale-ai-plane-connectivity-acceptance.md)
 - [Firecrawl Acceptance Evidence](docs/quality/firecrawl-admin-scraping-acceptance.md)
 - [PPID System](systems/ppid/README.md)
 - [Platform System](systems/platform/README.md)
@@ -318,7 +398,7 @@ must stop the Tailscale service without deleting that volume.
 
 - **Platform production** owns `platform-scraping-worker` — the control-plane side that enqueues, leases, and monitors scrape runs. Platform does **not** run Firecrawl itself.
 - **AI plane** owns and operates the five-service Firecrawl module (`systems/ai-plane/compose.firecrawl.yml`): API server, Playwright service, Redis, RabbitMQ, and Postgres. Only the AI-server loopback port 3002 is published.
-- **Aggregate/standalone development** uses the private Tailscale egress proxy (`ai-plane-tunnel`) to reach the AI-server Firecrawl instance.
+- **Aggregate/standalone development** uses the local OpenSSH tunnel (`npm run ai:tunnel`) to reach the AI-server Firecrawl instance.
 - **`systems/platform/scripts/firecrawl-e2e`** is the only local Firecrawl startup script — it starts an isolated Firecrawl stack for E2E tests.
 - **Gov-Agent and existing active knowledge** remain available during Firecrawl outages. The control plane detects Firecrawl unavailability, retries with bounded backoff, and never loses run state stored in PostgreSQL.
 
