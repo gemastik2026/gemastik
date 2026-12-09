@@ -1,18 +1,18 @@
-import { Badge } from "@/components/ui/badge"
-import { cn } from "@/lib/utils"
-import type { ApplicationStatus, ObjectionStatus } from "@/types/api"
+import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
+import type { ApplicationStatus, ObjectionStatus } from "@/types/api";
 
 type AdminStatusBadgeProps =
   | {
-      kind: "application"
-      status: ApplicationStatus
-      className?: string
+      kind: "application";
+      status: ApplicationStatus;
+      className?: string;
     }
   | {
-      kind: "objection"
-      status: ObjectionStatus
-      className?: string
-    }
+      kind: "objection";
+      status: ObjectionStatus;
+      className?: string;
+    };
 
 const statusConfig = {
   application: {
@@ -44,17 +44,11 @@ const statusConfig = {
       className: "bg-secondary text-secondary-foreground",
     },
   },
-} as const
+} as const;
 
-export function AdminStatusBadge({
-  kind,
-  status,
-  className,
-}: AdminStatusBadgeProps) {
+export function AdminStatusBadge({ kind, status, className }: AdminStatusBadgeProps) {
   const item =
-    kind === "application"
-      ? statusConfig.application[status]
-      : statusConfig.objection[status]
+    kind === "application" ? statusConfig.application[status] : statusConfig.objection[status];
 
   return (
     <Badge
@@ -64,5 +58,5 @@ export function AdminStatusBadge({
     >
       {item.label}
     </Badge>
-  )
+  );
 }

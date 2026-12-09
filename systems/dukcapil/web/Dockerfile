@@ -30,7 +30,7 @@ COPY systems/dukcapil/web systems/dukcapil/web
 RUN npm run build --workspace @gemastik/dukcapil-web
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS production
-USER nginx
+USER 101
 COPY --from=builder /app/systems/dukcapil/web/dist /usr/share/nginx/html
 EXPOSE 8080
 CMD ["nginx", "-g", "daemon off;"]

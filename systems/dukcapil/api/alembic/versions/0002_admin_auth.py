@@ -20,13 +20,24 @@ def upgrade() -> None:
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False),
         sa.UniqueConstraint("username"),
     )
-    op.create_index("ix_dukcapil_admin_users_username", "dukcapil_admin_users", ["username"], unique=True)
-    op.add_column("dukcapil_application_events", sa.Column("actor_admin_id", sa.String(length=36), nullable=True))
-    op.create_index("ix_dukcapil_application_events_actor_admin_id", "dukcapil_application_events", ["actor_admin_id"])
+    op.create_index(
+        "ix_dukcapil_admin_users_username", "dukcapil_admin_users", ["username"], unique=True
+    )
+    op.add_column(
+        "dukcapil_application_events",
+        sa.Column("actor_admin_id", sa.String(length=36), nullable=True),
+    )
+    op.create_index(
+        "ix_dukcapil_application_events_actor_admin_id",
+        "dukcapil_application_events",
+        ["actor_admin_id"],
+    )
 
 
 def downgrade() -> None:
-    op.drop_index("ix_dukcapil_application_events_actor_admin_id", table_name="dukcapil_application_events")
+    op.drop_index(
+        "ix_dukcapil_application_events_actor_admin_id", table_name="dukcapil_application_events"
+    )
     op.drop_column("dukcapil_application_events", "actor_admin_id")
     op.drop_index("ix_dukcapil_admin_users_username", table_name="dukcapil_admin_users")
     op.drop_table("dukcapil_admin_users")

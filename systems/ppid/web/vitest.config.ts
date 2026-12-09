@@ -1,6 +1,6 @@
-import { mergeConfig, defineConfig } from "vitest/config"
+import { mergeConfig, defineConfig } from "vitest/config";
 
-import viteConfig from "./vite.config"
+import viteConfig from "./vite.config";
 
 export default mergeConfig(
   viteConfig,
@@ -9,5 +9,5 @@ export default mergeConfig(
       environment: "jsdom",
       setupFiles: ["./src/test/setup.ts"],
     },
-  })
-)
+  }),
+);
