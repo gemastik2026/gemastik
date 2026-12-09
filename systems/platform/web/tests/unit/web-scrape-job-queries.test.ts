@@ -113,8 +113,12 @@ const publicDns = vi.fn(async () => [{ address: "8.8.8.8", family: 4 }]);
 vi.mock("@/lib/supabase/admin", () => ({ createAdminSupabase: createAdminSupabaseMock }));
 vi.mock("node:dns/promises", () => ({ default: { lookup: dnsLookup }, lookup: dnsLookup }));
 
-const { createAdminSupabaseMock } = vi.hoisted(() => ({ createAdminSupabaseMock: vi.fn() }));
+const { createAdminSupabaseMock, apiServerRequestMock } = vi.hoisted(() => ({
+  createAdminSupabaseMock: vi.fn(),
+  apiServerRequestMock: vi.fn(),
+}));
 const { dnsLookup } = vi.hoisted(() => ({ dnsLookup: vi.fn() }));
+vi.mock("@/lib/api/server-request", () => ({ apiServerRequest: apiServerRequestMock }));
 
 function countsJson(overrides: Record<string, number> = {}) {
   return { discovered: 0, acquired: 1, failed: 0, needsReview: 0, indexing: 0, indexed: 0, rejected: 0, ...overrides };
@@ -228,47 +232,92 @@ function detailHandlers(): Record<string, (state: CallState) => Promise<{ data: 
   };
 }
 
-describe("getScrapeJobCollection", () => {
-  afterEach(() => { createAdminSupabaseMock.mockReset(); dnsLookup.mockReset(); });
+function apiJobRow(overrides: Row = {}): Row {
+  return {
+    ...jobRow(overrides),
+    owner_scope: "institution",
+    institution_id: institutionId,
+    institution_slug: "ppid",
+    institution_name: "PPID",
+    institution_status: "active",
+  };
+}
 
-  it("scopes to the institution, orders by (created_at, id), and never selects forbidden columns", async () => {
-    const calls: CallState[] = [];
-    createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
+function apiCollection(rows: Row[]) {
+  return { status: 200, ok: true, error: null, data: { items: rows } };
+}
+
+describe("getScrapeJobCollection", () => {
+  afterEach(() => {
+    createAdminSupabaseMock.mockReset();
+    apiServerRequestMock.mockReset();
+    dnsLookup.mockReset();
+  });
+
+  it("loads the workspace collection from the API and maps owner/actions", async () => {
+    apiServerRequestMock.mockResolvedValue(apiCollection([
+      apiJobRow(),
+      apiJobRow({
+        id: otherJobId,
+        state: "completed",
+        options_purged_at: "2026-08-01T00:00:00.000Z",
+      }),
+    ]));
     const page = await getScrapeJobCollection({ context: knowledgeContext, query: { operation: null, state: null, search: null, cursor: null, limit: 25 } });
-    expect(page.items.length).toBeGreaterThan(0);
+    expect(page.items.length).toBe(2);
     const first = page.items.find((item) => item.id === jobId);
-    expect(first).toMatchObject({ operation: "scrape", state: "needs_review", attemptCount: 1 });
-    expect(calls.some((c) => c.table === "web_scrape_jobs" && c.filters.some((f) => f.col === "knowledge_space_id" && f.op === "in" && (f.value as string[]).includes(spaceId)))).toBe(true);
-    const jobCalls = calls.filter((c) => c.table === "web_scrape_jobs");
-    expect(jobCalls.at(-1)?.order).toContainEqual({ col: "created_at", ascending: false });
-    expect(jobCalls.at(-1)?.order).toContainEqual({ col: "id", ascending: false });
-    for (const call of calls) {
-      for (const column of forbiddenProjectionColumns) {
-        expect(call.columns).not.toContain(column);
-      }
+    expect(first).toMatchObject({
+      operation: "scrape",
+      state: "needs_review",
+      attemptCount: 1,
+      owner: {
+        ownerScope: "institution",
+        institutionId,
+        institutionSlug: "ppid",
+        institutionName: "PPID",
+        institutionStatus: "active",
+      },
+    });
+    expect(apiServerRequestMock).toHaveBeenCalledOnce();
+    const path = apiServerRequestMock.mock.calls[0][0] as string;
+    expect(path).toBe("/api/workspaces/ppid/scrape-jobs/collection?limit=26");
+    for (const column of forbiddenProjectionColumns) {
+      expect(path).not.toContain(column);
     }
   });
 
-  it("applies operation, state, and search filters", async () => {
-    const calls: CallState[] = [];
-    createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
+  it("forwards operation, state, and search filters", async () => {
+    apiServerRequestMock.mockResolvedValue(apiCollection([apiJobRow()]));
     await getScrapeJobCollection({ context: knowledgeContext, query: { operation: "crawl", state: "failed", search: "berita", cursor: null, limit: 10 } });
-    const jobCall = calls.find((c) => c.table === "web_scrape_jobs");
-    expect(jobCall?.filters).toContainEqual({ col: "operation", op: "eq", value: "crawl" });
-    expect(jobCall?.filters).toContainEqual({ col: "state", op: "eq", value: "failed" });
-    expect(jobCall?.filters.some((f) => f.op === "ilike" && f.col === "source_url")).toBe(true);
-    expect(jobCall?.limit).toBe(11);
+    expect(apiServerRequestMock).toHaveBeenCalledWith(
+      "/api/workspaces/ppid/scrape-jobs/collection?operation=crawl&state=failed&search=berita&limit=11",
+    );
   });
 
   it("derives allowed actions and optionsPurgedAt, and encodes a next cursor", async () => {
-    const calls: CallState[] = [];
-    createAdminSupabaseMock.mockReturnValue(fakeDb(detailHandlers(), calls));
-    const page = await getScrapeJobCollection({ context: knowledgeContext, query: { operation: null, state: null, search: null, cursor: null, limit: 25 } });
-    const first = page.items.find((item) => item.id === jobId);
-    expect(first?.allowedActions).toEqual(["review", "fail"]);
-    const completed = page.items.find((item) => item.id === otherJobId);
-    expect(completed?.optionsPurgedAt).toBe("2026-08-01T00:00:00.000Z");
-    expect(completed?.allowedActions).toEqual(["open_knowledge_items"]);
+    apiServerRequestMock.mockResolvedValue(apiCollection([
+      apiJobRow(),
+      apiJobRow({
+        id: otherJobId,
+        state: "completed",
+        options_purged_at: "2026-08-01T00:00:00.000Z",
+      }),
+    ]));
+    const page = await getScrapeJobCollection({ context: knowledgeContext, query: { operation: null, state: null, search: null, cursor: null, limit: 1 } });
+    expect(page.items).toHaveLength(1);
+    expect(page.nextCursor).not.toBeNull();
+    expect(page.items[0].allowedActions).toEqual(["review", "fail"]);
+
+    apiServerRequestMock.mockResolvedValue(apiCollection([
+      apiJobRow({
+        id: otherJobId,
+        state: "completed",
+        options_purged_at: "2026-08-01T00:00:00.000Z",
+      }),
+    ]));
+    const completedPage = await getScrapeJobCollection({ context: knowledgeContext, query: { operation: null, state: null, search: null, cursor: null, limit: 25 } });
+    expect(completedPage.items[0].optionsPurgedAt).toBe("2026-08-01T00:00:00.000Z");
+    expect(completedPage.items[0].allowedActions).toEqual(["open_knowledge_items"]);
   });
 });
 

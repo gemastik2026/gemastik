@@ -116,15 +116,6 @@ async function createInstitutionAndMembership(
     .single();
   if (institution.error) throw institution.error;
   fixture.institutionIds.push(institution.data.id);
-  await page.getByRole("link", { name }).click();
-  await page.getByLabel("Email admin instansi").fill(fixture.emails.tenantA);
-  await page.getByRole("button", { name: "Kirim undangan" }).click();
-  const invitation = await fixture.admin.from("invitations")
-    .select("id")
-    .eq("institution_id", institution.data.id)
-    .eq("email", fixture.emails.tenantA)
-    .single();
-  if (invitation.error) throw invitation.error;
-  await fixture.bridgeInvitation(invitation.data.id, fixture.emails.tenantA);
+  await fixture.createInstitutionAdmin(fixture.emails.tenantA, institution.data.id);
   return { base: `/workspace/${slug}`, institutionId: institution.data.id };
 }

@@ -58,6 +58,12 @@ export type McpConnectionDetail = {
     healthMetadata: unknown;
   };
   tools: McpConnectionTool[];
+  toolsPage?: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
 };
 
 export type TransferMode = "direct" | "upload_intent" | "opaque_reference";

@@ -102,25 +102,6 @@ export async function updateInstitutionLogo(formData: FormData): Promise<ActionR
   }
 }
 
-export async function inviteInstitutionAdmin(formData: FormData): Promise<ActionResult> {
-  await requirePlatformAdmin();
-  try {
-    const institutionId = idInput.parse(formValue(formData, "institutionId"));
-    const result = await apiServerRequest(
-      `/api/platform/institutions/${institutionId}/invitations`,
-      {
-        method: "POST",
-        body: { email: formValue(formData, "email") },
-      },
-    );
-    if (!result.ok) throw new Error(result.error ?? "INVITATION_FAILED");
-    revalidatePath(`/platform/institutions/${institutionId}`);
-    return { ok: true };
-  } catch (error) {
-    return { ok: false, error: safeError(error) };
-  }
-}
-
 export async function setMemberStatus(formData: FormData): Promise<ActionResult> {
   await requirePlatformAdmin();
   try {

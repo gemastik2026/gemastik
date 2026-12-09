@@ -1,7 +1,9 @@
 import { Bot, Database, Landmark, PlugZap } from "lucide-react";
 import { RecentActivity } from "@/components/admin/recent-activity";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { PageHeader } from "@/components/admin/page-header";
 import { SummaryMetricCard } from "@/components/admin/summary-metric-card";
+import { paginationHref } from "@/lib/management/pagination";
 import type { PlatformDashboardData } from "@/lib/platform/dashboard";
 
 export function PlatformDashboard({ data }: { data: PlatformDashboardData }) {
@@ -18,5 +20,11 @@ export function PlatformDashboard({ data }: { data: PlatformDashboardData }) {
       <SummaryMetricCard title="Integrasi MCP" icon={PlugZap} values={[["Total", data.mcp.total], ["Sehat", data.mcp.healthy], ["Perlu perhatian", data.mcp.attention]]} />
     </section>
     <RecentActivity activity={data.activity} showOwner />
+    {data.activityPage ? <NumberedPagination
+      page={data.activityPage.page}
+      pageSize={data.activityPage.pageSize}
+      totalItems={data.activityPage.totalItems}
+      hrefForPage={(page) => paginationHref("/platform", {}, "page", page)}
+    /> : null}
   </div>;
 }

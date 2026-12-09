@@ -1,6 +1,6 @@
 import { addSourceAction } from "./actions";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
-import { CursorPagination } from "@/components/admin/cursor-pagination";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { PageHeader } from "@/components/admin/page-header";
 import { PageState } from "@/components/admin/page-state";
 import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
@@ -19,6 +19,7 @@ import {
 } from "@/lib/knowledge/queries";
 import { getKnowledgeIntakeQueue } from "@/lib/knowledge/service";
 import { hrefWithQuery } from "@/lib/management/query";
+import { PLATFORM_PAGE_SIZE, paginationHref, parsePageParam } from "@/lib/management/pagination";
 import type { KnowledgeProcessingStatus } from "@/lib/knowledge/types";
 
 const typeOptions = [
@@ -59,10 +60,15 @@ export default async function PlatformKnowledgePage({ searchParams }: {
   const raw = await searchParams;
   const ownerFilter = parseKnowledgeOwnerFilter(raw.owner);
   const query = parseKnowledgeCollectionQuery(raw);
+  query.page = query.page ?? 1;
+  query.cursor = null;
+  query.pageSize = PLATFORM_PAGE_SIZE;
+  query.limit = PLATFORM_PAGE_SIZE;
+  const intakePage = parsePageParam(raw.intakePage);
   const routeContext = createPlatformKnowledgeRouteContext();
 
   const [intake, page, ownerOptions] = await Promise.all([
-    getKnowledgeIntakeQueue(context),
+    getKnowledgeIntakeQueue(context, { page: intakePage, pageSize: PLATFORM_PAGE_SIZE }),
     getKnowledgeCollection({ management, ownerFilter, query }),
     getKnowledgeOwnerFilterOptions(management),
   ]);
@@ -76,7 +82,8 @@ export default async function PlatformKnowledgePage({ searchParams }: {
     type: query.type ?? undefined,
     status: query.status ?? undefined,
     owner: ownerFilterValue,
-    cursor: query.cursor ? query.cursor.value : undefined,
+    page: query.page && query.page > 1 ? String(query.page) : undefined,
+    intakePage: intakePage > 1 ? String(intakePage) : undefined,
   };
 
   return (
@@ -86,6 +93,7 @@ export default async function PlatformKnowledgePage({ searchParams }: {
         description="Kelola sumber pengetahuan milik Platform dan institusi sesuai pemilik aktualnya."
         action={<AddSourceSurface
           onSubmit={addSourceAction}
+          batchBasePath="/platform/knowledge/batches"
           ownerOptions={[
             { value: "platform", label: "Platform" },
             ...ownerOptions
@@ -94,10 +102,17 @@ export default async function PlatformKnowledgePage({ searchParams }: {
           ]}
         />}
       />
-      <KnowledgeIntakeQueue routeContext={routeContext} items={intake} />
+      <KnowledgeIntakeQueue
+        routeContext={routeContext}
+        items={intake.items}
+        pagination={intake}
+        pathname={pathname}
+        current={{ owner: ownerFilterValue, search: query.search, type: query.type, status: query.status, page: current.page }}
+      />
       <CollectionToolbar
         search={query.search ?? ""}
         searchLabel="Cari sumber"
+        hidden={intakePage > 1 ? { intakePage: String(intakePage) } : undefined}
         filters={<>
           <ResourceOwnerFilter
             owner={ownerFilterValue}
@@ -122,7 +137,7 @@ export default async function PlatformKnowledgePage({ searchParams }: {
         {statusOrder.filter((status) => page.statusCounts[status] > 0).map((status) => (
           <a
             key={status}
-            href={hrefWithQuery(pathname, current, { status: status === query.status ? null : status, cursor: null })}
+            href={hrefWithQuery(pathname, current, { status: status === query.status ? null : status, cursor: null, page: null })}
             className={`inline-flex h-7 items-center gap-1.5 rounded-full border border-input px-3 text-sm font-medium transition-colors ${
               status === query.status ? "border-primary bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground"
             }`}
@@ -139,9 +154,12 @@ export default async function PlatformKnowledgePage({ searchParams }: {
             title={page.filtered ? "Tidak ada sumber" : "Belum ada sumber Knowledge"}
             description={page.filtered ? "Ubah filter untuk melihat sumber lain." : "Unggah atau scraping sumber terlebih dahulu."}
           />}
-      <CursorPagination
-        previousHref={page.previousCursor ? hrefWithQuery(pathname, current, { cursor: page.previousCursor }) : null}
-        nextHref={page.nextCursor ? hrefWithQuery(pathname, current, { cursor: page.nextCursor }) : null}
+      <NumberedPagination
+        page={page.page ?? query.page ?? 1}
+        pageSize={page.pageSize ?? query.limit}
+        totalItems={page.totalItems ?? page.totalCount}
+        hrefForPage={(target) => paginationHref(pathname, current, "page", target)}
+        showSinglePage
       />
     </div>
   );

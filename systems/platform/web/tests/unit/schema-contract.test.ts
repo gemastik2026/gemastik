@@ -65,6 +65,15 @@ function singleActiveInstitutionMembershipSql() {
   return fs.readFileSync(path.join(directory, filename!), "utf8");
 }
 
+function removeInvitationsSql() {
+  const directory = path.join(process.cwd(), "supabase/migrations");
+  const filename = fs.existsSync(directory)
+    ? fs.readdirSync(directory).find((name) => name.endsWith("_remove_invitations_and_email.sql"))
+    : undefined;
+  expect(filename).toBeDefined();
+  return fs.readFileSync(path.join(directory, filename!), "utf8");
+}
+
 describe("platform schema", () => {
   it("defines every required domain table with tenant columns", () => {
     const sql = foundationSql();
@@ -172,6 +181,20 @@ describe("platform schema", () => {
     expect(sql).toContain("row_number() over");
     expect(sql).toContain("create or replace function public.accept_invitation");
     expect(sql).toContain("account already assigned to an active institution");
+  });
+});
+
+describe("invitation retirement migration", () => {
+  it("revokes pending history, drops tokens and invitation functions, and closes app access", () => {
+    const sql = removeInvitationsSql();
+    expect(sql).toContain("set status = 'revoked'");
+    expect(sql).toContain("drop column if exists token_hash");
+    expect(sql).toContain("drop function if exists public.create_pending_invitation");
+    expect(sql).toContain("drop function if exists public.mark_invitation_email_sent");
+    expect(sql).toContain("drop function if exists public.revoke_undelivered_invitation");
+    expect(sql).toContain("drop function if exists public.accept_invitation");
+    expect(sql).toContain("drop policy if exists invitations_select_platform");
+    expect(sql).toContain("revoke all on table public.invitations from public, anon, authenticated");
   });
 });
 

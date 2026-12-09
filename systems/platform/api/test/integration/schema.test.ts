@@ -34,13 +34,45 @@ describe.skipIf(!url)("database schema invariants", () => {
           "complete_attachment_job",
           "claim_knowledge_job",
           "claim_web_scrape_attempt",
-          "create_pending_invitation",
-          "accept_invitation",
           "request_knowledge_publication",
         ],
       ],
     );
-    expect(rows.map((row) => row.proname)).toHaveLength(11);
+    expect(rows.map((row) => row.proname)).toHaveLength(9);
+  });
+
+  it("removes invitation functions and the email/recovery tables", async () => {
+    const functions = await dataSource.query<Array<{ proname: string }>>(
+      `select p.proname
+         from pg_proc p
+         join pg_namespace n on n.oid = p.pronamespace
+        where n.nspname = 'public'
+          and p.proname = any($1::text[])`,
+      [[
+        "create_pending_invitation",
+        "accept_invitation",
+        "mark_invitation_email_sent",
+        "revoke_undelivered_invitation",
+      ]],
+    );
+    expect(functions).toEqual([]);
+
+    const tables = await dataSource.query<Array<{ table_name: string }>>(
+      `select table_name
+         from information_schema.tables
+        where table_schema = 'auth'
+          and table_name in ('password_reset_tokens', 'email_outbox')`,
+    );
+    expect(tables).toEqual([]);
+
+    const tokenColumn = await dataSource.query<Array<{ column_name: string }>>(
+      `select column_name
+         from information_schema.columns
+        where table_schema = 'public'
+          and table_name = 'invitations'
+          and column_name = 'token_hash'`,
+    );
+    expect(tokenColumn).toEqual([]);
   });
 
   it("keeps every storage bucket private and enforces binding hash shape", async () => {

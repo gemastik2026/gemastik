@@ -111,10 +111,11 @@ export async function apiServerRequest<T>(
     .getAll()
     .map((cookie) => `${cookie.name}=${cookie.value}`)
     .join("; ");
+  const isFormData = typeof FormData !== "undefined" && init.body instanceof FormData;
   const headers: Record<string, string> = {
     accept: "application/json",
     origin: process.env.APP_URL ?? "http://localhost:3000",
-    ...(init.body === undefined ? {} : { "content-type": "application/json" }),
+    ...(init.body === undefined || isFormData ? {} : { "content-type": "application/json" }),
     ...(init.forwardCookies === false || !cookieHeader ? {} : { cookie: cookieHeader }),
     ...init.headers,
   };
@@ -124,7 +125,9 @@ export async function apiServerRequest<T>(
     response = await fetch(`${apiInternalUrl()}${path}`, {
       method: init.method ?? (init.body === undefined ? "GET" : "POST"),
       headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      body: init.body === undefined || isFormData
+        ? init.body as BodyInit | undefined
+        : JSON.stringify(init.body),
       cache: "no-store",
     });
   } catch {

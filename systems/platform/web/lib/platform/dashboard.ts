@@ -3,6 +3,8 @@ import "server-only";
 import { authorizePlatform } from "@/lib/auth/access";
 import type { VerifiedActor } from "@/lib/auth/types";
 import type { SummaryActivityState } from "@/lib/management/summary";
+import type { PageMeta } from "@/lib/management/pagination";
+import { ACTIVITY_PAGE_SIZE, pageMeta } from "@/lib/management/pagination";
 import { apiServerRequest } from "@/lib/api/server-request";
 
 export type DashboardMetric = number | null;
@@ -36,13 +38,22 @@ export type PlatformDashboardData = {
     attention: DashboardMetric;
   };
   activity: SummaryActivityState & { status: "loaded"; items: PlatformActivityItem[] } | { status: "unavailable" };
+  activityPage?: PageMeta;
   generatedAt: string;
+};
+
+type ActivityLoad = {
+  items: PlatformActivityItem[];
+  page: number;
+  pageSize: number;
+  totalItems: number;
+  totalPages: number;
 };
 
 type DashboardDependencies = {
   authorize: (actor: VerifiedActor) => unknown;
   count: (table: string, filters?: Record<string, unknown>) => Promise<number | null>;
-  loadActivity?: () => Promise<PlatformActivityItem[] | null>;
+  loadActivity?: (input?: { page?: number; pageSize?: number }) => Promise<PlatformActivityItem[] | ActivityLoad | null>;
   now: () => Date;
 };
 
@@ -52,6 +63,13 @@ type PlatformDashboardApi = {
   knowledge: { total: number; serving: number };
   mcp: { total: number; healthy: number; unknown: number };
   activity: PlatformActivityItem[];
+  activityPage?: {
+    page: number;
+    pageSize: number;
+    totalItems: number;
+    totalPages: number;
+  };
+  generatedAt?: string;
 };
 
 async function defaultCount(
@@ -76,11 +94,24 @@ async function defaultCount(
   }
 }
 
-async function defaultLoadActivity(): Promise<PlatformActivityItem[] | null> {
+async function defaultLoadActivity(input: { page?: number; pageSize?: number } = {}): Promise<ActivityLoad | null> {
   try {
-    const result = await apiServerRequest<PlatformDashboardApi>("/api/platform/dashboard");
+    const params = new URLSearchParams();
+    if (input.page && input.page > 1) params.set("page", String(input.page));
+    params.set("pageSize", String(input.pageSize ?? ACTIVITY_PAGE_SIZE));
+    const result = await apiServerRequest<PlatformDashboardApi>(
+      `/api/platform/dashboard?${params.toString()}`,
+    );
     if (!result.ok || !result.data) return null;
-    return result.data.activity;
+    const activityPage = result.data.activityPage;
+    const items = result.data.activity;
+    return {
+      items,
+      page: activityPage?.page ?? input.page ?? 1,
+      pageSize: activityPage?.pageSize ?? input.pageSize ?? ACTIVITY_PAGE_SIZE,
+      totalItems: activityPage?.totalItems ?? items.length,
+      totalPages: activityPage?.totalPages ?? (items.length > 0 ? 1 : 0),
+    };
   } catch {
     return null;
   }
@@ -94,10 +125,14 @@ export function createPlatformDashboardService(
     now: () => new Date(),
   },
 ) {
-  return async function getPlatformDashboard(actor: VerifiedActor): Promise<PlatformDashboardData> {
+  return async function getPlatformDashboard(
+    actor: VerifiedActor,
+    options: { page?: number; pageSize?: number } = {},
+  ): Promise<PlatformDashboardData> {
     dependencies.authorize(actor);
     const loadActivity = dependencies.loadActivity ?? defaultLoadActivity;
-    const [institutionsTotal, institutionsActive, skillsTotal, skillsPublished, knowledgeTotal, knowledgeServing, mcpTotal, mcpHealthy, mcpUnknown, activityItems] = await Promise.all([
+    const pageSize = options.pageSize ?? ACTIVITY_PAGE_SIZE;
+    const [institutionsTotal, institutionsActive, skillsTotal, skillsPublished, knowledgeTotal, knowledgeServing, mcpTotal, mcpHealthy, mcpUnknown, activityResult] = await Promise.all([
       dependencies.count("institutions"),
       dependencies.count("institutions", { status: "active" }),
       dependencies.count("skills", { archived_at: null }),
@@ -107,8 +142,13 @@ export function createPlatformDashboardService(
       dependencies.count("mcp_connections"),
       dependencies.count("mcp_connections", { status: "healthy" }),
       dependencies.count("mcp_connections", { status: "unknown" }),
-      loadActivity().catch(() => null),
+      loadActivity({ page: options.page ?? 1, pageSize }).catch(() => null),
     ]);
+
+    const legacyArray = Array.isArray(activityResult);
+    const activity = Array.isArray(activityResult)
+      ? { items: activityResult, page: options.page ?? 1, pageSize, totalItems: activityResult.length, totalPages: activityResult.length > 0 ? 1 : 0 }
+      : activityResult;
 
     return {
       institutions: {
@@ -127,9 +167,10 @@ export function createPlatformDashboardService(
           ? null
           : Math.max(mcpTotal - mcpHealthy, 0),
       },
-      activity: activityItems === null
+      activity: activity === null
         ? { status: "unavailable" }
-        : { status: "loaded", items: activityItems },
+        : { status: "loaded", items: activity.items },
+      ...(activity === null || legacyArray ? {} : { activityPage: pageMeta(activity.page, activity.pageSize, activity.totalItems) }),
       generatedAt: dependencies.now().toISOString(),
     };
   };

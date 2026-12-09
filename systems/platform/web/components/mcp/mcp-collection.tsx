@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { CollectionToolbar } from "@/components/admin/collection-toolbar";
-import { CursorPagination } from "@/components/admin/cursor-pagination";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
+import { paginationHref } from "@/lib/management/pagination";
 import { ResourceOwnerFilter } from "@/components/admin/resource-owner-filter";
 import { ResourceOwnerLabel } from "@/components/admin/resource-owner-label";
 import { ResponsiveCollection } from "@/components/admin/responsive-collection";
@@ -18,6 +19,7 @@ export function McpCollection({
   health,
   ownerFilter,
   ownerOptions,
+  showSinglePage = false,
 }: {
   page: McpCollectionPage;
   basePath: string;
@@ -25,8 +27,9 @@ export function McpCollection({
   health?: string;
   ownerFilter?: string;
   ownerOptions?: Array<{ value: string; label: string }>;
+  showSinglePage?: boolean;
 }) {
-  const paginationParams = `${search ? `&search=${search}` : ""}${health ? `&health=${health}` : ""}${ownerFilter ? `&owner=${ownerFilter}` : ""}`;
+  const current = { search, health, owner: ownerFilter };
   const table = <Table>
     <TableHeader><TableRow><TableHead>Nama</TableHead><TableHead>Pemilik</TableHead><TableHead>Endpoint</TableHead><TableHead>Status</TableHead><TableHead>Terakhir diperiksa</TableHead><TableHead><span className="sr-only">Aksi</span></TableHead></TableRow></TableHeader>
     <TableBody>{page.items.map((connection) => <TableRow key={connection.id}>
@@ -70,6 +73,12 @@ export function McpCollection({
     />
     <p className="text-sm text-muted-foreground">Menampilkan {page.items.length} dari {page.totalCount} koneksi.</p>
     <ResponsiveCollection label="Koneksi MCP" table={table} cards={cards} />
-    <CursorPagination previousHref={page.previousCursor ? `?cursor=${page.previousCursor}${paginationParams}` : null} nextHref={page.nextCursor ? `?cursor=${page.nextCursor}${paginationParams}` : null} />
+    <NumberedPagination
+      page={page.page ?? 1}
+      pageSize={page.pageSize ?? 25}
+      totalItems={page.totalItems ?? page.totalCount}
+      hrefForPage={(target) => paginationHref(basePath, current, "page", target)}
+      showSinglePage={showSinglePage}
+    />
   </div>;
 }
