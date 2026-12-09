@@ -13,11 +13,20 @@ function base(overrides: Partial<KnowledgeItemDetailView> = {}): KnowledgeItemDe
       id: "source-1",
       title: "Panduan layanan",
       kind: "web",
+      status: "ready",
       publicationState: "unpublished",
       pendingAction: null,
       indexedRevisionId: "rev-1",
       activeRevisionId: null,
       updatedAt: "2026-08-02T00:00:00Z",
+      mimeType: "text/markdown",
+      byteSize: 1024,
+      sourceUrl: null,
+      isActive: true,
+      errorCode: null,
+      errorMessage: null,
+      editVersion: 1,
+      latestRevisionId: "rev-1",
       checksum: "cafe1234",
       indexedAt: "2026-08-01T00:00:00Z",
       sourceJob: { id: "job-1", href: "/workspace/acme/knowledge/web-scraping/jobs/job-1" },
@@ -27,6 +36,9 @@ function base(overrides: Partial<KnowledgeItemDetailView> = {}): KnowledgeItemDe
       preview: { mediaType: "text/markdown", text: "# Ringkasan\nKonten sanitasi." },
       availableAction: "publish",
       publicationFailure: null,
+      reviewAvailable: false,
+      reviewStatus: null,
+      reviewError: null,
     },
     ...overrides,
   };
@@ -143,7 +155,44 @@ describe("KnowledgeItemDetail", () => {
       />,
     );
 
-    expect(screen.getByText(/Hasil parser belum tersedia/)).toBeInTheDocument();
+    expect(screen.getByText(/Pratinjau belum tersedia/)).toBeInTheDocument();
+  });
+
+  it("does not offer Publish until the indexed artifact is available", () => {
+    render(
+      <KnowledgeItemDetail
+        institutionSlug="acme"
+        item={base({
+          status: "awaiting_review",
+          publicationState: "unpublished",
+          indexedRevisionId: null,
+          availableAction: null,
+          preview: { mediaType: "text/plain", text: "" },
+        })}
+      />,
+    );
+
+    expect(screen.queryByRole("button", { name: "Publish" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Publish tersedia setelah sumber memiliki artefak indeks/)).toBeVisible();
+    expect(screen.getByText(/Belum terindeks/)).toBeVisible();
+  });
+
+  it("builds the original file link from the Platform route", () => {
+    render(
+      <KnowledgeItemDetail
+        routeContext={{
+          portal: "platform",
+          basePath: "/platform/knowledge",
+          apiBasePath: "/api/platform/knowledge",
+        }}
+        item={base({ kind: "file" })}
+      />,
+    );
+
+    expect(screen.getByRole("link", { name: "Lihat file asli" })).toHaveAttribute(
+      "href",
+      "/platform/knowledge/source-1/original",
+    );
   });
 
   it("shows pending Publish/Unpublish as progress while the prior stable state remains understandable", () => {

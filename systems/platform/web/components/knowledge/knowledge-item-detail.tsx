@@ -13,13 +13,33 @@ import {
   throwSafeApiError,
   type SafeApiError,
 } from "@/components/web-scraping/playground-response";
-import type { KnowledgeItemDetailView, KnowledgePublicationAction } from "@/lib/knowledge/types";
+import type {
+  KnowledgeItemDetailView,
+  KnowledgeProcessingStatus,
+  KnowledgePublicationAction,
+} from "@/lib/knowledge/types";
 import {
   createWorkspaceKnowledgeRouteContext,
   type KnowledgeRouteContext,
 } from "./knowledge-route-context";
 
 const kindLabels = { file: "File", text: "Teks", url: "URL", web: "Web" } as const;
+
+const statusLabels: Record<KnowledgeProcessingStatus, string> = {
+  uploaded: "Terunggah",
+  parsing: "Memparsing",
+  awaiting_review: "Menunggu review",
+  rejected: "Ditolak",
+  approved: "Disetujui",
+  indexing: "Mengindeks",
+  ready: "Siap",
+  parse_failed: "Gagal parsing",
+  index_failed: "Gagal mengindeks",
+  pending: "Menunggu",
+  processing: "Diproses",
+  failed: "Gagal",
+  superseded: "Tergantikan",
+};
 
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", {
   dateStyle: "medium",
@@ -52,7 +72,8 @@ export function KnowledgeItemDetail({
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
-  const action = item.publicationState === "published" ? "unpublish" : "publish";
+  const action = item.availableAction;
+  const actionLabel = action === "unpublish" ? "Unpublish" : "Publish";
 
   const resolvedContext =
     routeContext ?? createWorkspaceKnowledgeRouteContext(institutionSlug ?? "");
@@ -90,13 +111,17 @@ export function KnowledgeItemDetail({
   }
 
   const needsRepublish =
-    item.publicationState === "published" && item.indexedRevisionId !== item.activeRevisionId;
+    item.publicationState === "published" &&
+    item.indexedRevisionId !== null &&
+    item.indexedRevisionId !== item.activeRevisionId;
 
   return (
     <div className="flex flex-col gap-5">
       <dl className="grid grid-cols-[max-content_1fr] gap-x-6 gap-y-3 text-sm">
         <dt className="text-muted-foreground">Tipe</dt>
         <dd>{kindLabels[item.kind]}</dd>
+        <dt className="text-muted-foreground">Status pemrosesan</dt>
+        <dd>{statusLabels[item.status]}</dd>
         <dt className="text-muted-foreground">Publikasi</dt>
         <dd>
           <Badge variant={item.publicationState === "published" ? "default" : "outline"}>
@@ -104,15 +129,29 @@ export function KnowledgeItemDetail({
           </Badge>
         </dd>
         <dt className="text-muted-foreground">Revisi terindeks</dt>
-        <dd className="break-all">{item.indexedRevisionId}</dd>
+        <dd className="break-all">{item.indexedRevisionId ?? "Belum terindeks"}</dd>
         <dt className="text-muted-foreground">Revisi aktif</dt>
         <dd className="break-all">{item.activeRevisionId ?? "—"}</dd>
-        <dt className="text-muted-foreground">Checksum</dt>
-        <dd className="break-all">{item.checksum}</dd>
-        <dt className="text-muted-foreground">Diindeks</dt>
-        <dd>{dateTimeFormatter.format(new Date(item.indexedAt))}</dd>
+        {item.checksum ? (
+          <>
+            <dt className="text-muted-foreground">Checksum</dt>
+            <dd className="break-all">{item.checksum}</dd>
+          </>
+        ) : null}
+        {item.indexedAt ? (
+          <>
+            <dt className="text-muted-foreground">Diindeks</dt>
+            <dd>{dateTimeFormatter.format(new Date(item.indexedAt))}</dd>
+          </>
+        ) : null}
         <dt className="text-muted-foreground">Diperbarui</dt>
         <dd>{dateTimeFormatter.format(new Date(item.updatedAt))}</dd>
+        {item.sourceUrl ? (
+          <>
+            <dt className="text-muted-foreground">URL sumber</dt>
+            <dd className="break-all">{item.sourceUrl}</dd>
+          </>
+        ) : null}
         {item.canonicalUrl ? (
           <>
             <dt className="text-muted-foreground">URL kanonikal</dt>
@@ -150,10 +189,26 @@ export function KnowledgeItemDetail({
         <p className="text-sm">
           <Link
             className="text-primary underline underline-offset-4"
-            href={`/workspace/${String(institutionSlug)}/knowledge/${item.id}/original`}
+            href={`${resolvedContext.basePath}/${item.id}/original`}
           >
             Lihat file asli
           </Link>
+        </p>
+      ) : null}
+
+      {item.reviewAvailable ? (
+        <p className="text-sm">
+          <Link
+            className="text-primary underline underline-offset-4"
+            href={`${resolvedContext.basePath}/${item.id}/review`}
+          >
+            Tinjau hasil parser
+          </Link>
+          {item.reviewError ? (
+            <span className="ml-2 text-muted-foreground">
+              ({item.reviewError.code}: {item.reviewError.message})
+            </span>
+          ) : null}
         </p>
       ) : null}
 
@@ -172,16 +227,17 @@ export function KnowledgeItemDetail({
             </details>
           </CardContent>
         </Card>
-      ) : item.kind === "file" ? (
+      ) : (
         <Card>
           <CardHeader>
             <CardTitle>Hasil parser &amp; deskripsi visual</CardTitle>
           </CardHeader>
           <CardContent className="text-sm text-muted-foreground">
-            Hasil parser belum tersedia untuk item ini.
+            Pratinjau belum tersedia untuk item ini. Hasil parser atau artefak indeks belum
+            tersedia.
           </CardContent>
         </Card>
-      ) : null}
+      )}
 
       {needsRepublish ? (
         <p className="text-sm text-muted-foreground">
@@ -195,15 +251,14 @@ export function KnowledgeItemDetail({
           <AlertTitle>{item.publicationFailure.code}</AlertTitle>
           <AlertDescription>
             {item.publicationFailure.summary || "Permintaan publikasi tidak selesai."} Tekan tombol{" "}
-            {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba ulang.
+            {actionLabel} lagi untuk mencoba ulang.
           </AlertDescription>
         </Alert>
       ) : null}
 
       {error ? (
         <p role="alert" className="text-sm text-destructive">
-          {error} Tekan tombol {action === "publish" ? "Publish" : "Unpublish"} lagi untuk mencoba
-          ulang.
+          {error} Tekan tombol {actionLabel} lagi untuk mencoba ulang.
         </p>
       ) : null}
 
@@ -226,15 +281,21 @@ export function KnowledgeItemDetail({
       ) : null}
 
       <div className="flex flex-wrap items-center gap-3 border-t pt-5">
-        <Button
-          type="button"
-          disabled={item.pendingAction !== null || isPending}
-          onClick={() => {
-            startTransition(() => requestPublication(action));
-          }}
-        >
-          {action === "publish" ? "Publish" : "Unpublish"}
-        </Button>
+        {action ? (
+          <Button
+            type="button"
+            disabled={item.pendingAction !== null || isPending}
+            onClick={() => {
+              startTransition(() => requestPublication(action));
+            }}
+          >
+            {actionLabel}
+          </Button>
+        ) : (
+          <span className="text-sm text-muted-foreground">
+            Publish tersedia setelah sumber memiliki artefak indeks.
+          </span>
+        )}
         {item.pendingAction !== null ? (
           <span className="text-sm text-muted-foreground">
             Tombol dinonaktifkan sampai pekerjaan selesai.

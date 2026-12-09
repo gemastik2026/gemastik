@@ -166,6 +166,24 @@ export class WorkspaceKnowledgeController {
     );
   }
 
+  @Get(":sourceId")
+  async detail(
+    @Param("slug") slug: string,
+    @Param("sourceId") sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const { user, membership } = requireInstitutionAdmin(actor, slug);
+    return this.knowledge.detail(
+      {
+        actorId: user.userId,
+        portal: "workspace",
+        institutionId: membership.institutionId,
+        institutionSlug: slug,
+      },
+      sourceId,
+    );
+  }
+
   @Get(":sourceId/parse")
   async parse(
     @Param("slug") slug: string,
@@ -353,6 +371,23 @@ export class PlatformKnowledgeController {
         institutionSlug: null,
       },
       batchId,
+    );
+  }
+
+  @Get(":sourceId")
+  async detail(
+    @Param("sourceId") sourceId: string,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    const user = requirePlatformAdminActor(actor);
+    return this.knowledge.detail(
+      {
+        actorId: user,
+        portal: "platform",
+        institutionId: null,
+        institutionSlug: null,
+      },
+      sourceId,
     );
   }
 
