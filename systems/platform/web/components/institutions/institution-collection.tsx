@@ -53,10 +53,21 @@ export function InstitutionCollection({
   const previousHref = query.cursor ? buildHref({ cursor: undefined }) : null;
   const nextHref = nextCursor ? buildHref({ cursor: nextCursor }) : null;
 
+  const statusFilter = (
+    <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
+      Status
+      <select name="status" defaultValue={query.status || ""} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors">
+        <option value="">Semua</option>
+        <option value="active">Aktif</option>
+        <option value="inactive">Nonaktif</option>
+      </select>
+    </label>
+  );
+
   if (!items.length) {
     return (
       <div className="flex flex-col gap-6">
-        <CollectionToolbar searchLabel="Cari instansi" />
+        <CollectionToolbar search={query.search ?? ""} searchLabel="Cari instansi" filters={statusFilter} />
         <PageState
           kind={query.search || query.status ? "filtered-empty" : "empty"}
           title="Belum ada instansi"
@@ -69,17 +80,9 @@ export function InstitutionCollection({
   return (
     <div className="flex flex-col gap-6">
       <CollectionToolbar
+        search={query.search ?? ""}
         searchLabel="Cari instansi"
-        filters={
-          <label className="flex min-w-0 flex-col gap-1.5 text-sm font-medium">
-            Status
-            <select name="status" defaultValue={query.status || ""} className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-base shadow-xs transition-colors">
-              <option value="">Semua</option>
-              <option value="active">Aktif</option>
-              <option value="inactive">Nonaktif</option>
-            </select>
-          </label>
-        }
+        filters={statusFilter}
       />
       <ResponsiveCollection
         label="Daftar instansi"

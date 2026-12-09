@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/breadcrumb";
 
 const routeLabels: Record<string, string> = {
-  platform: "Instansi",
+  platform: "Ringkasan",
   skills: "Skills",
   health: "Kesehatan",
   institutions: "Instansi",
@@ -22,6 +22,7 @@ const routeLabels: Record<string, string> = {
   "web-scraping": "Scrape Jobs",
   mcp: "Integrasi MCP",
   audit: "Audit",
+  new: "Baru",
 };
 
 export function ManagementBreadcrumbs({ institution }: { institution?: { slug: string; name: string } }) {
@@ -37,36 +38,17 @@ export function ManagementBreadcrumbs({ institution }: { institution?: { slug: s
       ]
     : segments[0] === "platform"
       ? [
-          { href: "/platform", label: "Instansi" },
-          ...segments.slice(1).filter((segment) => segment !== "institutions").map((segment, _index, arr) => {
-            const prev = arr[_index - 1];
-            if (prev === "skills" || (prev === "files" && arr[_index - 2] === "skills")) {
-              return null;
-            }
-            if (segment === "health") {
-              return { href: "/platform/health", label: routeLabels[segment] ?? decodeURIComponent(segment) };
-            }
-            if (segment === "skills") {
-              return { href: "/platform/skills", label: routeLabels[segment] ?? decodeURIComponent(segment) };
-            }
-            if (segment === "files") {
-              return null;
-            }
+          { href: "/platform", label: "Ringkasan" },
+          ...segments.slice(1).flatMap((segment, index) => {
+            const position = index + 1;
+            const prev = segments[position - 1];
+            if (segment === "files" || prev === "files") return [];
+            const href = `/${segments.slice(0, position + 1).join("/")}`;
             if (/^[0-9a-f-]{36}$/i.test(segment)) {
-              const isSkill = prev === "skills";
-              return { href: `/platform/skills/${segment}`, label: isSkill ? "Detail" : "Detail instansi" };
+              return [{ href, label: prev === "institutions" ? "Detail instansi" : "Detail" }];
             }
-            if (segment === "mcp") {
-              return { href: "/platform/mcp", label: routeLabels[segment] ?? decodeURIComponent(segment) };
-            }
-            if (segment === "audit") {
-              return { href: "/platform/audit", label: routeLabels[segment] ?? decodeURIComponent(segment) };
-            }
-            return {
-              href: `/platform/institutions/${segment}`,
-              label: routeLabels[segment] ?? decodeURIComponent(segment),
-            };
-          }).filter(Boolean) as Array<{ href: string; label: string }>,
+            return [{ href, label: routeLabels[segment] ?? decodeURIComponent(segment) }];
+          }),
         ]
       : [];
   return <Breadcrumb aria-label="Breadcrumb">

@@ -224,12 +224,12 @@ export function summarizePlatformHealth(health: PlatformHealth): PlatformHealthS
     },
     {
       name: "MCP",
-      status: health.mcp.status === "healthy" ? "healthy" : health.mcp.status === "degraded" ? "degraded" : "unhealthy",
+      status: health.mcp.status === "healthy" ? "healthy" : "degraded",
       detail: health.mcp.status === "healthy"
         ? `${health.mcp.counts.healthy ?? 0} sehat`
         : health.mcp.status === "degraded"
           ? `${health.mcp.counts.unhealthy ?? 0} tidak sehat`
-          : "Status tidak diketahui",
+          : "Belum ada data koneksi",
     },
     {
       name: "Firecrawl",
