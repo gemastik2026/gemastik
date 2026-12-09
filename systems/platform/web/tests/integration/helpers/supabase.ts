@@ -57,10 +57,10 @@ export function queryTable(client: { from: unknown }, table: string): DynamicQue
 // with values that satisfy the schema before exercising those services.
 export function stubServerEnv() {
   vi.stubEnv("APP_URL", "http://127.0.0.1:3000");
-  vi.stubEnv("OLLAMA_BASE_URL", "http://127.0.0.1:11434");
+  vi.stubEnv("OLLAMA_BASE_URL", "http://127.0.0.1:21434");
   vi.stubEnv("GOV_AGENT_COOKIE_HASH_KEY", Buffer.alloc(32, 1).toString("base64"));
   vi.stubEnv("GOV_AGENT_ATTACHMENT_KEY", Buffer.alloc(32, 2).toString("base64"));
-  vi.stubEnv("LIGHTRAG_ADAPTER_URL", "http://ai-plane-tunnel:11434");
+  vi.stubEnv("LIGHTRAG_ADAPTER_URL", "http://127.0.0.1:19621");
   vi.stubEnv("LIGHTRAG_SERVICE_TOKEN", "x".repeat(32));
   vi.stubEnv("LIGHTRAG_SIGNING_SECRET", Buffer.alloc(32, 3).toString("base64"));
   vi.stubEnv("LIGHTRAG_WORKSPACE_SECRET", Buffer.alloc(32, 4).toString("base64"));

@@ -16,7 +16,7 @@ const TRUSTED_OLLAMA_HOSTS = new Set([
   "127.0.0.1",
   "localhost",
   "[::1]",
-  "ai-plane-tunnel",
+  "host.docker.internal",
   "ollama",
 ]);
 
@@ -148,7 +148,7 @@ function parseToolCall(entry: unknown): AiToolCall {
 }
 
 function configuredBaseUrl() {
-  return process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:11434";
+  return process.env.OLLAMA_BASE_URL ?? "http://127.0.0.1:21434";
 }
 
 export function createAiGateway({

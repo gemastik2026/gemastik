@@ -10,7 +10,7 @@ pytest_plugins = ["tests.helpers"]
 
 MODEL_TAGS_RESPONSE = {
     "models": [
-        {"name": "gemma4:26b", "digest": "5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251"},
+        {"name": "gemma4:26b", "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c"},
         {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
     ]
 }
@@ -105,7 +105,7 @@ def test_ready_reports_mineru_api_and_reranker_without_vlm(test_settings, fake_r
     mock_get = AsyncMock(
         side_effect=lambda url, **kw: (
             httpx.Response(200, json={"models": [
-                {"name": "gemma4:26b", "digest": "5571076f3d70050487b26b341705799e0ab29b808164f90d20d4cf84f699d251"},
+                {"name": "gemma4:26b", "digest": "001e5dafc3c77684c2307ebc6ab8e336e10c9b18eca52acf547d72fc83c3ca8c"},
                 {"name": "bge-m3:latest", "digest": "7907646426070047a77226ac3e684fbbe8410524f7b4a74d02837e43f2146bab"},
             ]})
             if "/api/tags" in str(url)

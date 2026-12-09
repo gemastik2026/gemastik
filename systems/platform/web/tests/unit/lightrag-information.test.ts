@@ -7,7 +7,7 @@ vi.mock("@/lib/env", () => ({
     NEXT_PUBLIC_SUPABASE_URL: "https://test.supabase.co",
     SUPABASE_SECRET_KEY: "test-secret-key",
     LIGHTRAG_WORKSPACE_SECRET: Buffer.alloc(32, 7).toString("base64"),
-    LIGHTRAG_ADAPTER_URL: "http://ai-plane-tunnel:19621",
+    LIGHTRAG_ADAPTER_URL: "http://127.0.0.1:19621",
     LIGHTRAG_SERVICE_TOKEN: "s".repeat(40),
     LIGHTRAG_SIGNING_SECRET: Buffer.alloc(32, 9).toString("base64"),
   }),
