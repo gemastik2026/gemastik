@@ -163,6 +163,7 @@ server and other internal PPID plane services can reach it.
 
 ````bash
 # Dari root monorepo
+npm run test:ppid-setup
 npm run test:ppid-api
 
 # Atau langsung

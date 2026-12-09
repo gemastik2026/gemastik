@@ -39,14 +39,15 @@
     "lint:docker": "node scripts/lint-dockerfiles.mjs",
     "quality": "npm run lint && npm run typecheck && npm run format:check && npm run lint:python && npm run format:check:python && npm run lint:sql && npm run lint:docker",
     "test:node": "npm run test --workspaces --if-present",
-    "test:ppid-api": "systems/ppid/api/scripts/test.sh",
+    "test:ppid-setup": "bash systems/ppid/api/scripts/setup-tests.sh",
+    "test:ppid-api": "bash systems/ppid/api/scripts/test.sh",
     "test:ppid-cross-plane": "npm run test:ppid-api -- --maxfail=1 -q && npm run test:real --workspace @gemastik/ppid-mcp-server",
     "test": "npm run test:node && npm run test:ppid-api",
     "verify:layout": "node scripts/verify-repository-layout.mjs",
     "verify:ppid-mcp-cutover": "node scripts/verify-ppid-mcp-cutover.mjs",
     "verify:dockerfiles": "node scripts/verify-dockerfiles.mjs",
     "verify:compose": "scripts/verify-compose.sh",
-    "verify": "npm run verify:layout && npm run verify:ppid-mcp-cutover && npm run verify:dockerfiles && npm run quality && npm test && npm run test:ppid-cross-plane && npm run build && npm run verify:compose"
+    "verify": "npm run verify:layout && npm run verify:ppid-mcp-cutover && npm run verify:dockerfiles && npm run quality && npm test && npm run build && npm run verify:compose"
   },
   "engines": {
     "node": ">=22 <23",

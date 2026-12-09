@@ -16,7 +16,6 @@ const KNOWN_GATES = new Set([
   "gov_local",
   "hosted",
   "adapter",
-  "e2e",
   "worker",
   "ppid_local",
   "ollama",
@@ -153,7 +152,6 @@ describe("owner-scoped agent resource acceptance traceability", () => {
     "npm test",
     "npm run test:integration",
     "npm run test:acceptance",
-    "npm run test:e2e",
     "npm run verify:owner-scoped-resources",
     "npm run resources:cutover -- --phase=clean-verify",
   ];

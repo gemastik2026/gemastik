@@ -32,7 +32,6 @@ COPY systems/platform/web/vitest.config.ts systems/platform/web/
 COPY systems/platform/web/vitest.integration.config.ts systems/platform/web/
 COPY systems/platform/web/vitest.acceptance.config.ts systems/platform/web/
 COPY systems/platform/web/vitest.setup.ts systems/platform/web/
-COPY systems/platform/web/playwright.config.ts systems/platform/web/
 COPY systems/platform/web/scripts systems/platform/web/scripts
 COPY systems/platform/web/supabase systems/platform/web/supabase
 COPY systems/platform/web/proxy.ts systems/platform/web/

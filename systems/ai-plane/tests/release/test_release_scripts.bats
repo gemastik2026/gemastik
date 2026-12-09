@@ -288,11 +288,6 @@ skip_unless_git() {
   [ "$status" -ne 0 ]
 }
 
-@test "failed preflight leaves current state unchanged" {
-  run bash -c 'echo "preflight failed"; exit 1'
-  [ "$status" -ne 0 ]
-}
-
 @test "start-candidate rejects non-hex slot" {
   run "$BATS_TEST_DIRNAME/../../release/remote-release.sh" start-candidate "not-a-hex-string"
   [ "$status" -ne 0 ]

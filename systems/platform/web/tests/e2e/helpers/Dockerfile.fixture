@@ -1,8 +1,0 @@
-FROM node:22-alpine
-
-WORKDIR /app
-COPY tests/e2e/helpers/firecrawl-fixture-server.ts .
-RUN npx tsx --version
-
-EXPOSE 4100
-CMD ["npx", "tsx", "firecrawl-fixture-server.ts"]

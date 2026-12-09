@@ -61,8 +61,13 @@ publik.
 | `npm run lint:docker`         | Lint seluruh Dockerfile dengan Hadolint                         |
 | `npm run quality`             | Lint/typecheck JS/TS, format, Python, SQL, dan Docker sekaligus |
 | `npm test`                    | Run all tests                                                   |
+| `npm run test:ppid-setup`      | Install PPID test dependencies                                  |
 | `npm run test:ppid-api`       | PPID API tests only                                             |
 | `npm run verify`              | Full verification suite                                         |
+
+Jalankan `npm run test:ppid-setup` di lingkungan Bash dengan Python 3 sebelum
+menjalankan `npm test`, `npm run verify`, atau tes PPID secara terpisah. Ulangi
+setup jika dependensi Python berubah.
 
 ## Pemeriksaan Kualitas
 
@@ -524,7 +529,6 @@ features degrade safely until `npm run ai:tunnel` is running again.
 - **Platform production** owns `platform-scraping-worker` — the control-plane side that enqueues, leases, and monitors scrape runs. Platform does **not** run Firecrawl itself.
 - **AI plane** owns and operates the five-service Firecrawl module (`systems/ai-plane/compose.firecrawl.yml`): API server, Playwright service, Redis, RabbitMQ, and Postgres. Only the AI-server loopback port 3002 is published.
 - **Aggregate/standalone development** uses the local OpenSSH tunnel (`npm run ai:tunnel`) to reach the AI-server Firecrawl instance.
-- **`systems/platform/scripts/firecrawl-e2e`** is the only local Firecrawl startup script — it starts an isolated Firecrawl stack for E2E tests.
 - **Gov-Agent and existing active knowledge** remain available during Firecrawl outages. The control plane detects Firecrawl unavailability, retries with bounded backoff, and never loses run state stored in PostgreSQL.
 
 ## Contracts

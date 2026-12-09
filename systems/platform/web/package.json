@@ -10,7 +10,6 @@
     "typecheck": "tsc --noEmit -p tsconfig.build.json",
     "test": "vitest run",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "test:e2e": "playwright test",
     "test:acceptance": "vitest run --config vitest.acceptance.config.ts",
     "verify:mvp": "tsx --env-file-if-exists=.env.local scripts/verify-mvp.mjs",
     "bootstrap:platform-admin": "tsx --env-file-if-exists=.env.local scripts/bootstrap-platform-admin.ts",
@@ -68,8 +67,6 @@
     "zod": "4.4.3"
   },
   "devDependencies": {
-    "@axe-core/playwright": "4.12.1",
-    "@playwright/test": "^1.61.1",
     "@testing-library/dom": "^10.4.1",
     "@testing-library/jest-dom": "^6.9.1",
     "@testing-library/react": "^16.3.2",
@@ -87,7 +84,6 @@
     "eslint-config-next": "^16.2.10",
     "typescript-eslint": "8.64.0",
     "jsdom": "^29.1.1",
-    "playwright": "^1.61.1",
     "tsx": "4.23.1",
     "typescript": "6.0.3",
     "vitest": "^4.1.10"

@@ -114,18 +114,6 @@ const preEvidenceGates = [
     args: ["scripts/verify-agents-sdk-cutover.mjs"],
   },
   {
-    id: "e2e",
-    label:
-      "RUN_PLATFORM_E2E=true RUN_PLATFORM_E2E_CLEANUP=true SUPABASE_TEST_TARGET_CONFIRMED=true npm run test:e2e",
-    cmd: "npm",
-    args: ["run", "test:e2e"],
-    env: {
-      RUN_PLATFORM_E2E: "true",
-      RUN_PLATFORM_E2E_CLEANUP: "true",
-      SUPABASE_TEST_TARGET_CONFIRMED: "true",
-    },
-  },
-  {
     id: "db_lint",
     label: "npx supabase db lint --linked --schema public,private --level error --fail-on error",
     cmd: "npx",

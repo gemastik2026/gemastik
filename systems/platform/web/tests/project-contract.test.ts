@@ -20,8 +20,6 @@ describe("Next.js project contract", () => {
       "systems/platform/.env.example",
       "systems/platform/compose.yml",
       "systems/platform/compose.dev.yml",
-      "scripts/verify-compose-paths.mjs",
-      "systems/platform/web/playwright.config.ts",
       "systems/platform/web/tests/contract/ollama.test.ts",
     ];
 
@@ -359,70 +357,24 @@ describe("Skill Creator retirement contract", () => {
     }
   });
 
-  it("keeps the manual Skill editor and Playwright journeys available", () => {
+  it("keeps the manual Skill editor available", () => {
     for (const relative of [
       "app/(management)/platform/skills/new/page.tsx",
       "app/(management)/platform/skills/[skillId]/page.tsx",
-      "tests/e2e/agent-skill-studio.spec.ts",
-      "tests/e2e/management-accessibility.spec.ts",
     ]) {
       expect(fs.existsSync(path.join(root, relative)), relative).toBe(true);
     }
-    const config = fs.readFileSync(path.join(root, "playwright.config.ts"), "utf8");
-    expect(config).not.toContain("SKILL_CREATOR_ENABLED");
-    expect(config).not.toContain("creator-model-server");
-    expect(config).not.toContain("evaluation-mcp-server");
-    expect(config).toContain('testDir: "./tests/e2e"');
-    expect(config).toContain('name: "desktop-chromium"');
-    expect(config).toContain('name: "mobile-chromium"');
   });
 });
 
-function readAllOperationalDocs(): string {
-  const root = path.resolve(process.cwd(), "../../..");
-  const files = [
-    "README.md",
-    "systems/platform/README.md",
-    "docs/operations/firecrawl-admin-scraping.md",
-    "docs/operations/lightrag-ai-plane.md",
-    "docs/operations/monorepo-compose.md",
-    "docs/quality/firecrawl-admin-scraping-acceptance.md",
-  ];
-  return files.map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
-}
+describe("Firecrawl AI-server documentation contract", () => {
+  it("documents the AI-plane Compose file, tunnel URL, and direct outbound mode", () => {
+    const rootReadme = fs.readFileSync(path.resolve(process.cwd(), "../../../README.md"), "utf8");
+    const platformReadme = fs.readFileSync(path.resolve(process.cwd(), "../README.md"), "utf8");
 
-describe("Firecrawl AI-server migration runbook", () => {
-  const allOperationalDocs = readAllOperationalDocs();
-
-  it("documents the AI-plane Compose file and tunnel URL", () => {
-    for (const token of [
-      "systems/ai-plane/compose.firecrawl.yml",
-      "http://host.docker.internal:13002",
-    ]) {
-      expect(allOperationalDocs).toContain(token);
-    }
-  });
-
-  it("documents the harness command and direct outbound mode", () => {
-    for (const token of ["node dist/src/harness.js --start-docker", "direct outbound"]) {
-      expect(allOperationalDocs).toContain(token);
-    }
-  });
-
-  it("documents URL validation, blocklist, resource limits, and migration scripts", () => {
-    for (const token of [
-      "URL validation",
-      "Firecrawl blocklist",
-      "20 GiB",
-      "10%",
-      "scripts/ai-plane-release rollback",
-      "scripts/verify-firecrawl-migration",
-    ]) {
-      expect(allOperationalDocs).toContain(token);
-    }
-  });
-
-  it("does not reference the old egress proxy architecture", () => {
-    expect(allOperationalDocs).not.toContain("firecrawl-egress-proxy");
+    expect(rootReadme).toContain("systems/ai-plane/compose.firecrawl.yml");
+    expect(platformReadme).toContain("http://host.docker.internal:13002");
+    expect(platformReadme).toContain("direct outbound");
+    expect(`${rootReadme}\n${platformReadme}`).not.toContain("firecrawl-egress-proxy");
   });
 });

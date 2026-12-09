@@ -114,12 +114,6 @@ docker compose -f compose.yml --env-file .env up -d --build --wait
 There is no public or credential fallback. A stopped tunnel fails closed;
 restart `npm run ai:tunnel` to restore the AI-plane endpoints.
 
-### Local E2E
-
-For E2E testing, use `scripts/firecrawl-e2e` which starts a self-contained
-Firecrawl stack with fixture server, Playwright, Redis, RabbitMQ, and Postgres.
-See [Firecrawl Admin Scraping](../../docs/operations/firecrawl-admin-scraping.md).
-
 ## Agents SDK Gov-Agent
 
 Platform uses an OpenAI Agents SDK-based Gov-Agent for citizen-facing conversational AI.
@@ -138,7 +132,6 @@ Key operations:
 | `npm run build`         | Build production                                          |
 | `npm run lint`          | Lint                                                      |
 | `npm test`              | Unit & integration tests                                  |
-| `scripts/firecrawl-e2e` | Local Firecrawl E2E stack (start + automatic teardown)    |
 
 Related AI-plane commands (run from monorepo root):
 
