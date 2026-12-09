@@ -22,6 +22,7 @@
     "dev:dpmptsp": "docker compose -f systems/dpmptsp/compose.yml -f systems/dpmptsp/compose.dev.yml --env-file systems/dpmptsp/.env up --build",
     "up": "docker compose -f compose.yml --env-file .env up -d --build",
     "up:platform": "docker compose -f systems/platform/compose.yml --env-file systems/platform/.env up -d --build",
+    "up:ai-plane": "docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env up -d --build",
     "up:ppid": "docker compose -f systems/ppid/compose.yml --env-file systems/ppid/.env up -d --build",
     "up:dukcapil": "docker compose -f systems/dukcapil/compose.yml --env-file systems/dukcapil/.env up -d --build",
     "up:dpmptsp": "docker compose -f systems/dpmptsp/compose.yml --env-file systems/dpmptsp/.env up -d --build",

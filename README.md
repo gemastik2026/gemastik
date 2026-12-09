@@ -47,6 +47,7 @@ publik.
 | `npm run dev:dpmptsp` | DPMPTSP only |
 | `npm run up` | Aggregate production |
 | `npm run up:platform` | Platform production |
+| `npm run up:ai-plane` | AI Plane production (dengan Firecrawl) |
 | `npm run up:ppid` | PPID production |
 | `npm run build` | Build all images |
 | `npm run lint` | Lint all workspaces |
@@ -240,9 +241,79 @@ cp systems/platform/.env.example systems/platform/.env
 cp systems/ppid/.env.example systems/ppid/.env
 cp systems/dukcapil/.env.example systems/dukcapil/.env
 cp systems/dpmptsp/.env.example systems/dpmptsp/.env
+cp systems/ai-plane/.env.example systems/ai-plane/.env
 ```
 
 Isi nilai sebenarnya pada setiap file `.env`.
+
+## AI Plane (mandiri)
+
+AI Plane dapat dijalankan secara mandiri tanpa Platform, PPID, Dukcapil, atau
+DPMPTSP. Berkas `systems/ai-plane/compose.yml` sudah menyertakan modul Firecrawl,
+sehingga satu perintah menjalankan layanan AI Plane dan Firecrawl saja.
+
+### Persiapan host
+
+Prasyarat yang harus disediakan host:
+
+- GPU NVIDIA yang dikonfigurasi sebagai perangkat `1`; layanan `ai-inference`
+  memakai `device_ids: ["1"]`.
+- Model lokal yang sudah tersedia di bawah `${AI_PLANE_HOME}/data/models/`,
+  termasuk snapshot `bge-reranker-v2-m3` dan pipeline MinerU sesuai
+  `systems/ai-plane/models.lock.json`.
+- Ollama yang berjalan dan dapat dijangkau dari container melalui
+  `AI_PLANE_OLLAMA_URL`.
+
+Salin env contoh, lalu isi nilai khusus host:
+
+```bash
+cp systems/ai-plane/.env.example systems/ai-plane/.env
+```
+
+| Variabel | Keterangan |
+|---|---|
+| `AI_PLANE_HOME` | Direktori data absolut di host (mis. `/srv/ai-plane`) yang dapat ditulis oleh `AI_PLANE_UID`/`AI_PLANE_GID`; menyimpan model, index slot, dan data Firecrawl. |
+| `AI_PLANE_RELEASE_SHA` | Commit rilis 40 karakter; dipakai sebagai tag image dan argumen build. |
+| `AI_PLANE_UID` / `AI_PLANE_GID` | UID dan GID host yang menjalankan container; isi dengan output `id -u` dan `id -g`. |
+| `AI_PLANE_INDEX_SLOT` | Slot index aktif, mis. `default`. |
+| `AI_PLANE_OLLAMA_URL` | Endpoint Ollama yang dapat dijangkau container, default `http://host.docker.internal:11434`. |
+| `AI_PLANE_SERVICE_TOKEN` | Token layanan minimal 32 karakter acak. |
+| `AI_PLANE_SIGNING_SECRET` | Kunci penandatanganan base64 dari 32 byte acak. |
+| `POSTGRES_PASSWORD` | Kata sandi PostgreSQL LightRAG yang panjang dan acak. |
+| `FIRECRAWL_POSTGRES_PASSWORD` | Kata sandi PostgreSQL Firecrawl, minimal 32 karakter acak. |
+| `FIRECRAWL_BULL_AUTH_KEY` | Secret acak 32 karakter yang berbeda dari kata sandi. |
+
+### Menjalankan dan memverifikasi
+
+```bash
+npm run up:ai-plane
+```
+
+Perintah tersebut setara dengan:
+
+```bash
+docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env up -d --build
+```
+
+Pastikan hanya layanan AI Plane dan Firecrawl yang dipilih:
+
+```bash
+docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env config --services
+```
+
+Hasil yang diharapkan: `ai-inference`, `lightrag-adapter`, `lightrag-postgres`,
+`mineru-api`, `firecrawl-api`, `firecrawl-playwright`, `firecrawl-postgres`,
+`firecrawl-rabbitmq`, dan `firecrawl-redis`. Layanan Platform, PPID, Dukcapil,
+dan DPMPTSP tidak ikut dijalankan.
+
+Setelah stack berjalan, periksa kesehatan layanan dengan env file yang sama:
+
+```bash
+docker compose -f systems/ai-plane/compose.yml --env-file systems/ai-plane/.env ps
+```
+
+`lightrag-adapter` hanya membuka port loopback `127.0.0.1:9621` dan
+`firecrawl-api` hanya `127.0.0.1:3002`; layanan lain tidak mengekspos port host.
 
 ## Private AI-plane connectivity
 
