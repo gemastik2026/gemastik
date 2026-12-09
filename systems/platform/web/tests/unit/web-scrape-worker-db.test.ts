@@ -357,6 +357,44 @@ describe("createAttemptDatabase.createContentResult", () => {
     expect(runs.update).toHaveBeenCalledWith(expect.objectContaining({ counts: { unchanged: 1 } }));
   });
 
+  it("initializes a missing unchanged counter without dropping other counters", async () => {
+    const fake = makeFakeDb();
+    const layer = dbLayer(fake);
+    const revisions = fake.tables.get("web_scrape_item_revisions")!;
+    const runs = fake.tables.get("web_scrape_runs")!;
+    revisions.maybeSingle
+      .mockResolvedValueOnce({ data: { id: "existing-indexed" }, error: null })
+      .mockResolvedValueOnce({ data: null, error: null });
+    runs.maybeSingle.mockResolvedValueOnce({
+      data: { counts: { acquired: 3, indexed: 2, failed: 1 } },
+      error: null,
+    });
+
+    const result = await layer.createContentResult({
+      attempt: attemptFixture(),
+      itemId: "item-1",
+      canonicalUrl: "https://example.go.id/beranda",
+      finalUrl: "https://example.go.id/beranda",
+      mediaType: "text/markdown",
+      byteSize: 10,
+      rawChecksum: "a".repeat(64),
+      normalizedChecksum: "b".repeat(64),
+      markdown: "# Beranda",
+      markdownExcerpt: "# Beranda",
+      links: [],
+      images: [],
+      attributes: [],
+      metadata: {},
+      availableArtifacts: ["markdown"],
+    });
+
+    expect(result).toEqual({ resultId: "existing-indexed", outcome: "deduplicated" });
+    expect(revisions.insert).not.toHaveBeenCalled();
+    expect(runs.update).toHaveBeenCalledWith({
+      counts: { acquired: 3, indexed: 2, failed: 1, unchanged: 1 },
+    });
+  });
+
   it("removes the unpromoted transient failure row and its artifacts when deduplicating", async () => {
     const fake = makeFakeDb();
     const layer = dbLayer(fake);
@@ -896,6 +934,7 @@ describe("createAttemptDatabase.finishAcquisition", () => {
     const fake = makeFakeDb();
     const layer = dbLayer(fake);
     const jobs = fake.tables.get("web_scrape_jobs")!;
+    const revisions = fake.tables.get("web_scrape_item_revisions")!;
     jobs.single.mockResolvedValueOnce({
       data: {
         operation: "scrape",
@@ -905,6 +944,9 @@ describe("createAttemptDatabase.finishAcquisition", () => {
       },
       error: null,
     });
+    revisions.then.mockImplementationOnce((resolve: (value: unknown) => unknown) =>
+      resolve({ data: [], error: null }),
+    );
 
     await layer.finishAcquisition("job-1", { nextState: "needs_review" });
 

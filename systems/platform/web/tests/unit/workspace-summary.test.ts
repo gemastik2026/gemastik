@@ -99,6 +99,32 @@ describe("adaptive workspace overview", () => {
     expect(view.connectionCounts).toEqual({ healthy: 1, degraded: 1, unknown: 1 });
   });
 
+  it("counts empty knowledge and connection categories as zero", () => {
+    const view = buildWorkspaceOverview({
+      ...base,
+      knowledge: [],
+      connections: [],
+    });
+
+    expect(view.knowledgeCounts).toEqual({ ready: 0, processing: 0, failed: 0 });
+    expect(view.connectionCounts).toEqual({ healthy: 0, degraded: 0, unknown: 0 });
+  });
+
+  it("counts populated knowledge and connection categories while keeping empty ones at zero", () => {
+    const view = buildWorkspaceOverview({
+      ...base,
+      knowledge: [
+        { status: "ready" as const },
+        { status: "ready" as const },
+        { status: "processing" as const },
+      ],
+      connections: [{ status: "healthy" as const }, { status: "unhealthy" as const }],
+    });
+
+    expect(view.knowledgeCounts).toEqual({ ready: 2, processing: 1, failed: 0 });
+    expect(view.connectionCounts).toEqual({ healthy: 1, degraded: 1, unknown: 0 });
+  });
+
   it("never invents percentages and deep-links the earliest real blocker", () => {
     const view = buildWorkspaceOverview({ ...base, agents: [] });
     expect(view.progress).toEqual({ completed: 1, total: 3 });
