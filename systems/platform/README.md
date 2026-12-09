@@ -36,6 +36,9 @@ endpoint over HTTPS.
 
 ## Firecrawl scraping
 
+For browser-based QA of Knowledge and Scrape Jobs, see the
+[exploratory testing runbook](./knowledge-exploratory-testing.md).
+
 Knowledge and Web Scraping use one global Knowledge Space. Platform and
 workspace portals see the same jobs and published sources; portal context is
 authorization/provenance only. The irreversible maintenance-window procedure

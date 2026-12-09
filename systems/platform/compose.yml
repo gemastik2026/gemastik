@@ -170,6 +170,7 @@ services:
       <<: *worker-environment
       WORKER_ID: scraping-worker
       FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-http://host.docker.internal:13002}
+      SCREENSHOT_FALLBACK_BASE_URL: ${SCREENSHOT_FALLBACK_BASE_URL:-}
     extra_hosts: ["host.docker.internal:host-gateway"]
     networks: [default]
 

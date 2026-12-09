@@ -43,6 +43,7 @@ export function KnowledgeIntakeQueue({
   current?: Record<string, string | undefined>;
 }) {
   if (items.length === 0) return null;
+  const hasReviewLinks = items.some((item) => item.reviewHref);
 
   const table = (
     <Table aria-label="Pending intake">
@@ -52,23 +53,34 @@ export function KnowledgeIntakeQueue({
           <TableHead>Tipe</TableHead>
           <TableHead>Status</TableHead>
           <TableHead>Diperbarui</TableHead>
+          {hasReviewLinks ? <TableHead>Aksi</TableHead> : null}
         </TableRow>
       </TableHeader>
       <TableBody>
         {items.map((item) => (
           <TableRow key={item.id}>
             <TableCell className="font-medium">
-              {item.reviewHref ? (
-                <Link className="text-primary underline underline-offset-4" href={item.reviewHref}>
-                  {item.title}
-                </Link>
-              ) : (
-                item.title
-              )}
+              <Link className="text-primary underline underline-offset-4" href={item.detailHref}>
+                {item.title}
+              </Link>
             </TableCell>
             <TableCell>{kindLabels[item.kind]}</TableCell>
             <TableCell className="text-sm text-muted-foreground">{item.processingState}</TableCell>
             <TableCell>{dateTimeFormatter.format(new Date(item.updatedAt))}</TableCell>
+            {hasReviewLinks ? (
+              <TableCell>
+                {item.reviewHref ? (
+                  <Link
+                    className="text-primary underline underline-offset-4"
+                    href={item.reviewHref}
+                  >
+                    Review
+                  </Link>
+                ) : (
+                  "—"
+                )}
+              </TableCell>
+            ) : null}
           </TableRow>
         ))}
       </TableBody>
@@ -80,13 +92,9 @@ export function KnowledgeIntakeQueue({
         <Card key={item.id}>
           <CardHeader>
             <CardTitle>
-              {item.reviewHref ? (
-                <Link className="text-primary underline underline-offset-4" href={item.reviewHref}>
-                  {item.title}
-                </Link>
-              ) : (
-                item.title
-              )}
+              <Link className="text-primary underline underline-offset-4" href={item.detailHref}>
+                {item.title}
+              </Link>
             </CardTitle>
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-2 text-sm">
@@ -96,6 +104,19 @@ export function KnowledgeIntakeQueue({
             <span>{item.processingState}</span>
             <span>Diperbarui</span>
             <span>{dateFormatter.format(new Date(item.updatedAt))}</span>
+            {item.reviewHref ? (
+              <>
+                <span>Aksi</span>
+                <span>
+                  <Link
+                    className="text-primary underline underline-offset-4"
+                    href={item.reviewHref}
+                  >
+                    Review
+                  </Link>
+                </span>
+              </>
+            ) : null}
           </CardContent>
         </Card>
       ))}

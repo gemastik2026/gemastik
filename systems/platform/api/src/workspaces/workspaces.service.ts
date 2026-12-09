@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { InjectDataSource } from "@nestjs/typeorm";
 import { DataSource } from "typeorm";
+import { AuthService } from "../auth/auth.service";
 import type { Membership, UserActor } from "../common/actor";
-import { AppError } from "../common/errors";
+import { AppError, isUniqueViolation } from "../common/errors";
 import {
   effectivePage,
   numberedPage,
@@ -63,7 +64,10 @@ type AuditEventRow = {
 
 @Injectable()
 export class WorkspacesService {
-  constructor(@InjectDataSource() private readonly dataSource: DataSource) {}
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly auth: AuthService,
+  ) {}
 
   async overview(input: { user: UserActor; membership: Membership }) {
     const institutionId = input.membership.institutionId;
@@ -233,7 +237,9 @@ export class WorkspacesService {
         returning id, name, slug::text as slug, status::text as status, logo_path`,
       [input.institutionId, input.status],
     );
-    const institution = rows.at(0);
+    const institution = firstReturnedRow(rows) as
+      | { id: string; name: string; slug: string; status: string; logo_path: string | null }
+      | undefined;
     if (!institution) throw new AppError(404, "INSTITUTION_NOT_FOUND");
     await this.appendAudit({
       actorId: input.actorId,
@@ -286,7 +292,8 @@ export class WorkspacesService {
         returning id, slug::text as slug`,
       [input.institutionId, input.path],
     );
-    if (!rows[0]) throw new AppError(404, "INSTITUTION_NOT_FOUND");
+    const updated = firstReturnedRow(rows) as { id: string; slug: string } | undefined;
+    if (!updated) throw new AppError(404, "INSTITUTION_NOT_FOUND");
     await this.appendAudit({
       actorId: input.actorId,
       institutionId: input.institutionId,
@@ -296,7 +303,7 @@ export class WorkspacesService {
       result: "success",
       metadata: { path: input.path },
     });
-    return rows[0];
+    return updated;
   }
 
   async institutionLogoPath(institutionId: string) {
@@ -477,6 +484,81 @@ export class WorkspacesService {
     });
   }
 
+  async createInstitutionAdmin(input: {
+    institutionId: string;
+    displayName: string;
+    email: string;
+    password: string;
+  }) {
+    const displayName = input.displayName.trim();
+    if (!displayName || displayName.length > 160) {
+      throw new AppError(400, "INVALID_DISPLAY_NAME");
+    }
+    const email = input.email.trim().toLowerCase();
+    if (!zUuid(input.institutionId)) {
+      throw new AppError(404, "INSTITUTION_NOT_FOUND");
+    }
+
+    try {
+      return await this.dataSource.transaction(async (manager) => {
+        const institutions = await manager.query<
+          Array<{ id: string; name: string; status: "active" | "inactive" }>
+        >(
+          `select id, name, status::text as status
+             from public.institutions
+            where id = $1
+            for update`,
+          [input.institutionId],
+        );
+        const institution = institutions.at(0);
+        if (!institution) throw new AppError(404, "INSTITUTION_NOT_FOUND");
+        if (institution.status !== "active") {
+          throw new AppError(409, "INSTITUTION_INACTIVE");
+        }
+
+        const userId = await this.auth.createAccountInTransaction(manager, {
+          email,
+          password: input.password,
+          displayName,
+        });
+
+        const members = await manager.query<
+          Array<{
+            id: string;
+            user_id: string;
+            role: string;
+            status: string;
+            created_at: string;
+          }>
+        >(
+          `insert into public.institution_members
+             (institution_id, user_id, role, status)
+           values ($1, $2, 'institution_admin', 'active')
+           returning id, user_id, role, status::text as status, created_at`,
+          [input.institutionId, userId],
+        );
+        const member = members.at(0);
+        if (!member) throw new AppError(500, "MEMBER_CREATE_FAILED");
+
+        return {
+          id: member.id,
+          userId: member.user_id,
+          email,
+          displayName,
+          role: member.role,
+          status: member.status as "active" | "inactive",
+          createdAt: member.created_at,
+        };
+      });
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      // The unique email index is the final arbiter for concurrent requests,
+      // including email addresses that differ only by letter case.
+      if (isUniqueViolation(error)) throw new AppError(409, "ACCOUNT_EXISTS");
+      throw error;
+    }
+  }
+
   async updateMemberStatus(input: {
     institutionId: string;
     memberId: string;
@@ -489,7 +571,9 @@ export class WorkspacesService {
         returning id`,
       [input.memberId, input.institutionId, input.status],
     );
-    if (!rows[0]) throw new AppError(404, "MEMBER_NOT_FOUND");
+    if (!firstReturnedRow(rows)) {
+      throw new AppError(404, "MEMBER_NOT_FOUND");
+    }
   }
 
   private auditWhere(input: AuditQuery, institutionId: string | null) {
@@ -586,6 +670,19 @@ export class WorkspacesService {
         : input,
     );
   }
+}
+
+/**
+ * TypeORM returns `[rows, affected]` for UPDATE/DELETE statements with a
+ * RETURNING clause, while INSERT statements and SELECTs return the rows array
+ * directly. Normalize both shapes for callers that only need the first row.
+ */
+function firstReturnedRow(result: unknown): Record<string, unknown> | undefined {
+  if (!Array.isArray(result)) return undefined;
+  const outer = result as unknown[];
+  const row: unknown = Array.isArray(outer[0]) ? (outer[0] as unknown[])[0] : outer[0];
+  if (typeof row !== "object" || row === null) return undefined;
+  return row as Record<string, unknown>;
 }
 
 function zUuid(value: string): boolean {

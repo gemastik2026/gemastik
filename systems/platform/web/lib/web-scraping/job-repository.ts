@@ -39,7 +39,7 @@ export type ScrapeJobRepository = {
   requestReview(input: {
     context: KnowledgeAuthorizationContext;
     jobId: string;
-    decisions: Array<{ resultId: string; decision: "approve" | "reject" }>;
+    decisions: Array<{ resultId: string; decision: "approve" | "reject"; checksum?: string }>;
     idempotencyKey: string;
     requestChecksum: string;
   }): Promise<string>;
@@ -121,9 +121,10 @@ export function createScrapeJobRepository(): ScrapeJobRepository {
       return rpcId("request_web_scrape_review", {
         ...contextRpcArgs(input.context),
         p_job_id: uuid.parse(input.jobId),
-        p_decisions: input.decisions.map(({ resultId, decision }) => ({
+        p_decisions: input.decisions.map(({ resultId, decision, checksum }) => ({
           result_id: uuid.parse(resultId),
           next_state: decision === "approve" ? "indexing" : "rejected",
+          expected_checksum: checksum ?? null,
         })),
         p_key: uuid.parse(input.idempotencyKey),
         p_checksum: input.requestChecksum,

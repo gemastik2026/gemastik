@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
 import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { InstitutionAdminForm } from "@/components/institutions/institution-admin-form";
 import { InstitutionLogoForm } from "@/components/institutions/institution-logo-form";
 import { MemberTable } from "@/components/institutions/member-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -61,6 +62,12 @@ export default async function InstitutionDetailPage({
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
+          <div className="flex justify-end">
+            <InstitutionAdminForm
+              institutionId={detail.institution.id}
+              institutionName={detail.institution.name}
+            />
+          </div>
           <MemberTable institutionId={detail.institution.id} members={detail.members} />
           <NumberedPagination
             page={detail.membersPage.page}

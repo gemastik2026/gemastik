@@ -4,7 +4,10 @@ import { KnowledgeItemDetail } from "@/components/knowledge/knowledge-item-detai
 import { createPlatformKnowledgeRouteContext } from "@/components/knowledge/knowledge-route-context";
 import { requirePlatformAdmin } from "@/lib/auth/access";
 import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
-import { getKnowledgeItemDetail } from "@/lib/knowledge/service";
+import {
+  getKnowledgeItemDetail,
+  KnowledgeSourceNotFoundError,
+} from "@/lib/knowledge/service";
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -19,8 +22,9 @@ export default async function PlatformKnowledgeDetailPage({
   let item;
   try {
     item = await getKnowledgeItemDetail(context, sourceId);
-  } catch {
-    notFound();
+  } catch (error) {
+    if (error instanceof KnowledgeSourceNotFoundError) notFound();
+    throw error;
   }
   return (
     <div className="flex flex-col gap-6">
