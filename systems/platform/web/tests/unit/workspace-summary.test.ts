@@ -1,12 +1,10 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { createAdminSupabaseMock } = vi.hoisted(() => ({
-  createAdminSupabaseMock: vi.fn(),
+const { apiServerRequest } = vi.hoisted(() => ({
+  apiServerRequest: vi.fn(),
 }));
 
-vi.mock("@/lib/supabase/admin", () => ({
-  createAdminSupabase: createAdminSupabaseMock,
-}));
+vi.mock("@/lib/api/server-request", () => ({ apiServerRequest }));
 
 import { buildWorkspaceOverview, getWorkspaceOverview } from "@/lib/workspace/overview";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
@@ -99,67 +97,82 @@ describe("adaptive workspace overview", () => {
   });
 });
 
-type OverviewQueryCall = { table: string; column: string; value: unknown };
-type OverviewQueryResult = {
+
+type OverviewApiResult = {
+  ok: boolean;
+  status: number;
+  error: string | null;
   data: unknown;
-  error: { code?: string; message: string } | null;
-};
-type OverviewQueryBuilder = {
-  select: (columns: string) => OverviewQueryBuilder;
-  eq: (column: string, value: unknown) => OverviewQueryBuilder;
-  is: (column: string, value: unknown) => OverviewQueryBuilder;
-  order: (...args: unknown[]) => OverviewQueryBuilder;
-  limit: (count: number) => OverviewQueryBuilder;
-  maybeSingle: () => Promise<OverviewQueryResult>;
-  then: PromiseLike<OverviewQueryResult>["then"];
 };
 
-function overviewQueryBuilder(table: string, calls: OverviewQueryCall[]) {
-  const filters: Array<{ column: string; value: unknown }> = [];
-  const builder = {} as OverviewQueryBuilder;
-  builder.select = vi.fn(() => builder);
-  builder.eq = vi.fn((column: string, value: unknown) => {
-    filters.push({ column, value });
-    calls.push({ table, column, value });
-    return builder;
-  });
-  builder.is = vi.fn((column: string, value: unknown) => {
-    filters.push({ column, value });
-    calls.push({ table, column, value });
-    return builder;
-  });
-  builder.order = vi.fn(() => builder);
-  builder.limit = vi.fn(() => builder);
-  builder.maybeSingle = vi.fn(async () => ({
-    data: table === "knowledge_spaces" ? { id: "space-ppid" } : null,
-    error: null,
-  }));
-  builder.then = ((resolve: (value: OverviewQueryResult) => unknown, reject?: (reason: unknown) => unknown) => {
-    const legacyGlobalFilter = filters.some(
-      ({ column, value }) => column === "knowledge_space_id" && value === "global",
-    );
-    const result = table === "knowledge_sources"
-      ? legacyGlobalFilter
-        ? { data: null, error: { code: "22P02", message: "invalid input syntax for type uuid: 'global'" } }
-        : { data: [{ status: "ready" }], error: null }
-      : table === "audit_events"
-        ? { data: [{ id: 1, action: "agent.updated", object_type: "agent", result: "success", created_at: "2026-07-22T03:00:00.000Z" }], error: null }
-      : { data: [], error: null };
-    return Promise.resolve(result).then(resolve, reject);
-  }) as OverviewQueryBuilder["then"];
-  return builder;
+function overviewApiResult(path: string): OverviewApiResult {
+  if (path.endsWith("/agent")) {
+    return {
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        agent: {
+          id: GLOBAL_AGENT_ID,
+          name: "PPID Agent",
+          description: "Layanan PPID",
+          instructions: "Jawab dari sumber resmi.",
+          fallback_message: "Informasi belum dapat diverifikasi.",
+        },
+      },
+    };
+  }
+  if (path.endsWith("/skills")) {
+    return {
+      ok: true,
+      status: 200,
+      error: null,
+      data: { skills: [{ agentId: GLOBAL_AGENT_ID, publicationStatus: "published", archivedAt: null }] },
+    };
+  }
+  if (path.endsWith("/knowledge")) {
+    return {
+      ok: true,
+      status: 200,
+      error: null,
+      data: { sources: [{ status: "ready" }] },
+    };
+  }
+  if (path.endsWith("/mcp/connections")) {
+    return {
+      ok: true,
+      status: 200,
+      error: null,
+      data: { connections: [{ status: "healthy" }] },
+    };
+  }
+  if (path.includes("/audit")) {
+    return {
+      ok: true,
+      status: 200,
+      error: null,
+      data: {
+        events: [{
+          id: 1,
+          action: "agent.updated",
+          object_type: "agent",
+          result: "success",
+          created_at: "2026-07-22T03:00:00.000Z",
+          metadata: { status: "draft" },
+        }],
+      },
+    };
+  }
+  throw new Error(`unexpected path ${path}`);
 }
 
 describe("workspace overview data loading", () => {
   beforeEach(() => {
-    createAdminSupabaseMock.mockReset();
+    apiServerRequest.mockReset();
   });
 
-  it("loads knowledge from the institution-owned Space instead of the legacy global sentinel", async () => {
-    const calls: OverviewQueryCall[] = [];
-    createAdminSupabaseMock.mockReturnValue({
-      from: (table: string) => overviewQueryBuilder(table, calls),
-    });
+  it("loads the institution workspace through the NestJS endpoints", async () => {
+    apiServerRequest.mockImplementation(async (path: string) => overviewApiResult(path));
 
     const view = await getWorkspaceOverview({
       institutionId: "institution-ppid",
@@ -168,18 +181,15 @@ describe("workspace overview data loading", () => {
     });
 
     expect(view.knowledgeCounts).toEqual({ ready: 1, processing: 0, failed: 0 });
-    expect(calls).toContainEqual({ table: "knowledge_spaces", column: "owner_scope", value: "institution" });
-    expect(calls).toContainEqual({ table: "knowledge_spaces", column: "institution_id", value: "institution-ppid" });
-    expect(calls).toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "space-ppid" });
-    expect(calls).not.toContainEqual({ table: "knowledge_sources", column: "knowledge_space_id", value: "global" });
-    expect(calls.some(({ table }) => table === "agent_test_scenarios" || table === "sandbox_runs")).toBe(false);
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/workspaces/ppid/agent");
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/workspaces/ppid/skills");
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/workspaces/ppid/knowledge");
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/workspaces/ppid/mcp/connections");
+    expect(apiServerRequest).toHaveBeenCalledWith("/api/workspaces/ppid/audit?limit=8");
   });
 
-  it("loads readiness from the singleton global Agent", async () => {
-    const calls: OverviewQueryCall[] = [];
-    createAdminSupabaseMock.mockReturnValue({
-      from: (table: string) => overviewQueryBuilder(table, calls),
-    });
+  it("loads readiness from the singleton global Agent payload", async () => {
+    apiServerRequest.mockImplementation(async (path: string) => overviewApiResult(path));
 
     await getWorkspaceOverview({
       institutionId: "institution-ppid",
@@ -187,15 +197,12 @@ describe("workspace overview data loading", () => {
       institutionSlug: "ppid",
     });
 
-    expect(calls).toContainEqual({ table: "agents", column: "id", value: GLOBAL_AGENT_ID });
-    expect(calls).toContainEqual({ table: "agents", column: "institution_id", value: null });
+    const agentCall = apiServerRequest.mock.calls.find(([path]) => path === "/api/workspaces/ppid/agent");
+    expect(agentCall).toBeTruthy();
   });
 
   it("normalizes summary activity without carrying audit metadata", async () => {
-    const calls: OverviewQueryCall[] = [];
-    createAdminSupabaseMock.mockReturnValue({
-      from: (table: string) => overviewQueryBuilder(table, calls),
-    });
+    apiServerRequest.mockImplementation(async (path: string) => overviewApiResult(path));
 
     const view = await getWorkspaceOverview({
       institutionId: "institution-ppid",
@@ -211,6 +218,5 @@ describe("workspace overview data loading", () => {
       createdAt: "2026-07-22T03:00:00.000Z",
     });
     expect(JSON.stringify(view.activity)).not.toContain("status");
-    expect(calls).toContainEqual({ table: "audit_events", column: "institution_id", value: "institution-ppid" });
   });
 });

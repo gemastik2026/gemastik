@@ -1,5 +1,4 @@
 import type { SkillPackageFile, SkillStudioState, SkillWorkingFile } from "./types";
-import type { CreatorWorkspaceSnapshot } from "@/lib/skill-creator/workspace-contracts";
 
 export type SkillStudioAction =
   | { type: "SET_FILES"; files: SkillWorkingFile[] }
@@ -65,43 +64,6 @@ export function toStudioState(loaded: {
     })),
     selectedPath: loaded.activePath,
     validation: loaded.validation,
-    dirty: false,
-  };
-}
-
-/**
- * Convert the server-owned Creator snapshot into the editor projection.
- * Checkpoint bytes remain server-owned; the editor only receives the
- * verified public metadata and content needed to render the draft.
- */
-export function creatorSnapshotToStudioState(input: {
-  snapshot: CreatorWorkspaceSnapshot;
-  sessionId: string;
-  skillId: string | null;
-  lockVersion: number | null;
-  publicationStatus?: SkillStudioState["publicationStatus"];
-  archivedAt?: string | null;
-}): SkillStudioState {
-  return {
-    skillId: input.skillId,
-    lockVersion: input.lockVersion,
-    publicationStatus: input.publicationStatus ?? "unpublished",
-    archivedAt: input.archivedAt ?? null,
-    files: input.snapshot.files.map((file) => ({
-      id: file.id,
-      path: file.path,
-      mimeType: file.mimeType,
-      byteSize: file.byteSize,
-      checksum: file.checksum,
-      isText: file.isText,
-      text: file.text,
-      stagedFileToken: null,
-      origin: { kind: "workspace", sessionId: input.sessionId, checksum: file.checksum },
-    })),
-    selectedPath: input.snapshot.files.some((file) => file.path === "SKILL.md")
-      ? "SKILL.md"
-      : (input.snapshot.files[0]?.path ?? "SKILL.md"),
-    validation: null,
     dirty: false,
   };
 }

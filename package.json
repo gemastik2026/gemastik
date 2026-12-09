@@ -4,6 +4,7 @@
   "private": true,
   "workspaces": [
     "systems/platform/web",
+    "systems/platform/api",
     "systems/ppid/mcp-server",
     "systems/ppid/web",
     "systems/dukcapil/mcp-server",

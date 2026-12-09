@@ -41,7 +41,6 @@ export default async function PlatformSkillsPage({ searchParams }: {
       <SkillCollection
         items={skills}
         skillsBasePath="/platform/skills"
-        creatorEnabled={process.env.SKILL_CREATOR_ENABLED === "true"}
         ownerFilter={ownerFilterValue}
         ownerOptions={ownerOptions.map((option) => ({ value: option.institutionId!, label: `${option.institutionName ?? option.institutionSlug} · ${option.institutionStatus === "active" ? "Aktif" : "Tidak aktif"}` }))}
         onReloadCollection={loadSkillCollectionAction}

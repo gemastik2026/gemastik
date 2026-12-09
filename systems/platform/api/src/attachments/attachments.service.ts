@@ -1,0 +1,393 @@
+import { createHash, randomUUID } from "node:crypto";
+import { Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { InjectDataSource } from "@nestjs/typeorm";
+import { DataSource } from "typeorm";
+import type { AppConfig } from "../config/configuration";
+import { AppError } from "../common/errors";
+import { StorageService } from "../storage/storage.service";
+import {
+  encryptAttachmentObject,
+  type AttachmentAad,
+} from "./crypto";
+import {
+  AttachmentInspectionError,
+  inspectAttachment,
+  MAX_ATTACHMENT_FILE_BYTES,
+} from "./inspection";
+
+export const NATIVE_IMAGE_MIMES = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/webp",
+]);
+
+export const PARSEABLE_DOCUMENT_MIMES = new Set([
+  "application/pdf",
+  "text/plain",
+  "text/markdown",
+  "text/x-markdown",
+  "text/html",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+]);
+
+type AttachmentRow = {
+  id: string;
+  conversation_id: string;
+  display_name: string;
+  declared_mime: string;
+  detected_mime: string | null;
+  byte_size: string | number;
+  checksum: string;
+  state: string;
+  object_ref: string;
+  object_iv: string;
+  object_authentication_tag: string;
+  expires_at: Date;
+  safe_failure_code: string | null;
+  created_at: Date;
+  updated_at: Date;
+};
+
+function sha256(value: string | Uint8Array): string {
+  return createHash("sha256").update(value).digest("hex");
+}
+
+@Injectable()
+export class AttachmentsService {
+  private readonly config: AppConfig;
+  private readonly key: Buffer;
+
+  constructor(
+    @InjectDataSource() private readonly dataSource: DataSource,
+    private readonly storage: StorageService,
+    configService: ConfigService,
+  ) {
+    this.config = configService.getOrThrow<AppConfig>("app");
+    this.key = Buffer.from(this.config.GOV_AGENT_ATTACHMENT_KEY, "base64");
+    if (this.key.byteLength !== 32) {
+      throw new Error("GOV_AGENT_ATTACHMENT_KEY must decode to 32 bytes");
+    }
+  }
+
+  private async assertConversation(
+    conversationId: string,
+    bindingHash: string,
+  ): Promise<void> {
+    const rows = await this.dataSource.query<Array<{ id: string }>>(
+      `select id from public.agent_conversations
+        where id = $1 and binding_hash = $2 limit 1`,
+      [conversationId, bindingHash],
+    );
+    if (!rows[0]) throw new AppError(404, "CONVERSATION_NOT_FOUND");
+  }
+
+  private async loadOwned(
+    conversationId: string,
+    attachmentId: string,
+    bindingHash: string,
+  ): Promise<AttachmentRow | null> {
+    await this.assertConversation(conversationId, bindingHash);
+    const rows = await this.dataSource.query<AttachmentRow[]>(
+      `select * from public.agent_attachments
+        where id = $1 and conversation_id = $2 limit 1`,
+      [attachmentId, conversationId],
+    );
+    return rows[0] ?? null;
+  }
+
+  async createUploadIntent(input: {
+    conversationId: string;
+    bindingHash: string;
+    displayName: string;
+    declaredMime: string;
+    declaredBytes: number;
+    idempotencyKey: string;
+  }): Promise<{ attachmentId: string; uploadUrl: string; expiresAt: string }> {
+    if (input.declaredBytes > MAX_ATTACHMENT_FILE_BYTES) {
+      throw new AppError(413, "FILE_TOO_LARGE");
+    }
+    await this.assertConversation(input.conversationId, input.bindingHash);
+
+    const requestHash = sha256(
+      JSON.stringify({
+        displayName: input.displayName,
+        declaredMime: input.declaredMime,
+        declaredBytes: input.declaredBytes,
+      }),
+    );
+    const existing = await this.dataSource.query<AttachmentRow[]>(
+      `select * from public.agent_attachments
+        where conversation_id = $1 and upload_intent_key = $2
+        limit 1`,
+      [input.conversationId, input.idempotencyKey],
+    );
+    if (existing[0]) {
+      if (existing[0].state !== "uploading") {
+        throw new AppError(409, "UPLOAD_INTENT_CONFLICT");
+      }
+      const presigned = await this.storage.presignUpload({
+        bucket: this.storage.buckets.staging,
+        key: existing[0].object_ref,
+        contentType: existing[0].declared_mime,
+      });
+      return {
+        attachmentId: existing[0].id,
+        uploadUrl: presigned.url,
+        expiresAt: existing[0].expires_at.toISOString(),
+      };
+    }
+
+    const id = randomUUID();
+    const stagingKey = `staging/${input.conversationId}/${id}`;
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    // The database requires a valid IV/tag shape even while the object is
+    // still uploading; they are replaced with the real values at finalize.
+    const placeholderIv = Buffer.alloc(12).toString("hex");
+    const placeholderTag = Buffer.alloc(16).toString("hex");
+
+    await this.dataSource.query(
+      `insert into public.agent_attachments
+         (id, conversation_id, display_name, declared_mime, byte_size, checksum,
+          state, object_ref, object_iv, object_authentication_tag, expires_at,
+          upload_intent_key, upload_intent_request_hash)
+       values ($1, $2, $3, $4, $5, $6, 'uploading', $7, $8, $9, $10, $11, $12)`,
+      [
+        id,
+        input.conversationId,
+        input.displayName,
+        input.declaredMime,
+        input.declaredBytes,
+        sha256(input.idempotencyKey),
+        stagingKey,
+        placeholderIv,
+        placeholderTag,
+        expiresAt,
+        input.idempotencyKey,
+        requestHash,
+      ],
+    );
+
+    const presigned = await this.storage.presignUpload({
+      bucket: this.storage.buckets.staging,
+      key: stagingKey,
+      contentType: input.declaredMime,
+    });
+    return { attachmentId: id, uploadUrl: presigned.url, expiresAt: expiresAt.toISOString() };
+  }
+
+  async finalizeUpload(input: {
+    conversationId: string;
+    attachmentId: string;
+    bindingHash: string;
+    idempotencyKey: string;
+  }): Promise<void> {
+    const attachment = await this.loadOwned(
+      input.conversationId,
+      input.attachmentId,
+      input.bindingHash,
+    );
+    if (!attachment) throw new AppError(404, "NOT_FOUND");
+    if (attachment.state !== "uploading") return;
+
+    const stagingKey = attachment.object_ref;
+    let bytes: Buffer;
+    try {
+      bytes = await this.storage.getObjectBytes(
+        this.storage.buckets.staging,
+        stagingKey,
+      );
+    } catch {
+      throw new AppError(422, "DOWNLOAD_FAILED");
+    }
+    if (bytes.byteLength > MAX_ATTACHMENT_FILE_BYTES) {
+      throw new AppError(413, "FILE_TOO_LARGE");
+    }
+
+    let inspection;
+    try {
+      inspection = inspectAttachment(bytes, attachment.declared_mime);
+    } catch (error) {
+      if (error instanceof AttachmentInspectionError) {
+        await this.dataSource.query(
+          `update public.agent_attachments
+              set state = 'failed', safe_failure_code = $2, updated_at = now()
+            where id = $1`,
+          [attachment.id, error.code],
+        );
+        throw new AppError(422, error.code);
+      }
+      throw error;
+    }
+
+    const aad: AttachmentAad = {
+      conversationId: input.conversationId,
+      attachmentId: input.attachmentId,
+      purpose: "original",
+    };
+    const encrypted = encryptAttachmentObject(bytes, this.key, aad);
+    const finalKey = `encrypted/${input.conversationId}/${input.attachmentId}`;
+
+    await this.storage.putObject({
+      bucket: this.storage.buckets.attachments,
+      key: finalKey,
+      body: Buffer.from(encrypted.ciphertext),
+      contentType: "application/octet-stream",
+    });
+
+    await this.dataSource.query(
+      `update public.agent_attachments
+          set object_ref = $2,
+              object_iv = $3,
+              object_authentication_tag = $4,
+              checksum = $5,
+              detected_mime = $6,
+              byte_size = $7,
+              state = 'ready',
+              safe_failure_code = null,
+              updated_at = now()
+        where id = $1`,
+      [
+        attachment.id,
+        finalKey,
+        Buffer.from(encrypted.iv).toString("hex"),
+        Buffer.from(encrypted.authenticationTag).toString("hex"),
+        sha256(bytes),
+        inspection.detectedMime,
+        bytes.byteLength,
+      ],
+    );
+
+    if (PARSEABLE_DOCUMENT_MIMES.has(inspection.detectedMime)) {
+      await this.dataSource.query(
+        `insert into public.agent_attachment_artifacts
+           (attachment_id, processing_state, expires_at, location_summary)
+         values ($1, 'pending', $2, '')
+         on conflict (attachment_id) do nothing`,
+        [attachment.id, attachment.expires_at],
+      );
+      await this.dataSource.query(
+        `insert into public.agent_attachment_jobs
+           (attachment_id, job_kind, idempotency_key)
+         values ($1, 'parse_document', $2)
+         on conflict (idempotency_key) do nothing`,
+        [
+          attachment.id,
+          `parse-${attachment.id}-${sha256(bytes)}`,
+        ],
+      );
+    }
+
+    await this.storage
+      .deleteObject(this.storage.buckets.staging, stagingKey)
+      .catch(() => undefined);
+    await this.dataSource.query(
+      `select public.touch_agent_session($1, $2)`,
+      [input.conversationId, input.bindingHash],
+    );
+  }
+
+  async status(input: {
+    conversationId: string;
+    attachmentId: string;
+    bindingHash: string;
+  }) {
+    const attachment = await this.loadOwned(
+      input.conversationId,
+      input.attachmentId,
+      input.bindingHash,
+    );
+    if (!attachment) throw new AppError(404, "NOT_FOUND");
+    const mime = attachment.detected_mime ?? attachment.declared_mime;
+    const transportState =
+      attachment.state === "ready" || attachment.state === "attached_to_form"
+        ? "ready"
+        : attachment.state;
+    let contextState: "pending" | "ready" | "failed" | "unavailable";
+    let failureCode: string | null =
+      transportState === "ready" ? null : attachment.safe_failure_code;
+
+    if (NATIVE_IMAGE_MIMES.has(mime)) {
+      contextState = "ready";
+    } else if (PARSEABLE_DOCUMENT_MIMES.has(mime)) {
+      const artifact = await this.dataSource.query<
+        Array<{ processing_state: string; safe_failure_code: string | null }>
+      >(
+        `select processing_state, safe_failure_code
+           from public.agent_attachment_artifacts where attachment_id = $1`,
+        [attachment.id],
+      );
+      contextState =
+        artifact[0]?.processing_state === "ready"
+          ? "ready"
+          : artifact[0]?.processing_state === "failed"
+            ? "failed"
+            : "pending";
+      if (contextState === "failed") {
+        failureCode = artifact[0]?.safe_failure_code ?? null;
+      }
+    } else {
+      contextState = "unavailable";
+    }
+    return { transportState, contextState, failureCode };
+  }
+
+  async deleteAttachment(input: {
+    conversationId: string;
+    attachmentId: string;
+    bindingHash: string;
+  }): Promise<void> {
+    const attachment = await this.loadOwned(
+      input.conversationId,
+      input.attachmentId,
+      input.bindingHash,
+    );
+    if (!attachment) throw new AppError(404, "NOT_FOUND");
+    const bucket = attachment.object_ref.startsWith("staging/")
+      ? this.storage.buckets.staging
+      : this.storage.buckets.attachments;
+    await this.storage
+      .deleteObject(bucket, attachment.object_ref)
+      .catch(() => undefined);
+    await this.dataSource.query(
+      `delete from public.agent_attachments where id = $1`,
+      [attachment.id],
+    );
+  }
+
+  async retryProcessing(input: {
+    conversationId: string;
+    attachmentId: string;
+    bindingHash: string;
+  }): Promise<void> {
+    const attachment = await this.loadOwned(
+      input.conversationId,
+      input.attachmentId,
+      input.bindingHash,
+    );
+    if (!attachment) throw new AppError(404, "NOT_FOUND");
+    const retryable = new Set([
+      "TRANSIENT_ERROR",
+      "VIRUS_SCAN_FAILED",
+      "PROCESSING_TIMEOUT",
+    ]);
+    if (!retryable.has(attachment.safe_failure_code ?? "")) {
+      throw new AppError(409, "NOT_RETRYABLE");
+    }
+    await this.dataSource.query(
+      `update public.agent_attachments
+          set state = 'processing', safe_failure_code = null, updated_at = now()
+        where id = $1`,
+      [attachment.id],
+    );
+    await this.dataSource.query(
+      `insert into public.agent_attachment_jobs
+         (attachment_id, job_kind, idempotency_key)
+       values ($1, 'virus_scan', $2)
+       on conflict (idempotency_key) do nothing`,
+      [attachment.id, `retry-${attachment.id}-${randomUUID()}`],
+    );
+  }
+}

@@ -2,14 +2,11 @@ import { notFound } from "next/navigation";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { getPpidSkillPreviewKey } from "@/components/skill-studio/ppid-skill-conversation-preview";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
-import { createSkillRevisionService } from "@/lib/skills/service";
-import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { projectSkillMarkdown } from "@/lib/skills/skill-md";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { toStudioState } from "@/lib/skills/editor-state";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
-import { getSkillTarget } from "@/lib/skills/queries";
+import { getSkillTargetFromApi } from "@/lib/skills/api-client";
 import {
   saveSkillStudioAction,
   loadLatestSkillStudioAction,
@@ -26,13 +23,22 @@ export default async function EditSkillPage({
   const { institutionSlug, skillId } = await params;
   const management = await requireInstitutionManagementContext(institutionSlug);
 
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillRevisionService(repository);
-  const loadStudio = getSkillTarget({ management, skillId }).then((target) => service.load({
-    scope: target.targetScope,
-    agentId: GLOBAL_AGENT_ID,
-    skillId,
-  }));
+  const loadStudio = getSkillTargetFromApi(management, skillId).then((target) => {
+    const editor = target.detail.editor;
+    return {
+      state: toStudioState({
+        skillId: editor.skillId,
+        expectedLockVersion: editor.expectedLockVersion,
+        publicationStatus: target.skill.publicationStatus,
+        archivedAt: target.skill.archivedAt,
+        files: editor.files,
+        activePath: editor.activePath,
+        validation: editor.validation,
+      }),
+      packageRevisionId: editor.packageRevisionId,
+      files: editor.files,
+    };
+  });
 
   const [loaded, mcpConnections, mcpError] = await Promise.all([
     loadStudio,
@@ -42,7 +48,7 @@ export default async function EditSkillPage({
     ),
   ]).then(([studio, [connections, error]]) => [studio, connections, error] as const).catch(() => notFound());
 
-  const state = toStudioState(loaded);
+  const state = loaded.state;
   const packageRevisionId = loaded.packageRevisionId;
   const basePath = `/workspace/${institutionSlug}/skills`;
 

@@ -41,9 +41,6 @@ suite("platform resource scope boundaries", () => {
   let platformConnectionId: string = "";
   let tenantSkillId: string = "";
   let tenantConnectionId: string = "";
-  let systemWorkflowId: string = "";
-  let systemWorkflowRevisionId: string = "";
-  let systemWorkflowLockVersion = 0;
   const mcpConnectionIds: string[] = [];
 
   beforeAll(async () => {
@@ -242,73 +239,5 @@ suite("platform resource scope boundaries", () => {
     if (toolsResp.data && toolsResp.data.length > 0) {
       expect(toolsResp.data[0]).toHaveProperty("qualified_name");
     }
-  });
-
-  it("system workflow is seeded as a published platform row", async () => {
-    const { data, error } = await admin!.from("skills")
-      .select("id, owner_scope, institution_id, system_role, publication_status, archived_at, lock_version, package_revision_id")
-      .eq("system_role", "skill_creator_workflow")
-      .maybeSingle();
-    expect(error).toBeNull();
-    expect(data).not.toBeNull();
-    systemWorkflowId = data!.id;
-    systemWorkflowRevisionId = data!.package_revision_id;
-    systemWorkflowLockVersion = data!.lock_version;
-    expect(data!.owner_scope).toBe("platform");
-    expect(data!.institution_id).toBeNull();
-    expect(data!.system_role).toBe("skill_creator_workflow");
-    expect(data!.publication_status).toBe("published");
-    expect(data!.archived_at).toBeNull();
-  });
-
-  it("platform admin can save a new revision of the system workflow through the scoped lifecycle RPC", async () => {
-    expect(systemWorkflowId).not.toBe("");
-    const result = await rpcCall(admin!, "commit_skill_revision", {
-      p_actor_id: userIds[0], p_owner_scope: "platform", p_institution_id: null,
-      p_agent_id: GLOBAL_AGENT_ID, p_skill_id: systemWorkflowId,
-      p_expected_lock_version: systemWorkflowLockVersion,
-      p_name: `system-workflow-${tag}`, p_description: "Platform scope test",
-      p_source: "manual", p_root_checksum: "a".repeat(64),
-      p_file_manifest: [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "a".repeat(64), is_text: true, storage_key: `platform/${GLOBAL_AGENT_ID}/system-workflow/test.md` }],
-    }).retry(false);
-    expect(result.error).toBeNull();
-    const { data: after } = await admin!.from("skills")
-      .select("owner_scope, institution_id, system_role, lock_version")
-      .eq("id", systemWorkflowId)
-      .single();
-    expect(after!.owner_scope).toBe("platform");
-    expect(after!.institution_id).toBeNull();
-    expect(after!.system_role).toBe("skill_creator_workflow");
-    systemWorkflowLockVersion = after!.lock_version;
-  });
-
-  it("institution admin cannot call the platform-scoped lifecycle RPC for the system workflow", async () => {
-    const tenant = await authenticatedClient(emails[1], password);
-    const result = await rpcCall(tenant, "commit_skill_revision", {
-      p_actor_id: userIds[1], p_owner_scope: "platform", p_institution_id: null,
-      p_agent_id: GLOBAL_AGENT_ID, p_skill_id: systemWorkflowId,
-      p_expected_lock_version: systemWorkflowLockVersion,
-      p_name: "not-allowed", p_description: "not allowed",
-      p_source: "manual", p_root_checksum: "b".repeat(64),
-      p_file_manifest: [{ path: "SKILL.md", mime_type: "text/markdown", byte_size: 10, checksum: "b".repeat(64), is_text: true, storage_key: `platform/${GLOBAL_AGENT_ID}/system-workflow/denied.md` }],
-    }).retry(false);
-    expect(result.error).not.toBeNull();
-    expect(result.error?.code).toBe("42501");
-  });
-
-  it("a second row with the same system_role fails with a unique violation", async () => {
-    const { error } = await admin!.from("skills").insert({
-      agent_id: GLOBAL_AGENT_ID,
-      name: `duplicate-system-role-${tag}`,
-      description: "Duplicate system role",
-      instructions: "",
-      owner_scope: "platform",
-      institution_id: null,
-      system_role: "skill_creator_workflow",
-      publication_status: "published",
-      package_revision_id: systemWorkflowRevisionId,
-      sort_order: 1,
-    });
-    expect(error?.code).toBe("23505");
   });
 });

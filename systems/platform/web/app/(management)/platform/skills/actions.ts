@@ -3,39 +3,27 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin, requirePlatformManagementContext } from "@/lib/auth/access";
-import { createSkillRevisionService, createSkillLifecycleService } from "@/lib/skills/service";
-import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { skillCommitInputSchema } from "@/lib/skills/schema";
 import { parseSkillUploadWithBytes } from "@/lib/skills/archive";
 import { SkillPackageError } from "@/lib/skills/errors";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { platformScope, type SkillMutationContext } from "@/lib/resources/scope";
-import { resolvePlatformOwnerTarget } from "@/lib/resources/owner-target";
 import { resourceRevalidationPaths } from "@/lib/resources/cache";
 import type { ResourceScope } from "@/lib/resources/scope";
 import { getSkillCollection, getSkillTarget } from "@/lib/skills/queries";
 import type { ManagementActorContext } from "@/lib/resources/management-context";
 import type { SkillEditorState, SkillStudioState, SkillValidationResult, SkillWorkingFile } from "@/lib/skills/types";
 import { managementFailure, managementSuccess, type ManagementActionResult } from "@/lib/management/action-result";
-import { GENERATION_MODEL } from "@/lib/ai/types";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
 import type { McpReferenceConnection } from "@/lib/skills/mcp-reference";
-import { getCreatorWorkspaceManager } from "@/lib/skill-creator/workspace-manager";
-import { CreatorWorkspaceError, type CreatorWorkspaceSeedFile } from "@/lib/skill-creator/workspace-contracts";
-import { validatePackageFilesWithBytes } from "@/lib/skills/validator";
+import {
+  duplicateSkillInApi,
+  getSkillTargetFromApi,
+  hardDeleteSkillInApi,
+  saveSkillToApi,
+  validateSkillFromApi,
+} from "@/lib/skills/api-client";
+import { apiServerRequest } from "@/lib/api/server-request";
 
-type CreatorSessionSaveData = {
-  skillId: string;
-  packageId: string;
-  revisionId: string;
-  lockVersion: number;
-  rootChecksum: string;
-  workspaceVersion: number;
-};
-
-/** Revalidates the Platform Skills collection/detail and, for an
- * institution-owned skill, the actual owner's workspace after a mutation. */
 function revalidateSkillPortals(scope: ResourceScope, skillId?: string) {
   for (const path of resourceRevalidationPaths({ domain: "skills", scope, resourceId: skillId })) {
     revalidatePath(path);
@@ -45,136 +33,27 @@ function revalidateSkillPortals(scope: ResourceScope, skillId?: string) {
 async function platformSkillMutationContext(
   management: ManagementActorContext,
   skillId: string,
-): Promise<SkillMutationContext> {
+): Promise<ResourceScope> {
   const target = await getSkillTarget({ management, skillId });
+  return target.targetScope;
+}
+
+function editorFromDetail(detail: Awaited<ReturnType<typeof getSkillTargetFromApi>>): SkillEditorState {
+  const editor = detail.detail.editor;
   return {
-    management,
-    targetScope: target.targetScope,
+    mode: editor.skillId ? "edit" : "create",
+    source: editor.source as SkillEditorState["source"],
     agentId: GLOBAL_AGENT_ID,
+    skillId: editor.skillId,
+    packageId: editor.packageId,
+    packageRevisionId: editor.packageRevisionId,
+    stagedUploadId: null,
+    expectedLockVersion: editor.expectedLockVersion,
+    activePath: editor.activePath,
+    files: editor.files,
+    validation: editor.validation,
+    dirty: false,
   };
-}
-
-function creatorWorkspaceFailure(error: unknown): ManagementActionResult<never> {
-  if (error instanceof CreatorWorkspaceError && error.code === "CREATOR_WORKSPACE_CONFLICT") {
-    return managementFailure("conflict", "Workspace Creator telah berubah. Muat versi terbaru sebelum menyimpan.");
-  }
-  if (error instanceof CreatorWorkspaceError && error.code === "CREATOR_SESSION_GONE") {
-    return managementFailure("unavailable", "Sesi Creator sudah berakhir. Mulai sesi baru dari draft terakhir.");
-  }
-  return managementFailure("unavailable", "Workspace Creator tidak dapat digunakan.");
-}
-
-function creatorValidationFailure(error: unknown): ManagementActionResult<never> {
-  if (error instanceof CreatorWorkspaceError) return creatorWorkspaceFailure(error);
-  const path = error && typeof error === "object" && "path" in error
-    ? (error as { path?: unknown }).path
-    : null;
-  const message = error instanceof Error ? error.message : "Paket skill tidak valid.";
-  return managementFailure("validation", message, {
-    fieldErrors: typeof path === "string" ? { [path]: [message] } : undefined,
-  });
-}
-
-function creatorFilesForCommit(files: CreatorWorkspaceSeedFile[]) {
-  return files.map(({ path, bytes }) => ({ path, bytes }));
-}
-
-export async function saveCreatorSessionAction(
-  sessionId: string,
-  expectedWorkspaceVersion: number,
-  expectedLockVersion: number,
-  ownerRequest?: SkillStudioState["ownerRequest"],
-): Promise<ManagementActionResult<CreatorSessionSaveData>> {
-  const management = await requirePlatformManagementContext();
-  if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1 ||
-      !Number.isInteger(expectedLockVersion) || expectedLockVersion < 0) {
-    return managementFailure("validation", "Versi workspace atau lock tidak valid.");
-  }
-
-  const scope = platformScope();
-  const manager = getCreatorWorkspaceManager();
-  try {
-    return await manager.withStablePackage({
-      actorId: management.actorId,
-      scope,
-      sessionId,
-      expectedWorkspaceVersion,
-    }, async (checkpoint) => {
-      if (checkpoint.info.target.expectedLockVersion !== expectedLockVersion) {
-        return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
-      }
-
-      const repository = createSupabaseSkillRepository();
-      const service = createSkillRevisionService(repository);
-      const targetScope = checkpoint.info.target.skillId
-        ? (await getSkillTarget({
-            management,
-            skillId: checkpoint.info.target.skillId,
-          })).targetScope
-        : await resolvePlatformOwnerTarget(await requirePlatformAdmin(), ownerRequest ?? { kind: "platform" });
-      const result = await service.commit({
-        management,
-        targetScope,
-        agentId: checkpoint.info.target.agentId,
-        skillId: checkpoint.info.target.skillId,
-        packageId: checkpoint.info.target.packageId,
-        stagedUploadId: null,
-        expectedLockVersion,
-        source: "ai",
-        modelName: GENERATION_MODEL,
-        files: creatorFilesForCommit(checkpoint.files),
-      });
-
-      if (result.status === "success") {
-        revalidateSkillPortals(targetScope, result.skillId);
-        return managementSuccess("Skill tersimpan.", {
-          ...result,
-          workspaceVersion: checkpoint.info.snapshot.workspaceVersion,
-        });
-      }
-      if (result.status === "conflict") {
-        return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
-      }
-      if (result.status === "validation") {
-        return managementFailure("validation", result.message, {
-          fieldErrors: result.validation?.errors.reduce<Record<string, string[]>>((fields, issue) => {
-            if (issue.path) fields[issue.path] = [issue.message];
-            return fields;
-          }, {}),
-        });
-      }
-      return managementFailure("unavailable", "Skill tidak dapat disimpan. Draft Creator tetap tersedia.");
-    });
-  } catch (error) {
-    return creatorWorkspaceFailure(error);
-  }
-}
-
-export async function validateCreatorSessionAction(
-  sessionId: string,
-  expectedWorkspaceVersion: number,
-): Promise<ManagementActionResult<SkillValidationResult>> {
-  const actor = await requirePlatformAdmin();
-  if (!Number.isInteger(expectedWorkspaceVersion) || expectedWorkspaceVersion < 1) {
-    return managementFailure("validation", "Versi workspace tidak valid.");
-  }
-
-  const scope = platformScope();
-  let checkpoint: Awaited<ReturnType<ReturnType<typeof getCreatorWorkspaceManager>["readStablePackage"]>>;
-  try {
-    checkpoint = await getCreatorWorkspaceManager().readStablePackage({
-      actorId: actor.id,
-      scope,
-      sessionId,
-      expectedWorkspaceVersion,
-    });
-    const validated = validatePackageFilesWithBytes(
-      checkpoint.files.map((file) => ({ id: crypto.randomUUID(), path: file.path, bytes: file.bytes })),
-    );
-    return managementSuccess("Validasi sukses.", validated.package.validation);
-  } catch (error) {
-    return creatorValidationFailure(error);
-  }
 }
 
 export async function saveSkillAction(
@@ -183,50 +62,50 @@ export async function saveSkillAction(
 ): Promise<ManagementActionResult<{ skillId: string; packageId: string; revisionId: string; lockVersion: number; rootChecksum: string }>> {
   const management = await requirePlatformManagementContext();
 
-  const parsed = skillCommitInputSchema.safeParse({
-    agentId: state.agentId,
-    skillId: state.skillId,
-    expectedLockVersion: state.expectedLockVersion,
-    source: state.source,
-    modelName: GENERATION_MODEL,
-    files: state.files,
-  });
+  const parsed = z.object({
+    skillId: z.uuid().nullable(),
+    expectedLockVersion: z.number().int().nonnegative(),
+    source: z.enum(["manual", "ai", "import", "duplicate", "evaluation", "migration"]),
+    files: z.array(z.object({
+      id: z.uuid(),
+      path: z.string(),
+      mimeType: z.string(),
+      byteSize: z.number(),
+      checksum: z.string(),
+      isText: z.boolean(),
+      text: z.string().nullable(),
+      stagedFileToken: z.uuid().nullable(),
+    })).min(1),
+  }).safeParse(state);
   if (!parsed.success) {
     return managementFailure("validation", "Periksa input skill sebelum menyimpan.", {
       fieldErrors: parsed.error.flatten().fieldErrors,
     });
   }
 
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillRevisionService(repository);
+  const ownerInstitutionId = !state.skillId && ownerRequest?.kind === "institution"
+    ? ownerRequest.institutionId
+    : null;
 
-  const files: Array<{ path: string; bytes: Uint8Array }> = [];
-  for (const file of parsed.data.files) {
-    const encoder = new TextEncoder();
-    const bytes = file.isText && file.text !== null
-      ? encoder.encode(file.text)
-      : new Uint8Array();
-    files.push({ path: file.path, bytes });
-  }
-
-  const targetScope = parsed.data.skillId
-    ? (await getSkillTarget({ management, skillId: parsed.data.skillId })).targetScope
-    : await resolvePlatformOwnerTarget(await requirePlatformAdmin(), ownerRequest ?? { kind: "platform" });
-  const result = await service.commit({
-    management,
-    targetScope,
-    agentId: parsed.data.agentId,
-    skillId: parsed.data.skillId,
-    packageId: state.packageId,
-    stagedUploadId: null,
-    expectedLockVersion: parsed.data.expectedLockVersion,
-    source: parsed.data.source,
-    modelName: GENERATION_MODEL,
-    files,
+  const result = await saveSkillToApi(management, {
+    skillId: state.skillId,
+    expectedLockVersion: state.expectedLockVersion,
+    source: state.source,
+    ownerInstitutionId,
+    files: state.files as SkillWorkingFile[],
   });
 
   if (result.status === "success") {
-    revalidateSkillPortals(targetScope, result.skillId);
+    const scope: ResourceScope = state.skillId
+      ? await platformSkillMutationContext(management, result.skillId)
+      : ownerInstitutionId
+        ? { kind: "institution", institutionId: ownerInstitutionId, institutionSlug: "" }
+        : { kind: "platform" };
+    if (scope.kind === "institution" && !scope.institutionSlug) {
+      revalidatePath("/platform/skills");
+    } else {
+      revalidateSkillPortals(scope, result.skillId);
+    }
     return managementSuccess("Skill tersimpan.", {
       skillId: result.skillId,
       packageId: result.packageId,
@@ -239,7 +118,9 @@ export async function saveSkillAction(
   if (result.status === "conflict") {
     return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
   }
-
+  if (result.status === "validation") {
+    return managementFailure("validation", result.message, { fieldErrors: result.validation?.errors as never });
+  }
   return managementFailure("unavailable", "Skill tidak dapat disimpan. Input lokal tetap tersedia.");
 }
 
@@ -295,7 +176,6 @@ export async function inspectSkillUploadAction(
 
   try {
     const parsed = await parseSkillUploadWithBytes({ fileName, bytes });
-
     return managementSuccess("Paket skill siap diimpor.", {
       files: parsed.package.files.map((f) => ({
         id: f.id,
@@ -323,14 +203,8 @@ export async function loadLatestSkillAction(
   skillId: string,
 ): Promise<SkillEditorState> {
   const management = await requirePlatformManagementContext();
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillRevisionService(repository);
-  const target = await getSkillTarget({ management, skillId });
-  return service.load({
-    scope: target.targetScope,
-    agentId: GLOBAL_AGENT_ID,
-    skillId: z.string().uuid().parse(skillId),
-  });
+  const target = await getSkillTargetFromApi(management, z.uuid().parse(skillId));
+  return editorFromDetail(target);
 }
 
 export async function duplicateSkillAction(
@@ -339,35 +213,20 @@ export async function duplicateSkillAction(
   expectedLockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
   const management = await requirePlatformManagementContext();
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillLifecycleService(repository);
-
-  try {
-    const context = await platformSkillMutationContext(management, sourceSkillId);
-    const source = await getSkillTarget({ management, skillId: sourceSkillId });
-    if (source.skill.lockVersion !== expectedLockVersion) {
-      return managementFailure("conflict", "Gagal menduplikasi karena perubahan bersamaan.");
-    }
-    const result = await service.duplicate(context, sourceSkillId, {
-      name: duplicateName.trim() || `${source.skill.name} salinan`,
-    });
-    if (result.status !== "success") {
-      return result.status === "conflict"
-        ? managementFailure("conflict", result.message)
-        : managementFailure("unavailable", "Skill tidak dapat diduplikasi.");
-    }
-
-    revalidateSkillPortals(source.targetScope, result.skillId);
-    return managementSuccess("Skill berhasil diduplikasi.", {
-      skillId: result.skillId,
-      lockVersion: result.lockVersion,
-    });
-  } catch (error) {
-    if (error && typeof error === "object" && "code" in error && (error as { code?: string }).code === "EDIT_CONFLICT") {
-      return managementFailure("conflict", "Gagal menduplikasi karena perubahan bersamaan.");
-    }
-    return managementFailure("unavailable", "Skill tidak dapat diduplikasi.");
+  const result = await duplicateSkillInApi(management, sourceSkillId, {
+    name: duplicateName.trim() || undefined,
+    expectedLockVersion,
+  });
+  if (result.status !== "success") {
+    return result.status === "conflict"
+      ? managementFailure("conflict", result.message)
+      : managementFailure("unavailable", "Skill tidak dapat diduplikasi.");
   }
+  revalidatePath("/platform/skills");
+  return managementSuccess("Skill berhasil diduplikasi.", {
+    skillId: result.skillId,
+    lockVersion: result.lockVersion,
+  });
 }
 
 export async function duplicateSkillCollectionAction(
@@ -409,134 +268,85 @@ export async function deleteSkillAction(
 ): Promise<ManagementActionResult<undefined>> {
   const management = await requirePlatformManagementContext();
   const target = await getSkillTarget({ management, skillId });
-  const service = createSkillLifecycleService(createSupabaseSkillRepository());
-  const result = await service.hardDelete({
-    management,
-    targetScope: target.targetScope,
-    agentId: GLOBAL_AGENT_ID,
-  }, skillId, target.skill.lockVersion);
+  const result = await hardDeleteSkillInApi(management, skillId, target.skill.lockVersion);
   if (result.status !== "success") {
     return managementFailure("unavailable", "Skill tidak dapat dihapus.");
   }
-
   revalidateSkillPortals(target.targetScope, skillId);
   return managementSuccess("Skill berhasil dihapus.", undefined);
+}
+
+async function changePublication(
+  skillId: string,
+  lockVersion: number,
+  status: "published" | "unpublished",
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  const management = await requirePlatformManagementContext();
+  const target = await getSkillTarget({ management, skillId });
+  const endpoint = `/api/platform/skills/${skillId}/publication`;
+  const result = await apiServerRequest<{ lock_version?: number }>(endpoint, {
+    method: "POST",
+    body: { expectedLockVersion: lockVersion, status },
+  });
+  if (!result.ok) {
+    if (result.status === 409) return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+    return managementFailure("unavailable", "Skill tidak dapat dipublikasikan.");
+  }
+  revalidateSkillPortals(target.targetScope, skillId);
+  return managementSuccess(
+    status === "published" ? "Skill berhasil dipublikasikan." : "Publikasi skill berhasil diturunkan.",
+    { skillId, lockVersion: result.data?.lock_version ?? lockVersion },
+  );
 }
 
 export async function publishSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const management = await requirePlatformManagementContext();
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillLifecycleService(repository);
-  const context = await platformSkillMutationContext(management, skillId);
-
-  const result = await service.publish(
-    context,
-    skillId,
-    lockVersion,
-  );
-
-  if (result.status === "conflict") {
-    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
-  }
-  if (result.status !== "success") {
-    return managementFailure("unavailable", "Skill tidak dapat dipublikasikan.");
-  }
-
-  revalidateSkillPortals(context.targetScope, skillId);
-  return managementSuccess("Skill berhasil dipublikasikan.", {
-    skillId: result.skillId,
-    lockVersion: result.lockVersion,
-  });
+  return changePublication(skillId, lockVersion, "published");
 }
 
 export async function unpublishSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
+  return changePublication(skillId, lockVersion, "unpublished");
+}
+
+async function changeLifecycle(
+  skillId: string,
+  lockVersion: number,
+  action: "archive" | "restore",
+): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
   const management = await requirePlatformManagementContext();
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillLifecycleService(repository);
-  const context = await platformSkillMutationContext(management, skillId);
-
-  const result = await service.unpublish(
-    context,
-    skillId,
-    lockVersion,
+  const target = await getSkillTarget({ management, skillId });
+  const result = await apiServerRequest<{ lock_version?: number }>(
+    `/api/platform/skills/${skillId}/${action}`,
+    { method: "POST", body: { expectedLockVersion: lockVersion } },
   );
-
-  if (result.status === "conflict") {
-    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+  if (!result.ok) {
+    if (result.status === 409) return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
+    return managementFailure("unavailable", action === "archive" ? "Skill tidak dapat diarsipkan." : "Skill tidak dapat dipulihkan.");
   }
-  if (result.status !== "success") {
-    return managementFailure("unavailable", "Publikasi skill tidak dapat diturunkan.");
-  }
-
-  revalidateSkillPortals(context.targetScope, skillId);
-  return managementSuccess("Publikasi skill berhasil diturunkan.", {
-    skillId: result.skillId,
-    lockVersion: result.lockVersion,
-  });
+  revalidateSkillPortals(target.targetScope, skillId);
+  return managementSuccess(
+    action === "archive" ? "Skill berhasil diarsipkan." : "Skill berhasil dipulihkan.",
+    { skillId, lockVersion: result.data?.lock_version ?? lockVersion },
+  );
 }
 
 export async function archiveSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const management = await requirePlatformManagementContext();
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillLifecycleService(repository);
-  const context = await platformSkillMutationContext(management, skillId);
-
-  const result = await service.archive(
-    context,
-    skillId,
-    lockVersion,
-  );
-
-  if (result.status === "conflict") {
-    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
-  }
-  if (result.status !== "success") {
-    return managementFailure("unavailable", "Skill tidak dapat diarsipkan.");
-  }
-
-  revalidateSkillPortals(context.targetScope, skillId);
-  return managementSuccess("Skill berhasil diarsipkan.", {
-    skillId: result.skillId,
-    lockVersion: result.lockVersion,
-  });
+  return changeLifecycle(skillId, lockVersion, "archive");
 }
 
 export async function restoreSkillAction(
   skillId: string,
   lockVersion: number,
 ): Promise<ManagementActionResult<{ skillId: string; lockVersion: number }>> {
-  const management = await requirePlatformManagementContext();
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillLifecycleService(repository);
-  const context = await platformSkillMutationContext(management, skillId);
-
-  const result = await service.restore(
-    context,
-    skillId,
-    lockVersion,
-  );
-
-  if (result.status === "conflict") {
-    return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
-  }
-  if (result.status !== "success") {
-    return managementFailure("unavailable", "Skill tidak dapat dipulihkan.");
-  }
-
-  revalidateSkillPortals(context.targetScope, skillId);
-  return managementSuccess("Skill berhasil dipulihkan.", {
-    skillId: result.skillId,
-    lockVersion: result.lockVersion,
-  });
+  return changeLifecycle(skillId, lockVersion, "restore");
 }
 
 export async function hardDeleteSkillAction(
@@ -544,24 +354,15 @@ export async function hardDeleteSkillAction(
   lockVersion: number,
 ): Promise<ManagementActionResult<undefined>> {
   const management = await requirePlatformManagementContext();
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillLifecycleService(repository);
-  const context = await platformSkillMutationContext(management, skillId);
-
-  const result = await service.hardDelete(
-    context,
-    skillId,
-    lockVersion,
-  );
-
+  const target = await getSkillTarget({ management, skillId });
+  const result = await hardDeleteSkillInApi(management, skillId, lockVersion);
   if (result.status === "conflict") {
     return managementFailure("conflict", "Skill telah diubah oleh pengguna lain.");
   }
   if (result.status !== "success") {
-    return managementFailure("unknown", result.status === "unknown" ? result.message : "Skill tidak dapat dihapus.");
+    return managementFailure("unknown", "Skill tidak dapat dihapus.");
   }
-
-  revalidateSkillPortals(context.targetScope, skillId);
+  revalidateSkillPortals(target.targetScope, skillId);
   return managementSuccess("Skill berhasil dihapus permanen.", undefined);
 }
 
@@ -593,14 +394,11 @@ export async function inspectSkillUploadStudioAction(
 }
 
 export async function validateSkillStudioAction(
-  _files: SkillWorkingFile[],
+  files: SkillWorkingFile[],
 ): Promise<ManagementActionResult<SkillValidationResult>> {
-  await requirePlatformAdmin();
-  return managementSuccess("Validasi sukses.", {
-    status: "valid",
-    errors: [],
-    warnings: [],
-  });
+  const management = await requirePlatformManagementContext();
+  const validation = await validateSkillFromApi(management, files);
+  return managementSuccess("Validasi selesai.", validation);
 }
 
 export async function loadLatestSkillStudioAction(
@@ -622,13 +420,7 @@ export async function loadLatestSkillStudioAction(
   };
 }
 
-export async function loadSkillCollectionAction(): Promise<{ skills: Array<{
-  id: string; name: string; description: string;
-  publicationStatus: "published" | "unpublished";
-  archivedAt: string | null; activePackageRevisionId: string;
-  lockVersion: number; updatedAt: string;
-  owner: import("@/lib/resources/management-context").ResourceOwnerSummary;
-}> }> {
+export async function loadSkillCollectionAction(): Promise<{ skills: import("@/lib/skills/types").SkillSummary[] }> {
   const management = await requirePlatformManagementContext();
   const data = await getSkillCollection({
     management,
