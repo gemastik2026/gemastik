@@ -18,6 +18,7 @@ function chipHref(pathname: string, current: URLSearchParams, key: string) {
   const next = new URLSearchParams(current);
   next.delete(key);
   next.delete("cursor");
+  next.delete("page");
   const serialized = next.toString();
   return serialized ? `${pathname}?${serialized}` : pathname;
 }

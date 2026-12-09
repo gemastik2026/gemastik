@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
+import { paginationHref, type PageMeta } from "@/lib/management/pagination";
 import {
   Card,
   CardContent,
@@ -25,6 +28,18 @@ import { ScrapeJobActions } from "./scrape-job-actions";
 import { JobResultReview } from "./job-result-review";
 
 const dateTimeFormatter = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" });
+
+function pageMetaOf(page: { page?: number; pageSize?: number; totalItems?: number; totalPages?: number } | undefined): PageMeta | undefined {
+  if (!page || page.page === undefined || page.pageSize === undefined || page.totalItems === undefined) {
+    return undefined;
+  }
+  return {
+    page: page.page,
+    pageSize: page.pageSize,
+    totalItems: page.totalItems,
+    totalPages: page.totalPages ?? Math.max(1, Math.ceil(page.totalItems / page.pageSize)),
+  };
+}
 
 function JobProgress({ state, counts }: { state: ScrapeJobState; counts: ScrapeJobCounts }) {
   const total = counts.discovered + counts.acquired + counts.failed
@@ -113,11 +128,14 @@ function KnowledgeItemLinks({ links }: { links: KnowledgeItemLink[] }) {
   );
 }
 
-export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job }: {
+export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job, paginationBase }: {
   portal?: "workspace" | "platform";
   institutionSlug?: string;
   job: ScrapeJobDetailView;
+  paginationBase?: { pathname: string; current: Record<string, string | undefined> };
 }) {
+  const pathname = usePathname();
+  const router = useRouter();
   const [current, setCurrent] = useState(job);
   useEffect(() => {
     // The parent refresh replaces the server snapshot; reset the local action
@@ -125,6 +143,12 @@ export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job }: 
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setCurrent(job);
   }, [job]);
+  const basePathname = paginationBase?.pathname ?? pathname;
+  const currentQuery = paginationBase?.current ?? {};
+  const attemptsPage = pageMetaOf(current.attemptsPage);
+  const knowledgeLinksPage = pageMetaOf(current.knowledgeLinksPage);
+  const resultsPage = pageMetaOf(current.resultsPage ?? current.results);
+  const discoveriesPage = pageMetaOf(current.discoveriesPage ?? current.discoveries);
 
   return (
     <div className="flex flex-col gap-6">
@@ -144,8 +168,34 @@ export function ScrapeJobDetail({ portal = "workspace", institutionSlug, job }: 
       {current.failure ? <SafeFailureAlert failure={current.failure} /> : null}
       <ScrapeJobActions portal={portal} institutionSlug={institutionSlug} job={current} onChanged={setCurrent} />
       <AttemptHistory attempts={current.attempts} />
-      <JobResultReview portal={portal} institutionSlug={institutionSlug} jobId={current.id} results={current.results.items} onChanged={setCurrent} />
+      {attemptsPage && attemptsPage.totalItems > attemptsPage.pageSize ? <NumberedPagination
+        page={attemptsPage.page}
+        pageSize={attemptsPage.pageSize}
+        totalItems={attemptsPage.totalItems}
+        hrefForPage={(page) => paginationHref(basePathname, currentQuery, "attemptsPage", page)}
+        label="Navigasi halaman percobaan"
+      /> : null}
+      <JobResultReview
+        portal={portal}
+        institutionSlug={institutionSlug}
+        jobId={current.id}
+        results={current.results.items}
+        discoveries={current.discoveries?.items}
+        allDiscoveries={current.allDiscoveries}
+        resultsPage={resultsPage}
+        discoveriesPage={discoveriesPage}
+        paginationBase={{ pathname: basePathname, current: currentQuery }}
+        onChanged={setCurrent}
+        onReload={() => { if (typeof router.refresh === "function") router.refresh(); }}
+      />
       <KnowledgeItemLinks links={current.knowledgeLinks} />
+      {knowledgeLinksPage && knowledgeLinksPage.totalItems > knowledgeLinksPage.pageSize ? <NumberedPagination
+        page={knowledgeLinksPage.page}
+        pageSize={knowledgeLinksPage.pageSize}
+        totalItems={knowledgeLinksPage.totalItems}
+        hrefForPage={(page) => paginationHref(basePathname, currentQuery, "knowledgeLinksPage", page)}
+        label="Navigasi halaman tautan Knowledge"
+      /> : null}
     </div>
   );
 }

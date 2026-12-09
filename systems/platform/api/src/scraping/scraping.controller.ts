@@ -17,7 +17,12 @@ import {
   requirePlatformAdmin,
 } from "../common/access";
 import { idempotencyKey } from "../common/idempotency";
-import { ScrapingService, type ScrapeScope } from "./scraping.service";
+import {
+  ScrapingService,
+  type ScrapeCollectionQuery,
+  type ScrapeScope,
+} from "./scraping.service";
+import { isNumberedPageQuery, parsePageParam, parsePageWindow } from "../common/pagination";
 
 @Controller("workspaces/:slug/scrape-jobs")
 export class WorkspaceScrapingController {
@@ -65,13 +70,44 @@ export class WorkspaceScrapingController {
     );
   }
 
+  @Get("collection")
+  async collection(
+    @Param("slug") slug: string,
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.scraping.collection(this.scope(actor, slug), query);
+  }
+
+  @Get("status-counts")
+  async statusCounts(
+    @Param("slug") slug: string,
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return {
+      counts: await this.scraping.stateCounts(this.scope(actor, slug), query),
+    };
+  }
+
   @Get(":jobId")
   async get(
     @Param("slug") slug: string,
     @Param("jobId") jobId: string,
+    @Query() query: ScrapeCollectionQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.scraping.get(this.scope(actor, slug), jobId);
+    const numbered = isNumberedPageQuery(query)
+      || query.resultsPage !== undefined
+      || query.discoveriesPage !== undefined
+      || query.attemptsPage !== undefined;
+    const window = parsePageWindow(query);
+    return this.scraping.get(this.scope(actor, slug), jobId, numbered ? {
+      resultsPage: window.page,
+      discoveriesPage: parsePageParam(query.discoveriesPage),
+      attemptsPage: parsePageParam(query.attemptsPage),
+      pageSize: window.pageSize,
+    } : undefined);
   }
 
   @Delete(":jobId")
@@ -208,12 +244,41 @@ export class PlatformScrapingController {
     return this.scraping.create(this.scope(actor), body, idempotencyKey(request));
   }
 
+  @Get("collection")
+  async collection(
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return this.scraping.collection(this.scope(actor), query);
+  }
+
+  @Get("status-counts")
+  async statusCounts(
+    @Query() query: ScrapeCollectionQuery,
+    @CurrentActor() actor: RequestActor | undefined,
+  ) {
+    return {
+      counts: await this.scraping.stateCounts(this.scope(actor), query),
+    };
+  }
+
   @Get(":jobId")
   async get(
     @Param("jobId") jobId: string,
+    @Query() query: ScrapeCollectionQuery,
     @CurrentActor() actor: RequestActor | undefined,
   ) {
-    return this.scraping.get(this.scope(actor), jobId);
+    const numbered = isNumberedPageQuery(query)
+      || query.resultsPage !== undefined
+      || query.discoveriesPage !== undefined
+      || query.attemptsPage !== undefined;
+    const window = parsePageWindow(query);
+    return this.scraping.get(this.scope(actor), jobId, numbered ? {
+      resultsPage: window.page,
+      discoveriesPage: parsePageParam(query.discoveriesPage),
+      attemptsPage: parsePageParam(query.attemptsPage),
+      pageSize: window.pageSize,
+    } : undefined);
   }
 
   @Delete(":jobId")

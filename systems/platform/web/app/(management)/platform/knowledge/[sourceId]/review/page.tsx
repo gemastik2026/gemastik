@@ -2,7 +2,13 @@ import { createPlatformKnowledgeContext } from "@/lib/knowledge/context";
 import { requirePlatformAdmin } from "@/lib/auth/access";
 import { getKnowledgeReviewDetail } from "@/lib/knowledge/review";
 import { ReviewWorkspace } from "@/components/knowledge/review-workspace";
-import { approveDraftAction, rejectDraftAction, reparseSourceAction, resetDraftAction, saveDraftAction } from "../../actions";
+import {
+  approveReviewDraftAction,
+  rejectReviewDraftAction,
+  reparseReviewSourceAction,
+  resetReviewDraftAction,
+  saveReviewDraftAction,
+} from "../../actions";
 
 export default async function PlatformKnowledgeReviewPage({ params }: { params: Promise<{ sourceId: string }> }) {
   const { sourceId } = await params;
@@ -10,13 +16,10 @@ export default async function PlatformKnowledgeReviewPage({ params }: { params: 
   const detail = await getKnowledgeReviewDetail({ context, sourceId });
   return <ReviewWorkspace
     detail={detail}
-    onSave={(input) => saveDraftAction({ sourceId, ...input })}
-    onReset={(input) => resetDraftAction({ sourceId, ...input })}
-    onReject={(input) => rejectDraftAction({ sourceId, ...input })}
-    onApprove={(input) => approveDraftAction({ sourceId, ...input })}
-    onReparse={async () => {
-      if (!detail.sourceChecksum) throw new Error("Checksum konten tidak tersedia.");
-      await reparseSourceAction({ sourceId, contentChecksum: detail.sourceChecksum });
-    }}
+    onSave={saveReviewDraftAction.bind(null, sourceId)}
+    onReset={resetReviewDraftAction.bind(null, sourceId)}
+    onReject={rejectReviewDraftAction.bind(null, sourceId)}
+    onApprove={approveReviewDraftAction.bind(null, sourceId)}
+    onReparse={reparseReviewSourceAction.bind(null, sourceId, detail.sourceChecksum)}
   />;
 }

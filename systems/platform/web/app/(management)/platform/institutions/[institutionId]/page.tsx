@@ -1,31 +1,23 @@
 import { notFound } from "next/navigation";
 import { PageHeader } from "@/components/admin/page-header";
+import { NumberedPagination } from "@/components/admin/numbered-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { InvitationForm } from "@/components/institutions/invitation-form";
 import { InstitutionLogoForm } from "@/components/institutions/institution-logo-form";
 import { MemberTable } from "@/components/institutions/member-table";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { getPlatformInstitutionDetail } from "@/lib/institutions/service";
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(new Date(value));
-}
+import { paginationHref, parsePageParam } from "@/lib/management/pagination";
 
 export default async function InstitutionDetailPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ institutionId: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { institutionId } = await params;
-  const detail = await getPlatformInstitutionDetail(institutionId);
+  const [{ institutionId }, raw] = await Promise.all([params, searchParams]);
+  const membersPage = parsePageParam(raw.membersPage);
+  const detail = await getPlatformInstitutionDetail(institutionId, { membersPage });
   if (!detail) notFound();
 
   return (
@@ -59,45 +51,22 @@ export default async function InstitutionDetailPage({
       </Card>
       <Card>
         <CardHeader>
-          <CardTitle>Undang admin instansi</CardTitle>
-          <CardDescription>Undangan berlaku tujuh hari dan tidak menampilkan tautan rahasia di aplikasi.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <p className="mb-4 text-sm text-muted-foreground">
-            Gunakan email yang sama untuk mengirim ulang undangan setelah masa berlaku berakhir.
-          </p>
-          <InvitationForm institutionId={detail.institution.id} institutionName={detail.institution.name} />
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
-          <CardTitle>Undangan tertunda</CardTitle>
-          <CardDescription>Hanya undangan yang belum digunakan ditampilkan.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <Table>
-            <TableHeader>
-              <TableRow><TableHead>Email</TableHead><TableHead>Status</TableHead><TableHead>Berlaku hingga</TableHead></TableRow>
-            </TableHeader>
-            <TableBody>
-              {detail.invitations.map((invitation) => (
-                <TableRow key={invitation.id}>
-                  <TableCell>{invitation.email}</TableCell>
-                  <TableCell><StatusBadge status={invitation.status} /></TableCell>
-                  <TableCell>{formatDate(invitation.expiresAt)}</TableCell>
-                </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </CardContent>
-      </Card>
-      <Card>
-        <CardHeader>
           <CardTitle>Admin instansi</CardTitle>
           <CardDescription>Menonaktifkan admin tidak menghapus akun atau data tenant.</CardDescription>
         </CardHeader>
-        <CardContent>
+        <CardContent className="flex flex-col gap-4">
           <MemberTable institutionId={detail.institution.id} members={detail.members} />
+          <NumberedPagination
+            page={detail.membersPage.page}
+            pageSize={detail.membersPage.pageSize}
+            totalItems={detail.membersPage.totalItems}
+            hrefForPage={(page) => paginationHref(
+              `/platform/institutions/${detail.institution.id}`,
+              {},
+              "membersPage",
+              page,
+            )}
+          />
         </CardContent>
       </Card>
     </div>
