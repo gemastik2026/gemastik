@@ -28,7 +28,6 @@ describe("Next.js project contract", () => {
       "scripts/verify-compose-paths.mjs",
       "systems/platform/web/playwright.config.ts",
       "systems/platform/web/tests/contract/ollama.test.ts",
-      "systems/platform/web/tests/e2e/helpers/creator-model-server.ts",
     ];
 
     for (const relativePath of activeModelFiles) {
@@ -374,58 +373,36 @@ describe("Agent Skill Studio source contract", () => {
   });
 });
 
-describe("Skill Creator E2E contract", () => {
-  const configPath = path.join(process.cwd(), "playwright.config.ts");
+describe("Skill Creator retirement contract", () => {
+  const root = process.cwd();
 
-  it("provides the deterministic Creator fixture servers", () => {
-    const root = process.cwd();
-    for (const file of [
-      "tests/e2e/helpers/creator-model-server.ts",
-      "tests/e2e/helpers/evaluation-mcp-server.ts",
+  it("removes Creator pages, API routes, UI, and library modules", () => {
+    for (const relative of [
+      "app/(management)/platform/skills/creator",
+      "app/(management)/workspace/[institutionSlug]/skills/creator",
+      "app/api/skill-creator",
+      "components/skill-creator",
+      "lib/skill-creator",
+      "creator-runtime",
+      "scripts/verify-skill-creator.mjs",
     ]) {
-      expect(fs.existsSync(path.join(root, file)), file).toBe(true);
-    }
-    for (const retired of [
-      "tests/e2e/helpers/skill-generator-server.ts",
-      "tests/e2e/helpers/skill-evaluator-server.ts",
-    ]) {
-      expect(fs.existsSync(path.join(root, retired)), `Retired fixture ${retired} must be removed`).toBe(false);
+      expect(fs.existsSync(path.join(root, relative)), relative).toBe(false);
     }
   });
 
-  it("runs the Creator model and MCP fixtures as Playwright web servers", () => {
-    const config = fs.readFileSync(configPath, "utf8");
-    const modelFixture = fs.readFileSync(path.join(process.cwd(), "tests/e2e/helpers/creator-model-server.ts"), "utf8");
-    const mcpFixture = fs.readFileSync(path.join(process.cwd(), "tests/e2e/helpers/evaluation-mcp-server.ts"), "utf8");
-    expect(config).toContain("creator-model-server.ts");
-    expect(config).toContain("evaluation-mcp-server.ts");
-    expect(config).toContain("CREATOR_MODEL_READY");
-    expect(config).toContain("EVALUATION_MCP_READY");
-    expect(modelFixture).toContain("CREATOR_MODEL_READY");
-    expect(mcpFixture).toContain("EVALUATION_MCP_READY");
-    expect(config).not.toContain("skill-generator-server");
-    expect(config).not.toContain("skill-evaluator-server");
-  });
-
-  it("enables the Creator feature flag and model fixture for the E2E application command", () => {
-    const config = fs.readFileSync(configPath, "utf8");
-    expect(config).toContain('SKILL_CREATOR_ENABLED: "true"');
-    expect(config).toContain("OLLAMA_BASE_URL");
-    expect(config).toContain("11435");
-    expect(config).toContain("11436");
-  });
-
-  it("discovers the Creator journeys on the desktop and mobile projects", () => {
-    const root = process.cwd();
-    for (const file of [
-      "tests/e2e/skill-creator-workspace.spec.ts",
-      "tests/e2e/skill-creator-recovery.spec.ts",
+  it("keeps the manual Skill editor and Playwright journeys available", () => {
+    for (const relative of [
+      "app/(management)/platform/skills/new/page.tsx",
+      "app/(management)/platform/skills/[skillId]/page.tsx",
       "tests/e2e/agent-skill-studio.spec.ts",
       "tests/e2e/management-accessibility.spec.ts",
     ]) {
-      expect(fs.existsSync(path.join(root, file)), file).toBe(true);
+      expect(fs.existsSync(path.join(root, relative)), relative).toBe(true);
     }
-    const config = fs.readFileSync(configPath, "utf8");
+    const config = fs.readFileSync(path.join(root, "playwright.config.ts"), "utf8");
+    expect(config).not.toContain("SKILL_CREATOR_ENABLED");
+    expect(config).not.toContain("creator-model-server");
+    expect(config).not.toContain("evaluation-mcp-server");
     expect(config).toContain('testDir: "./tests/e2e"');
     expect(config).toContain('name: "desktop-chromium"');
     expect(config).toContain('name: "mobile-chromium"');

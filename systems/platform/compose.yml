@@ -1,6 +1,164 @@
-name: platform
+﻿name: platform
 
 services:
+  platform-db:
+    image: pgvector/pgvector:pg17
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-govagent}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-govagent}
+      POSTGRES_DB: ${POSTGRES_DB:-govagent}
+    volumes:
+      - platform_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    networks: [default]
+
+  platform-seaweedfs:
+    image: chrislusf/seaweedfs:3.80@sha256:1055999e08eed1789b0ae45d235126e4495e23d3fb9d6396293fd42539b1ae6a
+    restart: unless-stopped
+    command:
+      - server
+      - -dir=/data
+      - -filer
+      - -master.volumeSizeLimitMB=1024
+    volumes:
+      - platform_seaweedfs_data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:9333/cluster/status >/dev/null && wget -qO- http://127.0.0.1:8888/ >/dev/null"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [default]
+
+  platform-seaweedfs-s3:
+    image: chrislusf/seaweedfs:3.80@sha256:1055999e08eed1789b0ae45d235126e4495e23d3fb9d6396293fd42539b1ae6a
+    restart: unless-stopped
+    depends_on:
+      platform-seaweedfs:
+        condition: service_healthy
+    entrypoint: ["/bin/sh", "/etc/seaweedfs/render-s3-config.sh"]
+    environment:
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-govagent}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-govagent-secret}
+    volumes:
+      - ./seaweedfs/s3.json.template:/etc/seaweedfs/s3.json.template:ro
+      - ./seaweedfs/render-s3-config.sh:/etc/seaweedfs/render-s3-config.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "wget -S --spider http://127.0.0.1:8333/ 2>&1 | grep -q 'HTTP/'"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [default]
+
+  platform-api:
+    build:
+      context: ../..
+      dockerfile: systems/platform/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      platform-db:
+        condition: service_healthy
+      platform-seaweedfs-s3:
+        condition: service_healthy
+    command:
+      - sh
+      - -c
+      - >-
+        node systems/platform/api/dist/database/run-migrations.js &&
+        node systems/platform/api/dist/bootstrap/run-bootstrap.js &&
+        node systems/platform/api/dist/main.js
+    ports:
+      - "${PLATFORM_API_PORT:-4000}:4000"
+    environment:
+      NODE_ENV: ${NODE_ENV:-production}
+      API_PORT: 4000
+      APP_URL: ${APP_URL:-http://localhost:3000}
+      TRUSTED_ORIGIN: ${TRUSTED_ORIGIN:-}
+      DATABASE_URL: postgres://${POSTGRES_USER:-govagent}:${POSTGRES_PASSWORD:-govagent}@platform-db:5432/${POSTGRES_DB:-govagent}
+      DATABASE_POOL_MAX: ${DATABASE_POOL_MAX:-10}
+      STORAGE_ENDPOINT: http://platform-seaweedfs-s3:8333
+      STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-http://localhost:8333}
+      STORAGE_REGION: ${STORAGE_REGION:-us-east-1}
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-govagent}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-govagent-secret}
+      STORAGE_FORCE_PATH_STYLE: "true"
+      STORAGE_URL_TTL_SECONDS: ${STORAGE_URL_TTL_SECONDS:-300}
+      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
+      GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
+      MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-}
+      BOOTSTRAP_ADMIN_EMAIL: ${BOOTSTRAP_ADMIN_EMAIL:-admin@govagent.local}
+      BOOTSTRAP_ADMIN_PASSWORD: ${BOOTSTRAP_ADMIN_PASSWORD:-govagent-admin-2026}
+      BOOTSTRAP_ADMIN_NAME: ${BOOTSTRAP_ADMIN_NAME:-Platform Admin}
+      BOOTSTRAP_INSTITUTION_NAME: ${BOOTSTRAP_INSTITUTION_NAME:-PPID}
+      BOOTSTRAP_INSTITUTION_SLUG: ${BOOTSTRAP_INSTITUTION_SLUG:-ppid}
+      BOOTSTRAP_AGENT_NAME: ${BOOTSTRAP_AGENT_NAME:-PPID Agent}
+      INTERNAL_API_TOKEN: ${INTERNAL_API_TOKEN:-govagent-internal-token-2026}
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    networks: [default]
+
+  platform-knowledge-worker:
+    build:
+      context: ../..
+      dockerfile: systems/platform/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      platform-api:
+        condition: service_healthy
+    command: ["node", "systems/platform/api/dist/workers/knowledge-worker.js"]
+    environment: &worker-environment
+      NODE_ENV: ${NODE_ENV:-production}
+      DATABASE_URL: postgres://${POSTGRES_USER:-govagent}:${POSTGRES_PASSWORD:-govagent}@platform-db:5432/${POSTGRES_DB:-govagent}
+      STORAGE_ENDPOINT: http://platform-seaweedfs-s3:8333
+      STORAGE_ACCESS_KEY: ${STORAGE_ACCESS_KEY:-govagent}
+      STORAGE_SECRET_KEY: ${STORAGE_SECRET_KEY:-govagent-secret}
+      STORAGE_FORCE_PATH_STYLE: "true"
+      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_EMBEDDING_MODEL: ${OLLAMA_EMBEDDING_MODEL:-bge-m3}
+      WORKER_POLL_INTERVAL_MS: ${WORKER_POLL_INTERVAL_MS:-2000}
+    networks: [default]
+
+  platform-attachment-worker:
+    build:
+      context: ../..
+      dockerfile: systems/platform/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      platform-api:
+        condition: service_healthy
+    command: ["node", "systems/platform/api/dist/workers/attachment-worker.js"]
+    environment:
+      <<: *worker-environment
+      WORKER_ID: attachment-worker
+    networks: [default]
+
+  platform-scraping-worker:
+    build:
+      context: ../..
+      dockerfile: systems/platform/api/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      platform-api:
+        condition: service_healthy
+    command: ["node", "systems/platform/api/dist/workers/scraping-worker.js"]
+    environment:
+      <<: *worker-environment
+      WORKER_ID: scraping-worker
+      FIRECRAWL_BASE_URL: ${FIRECRAWL_BASE_URL:-}
+    networks: [default]
+
   platform-web:
     build:
       context: ../..
@@ -8,183 +166,38 @@ services:
       target: development
     restart: unless-stopped
     depends_on:
-      ai-plane-tunnel: { condition: service_healthy }
+      platform-api:
+        condition: service_healthy
     ports:
       - "${PLATFORM_WEB_PORT:-3000}:3000"
     environment:
       NODE_ENV: development
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
       APP_URL: ${APP_URL:-http://localhost:3000}
-      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
-      LIGHTRAG_ADAPTER_URL: http://ai-plane-tunnel:19621
-      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
-      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
-      LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
+      API_INTERNAL_URL: http://platform-api:4000
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
-      # Development-only auth bridge for explicitly flagged E2E runs. The
-      # production default keeps real email invitations enabled.
-      SUPABASE_AUTH_TEST_NO_EMAIL: ${SUPABASE_AUTH_TEST_NO_EMAIL:-false}
-
-
       GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
-      GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
-      MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64}
-      GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
+      GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
       GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY:-Ol19uw7AdDff2ywAh1AyUDWegmxsDVvlhBt7JNgwHuU=}
-      GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
-      FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
-      SKILL_CREATOR_ENABLED: ${SKILL_CREATOR_ENABLED:-false}
     security_opt:
       - no-new-privileges:true
-      # Bubblewrap creates an unprivileged user/pid namespace. The outer
-      # Docker default seccomp profile blocks that setup; the inner
-      # creator-shell-seccomp filter remains mandatory and fail-closed.
-      - seccomp=unconfined
     cap_drop:
       - ALL
     tmpfs:
       - /tmp:size=768m,mode=1777
-    networks:
-      - default
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://127.0.0.1:3000/api/health"]
       interval: 10s
       timeout: 5s
-      retries: 6
-
-  platform-knowledge-worker:
-    build:
-      context: ../..
-      dockerfile: systems/platform/web/Dockerfile
-      target: worker
-    restart: unless-stopped
-    depends_on:
-      ai-plane-tunnel: { condition: service_healthy }
-    profiles:
-      - worker
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
-      APP_URL: ${APP_URL:-http://localhost:3000}
-      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
-      LIGHTRAG_ADAPTER_URL: http://ai-plane-tunnel:19621
-      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
-      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
-      LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
-      GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
-      GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
-      MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64}
-      GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
-      GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
-
-  platform-attachment-worker:
-    build:
-      context: ../..
-      dockerfile: systems/platform/web/Dockerfile
-      target: worker
-    command: ["./node_modules/.bin/tsx", "--conditions=react-server", "worker/attachment-worker.ts"]
-    restart: unless-stopped
-    depends_on:
-      ai-plane-tunnel: { condition: service_healthy }
-    profiles:
-      - worker
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
-      APP_URL: ${APP_URL:-http://localhost:3000}
-      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
-      LIGHTRAG_ADAPTER_URL: http://ai-plane-tunnel:19621
-      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
-      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
-      LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
-      GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
-      GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
-      MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64}
-      GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
-
-      GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
-
-  platform-scraping-worker:
-    build:
-      context: ../..
-      dockerfile: systems/platform/web/Dockerfile
-      target: worker
-    command: ["./node_modules/.bin/tsx", "--conditions=react-server", "worker/scraping-worker.ts"]
-    restart: unless-stopped
-    depends_on:
-      ai-plane-tunnel: { condition: service_healthy }
-    profiles:
-      - worker
-    environment:
-      NODE_ENV: production
-      NEXT_PUBLIC_SUPABASE_URL: ${NEXT_PUBLIC_SUPABASE_URL}
-      NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: ${NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY}
-      SUPABASE_SECRET_KEY: ${SUPABASE_SECRET_KEY}
-      APP_URL: ${APP_URL:-http://localhost:3000}
-      OLLAMA_BASE_URL: http://ai-plane-tunnel:11434
-      LIGHTRAG_ADAPTER_URL: http://ai-plane-tunnel:19621
-      LIGHTRAG_SERVICE_TOKEN: ${LIGHTRAG_SERVICE_TOKEN}
-      LIGHTRAG_SIGNING_SECRET: ${LIGHTRAG_SIGNING_SECRET}
-      LIGHTRAG_WORKSPACE_SECRET: ${LIGHTRAG_WORKSPACE_SECRET}
-      OLLAMA_MODEL: ${OLLAMA_MODEL:-gemma4:26b}
-      GOV_AGENT_INSTITUTION_SLUG: ${GOV_AGENT_INSTITUTION_SLUG:-ppid}
-      GOV_AGENT_AGENT_NAME: ${GOV_AGENT_AGENT_NAME:-PPID Agent}
-      MCP_CREDENTIAL_KEY_BASE64: ${MCP_CREDENTIAL_KEY_BASE64}
-      GOV_AGENT_COOKIE_HASH_KEY: ${GOV_AGENT_COOKIE_HASH_KEY}
-      GOV_AGENT_ATTACHMENT_KEY: ${GOV_AGENT_ATTACHMENT_KEY}
-
-      GOV_AGENT_TRUSTED_IP_HEADER: ${GOV_AGENT_TRUSTED_IP_HEADER:-x-real-ip}
-      FIRECRAWL_BASE_URL: http://ai-plane-tunnel:3002
-      SCRAPING_GLOBAL_CONCURRENCY: ${SCRAPING_GLOBAL_CONCURRENCY:-2}
-    networks:
-      - default
-
-  ai-plane-tunnel:
-    image: "tailscale/tailscale:v1.96.5@sha256:dbeff02d2337344b351afac203427218c4d0a06c43fc10a865184063498472a6"
-    restart: unless-stopped
-    command:
-      - /bin/sh
-      - -c
-      - >-
-        ln -sf /usr/sbin/iptables-nft /usr/sbin/iptables &&
-        ln -sf /usr/sbin/ip6tables-nft /usr/sbin/ip6tables &&
-        exec /usr/local/bin/containerboot
-    environment:
-      TS_AUTH_ONCE: "true"
-      TS_USERSPACE: "false"
-      TS_STATE_DIR: /var/lib/tailscale
-      TS_TAILNET_TARGET_FQDN: ${AI_SERVER_TAILSCALE_FQDN:?AI_SERVER_TAILSCALE_FQDN required}
-      TS_ACCEPT_DNS: "true"
-      TS_HOSTNAME: ${TS_LOCAL_HOSTNAME:-gemastik-platform-tunnel}
-    cap_drop: ["ALL"]
-    cap_add: ["NET_ADMIN"]
-    devices:
-      - /dev/net/tun:/dev/net/tun
-    security_opt: ["no-new-privileges:true"]
-    volumes:
-      - ai_plane_tailscale_state:/var/lib/tailscale
-    networks: [default]
-    healthcheck:
-      test: ["CMD-SHELL", "test -n \"$(tailscale ip -4)\" && wget -q -O /dev/null \"http://$${TS_TAILNET_TARGET_FQDN}:19621/health\""]
-      interval: 10s
-      timeout: 5s
       retries: 12
+    networks: [default]
 
 volumes:
-  ai_plane_tailscale_state:
-    name: ${AI_PLANE_TAILSCALE_STATE_VOLUME:-gemastik_ai_plane_tailscale_state}
+  platform_postgres_data:
+    name: ${PLATFORM_POSTGRES_VOLUME:-gemastik_platform_postgres}
+  platform_seaweedfs_data:
+    name: ${PLATFORM_SEAWEEDFS_VOLUME:-gemastik_platform_seaweedfs}
 
 networks:
   default:
     name: gemastik_default
-    external: true

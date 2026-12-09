@@ -408,7 +408,7 @@ describe("pinned revision loads", () => {
       skills: [{
         id: skillId, agent_id: agentId, owner_scope: "platform", institution_id: null,
         package_id: packageId, package_revision_id: "revision-new",
-        publication_status: "published", archived_at: null, system_role: "skill_creator_workflow",
+        publication_status: "published", archived_at: null,
       }],
       skill_package_revisions: [
         { id: "revision-old", package_id: packageId, institution_id: null, source: "migration",

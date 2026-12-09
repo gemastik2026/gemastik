@@ -18,7 +18,6 @@ function item(overrides: Partial<{
   activePackageRevisionId: string;
   lockVersion: number;
   updatedAt: string;
-  systemRole: "skill_creator_workflow" | null;
   owner: ResourceOwnerSummary;
 }> = {}) {
   return {
@@ -30,7 +29,6 @@ function item(overrides: Partial<{
     activePackageRevisionId: overrides.activePackageRevisionId ?? `${baseId}22`,
     lockVersion: overrides.lockVersion ?? 3,
     updatedAt: overrides.updatedAt ?? "2025-06-01T00:00:00.000Z",
-    systemRole: overrides.systemRole ?? null,
     owner: overrides.owner,
   };
 }
@@ -73,12 +71,11 @@ async function clickMenuItem(name: string, itemName: string) {
 }
 
 describe("SkillCollection", () => {
-  it("separates the manual editor and Skill Creator navigation", async () => {
+  it("opens the manual Skill editor from the collection", async () => {
     render(
       <SkillCollection
         items={[sampleItems[0]!]}
         skillsBasePath="/platform/skills"
-        creatorEnabled
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
         onArchive={vi.fn()}
@@ -89,29 +86,10 @@ describe("SkillCollection", () => {
     );
 
     expect(screen.getByRole("button", { name: "Tambah Skill" })).toHaveAttribute("href", "/platform/skills/new");
-    expect(screen.getByRole("button", { name: "Skill Creator" })).toHaveAttribute("href", "/platform/skills/creator/new");
+    expect(screen.queryByRole("button", { name: "Skill Creator" })).not.toBeInTheDocument();
 
     await openMenu("Layanan PPID");
     expect(await screen.findByRole("menuitem", { name: "Buka" })).toBeInTheDocument();
-    expect(await screen.findByRole("menuitem", { name: "Buka di Skill Creator" })).toBeInTheDocument();
-  });
-
-  it("hides Creator links when the feature is disabled", async () => {
-    render(
-      <SkillCollection
-        items={[sampleItems[0]!]}
-        skillsBasePath="/platform/skills"
-        onPublish={vi.fn()}
-        onUnpublish={vi.fn()}
-        onArchive={vi.fn()}
-        onRestore={vi.fn()}
-        onHardDelete={vi.fn()}
-        onDuplicate={vi.fn()}
-      />,
-    );
-
-    expect(screen.queryByRole("button", { name: "Skill Creator" })).not.toBeInTheDocument();
-    await openMenu("Layanan PPID");
     expect(screen.queryByRole("menuitem", { name: "Buka di Skill Creator" })).not.toBeInTheDocument();
   });
 
@@ -614,13 +592,10 @@ describe("SkillCollection", () => {
     expect(screen.getByRole("button", { name: "Buka tindakan Layanan PPID" })).toBeInTheDocument();
   });
 
-  it("renders System workflow badge only on system-role rows", () => {
+  it("renders normal skill rows without a system workflow badge", () => {
     render(
       <SkillCollection
-        items={[
-          published({ name: "Workflow Skill", systemRole: "skill_creator_workflow" }),
-          published({ name: "Normal Skill" }),
-        ]}
+        items={[published({ name: "Normal Skill" })]}
         skillsBasePath={agentBase}
         onPublish={vi.fn()}
         onUnpublish={vi.fn()}
@@ -631,9 +606,6 @@ describe("SkillCollection", () => {
       />,
     );
 
-    const workflowRow = screen.getByText("Workflow Skill").closest("tr");
-    expect(workflowRow).not.toBeNull();
-    expect(workflowRow).toHaveTextContent("System workflow");
     const normalRow = screen.getByText("Normal Skill").closest("tr");
     expect(normalRow).not.toBeNull();
     expect(normalRow).not.toHaveTextContent("System workflow");

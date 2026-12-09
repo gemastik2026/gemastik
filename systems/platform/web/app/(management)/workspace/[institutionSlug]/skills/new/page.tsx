@@ -1,7 +1,5 @@
-import { notFound } from "next/navigation";
 import { requireInstitutionManagementContext } from "@/lib/auth/access";
 import { createInitialSkillStudioState } from "@/lib/skills/editor-state.server";
-import { createSupabaseSkillRepository } from "@/lib/skills/repository";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import { SkillStudio } from "@/components/skill-studio/skill-studio";
 import { queryMcpReference } from "@/lib/skills/mcp-reference";
@@ -21,14 +19,6 @@ export default async function NewSkillPage({
 }) {
   const { institutionSlug } = await params;
   const management = await requireInstitutionManagementContext(institutionSlug);
-
-  const repository = createSupabaseSkillRepository();
-  const agentContext = await repository.loadAgentContext({
-    scope: management.scope,
-    agentId: GLOBAL_AGENT_ID,
-    skillId: null,
-  });
-  if (!agentContext) notFound();
 
   const [initialState, mcpConnections, mcpError] = await Promise.all([
     Promise.resolve(createInitialSkillStudioState({

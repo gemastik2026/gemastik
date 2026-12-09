@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createAdminSupabase } from "@/lib/supabase/admin";
+import { apiServerRequest } from "@/lib/api/server-request";
 import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
 import type { SummaryActivityItem } from "@/lib/management/summary";
 
@@ -97,52 +97,82 @@ export async function getWorkspaceOverview({
   institutionName: string;
   institutionSlug: string;
 }) {
-  const supabase = createAdminSupabase();
-  const { data: knowledgeSpace, error: knowledgeSpaceError } = await supabase
-    .from("knowledge_spaces")
-    .select("id")
-    .eq("owner_scope", "institution")
-    .eq("institution_id", institutionId)
-    .maybeSingle();
-  if (knowledgeSpaceError) throw new Error("Ringkasan workspace tidak dapat dimuat.");
-
-  const knowledgeSpaceId = knowledgeSpace?.id ?? null;
-  const [agentsResult, skillsResult, knowledgeResult, connectionsResult, activityResult] = await Promise.all([
-    supabase.from("agents").select("id,name,description,instructions,fallback_message,updated_at").eq("id", GLOBAL_AGENT_ID).is("institution_id", null),
-    supabase.from("skills").select("id,agent_id,publication_status,archived_at").eq("institution_id", institutionId),
-    knowledgeSpaceId
-      ? supabase.from("knowledge_sources").select("status").eq("knowledge_space_id", knowledgeSpaceId).eq("is_active", true)
-      : Promise.resolve({ data: [], error: null }),
-    supabase.from("mcp_connections").select("status").eq("institution_id", institutionId),
-    supabase.from("audit_events").select("id,action,object_type,result,created_at").eq("institution_id", institutionId).order("created_at", { ascending: false }).order("id", { ascending: false }).limit(8),
+  void institutionId;
+  const base = `/api/workspaces/${institutionSlug}`;
+  const [agentResult, skillsResult, knowledgeResult, connectionsResult, activityResult] = await Promise.all([
+    apiServerRequest<{
+      agent: {
+        id: string;
+        name: string;
+        description: string;
+        instructions: string;
+        fallback_message: string;
+      };
+    }>(`${base}/agent`),
+    apiServerRequest<{
+      skills: Array<{
+        agentId: string;
+        publicationStatus: string;
+        archivedAt: string | null;
+      }>;
+    }>(`${base}/skills`),
+    apiServerRequest<{ sources: Array<{ status: "pending" | "processing" | "ready" | "failed" }> }>(
+      `${base}/knowledge`,
+    ),
+    apiServerRequest<{ connections: Array<{ status: "healthy" | "unhealthy" | "unknown" }> }>(
+      `${base}/mcp/connections`,
+    ),
+    apiServerRequest<{
+      events: Array<{
+        id: number;
+        action: string;
+        target_type?: string | null;
+        object_type?: string | null;
+        result: string;
+        created_at: string;
+      }>;
+    }>(`${base}/audit?limit=8`),
   ]);
-  const failure = [agentsResult, skillsResult, knowledgeResult, connectionsResult, activityResult]
-    .find((result) => result.error)?.error;
-  if (failure) throw new Error("Ringkasan workspace tidak dapat dimuat.");
-  const skills = skillsResult.data ?? [];
-  const agents = (agentsResult.data ?? []).map((agent) => {
-    return {
-      id: agent.id,
-      name: agent.name,
-      identityComplete: [agent.name, agent.description, agent.instructions, agent.fallback_message].every((value) => value.trim().length > 0),
-      activeSkillCount: skills.filter((skill) => (
-        skill.agent_id === agent.id
-        && skill.publication_status === "published"
-        && skill.archived_at === null
-      )).length,
-    };
-  });
+  if (
+    !agentResult.ok || !skillsResult.ok || !knowledgeResult.ok
+    || !connectionsResult.ok || !activityResult.ok
+  ) {
+    throw new Error("Ringkasan workspace tidak dapat dimuat.");
+  }
+
+  const agent = agentResult.data?.agent;
+  const skills = skillsResult.data?.skills ?? [];
+  const agents = agent
+    ? [{
+        id: agent.id,
+        name: agent.name,
+        identityComplete: [agent.name, agent.description, agent.instructions, agent.fallback_message]
+          .every((value) => value.trim().length > 0),
+        activeSkillCount: skills.filter((skill) => (
+          skill.agentId === GLOBAL_AGENT_ID
+          && skill.publicationStatus === "published"
+          && skill.archivedAt === null
+        )).length,
+      }]
+    : [];
+
   return buildWorkspaceOverview({
     institutionName,
     institutionSlug,
     agents,
-    skills,
-    knowledge: (knowledgeResult.data ?? []).filter((row): row is { status: "pending" | "processing" | "ready" | "failed" } => ["pending", "processing", "ready", "failed"].includes(row.status as string)),
-    connections: connectionsResult.data ?? [],
-    activity: (activityResult.data ?? []).map((event) => ({
+    skills: skills.map((skill) => ({
+      publication_status: skill.publicationStatus,
+      archived_at: skill.archivedAt,
+    })),
+    knowledge: (knowledgeResult.data?.sources ?? []).filter(
+      (row): row is { status: "pending" | "processing" | "ready" | "failed" } =>
+        ["pending", "processing", "ready", "failed"].includes(row.status),
+    ),
+    connections: connectionsResult.data?.connections ?? [],
+    activity: (activityResult.data?.events ?? []).map((event) => ({
       id: event.id,
       action: event.action,
-      objectType: event.object_type,
+      objectType: event.object_type ?? event.target_type ?? "unknown",
       result: event.result,
       createdAt: event.created_at,
     })),

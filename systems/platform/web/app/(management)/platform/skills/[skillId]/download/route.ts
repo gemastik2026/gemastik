@@ -1,34 +1,16 @@
-import { requirePlatformManagementContext } from "@/lib/auth/access";
-import { createSupabaseSkillRepository } from "@/lib/skills/repository";
-import { createSkillRevisionService } from "@/lib/skills/service";
-import { GLOBAL_AGENT_ID } from "@/lib/agents/global-agent";
-import { getSkillTarget } from "@/lib/skills/queries";
+import { apiServerFetch } from "@/lib/api/server-request";
 
 export async function GET(
   _request: Request,
   { params }: { params: Promise<{ skillId: string }> },
 ) {
   const { skillId } = await params;
-  const management = await requirePlatformManagementContext();
-
-  const repository = createSupabaseSkillRepository();
-  const service = createSkillRevisionService(repository);
-
-  try {
-    const target = await getSkillTarget({ management, skillId });
-    const result = await service.downloadArchive({
-      scope: target.targetScope,
-      agentId: GLOBAL_AGENT_ID,
-      skillId,
-    });
-
-    return new Response(result.bytes as unknown as BodyInit, {
-      headers: {
-        "Content-Type": "application/zip",
-        "Content-Disposition": `attachment; filename="${result.safeName}.zip"`,
-      },
-    });
-  } catch {
-    return new Response("Skill tidak ditemukan.", { status: 404 });
-  }
+  const response = await apiServerFetch(`/api/platform/skills/${skillId}/download`);
+  if (!response.ok) return new Response("Skill tidak ditemukan.", { status: response.status });
+  return new Response(response.body, {
+    headers: {
+      "Content-Type": response.headers.get("content-type") ?? "application/zip",
+      "Content-Disposition": response.headers.get("content-disposition") ?? "attachment",
+    },
+  });
 }

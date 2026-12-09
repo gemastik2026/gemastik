@@ -7,9 +7,15 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { updatePassword } from "@/lib/auth/actions";
 
-type UpdatePasswordFormProps = { invitationId?: string };
+type UpdatePasswordFormProps = {
+  invitationToken?: string;
+  resetToken?: string;
+};
 
-export function UpdatePasswordForm({ invitationId }: UpdatePasswordFormProps) {
+export function UpdatePasswordForm({
+  invitationToken,
+  resetToken,
+}: UpdatePasswordFormProps) {
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
@@ -40,7 +46,12 @@ export function UpdatePasswordForm({ invitationId }: UpdatePasswordFormProps) {
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         ) : null}
-        {invitationId ? <Input name="invitationId" type="hidden" value={invitationId} /> : null}
+        {invitationToken ? (
+          <Input name="invitationToken" type="hidden" value={invitationToken} />
+        ) : null}
+        {resetToken ? (
+          <Input name="resetToken" type="hidden" value={resetToken} />
+        ) : null}
         <Field data-invalid={Boolean(error)}>
           <FieldLabel htmlFor="password">Password baru</FieldLabel>
           <Input
