@@ -15,7 +15,9 @@ from systems.dpmptsp.api.app.main import create_app  # noqa: E402
 
 @pytest.fixture()
 def client(tmp_path):
-    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    engine = create_engine(
+        "sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool
+    )
     app = create_app(
         engine=engine,
         integration_token="integration-secret",

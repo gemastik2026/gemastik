@@ -32,7 +32,14 @@ def test_advertisement_requires_placement_and_rejects_unsupported_file(client, i
         headers=integration_headers,
         json={
             "payload": {"applicant_name": "Usaha Sari", "placement": "Jl. Veteran"},
-            "documents": [{"field_key": "design", "filename": "desain.exe", "mime_type": "application/octet-stream", "size_bytes": 1200}],
+            "documents": [
+                {
+                    "field_key": "design",
+                    "filename": "desain.exe",
+                    "mime_type": "application/octet-stream",
+                    "size_bytes": 1200,
+                }
+            ],
         },
     )
 
@@ -42,7 +49,9 @@ def test_advertisement_requires_placement_and_rejects_unsupported_file(client, i
 
 
 def test_requirements_include_external_handoff_note(client, integration_headers):
-    response = client.get("/integration/v1/services/health_worker_permit/requirements", headers=integration_headers)
+    response = client.get(
+        "/integration/v1/services/health_worker_permit/requirements", headers=integration_headers
+    )
 
     assert response.status_code == 200
     assert response.json()["external_handoff"] is True

@@ -1,24 +1,31 @@
-import { useEffect, useState } from "react"
-import { Link, useParams } from "react-router-dom"
-import { ArrowLeft, Download, FileText } from "lucide-react"
-import { MetadataCard } from "@/components/admin/metadata-card"
-import { PageHeader } from "@/components/admin/page-header"
-import { AdminStatusBadge } from "@/components/admin/status-badge"
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field"
-import { Spinner } from "@/components/ui/spinner"
-import { Textarea } from "@/components/ui/textarea"
-import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api"
-import type { ObjectionDetail, ObjectionFile } from "@/types/api"
-import { toast } from "sonner"
+import { useEffect, useState } from "react";
+import { Link, useParams } from "react-router-dom";
+import { ArrowLeft, Download, FileText } from "lucide-react";
+import { MetadataCard } from "@/components/admin/metadata-card";
+import { PageHeader } from "@/components/admin/page-header";
+import { AdminStatusBadge } from "@/components/admin/status-badge";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Spinner } from "@/components/ui/spinner";
+import { Textarea } from "@/components/ui/textarea";
+import { apiFetch, downloadFile, formatBytes, formatDate } from "@/lib/api";
+import type { ObjectionDetail, ObjectionFile } from "@/types/api";
+import { toast } from "sonner";
 
 function attachmentLabel(kind: ObjectionFile["jenis_berkas"]): string {
-  if (kind === "ktp") return "KTP"
-  if (kind === "dokumen_pendukung") return "Dokumen pendukung"
-  return "Lampiran"
+  if (kind === "ktp") return "KTP";
+  if (kind === "dokumen_pendukung") return "Dokumen pendukung";
+  return "Lampiran";
 }
 
 function DetailItem({
@@ -26,9 +33,9 @@ function DetailItem({
   value,
   wide = false,
 }: {
-  label: string
-  value: React.ReactNode
-  wide?: boolean
+  label: string;
+  value: React.ReactNode;
+  wide?: boolean;
 }) {
   return (
     <div className={wide ? "sm:col-span-2" : undefined}>
@@ -39,103 +46,107 @@ function DetailItem({
         {value || "-"}
       </dd>
     </div>
-  )
+  );
 }
 
 export default function AdminObjectionDetailPage() {
-  const { id = "" } = useParams()
-  const [objection, setObjection] = useState<ObjectionDetail | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
-  const [refreshKey, setRefreshKey] = useState(0)
-  const [dialogOpen, setDialogOpen] = useState(false)
-  const [adminResponse, setAdminResponse] = useState("")
-  const [actionError, setActionError] = useState<string | null>(null)
-  const [submitting, setSubmitting] = useState(false)
-  const [downloading, setDownloading] = useState(false)
-  const [responseAttempted, setResponseAttempted] = useState(false)
+  const { id = "" } = useParams();
+  const [objection, setObjection] = useState<ObjectionDetail | null>(null);
+  const [loadedKey, setLoadedKey] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const requestKey = `${id}:${String(refreshKey)}`;
+  const loading = loadedKey !== requestKey;
+  const [dialogOpen, setDialogOpen] = useState(false);
+  const [adminResponse, setAdminResponse] = useState("");
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [responseAttempted, setResponseAttempted] = useState(false);
 
   useEffect(() => {
-    const controller = new AbortController()
-
-    setLoading(true)
-    setError(null)
+    const controller = new AbortController();
+    const key = `${id}:${String(refreshKey)}`;
 
     apiFetch<ObjectionDetail>(`/api/admin/keberatan/${encodeURIComponent(id)}`, {
       signal: controller.signal,
     })
-      .then(setObjection)
+      .then((data) => {
+        setObjection(data);
+        setError(null);
+      })
       .catch((caught: unknown) => {
         if (!(caught instanceof DOMException && caught.name === "AbortError")) {
-          setError(caught instanceof Error ? caught.message : "Keberatan gagal dimuat.")
+          setError(caught instanceof Error ? caught.message : "Keberatan gagal dimuat.");
         }
       })
       .finally(() => {
         if (!controller.signal.aborted) {
-          setLoading(false)
+          setLoadedKey(key);
         }
-      })
+      });
 
-    return () => controller.abort()
-  }, [id, refreshKey])
+    return () => {
+      controller.abort();
+    };
+  }, [id, refreshKey]);
 
-  const responseError = responseAttempted && !adminResponse.trim()
-    ? "Tanggapan tertulis wajib diisi."
-    : null
+  const responseError =
+    responseAttempted && !adminResponse.trim() ? "Tanggapan tertulis wajib diisi." : null;
 
   const files = objection?.berkas_items?.length
     ? objection.berkas_items
     : objection?.berkas
       ? [objection.berkas]
-      : []
+      : [];
 
   const handleDownload = async (file: ObjectionFile) => {
-    const jenisBerkas = file.jenis_berkas === "ktp" ? "ktp" : "dokumen_pendukung"
+    const jenisBerkas = file.jenis_berkas === "ktp" ? "ktp" : "dokumen_pendukung";
 
-    setDownloading(true)
-    setActionError(null)
+    setDownloading(true);
+    setActionError(null);
 
     try {
-      const query = new URLSearchParams({ jenis_berkas: jenisBerkas })
+      const query = new URLSearchParams({ jenis_berkas: jenisBerkas });
       await downloadFile(
         `/api/admin/keberatan/${id}/berkas/download?${query.toString()}`,
         file.nama_file_asli,
-      )
+      );
     } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "Berkas gagal diunduh.")
+      setActionError(caught instanceof Error ? caught.message : "Berkas gagal diunduh.");
     } finally {
-      setDownloading(false)
+      setDownloading(false);
     }
-  }
+  };
 
-  const handleRespond = async (event: React.FormEvent) => {
-    event.preventDefault()
-    setActionError(null)
-    setResponseAttempted(true)
+  const handleRespond = async (event: React.SyntheticEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setActionError(null);
+    setResponseAttempted(true);
 
-    const response = adminResponse.trim()
+    const response = adminResponse.trim();
     if (!response) {
-      return
+      return;
     }
 
-    setSubmitting(true)
+    setSubmitting(true);
 
     try {
       const updated = await apiFetch<ObjectionDetail>(`/api/admin/keberatan/${id}/respond`, {
         method: "POST",
         body: JSON.stringify({ admin_response: response }),
-      })
-      setObjection(updated)
-      setDialogOpen(false)
-      setAdminResponse("")
-      setResponseAttempted(false)
-      toast.success("Tanggapan keberatan tersimpan.")
+      });
+      setObjection(updated);
+      setDialogOpen(false);
+      setAdminResponse("");
+      setResponseAttempted(false);
+      toast.success("Tanggapan keberatan tersimpan.");
     } catch (caught) {
-      setActionError(caught instanceof Error ? caught.message : "Tanggapan gagal disimpan.")
+      setActionError(caught instanceof Error ? caught.message : "Tanggapan gagal disimpan.");
     } finally {
-      setSubmitting(false)
+      setSubmitting(false);
     }
-  }
+  };
 
   if (loading) {
     return (
@@ -143,7 +154,7 @@ export default function AdminObjectionDetailPage() {
         <Spinner className="size-8 text-primary" />
         <span className="sr-only">Memuat keberatan</span>
       </div>
-    )
+    );
   }
 
   if (error || !objection) {
@@ -153,16 +164,23 @@ export default function AdminObjectionDetailPage() {
           <AlertTitle>Keberatan gagal dimuat</AlertTitle>
           <AlertDescription>
             <p>{error ?? "Keberatan tidak ditemukan."}</p>
-            <Button variant="outline" size="sm" onClick={() => setRefreshKey((value) => value + 1)}>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setRefreshKey((value) => value + 1);
+              }}
+            >
               Coba lagi
             </Button>
           </AlertDescription>
         </Alert>
       </div>
-    )
+    );
   }
 
-  const backTo = objection.status === "pending" ? "/admin/keberatan/antrian" : "/admin/keberatan/riwayat"
+  const backTo =
+    objection.status === "pending" ? "/admin/keberatan/antrian" : "/admin/keberatan/riwayat";
 
   return (
     <div className="flex flex-col gap-6 py-4 md:py-6 lg:py-8">
@@ -179,7 +197,10 @@ export default function AdminObjectionDetailPage() {
         <PageHeader title="Detail Keberatan" />
         <div className="flex flex-wrap items-center gap-3">
           <AdminStatusBadge kind="objection" status={objection.status} />
-          <Badge variant="outline" className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold">
+          <Badge
+            variant="outline"
+            className="rounded-full px-2.5 py-1 font-mono text-xs font-semibold"
+          >
             {objection.ticket_number}
           </Badge>
         </div>
@@ -227,15 +248,17 @@ export default function AdminObjectionDetailPage() {
               <Button
                 className="w-full"
                 onClick={() => {
-                  setActionError(null)
-                  setResponseAttempted(false)
-                  setDialogOpen(true)
+                  setActionError(null);
+                  setResponseAttempted(false);
+                  setDialogOpen(true);
                 }}
               >
                 Berikan Tanggapan
               </Button>
             ) : (
-              <p className="text-sm text-muted-foreground">Keberatan ini sudah selesai ditanggapi.</p>
+              <p className="text-sm text-muted-foreground">
+                Keberatan ini sudah selesai ditanggapi.
+              </p>
             )}
           </MetadataCard>
 
@@ -247,7 +270,10 @@ export default function AdminObjectionDetailPage() {
               />
               <DetailItem
                 label="Ditanggapi"
-                value={formatDate(objection.processed_at, { dateStyle: "long", timeStyle: "short" })}
+                value={formatDate(objection.processed_at, {
+                  dateStyle: "long",
+                  timeStyle: "short",
+                })}
               />
               <DetailItem
                 label="Diperbarui"
@@ -262,7 +288,10 @@ export default function AdminObjectionDetailPage() {
             ) : (
               <div className="flex flex-col gap-3">
                 {files.map((file) => (
-                  <div key={file.id} className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4">
+                  <div
+                    key={file.id}
+                    className="flex flex-col gap-3 rounded-xl border bg-muted/30 p-4"
+                  >
                     <div className="flex items-start gap-3">
                       <div className="flex size-10 shrink-0 items-center justify-center rounded-md bg-muted text-muted-foreground">
                         <FileText />
@@ -280,8 +309,19 @@ export default function AdminObjectionDetailPage() {
                       </div>
                     </div>
 
-                    <Button variant="outline" size="sm" onClick={() => handleDownload(file)} disabled={downloading}>
-                      {downloading ? <Spinner data-icon="inline-start" /> : <Download data-icon="inline-start" />}
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => {
+                        void handleDownload(file);
+                      }}
+                      disabled={downloading}
+                    >
+                      {downloading ? (
+                        <Spinner data-icon="inline-start" />
+                      ) : (
+                        <Download data-icon="inline-start" />
+                      )}
                       {downloading ? "Mengunduh..." : "Unduh"}
                     </Button>
                   </div>
@@ -296,20 +336,26 @@ export default function AdminObjectionDetailPage() {
         open={dialogOpen}
         onOpenChange={(open) => {
           if (!submitting) {
-            setDialogOpen(open)
-            setActionError(null)
+            setDialogOpen(open);
+            setActionError(null);
             if (!open) {
-              setResponseAttempted(false)
+              setResponseAttempted(false);
             }
           }
         }}
       >
         <DialogContent>
-          <form onSubmit={handleRespond} className="flex flex-col gap-5">
+          <form
+            onSubmit={(event) => {
+              void handleRespond(event);
+            }}
+            className="flex flex-col gap-5"
+          >
             <DialogHeader>
               <DialogTitle>Berikan tanggapan keberatan</DialogTitle>
               <DialogDescription>
-                Tanggapan tertulis akan menjadi putusan Atasan PPID. Setelah disimpan, keberatan tidak dapat diubah melalui UI biasa.
+                Tanggapan tertulis akan menjadi putusan Atasan PPID. Setelah disimpan, keberatan
+                tidak dapat diubah melalui UI biasa.
               </DialogDescription>
             </DialogHeader>
 
@@ -319,7 +365,9 @@ export default function AdminObjectionDetailPage() {
                 <Textarea
                   id="objection-response"
                   value={adminResponse}
-                  onChange={(event) => setAdminResponse(event.target.value)}
+                  onChange={(event) => {
+                    setAdminResponse(event.target.value);
+                  }}
                   rows={7}
                   maxLength={20000}
                   autoFocus
@@ -337,7 +385,14 @@ export default function AdminObjectionDetailPage() {
             ) : null}
 
             <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setDialogOpen(false)} disabled={submitting}>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setDialogOpen(false);
+                }}
+                disabled={submitting}
+              >
                 Batal
               </Button>
               <Button type="submit" disabled={submitting}>
@@ -349,5 +404,5 @@ export default function AdminObjectionDetailPage() {
         </DialogContent>
       </Dialog>
     </div>
-  )
+  );
 }

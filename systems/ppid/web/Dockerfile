@@ -40,7 +40,7 @@ RUN npm run build --workspace @gemastik/ppid-web
 
 FROM nginxinc/nginx-unprivileged:1.27-alpine AS production
 
-USER nginx
+USER 101
 
 COPY --from=builder /app/systems/ppid/web/dist /usr/share/nginx/html
 COPY systems/ppid/web/nginx.gateway.conf /etc/nginx/nginx.conf

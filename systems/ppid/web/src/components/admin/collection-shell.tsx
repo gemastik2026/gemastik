@@ -1,22 +1,18 @@
-import {
-  Alert,
-  AlertDescription,
-  AlertTitle,
-} from "@/components/ui/alert"
-import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card"
-import { Empty, EmptyContent } from "@/components/ui/empty"
-import { Separator } from "@/components/ui/separator"
-import { Skeleton } from "@/components/ui/skeleton"
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Card, CardContent, CardFooter, CardHeader } from "@/components/ui/card";
+import { Empty, EmptyContent } from "@/components/ui/empty";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
 
 type CollectionShellProps = {
-  toolbar?: React.ReactNode
-  children: React.ReactNode
-  loading: boolean
-  empty?: React.ReactNode
-  error?: React.ReactNode
-  pagination?: React.ReactNode
-  className?: string
-}
+  toolbar?: React.ReactNode;
+  children: React.ReactNode;
+  loading: boolean;
+  empty?: React.ReactNode;
+  error?: React.ReactNode;
+  pagination?: React.ReactNode;
+  className?: string;
+};
 
 function CollectionLoadingState() {
   return (
@@ -61,7 +57,7 @@ function CollectionLoadingState() {
         </div>
       </div>
     </div>
-  )
+  );
 }
 
 export function CollectionShell({
@@ -88,18 +84,16 @@ export function CollectionShell({
     </div>
   ) : (
     children
-  )
+  );
 
-  const showFooter = !loading && !error && !empty && pagination
+  const showFooter = !loading && !error && !empty && pagination;
 
   return (
     <section className={className}>
       <Card className="gap-0 overflow-hidden py-0">
         {toolbar ? (
           <>
-            <CardHeader className="px-4 py-4 md:px-6 md:py-5">
-              {toolbar}
-            </CardHeader>
+            <CardHeader className="px-4 py-4 md:px-6 md:py-5">{toolbar}</CardHeader>
             <Separator />
           </>
         ) : null}
@@ -109,12 +103,10 @@ export function CollectionShell({
         {showFooter ? (
           <>
             <Separator />
-            <CardFooter className="justify-end px-4 py-4 md:px-6">
-              {pagination}
-            </CardFooter>
+            <CardFooter className="justify-end px-4 py-4 md:px-6">{pagination}</CardFooter>
           </>
         ) : null}
       </Card>
     </section>
-  )
+  );
 }

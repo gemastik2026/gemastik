@@ -15,5 +15,7 @@ def test_init_db_upgrades_existing_event_table_with_admin_actor_column():
 
     init_db(engine)
 
-    columns = {column["name"] for column in inspect(engine).get_columns("dpmptsp_application_events")}
+    columns = {
+        column["name"] for column in inspect(engine).get_columns("dpmptsp_application_events")
+    }
     assert "actor_admin_id" in columns
